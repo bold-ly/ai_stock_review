@@ -1,12 +1,12 @@
 import asyncio
 import json
 import websockets
-import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
+# 允许跨域
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -15,9 +15,14 @@ app.add_middleware(
 )
 
 # --- 配置区 ---
-API_KEY = "dfd29b48f9285c983d9e55a3b3329803-c-app"  # 替换为你的 AllTick Token
-ALLTICK_WS_URL = f"wss://quote.alltick.co/quote-b-ws-api?token={API_KEY}"
-ALLTICK_REST_URL = f"https://quote.alltick.co/quote-b-api/kline?token={API_KEY}"
+ALLTICK_WS_URL = "wss://quote.alltick.co/quote-b-ws-api?token=dfd29b48f9285c983d9e55a3b3329803-c-app"  # 替换为你的 Token
+
+# 指数代码映射 (AllTick 格式，具体查阅其文档)
+SYMBOL_MAP = {
+    "000001.SH": "上证指数",
+    "399001.SZ": "深证成指",
+    "399006.SZ": "创业板指"
+}
 
 
 class ConnectionManager:
@@ -35,73 +40,42 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-# ================= 新增：获取历史分时数据 =================
-@app.get("/api/history/{symbol}")
-async def get_history(symbol: str):
-    """
-    获取节前最后一个交易日的分时数据。
-    采用获取过去 240 根 1分钟 K线（刚好是A股一天的交易时长）来模拟分时图。
-    """
-    # 构建 AllTick K线请求参数
-    query_data = {
-        "symbol": symbol,
-        "kline_type": 1,  # 1 代表 1分钟 K线
-        "kline_timestamp_end": 0,  # 0 代表获取最新数据（休市期间即为节前最后一天）
-        "query_kline_num": 240  # A股一天交易4小时，共240分钟
-    }
-
-    async with httpx.AsyncClient() as client:
-        try:
-            response = await client.get(
-                ALLTICK_REST_URL,
-                params=query_data,
-                timeout=10.0
-            )
-            res_data = response.json()
-
-            if res_data.get("code") == "0":
-                kline_list = res_data["data"].get("kline_list", [])
-
-                # 整理格式返回给前端：[[时间戳, 收盘价], ...]
-                formatted_data = []
-                for k in kline_list:
-                    # AllTick 可能会返回字符串，转为数字
-                    timestamp = int(k["timestamp"]) * 1000  # 毫秒
-                    close_price = float(k["close"])
-                    formatted_data.append([timestamp, close_price])
-
-                # 按照时间从小到大排序
-                formatted_data.sort(key=lambda x: x[0])
-                return {"status": "success", "data": formatted_data}
-            else:
-                return {"status": "error", "msg": "API 请求失败", "raw": res_data}
-        except Exception as e:
-            return {"status": "error", "msg": str(e)}
-
-
-# ================= 保持不变：WebSocket 实时推送 =================
 async def alltick_proxy(symbol: str, client_ws: WebSocket):
+    """
+    负责从 AllTick 获取数据并转发给前端
+    """
     try:
         async with websockets.connect(ALLTICK_WS_URL) as alltick_ws:
+            # 1. 订阅特定指数
             sub_msg = {
                 "cmd_id": 22002,
                 "seq_id": 123,
-                "data": {"symbol_list": [{"code": symbol}]}
+                "data": {
+                    "symbol_list": [{"code": symbol}]
+                }
             }
             await alltick_ws.send(json.dumps(sub_msg))
+            print(f"Subscribed to {symbol}")
 
+            # 2. 循环接收并转发
             while True:
                 response = await alltick_ws.recv()
                 data = json.loads(response)
 
+                # 过滤出行情数据推送 (AllTick cmd_id 22003 为逐笔/实时行情)
                 if data.get("cmd_id") == 22003:
                     tick = data.get("data", {})
+                    # 简化数据格式发送给前端
                     payload = {
                         "symbol": symbol,
                         "price": tick.get("last_price"),
-                        "time": tick.get("time"),
+                        "time": tick.get("time"),  # 秒级时间戳
                     }
                     await client_ws.send_json(payload)
+
+                # 保持心跳（根据AllTick文档可能需要发送ping）
+                # await alltick_ws.send('{"cmd_id":22000}')
+
     except Exception as e:
         print(f"Proxy Error: {e}")
 
@@ -109,13 +83,16 @@ async def alltick_proxy(symbol: str, client_ws: WebSocket):
 @app.websocket("/ws/{symbol}")
 async def websocket_endpoint(websocket: WebSocket, symbol: str):
     await manager.connect(websocket)
+    # 创建异步任务处理该客户端的数据代理
     proxy_task = asyncio.create_task(alltick_proxy(symbol, websocket))
     try:
         while True:
-            await websocket.receive_text()
+            # 保持连接，接收前端可能的控制消息
+            data = await websocket.receive_text()
     except WebSocketDisconnect:
         manager.disconnect(websocket)
         proxy_task.cancel()
+        print(f"Client disconnected for {symbol}")
 
 
 if __name__ == "__main__":
