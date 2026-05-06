@@ -4,7 +4,7 @@ Stock AI System API
 """
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution
 from core.config import settings
 
 app = FastAPI(
@@ -31,6 +31,7 @@ app.include_router(sentiment.router, prefix="/api/v1/sentiment", tags=["市场�
 app.include_router(limit_board.router, prefix="/api/v1/limit-board", tags=["涨停板"])
 app.include_router(hot_sectors.router, prefix="/api/v1/hot-sectors", tags=["热点板块"])
 app.include_router(volume.router, prefix="/api/v1/volume", tags=["成交额"])
+app.include_router(distribution.router, prefix="/api/v1/distribution", tags=["涨跌分布"])
 
 
 @app.get("/")
@@ -48,7 +49,8 @@ async def root():
             "市场情绪": "/api/v1/sentiment",
             "涨停板": "/api/v1/limit-board",
             "热点板块": "/api/v1/hot-sectors",
-            "成交额": "/api/v1/volume"
+            "成交额": "/api/v1/volume",
+            "涨跌分布": "/api/v1/distribution"
         }
     }
 

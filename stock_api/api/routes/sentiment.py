@@ -1,10 +1,14 @@
 """
 市场情绪API路由
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
+from typing import Optional
 from models.common import BaseResponse
+from models.sentiment import MarketSentiment, SentimentSummary, TimeseriesItem
+from services.sentiment_service import SentimentService
 
 router = APIRouter()
+sentiment_service = SentimentService()
 
 
 @router.get("/", response_model=BaseResponse)
@@ -14,31 +18,257 @@ async def get_sentiment_info():
         success=True,
         message="市场情绪API",
         data={
-            "description": "提供市场情绪分析数据获取功能",
-            "status": "待实现",
+            "description": "提供市场情绪数据获取功能",
+            "status": "已实现",
             "endpoints": [
-                "GET /analysis - 获取市场情绪分析数据",
-                "GET /timeseries - 获取涨跌停分时数据"
+                "GET /market - 获取完整市场情绪数据",
+                "GET /summary - 获取市场情绪摘要",
+                "GET /limit-up - 获取涨停板数据",
+                "GET /limit-down - 获取跌停板数据",
+                "GET /timeseries - 获取涨跌停分时数据",
+                "GET /from-db - 从数据库获取历史情绪数据"
+            ],
+            "features": [
+                "情绪分计算",
+                "昨日涨停溢价分析",
+                "最高连板数统计",
+                "涨跌停数量统计",
+                "连板晋级率和炸板率",
+                "涨跌停分时数据"
             ]
         }
     )
 
 
-@router.get("/analysis")
-async def get_sentiment_analysis():
-    """获取市场情绪分析数据"""
-    return BaseResponse(
-        success=False,
-        message="功能待实现",
-        data=None
-    )
+@router.get("/market", response_model=BaseResponse)
+async def get_market_sentiment(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    force_refresh: bool = Query(False, description="是否强制刷新数据"),
+    trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
+):
+    """获取完整市场情绪数据"""
+    try:
+        data = sentiment_service.get_market_sentiment(
+            retry_count=retry_count,
+            force_refresh=force_refresh,
+            trade_date=trade_date
+        )
+        
+        if not data:
+            if trade_date:
+                raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的情绪数据")
+            else:
+                raise HTTPException(status_code=500, detail="获取市场情绪数据失败")
+        
+        # 构造分时数据
+        timeseries_items = []
+        timeseries_data = data.get('timeseries_data', [])
+        if isinstance(timeseries_data, list):
+            for item in timeseries_data:
+                if isinstance(item, dict):
+                    timeseries_items.append(TimeseriesItem(
+                        time=item.get('time', ''),
+                        limit_up_count=item.get('limit_up_count', 0),
+                        limit_down_count=item.get('limit_down_count', 0)
+                    ))
+        
+        # 构造响应数据
+        sentiment_data = MarketSentiment(
+            sentiment_score=data.get('sentiment_score', 0),
+            yesterday_avg_change=data.get('yesterday_avg_change', 0),
+            max_continuous_board=data.get('max_continuous_board', 0),
+            limit_up_count=data.get('limit_up_count', 0),
+            limit_down_count=data.get('limit_down_count', 0),
+            continuous_board_rate=data.get('continuous_board_rate', 0),
+            bomb_rate=data.get('bomb_rate', 0),
+            yesterday_up_count=data.get('yesterday_up_count', 0),
+            yesterday_down_count=data.get('yesterday_down_count', 0),
+            timeseries_data=timeseries_items,
+            date=data.get('date', ''),
+            data_source=data.get('data_source', '东方财富')
+        )
+        
+        return BaseResponse(
+            success=True,
+            message="获取市场情绪数据成功",
+            data=sentiment_data.dict()
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取市场情绪数据失败: {str(e)}")
 
 
-@router.get("/timeseries")
-async def get_limit_timeseries():
+@router.get("/summary", response_model=BaseResponse)
+async def get_sentiment_summary(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    force_refresh: bool = Query(False, description="是否强制刷新数据")
+):
+    """获取市场情绪摘要"""
+    try:
+        data = sentiment_service.get_sentiment_summary(
+            retry_count=retry_count,
+            force_refresh=force_refresh
+        )
+        
+        if not data:
+            raise HTTPException(status_code=500, detail="获取市场情绪摘要失败")
+        
+        # 构造响应数据
+        summary_data = SentimentSummary(
+            sentiment_score=data.get('sentiment_score', 0),
+            sentiment_level=data.get('sentiment_level', ''),
+            limit_up_count=data.get('limit_up_count', 0),
+            limit_down_count=data.get('limit_down_count', 0),
+            net_limit_count=data.get('net_limit_count', 0),
+            yesterday_avg_change=data.get('yesterday_avg_change', 0),
+            max_continuous_board=data.get('max_continuous_board', 0),
+            date=data.get('date', '')
+        )
+        
+        return BaseResponse(
+            success=True,
+            message="获取市场情绪摘要成功",
+            data=summary_data.dict()
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取市场情绪摘要失败: {str(e)}")
+
+
+@router.get("/limit-up", response_model=BaseResponse)
+async def get_limit_up_data(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5)
+):
+    """获取涨停板数据"""
+    try:
+        df = sentiment_service.get_limit_up_data_today(retry_count)
+        
+        if df is None or df.empty:
+            return BaseResponse(
+                success=True,
+                message="今日暂无涨停板数据",
+                data={
+                    "count": 0,
+                    "stocks": []
+                }
+            )
+        
+        # 转换DataFrame为字典列表
+        stocks = df.to_dict('records') if not df.empty else []
+        
+        return BaseResponse(
+            success=True,
+            message="获取涨停板数据成功",
+            data={
+                "count": len(stocks),
+                "stocks": stocks
+            }
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取涨停板数据失败: {str(e)}")
+
+
+@router.get("/limit-down", response_model=BaseResponse)
+async def get_limit_down_data(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5)
+):
+    """获取跌停板数据"""
+    try:
+        df = sentiment_service.get_limit_down_data_today(retry_count)
+        
+        if df is None or df.empty:
+            return BaseResponse(
+                success=True,
+                message="今日暂无跌停板数据",
+                data={
+                    "count": 0,
+                    "stocks": []
+                }
+            )
+        
+        # 转换DataFrame为字典列表
+        stocks = df.to_dict('records') if not df.empty else []
+        
+        return BaseResponse(
+            success=True,
+            message="获取跌停板数据成功",
+            data={
+                "count": len(stocks),
+                "stocks": stocks
+            }
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取跌停板数据失败: {str(e)}")
+
+
+@router.get("/timeseries", response_model=BaseResponse)
+async def get_limit_timeseries(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5)
+):
     """获取涨跌停分时数据"""
-    return BaseResponse(
-        success=False,
-        message="功能待实现",
-        data=None
-    )
+    try:
+        timeseries_data = sentiment_service.get_limit_up_down_timeseries(retry_count)
+        
+        if not timeseries_data:
+            return BaseResponse(
+                success=True,
+                message="暂无分时数据",
+                data=[]
+            )
+        
+        # 构造分时数据
+        timeseries_items = []
+        for item in timeseries_data:
+            if isinstance(item, dict):
+                timeseries_items.append({
+                    "time": item.get('time', ''),
+                    "limit_up_count": item.get('limit_up_count', 0),
+                    "limit_down_count": item.get('limit_down_count', 0)
+                })
+        
+        return BaseResponse(
+            success=True,
+            message="获取涨跌停分时数据成功",
+            data=timeseries_items
+        )
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取涨跌停分时数据失败: {str(e)}")
+
+
+@router.get("/from-db", response_model=BaseResponse)
+async def get_sentiment_from_db(
+    trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
+):
+    """从数据库获取历史情绪数据"""
+    try:
+        date_obj = None
+        if trade_date:
+            try:
+                from datetime import datetime
+                date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
+            except ValueError:
+                raise HTTPException(status_code=400, detail="日期格式错误，请使用YYYY-MM-DD格式")
+        
+        data = sentiment_service.get_sentiment_from_db(trade_date=date_obj)
+        
+        if not data:
+            message = f"数据库中未找到日期 {trade_date} 的情绪数据" if trade_date else "数据库中未找到历史情绪数据"
+            raise HTTPException(status_code=404, detail=message)
+        
+        return BaseResponse(
+            success=True,
+            message="从数据库获取历史情绪数据成功",
+            data=data
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"从数据库获取情绪数据失败: {str(e)}")

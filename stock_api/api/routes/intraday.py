@@ -141,7 +141,7 @@ async def get_default_intraday_data(
             {"em_code": "000001", "name": "上证指数"},
             {"em_code": "399001", "name": "深证成指"},
             {"em_code": "399006", "name": "创业板指"},
-            {"em_code": "000300", "name": "沪深300"},
+            {"em_code": "000688", "name": "科创综指"},
         ]
         
         result = intraday_service.get_batch_intraday_data(

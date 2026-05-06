@@ -11,8 +11,8 @@ current_dir = Path(__file__).parent.parent.parent
 stock_ai_system_dir = current_dir / "stock_ai_system"
 sys.path.insert(0, str(stock_ai_system_dir))
 
-from get_intraday_data import get_intraday_data, get_intraday_data_with_fallback
-from db_manager import DatabaseManager
+from stock_ai_system.get_intraday_data import get_intraday_data, get_intraday_data_with_fallback
+from stock_ai_system.db_manager import DatabaseManager
 import pandas as pd
 from datetime import datetime, date
 from typing import Optional, List, Dict, Any
