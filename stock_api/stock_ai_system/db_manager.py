@@ -885,12 +885,32 @@ class DatabaseManager:
                 main_net=VALUES(main_net)
             """
             
+            # 处理 NaN 值，将其转换为 None
+            def safe_float(value):
+                """安全转换浮点数，将 NaN 转换为 None"""
+                if value is None:
+                    return None
+                try:
+                    import math
+                    float_val = float(value)
+                    if math.isnan(float_val) or math.isinf(float_val):
+                        return None
+                    return float_val
+                except (ValueError, TypeError):
+                    return None
+            
             cursor.execute(sql, (
                 trade_date, trade_datetime, volume_data['data_source'],
-                volume_data['sh_volume'], volume_data['sz_volume'], volume_data['total_volume'],
-                volume_data['yesterday_volume'], volume_data['volume_change'],
-                volume_data['volume_change_pct'], volume_data['sh_connect_net'],
-                volume_data['sz_connect_net'], volume_data['north_net'], volume_data['main_net']
+                safe_float(volume_data.get('sh_volume', 0)),
+                safe_float(volume_data.get('sz_volume', 0)),
+                safe_float(volume_data.get('total_volume', 0)),
+                safe_float(volume_data.get('yesterday_volume', 0)),
+                safe_float(volume_data.get('volume_change', 0)),
+                safe_float(volume_data.get('volume_change_pct', 0)),
+                safe_float(volume_data.get('sh_connect_net', 0)),
+                safe_float(volume_data.get('sz_connect_net', 0)),
+                safe_float(volume_data.get('north_net', 0)),
+                safe_float(volume_data.get('main_net', 0))
             ))
             
             connection.commit()
@@ -926,6 +946,9 @@ class DatabaseManager:
             
             if result:
                 result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                # 将 trade_date 从 date 对象转换为字符串
+                if isinstance(result.get('trade_date'), date):
+                    result['trade_date'] = result['trade_date'].strftime('%Y-%m-%d')
                 # 获取趋势数据
                 result['trend_data'] = self.get_volume_trend_data(days=10)
                 return result
@@ -950,6 +973,20 @@ class DatabaseManager:
             
             cursor = connection.cursor()
             saved_count = 0
+            
+            # 处理 NaN 值，将其转换为 None
+            def safe_float(value):
+                """安全转换浮点数，将 NaN 转换为 None"""
+                if value is None:
+                    return None
+                try:
+                    import math
+                    float_val = float(value)
+                    if math.isnan(float_val) or math.isinf(float_val):
+                        return None
+                    return float_val
+                except (ValueError, TypeError):
+                    return None
             
             for i, data_point in enumerate(trend_data):
                 # 解析日期
@@ -988,9 +1025,9 @@ class DatabaseManager:
                 try:
                     cursor.execute(sql, (
                         trade_date,
-                        data_point.get('sh_volume', 0),
-                        data_point.get('sz_volume', 0),
-                        data_point.get('total_volume', 0)
+                        safe_float(data_point.get('sh_volume', 0)),
+                        safe_float(data_point.get('sz_volume', 0)),
+                        safe_float(data_point.get('total_volume', 0))
                     ))
                     saved_count += 1
                     print(f"    ✓ 保存 {trade_date}: 总成交额 {data_point.get('total_volume', 0):.2f}亿")

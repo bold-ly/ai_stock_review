@@ -162,6 +162,7 @@ class VolumeService:
             'yesterday_volume': 5400.0,
             'volume_change': 300.0,
             'volume_change_pct': 5.56,
+            'trade_date': datetime.now().strftime('%Y-%m-%d'),
             'sh_connect_net': 15.5,
             'sz_connect_net': 8.2,
             'north_net': 23.7,

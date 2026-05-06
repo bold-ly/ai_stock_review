@@ -136,7 +136,7 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
             add_anti_crawler_delay()
 
             # 获取昨日涨停股票
-            df_yesterday = ak.stock_zt_pool_em(date=yesterday)
+            df_yesterday = ak.stock_zt_pool_previous_em(date=yesterday)
 
             if df_yesterday is not None and not df_yesterday.empty:
                 yesterday_codes = df_yesterday['代码'].tolist()
