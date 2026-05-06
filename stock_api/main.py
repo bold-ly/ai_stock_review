@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution
 from core.config import settings
+from models.common import BaseResponse
+from datetime import datetime
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -37,32 +39,40 @@ app.include_router(distribution.router, prefix="/api/v1/distribution", tags=["�
 @app.get("/")
 async def root():
     """根路径"""
-    return {
-        "message": "Stock AI System API",
-        "version": settings.VERSION,
-        "description": "股票AI系统API接口",
-        "docs": "/docs",
-        "redoc": "/redoc",
-        "endpoints": {
-            "分时数据": "/api/v1/intraday",
-            "市场数据": "/api/v1/market",
-            "市场情绪": "/api/v1/sentiment",
-            "涨停板": "/api/v1/limit-board",
-            "热点板块": "/api/v1/hot-sectors",
-            "成交额": "/api/v1/volume",
-            "涨跌分布": "/api/v1/distribution"
+    return BaseResponse(
+        success=True,
+        message="Stock AI System API",
+        data={
+            "name": settings.PROJECT_NAME,
+            "version": settings.VERSION,
+            "description": "股票AI系统API接口",
+            "docs": "/docs",
+            "redoc": "/redoc",
+            "endpoints": {
+                "分时数据": "/api/v1/intraday",
+                "市场数据": "/api/v1/market",
+                "市场情绪": "/api/v1/sentiment",
+                "涨停板": "/api/v1/limit-board",
+                "热点板块": "/api/v1/hot-sectors",
+                "成交额": "/api/v1/volume",
+                "涨跌分布": "/api/v1/distribution"
+            }
         }
-    }
+    )
 
 
 @app.get("/health")
 async def health_check():
     """健康检查"""
-    return {
-        "status": "healthy",
-        "timestamp": "2026-05-06",
-        "version": settings.VERSION
-    }
+    return BaseResponse(
+        success=True,
+        message="系统运行正常",
+        data={
+            "status": "healthy",
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "version": settings.VERSION
+        }
+    )
 
 
 if __name__ == "__main__":

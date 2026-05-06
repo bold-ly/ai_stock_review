@@ -1,0 +1,446 @@
+<template>
+  <el-card class="volume-card" shadow="hover">
+    <template #header>
+      <div class="card-header">
+        <div class="header-left">
+          <el-icon><Histogram /></el-icon>
+          <span class="card-title">市场成交额</span>
+        </div>
+        <div class="header-right">
+          <el-button type="primary" link size="small" @click="viewDetails">
+            资金流向详情
+          </el-button>
+        </div>
+      </div>
+    </template>
+
+    <div v-loading="loading" class="card-content">
+      <!-- 核心数据区 -->
+      <div class="volume-stats">
+        <div class="main-volume">
+          <el-statistic
+            :value="volumeData.totalVolume"
+            :precision="2"
+            suffix="亿"
+            class="total-volume"
+          >
+            <template #title>
+              <span class="volume-title">当日总成交额</span>
+            </template>
+          </el-statistic>
+          
+          <div class="volume-change" :class="volumeChangeClass">
+            <span class="change-label">较昨日</span>
+            <span class="change-value">{{ formatVolumeChange() }}</span>
+          </div>
+        </div>
+
+        <!-- 辅助指标 -->
+        <div class="fund-indicators">
+          <el-tag
+            :type="volumeData.northNet >= 0 ? 'danger' : 'success'"
+            effect="light"
+            size="large"
+            class="fund-tag"
+          >
+            北向净流入: {{ formatFund(volumeData.northNet) }}亿
+          </el-tag>
+          <el-tag
+            :type="volumeData.mainNet >= 0 ? 'danger' : 'success'"
+            effect="light"
+            size="large"
+            class="fund-tag"
+          >
+            主力净流入: {{ formatFund(volumeData.mainNet) }}亿
+          </el-tag>
+        </div>
+      </div>
+
+      <!-- 组合图表 -->
+      <div class="chart-container">
+        <div ref="chartRef" class="volume-chart"></div>
+      </div>
+    </div>
+  </el-card>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { Histogram } from '@element-plus/icons-vue'
+import * as echarts from 'echarts'
+import { getVolumeData, testVolumeDataMapping } from '@/api/volume'
+import { useDataSource } from '@/components/common/DataSourceMixin.js'
+
+// 使用数据源混入
+const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
+
+// 响应式数据
+const chartRef = ref(null)
+const chartInstance = ref(null)
+
+const volumeData = ref({
+  totalVolume: 0,
+  volumeChange: 0,
+  volumeChangePct: 0,
+  northNet: 0,
+  mainNet: 0,
+  trendData: []
+})
+
+// 计算属性
+const volumeChangeClass = computed(() => {
+  if (volumeData.value.volumeChange > 0) return 'positive'
+  if (volumeData.value.volumeChange < 0) return 'negative'
+  return 'neutral'
+})
+
+// 格式化函数
+const formatVolumeChange = () => {
+  const change = volumeData.value.volumeChange
+  const pct = volumeData.value.volumeChangePct
+  const changeStr = change > 0 ? `+${change.toFixed(2)}` : change.toFixed(2)
+  const pctStr = pct > 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`
+  return `${changeStr}亿 (${pctStr})`
+}
+
+const formatFund = (value) => {
+  if (value > 0) return `+${value.toFixed(2)}`
+  return value.toFixed(2)
+}
+
+// 初始化图表
+const initChart = () => {
+  if (!chartRef.value) return
+
+  chartInstance.value = echarts.init(chartRef.value)
+  
+  const option = {
+    grid: {
+      left: '3%',
+      right: '8%',
+      bottom: '8%',
+      top: '5%',
+      containLabel: true
+    },
+    xAxis: {
+      type: 'category',
+      data: [],
+      axisLine: {
+        lineStyle: { color: '#e4e7ed' }
+      },
+      axisTick: { show: false },
+      axisLabel: {
+        color: '#909399',
+        fontSize: 12
+      }
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: '成交额(亿)',
+        position: 'left',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: '#909399',
+          fontSize: 12
+        },
+        splitLine: {
+          lineStyle: { color: '#f0f2f5' }
+        }
+      },
+      {
+        type: 'value',
+        name: '北向资金(亿)',
+        position: 'right',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: '#909399',
+          fontSize: 12
+        }
+      }
+    ],
+    series: [
+      {
+        name: '成交额',
+        type: 'bar',
+        yAxisIndex: 0,
+        data: [],
+        itemStyle: {
+          color: '#409eff'
+        },
+        barWidth: '60%'
+      },
+      {
+        name: '北向净流入',
+        type: 'line',
+        yAxisIndex: 1,
+        data: [],
+        lineStyle: {
+          color: '#f56c6c',
+          width: 2
+        },
+        itemStyle: {
+          color: '#f56c6c'
+        },
+        symbol: 'circle',
+        symbolSize: 6
+      }
+    ],
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: 'transparent',
+      textStyle: { color: '#fff' },
+      formatter: (params) => {
+        let result = `日期: ${params[0].axisValue}<br/>`
+        params.forEach(param => {
+          const unit = param.seriesName === '成交额' ? '亿' : '亿'
+          result += `${param.seriesName}: ${param.value}${unit}<br/>`
+        })
+        return result
+      }
+    },
+    legend: {
+      data: ['成交额', '北向净流入'],
+      bottom: 0,
+      textStyle: {
+        color: '#606266'
+      }
+    }
+  }
+
+  chartInstance.value.setOption(option)
+}
+
+// 更新图表数据
+const updateChart = (data) => {
+  if (!chartInstance.value || !data.length) return
+
+  const dates = data.map(item => item.date)
+  const volumes = data.map(item => item.totalVolume)
+  const northFunds = data.map(item => item.northNet || 0)
+
+  chartInstance.value.setOption({
+    xAxis: { data: dates },
+    series: [
+      { data: volumes },
+      { data: northFunds }
+    ]
+  })
+}
+
+// 获取数据
+const fetchData = async () => {
+  const processVolumeData = (data, isFromFallback) => {
+    console.log('处理成交额数据:', data)
+    
+    // 处理不同的数据格式
+    let volumeInfo, fundsInfo, trendInfo
+    
+    if (isFromFallback) {
+      // 测试接口数据格式
+      volumeInfo = {
+        totalVolume: data.totalVolume || 0,
+        volumeChange: data.volumeChange || 0,
+        volumeChangePct: data.volumeChangePct || 0
+      }
+      fundsInfo = {
+        northNet: data.northNet || 0,
+        mainNet: data.mainNet || 0
+      }
+      trendInfo = data.trendData || []
+    } else {
+      // 正式API数据格式
+      volumeInfo = data.volumeData || {}
+      fundsInfo = data.fundsData || {}
+      trendInfo = data.trendData || []
+    }
+    
+    volumeData.value = {
+      totalVolume: volumeInfo.totalVolume || 0,
+      volumeChange: volumeInfo.volumeChange || 0,
+      volumeChangePct: volumeInfo.volumeChangePct || 0,
+      northNet: fundsInfo.northNet || 0,
+      mainNet: fundsInfo.mainNet || 0,
+      trendData: trendInfo
+    }
+    
+    console.log('处理后的成交额数据:', volumeData.value)
+    updateChart(trendInfo)
+    
+    return volumeData.value
+  }
+  
+  return await fetchWithFallback(
+    () => getVolumeData(),
+    () => testVolumeDataMapping(),
+    processVolumeData
+  )
+}
+
+// 查看详情
+const viewDetails = () => {
+  console.log('查看资金流向详情')
+}
+
+// 刷新数据（供父组件调用）
+const refreshData = async () => {
+  await fetchData()
+}
+
+// 响应式处理
+const handleResize = () => {
+  if (chartInstance.value) {
+    chartInstance.value.resize()
+  }
+}
+
+// 生命周期
+onMounted(async () => {
+  await nextTick()
+  initChart()
+  await fetchData()
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  if (chartInstance.value) {
+    chartInstance.value.dispose()
+  }
+  window.removeEventListener('resize', handleResize)
+})
+
+// 暴露方法给父组件
+defineExpose({
+  refreshData
+})
+</script>
+
+<style scoped>
+.volume-card {
+  height: 400px;
+  border-radius: 8px;
+  transition: all 0.3s ease;
+}
+
+.volume-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.card-content {
+  height: 320px;
+  display: flex;
+  flex-direction: column;
+}
+
+.volume-stats {
+  margin-bottom: 16px;
+}
+
+.main-volume {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+
+.total-volume :deep(.el-statistic__content) {
+  font-size: 28px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.volume-title {
+  font-size: 14px;
+  color: #606266;
+  font-weight: 500;
+}
+
+.volume-change {
+  text-align: right;
+}
+
+.change-label {
+  display: block;
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 4px;
+}
+
+.change-value {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.positive .change-value {
+  color: #f56c6c;
+}
+
+.negative .change-value {
+  color: #67c23a;
+}
+
+.neutral .change-value {
+  color: #909399;
+}
+
+.fund-indicators {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fund-tag {
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+.chart-container {
+  flex: 1;
+  min-height: 0;
+}
+
+.volume-chart {
+  width: 100%;
+  height: 100%;
+}
+
+/* 响应式适配 */
+@media (max-width: 768px) {
+  .main-volume {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .fund-indicators {
+    justify-content: center;
+  }
+  
+  .total-volume :deep(.el-statistic__content) {
+    font-size: 24px;
+  }
+}
+</style>

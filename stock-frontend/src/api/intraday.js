@@ -1,0 +1,37 @@
+import request from '@/utils/request'
+
+/**
+ * 获取指数分时数据
+ * @param {string} indexCode - 指数代码
+ * @returns {Promise}
+ */
+export function getIntradayData(indexCode) {
+  return request({
+    url: `/api/v1/intraday/${indexCode}`,
+    method: 'get',
+    timeout: 90000 // 分时数据可能需要更长时间
+  })
+}
+
+/**
+ * 测试分时数据字段映射 - 验证前后端字段对应关系
+ * @returns {Promise}
+ */
+export function testIntradayDataMapping() {
+  return request({
+    url: '/api/v1/intraday/test-data-mapping',
+    method: 'get',
+    timeout: 30000
+  })
+}
+
+/**
+ * 获取所有指数列表
+ * @returns {Promise}
+ */
+export function getIndexList() {
+  return request({
+    url: '/api/v1/intraday/',
+    method: 'get'
+  })
+}

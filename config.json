@@ -1,0 +1,73 @@
+{
+  "system": {
+    "name": "股市复盘系统",
+    "version": "1.0.0",
+    "description": "基于Vue3+Element Plus+FastAPI的专业A股市场复盘系统"
+  },
+  "api": {
+    "host": "localhost",
+    "port": 8000,
+    "cors_origins": [
+      "http://localhost:8080",
+      "http://127.0.0.1:8080"
+    ]
+  },
+  "frontend": {
+    "host": "localhost", 
+    "port": 8080,
+    "api_base_url": "http://localhost:8000"
+  },
+  "data": {
+    "refresh_interval": 30,
+    "retry_count": 3,
+    "timeout": 15,
+    "sources": {
+      "primary": "东方财富",
+      "backup": "akshare"
+    }
+  },
+  "indices": {
+    "default": [
+      {
+        "code": "000001",
+        "name": "上证指数",
+        "market": "SH"
+      },
+      {
+        "code": "399001", 
+        "name": "深证成指",
+        "market": "SZ"
+      },
+      {
+        "code": "399006",
+        "name": "创业板指", 
+        "market": "SZ"
+      },
+      {
+        "code": "000688",
+        "name": "科创综指",
+        "market": "SH"
+      }
+    ]
+  },
+  "features": {
+    "auto_refresh": true,
+    "theme_switch": true,
+    "mobile_responsive": true,
+    "chart_animation": true,
+    "error_retry": true
+  },
+  "ui": {
+    "theme": {
+      "primary_color": "#409eff",
+      "rise_color": "#f56c6c",
+      "fall_color": "#67c23a", 
+      "neutral_color": "#909399"
+    },
+    "layout": {
+      "desktop_columns": 2,
+      "mobile_columns": 1,
+      "card_spacing": 20
+    }
+  }
+}

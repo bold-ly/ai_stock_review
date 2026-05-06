@@ -1,0 +1,231 @@
+// 全局样式文件
+@use "./variables.scss" as *;
+
+// 金融场景配色规范
+:root {
+  // 涨跌颜色
+  --color-rise: #f56c6c;      // 红色 - 上涨
+  --color-fall: #67c23a;      // 绿色 - 下跌
+  --color-neutral: #909399;   // 灰色 - 平盘
+  
+  // Element Plus 主题色
+  --el-color-primary: #409eff;
+  
+  // 背景色
+  --bg-color: #f5f7fa;
+  --card-bg-color: #ffffff;
+  
+  // 文字颜色
+  --text-color-primary: #303133;
+  --text-color-regular: #606266;
+  --text-color-secondary: #909399;
+  --text-color-placeholder: #c0c4cc;
+  
+  // 边框颜色
+  --border-color-base: #dcdfe6;
+  --border-color-light: #e4e7ed;
+  --border-color-lighter: #ebeef5;
+  --border-color-extra-light: #f2f6fc;
+}
+
+// 全局重置样式
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+// 滚动条样式
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+// 卡片通用样式
+.dashboard-card {
+  border-radius: 8px;
+  border: 1px solid var(--border-color-lighter);
+  transition: all 0.3s ease;
+  
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  }
+}
+
+// 数值颜色类
+.positive {
+  color: var(--color-rise) !important;
+}
+
+.negative {
+  color: var(--color-fall) !important;
+}
+
+.neutral {
+  color: var(--color-neutral) !important;
+}
+
+// 响应式断点
+@media (max-width: 768px) {
+  .mobile-hidden {
+    display: none !important;
+  }
+}
+
+@media (min-width: 769px) {
+  .desktop-hidden {
+    display: none !important;
+  }
+}
+
+// Element Plus 组件样式覆盖
+.el-card {
+  border-radius: 8px;
+  
+  .el-card__header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-color-lighter);
+  }
+  
+  .el-card__body {
+    padding: 20px;
+  }
+}
+
+.el-button--text {
+  padding: 0;
+}
+
+.el-progress-bar__outer {
+  border-radius: 4px;
+}
+
+.el-progress-bar__inner {
+  border-radius: 4px;
+}
+
+// 图表容器通用样式
+.chart-container {
+  position: relative;
+  
+  .chart-loading {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+  }
+}
+
+// 统计数值样式
+.stat-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+// 百分比样式
+.percent-value {
+  font-variant-numeric: tabular-nums;
+  
+  &.positive::before {
+    content: '+';
+  }
+}
+
+// 金额样式
+.amount-value {
+  font-variant-numeric: tabular-nums;
+  
+  &::after {
+    content: '亿';
+    font-size: 0.8em;
+    margin-left: 2px;
+    color: var(--text-color-secondary);
+  }
+}
+
+// 动画效果
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-in-up {
+  animation: fadeInUp 0.6s ease-out;
+}
+
+// 加载状态
+.loading-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+}
+
+// 错误状态
+.error-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+  color: var(--text-color-secondary);
+  
+  .error-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    color: var(--color-neutral);
+  }
+  
+  .error-text {
+    font-size: 14px;
+  }
+}
+
+// 空状态
+.empty-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+  color: var(--text-color-secondary);
+  
+  .empty-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    color: var(--color-neutral);
+  }
+  
+  .empty-text {
+    font-size: 14px;
+  }
+}

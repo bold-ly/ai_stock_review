@@ -325,8 +325,23 @@ class DatabaseManager:
             # 手动构建DataFrame
             df = pd.DataFrame(rows, columns=['trade_date', 'trade_time', 'open_price', 'high_price', 'low_price', 'close_price', 'volume', 'amount'])
             
-            # 转换为与API相同的格式
-            df['时间'] = pd.to_datetime(df['trade_date'].astype(str) + ' ' + df['trade_time'].astype(str))
+            # 转换为与API相同的格式 - 正确处理datetime格式
+            datetime_strings = []
+            for _, row in df.iterrows():
+                date_str = str(row['trade_date'])
+                time_str = str(row['trade_time'])
+                # 确保时间格式正确
+                if isinstance(row['trade_time'], timedelta):
+                    # 如果是timedelta对象，转换为时间字符串
+                    total_seconds = int(row['trade_time'].total_seconds())
+                    hours = total_seconds // 3600
+                    minutes = (total_seconds % 3600) // 60
+                    seconds = total_seconds % 60
+                    time_str = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+                datetime_str = f"{date_str} {time_str}"
+                datetime_strings.append(datetime_str)
+            
+            df['时间'] = pd.to_datetime(datetime_strings)
             df['开盘'] = df['open_price']
             df['最高'] = df['high_price']
             df['最低'] = df['low_price']
@@ -413,8 +428,29 @@ class DatabaseManager:
             connection.close()
             
             if result:
-                result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
-                return result
+                # 确保数据类型转换，避免 Decimal 类型问题
+                converted_result = {
+                    'limit_down': int(result.get('limit_down', 0)),
+                    'down_5_to_limit': int(result.get('down_5_to_limit', 0)),
+                    'down_1_to_5': int(result.get('down_1_to_5', 0)),
+                    'down_0_to_1': int(result.get('down_0_to_1', 0)),
+                    'flat': int(result.get('flat', 0)),
+                    'up_0_to_1': int(result.get('up_0_to_1', 0)),
+                    'up_1_to_5': int(result.get('up_1_to_5', 0)),
+                    'up_5_to_limit': int(result.get('up_5_to_limit', 0)),
+                    'limit_up': int(result.get('limit_up', 0)),
+                    'total_up': int(result.get('total_up', 0)),
+                    'total_down': int(result.get('total_down', 0)),
+                    'total_flat': int(result.get('total_flat', 0)),
+                    'up_ratio': float(result.get('up_ratio', 0)),
+                    'down_ratio': float(result.get('down_ratio', 0)),
+                    'flat_ratio': float(result.get('flat_ratio', 0)),
+                    'total_stocks': int(result.get('total_stocks', 0)),
+                    'data_source': str(result.get('data_source', '')),
+                    'date': result['trade_time'].strftime('%Y-%m-%d %H:%M:%S'),
+                    'from_database': True
+                }
+                return converted_result
             return None
         except Error as e:
             print(f"读取市场分布数据错误: {e}")
