@@ -66,6 +66,15 @@ def get_market_volume_data(retry_count: int = 3):
             sz_volume = sz_stocks[volume_col].sum() / 100000000  # 转换为亿
             total_volume = sh_volume + sz_volume
             
+            # 处理 NaN 值
+            import math
+            if isinstance(sh_volume, float) and (math.isnan(sh_volume) or math.isinf(sh_volume)):
+                sh_volume = 0
+            if isinstance(sz_volume, float) and (math.isnan(sz_volume) or math.isinf(sz_volume)):
+                sz_volume = 0
+            if isinstance(total_volume, float) and (math.isnan(total_volume) or math.isinf(total_volume)):
+                total_volume = 0
+            
             if total_volume > 0:
                 print(f"  ✓ 实时行情汇总获取成功")
                 print(f"    沪市成交额: {sh_volume:.2f}亿")
@@ -160,6 +169,11 @@ def get_northbound_funds(retry_count: int = 3):
             
             # 尝试不同的字段名
             north_net = latest['当日资金流入']
+            
+            # 处理 NaN 值
+            import math
+            if isinstance(north_net, float) and (math.isnan(north_net) or math.isinf(north_net)):
+                north_net = 0
 
             if north_net != 0:
                 print(f"  ✓ 历史数据接口获取成功")
@@ -193,6 +207,15 @@ def get_northbound_funds(retry_count: int = 3):
                     sz_net = df_individual_sz['成交净买额'].sum() / 100000000
                     north_net = sh_net + sz_net
                     
+                    # 处理 NaN 值
+                    import math
+                    if isinstance(sh_net, float) and (math.isnan(sh_net) or math.isinf(sh_net)):
+                        sh_net = 0
+                    if isinstance(sz_net, float) and (math.isnan(sz_net) or math.isinf(sz_net)):
+                        sz_net = 0
+                    if isinstance(north_net, float) and (math.isnan(north_net) or math.isinf(north_net)):
+                        north_net = 0
+                    
                     print(f"  ✓ 个股资金流向接口获取成功")
                     print(f"    沪股通净流入: {sh_net:.2f}亿")
                     print(f"    深股通净流入: {sz_net:.2f}亿")
@@ -221,6 +244,7 @@ def get_main_funds(retry_count: int = 3):
     返回:
         dict: 包含主力资金数据
     """
+    print("【3/4】获取主力资金数据")
     print("  → 尝试市场资金流向接口...")
     for attempt in range(retry_count):
         try:
@@ -247,6 +271,11 @@ def get_main_funds(retry_count: int = 3):
                     except:
                         main_net = 0
                 
+                # 处理 NaN 值
+                import math
+                if isinstance(main_net, float) and (math.isnan(main_net) or math.isinf(main_net)):
+                    main_net = 0
+                
                 print(f"  ✓ 市场资金流向接口获取成功")
                 print(f"    主力净流入-净额: {main_net:.2f}亿")
                 
@@ -256,6 +285,12 @@ def get_main_funds(retry_count: int = 3):
         except Exception as e:
             if attempt == retry_count - 1:
                 print(f"  ✗ 市场资金流向接口失败: {e}")
+    
+    # 如果所有尝试都失败，返回默认值
+    print("  ✗ 无法获取主力资金数据，返回默认值")
+    return {
+        'main_net': 0
+    }
 
 
 def get_volume_trend(retry_count: int = 3, days: int = 10):
@@ -300,6 +335,15 @@ def get_volume_trend(retry_count: int = 3, days: int = 10):
                     sz_vol = sz_row.get('volume', 0) / 100000000  # 转换为亿
                     total_vol = sh_vol + sz_vol
                     
+                    # 处理 NaN 值
+                    import math
+                    if isinstance(sh_vol, float) and (math.isnan(sh_vol) or math.isinf(sh_vol)):
+                        sh_vol = 0
+                    if isinstance(sz_vol, float) and (math.isnan(sz_vol) or math.isinf(sz_vol)):
+                        sz_vol = 0
+                    if isinstance(total_vol, float) and (math.isnan(total_vol) or math.isinf(total_vol)):
+                        total_vol = 0
+                    
                     # 处理日期格式
                     date_value = sh_row.get('date', '')
                     if isinstance(date_value, str):
@@ -324,6 +368,10 @@ def get_volume_trend(retry_count: int = 3, days: int = 10):
         except Exception as e:
             if attempt == retry_count - 1:
                 print(f"  ✗ 指数历史数据获取失败: {e}")
+    
+    # 如果所有尝试都失败，返回空列表
+    print("  ✗ 无法获取成交额趋势数据，返回空列表")
+    return []
 
 
 
@@ -347,11 +395,11 @@ def analyze_market_volume(retry_count: int = 3):
     print("【检查】检查数据库中是否已有今日数据")
     existing_data = db_manager.get_market_volume_data(trade_date=today)
     if existing_data:
-        print(f"  ✓ 数据库中已有今日数据")
-        user_input = input("  是否重新获取？(y/n): ").strip().lower()
-        if user_input != 'y':
-            print("  → 使用数据库中的数据")
-            return existing_data
+        # print(f"  ✓ 数据库中已有今日数据")
+        # user_input = input("  是否重新获取？(y/n): ").strip().lower()
+        # if user_input != 'y':
+        #     print("  → 使用数据库中的数据")
+        return existing_data
     else:
         print("  ✗ 数据库中无今日数据，开始获取...")
     print()
@@ -381,14 +429,23 @@ def analyze_market_volume(retry_count: int = 3):
     
     # 2. 获取北向资金数据
     north_data = get_northbound_funds(retry_count)
+    if not north_data:
+        print("  ✗ 北向资金数据获取失败，使用默认值")
+        north_data = {'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0}
     print()
     
     # 3. 获取主力资金数据
     main_data = get_main_funds(retry_count)
+    if not main_data:
+        print("  ✗ 主力资金数据获取失败，使用默认值")
+        main_data = {'main_net': 0}
     print()
     
     # 4. 获取成交额趋势
     trend_data = get_volume_trend(retry_count, days=10)
+    if not trend_data:
+        print("  ✗ 成交额趋势数据获取失败，使用空列表")
+        trend_data = []
     print()
     
     # 5. 计算较昨日变化
@@ -419,17 +476,28 @@ def analyze_market_volume(retry_count: int = 3):
                 volume_change_pct = (volume_change / yesterday_volume) * 100
     
     # 汇总结果
+    import math
+    
+    def safe_value(value, default=0):
+        """安全处理值，将 NaN 和 None 转换为默认值"""
+        if value is None:
+            return default
+        if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+            return default
+        return value
+    
     result = {
-        'sh_volume': volume_data.get('sh_volume', 0),
-        'sz_volume': volume_data.get('sz_volume', 0),
-        'total_volume': volume_data.get('total_volume', 0),
-        'yesterday_volume': yesterday_volume,
-        'volume_change': volume_change,
-        'volume_change_pct': volume_change_pct,
-        'sh_connect_net': north_data.get('sh_connect_net', 0),
-        'sz_connect_net': north_data.get('sz_connect_net', 0),
-        'north_net': north_data.get('north_net', 0),
-        'main_net': main_data.get('main_net', 0),
+        'sh_volume': safe_value(volume_data.get('sh_volume', 0)),
+        'sz_volume': safe_value(volume_data.get('sz_volume', 0)),
+        'total_volume': safe_value(volume_data.get('total_volume', 0)),
+        'yesterday_volume': safe_value(yesterday_volume),
+        'volume_change': safe_value(volume_change),
+        'volume_change_pct': safe_value(volume_change_pct),
+        'trade_date': datetime.now().strftime('%Y-%m-%d'),
+        'sh_connect_net': safe_value(north_data.get('sh_connect_net', 0)),
+        'sz_connect_net': safe_value(north_data.get('sz_connect_net', 0)),
+        'north_net': safe_value(north_data.get('north_net', 0)),
+        'main_net': safe_value(main_data.get('main_net', 0)),
         'trend_data': trend_data,
         'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'data_source': '东方财富'
