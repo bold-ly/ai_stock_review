@@ -152,24 +152,17 @@ class SentimentService:
                 continue
         
         logger.error(f"未能找到最近 {days_back} 天内的情绪历史数据")
-        return self._get_mock_sentiment_data()
-    
-    def _get_mock_sentiment_data(self) -> Dict[str, Any]:
-        """返回模拟情绪数据作为最后的回退"""
         return {
-            'sentiment_score': 65.5,
-            'yesterday_avg_change': 1.25,
-            'max_continuous_board': 4,
-            'limit_up_count': 45,
-            'limit_down_count': 8,
-            'continuous_board_rate': 72.5,
-            'bomb_rate': 18.2,
-            'yesterday_up_count': 2850,
-            'yesterday_down_count': 1650,
-            'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'data_source': '模拟数据',
-            'is_mock': True
+            "success": False,
+            "message": f"未能获取最近 {days_back} 天内的情绪历史数据，请检查网络连接或稍后重试",
+            "data": [],
+            "trade_date": datetime.now().date(),
+            "total_count": 0,
+            "from_database": False,
+            "is_historical": False
         }
+    
+
     
     def get_sentiment_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """

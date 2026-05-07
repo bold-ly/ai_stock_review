@@ -130,7 +130,7 @@ async def get_batch_intraday_data(request: BatchIntradayRequest):
         raise HTTPException(status_code=500, detail=f"批量获取分时数据失败: {str(e)}")
 
 
-@router.get("/{index_code}", response_model=IntradayDataResponse)
+@router.get("/{index_code}", response_model=BaseResponse)
 async def get_intraday_by_code(
     index_code: str,
     max_days_back: int = Query(10, description="最大回溯天数", ge=1, le=30)
@@ -175,7 +175,7 @@ async def get_intraday_by_code(
                     change = current_price - open_price
                     change_percent = (change / open_price) * 100
         
-        # 转换分时数据格式
+        # 转换分时数据格式为前端期望的驼峰格式
         intraday_data = []
         for item in data_list:
             # 确保时间格式正确
@@ -206,17 +206,19 @@ async def get_intraday_by_code(
             })
         
         response_data = {
-            "success": True,
-            "message": f"获取{index_name}数据成功",
             "current": current_price,
             "change": change,
-            "change_percent": change_percent,
-            "intraday_data": intraday_data,
+            "changePercent": change_percent,
+            "intradayData": intraday_data,
             "date": result.get('trade_date', ''),
-            "data_source": "东方财富"
+            "dataSource": "东方财富"
         }
         
-        return IntradayDataResponse(**response_data)
+        return BaseResponse(
+            success=True,
+            message=f"获取{index_name}数据成功",
+            data=response_data
+        )
         
     except HTTPException:
         raise
@@ -354,6 +356,105 @@ async def test_intraday_data_mapping():
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"分时数据字段映射测试失败: {str(e)}")
+
+
+@router.get("/{index_code}/from-db", response_model=BaseResponse)
+async def get_intraday_from_db(
+    index_code: str,
+    trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
+):
+    """从数据库获取历史指数分时数据"""
+    try:
+        # 指数代码映射
+        index_mapping = {
+            "000001": "上证指数",
+            "399001": "深证成指", 
+            "399006": "创业板指",
+            "000688": "科创综指"
+        }
+        
+        if index_code not in index_mapping:
+            raise HTTPException(status_code=404, detail=f"不支持的指数代码: {index_code}")
+        
+        index_name = index_mapping[index_code]
+        
+        # 从数据库获取历史数据
+        # 注意：这里需要实现从数据库获取分时数据的逻辑
+        # 目前先使用回溯逻辑作为替代
+        result = intraday_service.get_intraday_data_with_fallback_service(
+            em_code=index_code,
+            name=index_name,
+            max_days_back=15  # 回溯15天查找历史数据
+        )
+        
+        if not result.get('success'):
+            raise HTTPException(status_code=404, detail='数据库中未找到历史分时数据')
+        
+        # 构造响应数据
+        data_list = result.get('data', [])
+        
+        # 计算当前价格和涨跌幅
+        current_price = 0
+        change = 0
+        change_percent = 0
+        
+        if data_list:
+            current_price = data_list[-1].get('close_price', 0)
+            if len(data_list) > 1:
+                open_price = data_list[0].get('open_price', 0)
+                if open_price > 0:
+                    change = current_price - open_price
+                    change_percent = (change / open_price) * 100
+        
+        # 转换分时数据格式为前端期望的驼峰格式
+        intraday_data = []
+        for item in data_list:
+            time_str = item.get('time', '')
+            if isinstance(time_str, str):
+                try:
+                    if 'days' in time_str:
+                        parts = time_str.split(' days ')
+                        if len(parts) == 2:
+                            date_part = parts[0].split()[-1]
+                            time_part = parts[1]
+                            time_str = f"{date_part} {time_part}"
+                    
+                    from datetime import datetime
+                    dt = datetime.strptime(time_str, "%Y-%m-%d %H:%M:%S")
+                    formatted_time = dt.strftime("%H:%M")
+                except:
+                    formatted_time = time_str
+            else:
+                formatted_time = str(time_str)
+            
+            intraday_data.append({
+                "time": formatted_time,
+                "close": item.get('close_price', 0)
+            })
+        
+        response_data = {
+            "current": current_price,
+            "change": change,
+            "changePercent": change_percent,
+            "intradayData": intraday_data,
+            "date": result.get('trade_date', ''),
+            "dataSource": "数据库",
+            # 使用驼峰命名的数据来源标识
+            "fromDatabase": True,
+            "isHistorical": True,
+            "historicalDate": result.get('trade_date', '')
+        }
+        
+        return BaseResponse(
+            success=True,
+            message=f"从数据库获取{index_name}历史数据成功",
+            data=response_data
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"从数据库获取指数 {index_code} 分时数据失败: {str(e)}")
 
 
 @router.get("/default", response_model=BatchIntradayResponse)

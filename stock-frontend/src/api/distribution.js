@@ -15,6 +15,20 @@ export function getDistributionData(params = {}) {
 }
 
 /**
+ * 从数据库获取历史涨跌分布数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getDistributionDataFromDB(params = {}) {
+  return request({
+    url: '/api/v1/distribution/from-db',
+    method: 'get',
+    params,
+    timeout: 30000
+  })
+}
+
+/**
  * 从数据库获取历史分布数据
  * @param {Object} params - 查询参数
  * @returns {Promise}

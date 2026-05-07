@@ -8,6 +8,7 @@ import os
 current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
+from stock_ai_system.db_manager import DatabaseManager
 
 from datetime import datetime, date
 from typing import Optional, Dict, Any
@@ -17,22 +18,8 @@ import logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-try:
-    from db_manager import DatabaseManager
-except ImportError:
-    logger.warning("无法导入DatabaseManager，使用模拟类")
-    class DatabaseManager:
-        def __init__(self):
-            pass
-        
-        def init_database(self):
-            pass
-        
-        def get_limit_board_effect(self, trade_date=None):
-            return None
-        
-        def save_limit_board_effect(self, data):
-            return True
+
+
 
 
 class LimitBoardEffectService:
@@ -152,32 +139,17 @@ class LimitBoardEffectService:
                 continue
         
         logger.error(f"未能找到最近 {days_back} 天内的打板效应历史数据")
-        return self._get_mock_data()
-    
-    def _get_mock_data(self) -> Dict[str, Any]:
-        """返回模拟数据"""
         return {
-            'non_yizi_count': 50,
-            'success_rate': 65.5,
-            'profit_rate': 3.2,
-            'comprehensive_score': 72.0,
-            'dist_down_10': 2,
-            'dist_down_8': 3,
-            'dist_down_6': 5,
-            'dist_down_4': 8,
-            'dist_down_2': 12,
-            'dist_flat': 15,
-            'dist_up_2': 18,
-            'dist_up_4': 12,
-            'dist_up_6': 8,
-            'dist_up_8': 5,
-            'dist_up_10': 3,
-            'success_count': 33,
-            'total_count': 50,
-            'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'data_source': '模拟数据'
+            "success": False,
+            "message": f"未能获取到最近 {days_back} 天内的打板效应历史数据，请检查网络连接或稍后重试",
+            "data": [],
+            "trade_date": datetime.now().date(),
+            "total_count": 0,
+            "from_database": False,
+            "is_historical": False
         }
     
+
     def get_limit_board_effect_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """获取打板效应摘要"""
         try:

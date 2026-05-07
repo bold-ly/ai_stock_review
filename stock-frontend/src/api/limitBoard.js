@@ -15,6 +15,20 @@ export function getLimitBoardData(params = {}) {
 }
 
 /**
+ * 从数据库获取历史涨停板统计数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getLimitBoardDataFromDB(params = {}) {
+  return request({
+    url: '/api/v1/limit-board/from-db',
+    method: 'get',
+    params,
+    timeout: 30000
+  })
+}
+
+/**
  * 获取涨停板摘要数据
  * @param {Object} params - 查询参数
  * @returns {Promise}
@@ -68,6 +82,20 @@ export function getLimitBoardEffectData(params = {}) {
 }
 
 /**
+ * 从数据库获取历史打板效应数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getLimitBoardEffectDataFromDB(params = {}) {
+  return request({
+    url: '/api/v1/limit-board/effect/from-db',
+    method: 'get',
+    params,
+    timeout: 30000
+  })
+}
+
+/**
  * 获取打板效应摘要
  * @param {Object} params - 查询参数
  * @returns {Promise}
@@ -100,6 +128,20 @@ export function testLimitBoardEffectDataMapping() {
   return request({
     url: '/api/v1/limit-board/test-effect-data-mapping',
     method: 'get',
+    timeout: 30000
+  })
+}
+
+/**
+ * 从数据库获取历史涨停板数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getLimitBoardFromDB(params = {}) {
+  return request({
+    url: '/api/v1/limit-board/from-db',
+    method: 'get',
+    params,
     timeout: 30000
   })
 }

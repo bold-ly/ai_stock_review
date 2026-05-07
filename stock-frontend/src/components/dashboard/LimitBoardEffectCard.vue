@@ -92,7 +92,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Promotion } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getLimitBoardEffectData, testLimitBoardEffectDataMapping } from '@/api/limitBoard'
+import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
@@ -243,77 +243,66 @@ const initChart = () => {
 
 // 更新图表数据
 const updateChart = (distribution) => {
-  if (!chartInstance.value) return
+  console.log('updateChart被调用, chartInstance存在:', !!chartInstance.value)
+  console.log('分布数据:', distribution)
+  
+  if (!chartInstance.value) {
+    console.error('图表实例不存在，尝试重新初始化')
+    initChart()
+    if (!chartInstance.value) {
+      console.error('重新初始化失败')
+      return
+    }
+  }
 
   const chartData = [
-    distribution.down10,
-    distribution.down8,
-    distribution.down6,
-    distribution.down4,
-    distribution.down2,
-    distribution.flat,
-    distribution.up2,
-    distribution.up4,
-    distribution.up6,
-    distribution.up8,
-    distribution.up10
+    distribution.down10 || 0,
+    distribution.down8 || 0,
+    distribution.down6 || 0,
+    distribution.down4 || 0,
+    distribution.down2 || 0,
+    distribution.flat || 0,
+    distribution.up2 || 0,
+    distribution.up4 || 0,
+    distribution.up6 || 0,
+    distribution.up8 || 0,
+    distribution.up10 || 0
   ]
 
-  chartInstance.value.setOption({
-    series: [{ data: chartData }]
-  })
+  console.log('图表数据数组:', chartData)
+
+  try {
+    chartInstance.value.setOption({
+      series: [{ data: chartData }]
+    })
+    console.log('图表更新成功')
+  } catch (error) {
+    console.error('图表更新失败:', error)
+  }
 }
 
 // 获取数据
 const fetchData = async () => {
-  const processEffectData = (data, isFromFallback) => {
+  const processEffectData = (data, isFromDatabase) => {
     console.log('处理打板效应数据:', data)
     
-    // 处理不同的数据格式
-    let processedData
-    
-    if (isFromFallback) {
-      // 测试接口数据格式
-      if (data.frontend_format) {
-        processedData = data.frontend_format
-      } else {
-        processedData = {
-          successRate: data.successRate || 0,
-          profitRate: data.profitRate || 0,
-          comprehensiveScore: data.comprehensiveScore || 0,
-          nonYiziCount: data.nonYiziCount || 0,
-          distDown10: data.distDown10 || 0,
-          distDown8: data.distDown8 || 0,
-          distDown6: data.distDown6 || 0,
-          distDown4: data.distDown4 || 0,
-          distDown2: data.distDown2 || 0,
-          distFlat: data.distFlat || 0,
-          distUp2: data.distUp2 || 0,
-          distUp4: data.distUp4 || 0,
-          distUp6: data.distUp6 || 0,
-          distUp8: data.distUp8 || 0,
-          distUp10: data.distUp10 || 0
-        }
-      }
-    } else {
-      // 正式API数据格式
-      processedData = {
-        successRate: data.success_rate || data.successRate || 0,
-        profitRate: data.profit_rate || data.profitRate || 0,
-        comprehensiveScore: data.comprehensive_score || data.comprehensiveScore || 0,
-        nonYiziCount: data.non_yizi_count || data.nonYiziCount || 0,
-        distDown10: data.dist_down_10 || data.distDown10 || 0,
-        distDown8: data.dist_down_8 || data.distDown8 || 0,
-        distDown6: data.dist_down_6 || data.distDown6 || 0,
-        distDown4: data.dist_down_4 || data.distDown4 || 0,
-        distDown2: data.dist_down_2 || data.distDown2 || 0,
-        distFlat: data.dist_flat || data.distFlat || 0,
-        distUp2: data.dist_up_2 || data.distUp2 || 0,
-        distUp4: data.dist_up_4 || data.distUp4 || 0,
-        distUp6: data.dist_up_6 || data.distUp6 || 0,
-        distUp8: data.dist_up_8 || data.distUp8 || 0,
-        distUp10: data.dist_up_10 || data.distUp10 || 0
-      }
+    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    const processedData = {
+      successRate: data.success_rate || data.successRate || 0,
+      profitRate: data.profit_rate || data.profitRate || 0,
+      comprehensiveScore: data.comprehensive_score || data.comprehensiveScore || 0,
+      nonYiziCount: data.non_yizi_count || data.nonYiziCount || 0,
+      distDown10: data.dist_down_10 || data.distDown10 || 0,
+      distDown8: data.dist_down_8 || data.distDown8 || 0,
+      distDown6: data.dist_down_6 || data.distDown6 || 0,
+      distDown4: data.dist_down_4 || data.distDown4 || 0,
+      distDown2: data.dist_down_2 || data.distDown2 || 0,
+      distFlat: data.dist_flat || data.distFlat || 0,
+      distUp2: data.dist_up_2 || data.distUp2 || 0,
+      distUp4: data.dist_up_4 || data.distUp4 || 0,
+      distUp6: data.dist_up_6 || data.distUp6 || 0,
+      distUp8: data.dist_up_8 || data.distUp8 || 0,
+      distUp10: data.dist_up_10 || data.distUp10 || 0
     }
     
     effectData.value = {
@@ -344,7 +333,7 @@ const fetchData = async () => {
   
   return await fetchWithFallback(
     () => getLimitBoardEffectData(),
-    () => testLimitBoardEffectDataMapping(),
+    () => getLimitBoardEffectDataFromDB(),
     processEffectData
   )
 }

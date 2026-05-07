@@ -11,6 +11,14 @@
         </el-tabs>
       </div>
       <div class="header-right">
+        <el-button 
+          type="primary" 
+          :icon="Refresh" 
+          :loading="isRefreshing"
+          @click="handleRefresh"
+        >
+          {{ isRefreshing ? '刷新中...' : '刷新数据' }}
+        </el-button>
         <el-button type="info" link size="small" @click="goToTest">
           字段测试
         </el-button>
@@ -75,6 +83,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
 import IndexCard from '@/components/dashboard/IndexCard.vue'
 import VolumeCard from '@/components/dashboard/VolumeCard.vue'
 import DistributionCard from '@/components/dashboard/DistributionCard.vue'
@@ -89,7 +98,7 @@ const router = useRouter()
 const activeTab = ref('home')
 const updateTime = ref('')
 const expandedPanels = ref([])
-const refreshTimer = ref(null)
+const isRefreshing = ref(false)
 
 // 组件引用
 const indexCardRef = ref(null)
@@ -167,10 +176,12 @@ const refreshAllData = async () => {
     if (successCount > 0) {
       updateCurrentTime()
       if (failCount > 0) {
-        ElMessage.warning(`部分数据刷新成功 (${successCount}/${promises.length})，后端可能正在加载数据`)
+        ElMessage.warning(`部分数据刷新成功 (${successCount}/${promises.length})`)
+      } else {
+        ElMessage.success('数据刷新成功')
       }
     } else if (failCount > 0) {
-      ElMessage.error('数据刷新失败，后端可能正在加载数据，请稍后重试')
+      ElMessage.error('数据刷新失败，请检查后端服务')
     }
   } catch (error) {
     console.error('数据刷新异常:', error)
@@ -178,15 +189,29 @@ const refreshAllData = async () => {
   }
 }
 
-// 设置定时刷新
-const setupAutoRefresh = () => {
-  // 立即刷新一次
-  refreshAllData()
+// 手动刷新处理
+const handleRefresh = async () => {
+  if (isRefreshing.value) {
+    return
+  }
   
-  // 设置定时刷新（30秒）
-  refreshTimer.value = setInterval(() => {
-    refreshAllData()
-  }, 30000)
+  isRefreshing.value = true
+  try {
+    await refreshAllData()
+  } finally {
+    isRefreshing.value = false
+  }
+}
+
+// 初始化加载数据
+const initializeData = async () => {
+  updateCurrentTime()
+  isRefreshing.value = true
+  try {
+    await refreshAllData()
+  } finally {
+    isRefreshing.value = false
+  }
 }
 
 // 跳转到测试页面
@@ -201,14 +226,7 @@ const goToDistributionTest = () => {
 
 // 生命周期
 onMounted(() => {
-  updateCurrentTime()
-  setupAutoRefresh()
-})
-
-onUnmounted(() => {
-  if (refreshTimer.value) {
-    clearInterval(refreshTimer.value)
-  }
+  initializeData()
 })
 </script>
 
@@ -257,6 +275,15 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 16px;
+}
+
+.header-right .el-button {
+  transition: all 0.3s ease;
+}
+
+.header-right .el-button:not(.is-link):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
 }
 
 .update-time {

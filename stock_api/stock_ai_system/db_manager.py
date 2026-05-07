@@ -861,6 +861,8 @@ class DatabaseManager:
     def save_market_volume_data(self, volume_data: Dict[str, Any]) -> bool:
         """保存市场成交额和资金流向数据"""
         try:
+            import math
+            
             connection = self.get_connection()
             if not connection:
                 return False
@@ -869,6 +871,15 @@ class DatabaseManager:
             
             trade_datetime = datetime.strptime(volume_data['date'], '%Y-%m-%d %H:%M:%S')
             trade_date = trade_datetime.date()
+            
+            # 清理NaN值，将NaN转换为None或0
+            def clean_value(value, default=0):
+                """清理数值，将NaN转换为默认值"""
+                if value is None:
+                    return default
+                if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+                    return default
+                return value
             
             sql = """
                 INSERT INTO market_volume_data 
@@ -887,10 +898,16 @@ class DatabaseManager:
             
             cursor.execute(sql, (
                 trade_date, trade_datetime, volume_data['data_source'],
-                volume_data['sh_volume'], volume_data['sz_volume'], volume_data['total_volume'],
-                volume_data['yesterday_volume'], volume_data['volume_change'],
-                volume_data['volume_change_pct'], volume_data['sh_connect_net'],
-                volume_data['sz_connect_net'], volume_data['north_net'], volume_data['main_net']
+                clean_value(volume_data.get('sh_volume', 0)),
+                clean_value(volume_data.get('sz_volume', 0)),
+                clean_value(volume_data.get('total_volume', 0)),
+                clean_value(volume_data.get('yesterday_volume', 0)),
+                clean_value(volume_data.get('volume_change', 0)),
+                clean_value(volume_data.get('volume_change_pct', 0)),
+                clean_value(volume_data.get('sh_connect_net', 0)),
+                clean_value(volume_data.get('sz_connect_net', 0)),
+                clean_value(volume_data.get('north_net', 0)),
+                clean_value(volume_data.get('main_net', 0))
             ))
             
             connection.commit()

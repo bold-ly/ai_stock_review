@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from datetime import datetime
 from typing import Optional, Dict, List, Any
-
+from stock_ai_system.db_manager import DatabaseManager
 # 直接导入原有的函数
 from stock_ai_system.get_market_volume import (
     get_market_volume_data,
@@ -21,25 +21,9 @@ from stock_ai_system.get_market_volume import (
     analyze_market_volume
 )
 
-try:
-    from db_manager import DatabaseManager
-except ImportError:
-    # 如果无法导入，创建一个简单的替代类
-    class DatabaseManager:
-        def __init__(self):
-            pass
-        
-        def init_database(self):
-            pass
-        
-        def get_market_volume_data(self, trade_date):
-            return None
-        
-        def save_market_volume_data(self, data):
-            return True
-        
-        def save_volume_trend_data(self, data):
-            return True
+
+
+
 
 
 class VolumeService:
@@ -142,7 +126,15 @@ class VolumeService:
                 continue
         
         logger.error(f"未能找到最近 {days_back} 天内的历史数据")
-        return self._get_mock_volume_data()
+        return {
+            "success": False,
+            "message": f"未能获取到 最近 {days_back} 天内的历史数据，请检查网络连接或稍后重试",
+            "data": [],
+            "trade_date": datetime.now().date(),
+            "total_count": 0,
+            "from_database": False,
+            "is_historical": False
+        }
     
     def get_market_volume_by_date(self, trade_date: str) -> Optional[Dict[str, Any]]:
         """根据日期获取市场成交额数据"""
@@ -153,26 +145,3 @@ class VolumeService:
             print(f"获取指定日期市场数据失败: {e}")
             return None
     
-    def _get_mock_volume_data(self) -> Dict[str, Any]:
-        """返回模拟成交额数据作为最后的回退"""
-        return {
-            'sh_volume': 2500.0,
-            'sz_volume': 3200.0,
-            'total_volume': 5700.0,
-            'yesterday_volume': 5400.0,
-            'volume_change': 300.0,
-            'volume_change_pct': 5.56,
-            'sh_connect_net': 15.5,
-            'sz_connect_net': 8.2,
-            'north_net': 23.7,
-            'main_net': -45.3,
-            'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'data_source': '模拟数据',
-            'is_mock': True,
-            'trend_data': [
-                {'date': '2026-05-01', 'total_volume': 5200.0},
-                {'date': '2026-05-02', 'total_volume': 5400.0},
-                {'date': '2026-05-05', 'total_volume': 5600.0},
-                {'date': '2026-05-06', 'total_volume': 5700.0}
-            ]
-        }

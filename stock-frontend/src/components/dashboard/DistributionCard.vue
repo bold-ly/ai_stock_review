@@ -72,13 +72,11 @@
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { DataAnalysis } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getDistributionData, testDataMapping } from '@/api/distribution'
+import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
+import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
-// 响应式数据
-const loading = ref(false)
-const chartRef = ref(null)
-const chartInstance = ref(null)
-const dataSourceInfo = ref('')
+// 使用数据源混入
+const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
 
 const distributionData = ref({
   limitDown: 0,
@@ -176,9 +174,17 @@ const initChart = () => {
 
 // 更新图表数据
 const updateChart = (data) => {
-  if (!chartInstance.value) return
-
+  console.log('updateChart被调用, chartInstance存在:', !!chartInstance.value)
   console.log('更新图表数据:', data)
+  
+  if (!chartInstance.value) {
+    console.error('图表实例不存在，尝试重新初始化')
+    initChart()
+    if (!chartInstance.value) {
+      console.error('重新初始化失败')
+      return
+    }
+  }
 
   const chartData = [
     data.limitDown || 0,      // 跌停
@@ -194,9 +200,14 @@ const updateChart = (data) => {
 
   console.log('图表数据数组:', chartData)
 
-  chartInstance.value.setOption({
-    series: [{ data: chartData }]
-  })
+  try {
+    chartInstance.value.setOption({
+      series: [{ data: chartData }]
+    })
+    console.log('图表更新成功')
+  } catch (error) {
+    console.error('图表更新失败:', error)
+  }
 }
 
 // 获取市场解读
@@ -217,109 +228,42 @@ const getMarketAnalysis = () => {
   }
 }
 
-// 获取数据来源类型
-const getDataSourceType = () => {
-  if (dataSourceInfo.value.includes('实时')) return 'success'
-  if (dataSourceInfo.value.includes('数据库')) return 'info'
-  if (dataSourceInfo.value.includes('历史')) return 'warning'
-  if (dataSourceInfo.value.includes('模拟')) return 'danger'
-  return 'info'
-}
-
 // 获取数据
 const fetchData = async () => {
-  try {
-    loading.value = true
-    console.log('开始获取涨跌分布数据...')
+  const processDistributionData = (data, isFromDatabase) => {
+    console.log('处理涨跌分布数据:', data)
     
-    // 调用修复后的市场分布API
-    const response = await getDistributionData()
-    
-    if (response.success && response.data) {
-      console.log('API返回数据:', response.data)
-      
-      // 直接使用驼峰格式的数据
-      distributionData.value = {
-        limitDown: response.data.limitDown || 0,
-        down5ToLimit: response.data.down5ToLimit || 0,
-        down1To5: response.data.down1To5 || 0,
-        down0To1: response.data.down0To1 || 0,
-        flat: response.data.flat || 0,
-        up0To1: response.data.up0To1 || 0,
-        up1To5: response.data.up1To5 || 0,
-        up5ToLimit: response.data.up5ToLimit || 0,
-        limitUp: response.data.limitUp || 0,
-        totalUp: response.data.totalUp || 0,
-        totalDown: response.data.totalDown || 0,
-        totalFlat: response.data.totalFlat || 0,
-        upRatio: response.data.upRatio || 0,
-        downRatio: response.data.downRatio || 0,
-        flatRatio: response.data.flatRatio || 0,
-        totalStocks: response.data.totalStocks || 0
-      }
-      
-      console.log('处理后的数据:', distributionData.value)
-      
-      // 检查数据来源
-      let sourceInfo = '实时数据'
-      if (response.data.fromDatabase) {
-        sourceInfo = '数据库数据'
-      }
-      if (response.data.isHistorical) {
-        sourceInfo = `历史数据 (${response.data.historicalDate})`
-      }
-      if (response.data.isMock) {
-        sourceInfo = '模拟数据'
-      }
-      dataSourceInfo.value = sourceInfo
-      
-      console.log('数据来源:', sourceInfo)
-      
-      updateChart(distributionData.value)
-    } else {
-      console.error('API返回失败:', response.message)
+    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    distributionData.value = {
+      limitDown: data.limitDown || data.limit_down || 0,
+      down5ToLimit: data.down5ToLimit || data.down_5_to_limit || 0,
+      down1To5: data.down1To5 || data.down_1_to_5 || 0,
+      down0To1: data.down0To1 || data.down_0_to_1 || 0,
+      flat: data.flat || 0,
+      up0To1: data.up0To1 || data.up_0_to_1 || 0,
+      up1To5: data.up1To5 || data.up_1_to_5 || 0,
+      up5ToLimit: data.up5ToLimit || data.up_5_to_limit || 0,
+      limitUp: data.limitUp || data.limit_up || 0,
+      totalUp: data.totalUp || data.total_up || 0,
+      totalDown: data.totalDown || data.total_down || 0,
+      totalFlat: data.totalFlat || data.total_flat || 0,
+      upRatio: data.upRatio || data.up_ratio || 0,
+      downRatio: data.downRatio || data.down_ratio || 0,
+      flatRatio: data.flatRatio || data.flat_ratio || 0,
+      totalStocks: data.totalStocks || data.total_stocks || 0
     }
-  } catch (error) {
-    console.error('获取涨跌分布数据失败:', error)
     
-    // 如果API调用失败，尝试使用测试接口获取数据
-    try {
-      console.log('尝试使用测试接口获取数据...')
-      const testResponse = await testDataMapping()
-      
-      if (testResponse.success && testResponse.data && testResponse.data.frontend_format) {
-        console.log('测试接口返回数据:', testResponse.data.frontend_format)
-        
-        const testData = testResponse.data.frontend_format
-        distributionData.value = {
-          limitDown: testData.limitDown || 0,
-          down5ToLimit: testData.down5ToLimit || 0,
-          down1To5: testData.down1To5 || 0,
-          down0To1: testData.down0To1 || 0,
-          flat: testData.flat || 0,
-          up0To1: testData.up0To1 || 0,
-          up1To5: testData.up1To5 || 0,
-          up5ToLimit: testData.up5ToLimit || 0,
-          limitUp: testData.limitUp || 0,
-          totalUp: testData.totalUp || 0,
-          totalDown: testData.totalDown || 0,
-          totalFlat: testData.totalFlat || 0,
-          upRatio: testData.upRatio || 0,
-          downRatio: testData.downRatio || 0,
-          flatRatio: testData.flatRatio || 0,
-          totalStocks: testData.totalStocks || 0
-        }
-        
-        console.log('使用测试数据:', distributionData.value)
-        dataSourceInfo.value = '测试接口数据'
-        updateChart(distributionData.value)
-      }
-    } catch (testError) {
-      console.error('测试接口也失败:', testError)
-    }
-  } finally {
-    loading.value = false
+    console.log('处理后的涨跌分布数据:', distributionData.value)
+    updateChart(distributionData.value)
+    
+    return distributionData.value
   }
+  
+  return await fetchWithFallback(
+    () => getDistributionData(),
+    () => getDistributionDataFromDB(),
+    processDistributionData
+  )
 }
 
 // 查看详情

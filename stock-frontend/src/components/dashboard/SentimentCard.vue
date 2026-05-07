@@ -83,7 +83,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Odometer } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getSentimentData, testSentimentDataMapping } from '@/api/sentiment'
+import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
@@ -240,79 +240,84 @@ const initChart = () => {
 
 // 更新图表数据
 const updateChart = (data) => {
-  if (!chartInstance.value || !data.length) return
+  console.log('updateChart被调用, chartInstance存在:', !!chartInstance.value)
+  console.log('分时数据:', data)
+  
+  if (!chartInstance.value) {
+    console.error('图表实例不存在，尝试重新初始化')
+    initChart()
+    if (!chartInstance.value) {
+      console.error('重新初始化失败')
+      return
+    }
+  }
+  
+  if (!data || !data.length) {
+    console.warn('分时数据为空')
+    return
+  }
 
   const times = data.map(item => item.time)
   const limitUps = data.map(item => item.limitUpCount)
   const limitDowns = data.map(item => item.limitDownCount)
 
-  chartInstance.value.setOption({
-    xAxis: { data: times },
-    series: [
-      { data: limitUps },
-      { data: limitDowns }
-    ]
-  })
+  console.log('时间数据:', times)
+  console.log('涨停数据:', limitUps)
+  console.log('跌停数据:', limitDowns)
+
+  try {
+    chartInstance.value.setOption({
+      xAxis: { data: times },
+      series: [
+        { data: limitUps },
+        { data: limitDowns }
+      ]
+    })
+    console.log('图表更新成功')
+  } catch (error) {
+    console.error('图表更新失败:', error)
+  }
 }
 
 // 获取数据
 const fetchData = async () => {
-  const processSentimentData = (data, isFromFallback) => {
+  const processSentimentData = (data, isFromDatabase) => {
     console.log('处理市场情绪数据:', data)
     
-    // 处理不同的数据格式
-    let processedData
+    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    // 处理分时数据
+    let timeseriesData = []
+    const rawTimeseries = data.timeseries_data || data.timeseriesData || data.timeSeries || []
     
-    if (isFromFallback) {
-      // 测试接口数据格式
-      if (data.frontend_format) {
-        processedData = data.frontend_format
-      } else {
-        processedData = {
-          sentimentScore: data.sentimentScore || 0,
-          yesterdayAvgChange: data.yesterdayAvgChange || 0,
-          maxContinuousBoard: data.maxContinuousBoard || 0,
-          limitUpCount: data.limitUpCount || 0,
-          limitDownCount: data.limitDownCount || 0,
-          continuousBoardRate: data.continuousBoardRate || 0,
-          bombRate: data.bombRate || 0,
-          timeseriesData: data.timeseriesData || []
-        }
-      }
-    } else {
-      // 正式API数据格式
-      processedData = {
-        sentimentScore: data.sentiment_score || data.sentimentScore || 0,
-        yesterdayAvgChange: data.yesterday_avg_change || data.yesterdayAvgChange || 0,
-        maxContinuousBoard: data.max_continuous_board || data.maxContinuousBoard || 0,
-        limitUpCount: data.limit_up_count || data.limitUpCount || 0,
-        limitDownCount: data.limit_down_count || data.limitDownCount || 0,
-        continuousBoardRate: data.continuous_board_rate || data.continuousBoardRate || 0,
-        bombRate: data.bomb_rate || data.bombRate || 0,
-        timeseriesData: data.timeseries_data || data.timeseriesData || []
-      }
+    if (Array.isArray(rawTimeseries)) {
+      timeseriesData = rawTimeseries.map(item => ({
+        time: item.time || '',
+        limitUpCount: item.limit_up_count || item.limitUpCount || 0,
+        limitDownCount: item.limit_down_count || item.limitDownCount || 0
+      }))
     }
     
     sentimentData.value = {
-      sentimentScore: processedData.sentimentScore || 0,
-      yesterdayAvgChange: processedData.yesterdayAvgChange || 0,
-      maxContinuousBoard: processedData.maxContinuousBoard || 0,
-      limitUpCount: processedData.limitUpCount || 0,
-      limitDownCount: processedData.limitDownCount || 0,
-      continuousBoardRate: processedData.continuousBoardRate || 0,
-      bombRate: processedData.bombRate || 0,
-      timeseries: processedData.timeseriesData || []
+      sentimentScore: data.sentiment_score || data.sentimentScore || 0,
+      yesterdayAvgChange: data.yesterday_avg_change || data.yesterdayAvgChange || 0,
+      maxContinuousBoard: data.max_continuous_board || data.maxContinuousBoard || 0,
+      limitUpCount: data.limit_up_count || data.limitUpCount || 0,
+      limitDownCount: data.limit_down_count || data.limitDownCount || 0,
+      continuousBoardRate: data.continuous_board_rate || data.continuousBoardRate || 0,
+      bombRate: data.bomb_rate || data.bombRate || 0,
+      timeseries: timeseriesData
     }
     
     console.log('处理后的市场情绪数据:', sentimentData.value)
-    updateChart(processedData.timeseriesData || [])
+    console.log('分时数据:', timeseriesData)
+    updateChart(timeseriesData)
     
     return sentimentData.value
   }
   
   return await fetchWithFallback(
     () => getSentimentData(),
-    () => testSentimentDataMapping(),
+    () => getSentimentDataFromDB(),
     processSentimentData
   )
 }

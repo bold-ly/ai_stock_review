@@ -14,6 +14,21 @@ export function getIntradayData(indexCode) {
 }
 
 /**
+ * 从数据库获取历史指数分时数据
+ * @param {string} indexCode - 指数代码
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getIntradayDataFromDB(indexCode, params = {}) {
+  return request({
+    url: `/api/v1/intraday/${indexCode}/from-db`,
+    method: 'get',
+    params,
+    timeout: 30000
+  })
+}
+
+/**
  * 测试分时数据字段映射 - 验证前后端字段对应关系
  * @returns {Promise}
  */

@@ -51,7 +51,7 @@ def get_intraday_data(em_code: str, name: str, target_date: datetime = None, ret
     return None
 
 
-def get_intraday_data_with_fallback(em_code: str, name: str, max_days_back: int = 10) -> pd.DataFrame | None:
+def get_intraday_data_with_fallback(em_code: str, name: str, max_days_back: int = 1) -> pd.DataFrame | None:
     """获取分时数据，如果当天无数据则回溯获取最近交易日数据（避开周末）"""
     db_manager = DatabaseManager()
     current_date = datetime.now()

@@ -10,6 +10,7 @@ stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from typing import Optional, Dict, Any
+from stock_ai_system.db_manager import DatabaseManager
 
 # 直接导入原有的函数
 from stock_ai_system.get_market_distribution import (
@@ -19,22 +20,7 @@ from stock_ai_system.get_market_distribution import (
     print_distribution_summary
 )
 
-try:
-    from db_manager import DatabaseManager
-except ImportError:
-    # 如果无法导入，创建一个简单的替代类
-    class DatabaseManager:
-        def __init__(self):
-            pass
-        
-        def init_database(self):
-            pass
-        
-        def get_market_distribution(self):
-            return None
-        
-        def save_market_distribution(self, data):
-            return True
+
 
 
 class DistributionService:
@@ -129,32 +115,17 @@ class DistributionService:
                 continue
         
         logger.error(f"未能找到最近 {days_back} 天内的分布历史数据")
-        return self._get_mock_distribution_data()
-    
-    def _get_mock_distribution_data(self) -> Dict[str, Any]:
-        """返回模拟分布数据作为最后的回退"""
-        from datetime import datetime
         return {
-            'limit_down': 5,
-            'down_5_to_limit': 120,
-            'down_1_to_5': 850,
-            'down_0_to_1': 1200,
-            'flat': 300,
-            'up_0_to_1': 1300,
-            'up_1_to_5': 650,
-            'up_5_to_limit': 65,
-            'limit_up': 10,
-            'total_up': 2025,
-            'total_down': 2175,
-            'total_flat': 300,
-            'up_ratio': 45.0,
-            'down_ratio': 48.3,
-            'flat_ratio': 6.7,
-            'total_stocks': 4500,
-            'data_source': '模拟数据',
-            'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'is_mock': True
+            "success": False,
+            "message": f"未能获取到最近 {days_back} 天内的分布历史数据，请检查网络连接或稍后重试",
+            "data": [],
+            "trade_date": datetime.now().date(),
+            "total_count": 0,
+            "from_database": False,
+            "is_historical": False
         }
+    
+
     
     def filter_stocks(self, df):
         """过滤股票数据"""

@@ -98,7 +98,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { Trophy } from '@element-plus/icons-vue'
-import { getLimitBoardData, testLimitBoardDataMapping } from '@/api/limitBoard'
+import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
@@ -189,50 +189,24 @@ const calculateStrengthScore = (data) => {
 
 // 获取数据
 const fetchData = async () => {
-  const processLimitBoardData = (data, isFromFallback) => {
+  const processLimitBoardData = (data, isFromDatabase) => {
     console.log('处理涨停板数据:', data)
     
-    // 处理不同的数据格式
-    let processedData
-    
-    if (isFromFallback) {
-      // 测试接口数据格式
-      if (data.frontend_format) {
-        processedData = data.frontend_format
-      } else {
-        processedData = {
-          bombRate: data.bombRate || 0,
-          sealAmount: data.sealAmount || 0,
-          maxBoardStock: data.maxBoardStock || '',
-          maxBoardCount: data.maxBoardCount || 0,
-          oneBoard: data.oneBoard || 0,
-          twoBoard: data.twoBoard || 0,
-          threeBoard: data.threeBoard || 0,
-          highBoard: data.highBoard || 0,
-          oneBoardRate: data.oneBoardRate || 0,
-          twoBoardRate: data.twoBoardRate || 0,
-          threeBoardRate: data.threeBoardRate || 0,
-          highBoardRate: data.highBoardRate || 0,
-          limitUpCount: data.limitUpCount || 0
-        }
-      }
-    } else {
-      // 正式API数据格式
-      processedData = {
-        bombRate: data.bomb_rate || data.bombRate || 0,
-        sealAmount: data.seal_amount || data.sealAmount || 0,
-        maxBoardStock: data.max_board_stock || data.maxBoardStock || '',
-        maxBoardCount: data.max_board_count || data.maxBoardCount || 0,
-        oneBoard: data.one_board || data.oneBoard || 0,
-        twoBoard: data.two_board || data.twoBoard || 0,
-        threeBoard: data.three_board || data.threeBoard || 0,
-        highBoard: data.high_board || data.highBoard || 0,
-        oneBoardRate: data.one_board_rate || data.oneBoardRate || 0,
-        twoBoardRate: data.two_board_rate || data.twoBoardRate || 0,
-        threeBoardRate: data.three_board_rate || data.threeBoardRate || 0,
-        highBoardRate: data.high_board_rate || data.highBoardRate || 0,
-        limitUpCount: data.limit_up_count || data.limitUpCount || 0
-      }
+    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    const processedData = {
+      bombRate: data.bomb_rate || data.bombRate || 0,
+      sealAmount: data.seal_amount || data.sealAmount || 0,
+      maxBoardStock: data.max_board_stock || data.maxBoardStock || '',
+      maxBoardCount: data.max_board_count || data.maxBoardCount || 0,
+      oneBoard: data.one_board || data.oneBoard || 0,
+      twoBoard: data.two_board || data.twoBoard || 0,
+      threeBoard: data.three_board || data.threeBoard || 0,
+      highBoard: data.high_board || data.highBoard || 0,
+      oneBoardRate: data.one_board_rate || data.oneBoardRate || 0,
+      twoBoardRate: data.two_board_rate || data.twoBoardRate || 0,
+      threeBoardRate: data.three_board_rate || data.threeBoardRate || 0,
+      highBoardRate: data.high_board_rate || data.highBoardRate || 0,
+      limitUpCount: data.limit_up_count || data.limitUpCount || 0
     }
     
     // 计算涨停强度评分
@@ -250,7 +224,7 @@ const fetchData = async () => {
   
   return await fetchWithFallback(
     () => getLimitBoardData(),
-    () => testLimitBoardDataMapping(),
+    () => getLimitBoardDataFromDB(),
     processLimitBoardData
   )
 }

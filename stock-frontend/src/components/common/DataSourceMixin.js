@@ -1,6 +1,7 @@
 /**
  * 数据源处理混入
  * 为所有图表组件提供统一的数据源处理逻辑
+ * 数据获取优先级：实时数据 -> 数据库历史数据
  */
 import { ref } from 'vue'
 
@@ -11,9 +12,7 @@ export function useDataSource() {
   // 获取数据来源类型样式
   const getDataSourceType = () => {
     if (dataSourceInfo.value.includes('实时')) return 'success'
-    if (dataSourceInfo.value.includes('数据库')) return 'info'
-    if (dataSourceInfo.value.includes('历史')) return 'warning'
-    if (dataSourceInfo.value.includes('模拟') || dataSourceInfo.value.includes('测试')) return 'danger'
+    if (dataSourceInfo.value.includes('数据库') || dataSourceInfo.value.includes('历史')) return 'warning'
     return 'info'
   }
 
@@ -22,17 +21,12 @@ export function useDataSource() {
     let sourceInfo = '实时数据'
     
     if (response.data) {
-      if (response.data.fromDatabase) {
+      if (response.data.fromDatabase || response.data.from_database) {
         sourceInfo = '数据库数据'
       }
-      if (response.data.isHistorical) {
-        sourceInfo = `历史数据 (${response.data.historicalDate || ''})`
-      }
-      if (response.data.isMock) {
-        sourceInfo = '模拟数据'
-      }
-      if (response.data.dataSource && response.data.dataSource.includes('测试')) {
-        sourceInfo = '测试接口数据'
+      if (response.data.isHistorical || response.data.is_historical) {
+        const date = response.data.historicalDate || response.data.historical_date || ''
+        sourceInfo = `历史数据${date ? ' (' + date + ')' : ''}`
       }
     }
     
@@ -40,53 +34,49 @@ export function useDataSource() {
     return sourceInfo
   }
 
-  // 通用的双重数据源获取逻辑
+  // 通用的双重数据源获取逻辑：实时数据 -> 数据库历史数据
   const fetchWithFallback = async (primaryApi, fallbackApi, dataProcessor) => {
     try {
       loading.value = true
-      console.log('开始获取数据...')
+      console.log('开始获取实时数据...')
       
-      // 尝试主要API
+      // 尝试主要API（实时数据）
       try {
         const response = await primaryApi()
         
         if (response.success && response.data) {
-          console.log('主要API返回数据:', response.data)
+          console.log('实时API返回数据:', response.data)
           const sourceInfo = setDataSourceInfo(response)
           console.log('数据来源:', sourceInfo)
           
           return dataProcessor(response.data, false)
         } else {
-          console.error('主要API返回失败:', response.message)
-          throw new Error(response.message || '主要API调用失败')
+          console.error('实时API返回失败:', response.message)
+          throw new Error(response.message || '实时API调用失败')
         }
       } catch (primaryError) {
-        console.error('主要API调用失败:', primaryError)
+        console.error('实时API调用失败:', primaryError)
         
-        // 如果主要API失败，尝试回退API
+        // 如果实时API失败，尝试从数据库获取历史数据
         if (fallbackApi) {
           try {
-            console.log('尝试使用回退接口获取数据...')
+            console.log('尝试从数据库获取历史数据...')
             const fallbackResponse = await fallbackApi()
             
             if (fallbackResponse.success && fallbackResponse.data) {
-              console.log('回退接口返回数据:', fallbackResponse.data)
+              console.log('数据库接口返回数据:', fallbackResponse.data)
               
-              // 处理测试接口的数据格式
-              let processedData
-              if (fallbackResponse.data.frontend_format) {
-                processedData = fallbackResponse.data.frontend_format
-              } else {
-                processedData = fallbackResponse.data
-              }
+              dataSourceInfo.value = '数据库历史数据'
+              console.log('使用数据库历史数据')
               
-              dataSourceInfo.value = '测试接口数据'
-              console.log('使用回退数据:', processedData)
-              
-              return dataProcessor(processedData, true)
+              return dataProcessor(fallbackResponse.data, true)
+            } else {
+              console.error('数据库接口返回失败:', fallbackResponse.message)
+              throw new Error('数据库中也没有可用数据')
             }
           } catch (fallbackError) {
-            console.error('回退接口也失败:', fallbackError)
+            console.error('数据库接口也失败:', fallbackError)
+            throw new Error('无法获取实时数据和历史数据')
           }
         }
         

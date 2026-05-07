@@ -15,6 +15,20 @@ export function getSentimentData(params = {}) {
 }
 
 /**
+ * 从数据库获取历史市场情绪数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getSentimentDataFromDB(params = {}) {
+  return request({
+    url: '/api/v1/sentiment/from-db',
+    method: 'get',
+    params,
+    timeout: 30000
+  })
+}
+
+/**
  * 获取市场情绪摘要
  * @param {Object} params - 查询参数
  * @returns {Promise}
@@ -61,6 +75,20 @@ export function testSentimentDataMapping() {
   return request({
     url: '/api/v1/sentiment/test-data-mapping',
     method: 'get',
+    timeout: 30000
+  })
+}
+
+/**
+ * 从数据库获取历史情绪数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getSentimentFromDB(params = {}) {
+  return request({
+    url: '/api/v1/sentiment/from-db',
+    method: 'get',
+    params,
     timeout: 30000
   })
 }

@@ -68,7 +68,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Histogram } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getVolumeData, testVolumeDataMapping } from '@/api/volume'
+import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
@@ -233,37 +233,29 @@ const updateChart = (data) => {
 
 // 获取数据
 const fetchData = async () => {
-  const processVolumeData = (data, isFromFallback) => {
+  const processVolumeData = (data, isFromDatabase) => {
     console.log('处理成交额数据:', data)
     
-    // 处理不同的数据格式
-    let volumeInfo, fundsInfo, trendInfo
-    
-    if (isFromFallback) {
-      // 测试接口数据格式
-      volumeInfo = {
-        totalVolume: data.totalVolume || 0,
-        volumeChange: data.volumeChange || 0,
-        volumeChangePct: data.volumeChangePct || 0
-      }
-      fundsInfo = {
-        northNet: data.northNet || 0,
-        mainNet: data.mainNet || 0
-      }
-      trendInfo = data.trendData || []
-    } else {
-      // 正式API数据格式
-      volumeInfo = data.volumeData || {}
-      fundsInfo = data.fundsData || {}
-      trendInfo = data.trendData || []
+    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    const volumeInfo = data.volumeData || {
+      totalVolume: data.total_volume || 0,
+      volumeChange: data.volume_change || 0,
+      volumeChangePct: data.volume_change_pct || 0
     }
     
+    const fundsInfo = data.fundsData || {
+      northNet: data.north_net || 0,
+      mainNet: data.main_net || 0
+    }
+    
+    const trendInfo = data.trendData || []
+    
     volumeData.value = {
-      totalVolume: volumeInfo.totalVolume || 0,
-      volumeChange: volumeInfo.volumeChange || 0,
-      volumeChangePct: volumeInfo.volumeChangePct || 0,
-      northNet: fundsInfo.northNet || 0,
-      mainNet: fundsInfo.mainNet || 0,
+      totalVolume: volumeInfo.totalVolume || volumeInfo.total_volume || 0,
+      volumeChange: volumeInfo.volumeChange || volumeInfo.volume_change || 0,
+      volumeChangePct: volumeInfo.volumeChangePct || volumeInfo.volume_change_pct || 0,
+      northNet: fundsInfo.northNet || fundsInfo.north_net || 0,
+      mainNet: fundsInfo.mainNet || fundsInfo.main_net || 0,
       trendData: trendInfo
     }
     
@@ -275,7 +267,7 @@ const fetchData = async () => {
   
   return await fetchWithFallback(
     () => getVolumeData(),
-    () => testVolumeDataMapping(),
+    () => getVolumeDataFromDB(),
     processVolumeData
   )
 }

@@ -221,7 +221,16 @@ class IntradayService:
                 continue
         
         logger.error(f"未能找到 {name} 最近 {days_back} 天内的历史分时数据")
-        return self._get_mock_intraday_data(name)
+        return {
+            "success": False,
+            "message": f"未能获取到 {name} 的分时数据，请检查网络连接或稍后重试",
+            "data": [],
+            "index_name": name,
+            "trade_date": datetime.now().date(),
+            "total_count": 0,
+            "from_database": False,
+            "is_historical": False
+        }
     
     def _convert_dataframe_to_response(
         self, df, name: str, trade_date=None, 
@@ -324,59 +333,7 @@ class IntradayService:
         
         return result
     
-    def _get_mock_intraday_data(self, name: str) -> Dict[str, Any]:
-        """返回模拟分时数据作为最后的回退"""
-        # 生成模拟的分时数据
-        mock_data = []
-        base_price = 3000.0
-        
-        # 生成9:30到15:00的分时数据
-        from datetime import time
-        start_hour, start_minute = 9, 30
-        
-        for i in range(240):  # 240个分钟点
-            minutes = start_minute + i
-            hours = start_hour + minutes // 60
-            minutes = minutes % 60
-            
-            # 跳过中午休市时间 11:30-13:00
-            if hours == 11 and minutes >= 30:
-                continue
-            if hours == 12:
-                continue
-            if hours == 13 and minutes == 0:
-                continue
-            
-            # 模拟价格波动
-            import random
-            price_change = random.uniform(-0.02, 0.02)
-            current_price = base_price * (1 + price_change)
-            
-            mock_data.append({
-                "time": f"{hours:02d}:{minutes:02d}",
-                "open_price": current_price,
-                "high_price": current_price * 1.001,
-                "low_price": current_price * 0.999,
-                "close_price": current_price,
-                "volume": random.randint(1000000, 5000000),
-                "amount": current_price * random.randint(1000000, 5000000) / 1000000
-            })
-            
-            if hours >= 15:
-                break
-        
-        return {
-            "success": True,
-            "message": f"返回 {name} 模拟分时数据",
-            "data": mock_data,
-            "index_name": name,
-            "trade_date": datetime.now().date(),
-            "total_count": len(mock_data),
-            "from_database": False,
-            "is_historical": False,
-            "is_mock": True
-        }
-    
+
     def get_batch_intraday_data(
         self, 
         indices: List[Dict[str, str]], 

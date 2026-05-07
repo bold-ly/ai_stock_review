@@ -307,3 +307,71 @@ async def get_main_funds():
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取主力资金数据失败: {str(e)}")
+
+
+@router.get("/from-db", response_model=BaseResponse)
+async def get_volume_from_db(
+    trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)"),
+    days: int = Query(10, description="趋势数据天数", ge=1, le=30)
+):
+    """从数据库获取历史成交额数据"""
+    try:
+        # 从数据库获取历史数据
+        if trade_date:
+            data = volume_service.get_market_volume_by_date(trade_date)
+        else:
+            # 获取最近的数据库数据
+            data = volume_service.analyze_market_volume(force_refresh=False, days=days)
+        
+        if not data:
+            raise HTTPException(status_code=404, detail="数据库中未找到历史成交额数据")
+        
+        # 转换为前端期望的驼峰格式
+        volume_data = {
+            'shVolume': float(data.get('sh_volume', 0)),
+            'szVolume': float(data.get('sz_volume', 0)),
+            'totalVolume': float(data.get('total_volume', 0)),
+            'yesterdayVolume': float(data.get('yesterday_volume', 0)),
+            'volumeChange': float(data.get('volume_change', 0)),
+            'volumeChangePct': float(data.get('volume_change_pct', 0)),
+            'tradeDate': str(data.get('trade_date', data.get('date', '')))
+        }
+        
+        funds_data = {
+            'shConnectNet': float(data.get('sh_connect_net', 0)),
+            'szConnectNet': float(data.get('sz_connect_net', 0)),
+            'northNet': float(data.get('north_net', 0)),
+            'mainNet': float(data.get('main_net', 0))
+        }
+        
+        trend_data = []
+        for item in data.get('trend_data', []):
+            trend_data.append({
+                'date': str(item.get('date', '')),
+                'shVolume': float(item.get('sh_volume', 0)),
+                'szVolume': float(item.get('sz_volume', 0)),
+                'totalVolume': float(item.get('total_volume', 0))
+            })
+        
+        response_data = {
+            'volumeData': volume_data,
+            'fundsData': funds_data,
+            'trendData': trend_data,
+            'date': str(data.get('date', '')),
+            'dataSource': '数据库',
+            # 添加数据来源标识
+            'fromDatabase': True,
+            'isHistorical': True,
+            'historicalDate': str(data.get('date', ''))
+        }
+        
+        return BaseResponse(
+            success=True,
+            message="从数据库获取历史成交额数据成功",
+            data=response_data
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"从数据库获取成交额数据失败: {str(e)}")

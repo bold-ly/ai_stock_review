@@ -11,29 +11,12 @@ sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from datetime import datetime, date
 from typing import Optional, Dict, Any
-
+from stock_ai_system.db_manager import DatabaseManager
 # 直接导入原有的函数
 from stock_ai_system.get_limit_board_data import (
     get_limit_board_statistics,
     add_anti_crawler_delay
 )
-
-try:
-    from db_manager import DatabaseManager
-except ImportError:
-    # 如果无法导入，创建一个简单的替代类
-    class DatabaseManager:
-        def __init__(self):
-            pass
-        
-        def init_database(self):
-            pass
-        
-        def get_limit_board_statistics(self, trade_date=None):
-            return None
-        
-        def save_limit_board_statistics(self, data):
-            return True
 
 
 class LimitBoardService:
@@ -144,30 +127,17 @@ class LimitBoardService:
                 continue
         
         logger.error(f"未能找到最近 {days_back} 天内的涨停板历史数据")
-        return self._get_mock_limit_board_data()
-    
-    def _get_mock_limit_board_data(self) -> Dict[str, Any]:
-        """返回模拟涨停板数据作为最后的回退"""
         return {
-            'bomb_rate': 22.5,
-            'seal_amount': 1250.8,
-            'max_board_stock': '示例股票',
-            'max_board_count': 5,
-            'max_board_change': 9.98,
-            'one_board': 35,
-            'two_board': 12,
-            'three_board': 6,
-            'high_board': 3,
-            'one_board_rate': 62.5,
-            'two_board_rate': 21.4,
-            'three_board_rate': 10.7,
-            'high_board_rate': 5.4,
-            'limit_up_count': 56,
-            'bomb_count': 16,
-            'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-            'data_source': '模拟数据',
-            'is_mock': True
+            "success": False,
+            "message": f"未能获取到 最近 {days_back} 天内的分时数据，请检查网络连接或稍后重试",
+            "data": [],
+            "trade_date": datetime.now().date(),
+            "total_count": 0,
+            "from_database": False,
+            "is_historical": False
         }
+    
+
     
     def get_limit_board_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """

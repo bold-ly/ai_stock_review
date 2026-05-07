@@ -64,7 +64,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getIntradayData, testIntradayDataMapping } from '@/api/intraday'
+import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
@@ -207,32 +207,15 @@ const updateChart = (data) => {
 
 // 获取数据
 const fetchData = async () => {
-  const processIntradayData = (data, isFromFallback) => {
+  const processIntradayData = (data, isFromDatabase) => {
     console.log('处理分时数据:', data)
     
-    // 处理不同的数据格式
-    let processedData
-    
-    if (isFromFallback) {
-      // 测试接口数据格式
-      if (data.frontend_format) {
-        processedData = data.frontend_format
-      } else {
-        processedData = {
-          current: data.current || 0,
-          change: data.change || 0,
-          changePercent: data.changePercent || 0,
-          intradayData: data.intradayData || []
-        }
-      }
-    } else {
-      // 正式API数据格式
-      processedData = {
-        current: data.current || 0,
-        change: data.change || 0,
-        changePercent: data.change_percent || data.changePercent || 0,
-        intradayData: data.intraday_data || data.intradayData || []
-      }
+    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    const processedData = {
+      current: data.current || 0,
+      change: data.change || 0,
+      changePercent: data.change_percent || data.changePercent || 0,
+      intradayData: data.intraday_data || data.intradayData || []
     }
     
     indexData.value = {
@@ -248,9 +231,10 @@ const fetchData = async () => {
     return indexData.value
   }
   
+  // 使用数据库回退：实时数据 -> 数据库历史数据
   return await fetchWithFallback(
     () => getIntradayData(selectedIndex.value),
-    () => testIntradayDataMapping(),
+    () => getIntradayDataFromDB(selectedIndex.value),
     processIntradayData
   )
 }

@@ -15,6 +15,20 @@ export function getVolumeData(params = {}) {
 }
 
 /**
+ * 从数据库获取历史成交额数据
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getVolumeDataFromDB(params = {}) {
+  return request({
+    url: '/api/v1/volume/from-db',
+    method: 'get',
+    params,
+    timeout: 30000
+  })
+}
+
+/**
  * 获取成交额趋势数据
  * @param {Object} params - 查询参数
  * @returns {Promise}
