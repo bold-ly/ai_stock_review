@@ -7,5 +7,5 @@ DB_CONFIG = {
     'host': 'localhost',
     'database': 'stock_db',
     'user': 'root',
-    'password': 'ly123456'
+    'password': '123456'
 }

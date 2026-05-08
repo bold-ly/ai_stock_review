@@ -28,7 +28,7 @@ class LimitBoardService:
     
     def get_limit_board_statistics(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
-        获取涨停板统计数据 - 带完善的数据库回退机制
+        获取涨停板统计数据 - 优先获取实时数据
         
         参数:
             retry_count: 重试次数
@@ -56,32 +56,7 @@ class LimitBoardService:
                 logger.error(f"获取指定日期涨停板数据失败: {e}")
                 return None
         
-        # 如果强制刷新，直接调用原函数
-        if force_refresh:
-            try:
-                logger.info("强制刷新，直接获取实时涨停板数据")
-                result = get_limit_board_statistics(retry_count)
-                if result:
-                    # 保存到数据库
-                    try:
-                        self.db_manager.save_limit_board_statistics(result)
-                        logger.info("实时涨停板数据已保存到数据库")
-                    except Exception as e:
-                        logger.warning(f"保存涨停板数据到数据库失败: {e}")
-                    return result
-            except Exception as e:
-                logger.error(f"获取实时涨停板数据失败: {e}")
-        
-        # 先尝试获取今日数据库数据
-        try:
-            existing_data = self.db_manager.get_limit_board_statistics()
-            if existing_data:
-                logger.info("从数据库获取到今日涨停板数据")
-                return existing_data
-        except Exception as e:
-            logger.warning(f"从数据库获取今日涨停板数据失败: {e}")
-        
-        # 尝试获取实时数据
+        # 优先尝试获取实时数据
         try:
             logger.info("尝试获取实时涨停板数据")
             result = get_limit_board_statistics(retry_count)
@@ -96,8 +71,20 @@ class LimitBoardService:
         except Exception as e:
             logger.error(f"获取实时涨停板数据失败: {e}")
         
-        # 如果实时数据获取失败，回退到最近的历史数据
-        logger.warning("实时涨停板数据获取失败，尝试获取最近的历史数据")
+        # 如果实时数据获取失败，从数据库获取今日数据
+        try:
+            logger.info("实时数据获取失败，尝试从数据库获取今日涨停板数据")
+            existing_data = self.db_manager.get_limit_board_statistics()
+            if existing_data:
+                logger.info("从数据库获取到今日涨停板数据")
+                existing_data['from_database'] = True
+                existing_data['is_historical'] = False
+                return existing_data
+        except Exception as e:
+            logger.warning(f"从数据库获取今日涨停板数据失败: {e}")
+        
+        # 如果今日数据也没有，回退到最近的历史数据
+        logger.warning("今日数据不存在，尝试获取最近的历史数据")
         return self._get_latest_limit_board_data(days_back=7)
     
     def _get_latest_limit_board_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
