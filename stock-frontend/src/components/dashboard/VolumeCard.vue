@@ -146,7 +146,7 @@ const initChart = () => {
     grid: {
       left: '3%',
       right: '8%',
-      bottom: '8%',
+      bottom: '15%',
       top: '5%',
       containLabel: true
     },
@@ -159,7 +159,9 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 12
+        fontSize: 10,
+        interval: 0 ,
+        rotate: 45
       }
     },
     yAxis: [

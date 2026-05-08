@@ -194,7 +194,7 @@ const initChart = () => {
     },
     legend: {
       data: ['涨停', '跌停'],
-      bottom: 0,
+      bottom: 5,
       textStyle: {
         color: '#606266',
         fontSize: 12
@@ -216,7 +216,8 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 11
+        fontSize: 10,
+        interval: 0
       }
     },
     yAxis: {
