@@ -8,18 +8,11 @@ import time
 import random
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
+import tushare as ts
 
-# Tushare token配置（可选）
-try:
-    import tushare as ts
-    TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"
-    ts.set_token(TUSHARE_TOKEN)
-    pro = ts.pro_api()
-    TUSHARE_AVAILABLE = True
-except ImportError:
-    TUSHARE_AVAILABLE = False
-    pro = None
-
+TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"
+ts.set_token(TUSHARE_TOKEN)
+pro = ts.pro_api()
 
 def add_anti_crawler_delay():
     """添加反爬虫延迟"""

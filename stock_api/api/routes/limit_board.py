@@ -305,7 +305,11 @@ async def get_limit_board_effect(
             'successCount': int(data.get('success_count', 0)),
             'totalCount': int(data.get('total_count', 0)),
             'date': str(data.get('date', '')),
-            'dataSource': str(data.get('data_source', '东方财富'))
+            'dataSource': str(data.get('data_source', '东方财富')),
+            # 添加数据来源标识
+            'fromDatabase': data.get('from_database', False),
+            'isHistorical': data.get('is_historical', False),
+            'historicalDate': data.get('historical_date', '')
         }
         
         return BaseResponse(
