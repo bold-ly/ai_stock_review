@@ -81,7 +81,7 @@
 
       <!-- 收益分布图 -->
       <div class="chart-container">
-        <div class="chart-title">昨日涨停次日涨幅分布</div>
+        <div class="chart-title">今日开盘涨幅分布</div>
         <div ref="chartRef" class="effect-chart"></div>
       </div>
     </div>
@@ -175,16 +175,51 @@ const formatPercent = (value) => {
 
 // 初始化图表
 const initChart = () => {
-  if (!chartRef.value) return
+  console.log('initChart被调用, chartRef存在:', !!chartRef.value)
+  
+  if (!chartRef.value) {
+    console.warn('图表容器DOM未就绪')
+    return
+  }
 
-  chartInstance.value = echarts.init(chartRef.value)
+  // 检查容器尺寸
+  const rect = chartRef.value.getBoundingClientRect()
+  console.log('图表容器尺寸:', rect.width, 'x', rect.height)
+  
+  if (rect.width === 0 || rect.height === 0) {
+    console.warn('图表容器尺寸为0，延迟初始化')
+    setTimeout(() => initChart(), 100)
+    return
+  }
+
+  try {
+    chartInstance.value = echarts.init(chartRef.value)
+    console.log('ECharts实例创建成功')
+  } catch (error) {
+    console.error('ECharts实例创建失败:', error)
+    return
+  }
   
   const option = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: 'transparent',
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: {
+        type: 'shadow'
+      },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        const point = params[0]
+        return `${point.axisValue}: ${point.value}只`
+      }
+    },
     grid: {
       left: '3%',
       right: '3%',
       bottom: '8%',
-      top: '5%',
+      top: '10%',
       containLabel: true
     },
     xAxis: {
@@ -210,12 +245,15 @@ const initChart = () => {
       },
       splitLine: {
         lineStyle: { color: '#f0f2f5' }
-      }
+      },
+      minInterval: 1,
+      scale: true
     },
     series: [{
       type: 'bar',
       data: [],
       barWidth: '60%',
+      barMinHeight: 3,
       itemStyle: {
         color: (params) => {
           const colors = [
@@ -224,21 +262,23 @@ const initChart = () => {
           ]
           return colors[params.dataIndex] || '#409eff'
         }
+      },
+      label: {
+        show: true,
+        position: 'top',
+        formatter: (params) => {
+          return params.value > 0 ? params.value : ''
+        },
+        fontSize: 11,
+        color: '#303133',
+        fontWeight: 500,
+        distance: 5
       }
-    }],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff' },
-      formatter: (params) => {
-        const point = params[0]
-        return `${point.axisValue}: ${point.value}只`
-      }
-    }
+    }]
   }
 
   chartInstance.value.setOption(option)
+  console.log('图表配置设置成功')
 }
 
 // 更新图表数据
@@ -286,46 +326,29 @@ const fetchData = async () => {
   const processEffectData = (data, isFromDatabase) => {
     console.log('处理打板效应数据:', data)
     
-    // 统一处理数据格式（实时数据和数据库数据格式相同）
-    const processedData = {
-      successRate: data.success_rate || data.successRate || 0,
-      profitRate: data.profit_rate || data.profitRate || 0,
-      comprehensiveScore: data.comprehensive_score || data.comprehensiveScore || 0,
-      nonYiziCount: data.non_yizi_count || data.nonYiziCount || 0,
-      distDown10: data.dist_down_10 || data.distDown10 || 0,
-      distDown8: data.dist_down_8 || data.distDown8 || 0,
-      distDown6: data.dist_down_6 || data.distDown6 || 0,
-      distDown4: data.dist_down_4 || data.distDown4 || 0,
-      distDown2: data.dist_down_2 || data.distDown2 || 0,
-      distFlat: data.dist_flat || data.distFlat || 0,
-      distUp2: data.dist_up_2 || data.distUp2 || 0,
-      distUp4: data.dist_up_4 || data.distUp4 || 0,
-      distUp6: data.dist_up_6 || data.distUp6 || 0,
-      distUp8: data.dist_up_8 || data.distUp8 || 0,
-      distUp10: data.dist_up_10 || data.distUp10 || 0
-    }
-    
+    // 统一处理数据格式 - 后端返回驼峰格式
     effectData.value = {
-      successRate: processedData.successRate || 0,
-      profitRate: processedData.profitRate || 0,
-      comprehensiveScore: processedData.comprehensiveScore || 0,
-      nonYiziCount: processedData.nonYiziCount || 0,
+      successRate: data.successRate || data.success_rate || 0,
+      profitRate: data.profitRate || data.profit_rate || 0,
+      comprehensiveScore: data.comprehensiveScore || data.comprehensive_score || 0,
+      nonYiziCount: data.nonYiziCount || data.non_yizi_count || 0,
       distribution: {
-        down10: processedData.distDown10 || 0,
-        down8: processedData.distDown8 || 0,
-        down6: processedData.distDown6 || 0,
-        down4: processedData.distDown4 || 0,
-        down2: processedData.distDown2 || 0,
-        flat: processedData.distFlat || 0,
-        up2: processedData.distUp2 || 0,
-        up4: processedData.distUp4 || 0,
-        up6: processedData.distUp6 || 0,
-        up8: processedData.distUp8 || 0,
-        up10: processedData.distUp10 || 0
+        down10: data.distDown10 || data.dist_down_10 || 0,
+        down8: data.distDown8 || data.dist_down_8 || 0,
+        down6: data.distDown6 || data.dist_down_6 || 0,
+        down4: data.distDown4 || data.dist_down_4 || 0,
+        down2: data.distDown2 || data.dist_down_2 || 0,
+        flat: data.distFlat || data.dist_flat || 0,
+        up2: data.distUp2 || data.dist_up_2 || 0,
+        up4: data.distUp4 || data.dist_up_4 || 0,
+        up6: data.distUp6 || data.dist_up_6 || 0,
+        up8: data.distUp8 || data.dist_up_8 || 0,
+        up10: data.distUp10 || data.dist_up_10 || 0
       }
     }
     
     console.log('处理后的打板效应数据:', effectData.value)
+    console.log('分布数据:', effectData.value.distribution)
     updateChart(effectData.value.distribution)
     
     return effectData.value
@@ -359,7 +382,7 @@ const handleResize = () => {
 onMounted(async () => {
   await nextTick()
   initChart()
-  await fetchData()
+  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 
@@ -481,7 +504,8 @@ defineExpose({
 
 .chart-container {
   flex: 1;
-  min-height: 0;
+  min-height: 100px;
+  position: relative;
 }
 
 .chart-title {
@@ -494,6 +518,7 @@ defineExpose({
 .effect-chart {
   width: 100%;
   height: calc(100% - 24px);
+  min-height: 100px;
 }
 
 /* 响应式适配 */

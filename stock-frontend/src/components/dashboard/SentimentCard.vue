@@ -101,7 +101,7 @@ const sentimentData = ref({
   limitDownCount: 0,
   continuousBoardRate: 0,
   bombRate: 0,
-  timeseries: []
+  timeseriesData: []
 })
 
 // 计算属性
@@ -146,11 +146,60 @@ const formatPercent = (value) => {
 
 // 初始化图表
 const initChart = () => {
-  if (!chartRef.value) return
+  console.log('initChart被调用, chartRef存在:', !!chartRef.value)
+  
+  if (!chartRef.value) {
+    console.warn('图表容器DOM未就绪')
+    return
+  }
 
-  chartInstance.value = echarts.init(chartRef.value)
+  // 检查容器尺寸
+  const rect = chartRef.value.getBoundingClientRect()
+  console.log('图表容器尺寸:', rect.width, 'x', rect.height)
+  
+  if (rect.width === 0 || rect.height === 0) {
+    console.warn('图表容器尺寸为0，延迟初始化')
+    setTimeout(() => initChart(), 100)
+    return
+  }
+
+  try {
+    chartInstance.value = echarts.init(chartRef.value)
+    console.log('ECharts实例创建成功')
+  } catch (error) {
+    console.error('ECharts实例创建失败:', error)
+    return
+  }
   
   const option = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: 'transparent',
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: {
+        type: 'cross',
+        label: {
+          backgroundColor: '#6a7985'
+        }
+      },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        let result = `时间: ${params[0].axisValue}<br/>`
+        params.forEach(param => {
+          result += `${param.seriesName}: ${param.value}只<br/>`
+        })
+        return result
+      }
+    },
+    legend: {
+      data: ['涨停', '跌停'],
+      bottom: 0,
+      textStyle: {
+        color: '#606266',
+        fontSize: 12
+      }
+    },
     grid: {
       left: '3%',
       right: '3%',
@@ -211,31 +260,11 @@ const initChart = () => {
         symbol: 'circle',
         symbolSize: 4
       }
-    ],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff' },
-      formatter: (params) => {
-        let result = `时间: ${params[0].axisValue}<br/>`
-        params.forEach(param => {
-          result += `${param.seriesName}: ${param.value}只<br/>`
-        })
-        return result
-      }
-    },
-    legend: {
-      data: ['涨停', '跌停'],
-      bottom: 0,
-      textStyle: {
-        color: '#606266',
-        fontSize: 12
-      }
-    }
+    ]
   }
 
   chartInstance.value.setOption(option)
+  console.log('图表配置设置成功')
 }
 
 // 更新图表数据
@@ -285,9 +314,9 @@ const fetchData = async () => {
     console.log('处理市场情绪数据:', data)
     
     // 统一处理数据格式（实时数据和数据库数据格式相同）
-    // 处理分时数据
+    // 处理分时数据 - 后端返回的是 timeseriesData
     let timeseriesData = []
-    const rawTimeseries = data.timeseries_data || data.timeseriesData || data.timeSeries || []
+    const rawTimeseries = data.timeseriesData || data.timeseries_data || data.timeSeries || []
     
     if (Array.isArray(rawTimeseries)) {
       timeseriesData = rawTimeseries.map(item => ({
@@ -298,18 +327,18 @@ const fetchData = async () => {
     }
     
     sentimentData.value = {
-      sentimentScore: data.sentiment_score || data.sentimentScore || 0,
-      yesterdayAvgChange: data.yesterday_avg_change || data.yesterdayAvgChange || 0,
-      maxContinuousBoard: data.max_continuous_board || data.maxContinuousBoard || 0,
-      limitUpCount: data.limit_up_count || data.limitUpCount || 0,
-      limitDownCount: data.limit_down_count || data.limitDownCount || 0,
-      continuousBoardRate: data.continuous_board_rate || data.continuousBoardRate || 0,
-      bombRate: data.bomb_rate || data.bombRate || 0,
-      timeseries: timeseriesData
+      sentimentScore: data.sentimentScore || data.sentiment_score || 0,
+      yesterdayAvgChange: data.yesterdayAvgChange || data.yesterday_avg_change || 0,
+      maxContinuousBoard: data.maxContinuousBoard || data.max_continuous_board || 0,
+      limitUpCount: data.limitUpCount || data.limit_up_count || 0,
+      limitDownCount: data.limitDownCount || data.limit_down_count || 0,
+      continuousBoardRate: data.continuousBoardRate || data.continuous_board_rate || 0,
+      bombRate: data.bombRate || data.bomb_rate || 0,
+      timeseriesData: timeseriesData
     }
     
     console.log('处理后的市场情绪数据:', sentimentData.value)
-    console.log('分时数据:', timeseriesData)
+    console.log('分时数据长度:', timeseriesData.length)
     updateChart(timeseriesData)
     
     return sentimentData.value
@@ -343,7 +372,7 @@ const handleResize = () => {
 onMounted(async () => {
   await nextTick()
   initChart()
-  await fetchData()
+  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 
@@ -501,12 +530,14 @@ defineExpose({
 
 .chart-container {
   flex: 1;
-  min-height: 0;
+  min-height: 150px;
+  position: relative;
 }
 
 .sentiment-chart {
   width: 100%;
   height: 100%;
+  min-height: 150px;
 }
 
 /* 响应式适配 */

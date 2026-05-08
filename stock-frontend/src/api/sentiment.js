@@ -10,7 +10,7 @@ export function getSentimentData(params = {}) {
     url: '/api/v1/sentiment/market',
     method: 'get',
     params,
-    timeout: 90000 // 情绪数据可能需要更长时间
+    timeout: 900000 // 情绪数据可能需要更长时间
   })
 }
 

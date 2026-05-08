@@ -285,33 +285,33 @@ async def get_limit_board_effect(
             else:
                 raise HTTPException(status_code=500, detail="获取打板效应数据失败")
         
-        # 构造响应数据
-        effect_data = LimitBoardEffect(
-            non_yizi_count=data.get('non_yizi_count', 0),
-            success_rate=data.get('success_rate', 0),
-            profit_rate=data.get('profit_rate', 0),
-            comprehensive_score=data.get('comprehensive_score', 0),
-            dist_down_10=data.get('dist_down_10', 0),
-            dist_down_8=data.get('dist_down_8', 0),
-            dist_down_6=data.get('dist_down_6', 0),
-            dist_down_4=data.get('dist_down_4', 0),
-            dist_down_2=data.get('dist_down_2', 0),
-            dist_flat=data.get('dist_flat', 0),
-            dist_up_2=data.get('dist_up_2', 0),
-            dist_up_4=data.get('dist_up_4', 0),
-            dist_up_6=data.get('dist_up_6', 0),
-            dist_up_8=data.get('dist_up_8', 0),
-            dist_up_10=data.get('dist_up_10', 0),
-            success_count=data.get('success_count', 0),
-            total_count=data.get('total_count', 0),
-            date=data.get('date', ''),
-            data_source=data.get('data_source', '东方财富')
-        )
+        # 直接转换为前端期望的驼峰格式
+        frontend_data = {
+            'nonYiziCount': int(data.get('non_yizi_count', 0)),
+            'successRate': float(data.get('success_rate', 0)),
+            'profitRate': float(data.get('profit_rate', 0)),
+            'comprehensiveScore': float(data.get('comprehensive_score', 0)),
+            'distDown10': int(data.get('dist_down_10', 0)),
+            'distDown8': int(data.get('dist_down_8', 0)),
+            'distDown6': int(data.get('dist_down_6', 0)),
+            'distDown4': int(data.get('dist_down_4', 0)),
+            'distDown2': int(data.get('dist_down_2', 0)),
+            'distFlat': int(data.get('dist_flat', 0)),
+            'distUp2': int(data.get('dist_up_2', 0)),
+            'distUp4': int(data.get('dist_up_4', 0)),
+            'distUp6': int(data.get('dist_up_6', 0)),
+            'distUp8': int(data.get('dist_up_8', 0)),
+            'distUp10': int(data.get('dist_up_10', 0)),
+            'successCount': int(data.get('success_count', 0)),
+            'totalCount': int(data.get('total_count', 0)),
+            'date': str(data.get('date', '')),
+            'dataSource': str(data.get('data_source', '东方财富'))
+        }
         
         return BaseResponse(
             success=True,
             message="获取打板效应数据成功",
-            data=effect_data.dict()
+            data=frontend_data
         )
         
     except HTTPException:

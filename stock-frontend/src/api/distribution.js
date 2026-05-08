@@ -10,7 +10,7 @@ export function getDistributionData(params = {}) {
     url: '/api/v1/distribution/market',
     method: 'get',
     params,
-    timeout: 90000 // 分布数据可能需要更长时间
+    timeout: 900000 // 分布数据可能需要更长时间
   })
 }
 

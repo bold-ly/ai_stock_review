@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 // 创建axios实例
 const service = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000',
-  timeout: 60000 // 增加到60秒，给后端足够的数据加载时间
+  timeout: 120000 // 增加到120秒，给后端足够的数据加载时间（实时数据获取可能较慢）
 })
 
 // 请求拦截器

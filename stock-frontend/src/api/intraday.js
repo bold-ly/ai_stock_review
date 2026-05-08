@@ -9,7 +9,7 @@ export function getIntradayData(indexCode) {
   return request({
     url: `/api/v1/intraday/${indexCode}`,
     method: 'get',
-    timeout: 90000 // 分时数据可能需要更长时间
+    timeout: 900000 // 分时数据可能需要更长时间
   })
 }
 

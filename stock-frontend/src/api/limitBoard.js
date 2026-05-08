@@ -10,7 +10,7 @@ export function getLimitBoardData(params = {}) {
     url: '/api/v1/limit-board/statistics',
     method: 'get',
     params,
-    timeout: 90000 // 涨停板数据可能需要更长时间
+    timeout: 900000 // 涨停板数据可能需要更长时间
   })
 }
 

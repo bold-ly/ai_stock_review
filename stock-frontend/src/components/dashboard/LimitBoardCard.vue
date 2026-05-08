@@ -241,7 +241,7 @@ const refreshData = async () => {
 
 // 生命周期
 onMounted(() => {
-  fetchData()
+  // 不自动加载数据，等待父组件调用 refreshData()
 })
 
 // 暴露方法给父组件

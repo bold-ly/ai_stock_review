@@ -10,7 +10,7 @@ export function getVolumeData(params = {}) {
     url: '/api/v1/volume/market',
     method: 'get',
     params,
-    timeout: 90000 // 成交额数据可能需要更长时间
+    timeout: 900000 // 成交额数据可能需要更长时间
   })
 }
 

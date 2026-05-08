@@ -5,6 +5,9 @@
         <div class="header-left">
           <el-icon><DataAnalysis /></el-icon>
           <span class="card-title">市场涨跌分布</span>
+          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small" class="data-source-tag">
+            {{ dataSourceInfo }}
+          </el-tag>
         </div>
         <div class="header-right">
           <el-button type="primary" link size="small" @click="viewDetails">
@@ -43,9 +46,6 @@
         
         <!-- 数据来源信息 -->
         <div class="data-source-info">
-          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small">
-            {{ dataSourceInfo }}
-          </el-tag>
           <span class="total-stocks">总计: {{ distributionData.totalStocks }} 只</span>
         </div>
       </div>
@@ -78,6 +78,10 @@ import { useDataSource } from '@/components/common/DataSourceMixin.js'
 // 使用数据源混入
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
 
+// 图表相关
+const chartRef = ref(null)
+const chartInstance = ref(null)
+
 const distributionData = ref({
   limitDown: 0,
   down5ToLimit: 0,
@@ -99,16 +103,51 @@ const distributionData = ref({
 
 // 初始化图表
 const initChart = () => {
-  if (!chartRef.value) return
+  console.log('initChart被调用, chartRef存在:', !!chartRef.value)
+  
+  if (!chartRef.value) {
+    console.warn('图表容器DOM未就绪')
+    return
+  }
 
-  chartInstance.value = echarts.init(chartRef.value)
+  // 检查容器尺寸
+  const rect = chartRef.value.getBoundingClientRect()
+  console.log('图表容器尺寸:', rect.width, 'x', rect.height)
+  
+  if (rect.width === 0 || rect.height === 0) {
+    console.warn('图表容器尺寸为0，延迟初始化')
+    setTimeout(() => initChart(), 100)
+    return
+  }
+
+  try {
+    chartInstance.value = echarts.init(chartRef.value)
+    console.log('ECharts实例创建成功')
+  } catch (error) {
+    console.error('ECharts实例创建失败:', error)
+    return
+  }
   
   const option = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: 'transparent',
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: {
+        type: 'shadow'
+      },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        const point = params[0]
+        return `${point.axisValue}: ${point.value}只`
+      }
+    },
     grid: {
       left: '3%',
       right: '3%',
       bottom: '15%',
-      top: '5%',
+      top: '10%',
       containLabel: true
     },
     xAxis: {
@@ -134,12 +173,15 @@ const initChart = () => {
       },
       splitLine: {
         lineStyle: { color: '#f0f2f5' }
-      }
+      },
+      minInterval: 1,
+      scale: true
     },
     series: [{
       type: 'bar',
       data: [],
       barWidth: '70%',
+      barMinHeight: 3,
       itemStyle: {
         color: (params) => {
           const colors = [
@@ -155,21 +197,23 @@ const initChart = () => {
           ]
           return colors[params.dataIndex] || '#409eff'
         }
+      },
+      label: {
+        show: true,
+        position: 'top',
+        formatter: (params) => {
+          return params.value > 0 ? params.value : ''
+        },
+        fontSize: 11,
+        color: '#303133',
+        fontWeight: 500,
+        distance: 5
       }
-    }],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff' },
-      formatter: (params) => {
-        const point = params[0]
-        return `${point.axisValue}: ${point.value}只`
-      }
-    }
+    }]
   }
 
   chartInstance.value.setOption(option)
+  console.log('图表配置设置成功')
 }
 
 // 更新图表数据
@@ -233,7 +277,7 @@ const fetchData = async () => {
   const processDistributionData = (data, isFromDatabase) => {
     console.log('处理涨跌分布数据:', data)
     
-    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    // 统一处理数据格式 - 后端返回驼峰格式
     distributionData.value = {
       limitDown: data.limitDown || data.limit_down || 0,
       down5ToLimit: data.down5ToLimit || data.down_5_to_limit || 0,
@@ -254,6 +298,7 @@ const fetchData = async () => {
     }
     
     console.log('处理后的涨跌分布数据:', distributionData.value)
+    console.log('图表数据检查 - limitUp:', distributionData.value.limitUp, 'totalStocks:', distributionData.value.totalStocks)
     updateChart(distributionData.value)
     
     return distributionData.value
@@ -287,7 +332,7 @@ const handleResize = () => {
 onMounted(async () => {
   await nextTick()
   initChart()
-  await fetchData()
+  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 
@@ -332,6 +377,10 @@ defineExpose({
   font-size: 16px;
   font-weight: 600;
   color: #303133;
+}
+
+.data-source-tag {
+  margin-left: 8px;
 }
 
 .card-content {
@@ -399,13 +448,15 @@ defineExpose({
 
 .chart-container {
   flex: 1;
-  min-height: 0;
+  min-height: 120px;
   margin-bottom: 12px;
+  position: relative;
 }
 
 .distribution-chart {
   width: 100%;
   height: 100%;
+  min-height: 120px;
 }
 
 .market-analysis {

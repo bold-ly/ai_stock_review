@@ -118,6 +118,23 @@ const initChart = () => {
   chartInstance.value = echarts.init(chartRef.value)
   
   const option = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: 'transparent',
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: {
+        type: 'cross',
+        label: {
+          backgroundColor: '#6a7985'
+        }
+      },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        const point = params[0]
+        return `时间: ${point.axisValue}<br/>价格: ${point.value}`
+      }
+    },
     grid: {
       left: '3%',
       right: '3%',
@@ -161,7 +178,9 @@ const initChart = () => {
       type: 'line',
       data: [],
       smooth: true,
-      symbol: 'none',
+      symbol: 'circle',
+      symbolSize: 6,
+      showSymbol: false,
       lineStyle: {
         color: '#f56c6c',
         width: 2
@@ -176,17 +195,7 @@ const initChart = () => {
           ]
         }
       }
-    }],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff' },
-      formatter: (params) => {
-        const point = params[0]
-        return `时间: ${point.axisValue}<br/>价格: ${point.value}`
-      }
-    }
+    }]
   }
 
   chartInstance.value.setOption(option)
@@ -266,7 +275,7 @@ const handleResize = () => {
 onMounted(async () => {
   await nextTick()
   initChart()
-  await fetchData()
+  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 

@@ -73,7 +73,7 @@ def get_market_distribution(retry_count: int = 3):
     # 定义数据源（按优先级排序）
     data_sources = [
         {
-            'name': '新浪财经',
+            'name': '东方财富',
             'func': lambda: ak.stock_zh_a_spot_em(),
             'interface': 'ak.stock_zh_a_spot_em()',
             'note': '新浪财经A股实时行情（在akshare中使用东方财富接口）'

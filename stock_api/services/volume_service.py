@@ -50,53 +50,46 @@ class VolumeService:
         return get_volume_trend(retry_count, days)
     
     def analyze_market_volume(self, force_refresh: bool = False, days: int = 10) -> Optional[Dict[str, Any]]:
-        """分析市场成交额和资金流向 - 带完善的数据库回退机制"""
+        """分析市场成交额和资金流向 - 优先获取实时数据"""
         import logging
         logger = logging.getLogger(__name__)
         
-        # 如果强制刷新，直接调用原函数
-        if force_refresh:
-            try:
-                logger.info("强制刷新，直接获取实时数据")
-                result = analyze_market_volume(retry_count=3)
-                if result:
-                    # 保存到数据库
-                    try:
-                        self.db_manager.save_market_volume_data(result)
-                        logger.info("实时数据已保存到数据库")
-                    except Exception as e:
-                        logger.warning(f"保存数据到数据库失败: {e}")
-                    return result
-            except Exception as e:
-                logger.error(f"获取实时数据失败: {e}")
+        # 优先尝试获取实时数据
+        try:
+            logger.info("尝试获取实时成交额数据")
+            result = analyze_market_volume(retry_count=3)
+            if result:
+                # 标记为实时数据
+                result['from_database'] = False
+                result['is_historical'] = False
+                result['data_source'] = result.get('data_source', '东方财富')
+                
+                # 保存到数据库
+                try:
+                    self.db_manager.save_market_volume_data(result)
+                    logger.info("实时成交额数据已保存到数据库")
+                except Exception as e:
+                    logger.warning(f"保存成交额数据到数据库失败: {e}")
+                return result
+        except Exception as e:
+            logger.error(f"获取实时成交额数据失败: {e}")
         
-        # 先尝试获取今日数据库数据
+        # 如果实时数据获取失败，尝试从数据库获取今日数据
+        logger.warning("实时数据获取失败，尝试从数据库获取今日成交额数据")
         today = datetime.now().date()
         try:
             existing_data = self.db_manager.get_market_volume_data(trade_date=today)
             if existing_data:
-                logger.info("从数据库获取到今日数据")
+                logger.info("从数据库获取到今日成交额数据")
+                existing_data['from_database'] = True
+                existing_data['is_historical'] = False
+                existing_data['data_source'] = '数据库'
                 return existing_data
         except Exception as e:
-            logger.warning(f"从数据库获取今日数据失败: {e}")
+            logger.warning(f"从数据库获取今日成交额数据失败: {e}")
         
-        # 尝试获取实时数据
-        try:
-            logger.info("尝试获取实时数据")
-            result = analyze_market_volume(retry_count=3)
-            if result:
-                # 保存到数据库
-                try:
-                    self.db_manager.save_market_volume_data(result)
-                    logger.info("实时数据已保存到数据库")
-                except Exception as e:
-                    logger.warning(f"保存数据到数据库失败: {e}")
-                return result
-        except Exception as e:
-            logger.error(f"获取实时数据失败: {e}")
-        
-        # 如果实时数据获取失败，回退到最近的历史数据
-        logger.warning("实时数据获取失败，尝试获取最近的历史数据")
+        # 如果今日数据也没有，回退到最近的历史数据
+        logger.warning("今日数据不存在，尝试获取最近的历史成交额数据")
         return self._get_latest_historical_data(days_back=7)
     
     def _get_latest_historical_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
@@ -118,8 +111,10 @@ class VolumeService:
                 if historical_data:
                     logger.info(f"找到 {check_date} 的历史数据作为回退")
                     # 标记为历史数据
+                    historical_data['from_database'] = True
                     historical_data['is_historical'] = True
                     historical_data['historical_date'] = check_date.strftime('%Y-%m-%d')
+                    historical_data['data_source'] = '数据库'
                     return historical_data
             except Exception as e:
                 logger.warning(f"获取 {check_date} 历史数据失败: {e}")

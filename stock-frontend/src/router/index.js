@@ -25,22 +25,6 @@ const routes = [
     meta: {
       title: '自定义模块'
     }
-  },
-  {
-    path: '/test',
-    name: 'Test',
-    component: () => import('@/components/test/DataMappingTest.vue'),
-    meta: {
-      title: '数据字段映射测试'
-    }
-  },
-  {
-    path: '/test-distribution',
-    name: 'TestDistribution',
-    component: () => import('@/views/TestDistribution.vue'),
-    meta: {
-      title: '涨跌分布数据测试'
-    }
   }
 ]
 

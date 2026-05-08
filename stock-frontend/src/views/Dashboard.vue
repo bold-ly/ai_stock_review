@@ -19,12 +19,6 @@
         >
           {{ isRefreshing ? '刷新中...' : '刷新数据' }}
         </el-button>
-        <el-button type="info" link size="small" @click="goToTest">
-          字段测试
-        </el-button>
-        <el-button type="success" link size="small" @click="goToDistributionTest">
-          分布测试
-        </el-button>
         <span class="update-time">更新时间：{{ updateTime }}</span>
         <el-dropdown>
           <el-avatar :size="32" src="/avatar.png" />
@@ -121,62 +115,45 @@ const updateCurrentTime = () => {
   })
 }
 
-// 刷新所有数据
+// 刷新所有数据（顺序加载）
 const refreshAllData = async () => {
   try {
-    console.log('开始刷新数据...')
-    const promises = []
+    console.log('开始顺序刷新数据...')
     
-    if (indexCardRef.value?.refreshData) {
-      promises.push(indexCardRef.value.refreshData().catch(err => {
-        console.error('指数数据刷新失败:', err)
-        return null
-      }))
-    }
-    if (volumeCardRef.value?.refreshData) {
-      promises.push(volumeCardRef.value.refreshData().catch(err => {
-        console.error('成交额数据刷新失败:', err)
-        return null
-      }))
-    }
-    if (distributionCardRef.value?.refreshData) {
-      promises.push(distributionCardRef.value.refreshData().catch(err => {
-        console.error('分布数据刷新失败:', err)
-        return null
-      }))
-    }
-    if (sentimentCardRef.value?.refreshData) {
-      promises.push(sentimentCardRef.value.refreshData().catch(err => {
-        console.error('情绪数据刷新失败:', err)
-        return null
-      }))
-    }
-    if (limitBoardCardRef.value?.refreshData) {
-      promises.push(limitBoardCardRef.value.refreshData().catch(err => {
-        console.error('涨停板数据刷新失败:', err)
-        return null
-      }))
-    }
-    if (limitBoardEffectCardRef.value?.refreshData) {
-      promises.push(limitBoardEffectCardRef.value.refreshData().catch(err => {
-        console.error('打板效应数据刷新失败:', err)
-        return null
-      }))
-    }
-
-    // 等待所有请求完成（包括失败的）
-    const results = await Promise.allSettled(promises)
+    const components = [
+      { ref: indexCardRef, name: '指数数据' },
+      { ref: volumeCardRef, name: '成交额数据' },
+      { ref: distributionCardRef, name: '分布数据' },
+      { ref: sentimentCardRef, name: '情绪数据' },
+      { ref: limitBoardCardRef, name: '涨停板数据' },
+      { ref: limitBoardEffectCardRef, name: '打板效应数据' }
+    ]
     
-    // 统计成功和失败的数量
-    const successCount = results.filter(result => result.status === 'fulfilled').length
-    const failCount = results.filter(result => result.status === 'rejected').length
+    let successCount = 0
+    let failCount = 0
+    
+    // 顺序加载每个组件的数据
+    for (const component of components) {
+      if (component.ref.value?.refreshData) {
+        try {
+          console.log(`正在加载${component.name}...`)
+          await component.ref.value.refreshData()
+          successCount++
+          console.log(`${component.name}加载成功`)
+        } catch (err) {
+          failCount++
+          console.error(`${component.name}加载失败:`, err)
+          // 继续加载下一个组件，不中断流程
+        }
+      }
+    }
     
     console.log(`数据刷新完成: 成功 ${successCount}, 失败 ${failCount}`)
     
     if (successCount > 0) {
       updateCurrentTime()
       if (failCount > 0) {
-        ElMessage.warning(`部分数据刷新成功 (${successCount}/${promises.length})`)
+        ElMessage.warning(`部分数据刷新成功 (${successCount}/${components.length})`)
       } else {
         ElMessage.success('数据刷新成功')
       }
@@ -212,16 +189,6 @@ const initializeData = async () => {
   } finally {
     isRefreshing.value = false
   }
-}
-
-// 跳转到测试页面
-const goToTest = () => {
-  router.push('/test')
-}
-
-// 跳转到分布测试页面
-const goToDistributionTest = () => {
-  router.push('/test-distribution')
 }
 
 // 生命周期

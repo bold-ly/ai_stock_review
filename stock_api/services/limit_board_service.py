@@ -61,6 +61,11 @@ class LimitBoardService:
             logger.info("尝试获取实时涨停板数据")
             result = get_limit_board_statistics(retry_count)
             if result:
+                # 标记为实时数据
+                result['from_database'] = False
+                result['is_historical'] = False
+                result['data_source'] = result.get('data_source', '东方财富')
+                
                 # 保存到数据库
                 try:
                     self.db_manager.save_limit_board_statistics(result)
@@ -106,8 +111,10 @@ class LimitBoardService:
                 if historical_data:
                     logger.info(f"找到 {check_date} 的涨停板历史数据作为回退")
                     # 标记为历史数据
+                    historical_data['from_database'] = True
                     historical_data['is_historical'] = True
                     historical_data['historical_date'] = check_date.strftime('%Y-%m-%d')
+                    historical_data['data_source'] = '数据库'
                     return historical_data
             except Exception as e:
                 logger.warning(f"获取 {check_date} 涨停板历史数据失败: {e}")

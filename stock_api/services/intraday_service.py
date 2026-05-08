@@ -157,7 +157,7 @@ class IntradayService:
         max_days_back: int = 10
     ) -> Dict[str, Any]:
         """
-        获取分时数据（带回溯功能）- 完善的数据库回退机制
+        获取分时数据（带回溯功能）- 优先获取实时数据
         
         Args:
             em_code: 东方财富指数代码
@@ -168,27 +168,36 @@ class IntradayService:
             包含数据和元信息的字典
         """
         try:
-            logger.info(f"开始获取 {name} ({em_code}) 的分时数据（带回溯）")
+            logger.info(f"开始获取 {name} ({em_code}) 的分时数据（优先实时）")
             
-            # 先尝试从数据库获取今日数据
+            # 优先尝试获取实时数据
+            df = get_intraday_data_with_fallback(em_code, name, max_days_back)
+            
+            if df is not None and not df.empty:
+                logger.info(f"成功获取 {name} 实时分时数据")
+                # 保存到数据库
+                try:
+                    today = datetime.now().date()
+                    self.db_manager.save_intraday_data(df, name, today)
+                    logger.info(f"{name} 实时数据已保存到数据库")
+                except Exception as e:
+                    logger.warning(f"保存 {name} 数据到数据库失败: {e}")
+                # 标记为实时数据
+                return self._convert_dataframe_to_response(df, name, from_db=False, is_historical=False)
+            
+            # 如果实时数据获取失败，尝试从数据库获取今日数据
+            logger.warning(f"{name} 实时数据获取失败，尝试从数据库获取今日数据")
             today = datetime.now().date()
             try:
                 db_data = self.db_manager.get_intraday_data(name, today)
                 if db_data is not None and not db_data.empty:
                     logger.info(f"从数据库获取到 {name} 今日分时数据")
-                    return self._convert_dataframe_to_response(db_data, name, today, from_db=True)
+                    return self._convert_dataframe_to_response(db_data, name, today, from_db=True, is_historical=False)
             except Exception as e:
                 logger.warning(f"从数据库获取今日数据失败: {e}")
             
-            # 调用原有逻辑获取数据
-            df = get_intraday_data_with_fallback(em_code, name, max_days_back)
-            
-            if df is not None and not df.empty:
-                logger.info(f"成功获取 {name} 实时分时数据")
-                return self._convert_dataframe_to_response(df, name, from_db=False)
-            
-            # 如果实时数据获取失败，尝试从数据库获取最近的历史数据
-            logger.warning(f"{name} 实时数据获取失败，尝试获取最近的历史数据")
+            # 如果今日数据也没有，尝试从数据库获取最近的历史数据
+            logger.warning(f"{name} 今日数据不存在，尝试获取最近的历史数据")
             return self._get_latest_intraday_from_db(name, max_days_back)
             
         except Exception as e:

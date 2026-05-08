@@ -3,17 +3,22 @@
 包括：情绪分、昨日涨停溢价、最高连板数、涨跌停数量、分时数据等
 """
 import akshare as ak
-import tushare as ts
 import pandas as pd
 import time
 import random
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
 
-# Tushare token配置
-TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"  # 请替换为你的tushare token
-ts.set_token(TUSHARE_TOKEN)
-pro = ts.pro_api()
+# Tushare token配置（可选）
+try:
+    import tushare as ts
+    TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"
+    ts.set_token(TUSHARE_TOKEN)
+    pro = ts.pro_api()
+    TUSHARE_AVAILABLE = True
+except ImportError:
+    TUSHARE_AVAILABLE = False
+    pro = None
 
 
 def add_anti_crawler_delay():

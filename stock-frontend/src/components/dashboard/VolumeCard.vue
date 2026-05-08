@@ -115,6 +115,34 @@ const initChart = () => {
   chartInstance.value = echarts.init(chartRef.value)
   
   const option = {
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      borderColor: 'transparent',
+      textStyle: { color: '#fff', fontSize: 12 },
+      axisPointer: {
+        type: 'cross',
+        crossStyle: {
+          color: '#999'
+        }
+      },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        let result = `日期: ${params[0].axisValue}<br/>`
+        params.forEach(param => {
+          const unit = '亿'
+          result += `${param.seriesName}: ${param.value}${unit}<br/>`
+        })
+        return result
+      }
+    },
+    legend: {
+      data: ['成交额', '北向净流入'],
+      bottom: 0,
+      textStyle: {
+        color: '#606266'
+      }
+    },
     grid: {
       left: '3%',
       right: '8%',
@@ -187,28 +215,7 @@ const initChart = () => {
         symbol: 'circle',
         symbolSize: 6
       }
-    ],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff' },
-      formatter: (params) => {
-        let result = `日期: ${params[0].axisValue}<br/>`
-        params.forEach(param => {
-          const unit = param.seriesName === '成交额' ? '亿' : '亿'
-          result += `${param.seriesName}: ${param.value}${unit}<br/>`
-        })
-        return result
-      }
-    },
-    legend: {
-      data: ['成交额', '北向净流入'],
-      bottom: 0,
-      textStyle: {
-        color: '#606266'
-      }
-    }
+    ]
   }
 
   chartInstance.value.setOption(option)
@@ -293,7 +300,7 @@ const handleResize = () => {
 onMounted(async () => {
   await nextTick()
   initChart()
-  await fetchData()
+  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 
