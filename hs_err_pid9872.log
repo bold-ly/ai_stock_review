@@ -1,0 +1,275 @@
+#
+# There is insufficient memory for the Java Runtime Environment to continue.
+# Native memory allocation (mmap) failed to map 201326592 bytes. Error detail: G1 virtual space
+# Possible reasons:
+#   The system is out of physical RAM or swap space
+#   This process is running with CompressedOops enabled, and the Java Heap may be blocking the growth of the native heap
+# Possible solutions:
+#   Reduce memory load on the system
+#   Increase physical memory or swap space
+#   Check if swap backing store is full
+#   Decrease Java heap size (-Xmx/-Xms)
+#   Decrease number of Java threads
+#   Decrease Java thread stack sizes (-Xss)
+#   Set larger code cache with -XX:ReservedCodeCacheSize=
+#   JVM is running with Zero Based Compressed Oops mode in which the Java heap is
+#     placed in the first 32GB address space. The Java Heap base address is the
+#     maximum limit for the native heap growth. Please use -XX:HeapBaseMinAddress
+#     to set the Java Heap base and to place the Java Heap above 32GB virtual address.
+# This output file may be truncated or incomplete.
+#
+#  Out of Memory Error (os_windows.cpp:3766), pid=9872, tid=7540
+#
+# JRE version:  (25.0.2+1) (build )
+# Java VM: OpenJDK 64-Bit Server VM (25.0.2+1-b329.72, mixed mode, sharing, tiered, compressed oops, compressed class ptrs, g1 gc, windows-amd64)
+# No core dump will be written. Minidumps are not enabled by default on client versions of Windows
+#
+
+---------------  S U M M A R Y ------------
+
+Command Line: git4idea.http.GitAskPassApp Username for 'https://gitee.com': 
+
+Host: Intel(R) Core(TM) i7-4770K CPU @ 3.50GHz, 8 cores, 11G,  Windows 10 , 64 bit Build 19041 (10.0.19041.2913)
+Time: Sat May  9 14:44:42 2026 elapsed time: 0.009174 seconds (0d 0h 0m 0s)
+
+---------------  T H R E A D  ---------------
+
+Current thread (0x000000000049e950):  JavaThread "Unknown thread" [_thread_in_vm, id=7540, stack(0x0000000002180000,0x0000000002280000) (1024K)]
+
+Stack: [0x0000000002180000,0x0000000002280000]
+Native frames: (J=compiled Java code, j=interpreted, Vv=VM code, C=native code)
+V  [jvm.dll+0x7c0b19]  (no source info available)
+V  [jvm.dll+0x78a2ed]  (no source info available)
+V  [jvm.dll+0xa0e563]  (no source info available)
+V  [jvm.dll+0xa10d5c]  (no source info available)
+V  [jvm.dll+0xa11453]  (no source info available)
+V  [jvm.dll+0x307b86]  (no source info available)
+V  [jvm.dll+0x7bcd25]  (no source info available)
+V  [jvm.dll+0x7afce7]  (no source info available)
+V  [jvm.dll+0x4015ce]  (no source info available)
+V  [jvm.dll+0x4093eb]  (no source info available)
+V  [jvm.dll+0x3f5c29]  (no source info available)
+V  [jvm.dll+0x3f5edb]  (no source info available)
+V  [jvm.dll+0x3cc093]  (no source info available)
+V  [jvm.dll+0x3cccfe]  (no source info available)
+V  [jvm.dll+0x9d48d7]  (no source info available)
+V  [jvm.dll+0x466ce2]  (no source info available)
+V  [jvm.dll+0x9b8019]  (no source info available)
+V  [jvm.dll+0x508951]  (no source info available)
+V  [jvm.dll+0x50a2c1]  (no source info available)
+C  [jli.dll+0x541a]  (no source info available)
+C  [ucrtbase.dll+0x21bb2]  (no source info available)
+C  [KERNEL32.DLL+0x17614]  (no source info available)
+C  [ntdll.dll+0x526a1]  (no source info available)
+
+Lock stack of current Java thread (top to bottom):
+
+
+---------------  P R O C E S S  ---------------
+
+Threads class SMR info:
+_java_thread_list=0x00007ffd73ca9108, length=0, elements={
+}
+
+Java Threads: ( => current thread )
+Total: 0
+
+Other Threads:
+  0x0000000002b04d60 WorkerThread "GC Thread#0"                     [id=16208, stack(0x0000000019db0000,0x0000000019eb0000) (1024K)]
+  0x0000000002b17df0 ConcurrentGCThread "G1 Main Marker"            [id=10224, stack(0x0000000019eb0000,0x0000000019fb0000) (1024K)]
+  0x0000000002b19940 WorkerThread "G1 Conc#0"                       [id=5364, stack(0x0000000019fb0000,0x000000001a0b0000) (1024K)]
+
+[error occurred during error reporting (printing all threads), id 0xc0000005, EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x00007ffd732c0cea]
+VM state: not at safepoint (not fully initialized)
+
+VM Mutex/Monitor currently owned by a thread:  ([mutex/lock_event])
+[0x00007ffd73d31d20] Heap_lock - owner thread: 0x000000000049e950
+
+Heap address: 0x0000000741200000, size: 3054 MB, Compressed Oops mode: Zero based, Oop shift amount: 3
+
+CDS archive(s) mapped at: [0x0000000000000000-0x0000000000000000-0x0000000000000000), size 0, SharedBaseAddress: 0x0000000800000000, ArchiveRelocationMode: 1.
+UseCompressedClassPointers 1, UseCompactObjectHeaders 0
+Narrow klass pointer bits 32, Max shift 3
+Narrow klass base: 0xffffffffffffffff, Narrow klass shift: -1
+Encoding Range: [0xffffffffffffffff - 0x000000007fffffff), (2147483648 bytes)
+Klass Range:    [0x0000000000000000 - 0x0000000000000000), (0 bytes)
+Klass ID Range:  [4294967295 - 0) (1)
+No protection zone.
+
+GC Precious Log:
+ CardTable entry size: 512
+ Card Set container configuration: InlinePtr #cards 4 size 8 Array Of Cards #cards 16 size 48 Howl #buckets 8 coarsen threshold 3686 Howl Bitmap #cards 512 size 80 coarsen threshold 460 Card regions per heap region 1 cards per card region 4096
+
+Heap:
+ garbage-first heap   total reserved 3127296K, committed 0K, used 0K [0x0000000741200000, 0x0000000800000000)
+  region size 2048K, 0 young (0K), 0 survivors (0K)
+
+Heap Regions: E=young(eden), S=young(survivor), O=old, HS=humongous(starts), HC=humongous(continues), CS=collection set, F=free, TAMS=top-at-mark-start, PB=parsable bottom
+
+Card table byte_map: [0x00000000167f0000,0x0000000016df0000] _byte_map_base: 0x0000000012de7000
+
+Marking Bits: (CMBitMap*) 0x0000000002b054f0
+ Bits: [0x0000000016df0000, 0x0000000019da8000)
+
+GC Heap Usage History (0 events):
+No events
+
+Metaspace Usage History (0 events):
+No events
+
+Dll operation events (1 events):
+Event: 0.006 Loaded shared library C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\java.dll
+
+Deoptimization events (0 events):
+No events
+
+Classes loaded (0 events):
+No events
+
+Classes unloaded (0 events):
+No events
+
+Classes redefined (0 events):
+No events
+
+Internal exceptions (0 events):
+No events
+
+VM Operations (0 events):
+No events
+
+Memory protections (0 events):
+No events
+
+Nmethod flushes (0 events):
+No events
+
+Events (0 events):
+No events
+
+
+Dynamic libraries:
+0x00007ff66fca0000 - 0x00007ff66fcaa000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\java.exe
+0x00007ffdb5c10000 - 0x00007ffdb5e08000 	C:\Windows\SYSTEM32\ntdll.dll
+0x00007ffdb4510000 - 0x00007ffdb45cf000 	C:\Windows\System32\KERNEL32.DLL
+0x00007ffdb3640000 - 0x00007ffdb3936000 	C:\Windows\System32\KERNELBASE.dll
+0x00007ffdb3bb0000 - 0x00007ffdb3cb0000 	C:\Windows\System32\ucrtbase.dll
+0x00007ffda8a20000 - 0x00007ffda8a37000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\jli.dll
+0x00007ffda8b30000 - 0x00007ffda8b4e000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\VCRUNTIME140.dll
+0x00007ffdb4720000 - 0x00007ffdb48bd000 	C:\Windows\System32\USER32.dll
+0x00007ffdb3a20000 - 0x00007ffdb3a42000 	C:\Windows\System32\win32u.dll
+0x00007ffd9df90000 - 0x00007ffd9e22a000 	C:\Windows\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.19041.1110_none_60b5254171f9507e\COMCTL32.dll
+0x00007ffdb4350000 - 0x00007ffdb437c000 	C:\Windows\System32\GDI32.dll
+0x00007ffdb56f0000 - 0x00007ffdb578e000 	C:\Windows\System32\msvcrt.dll
+0x00007ffdb33d0000 - 0x00007ffdb34e5000 	C:\Windows\System32\gdi32full.dll
+0x00007ffdb34f0000 - 0x00007ffdb358d000 	C:\Windows\System32\msvcp_win.dll
+0x00007ffdb4a20000 - 0x00007ffdb4a50000 	C:\Windows\System32\IMM32.DLL
+0x00007ffdaa380000 - 0x00007ffdaa38c000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\vcruntime140_1.dll
+0x00007ffd9d270000 - 0x00007ffd9d2f9000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\msvcp140.dll
+0x00007ffd72ee0000 - 0x00007ffd73e32000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\server\jvm.dll
+0x00007ffdb5640000 - 0x00007ffdb56ef000 	C:\Windows\System32\ADVAPI32.dll
+0x00007ffdb4380000 - 0x00007ffdb441c000 	C:\Windows\System32\sechost.dll
+0x00007ffdb3f30000 - 0x00007ffdb4056000 	C:\Windows\System32\RPCRT4.dll
+0x00007ffdb55d0000 - 0x00007ffdb563b000 	C:\Windows\System32\WS2_32.dll
+0x00007ffdb2aa0000 - 0x00007ffdb2aeb000 	C:\Windows\SYSTEM32\POWRPROF.dll
+0x00007ffda6770000 - 0x00007ffda6797000 	C:\Windows\SYSTEM32\WINMM.dll
+0x00007ffdadb70000 - 0x00007ffdadb7a000 	C:\Windows\SYSTEM32\VERSION.dll
+0x00007ffdb2a80000 - 0x00007ffdb2a92000 	C:\Windows\SYSTEM32\UMPDC.dll
+0x00007ffdb1e20000 - 0x00007ffdb1e32000 	C:\Windows\SYSTEM32\kernel.appcore.dll
+0x00007ffda95d0000 - 0x00007ffda95da000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\jimage.dll
+0x00007ffdb11a0000 - 0x00007ffdb1384000 	C:\Windows\SYSTEM32\DBGHELP.DLL
+0x00007ffda0680000 - 0x00007ffda06b4000 	C:\Windows\SYSTEM32\dbgcore.DLL
+0x00007ffdb3940000 - 0x00007ffdb39c2000 	C:\Windows\System32\bcryptPrimitives.dll
+0x00007ffda6c40000 - 0x00007ffda6c5f000 	C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\java.dll
+0x00007ffdb3d10000 - 0x00007ffdb3e3a000 	C:\Windows\System32\ole32.dll
+0x00007ffdb5270000 - 0x00007ffdb55c4000 	C:\Windows\System32\combase.dll
+0x00007ffdb4b20000 - 0x00007ffdb5264000 	C:\Windows\System32\SHELL32.dll
+
+JVMTI agents: none
+
+dbghelp: loaded successfully - version: 4.0.5 - missing functions: none
+symbol engine: initialized successfully - sym options: 0x614 - pdb path: .;C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin;C:\Windows\SYSTEM32;C:\Windows\WinSxS\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.19041.1110_none_60b5254171f9507e;C:\Program Files\JetBrains\PyCharm 2026.1\jbr\bin\server
+
+VM Arguments:
+java_command: git4idea.http.GitAskPassApp Username for 'https://gitee.com': 
+java_class_path (initial): C:/Program Files/JetBrains/PyCharm 2026.1/plugins/vcs-git/lib/git4idea-rt.jar;C:/Program Files/JetBrains/PyCharm 2026.1/lib/externalProcess-rt.jar
+Launcher Type: SUN_STANDARD
+
+[Global flags]
+     intx CICompilerCount                          = 4                                         {product} {ergonomic}
+     uint ConcGCThreads                            = 2                                         {product} {ergonomic}
+     uint G1ConcRefinementThreads                  = 8                                         {product} {ergonomic}
+   size_t G1HeapRegionSize                         = 2097152                                   {product} {ergonomic}
+   size_t InitialHeapSize                          = 201326592                                 {product} {ergonomic}
+   size_t MarkStackSize                            = 4194304                                   {product} {ergonomic}
+   size_t MarkStackSizeMax                         = 536870912                                 {product} {ergonomic}
+   size_t MaxHeapSize                              = 3202351104                                {product} {ergonomic}
+   size_t MinHeapDeltaBytes                        = 2097152                                   {product} {ergonomic}
+   size_t MinHeapSize                              = 8388608                                   {product} {ergonomic}
+    uintx NonNMethodCodeHeapSize                   = 5832704                                {pd product} {ergonomic}
+    uintx NonProfiledCodeHeapSize                  = 122945536                              {pd product} {ergonomic}
+    uintx ProfiledCodeHeapSize                     = 122880000                              {pd product} {ergonomic}
+    uintx ReservedCodeCacheSize                    = 251658240                              {pd product} {ergonomic}
+     bool SegmentedCodeCache                       = true                                      {product} {ergonomic}
+   size_t SoftMaxHeapSize                          = 3202351104                             {manageable} {ergonomic}
+     bool UseCompressedOops                        = true                           {product lp64_product} {ergonomic}
+     bool UseG1GC                                  = true                                      {product} {ergonomic}
+     bool UseLargePagesIndividualAllocation        = false                                  {pd product} {ergonomic}
+
+Logging:
+Log output configuration:
+ #0: stdout all=warning uptime,level,tags foldmultilines=false
+ #1: stderr all=off uptime,level,tags foldmultilines=false
+
+Release file:
+<release file has not been read>
+Environment Variables:
+JAVA_HOME=E:\Program File\Java\jdk17.0.18
+CLASSPATH=.;E:\Program File\Java\jdk17.0.18\lib;E:\Program File\Java\jdk17.0.18\lib\tools.jar
+PATH=E:/software/Git/mingw64/libexec/git-core;E:/software/Git/mingw64/libexec/git-core;E:\software\Git\mingw64\bin;E:\software\Git\usr\bin;C:\Users\Administrator\bin;C:\Users\Administrator\anaconda3\envs\stock;C:\Users\Administrator\anaconda3\envs\stock\Library\mingw-w64\bin;C:\Users\Administrator\anaconda3\envs\stock\Library\usr\bin;C:\Users\Administrator\anaconda3\envs\stock\Library\bin;C:\Users\Administrator\anaconda3\envs\stock\Scripts;C:\Users\Administrator\anaconda3\envs\stock\bin;C:\Users\Administrator\anaconda3\condabin;C:\Program Files\Common Files\Oracle\Java\javapath;C:\Program Files (x86)\Common Files\Oracle\Java\java8path;C:\Program Files (x86)\Common Files\Oracle\Java\javapath;C:\Windows\system32;C:\Windows;C:\Windows\System32\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Windows\System32\OpenSSH;C:\Program Files (x86)\NetSarang\Xftp 8;C:\Program Files (x86)\NetSarang\Xshell 8;C:\Users\Administrator\anaconda3;C:\Users\Administrator\anaconda3\Scripts;C:\Users\Administrator\anaconda3\Library\bin;E:\software\Apache\apache-maven-3.9.14-bin\apache-maven-3.9.14\bin;E:\software\Git\cmd;"E:\Program File\Java\jdk17.0.18\bin;E:\Program File\Java\jdk17.0.18\jre\bin;";E:\software\nvm;C:\nvm4w\nodejs;E:\software\nvm\v22.22.2;E:\software\Mysql\Mysql Server8.0\bin;C:\Users\Administrator\AppData\Local\Programs\Python\Launcher;C:\Users\Administrator\AppData\Local\Microsoft\WindowsApps;D:\Kiro\bin;E:\software\Apache\apache-maven-3.9.14-bin\apache-maven-3.9.14\bin;E:\software\nvm;C:\nvm4w\nodejs;E:\software\nvm\v22.22.2;.
+USERNAME=Administrator
+DISPLAY=:0.0
+LC_ALL=en_US.UTF-8
+TERM=xterm-256color
+TMPDIR=C:\Users\Administrator\AppData\Local\Temp
+OS=Windows_NT
+PROCESSOR_IDENTIFIER=Intel64 Family 6 Model 60 Stepping 3, GenuineIntel
+TMP=C:\Users\Administrator\AppData\Local\Temp
+TEMP=C:\Users\Administrator\AppData\Local\Temp
+
+
+
+
+Compilation memory statistics disabled.
+
+Periodic native trim disabled
+
+JNI global refs:
+JNI global refs: 0, weak refs: 0
+
+JNI global refs memory usage: 0, weak refs: 0
+
+Process memory usage:
+Resident Set Size: 13388K (0% of 12505424K total physical memory with 566880K free physical memory)
+
+OOME stack traces (most recent first):
+Classloader memory used:
+
+---------------  S Y S T E M  ---------------
+
+OS:
+ Windows 10 , 64 bit Build 19041 (10.0.19041.2913)
+OS uptime: 0 days 21:38 hours
+
+CPU: total 8 (initial active 8) (4 cores per cpu, 2 threads per core) family 6 model 60 stepping 3 microcode 0x27, cx8, cmov, fxsr, ht, mmx, sse, sse2, sse3, ssse3, sse4.1, sse4.2, popcnt, lzcnt, tsc, tscinvbit, avx, avx2, aes, erms, clmul, bmi1, bmi2, fma, vzeroupper, clflush, rdtscp, f16c
+Processor Information for the first 8 processors :
+  Max Mhz: 3501, Current Mhz: 3501, Mhz Limit: 3501
+
+Memory: 4k page, system-wide physical 12212M (553M free)
+TotalPageFile size 12212M (AvailPageFile size 157M)
+current process WorkingSet (physical memory assigned to process): 13M, peak: 13M
+current process commit charge ("private bytes"): 60M, peak: 252M
+
+vm_info: OpenJDK 64-Bit Server VM (25.0.2+1-b329.72) for windows-amd64 JRE (25.0.2+1-b329.72), built on 2026-03-02 with MS VC++ 17.14 (VS2022)
+
+END.
