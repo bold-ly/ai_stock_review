@@ -294,7 +294,8 @@ defineExpose({
 
 <style scoped>
 .index-card {
-  height: 400px;
+  min-height: 400px;
+  height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
 }
@@ -333,7 +334,8 @@ defineExpose({
 }
 
 .card-content {
-  height: 320px;
+  min-height: 320px;
+  height: auto;
   display: flex;
   flex-direction: column;
 }
@@ -395,8 +397,8 @@ defineExpose({
 }
 
 .chart-container {
-  flex: 1;
-  min-height: 0;
+  min-height: 250px;
+  height: 300px;
 }
 
 .intraday-chart {

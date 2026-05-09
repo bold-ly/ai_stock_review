@@ -10,9 +10,20 @@ from datetime import datetime, timedelta
 from db_manager import DatabaseManager
 import tushare as ts
 
-TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"
-ts.set_token(TUSHARE_TOKEN)
-pro = ts.pro_api()
+# 导入交易日判断工具函数
+from trading_utils import is_trading_day, get_latest_trading_day
+
+# Tushare token配置（可选）
+try:
+    import tushare as ts
+    TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"
+    ts.set_token(TUSHARE_TOKEN)
+    pro = ts.pro_api()
+    TUSHARE_AVAILABLE = True
+except ImportError:
+    TUSHARE_AVAILABLE = False
+    pro = None
+
 
 def add_anti_crawler_delay():
     """添加反爬虫延迟"""
@@ -121,8 +132,41 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
     使用Tushare接口
     """
     print("  正在获取昨日涨停表现...")
-    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
-    today = datetime.now().strftime("%Y%m%d")
+
+    today = datetime.now()
+    yesterday = today - timedelta(days=1)
+
+    # 【新增】判断今天是否为交易日
+    print("\n  【检查】判断今日是否为交易日...")
+    if not is_trading_day(today):
+        print("  → 今日是非交易日，直接从数据库获取历史数据")
+        try:
+            db_manager = DatabaseManager()
+            sentiment = db_manager.get_market_sentiment()
+            if sentiment and 'yesterday_avg_change' in sentiment:
+                avg_change = float(sentiment['yesterday_avg_change'])
+                up_count = sentiment.get('yesterday_up_count', 0)
+                down_count = sentiment.get('yesterday_down_count', 0)
+                print(f"    ✓ 从数据库获取到历史数据: {avg_change:.2f}%")
+                print(f"    ✓ 今日上涨: {up_count} 只, 下跌: {down_count} 只")
+                return avg_change, up_count, down_count
+            else:
+                print("    ✗ 数据库中无历史数据")
+        except Exception as e:
+            print(f"    ✗ 数据库读取失败: {e}")
+        return 0.0, 0, 0
+
+    # 【新增】判断昨天是否为交易日
+    print("\n  【检查】判断昨日是否为交易日...")
+    if not is_trading_day(yesterday):
+        print("  → 昨日是非交易日，寻找最近的交易日...")
+        last_trading_day = get_latest_trading_day(before_days=1)
+        yesterday_str = last_trading_day.strftime("%Y%m%d")
+        print(f"  → 使用 {last_trading_day.strftime('%Y-%m-%d')} 作为基准日")
+    else:
+        yesterday_str = yesterday.strftime("%Y%m%d")
+
+    today_str = today.strftime("%Y%m%d")
 
     # 获取昨日涨停（使用akshare）
     for attempt in range(retry_count):
@@ -134,7 +178,7 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
             add_anti_crawler_delay()
 
             # 获取昨日涨停股票
-            df_yesterday = ak.stock_zt_pool_previous_em(date=yesterday)
+            df_yesterday = ak.stock_zt_pool_previous_em(date=yesterday_str)
 
             if df_yesterday is not None and not df_yesterday.empty:
                 yesterday_codes = df_yesterday['代码'].tolist()
@@ -146,7 +190,7 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
                 return 0.0, 0, 0
     else:
         return 0.0, 0, 0
-    
+
     # 获取今日行情（使用Tushare）
     print("  → 使用Tushare获取今日行情")
     for attempt in range(retry_count):
@@ -155,29 +199,29 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
                 wait_time = attempt * 2
                 print(f"    等待 {wait_time} 秒后重试...")
                 time.sleep(wait_time)
-            
+
             time.sleep(0.5)  # Tushare限流
             print(f"    尝试获取行情数据 (尝试 {attempt + 1}/{retry_count})...")
-            
+
             # 获取今日行情
-            df_today = pro.daily(trade_date=today)
-            
+            df_today = pro.daily(trade_date=today_str)
+
             if df_today is not None and not df_today.empty:
                 # 转换为6位代码
                 df_today['code'] = df_today['ts_code'].apply(lambda x: x.split('.')[0])
                 df_performance = df_today[df_today['code'].isin(yesterday_codes)]
-                
+
                 if not df_performance.empty:
                     # 计算平均涨跌幅（所有昨日涨停股今日表现）
                     avg_change = df_performance['pct_chg'].mean()
-                    
+
                     # 统计上涨和下跌数量
                     up_count = len(df_performance[df_performance['pct_chg'] > 0])
                     down_count = len(df_performance[df_performance['pct_chg'] < 0])
-                    
+
                     print(f"    ✓ 昨日涨停今日平均涨跌幅: {avg_change:.2f}%")
                     print(f"    ✓ 今日上涨: {up_count} 只, 下跌: {down_count} 只")
-                    
+
                     return avg_change, up_count, down_count
                 else:
                     print(f"    ✗ 未找到昨日涨停股的今日数据")
@@ -186,7 +230,7 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
         except Exception as e:
             error_msg = str(e)[:100]
             print(f"    ✗ Tushare失败 (尝试 {attempt + 1}/{retry_count}): {error_msg}")
-    
+
     # Tushare失败，尝试akshare
     print("  → Tushare失败，尝试使用akshare获取今日行情")
     for attempt in range(retry_count):
@@ -195,30 +239,30 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
                 wait_time = attempt * 3
                 print(f"    等待 {wait_time} 秒后重试...")
                 time.sleep(wait_time)
-            
+
             delay = random.uniform(2, 5)
             print(f"    延迟 {delay:.1f} 秒...")
             time.sleep(delay)
-            
+
             print(f"    尝试获取行情数据 (尝试 {attempt + 1}/{retry_count})...")
             df_today = ak.stock_zh_a_spot_em()
-            
+
             if df_today is not None and not df_today.empty:
                 df_performance = df_today[df_today['代码'].isin(yesterday_codes)]
-                
+
                 if not df_performance.empty:
                     avg_change = df_performance['涨跌幅'].mean()
                     up_count = len(df_performance[df_performance['涨跌幅'] > 0])
                     down_count = len(df_performance[df_performance['涨跌幅'] < 0])
-                    
+
                     print(f"    ✓ 昨日涨停今日平均涨跌幅: {avg_change:.2f}%")
                     print(f"    ✓ 今日上涨: {up_count} 只, 下跌: {down_count} 只")
-                    
+
                     return avg_change, up_count, down_count
         except Exception as e:
             error_msg = str(e)[:100]
             print(f"    ✗ akshare失败 (尝试 {attempt + 1}/{retry_count}): {error_msg}")
-    
+
     # 尝试从数据库读取历史数据
     print("  → 尝试从数据库读取历史数据...")
     try:
@@ -232,10 +276,9 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
             return avg_change, up_count, down_count
     except Exception as e:
         print(f"    ✗ 数据库读取失败: {e}")
-    
+
     print("  ✗ 无法获取昨日涨停今日表现，返回默认值")
     return 0.0, 0, 0
-
 
 def get_max_continuous_board(retry_count: int = 3):
     """获取全市场最高连板数"""

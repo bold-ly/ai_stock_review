@@ -401,7 +401,8 @@ defineExpose({
 
 <style scoped>
 .effect-card {
-  height: 400px;
+  min-height: 400px;
+  height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
 }
@@ -434,7 +435,8 @@ defineExpose({
 }
 
 .card-content {
-  height: 320px;
+  min-height: 320px;
+  height: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -503,8 +505,8 @@ defineExpose({
 }
 
 .chart-container {
-  flex: 1;
-  min-height: 100px;
+  min-height: 150px;
+  margin-top: 8px;
   position: relative;
 }
 

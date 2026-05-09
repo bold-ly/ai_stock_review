@@ -3,17 +3,11 @@
 包括：题材板块涨跌幅、涨停家数、龙头股、强度标签等
 """
 import akshare as ak
-import tushare as ts
 import pandas as pd
 import time
 import random
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
-
-# Tushare配置
-TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"  # 请替换为你的tushare token
-ts.set_token(TUSHARE_TOKEN)
-pro = ts.pro_api()
 
 
 def add_anti_crawler_delay():
@@ -72,10 +66,10 @@ def get_stock_data(retry_count: int = 3):
                 
                 print(f"  → 使用akshare获取A股行情数据 (尝试 {attempt + 1}/{retry_count})...")
                 add_anti_crawler_delay()
-                
+
                 # 使用akshare获取A股实时行情
-                df = ak.stock_zh_a_spot()
-                
+                df = ak.stock_zh_a_spot_em()
+
                 if df is not None and not df.empty:
                     # akshare返回的字段已经是中文，直接使用
                     print(f"  ✓ 获取成功，日期: {trade_date}，共 {len(df)} 只股票")
@@ -108,7 +102,7 @@ def get_stock_concepts(retry_count: int = 3):
             add_anti_crawler_delay()
             
             # 获取概念板块成分股
-            df_concept = ak.stock_board_concept_cons_em(symbol="全部概念")
+            df_concept = ak.stock_board_concept_cons_em()
             
             if df_concept is not None and not df_concept.empty:
                 print(f"  ✓ 获取成功，共 {len(df_concept)} 条记录")

@@ -91,7 +91,7 @@ const router = useRouter()
 // 响应式数据
 const activeTab = ref('home')
 const updateTime = ref('')
-const expandedPanels = ref([])
+const expandedPanels = ref(['limit-board'])
 const isRefreshing = ref(false)
 
 // 组件引用
@@ -268,10 +268,21 @@ onMounted(() => {
 
 .grid-item {
   margin-bottom: 20px;
+  min-height: auto;
 }
 
 .expand-section {
   margin-top: 24px;
+  background: transparent;
+  border: none;
+}
+
+.expand-section :deep(.el-collapse) {
+  border: none;
+}
+
+.expand-section :deep(.el-collapse-item) {
+  background: transparent;
 }
 
 .expand-section :deep(.el-collapse-item__header) {
@@ -279,6 +290,11 @@ onMounted(() => {
   border-radius: 8px 8px 0 0;
   padding: 0 16px;
   font-weight: 500;
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.expand-section :deep(.el-collapse-item__wrap) {
+  border: none;
 }
 
 .expand-section :deep(.el-collapse-item__content) {

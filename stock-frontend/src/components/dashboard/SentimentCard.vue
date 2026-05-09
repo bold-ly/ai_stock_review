@@ -392,7 +392,8 @@ defineExpose({
 
 <style scoped>
 .sentiment-card {
-  height: 400px;
+  min-height: 400px;
+  height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
 }
@@ -425,7 +426,8 @@ defineExpose({
 }
 
 .card-content {
-  height: 320px;
+  min-height: 320px;
+  height: auto;
   display: flex;
   flex-direction: column;
 }
@@ -530,8 +532,9 @@ defineExpose({
 }
 
 .chart-container {
-  flex: 1;
-  min-height: 150px;
+  min-height: 200px;
+  height: 250px;
+  margin-top: 8px;
   position: relative;
 }
 

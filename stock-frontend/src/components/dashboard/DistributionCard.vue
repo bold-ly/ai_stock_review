@@ -170,13 +170,22 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 12
+        fontSize: 11,
+        margin: 8,
+        formatter: (value) => {
+          // 大数值简化显示
+          if (value >= 1000) {
+            return (value / 1000).toFixed(1) + 'k'
+          }
+          return value
+        }
       },
       splitLine: {
         lineStyle: { color: '#f0f2f5' }
       },
-      minInterval: 1,
-      scale: true
+      // 设置合理的刻度间隔，避免重叠
+      interval: 'auto',
+      minInterval: 100
     },
     series: [{
       type: 'bar',
@@ -352,7 +361,8 @@ defineExpose({
 
 <style scoped>
 .distribution-card {
-  height: 400px;
+  min-height: 400px;
+  height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
 }
@@ -385,7 +395,8 @@ defineExpose({
 }
 
 .card-content {
-  height: 320px;
+  min-height: 320px;
+  height: auto;
   display: flex;
   flex-direction: column;
 }
@@ -448,8 +459,8 @@ defineExpose({
 }
 
 .chart-container {
-  flex: 1;
-  min-height: 120px;
+  min-height: 180px;
+  height: 250px;
   margin-bottom: 12px;
   position: relative;
 }

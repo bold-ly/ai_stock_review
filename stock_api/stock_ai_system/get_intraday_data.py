@@ -6,7 +6,7 @@ import pandas as pd
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
 import time
-
+from get_sentiment_data import is_trading_day, get_latest_trading_day
 
 def get_intraday_data(em_code: str, name: str, target_date: datetime = None, retry_count: int = 3) -> pd.DataFrame | None:
     """获取指定日期分时数据（1 分钟 K 线），横跨 09:30-15:00。"""

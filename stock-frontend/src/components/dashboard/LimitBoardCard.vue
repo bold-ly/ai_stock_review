@@ -252,7 +252,8 @@ defineExpose({
 
 <style scoped>
 .limit-board-card {
-  height: 400px;
+  min-height: 400px;
+  height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
 }
@@ -285,7 +286,8 @@ defineExpose({
 }
 
 .card-content {
-  height: 320px;
+  min-height: 320px;
+  height: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -367,7 +369,7 @@ defineExpose({
 }
 
 .ladder-section {
-  flex: 1;
+  margin-top: 8px;
 }
 
 .section-title {
