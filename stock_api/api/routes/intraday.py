@@ -11,9 +11,11 @@ from models.intraday import (
 )
 from models.common import BaseResponse, ErrorResponse
 from services.intraday_service import IntradayService
+from services.qmt_service import QMTService
 
 router = APIRouter()
 intraday_service = IntradayService()
+qmt_service = QMTService()
 
 
 @router.get("/", response_model=BaseResponse)
@@ -145,16 +147,41 @@ async def get_intraday_by_code(
             "000688": "科创综指"
         }
         
+        # QMT 简称映射
+        qmt_mapping = {
+            "000001": "sh",
+            "399001": "sz",
+            "399006": "cyb",
+            "000688": "kc50"
+        }
+        
         if index_code not in index_mapping:
             raise HTTPException(status_code=404, detail=f"不支持的指数代码: {index_code}")
         
         index_name = index_mapping[index_code]
         
-        result = intraday_service.get_intraday_data_with_fallback_service(
-            em_code=index_code,
-            name=index_name,
-            max_days_back=max_days_back
-        )
+        # 优先使用 QMT 数据源
+        result = None
+        data_source = "东方财富"
+        
+        if index_code in qmt_mapping:
+            qmt_name = qmt_mapping[index_code]
+            qmt_result = qmt_service.get_index_intraday(
+                name=qmt_name,
+                period="1m",
+                count=240
+            )
+            if qmt_result.get("success"):
+                result = qmt_result
+                data_source = "QMT"
+        
+        # 如果 QMT 失败，回退到原有逻辑
+        if not result:
+            result = intraday_service.get_intraday_data_with_fallback_service(
+                em_code=index_code,
+                name=index_name,
+                max_days_back=max_days_back
+            )
         
         if not result.get('success'):
             raise HTTPException(status_code=500, detail=result.get('message', '获取数据失败'))
@@ -168,7 +195,10 @@ async def get_intraday_by_code(
         change_percent = 0
         
         if data_list:
-            current_price = data_list[-1].get('close_price', 0)
+            # QMT 数据源返回的是 close_price，原有逻辑可能返回 close_price (如果是 dict 列表)
+            last_item = data_list[-1]
+            current_price = last_item.get('close_price', 0)
+            
             if len(data_list) > 1:
                 open_price = data_list[0].get('open_price', 0)
                 if open_price > 0:
@@ -178,27 +208,22 @@ async def get_intraday_by_code(
         # 转换分时数据格式为前端期望的驼峰格式
         intraday_data = []
         for item in data_list:
-            # 确保时间格式正确
-            time_str = item.get('time', '')
-            if isinstance(time_str, str):
-                # 处理可能的时间格式问题
+            # 统一时间格式
+            time_val = item.get('time', '')
+            formatted_time = ""
+            
+            if isinstance(time_val, datetime):
+                formatted_time = time_val.strftime("%H:%M")
+            elif isinstance(time_val, str):
                 try:
-                    if 'days' in time_str:
-                        # 处理 "2026-05-06 0 days 09:30:00" 格式
-                        parts = time_str.split(' days ')
-                        if len(parts) == 2:
-                            date_part = parts[0].split()[-1]  # 获取日期部分
-                            time_part = parts[1]  # 获取时间部分
-                            time_str = f"{date_part} {time_part}"
-                    
-                    # 标准化时间格式
-                    from datetime import datetime
-                    dt = datetime.strptime(time_str, "%Y-%m-%d %H:%M:%S")
-                    formatted_time = dt.strftime("%H:%M")
+                    if ' ' in time_val: # YYYY-MM-DD HH:MM:SS
+                        formatted_time = time_val.split(' ')[1][:5]
+                    else:
+                        formatted_time = time_val[:5]
                 except:
-                    formatted_time = time_str
+                    formatted_time = str(time_val)
             else:
-                formatted_time = str(time_str)
+                formatted_time = str(time_val)
             
             intraday_data.append({
                 "time": formatted_time,
@@ -210,13 +235,13 @@ async def get_intraday_by_code(
             "change": change,
             "changePercent": change_percent,
             "intradayData": intraday_data,
-            "date": result.get('trade_date', ''),
-            "dataSource": "东方财富"
+            "date": result.get('trade_date', date.today()),
+            "dataSource": data_source
         }
         
         return BaseResponse(
             success=True,
-            message=f"获取{index_name}数据成功",
+            message=f"获取{index_name}数据成功 ({data_source})",
             data=response_data
         )
         

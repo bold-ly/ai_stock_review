@@ -5,7 +5,7 @@ Stock AI System API
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt
 from core.config import settings
 from models.common import BaseResponse
 from datetime import datetime
@@ -47,6 +47,7 @@ app.include_router(limit_board.router, prefix="/api/v1/limit-board", tags=["涨�
 app.include_router(hot_sectors.router, prefix="/api/v1/hot-sectors", tags=["热点板块"])
 app.include_router(volume.router, prefix="/api/v1/volume", tags=["成交额"])
 app.include_router(distribution.router, prefix="/api/v1/distribution", tags=["涨跌分布"])
+app.include_router(qmt.router, prefix="/api/v1/qmt", tags=["QMT数据"])
 
 logger.info("所有API路由已注册")
 

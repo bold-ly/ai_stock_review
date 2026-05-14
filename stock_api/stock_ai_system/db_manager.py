@@ -63,6 +63,27 @@ class DatabaseManager:
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
                 
+                # QMT 专属分时数据表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS qmt_intraday_data (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        symbol VARCHAR(20) NOT NULL,
+                        index_name VARCHAR(50),
+                        trade_date DATE NOT NULL,
+                        trade_time TIME NOT NULL,
+                        open_price DECIMAL(12, 4),
+                        high_price DECIMAL(12, 4),
+                        low_price DECIMAL(12, 4),
+                        close_price DECIMAL(12, 4),
+                        volume BIGINT,
+                        amount DECIMAL(20, 2),
+                        period VARCHAR(10),
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_symbol_date_time (symbol, trade_date, trade_time, period),
+                        INDEX idx_symbol_date (symbol, trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+                
                 # 市场涨跌分布表
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS market_distribution (
@@ -294,6 +315,49 @@ class DatabaseManager:
             return True
         except Error as e:
             print(f"保存分时数据错误: {e}")
+            return False
+            
+    def save_qmt_intraday_data(self, symbol: str, index_name: str, df: pd.DataFrame, period: str = "1m") -> bool:
+        """保存 QMT 专属分时数据"""
+        if df is None or df.empty:
+            return False
+        
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            
+            cursor = connection.cursor()
+            
+            for _, row in df.iterrows():
+                trade_datetime = pd.to_datetime(row['时间'])
+                trade_date = trade_datetime.date()
+                trade_time = trade_datetime.time()
+                
+                sql = """
+                    INSERT INTO qmt_intraday_data 
+                    (symbol, index_name, trade_date, trade_time, open_price, high_price, low_price, close_price, volume, amount, period)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                    open_price=VALUES(open_price), high_price=VALUES(high_price),
+                    low_price=VALUES(low_price), close_price=VALUES(close_price),
+                    volume=VALUES(volume), amount=VALUES(amount)
+                """
+                
+                cursor.execute(sql, (
+                    symbol, index_name, trade_date, trade_time,
+                    float(row['开盘']), float(row['最高']), float(row['最低']), float(row['收盘']),
+                    int(row['成交量']) if '成交量' in row else 0,
+                    float(row['成交额']) if '成交额' in row else 0,
+                    period
+                ))
+            
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存 QMT 分时数据错误: {e}")
             return False
     
     def get_intraday_data(self, index_name: str, trade_date: date = None) -> Optional[pd.DataFrame]:
