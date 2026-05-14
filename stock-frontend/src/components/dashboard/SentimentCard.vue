@@ -10,6 +10,13 @@
           </el-tag>
         </div>
         <div class="header-right">
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="handleRefresh"
+          />
           <el-button type="primary" link size="small" @click="viewDetails">
             情绪周期详情
           </el-button>
@@ -81,7 +88,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Odometer } from '@element-plus/icons-vue'
+import { Odometer, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -357,6 +364,11 @@ const viewDetails = () => {
   console.log('查看情绪周期详情')
 }
 
+const handleRefresh = async () => {
+  if (loading.value) return
+  await fetchData()
+}
+
 // 刷新数据（供父组件调用）
 const refreshData = async () => {
   await fetchData()
@@ -410,6 +422,12 @@ defineExpose({
 }
 
 .header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-right {
   display: flex;
   align-items: center;
   gap: 8px;

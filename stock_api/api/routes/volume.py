@@ -6,9 +6,11 @@ from typing import Optional
 from models.common import BaseResponse
 from models.volume import MarketVolumeResponse, VolumeData, FundsData, VolumeTrendItem
 from services.volume_service import VolumeService
+from services.qmt_market_service import QMTMarketService
 
 router = APIRouter()
 volume_service = VolumeService()
+qmt_market_service = QMTMarketService()
 
 
 @router.get("/", response_model=BaseResponse)
@@ -39,6 +41,16 @@ async def get_market_data(
 ):
     """获取完整市场成交额和资金流向数据"""
     try:
+        # 优先使用 QMT 数据源
+        if not trade_date:
+            qmt_result = qmt_market_service.get_market_volume_data()
+            if qmt_result.get("success"):
+                return BaseResponse(
+                    success=True,
+                    message="获取全市场成交额成功 (QMT实时)",
+                    data=qmt_result["data"]
+                )
+
         if trade_date:
             # 获取指定日期的数据
             data = volume_service.get_market_volume_by_date(trade_date)

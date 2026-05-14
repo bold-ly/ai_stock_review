@@ -18,6 +18,13 @@
               :value="index.code"
             />
           </el-select>
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="handleRefresh"
+          />
           <el-button type="primary" link size="small" @click="viewDetails">
             查看详情
           </el-button>
@@ -62,7 +69,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { TrendCharts } from '@element-plus/icons-vue'
+import { TrendCharts, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -251,6 +258,11 @@ const fetchData = async () => {
 // 指数切换
 const onIndexChange = () => {
   fetchData()
+}
+
+const handleRefresh = async () => {
+  if (loading.value) return
+  await fetchData()
 }
 
 // 查看详情

@@ -10,6 +10,13 @@
           </el-tag>
         </div>
         <div class="header-right">
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="handleRefresh"
+          />
           <el-button type="primary" link size="small" @click="viewDetails">
             查看详情
           </el-button>
@@ -70,7 +77,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
-import { DataAnalysis } from '@element-plus/icons-vue'
+import { DataAnalysis, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -326,6 +333,11 @@ const viewDetails = () => {
   console.log('查看涨跌分布详情')
 }
 
+const handleRefresh = async () => {
+  if (loading.value) return
+  await fetchData()
+}
+
 // 刷新数据（供父组件调用）
 const refreshData = async () => {
   await fetchData()
@@ -379,6 +391,12 @@ defineExpose({
 }
 
 .header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-right {
   display: flex;
   align-items: center;
   gap: 8px;

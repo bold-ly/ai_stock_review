@@ -10,6 +10,13 @@
           </el-tag>
         </div>
         <div class="header-right">
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="handleRefresh"
+          />
           <el-button type="primary" link size="small" @click="viewDetails">
             效应分析
           </el-button>
@@ -90,7 +97,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Promotion } from '@element-plus/icons-vue'
+import { Promotion, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -366,6 +373,11 @@ const viewDetails = () => {
   console.log('查看赚钱效应详细分析')
 }
 
+const handleRefresh = async () => {
+  if (loading.value) return
+  await fetchData()
+}
+
 // 刷新数据（供父组件调用）
 const refreshData = async () => {
   await fetchData()
@@ -419,6 +431,12 @@ defineExpose({
 }
 
 .header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.header-right {
   display: flex;
   align-items: center;
   gap: 8px;

@@ -84,6 +84,27 @@ class DatabaseManager:
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
                 
+                # QMT 全市场指标表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS qmt_market_metrics (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        trade_time DATETIME NOT NULL,
+                        total_amount DECIMAL(20, 2),
+                        up_count INT,
+                        down_count INT,
+                        flat_count INT,
+                        limit_up_count INT,
+                        limit_down_count INT,
+                        sentiment_score DECIMAL(5, 2),
+                        avg_limit_up_strength DECIMAL(10, 4),
+                        distribution_json JSON,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                        INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+                
                 # 市场涨跌分布表
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS market_distribution (
@@ -418,6 +439,54 @@ class DatabaseManager:
             print(f"读取分时数据错误: {e}")
             return None
     
+    def save_qmt_market_metrics(self, data: Dict[str, Any]) -> bool:
+        """保存 QMT 全市场指标数据"""
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            
+            cursor = connection.cursor()
+            now = datetime.now()
+            trade_date = now.date()
+            trade_time = now
+            
+            import json
+            
+            sql = """
+                INSERT INTO qmt_market_metrics 
+                (trade_date, trade_time, total_amount, up_count, down_count, flat_count, 
+                 limit_up_count, limit_down_count, sentiment_score, avg_limit_up_strength, distribution_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                total_amount=VALUES(total_amount), up_count=VALUES(up_count),
+                down_count=VALUES(down_count), flat_count=VALUES(flat_count),
+                limit_up_count=VALUES(limit_up_count), limit_down_count=VALUES(limit_down_count),
+                sentiment_score=VALUES(sentiment_score), avg_limit_up_strength=VALUES(avg_limit_up_strength),
+                distribution_json=VALUES(distribution_json)
+            """
+            
+            cursor.execute(sql, (
+                trade_date, trade_time,
+                data['volume']['total_amount'],
+                data['distribution']['up_count'],
+                data['distribution']['down_count'],
+                data['distribution']['flat_count'],
+                data['sentiment']['limit_up_count'],
+                data['sentiment']['limit_down_count'],
+                data['sentiment']['sentiment_score'],
+                data['sentiment']['avg_limit_up_strength'],
+                json.dumps(data['distribution']['bins'])
+            ))
+            
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存 QMT 市场指标错误: {e}")
+            return False
+
     def save_market_distribution(self, distribution: Dict[str, Any]) -> bool:
         """保存市场涨跌分布数据"""
         try:
