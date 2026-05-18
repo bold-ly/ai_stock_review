@@ -3,72 +3,25 @@
 提供判断日期是否为交易日、获取最近交易日等功能
 """
 from datetime import datetime, timedelta
-import sys
-import os
-
-# Tushare token配置
-TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"
-
-# 尝试导入Tushare
-try:
-    import tushare as ts
-    ts.set_token(TUSHARE_TOKEN)
-    pro = ts.pro_api()
-    TUSHARE_AVAILABLE = True
-except ImportError:
-    TUSHARE_AVAILABLE = False
-    pro = None
 
 
 def is_trading_day(check_date: datetime = None) -> bool:
     """
-    判断指定日期是否为交易日
+    判断指定日期是否为交易日（仅周末判断，无法识别节假日）
     
     参数:
         check_date: 要检查的日期，默认为今天
     
     返回:
-        bool: True=交易日, False=非交易日(周末或节假日)
-    
-    示例:
-        # >>> from trading_utils import is_trading_day
-        # >>> from datetime import datetime
-        >>> is_trading_day(datetime(2024, 5, 10))  # 周五
-        True
-        # >>> is_trading_day(datetime(2024, 5, 11))  # 周六
-        False
+        bool: True=交易日(工作日), False=非交易日(周末)
     """
     if check_date is None:
         check_date = datetime.now()
     
-    # 1. 判断是否为周末 (5=周六, 6=周日)
+    # 判断是否为周末 (5=周六, 6=周日)
     if check_date.weekday() >= 5:
-        print(f"  → {check_date.strftime('%Y-%m-%d')} 是周末，非交易日")
         return False
     
-    # 2. 判断是否为节假日
-    # 方法1: 使用Tushare的交易日接口（如果可用）
-    if TUSHARE_AVAILABLE:
-        try:
-            trade_cal = pro.trade_cal(
-                exchange='SSE',
-                start_date=check_date.strftime('%Y%m%d'),
-                end_date=check_date.strftime('%Y%m%d')
-            )
-            if not trade_cal.empty:
-                is_open = trade_cal.iloc[0]['is_open']
-                if is_open == 0:
-                    print(f"  → {check_date.strftime('%Y-%m-%d')} 是节假日，非交易日")
-                    return False
-                else:
-                    print(f"  → {check_date.strftime('%Y-%m-%d')} 是交易日")
-                    return True
-        except Exception as e:
-            print(f"  → Tushare交易日查询失败: {e}，仅使用周末判断")
-    
-    # 方法2: 如果Tushare不可用，只判断周末
-    # 注意：这种方式无法识别节假日，但能覆盖大部分情况
-    print(f"  → {check_date.strftime('%Y-%m-%d')} 不是周末，假设为交易日")
     return True
 
 

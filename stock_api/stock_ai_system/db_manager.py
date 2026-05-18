@@ -236,6 +236,7 @@ class DatabaseManager:
                         trade_time DATETIME NOT NULL,
                         data_source VARCHAR(50),
                         sector_name VARCHAR(100) NOT NULL,
+                        concept_code VARCHAR(20),
                         avg_change DECIMAL(10, 2),
                         limit_up_count INT,
                         leader_stock VARCHAR(50),
@@ -243,6 +244,11 @@ class DatabaseManager:
                         leader_change DECIMAL(10, 2),
                         strength VARCHAR(20),
                         stock_count INT,
+                        `rank` INT,
+                        up_count INT,
+                        down_count INT,
+                        net_money_flow DECIMAL(10, 2),
+                        turnover DECIMAL(10, 2),
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE KEY uk_trade_sector (trade_date, trade_time, sector_name),
                         INDEX idx_trade_date (trade_date),
@@ -250,6 +256,20 @@ class DatabaseManager:
                         INDEX idx_avg_change (avg_change)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
+                # 兼容旧表：尝试添加新字段（表已存在时字段会被忽略）
+                new_cols = [
+                    "ADD COLUMN concept_code VARCHAR(20) AFTER sector_name",
+                    "ADD COLUMN `rank` INT AFTER stock_count",
+                    "ADD COLUMN up_count INT AFTER `rank`",
+                    "ADD COLUMN down_count INT AFTER up_count",
+                    "ADD COLUMN net_money_flow DECIMAL(10, 2) AFTER down_count",
+                    "ADD COLUMN turnover DECIMAL(10, 2) AFTER net_money_flow",
+                ]
+                for col in new_cols:
+                    try:
+                        cursor.execute(f"ALTER TABLE hot_sectors {col}")
+                    except Exception:
+                        pass  # 字段已存在则跳过
                 
                 # 市场成交额和资金流向数据表
                 cursor.execute("""
@@ -288,6 +308,134 @@ class DatabaseManager:
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
                 
+                # 新闻概览数据表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS news_overview (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        total_count INT DEFAULT 0,
+                        positive_count INT DEFAULT 0,
+                        neutral_count INT DEFAULT 0,
+                        negative_count INT DEFAULT 0,
+                        positive_pct DECIMAL(5, 1) DEFAULT 0,
+                        neutral_pct DECIMAL(5, 1) DEFAULT 0,
+                        negative_pct DECIMAL(5, 1) DEFAULT 0,
+                        keywords_json JSON,
+                        top_negative_json JSON,
+                        trend_json JSON,
+                        update_time DATETIME,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_trade_date (trade_date),
+                        INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+                
+                # 北向资金净流入数据表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS north_flow_data (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        north_net DECIMAL(15, 4) DEFAULT 0,
+                        sh_net DECIMAL(15, 4) DEFAULT 0,
+                        sz_net DECIMAL(15, 4) DEFAULT 0,
+                        north_buy DECIMAL(15, 4) DEFAULT 0,
+                        north_sell DECIMAL(15, 4) DEFAULT 0,
+                        data_source VARCHAR(50),
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_trade_date (trade_date),
+                        INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+                
+                # 新闻列表数据表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS news_list (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        title VARCHAR(500) NOT NULL,
+                        content TEXT,
+                        source VARCHAR(100),
+                        publish_time VARCHAR(50),
+                        url VARCHAR(500),
+                        sentiment VARCHAR(20) DEFAULT 'neutral',
+                        sentiment_score DECIMAL(5, 3) DEFAULT 0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_trade_date (trade_date),
+                        INDEX idx_sentiment (sentiment),
+                        UNIQUE KEY uk_title_date (title(200), trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+                
+                # 核心龙头表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS core_leader (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        trade_time DATETIME NOT NULL,
+                        `rank` INT DEFAULT 0,
+                        code VARCHAR(20) NOT NULL,
+                        name VARCHAR(50) NOT NULL,
+                        change_pct DECIMAL(8, 2) DEFAULT 0,
+                        board_count INT DEFAULT 1,
+                        seal_time VARCHAR(20),
+                        turnover DECIMAL(15, 2),
+                        market_cap DECIMAL(15, 2),
+                        turnover_rate DECIMAL(8, 2),
+                        title_stats VARCHAR(100),
+                        industry VARCHAR(100),
+                        latest_price DECIMAL(10, 2),
+                        is_yizi TINYINT(1) DEFAULT 0,
+                        is_new_high TINYINT(1) DEFAULT 0,
+                        score DECIMAL(5, 1) DEFAULT 0,
+                        leader_type VARCHAR(20),
+                        label VARCHAR(50),
+                        theme VARCHAR(20),
+                        total_limit_up INT DEFAULT 0,
+                        review TEXT,
+                        data_source VARCHAR(50) DEFAULT '东方财富',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_trade_date (trade_date),
+                        INDEX idx_rank (trade_date, `rank`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+
+                # 人气排行榜表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS popularity_rank (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        platform VARCHAR(10) NOT NULL COMMENT 'em=东方财富 ths=同花顺',
+                        `rank` INT DEFAULT 0,
+                        code VARCHAR(20) NOT NULL,
+                        name VARCHAR(50) NOT NULL,
+                        price DECIMAL(10, 2) DEFAULT 0,
+                        change_pct DECIMAL(8, 2) DEFAULT 0,
+                        change_amount DECIMAL(8, 2) DEFAULT 0,
+                        hot_value VARCHAR(20),
+                        concept VARCHAR(200),
+                        reason VARCHAR(200),
+                        board_status VARCHAR(50),
+                        update_time DATETIME,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_pop_date (trade_date, platform),
+                        INDEX idx_pop_code (code)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+
+                # 概念映射缓存表 (股票代码→概念板块)
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS stock_concept_map (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        code VARCHAR(20) NOT NULL,
+                        concept_name VARCHAR(100) NOT NULL,
+                        update_date DATE NOT NULL,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_code_concept (code, concept_name),
+                        INDEX idx_code (code),
+                        INDEX idx_update_date (update_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+
                 connection.commit()
                 cursor.close()
                 connection.close()
@@ -295,7 +443,7 @@ class DatabaseManager:
         except Error as e:
             print(f"初始化数据库错误: {e}")
             return False
-    
+
     def save_intraday_data(self, index_name: str, df: pd.DataFrame) -> bool:
         """保存分时数据"""
         if df is None or df.empty:
@@ -913,7 +1061,7 @@ class DatabaseManager:
             return None
     
     def save_hot_sectors(self, sectors: list) -> bool:
-        """保存热点题材板块数据"""
+        """保存热点题材板块数据（同一天同一板块只保留最新一条）"""
         if not sectors:
             return False
         
@@ -924,32 +1072,32 @@ class DatabaseManager:
             
             cursor = connection.cursor()
             
+            # 先删除当天的旧数据，避免重复
+            trade_date = datetime.strptime(sectors[0]['date'], '%Y-%m-%d %H:%M:%S').date()
+            cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s", (trade_date,))
+            
             for sector in sectors:
                 trade_datetime = datetime.strptime(sector['date'], '%Y-%m-%d %H:%M:%S')
-                trade_date = trade_datetime.date()
                 
                 sql = """
                     INSERT INTO hot_sectors 
-                    (trade_date, trade_time, data_source, sector_name,
+                    (trade_date, trade_time, data_source, sector_name, concept_code,
                      avg_change, limit_up_count,
                      leader_stock, leader_code, leader_change,
-                     strength, stock_count)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON DUPLICATE KEY UPDATE
-                    data_source=VALUES(data_source), avg_change=VALUES(avg_change),
-                    limit_up_count=VALUES(limit_up_count),
-                    leader_stock=VALUES(leader_stock), leader_code=VALUES(leader_code),
-                    leader_change=VALUES(leader_change), strength=VALUES(strength),
-                    stock_count=VALUES(stock_count)
+                     strength, stock_count, `rank`, up_count, down_count,
+                     net_money_flow, turnover)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """
                 
                 cursor.execute(sql, (
                     trade_date, trade_datetime, sector['data_source'],
-                    sector['sector_name'], sector['avg_change'],
-                    sector['limit_up_count'],
+                    sector['sector_name'], sector.get('concept_code', ''),
+                    sector['avg_change'], sector['limit_up_count'],
                     sector['leader_stock'], sector['leader_code'],
                     sector['leader_change'], sector['strength'],
-                    sector['stock_count']
+                    sector['stock_count'], sector.get('rank', 0),
+                    sector.get('up_count', 0), sector.get('down_count', 0),
+                    sector.get('net_money_flow', 0), sector.get('turnover', 0),
                 ))
             
             connection.commit()
@@ -985,6 +1133,10 @@ class DatabaseManager:
             
             for result in results:
                 result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                # 转换 Decimal 到 float
+                for key in ('avg_change', 'leader_change', 'net_money_flow', 'turnover'):
+                    if key in result and result[key] is not None:
+                        result[key] = float(result[key])
             
             return results
         except Error as e:
@@ -1193,4 +1345,567 @@ class DatabaseManager:
         except Error as e:
             print(f"读取成交额趋势数据错误: {e}")
             return []
+    
+    # ============================================================
+    # 新闻相关数据库操作
+    # ============================================================
+    
+    def save_news_overview(self, overview: Dict[str, Any], trade_date: date = None) -> bool:
+        """保存新闻概览数据"""
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            
+            cursor = connection.cursor()
+            if trade_date is None:
+                trade_date = datetime.now().date()
+            
+            import json
+            
+            sql = """
+                INSERT INTO news_overview 
+                (trade_date, total_count, positive_count, neutral_count, negative_count,
+                 positive_pct, neutral_pct, negative_pct, keywords_json, top_negative_json, 
+                 trend_json, update_time)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                total_count=VALUES(total_count), positive_count=VALUES(positive_count),
+                neutral_count=VALUES(neutral_count), negative_count=VALUES(negative_count),
+                positive_pct=VALUES(positive_pct), neutral_pct=VALUES(neutral_pct),
+                negative_pct=VALUES(negative_pct), keywords_json=VALUES(keywords_json),
+                top_negative_json=VALUES(top_negative_json), trend_json=VALUES(trend_json),
+                update_time=VALUES(update_time)
+            """
+            
+            cursor.execute(sql, (
+                trade_date,
+                overview.get('total_count', 0),
+                overview.get('positive_count', 0),
+                overview.get('neutral_count', 0),
+                overview.get('negative_count', 0),
+                overview.get('positive_pct', 0),
+                overview.get('neutral_pct', 0),
+                overview.get('negative_pct', 0),
+                json.dumps(overview.get('keywords', []), ensure_ascii=False),
+                json.dumps(overview.get('top_negative', []), ensure_ascii=False),
+                json.dumps(overview.get('trend', []), ensure_ascii=False),
+                datetime.now(),
+            ))
+            
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存新闻概览数据错误: {e}")
+            return False
+    
+    def get_news_overview(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        """从数据库获取新闻概览数据"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return None
+            
+            cursor = connection.cursor(dictionary=True)
+            query = """
+                SELECT * FROM news_overview
+                WHERE trade_date = %s
+                LIMIT 1
+            """
+            
+            cursor.execute(query, (trade_date,))
+            result = cursor.fetchone()
+            cursor.close()
+            connection.close()
+            
+            if not result:
+                return None
+            
+            import json
+            
+            # 解析JSON字段
+            keywords_json = result.get('keywords_json', '[]')
+            top_negative_json = result.get('top_negative_json', '[]')
+            trend_json = result.get('trend_json', '[]')
+            
+            if isinstance(keywords_json, str):
+                keywords = json.loads(keywords_json)
+            else:
+                keywords = keywords_json or []
+            
+            if isinstance(top_negative_json, str):
+                top_negative = json.loads(top_negative_json)
+            else:
+                top_negative = top_negative_json or []
+            
+            if isinstance(trend_json, str):
+                trend = json.loads(trend_json)
+            else:
+                trend = trend_json or []
+            
+            return {
+                'total_count': int(result.get('total_count', 0)),
+                'positive_count': int(result.get('positive_count', 0)),
+                'neutral_count': int(result.get('neutral_count', 0)),
+                'negative_count': int(result.get('negative_count', 0)),
+                'positive_pct': float(result.get('positive_pct', 0)),
+                'neutral_pct': float(result.get('neutral_pct', 0)),
+                'negative_pct': float(result.get('negative_pct', 0)),
+                'keywords': keywords,
+                'top_negative': top_negative,
+                'trend': trend,
+                'update_time': str(result.get('update_time', '')),
+                'from_database': True,
+            }
+        except Error as e:
+            print(f"读取新闻概览数据错误: {e}")
+            return None
+    
+    @staticmethod
+    def _parse_date_from_publish_time(publish_time: str) -> date:
+        """从 publish_time 字符串中解析日期"""
+        if not publish_time:
+            return datetime.now().date()
+        publish_time = str(publish_time).strip()
+        # 常见格式依次尝试
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%Y%m%d", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d"):
+            try:
+                return datetime.strptime(publish_time, fmt).date()
+            except ValueError:
+                continue
+        # 尝试截取前10个字符
+        try:
+            return datetime.strptime(publish_time[:10], "%Y-%m-%d").date()
+        except Exception:
+            pass
+        return datetime.now().date()
+
+    def save_news_list(self, news_list: list) -> bool:
+        """保存新闻列表数据"""
+        if not news_list:
+            return False
+        
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            
+            cursor = connection.cursor()
+            saved_count = 0
+            
+            for item in news_list:
+                trade_date = self._parse_date_from_publish_time(item.get('publish_time', ''))
+                sql = """
+                    INSERT INTO news_list 
+                    (trade_date, title, content, source, publish_time, url, sentiment, sentiment_score)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                    content=VALUES(content), source=VALUES(source),
+                    publish_time=VALUES(publish_time), url=VALUES(url),
+                    sentiment=VALUES(sentiment), sentiment_score=VALUES(sentiment_score)
+                """
+                
+                try:
+                    cursor.execute(sql, (
+                        trade_date,
+                        item.get('title', '')[:500],
+                        item.get('content', ''),
+                        item.get('source', ''),
+                        item.get('publish_time', ''),
+                        item.get('url', ''),
+                        item.get('sentiment', 'neutral'),
+                        item.get('sentiment_score', 0),
+                    ))
+                    saved_count += 1
+                except Exception as e:
+                    print(f"保存新闻条目失败: {e}")
+                    continue
+            
+            connection.commit()
+            cursor.close()
+            connection.close()
+            print(f"保存新闻列表完成: {saved_count}/{len(news_list)}")
+            return saved_count > 0
+        except Error as e:
+            print(f"保存新闻列表数据错误: {e}")
+            return False
+    
+    def get_news_list(self, trade_date: date = None, sentiment: str = None) -> list:
+        """从数据库获取新闻列表"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+            
+            cursor = connection.cursor(dictionary=True)
+            
+            if sentiment:
+                query = """
+                    SELECT * FROM news_list
+                    WHERE trade_date = %s AND sentiment = %s
+                    ORDER BY publish_time DESC
+                """
+                cursor.execute(query, (trade_date, sentiment))
+            else:
+                query = """
+                    SELECT * FROM news_list
+                    WHERE trade_date = %s
+                    ORDER BY publish_time DESC
+                """
+                cursor.execute(query, (trade_date,))
+            
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+            
+            result = []
+            for row in rows:
+                result.append({
+                    'title': str(row.get('title', '')),
+                    'content': str(row.get('content', '')),
+                    'source': str(row.get('source', '')),
+                    'publish_time': str(row.get('publish_time', '')),
+                    'url': str(row.get('url', '')),
+                    'sentiment': str(row.get('sentiment', 'neutral')),
+                    'sentiment_score': float(row.get('sentiment_score', 0)),
+                })
+            
+            return result
+        except Error as e:
+            print(f"读取新闻列表数据错误: {e}")
+            return []
+
+    def get_daily_sentiment_stats(self, target_date: date) -> Optional[Dict[str, Any]]:
+        """从 news_list 表按日期统计当天情绪数据（trade_date 基于发布时间）"""
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return None
+
+            cursor = connection.cursor(dictionary=True)
+            query = """
+                SELECT
+                    COUNT(*) AS total_count,
+                    SUM(CASE WHEN sentiment = 'positive' THEN 1 ELSE 0 END) AS positive_count,
+                    SUM(CASE WHEN sentiment = 'neutral' THEN 1 ELSE 0 END) AS neutral_count,
+                    SUM(CASE WHEN sentiment = 'negative' THEN 1 ELSE 0 END) AS negative_count
+                FROM news_list
+                WHERE trade_date = %s
+            """
+            cursor.execute(query, (target_date,))
+            row = cursor.fetchone()
+            cursor.close()
+            connection.close()
+
+            if not row or int(row.get('total_count', 0)) == 0:
+                return None
+
+            total = int(row['total_count'])
+            positive = int(row['positive_count'])
+            neutral = int(row['neutral_count'])
+            negative = int(row['negative_count'])
+
+            return {
+                'total_count': total,
+                'positive_count': positive,
+                'neutral_count': neutral,
+                'negative_count': negative,
+                'positive_pct': round(positive / total * 100, 1) if total > 0 else 0,
+                'neutral_pct': round(neutral / total * 100, 1) if total > 0 else 0,
+                'negative_pct': round(negative / total * 100, 1) if total > 0 else 0,
+                'avg_sentiment_score': round((positive - negative) / total, 3) if total > 0 else 0.0,
+            }
+        except Error as e:
+            print(f"获取 {target_date} 情绪统计失败: {e}")
+            return None
+
+    # ----------------------------------------------------------------
+    #  北向资金净流入
+    # ----------------------------------------------------------------
+
+    def save_north_flow_data(self, flow_list: list) -> bool:
+        """保存北向资金净流入数据（同一天覆盖）"""
+        if not flow_list:
+            return False
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+
+            cursor = connection.cursor()
+
+            # 收集所有需要覆盖的日期，先删除旧数据
+            dates = set()
+            for item in flow_list:
+                d = item.get('trade_date', '')
+                if d:
+                    dates.add(d)
+
+            for d in dates:
+                cursor.execute("DELETE FROM north_flow_data WHERE trade_date = %s", (d,))
+
+            for item in flow_list:
+                d = item.get('trade_date', '')
+                if not d:
+                    continue
+                sql = """
+                    INSERT INTO north_flow_data
+                    (trade_date, north_net, sh_net, sz_net, north_buy, north_sell, data_source)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """
+                cursor.execute(sql, (
+                    d,
+                    float(item.get('north_net', 0)),
+                    float(item.get('sh_net', 0)),
+                    float(item.get('sz_net', 0)),
+                    float(item.get('north_buy', 0)),
+                    float(item.get('north_sell', 0)),
+                    item.get('data_source', ''),
+                ))
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存北向资金数据错误: {e}")
+            return False
+
+    def get_north_flow_data(self, days: int = 30) -> list:
+        """从数据库获取最近 N 天的北向资金数据"""
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+
+            cursor = connection.cursor(dictionary=True)
+            query = """
+                SELECT * FROM north_flow_data
+                ORDER BY trade_date DESC
+                LIMIT %s
+            """
+            cursor.execute(query, (days,))
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+
+            result = []
+            for row in rows:
+                result.append({
+                    'trade_date': str(row.get('trade_date', '')),
+                    'north_net': float(row.get('north_net', 0)),
+                    'sh_net': float(row.get('sh_net', 0)),
+                    'sz_net': float(row.get('sz_net', 0)),
+                    'north_buy': float(row.get('north_buy', 0)),
+                    'north_sell': float(row.get('north_sell', 0)),
+                    'data_source': row.get('data_source', ''),
+                })
+
+            # 按日期正序返回
+            result.sort(key=lambda x: x['trade_date'])
+            return result
+        except Error as e:
+            print(f"读取北向资金数据错误: {e}")
+            return []
+
+    def save_core_leader(self, data: Dict[str, Any]) -> bool:
+        """保存核心龙头数据（同一天覆盖）"""
+        leaders = data.get("leaders", [])
+        if not leaders:
+            return False
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+
+            cursor = connection.cursor()
+            now = datetime.now()
+            trade_date = now.date()
+
+            # 先删除当天旧数据
+            cursor.execute("DELETE FROM core_leader WHERE trade_date = %s", (trade_date,))
+
+            for item in leaders:
+                sql = """
+                    INSERT INTO core_leader
+                    (trade_date, trade_time, `rank`, code, name, change_pct, board_count,
+                     seal_time, turnover, market_cap, turnover_rate, title_stats, industry,
+                     latest_price, is_yizi, is_new_high, score, leader_type, label, theme,
+                     total_limit_up, review, data_source)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """
+                cursor.execute(sql, (
+                    trade_date, now,
+                    item.get("rank", 0),
+                    item.get("code", ""),
+                    item.get("name", ""),
+                    float(item.get("change_pct", 0)),
+                    int(item.get("board_count", 1)),
+                    item.get("seal_time", ""),
+                    float(item.get("turnover", 0)) if item.get("turnover") else 0,
+                    float(item.get("market_cap", 0)) if item.get("market_cap") else 0,
+                    float(item.get("turnover_rate", 0)) if item.get("turnover_rate") else 0,
+                    item.get("title_stats", ""),
+                    item.get("industry", ""),
+                    float(item.get("latest_price", 0)) if item.get("latest_price") else 0,
+                    1 if item.get("is_yizi") else 0,
+                    1 if item.get("is_new_high") else 0,
+                    float(item.get("score", 0)),
+                    item.get("leader_type", ""),
+                    item.get("label", ""),
+                    item.get("theme", ""),
+                    int(data.get("total_limit_up", 0)),
+                    data.get("review", ""),
+                    "东方财富",
+                ))
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存核心龙头数据错误: {e}")
+            return False
+
+    def get_core_leader(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        """从数据库获取核心龙头数据"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return None
+
+            cursor = connection.cursor(dictionary=True)
+            query = """
+                SELECT * FROM core_leader
+                WHERE trade_date = %s
+                ORDER BY `rank` ASC
+            """
+            cursor.execute(query, (trade_date,))
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+
+            if not rows:
+                return None
+
+            leaders = []
+            for row in rows:
+                leaders.append({
+                    "rank": row["rank"],
+                    "code": row["code"],
+                    "name": row["name"],
+                    "change_pct": float(row["change_pct"]) if row["change_pct"] else 0,
+                    "board_count": row["board_count"],
+                    "seal_time": row.get("seal_time", ""),
+                    "turnover": float(row["turnover"]) if row["turnover"] else None,
+                    "market_cap": float(row["market_cap"]) if row["market_cap"] else None,
+                    "turnover_rate": float(row["turnover_rate"]) if row["turnover_rate"] else None,
+                    "title_stats": row.get("title_stats", ""),
+                    "industry": row.get("industry", ""),
+                    "latest_price": float(row["latest_price"]) if row["latest_price"] else None,
+                    "is_yizi": bool(row.get("is_yizi", 0)),
+                    "is_new_high": bool(row.get("is_new_high", 0)),
+                    "score": float(row["score"]) if row["score"] else 0,
+                    "leader_type": row.get("leader_type", ""),
+                    "label": row.get("label", ""),
+                    "theme": row.get("theme", ""),
+                })
+
+            return {
+                "leaders": leaders,
+                "review": rows[0].get("review", "") if rows else "",
+                "total_limit_up": rows[0].get("total_limit_up", 0) if rows else 0,
+                "update_time": rows[0].get("trade_time", "").strftime("%Y-%m-%d %H:%M:%S") if rows and rows[0].get("trade_time") else "",
+            }
+        except Error as e:
+            print(f"读取核心龙头数据错误: {e}")
+            return None
+
+    # ── 概念映射缓存 ──────────────────────────────────────────
+
+    def save_stock_concept_map(self, code_concept_map: dict) -> bool:
+        """保存股票→概念板块映射 (先清空当日数据再批量写入)"""
+        try:
+            conn = self.get_connection()
+            if not conn:
+                return False
+            cursor = conn.cursor()
+            today = date.today()
+
+            # 清理7天前的旧数据
+            from datetime import timedelta
+            cutoff = today - timedelta(days=7)
+            cursor.execute("DELETE FROM stock_concept_map WHERE update_date < %s", (cutoff,))
+
+            rows = []
+            for code, concepts in code_concept_map.items():
+                if not code or not concepts:
+                    continue
+                for c in concepts:
+                    if c and str(c).strip():
+                        rows.append((code, str(c).strip(), today))
+
+            if rows:
+                cursor.executemany(
+                    "INSERT IGNORE INTO stock_concept_map (code, concept_name, update_date) VALUES (%s, %s, %s)",
+                    rows
+                )
+
+            conn.commit()
+            cursor.close()
+            conn.close()
+            return True
+        except Error as e:
+            print(f"保存概念映射错误: {e}")
+            return False
+
+    def get_stock_concept_map(self, code: str = None) -> dict:
+        """
+        获取股票→概念板块映射
+        若指定 code 返回 {concept_name, ...} 集合
+        若 code=None 返回完整 {code: [concept_name, ...]} 字典
+        """
+        try:
+            conn = self.get_connection()
+            if not conn:
+                return {} if code else {}
+            cursor = conn.cursor()
+
+            today = date.today()
+            if code:
+                cursor.execute(
+                    "SELECT concept_name FROM stock_concept_map WHERE code = %s AND update_date = %s",
+                    (code, today)
+                )
+                result = set(row[0] for row in cursor.fetchall())
+                cursor.close()
+                conn.close()
+                return result
+            else:
+                cursor.execute(
+                    "SELECT code, concept_name FROM stock_concept_map WHERE update_date = %s ORDER BY code",
+                    (today,)
+                )
+                result = {}
+                for row in cursor.fetchall():
+                    result.setdefault(row[0], []).append(row[1])
+                cursor.close()
+                conn.close()
+                return result
+        except Error as e:
+            print(f"读取概念映射错误: {e}")
+            return {} if code else {}
 

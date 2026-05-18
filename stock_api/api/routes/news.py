@@ -1,0 +1,237 @@
+"""
+新闻情绪分析API路由
+"""
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
+from typing import Optional
+from models.common import BaseResponse
+from services.news_service import NewsService
+
+router = APIRouter()
+news_service = NewsService()
+
+
+@router.get("/", response_model=BaseResponse)
+async def get_news_info():
+    """获取新闻API信息"""
+    return BaseResponse(
+        success=True,
+        message="新闻情绪分析API",
+        data={
+            "description": "提供财经新闻获取与情绪分析功能",
+            "status": "已实现",
+            "endpoints": [
+                "GET /overview - 获取新闻概览（情绪统计+热词+趋势+消极TOP）",
+                "GET /list - 获取新闻列表（带情绪标签）",
+                "GET /keywords - 获取热词云图数据",
+                "GET /trend - 获取近7天情绪趋势",
+                "GET /top-negative - 获取消极情绪TOP新闻",
+            ],
+        },
+    )
+
+
+@router.get("/overview", response_model=BaseResponse)
+async def get_news_overview(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    background_tasks: BackgroundTasks = None,
+):
+    """获取新闻概览数据（返回缓存，后台异步刷新数据库）"""
+    try:
+        data = news_service.get_news_overview(
+            retry_count=retry_count,
+            trade_date=trade_date,
+        )
+
+        if not data:
+            raise HTTPException(status_code=500, detail="获取新闻数据失败")
+
+        # 今日数据返回的是缓存 → 后台异步拉取新数据更新缓存
+        if data.get("from_cache") and background_tasks and not trade_date:
+            background_tasks.add_task(news_service._do_news_refresh, retry_count)
+
+        # 转为驼峰格式给前端
+        response_data = {
+            "totalCount": data["total_count"],
+            "positiveCount": data["positive_count"],
+            "neutralCount": data["neutral_count"],
+            "negativeCount": data["negative_count"],
+            "positivePct": data["positive_pct"],
+            "neutralPct": data["neutral_pct"],
+            "negativePct": data["negative_pct"],
+            "keywords": data["keywords"],
+            "topNegative": [
+                {
+                    "title": n.get("title", ""),
+                    "content": n.get("content", ""),
+                    "source": n.get("source", ""),
+                    "publishTime": n.get("publish_time", ""),
+                    "url": n.get("url", ""),
+                    "sentiment": n.get("sentiment", "neutral"),
+                    "sentimentScore": n.get("sentiment_score", 0.0),
+                }
+                for n in data.get("top_negative", [])
+            ],
+            "trend": [
+                {
+                    "date": t.get("date", ""),
+                    "positiveCount": t.get("positive_count", 0),
+                    "neutralCount": t.get("neutral_count", 0),
+                    "negativeCount": t.get("negative_count", 0),
+                    "totalCount": t.get("total_count", 0),
+                    "avgSentimentScore": t.get("avg_sentiment_score", 0.0),
+                }
+                for t in data.get("trend", [])
+            ],
+            "updateTime": data.get("update_time", ""),
+        }
+
+        return BaseResponse(
+            success=True,
+            message="获取新闻概览数据成功",
+            data=response_data,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取新闻概览数据失败: {str(e)}")
+
+
+@router.get("/list", response_model=BaseResponse)
+async def get_news_list(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    sentiment: Optional[str] = Query(None, description="情绪过滤: positive/neutral/negative"),
+):
+    """获取新闻列表"""
+    try:
+        news_list = news_service.get_news_list(
+            retry_count=retry_count,
+            sentiment=sentiment,
+        )
+
+        if not news_list:
+            return BaseResponse(
+                success=True,
+                message="暂无新闻数据",
+                data=[],
+            )
+
+        response_data = [
+            {
+                "title": n.get("title", ""),
+                "content": n.get("content", ""),
+                "source": n.get("source", ""),
+                "publishTime": n.get("publish_time", ""),
+                "url": n.get("url", ""),
+                "sentiment": n.get("sentiment", "neutral"),
+                "sentimentScore": n.get("sentiment_score", 0.0),
+            }
+            for n in news_list
+        ]
+
+        return BaseResponse(
+            success=True,
+            message=f"获取新闻列表成功，共 {len(response_data)} 条",
+            data=response_data,
+        )
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取新闻列表失败: {str(e)}")
+
+
+@router.get("/keywords", response_model=BaseResponse)
+async def get_news_keywords(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    top_n: int = Query(150, description="返回热词数量", ge=10, le=500),
+):
+    """获取热词云图数据"""
+    try:
+        data = news_service.get_news_overview(retry_count=retry_count)
+
+        if not data:
+            raise HTTPException(status_code=500, detail="获取热词数据失败")
+
+        keywords = data.get("keywords", [])[:top_n]
+
+        return BaseResponse(
+            success=True,
+            message="获取热词数据成功",
+            data=keywords,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取热词数据失败: {str(e)}")
+
+
+@router.get("/trend", response_model=BaseResponse)
+async def get_news_trend():
+    """获取近7天情绪趋势"""
+    try:
+        data = news_service.get_news_overview(use_cache=True)
+
+        if not data:
+            raise HTTPException(status_code=500, detail="获取情绪趋势失败")
+
+        trend = [
+            {
+                "date": t.get("date", ""),
+                "positiveCount": t.get("positive_count", 0),
+                "neutralCount": t.get("neutral_count", 0),
+                "negativeCount": t.get("negative_count", 0),
+                "totalCount": t.get("total_count", 0),
+                "avgSentimentScore": t.get("avg_sentiment_score", 0.0),
+            }
+            for t in data.get("trend", [])
+        ]
+
+        return BaseResponse(
+            success=True,
+            message="获取情绪趋势成功",
+            data=trend,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取情绪趋势失败: {str(e)}")
+
+
+@router.get("/top-negative", response_model=BaseResponse)
+async def get_top_negative_news(
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    limit: int = Query(10, description="返回数量", ge=1, le=50),
+):
+    """获取消极情绪TOP新闻"""
+    try:
+        data = news_service.get_news_overview(retry_count=retry_count)
+
+        if not data:
+            raise HTTPException(status_code=500, detail="获取消极新闻失败")
+
+        top_negative = data.get("top_negative", [])[:limit]
+        response_data = [
+            {
+                "title": n.get("title", ""),
+                "content": n.get("content", ""),
+                "source": n.get("source", ""),
+                "publishTime": n.get("publish_time", ""),
+                "url": n.get("url", ""),
+                "sentiment": n.get("sentiment", "negative"),
+                "sentimentScore": n.get("sentiment_score", 0.0),
+            }
+            for n in top_negative
+        ]
+
+        return BaseResponse(
+            success=True,
+            message="获取消极TOP新闻成功",
+            data=response_data,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取消极TOP新闻失败: {str(e)}")

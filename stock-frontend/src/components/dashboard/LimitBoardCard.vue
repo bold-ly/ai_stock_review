@@ -10,6 +10,13 @@
           </el-tag>
         </div>
         <div class="header-right">
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="refreshData"
+          />
           <el-button type="primary" link size="small" @click="viewDetails">
             详细分析
           </el-button>
@@ -97,7 +104,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Trophy } from '@element-plus/icons-vue'
+import { Trophy, Refresh } from '@element-plus/icons-vue'
 import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 

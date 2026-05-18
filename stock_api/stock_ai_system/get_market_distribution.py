@@ -60,7 +60,7 @@ def filter_stocks(df):
 def get_market_distribution(retry_count: int = 3):
     """
     获取市场涨跌分布数据
-    优先使用新浪财经接口（实际为东方财富接口）
+    使用同花顺接口获取数据
     
     返回:
         dict: 包含涨跌分布数据的字典
@@ -70,14 +70,8 @@ def get_market_distribution(retry_count: int = 3):
     print("=" * 60)
     print()
     
-    # 定义数据源（按优先级排序）
+    # 定义数据源
     data_sources = [
-        {
-            'name': '东方财富',
-            'func': lambda: ak.stock_zh_a_spot_em(),
-            'interface': 'ak.stock_zh_a_spot_em()',
-            'note': '新浪财经A股实时行情（在akshare中使用东方财富接口）'
-        },
         {
             'name': '同花顺',
             'func': lambda: ak.stock_zh_a_spot(),

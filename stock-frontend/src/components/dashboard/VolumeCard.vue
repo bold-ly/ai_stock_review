@@ -91,6 +91,7 @@ const volumeData = ref({
   volumeChangePct: 0,
   northNet: 0,
   mainNet: 0,
+  northTrend: [],
   trendData: []
 })
 
@@ -231,18 +232,47 @@ const initChart = () => {
 }
 
 // 更新图表数据
-const updateChart = (data) => {
-  if (!chartInstance.value || !data.length) return
+const updateChart = (trendInfo, northTrendInfo) => {
+  if (!chartInstance.value) return
 
-  const dates = data.map(item => item.date)
-  const volumes = data.map(item => item.totalVolume)
-  const northFunds = data.map(item => item.northNet || 0)
+  // 成交额趋势
+  const dates = trendInfo.map(item => item.date)
+  const volumes = trendInfo.map(item => item.totalVolume)
+
+  // 北向资金趋势：优先使用 northTrend，否则从 trendInfo 中取
+  let northDates = []
+  let northFunds = []
+  if (northTrendInfo && northTrendInfo.length > 0) {
+    northDates = northTrendInfo.map(item => item.date)
+    northFunds = northTrendInfo.map(item => item.northNet || 0)
+  } else {
+    northDates = dates
+    northFunds = trendInfo.map(item => item.northNet || 0)
+  }
+
+  // 合并日期轴（成交额 + 北向资金的并集）
+  const allDates = [...new Set([...dates, ...northDates])]
+  allDates.sort()
+
+  // 构造成交额数据（按日期对齐）
+  const volumeMap = {}
+  trendInfo.forEach(item => { volumeMap[item.date] = item.totalVolume })
+  const alignedVolumes = allDates.map(d => volumeMap[d] ?? null)
+
+  // 构造北向资金数据（按日期对齐）
+  const northMap = {}
+  if (northTrendInfo && northTrendInfo.length > 0) {
+    northTrendInfo.forEach(item => { northMap[item.date] = item.northNet ?? null })
+  } else {
+    trendInfo.forEach(item => { northMap[item.date] = item.northNet ?? null })
+  }
+  const alignedNorth = allDates.map(d => northMap[d] ?? null)
 
   chartInstance.value.setOption({
-    xAxis: { data: dates },
+    xAxis: { data: allDates },
     series: [
-      { data: volumes },
-      { data: northFunds }
+      { data: alignedVolumes },
+      { data: alignedNorth }
     ]
   })
 }
@@ -265,6 +295,7 @@ const fetchData = async () => {
     }
     
     const trendInfo = data.trendData || []
+    const northTrendInfo = data.northTrend || []
     
     volumeData.value = {
       totalVolume: volumeInfo.totalVolume || volumeInfo.total_volume || 0,
@@ -272,11 +303,12 @@ const fetchData = async () => {
       volumeChangePct: volumeInfo.volumeChangePct || volumeInfo.volume_change_pct || 0,
       northNet: fundsInfo.northNet || fundsInfo.north_net || 0,
       mainNet: fundsInfo.mainNet || fundsInfo.main_net || 0,
+      northTrend: northTrendInfo,
       trendData: trendInfo
     }
     
     console.log('处理后的成交额数据:', volumeData.value)
-    updateChart(trendInfo)
+    updateChart(trendInfo, northTrendInfo)
     
     return volumeData.value
   }

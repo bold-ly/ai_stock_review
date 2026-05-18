@@ -9,7 +9,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any
 
 # 直接导入原有的函数
@@ -24,24 +24,31 @@ from stock_ai_system.get_sentiment_data import (
 )
 
 try:
-    from db_manager import DatabaseManager
+    from stock_ai_system.db_manager import DatabaseManager
 except ImportError:
-    # 如果无法导入，创建一个简单的替代类
-    class DatabaseManager:
-        def __init__(self):
-            pass
-        
-        def init_database(self):
-            pass
-        
-        def get_market_sentiment(self, trade_date=None):
-            return None
-        
-        def save_market_sentiment(self, data):
-            return True
-        
-        def save_limit_timeseries(self, data, trade_date):
-            return True
+    try:
+        from db_manager import DatabaseManager
+    except ImportError:
+        class DatabaseManager:
+            def __init__(self):
+                pass
+            
+            def init_database(self):
+                pass
+            
+            def get_market_sentiment(self, trade_date=None):
+                return None
+            
+            def save_market_sentiment(self, data):
+                return True
+            
+            def save_limit_timeseries(self, data, trade_date):
+                return True
+
+try:
+    from xtquant import xtdata
+except Exception:
+    xtdata = None
 
 
 class SentimentService:
@@ -50,6 +57,79 @@ class SentimentService:
     def __init__(self):
         self.db_manager = DatabaseManager()
         self.db_manager.init_database()
+        self._yesterday_zt_pool_cache = {}
+
+    def _get_latest_trading_day_str(self, before_days: int = 1) -> str:
+        try:
+            from stock_ai_system.trading_utils import get_latest_trading_day
+            return get_latest_trading_day(before_days=before_days).strftime("%Y%m%d")
+        except Exception:
+            return (datetime.now() - timedelta(days=before_days)).strftime("%Y%m%d")
+
+    def _get_yesterday_limit_up_performance_qmt(self) -> Optional[Dict[str, Any]]:
+        if xtdata is None:
+            return None
+
+        yesterday_str = self._get_latest_trading_day_str(before_days=1)
+        cached_codes = self._yesterday_zt_pool_cache.get(yesterday_str)
+        if cached_codes is None:
+            try:
+                import akshare as ak
+                df = ak.stock_zt_pool_previous_em(date=yesterday_str)
+                codes = []
+                if df is not None and not df.empty and '代码' in df.columns:
+                    codes = df['代码'].astype(str).tolist()
+                self._yesterday_zt_pool_cache[yesterday_str] = codes
+            except Exception:
+                self._yesterday_zt_pool_cache[yesterday_str] = []
+        codes = self._yesterday_zt_pool_cache.get(yesterday_str) or []
+        if not codes:
+            return None
+
+        symbols = []
+        for code in codes:
+            if not code:
+                continue
+            if code.startswith('8') or code.startswith('4'):
+                symbols.append(f"{code}.BJ")
+            elif code.startswith('6') or code.startswith('11'):
+                symbols.append(f"{code}.SH")
+            else:
+                symbols.append(f"{code}.SZ")
+
+        ticks = xtdata.get_full_tick(symbols)
+        if not ticks:
+            return None
+
+        total = 0.0
+        n = 0
+        up_count = 0
+        down_count = 0
+
+        for _, tick in ticks.items():
+            try:
+                last_price = float(tick.get('lastPrice', 0) or 0)
+                last_close = float(tick.get('lastClose', 0) or 0)
+            except Exception:
+                continue
+            if last_close <= 0 or last_price <= 0:
+                continue
+            pct = (last_price - last_close) / last_close * 100
+            total += pct
+            n += 1
+            if pct > 0:
+                up_count += 1
+            elif pct < 0:
+                down_count += 1
+
+        if n <= 0:
+            return None
+
+        return {
+            "yesterday_avg_change": round(total / n, 2),
+            "yesterday_up_count": up_count,
+            "yesterday_down_count": down_count
+        }
     
     def get_market_sentiment(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
@@ -86,6 +166,14 @@ class SentimentService:
             logger.info("尝试获取实时情绪数据")
             result = get_market_sentiment(retry_count)
             if result:
+                try:
+                    perf = self._get_yesterday_limit_up_performance_qmt()
+                    if perf:
+                        result.update(perf)
+                        result['data_source'] = f"{result.get('data_source', '东方财富')}+QMT"
+                except Exception as e:
+                    logger.warning(f"QMT获取昨日涨停表现失败: {e}")
+
                 # 标记为实时数据
                 result['from_database'] = False
                 result['is_historical'] = False
@@ -224,3 +312,78 @@ class SentimentService:
     def get_sentiment_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
         """从数据库获取情绪数据"""
         return self.db_manager.get_market_sentiment(trade_date)
+
+    # ---- 分时采样器 ----
+
+    def start_limit_timeseries_sampler(self):
+        """启动涨跌停分时数据采样器（后台线程，交易时段每30秒采样一次）"""
+        import threading
+        import logging
+        logger = logging.getLogger(__name__)
+
+        if hasattr(self, '_sampler_thread') and self._sampler_thread and self._sampler_thread.is_alive():
+            logger.info("分时采样器已在运行中")
+            return
+
+        self._sampler_stop = threading.Event()
+
+        def _sample_loop():
+            logger.info("涨跌停分时采样器已启动")
+            first = True
+            while not self._sampler_stop.is_set():
+                try:
+                    now = datetime.now()
+                    # 仅交易日 9:25-15:05 采样
+                    if now.weekday() < 5:
+                        tm = now.hour * 60 + now.minute
+                        if 565 <= tm <= 905:  # 9:25-15:05
+                            if first:
+                                # 启动时立即采集第一个数据点
+                                self._sample_timeseries_point()
+                                first = False
+                            self._sample_timeseries_point()
+                except Exception as e:
+                    logger.warning(f"分时采样异常: {e}")
+                # 每30秒采样一次
+                self._sampler_stop.wait(30)
+
+        self._sampler_thread = threading.Thread(target=_sample_loop, daemon=True)
+        self._sampler_thread.start()
+        logger.info("涨跌停分时采样器线程已启动 (间隔30秒)")
+
+    def stop_limit_timeseries_sampler(self):
+        """停止分时采样器"""
+        import logging
+        logger = logging.getLogger(__name__)
+        if hasattr(self, '_sampler_stop'):
+            self._sampler_stop.set()
+            logger.info("涨跌停分时采样器已停止")
+
+    def _sample_timeseries_point(self):
+        """采集当前时刻的涨停/跌停数量并存入DB"""
+        import logging
+        logger = logging.getLogger(__name__)
+        try:
+            import akshare as ak
+            import time as _time
+            import random as _random
+
+            _time.sleep(_random.uniform(0.3, 1.0))
+            df_up = ak.stock_zt_pool_em(date=datetime.now().strftime("%Y%m%d"))
+            up_count = len(df_up) if df_up is not None and not df_up.empty else 0
+
+            _time.sleep(_random.uniform(0.3, 0.8))
+            df_down = ak.stock_zt_pool_dtgc_em(date=datetime.now().strftime("%Y%m%d"))
+            down_count = len(df_down) if df_down is not None and not df_down.empty else 0
+
+            now = datetime.now()
+            time_label = now.strftime("%H:%M")
+            point = {
+                "time": time_label,
+                "limit_up_count": up_count,
+                "limit_down_count": down_count,
+            }
+            self.db_manager.save_limit_timeseries([point], now.date())
+            logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count}")
+        except Exception as e:
+            logger.warning(f"分时采样数据获取失败: {e}")

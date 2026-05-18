@@ -18,10 +18,11 @@ class QMTMarketService:
     def __init__(self):
         self.db_manager = DatabaseManager()
         self.db_manager.init_database()
+        self._instrument_detail_cache = {}
+        self._zt_pool_cache = {}
         # 预先订阅沪深全推行情
         try:
-            xtdata.subscribe_whole_quote('SH')
-            xtdata.subscribe_whole_quote('SZ')
+            xtdata.subscribe_whole_quote(['SH', 'SZ'])
             logger.info("QMTMarketService: 已订阅沪深全推行情")
         except Exception as e:
             logger.error(f"QMTMarketService: 订阅行情失败: {e}")
@@ -45,6 +46,19 @@ class QMTMarketService:
         获取全市场核心指标，并按照原有逻辑计算情绪得分
         """
         try:
+            today_date = datetime.now().date()
+
+            def get_instrument_detail_cached(symbol: str):
+                cached = self._instrument_detail_cache.get(symbol)
+                if cached and cached[0] == today_date:
+                    return cached[1]
+                try:
+                    detail = xtdata.get_instrument_detail(symbol)
+                except Exception:
+                    detail = {}
+                self._instrument_detail_cache[symbol] = (today_date, detail or {})
+                return detail or {}
+
             # 1. 获取全市场股票池
             all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
             if not all_stocks:
@@ -56,27 +70,39 @@ class QMTMarketService:
                 return {"success": False, "message": "无法获取实时行情快照"}
 
             # 3. 获取昨日涨停股票列表 (用于计算晋级率和昨日溢价)
-            yesterday_str = self._get_yesterday_trading_day()
             try:
-                df_zt_yesterday = ak.stock_zt_pool_previous_em(date=yesterday_str)
-                yesterday_zt_codes = []
-                if df_zt_yesterday is not None and not df_zt_yesterday.empty:
-                    # 转换代码格式为 QMT 格式 (如 600519.SH)
-                    for _, row in df_zt_yesterday.iterrows():
-                        code = row['代码']
-                        suffix = ".SH" if code.startswith('6') or code.startswith('11') else ".SZ"
-                        if code.startswith('8') or code.startswith('4'): suffix = ".BJ"
-                        yesterday_zt_codes.append(f"{code}{suffix}")
-                logger.info(f"获取到昨日涨停家数: {len(yesterday_zt_codes)}")
+                from stock_ai_system.trading_utils import get_latest_trading_day
+                yesterday_str = get_latest_trading_day(before_days=1).strftime("%Y%m%d")
+            except Exception:
+                yesterday_str = self._get_yesterday_trading_day()
+
+            try:
+                cached_zt = self._zt_pool_cache.get(yesterday_str)
+                if cached_zt is not None:
+                    yesterday_zt_codes = cached_zt
+                else:
+                    df_zt_yesterday = ak.stock_zt_pool_previous_em(date=yesterday_str)
+                    yesterday_zt_codes = []
+                    if df_zt_yesterday is not None and not df_zt_yesterday.empty:
+                        for _, row in df_zt_yesterday.iterrows():
+                            code = row['代码']
+                            suffix = ".SH" if code.startswith('6') or code.startswith('11') else ".SZ"
+                            if code.startswith('8') or code.startswith('4'):
+                                suffix = ".BJ"
+                            yesterday_zt_codes.append(f"{code}{suffix}")
+                    self._zt_pool_cache[yesterday_str] = yesterday_zt_codes
             except Exception as e:
                 logger.error(f"获取昨日涨停数据失败: {e}")
                 yesterday_zt_codes = []
+            yesterday_zt_set = set(yesterday_zt_codes)
 
             # 4. 初始化统计变量
             total_amount = 0.0
             limit_up_count = 0
             limit_down_count = 0
             bomb_count = 0  # 炸板数量
+            limit_up_strength_sum = 0.0
+            limit_up_strength_n = 0
             
             # 晋级统计
             yesterday_zt_today_performance = []
@@ -94,22 +120,40 @@ class QMTMarketService:
                 
                 if pre_close <= 0: continue
                 
-                total_amount += amount
+                try:
+                    total_amount += float(amount or 0)
+                except Exception:
+                    pass
                 change_pct = (last_price - pre_close) / pre_close * 100
-                
-                # 获取涨停价
-                detail = xtdata.get_instrument_detail(symbol)
-                up_stop = detail.get('UpStopPrice', 0)
-                down_stop = detail.get('DownStopPrice', 0)
-                
-                # 判断涨停/炸板/跌停
-                is_limit_up = (last_price >= up_stop > 0)
-                is_limit_down = (last_price <= down_stop > 0)
-                is_bomb = (not is_limit_up and high_price >= up_stop > 0)
+
+                is_limit_up = False
+                is_limit_down = False
+                is_bomb = False
+                high_change_pct = (high_price - pre_close) / pre_close * 100 if pre_close > 0 else 0
+
+                if abs(change_pct) >= 4.0 or high_change_pct >= 4.0:
+                    detail = get_instrument_detail_cached(symbol)
+                    up_stop = detail.get('UpStopPrice', 0)
+                    down_stop = detail.get('DownStopPrice', 0)
+                    if up_stop:
+                        is_limit_up = (last_price >= up_stop)
+                        is_bomb = (not is_limit_up and high_price >= up_stop)
+                    if down_stop:
+                        is_limit_down = (last_price <= down_stop)
                 
                 if is_limit_up:
                     limit_up_count += 1
                     dist_bins['limit_up'] += 1
+                    try:
+                        bid_price = tick.get('bidPrice', None)
+                        bid_vol = tick.get('bidVol', None)
+                        if bid_price and bid_vol and amount and float(amount) > 0:
+                            order_amount = float(bid_price[0]) * float(bid_vol[0])
+                            strength = order_amount / float(amount)
+                            limit_up_strength_sum += strength
+                            limit_up_strength_n += 1
+                    except Exception:
+                        pass
                 elif is_limit_down:
                     limit_down_count += 1
                     dist_bins['limit_down'] += 1
@@ -118,7 +162,7 @@ class QMTMarketService:
                     bomb_count += 1
 
                 # 统计昨日涨停股的表现
-                if symbol in yesterday_zt_codes:
+                if symbol in yesterday_zt_set:
                     yesterday_zt_today_performance.append(change_pct)
                     if is_limit_up:
                         promotion_count += 1
@@ -144,6 +188,7 @@ class QMTMarketService:
             
             # (3) 炸板率 = 炸板 / (涨停 + 炸板)
             bomb_rate = (bomb_count / (limit_up_count + bomb_count) * 100) if (limit_up_count + bomb_count) > 0 else 0
+            avg_limit_up_strength = (limit_up_strength_sum / limit_up_strength_n) if limit_up_strength_n > 0 else 0
 
             # (4) 情绪得分计算 (按照用户要求权重)
             # 映射逻辑参考原有代码：涨停数100只为满分，昨日溢价5%为满分
@@ -179,6 +224,7 @@ class QMTMarketService:
                         "limit_down_count": limit_down_count,
                         "bomb_count": bomb_count,
                         "bomb_rate": round(bomb_rate, 2),
+                        "avg_limit_up_strength": round(avg_limit_up_strength, 4),
                         "promotion_rate": round(promotion_rate, 2),
                         "yesterday_premium": round(yesterday_premium, 2),
                         "yesterday_zt_count": len(yesterday_zt_codes)
@@ -200,10 +246,50 @@ class QMTMarketService:
         获取市场成交额及资金流向数据
         """
         try:
+            import math
+
+            def to_float(value: Any, default: float = 0.0) -> float:
+                try:
+                    v = float(value)
+                except Exception:
+                    return default
+                if math.isnan(v) or math.isinf(v):
+                    return default
+                return v
+
+            def normalize_amount_to_yi(amount_value: Any) -> float:
+                v = to_float(amount_value, 0.0)
+                if v <= 0:
+                    return 0.0
+                if v < 1e6:
+                    return v
+                return v / 1e8
+
+            def time_to_date_str(t: Any) -> str:
+                if t is None:
+                    return ""
+                if isinstance(t, (datetime, date)):
+                    return t.strftime("%Y-%m-%d")
+                if isinstance(t, (np.integer, int)):
+                    s = str(int(t))
+                    if len(s) >= 8:
+                        return f"{s[0:4]}-{s[4:6]}-{s[6:8]}"
+                    return s
+                if isinstance(t, pd.Timestamp):
+                    return t.strftime("%Y-%m-%d")
+                s = str(t)
+                if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+                    return s[:10]
+                if len(s) >= 8 and s[:8].isdigit():
+                    return f"{s[0:4]}-{s[4:6]}-{s[6:8]}"
+                return s
+
             # 1. 获取全市场股票池
             all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
             sh_stocks = xtdata.get_stock_list_in_sector('上证A股')
             sz_stocks = xtdata.get_stock_list_in_sector('深证A股')
+            sh_set = set(sh_stocks or [])
+            sz_set = set(sz_stocks or [])
             
             # 2. 获取实时快照
             full_ticks = xtdata.get_full_tick(all_stocks)
@@ -212,13 +298,13 @@ class QMTMarketService:
             sh_volume = 0.0
             sz_volume = 0.0
             for symbol, tick in full_ticks.items():
-                amount = tick.get('amount', 0)
-                if symbol in sh_stocks:
+                amount = to_float(tick.get('amount', 0), 0.0)
+                if symbol in sh_set:
                     sh_volume += amount
-                elif symbol in sz_stocks:
+                elif symbol in sz_set:
                     sz_volume += amount
             
-            total_volume = (sh_volume + sz_volume) / 1e8  # 亿元
+            total_volume = (sh_volume + sz_volume) / 1e8  # 亿元（实时逐股累加）
             
             # 6. 获取北向资金 (回退至 akshare)
             north_net = 0
@@ -228,6 +314,7 @@ class QMTMarketService:
                 north_net = north_data.get('north_net', 0)
             except:
                 pass
+            north_net = to_float(north_net, 0.0)
             
             # 7. 获取主力资金 (回退至 akshare)
             main_net = 0
@@ -236,18 +323,71 @@ class QMTMarketService:
                 main_data = get_main_funds()
                 main_net = main_data.get('main_net', 0)
                 # 修复单位问题：如果 main_net 绝对值巨大，说明是元，转为亿
+                main_net = to_float(main_net, 0.0)
                 if abs(main_net) > 1000000:
                     main_net = main_net / 1e8
             except:
                 pass
+            main_net = to_float(main_net, 0.0)
             
-            # 8. 获取趋势数据 (最近 10 天) 并适配前端 camelCase 格式
+            # 8. 通过 QMT 获取最近 10 个交易日的成交额（沪市/深市/合计）
             trend_data_raw = []
             try:
-                from stock_ai_system.get_market_volume import get_volume_trend
-                trend_data_raw = get_volume_trend(days=10)
+                sh_index = "000001.SH"
+                sz_index = "399001.SZ"
+                xtdata.download_history_data(sh_index, period="1d")
+                xtdata.download_history_data(sz_index, period="1d")
+
+                md = xtdata.get_market_data_ex(
+                    field_list=["amount"],
+                    stock_list=[sh_index, sz_index],
+                    period="1d",
+                    count=30,
+                    dividend_type="none",
+                    fill_data=False
+                )
+
+                def extract_amount_map(df: Optional[pd.DataFrame]) -> Dict[str, float]:
+                    if df is None or df.empty:
+                        return {}
+                    if "amount" not in df.columns:
+                        return {}
+                    times = df["time"] if "time" in df.columns else df.index
+                    amount_series = df["amount"]
+                    result_map: Dict[str, float] = {}
+                    for t, a in zip(times, amount_series):
+                        d = time_to_date_str(t)
+                        if not d:
+                            continue
+                        result_map[d] = normalize_amount_to_yi(a)
+                    return result_map
+
+                sh_map = extract_amount_map(md.get(sh_index))
+                sz_map = extract_amount_map(md.get(sz_index))
+
+                all_dates = sorted(set(sh_map.keys()) | set(sz_map.keys()))
+                for d in all_dates[-10:]:
+                    sh_yi = sh_map.get(d, 0.0)
+                    sz_yi = sz_map.get(d, 0.0)
+                    trend_data_raw.append({
+                        "date": d,
+                        "sh_volume": round(sh_yi, 2),
+                        "sz_volume": round(sz_yi, 2),
+                        "total_volume": round(sh_yi + sz_yi, 2)
+                    })
             except:
                 pass
+
+            if trend_data_raw:
+                ref_total = max((to_float(x.get("total_volume", 0.0), 0.0) for x in trend_data_raw if to_float(x.get("total_volume", 0.0), 0.0) > 0), default=0.0)
+                if ref_total > 0 and total_volume > ref_total * 3 and total_volume > 20000:
+                    for divisor in (10, 100, 1000):
+                        candidate = total_volume / divisor
+                        if candidate <= ref_total * 1.5:
+                            total_volume = candidate
+                            sh_volume = sh_volume / divisor
+                            sz_volume = sz_volume / divisor
+                            break
             
             # 优化昨日成交额获取逻辑：优先从趋势数据中提取
             yesterday_volume = 0.0
@@ -285,6 +425,25 @@ class QMTMarketService:
                     "totalVolume": round(item.get("total_volume", 0), 2),
                     "northNet": 0 # 趋势数据中暂时补 0，前端需要该字段
                 })
+                
+            # 确保当天的数据在趋势图中显示，并且使用 QMT 的最新实时数据
+            today_str = datetime.now().strftime('%Y-%m-%d')
+            if not trend_data or trend_data[-1]["date"] != today_str:
+                trend_data.append({
+                    "date": today_str,
+                    "shVolume": round(sh_volume / 1e8, 2),
+                    "szVolume": round(sz_volume / 1e8, 2),
+                    "totalVolume": round(total_volume, 2),
+                    "northNet": round(north_net, 2)
+                })
+            else:
+                # 如果已经有今天的数据，用最新的 QMT 实时数据覆盖
+                trend_data[-1].update({
+                    "shVolume": round(sh_volume / 1e8, 2),
+                    "szVolume": round(sz_volume / 1e8, 2),
+                    "totalVolume": round(total_volume, 2),
+                    "northNet": round(north_net, 2)
+                })
             
             # 9. 构造适配前端的响应格式
             result = {
@@ -307,6 +466,25 @@ class QMTMarketService:
                     "dataSource": "QMT+AK"
                 }
             }
+            
+            # 10. 保存数据到数据库
+            try:
+                db_data = {
+                    "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "data_source": "QMT+AK",
+                    "sh_volume": round(sh_volume / 1e8, 2),
+                    "sz_volume": round(sz_volume / 1e8, 2),
+                    "total_volume": round(total_volume, 2),
+                    "yesterday_volume": round(yesterday_volume, 2),
+                    "volume_change": round(volume_change, 2),
+                    "volume_change_pct": round(volume_change_pct, 2),
+                    "north_net": round(north_net, 2),
+                    "main_net": round(main_net, 2)
+                }
+                self.db_manager.save_market_volume_data(db_data)
+                logger.info("成功将 QMT 市场成交额数据保存到数据库")
+            except Exception as e:
+                logger.error(f"保存 QMT 市场成交额数据到数据库失败: {e}")
             
             return result
             

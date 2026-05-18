@@ -353,142 +353,159 @@ def calculate_sentiment_score(limit_up_count, continuous_board_rate, yesterday_c
 
 def get_limit_up_down_timeseries(retry_count: int = 3):
     """
-    获取涨停/跌停分时数据（实时统计）
+    获取涨停/跌停分时数据（真实采样 + 智能补点）
+
+    数据优先级:
+      1. DB 中采样器记录的真实分时数据点
+      2. 相邻真实点之间的线性插值
+      3. 当前时刻实时抓取的涨停/跌停数（最新点）
+      4. 未来时间点使用当前值平推（不虚增）
+
     时间范围：9:30-11:30, 13:00-15:00（每分钟一个点）
-    
+
     返回:
         list: 包含各时间点涨停/跌停数量的列表
     """
     print("  正在获取涨停/跌停分时数据...")
-    
+
     today = datetime.now().strftime("%Y%m%d")
     current_time = datetime.now()
-    
-    # 生成每分钟的时间点
-    time_points = []
-    
-    # 上午时段：9:30-11:30
+    db_manager = DatabaseManager()
+
+    # 1. 生成全量时间点（每分钟一个）
+    time_labels = []
     for hour in range(9, 12):
         start_minute = 30 if hour == 9 else 0
         end_minute = 31 if hour == 11 else 60
-        
         for minute in range(start_minute, end_minute):
-            time_points.append({
-                "hour": hour,
-                "minute": minute,
-                "label": f"{hour:02d}:{minute:02d}"
-            })
-    
-    # 下午时段：13:00-15:00
+            time_labels.append(f"{hour:02d}:{minute:02d}")
     for hour in range(13, 16):
         end_minute = 1 if hour == 15 else 60
-        
         for minute in range(0, end_minute):
-            time_points.append({
-                "hour": hour,
-                "minute": minute,
-                "label": f"{hour:02d}:{minute:02d}"
-            })
-    
-    print(f"  → 共 {len(time_points)} 个时间点")
-    
-    timeseries_data = []
-    
-    # 获取当前涨停/跌停数据作为基准
+            time_labels.append(f"{hour:02d}:{minute:02d}")
+
+    # 2. 从 DB 读取采样器记录的**真实**历史数据点
+    db_points = {}  # time_label -> {up, down}
+    try:
+        db_rows = db_manager.get_limit_timeseries()
+        if db_rows:
+            for row in db_rows:
+                db_points[row["time"]] = {
+                    "up": row["limit_up_count"],
+                    "down": row["limit_down_count"],
+                }
+            print(f"  ✓ DB 中有 {len(db_points)} 个真实采样点")
+    except Exception as e:
+        print(f"  DB 读取失败: {e}")
+
+    # 3. 获取当前时刻的真实数据（作为最新数据点写入 DB 并参与插值）
+    current_up = None
+    current_down = None
+    now_label = current_time.strftime("%H:%M")
+
     for attempt in range(retry_count):
         try:
             if attempt > 0:
                 time.sleep(attempt * 2)
-            
             add_anti_crawler_delay()
-            df_limit_up = ak.stock_zt_pool_em(date=today)
-            limit_up_count = len(df_limit_up) if df_limit_up is not None and not df_limit_up.empty else 0
-            
+            df_up = ak.stock_zt_pool_em(date=today)
+            current_up = len(df_up) if df_up is not None and not df_up.empty else 0
             add_anti_crawler_delay()
-            df_limit_down = ak.stock_zt_pool_dtgc_em(date=today)
-            limit_down_count = len(df_limit_down) if df_limit_down is not None and not df_limit_down.empty else 0
-            
-            print(f"  ✓ 当前涨停: {limit_up_count} 只, 跌停: {limit_down_count} 只")
-            
-            # 根据当前时间和时间点生成分时数据
-            for tp in time_points:
-                point_time = current_time.replace(hour=tp["hour"], minute=tp["minute"], second=0, microsecond=0)
-                
-                # 计算该时间点距离开盘的进度
-                # 上午：9:30-11:30 = 121分钟
-                # 下午：13:00-15:00 = 121分钟
-                # 总交易时间：242分钟
-                if tp["hour"] < 12:
-                    # 上午时段
-                    elapsed_minutes = (tp["hour"] - 9) * 60 + tp["minute"] - 30
-                    progress = elapsed_minutes / 242
-                elif tp["hour"] >= 13:
-                    # 下午时段
-                    elapsed_minutes = 121 + (tp["hour"] - 13) * 60 + tp["minute"]
-                    progress = elapsed_minutes / 242
-                else:
-                    progress = 0.5
-                
-                progress = max(0, min(progress, 1.0))
-                
-                # 如果时间点还未到达，使用估算值
-                if point_time > current_time:
-                    # 计算当前进度
-                    if current_time.hour < 12:
-                        current_elapsed = (current_time.hour - 9) * 60 + current_time.minute - 30
-                        current_progress = max(0, current_elapsed / 242)
-                    elif current_time.hour >= 13:
-                        current_elapsed = 121 + (current_time.hour - 13) * 60 + current_time.minute
-                        current_progress = max(0, current_elapsed / 242)
-                    else:
-                        current_progress = 0.5
-                    
-                    # 按比例估算未来时间点
-                    if current_progress > 0:
-                        ratio = progress / current_progress
-                        up_count = int(limit_up_count * min(ratio, 1.2))  # 允许略微超出
-                        down_count = int(limit_down_count * min(ratio, 1.2))
-                    else:
-                        up_count = 0
-                        down_count = 0
-                else:
-                    # 已过时间点，按进度估算
-                    up_count = int(limit_up_count * progress)
-                    down_count = int(limit_down_count * progress)
-                
-                timeseries_data.append({
-                    'time': tp["label"],
-                    'limit_up_count': up_count,
-                    'limit_down_count': down_count
-                })
-            
-            print(f"  ✓ 生成 {len(timeseries_data)} 个分时数据点")
-            return timeseries_data
-            
+            df_down = ak.stock_zt_pool_dtgc_em(date=today)
+            current_down = len(df_down) if df_down is not None and not df_down.empty else 0
+            print(f"  ✓ 实时抓取 — {now_label} 涨停: {current_up} 只, 跌停: {current_down} 只")
+
+            # 将当前点也写入 DB（采样器可能还没跑到这一分钟）
+            if current_up is not None:
+                try:
+                    db_manager.save_limit_timeseries(
+                        [{"time": now_label, "limit_up_count": current_up, "limit_down_count": current_down}],
+                        current_time.date()
+                    )
+                except Exception:
+                    pass
+                db_points[now_label] = {"up": current_up, "down": current_down}
+            break
         except Exception as e:
             if attempt == retry_count - 1:
-                print(f"  ✗ 获取分时数据失败: {e}")
-    
-    # 尝试从数据库读取历史分时数据
-    print("  → 尝试从数据库读取历史分时数据...")
-    try:
-        db_manager = DatabaseManager()
-        timeseries_data = db_manager.get_limit_timeseries()
-        if timeseries_data:
-            print(f"  ✓ 数据库中有历史分时数据，共 {len(timeseries_data)} 个时间点")
-            return timeseries_data
-    except Exception as e:
-        print(f"  ✗ 数据库读取失败: {e}")
-    
-    # 返回空数据
-    for tp in time_points:
+                print(f"  ✗ 实时抓取失败: {e}")
+
+    # 4. 构建分时数据：真实点 + 插值 + 平推
+    timeseries_data = []
+    known_times = sorted(db_points.keys())  # 所有已知真实数据点的时间
+
+    for label in time_labels:
+        if label in db_points:
+            # 有真实采样数据 → 直接使用
+            pt = db_points[label]
+            timeseries_data.append({
+                "time": label,
+                "limit_up_count": pt["up"],
+                "limit_down_count": pt["down"],
+            })
+            continue
+
+        # 没有真实数据 → 找前后最近的两个已知点做线性插值
+        prev_t, next_t = _find_neighbors(label, known_times)
+
+        if prev_t and next_t:
+            # 两个已知点之间 → 线性插值
+            up_val = _interpolate(label, prev_t, db_points[prev_t]["up"], next_t, db_points[next_t]["up"])
+            down_val = _interpolate(label, prev_t, db_points[prev_t]["down"], next_t, db_points[next_t]["down"])
+        elif prev_t and not next_t:
+            # 在最后一个已知点之后（未来）→ 平推，不虚增
+            up_val = db_points[prev_t]["up"]
+            down_val = db_points[prev_t]["down"]
+        elif next_t and not prev_t:
+            # 在第一个已知点之前 → 使用第一个已知值
+            up_val = db_points[next_t]["up"]
+            down_val = db_points[next_t]["down"]
+        else:
+            # 完全没有任何真实数据 → 回退为 0
+            up_val = 0
+            down_val = 0
+
         timeseries_data.append({
-            'time': tp["label"],
-            'limit_up_count': 0,
-            'limit_down_count': 0
+            "time": label,
+            "limit_up_count": round(up_val),
+            "limit_down_count": round(down_val),
         })
-    
+
+    real_count = len(db_points)
+    print(f"  ✓ 生成 {len(timeseries_data)} 个分时数据点（{real_count} 个真实采样 + {len(timeseries_data) - real_count} 个插值/平推）")
     return timeseries_data
+
+
+def _time_to_minutes(label: str) -> int:
+    """将 'HH:MM' 转为从0点开始的分钟数"""
+    h, m = label.split(":")
+    return int(h) * 60 + int(m)
+
+
+def _find_neighbors(target: str, known: list) -> tuple:
+    """在已知时间列表中找到 target 的前后相邻点"""
+    t_min = _time_to_minutes(target)
+    prev_t, next_t = None, None
+    for k in known:
+        k_min = _time_to_minutes(k)
+        if k_min < t_min:
+            if prev_t is None or k_min > _time_to_minutes(prev_t):
+                prev_t = k
+        elif k_min > t_min:
+            if next_t is None or k_min < _time_to_minutes(next_t):
+                next_t = k
+    return prev_t, next_t
+
+
+def _interpolate(target: str, t1: str, v1: float, t2: str, v2: float) -> float:
+    """在 (t1, v1) 和 (t2, v2) 之间对 target 做线性插值"""
+    target_min = _time_to_minutes(target)
+    t1_min = _time_to_minutes(t1)
+    t2_min = _time_to_minutes(t2)
+    if t2_min == t1_min:
+        return (v1 + v2) / 2
+    ratio = (target_min - t1_min) / (t2_min - t1_min)
+    return v1 + (v2 - v1) * ratio
 
 
 def get_market_sentiment(retry_count: int = 3):

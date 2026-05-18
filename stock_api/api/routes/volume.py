@@ -80,6 +80,16 @@ async def get_market_data(
             'mainNet': float(data.get('main_net', 0))
         }
         
+        # 北向资金近N天趋势
+        north_trend = []
+        for item in data.get('north_trend', []):
+            north_trend.append({
+                'date': str(item.get('trade_date', '')),
+                'northNet': float(item.get('north_net', 0)),
+                'shNet': float(item.get('sh_net', 0)),
+                'szNet': float(item.get('sz_net', 0)),
+            })
+        
         trend_data = []
         for item in data.get('trend_data', []):
             trend_data.append({
@@ -92,6 +102,7 @@ async def get_market_data(
         response_data = {
             'volumeData': volume_data,
             'fundsData': funds_data,
+            'northTrend': north_trend,
             'trendData': trend_data,
             'date': str(data.get('date', '')),
             'dataSource': str(data.get('data_source', '东方财富')),
@@ -241,6 +252,16 @@ async def get_volume_from_db(
             'mainNet': float(data.get('main_net', 0))
         }
         
+        # 北向资金近N天趋势
+        north_trend = []
+        for item in data.get('north_trend', []):
+            north_trend.append({
+                'date': str(item.get('trade_date', '')),
+                'northNet': float(item.get('north_net', 0)),
+                'shNet': float(item.get('sh_net', 0)),
+                'szNet': float(item.get('sz_net', 0)),
+            })
+        
         trend_data = []
         for item in data.get('trend_data', []):
             trend_data.append({
@@ -253,6 +274,7 @@ async def get_volume_from_db(
         response_data = {
             'volumeData': volume_data,
             'fundsData': funds_data,
+            'northTrend': north_trend,
             'trendData': trend_data,
             'date': str(data.get('date', '')),
             'dataSource': '数据库',

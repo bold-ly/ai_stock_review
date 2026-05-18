@@ -93,147 +93,107 @@ def get_market_volume_data(retry_count: int = 3):
     return None
 
 
-def get_northbound_funds(retry_count: int = 3):
+def get_northbound_funds(retry_count: int = 3, days: int = 10):
     """
-    获取北向资金净流入数据（陆股通买入额 - 卖出额）
+    获取北向资金净流入数据（通过 stock_hsgt_hist_em）
     
     返回:
-        dict: 包含北向资金数据
+        dict: 包含当日北向资金数据 + 近N天趋势
     """
     print("【2/4】获取北向资金数据")
-    
+    import math
 
-    
-    # # 方法2：使用东方财富资金接口
-    # print("  → 尝试东方财富接口...")
-    # for attempt in range(retry_count):
-    #     try:
-    #         if attempt > 0:
-    #             time.sleep(attempt * 2)
-    #
-    #         add_anti_crawler_delay()
-    #         df_north_sina = ak.stock_hsgt_fund_flow_summary_em()
-    #
-    #         if df_north_sina is not None and not df_north_sina.empty:
-    #             print(f"  → 东方财富数据列名: {list(df_north_sina.columns)}")
-    #             # 获取最新数据
-    #             latest = df_north_sina.iloc[-1]
-    #             print(f"  → 最新数据: {latest.to_dict()}")
-    #
-    #             # 北向资金净流入
-    #             sh_net = 0
-    #             sz_net = 0
-    #
-    #             # 尝试不同的字段名
-    #             if '沪股通' in latest:
-    #                 sh_net = float(latest['沪股通'])
-    #             if '深股通' in latest:
-    #                 sz_net = float(latest['深股通'])
-    #
-    #             north_net = sh_net + sz_net
-    #
-    #             if north_net != 0:
-    #                 print(f"  ✓ 新浪接口获取成功")
-    #                 print(f"    沪股通净流入: {sh_net:.2f}亿")
-    #                 print(f"    深股通净流入: {sz_net:.2f}亿")
-    #                 print(f"    北向资金净流入: {north_net:.2f}亿")
-    #
-    #                 return {
-    #                     'sh_connect_net': sh_net,
-    #                     'sz_connect_net': sz_net,
-    #                     'north_net': north_net
-    #                 }
-    #     except Exception as e:
-    #         if attempt == retry_count - 1:
-    #             print(f"  ✗ 新浪接口也失败: {e}")
-    
-    # 方法3：使用历史数据接口
-    print("  → 尝试历史数据接口...")
-    try:
-        add_anti_crawler_delay()
-        df_north_hist = ak.stock_hsgt_hist_em(symbol="北向资金")
-        
-        if df_north_hist is not None and not df_north_hist.empty:
-            print(f"  → 历史数据列名: {list(df_north_hist.columns)}")
-            
-            # 获取最新一天的数据
-            latest = df_north_hist.iloc[-1]
-            print(f"  → 最新数据: {latest.to_dict()}")
-            
-            # 尝试获取当日数据
-            today_str = datetime.now().strftime('%Y-%m-%d')
-            today_data = df_north_hist[df_north_hist['日期'] == today_str]
-            
-            if not today_data.empty:
-                latest = today_data.iloc[-1]
-            
-            # 尝试不同的字段名
-            north_net = latest['当日资金流入']
-            
-            # 处理 NaN 值
-            import math
-            if isinstance(north_net, float) and (math.isnan(north_net) or math.isinf(north_net)):
-                north_net = 0
+    def _safe(v, default=0.0):
+        if v is None:
+            return default
+        try:
+            f = float(v)
+            if math.isnan(f) or math.isinf(f):
+                return default
+            return f
+        except (ValueError, TypeError):
+            return default
 
-            if north_net != 0:
-                print(f"  ✓ 历史数据接口获取成功")
-                print(f"    北向资金净流入: {north_net:.2f}亿")
+    # ---------- 1. 获取北向资金汇总历史 ----------
+    print("  → 获取北向资金历史数据...")
+    north_list = []
+    for attempt in range(retry_count):
+        try:
+            if attempt > 0:
+                time.sleep(attempt * 2)
+            add_anti_crawler_delay()
+            df = ak.stock_hsgt_hist_em(symbol="北向资金")
+            if df is not None and not df.empty:
+                print(f"    列名: {list(df.columns)}, 行数: {len(df)}")
+                for _, row in df.iterrows():
+                    d = str(row.get("日期", ""))[:10]
+                    net = _safe(row.get("当日资金流入"))
+                    buy = _safe(row.get("当日买入成交额"))
+                    sell = _safe(row.get("当日卖出成交额"))
+                    if d:
+                        north_list.append({
+                            "trade_date": d,
+                            "north_net": net,
+                            "north_buy": buy,
+                            "north_sell": sell,
+                        })
+                break
+        except Exception as e:
+            print(f"    ✗ 尝试 {attempt+1}/{retry_count}: {e}")
 
-                return {
-                    'sh_connect_net': north_net * 0.6,  # 按比例估算
-                    'sz_connect_net': north_net * 0.4,
-                    'north_net': north_net
-                }
-    except Exception as e:
-        print(f"  ✗ 历史数据接口也失败: {e}")
-    
-    # 方法4：使用个股资金流向接口
-    print("  → 尝试个股资金流向接口...")
-    try:
-        add_anti_crawler_delay()
-        df_individual = ak.stock_hsgt_individual_em(symbol="沪股通")
-        
-        if df_individual is not None and not df_individual.empty:
-            print(f"  → 个股资金流向列名: {list(df_individual.columns)}")
-            
-            # 计算净流入
-            if '成交净买额' in df_individual.columns:
-                sh_net = df_individual['成交净买额'].sum() / 100000000  # 转换为亿
-                
+    # ---------- 2. 获取沪股通 / 深股通分项 ----------
+    sh_map = {}
+    sz_map = {}
+    for symbol, target_map in [("沪股通", sh_map), ("深股通", sz_map)]:
+        for attempt in range(retry_count):
+            try:
+                if attempt > 0:
+                    time.sleep(attempt * 2)
                 add_anti_crawler_delay()
-                df_individual_sz = ak.stock_hsgt_individual_em(symbol="深股通")
-                
-                if df_individual_sz is not None and not df_individual_sz.empty:
-                    sz_net = df_individual_sz['成交净买额'].sum() / 100000000
-                    north_net = sh_net + sz_net
-                    
-                    # 处理 NaN 值
-                    import math
-                    if isinstance(sh_net, float) and (math.isnan(sh_net) or math.isinf(sh_net)):
-                        sh_net = 0
-                    if isinstance(sz_net, float) and (math.isnan(sz_net) or math.isinf(sz_net)):
-                        sz_net = 0
-                    if isinstance(north_net, float) and (math.isnan(north_net) or math.isinf(north_net)):
-                        north_net = 0
-                    
-                    print(f"  ✓ 个股资金流向接口获取成功")
-                    print(f"    沪股通净流入: {sh_net:.2f}亿")
-                    print(f"    深股通净流入: {sz_net:.2f}亿")
-                    print(f"    北向资金净流入: {north_net:.2f}亿")
-                    
-                    return {
-                        'sh_connect_net': sh_net,
-                        'sz_connect_net': sz_net,
-                        'north_net': north_net
-                    }
-    except Exception as e:
-        print(f"  ✗ 个股资金流向接口也失败: {e}")
-    
-    print("  ✗ 所有北向资金接口都失败，返回默认值")
+                df = ak.stock_hsgt_hist_em(symbol=symbol)
+                if df is not None and not df.empty:
+                    for _, row in df.iterrows():
+                        d = str(row.get("日期", ""))[:10]
+                        net = _safe(row.get("当日资金流入"))
+                        if d:
+                            target_map[d] = net
+                    break
+            except Exception as e:
+                print(f"    ✗ {symbol} 尝试 {attempt+1}/{retry_count}: {e}")
+
+    # ---------- 3. 合并数据 ----------
+    trend = []
+    for item in north_list:
+        d = item["trade_date"]
+        item["sh_net"] = sh_map.get(d, 0)
+        item["sz_net"] = sz_map.get(d, 0)
+        trend.append(item)
+
+    # 过滤有效数据（净流入不为0，或买卖额不同时为0）
+    valid = [r for r in trend if r["north_net"] != 0 or r["north_buy"] != 0 or r["north_sell"] != 0]
+
+    # 取最近 N 天
+    recent = valid[-days:] if valid else []
+
+    if recent:
+        latest = recent[-1]
+        print(f"  ✓ 获取成功，近 {len(recent)} 天数据")
+        print(f"    最新 {latest['trade_date']}  北向净流入: {latest['north_net']:+.2f}亿  "
+              f"沪股通: {latest['sh_net']:+.2f}亿  深股通: {latest['sz_net']:+.2f}亿")
+        return {
+            'sh_connect_net': latest['sh_net'],
+            'sz_connect_net': latest['sz_net'],
+            'north_net': latest['north_net'],
+            'north_trend': recent,
+        }
+
+    # ---------- 4. 容错：所有接口失败 ----------
+    print("  ✗ 北向资金历史接口均无有效数据，返回默认值")
     return {
         'sh_connect_net': 0,
         'sz_connect_net': 0,
-        'north_net': 0
+        'north_net': 0,
+        'north_trend': [],
     }
 
 
@@ -428,10 +388,10 @@ def analyze_market_volume(retry_count: int = 3):
     print()
     
     # 2. 获取北向资金数据
-    north_data = get_northbound_funds(retry_count)
+    north_data = get_northbound_funds(retry_count, days=10)
     if not north_data:
         print("  ✗ 北向资金数据获取失败，使用默认值")
-        north_data = {'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0}
+        north_data = {'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0, 'north_trend': []}
     print()
     
     # 3. 获取主力资金数据
@@ -497,6 +457,7 @@ def analyze_market_volume(retry_count: int = 3):
         'sh_connect_net': safe_value(north_data.get('sh_connect_net', 0)),
         'sz_connect_net': safe_value(north_data.get('sz_connect_net', 0)),
         'north_net': safe_value(north_data.get('north_net', 0)),
+        'north_trend': north_data.get('north_trend', []),
         'main_net': safe_value(main_data.get('main_net', 0)),
         'trend_data': trend_data,
         'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),

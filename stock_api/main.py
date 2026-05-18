@@ -5,7 +5,7 @@ Stock AI System API
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity
 from core.config import settings
 from models.common import BaseResponse
 from datetime import datetime
@@ -49,6 +49,10 @@ app.include_router(volume.router, prefix="/api/v1/volume", tags=["成交额"])
 app.include_router(distribution.router, prefix="/api/v1/distribution", tags=["涨跌分布"])
 app.include_router(qmt.router, prefix="/api/v1/qmt", tags=["QMT数据"])
 app.include_router(qmt_market.router, prefix="/api/v1/qmt_market", tags=["QMT全市场"])
+app.include_router(news.router, prefix="/api/v1/news", tags=["新闻情绪"])
+app.include_router(north_flow.router, prefix="/api/v1/north-flow", tags=["北向资金"])
+app.include_router(core_leader.router, prefix="/api/v1/core-leader", tags=["核心龙头"])
+app.include_router(popularity.router, prefix="/api/v1/popularity", tags=["人气排行"])
 
 logger.info("所有API路由已注册")
 
@@ -63,6 +67,32 @@ async def startup_event():
     logger.info(f"API文档地址: http://{settings.HOST}:{settings.PORT}/docs")
     logger.info(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info("=" * 80)
+    try:
+        from api.routes.sentiment import sentiment_service
+        sentiment_service.start_limit_timeseries_sampler()
+    except Exception as e:
+        logger.warning(f"启动涨跌停分时采样失败: {e}")
+
+    # 后台自动构建行业+概念板块映射（先快速构建行业，再慢慢构建概念）
+    try:
+        import threading
+        def _build_maps_later():
+            import time
+            time.sleep(3)
+            try:
+                from api.routes.popularity import popularity_service
+                # 第一步: 快速构建行业映射 (~5秒)，确保基础标签立即可用
+                if not popularity_service.concept_map_exists():
+                    logger.info("行业+概念映射缓存不存在，开始后台构建...")
+                    popularity_service.build_industry_map()
+                # 第二步: 慢慢构建全量概念映射 (~30-60秒)
+                popularity_service.build_concept_map()
+            except Exception as e:
+                logger.warning(f"后台构建映射失败: {e}")
+
+        threading.Thread(target=_build_maps_later, daemon=True).start()
+    except Exception as e:
+        logger.warning(f"启动映射后台构建失败: {e}")
 
 
 @app.on_event("shutdown")
@@ -72,6 +102,11 @@ async def shutdown_event():
     logger.info("FastAPI应用正在关闭")
     logger.info(f"关闭时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info("=" * 80)
+    try:
+        from api.routes.sentiment import sentiment_service
+        sentiment_service.stop_limit_timeseries_sampler()
+    except Exception:
+        pass
 
 
 @app.exception_handler(Exception)

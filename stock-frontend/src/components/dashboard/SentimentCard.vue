@@ -1,13 +1,13 @@
 <template>
-  <el-card class="sentiment-card" shadow="hover">
+  <el-card class="sentiment-card" shadow="never">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon><Odometer /></el-icon>
+          <span class="header-icon">&#128200;</span>
           <span class="card-title">市场情绪</span>
-          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small" class="data-source-tag">
-            {{ dataSourceInfo }}
-          </el-tag>
+          <span class="update-badge" v-if="updateTime">
+            <span class="pulse-dot"></span>{{ updateTime }}
+          </span>
         </div>
         <div class="header-right">
           <el-button
@@ -16,71 +16,85 @@
             size="small"
             :loading="loading"
             @click="handleRefresh"
+            class="refresh-btn"
           />
-          <el-button type="primary" link size="small" @click="viewDetails">
-            情绪周期详情
+          <el-button type="primary" link size="small" @click="viewDetails" class="cycle-btn">
+            情绪周期
+            <el-icon><ArrowRight /></el-icon>
           </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <!-- 情绪指标 -->
-      <div class="sentiment-header">
-        <div class="sentiment-main">
-          <div class="sentiment-temp">
-            <span class="temp-value">{{ sentimentData.sentimentScore.toFixed(0) }}</span>
+      <!-- 情绪温度区 -->
+      <div class="temperature-section">
+        <div class="temp-main">
+          <div class="temp-number">
+            <span class="temp-value">{{ animatedTemp }}</span>
             <span class="temp-unit">℃</span>
           </div>
-          <div class="sentiment-desc">
-            <div class="sentiment-level">{{ getSentimentLevel() }}</div>
-            <div class="sentiment-status">{{ getSentimentStatus() }}</div>
+          <div class="temp-info">
+            <span class="phase-label">{{ marketPhase }}</span>
+            <span class="phase-desc">{{ marketPhaseDesc }}</span>
           </div>
         </div>
-        
-        <div class="sentiment-progress">
-          <el-progress
-            :percentage="sentimentData.sentimentScore"
-            :color="getSentimentColor()"
-            :stroke-width="8"
-            :show-text="false"
-          />
+        <!-- 渐变温度条 -->
+        <div class="temp-bar-wrap">
+          <div class="temp-bar">
+            <div class="temp-fill" :style="{ width: sentimentData.sentimentScore + '%' }"></div>
+            <div class="temp-marker" :style="{ left: sentimentData.sentimentScore + '%' }"></div>
+          </div>
+          <div class="temp-labels">
+            <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+          </div>
         </div>
       </div>
 
-      <!-- 关键数据卡片 -->
-      <div class="key-metrics">
-        <el-row :gutter="12">
-          <el-col :span="8">
-            <el-card class="metric-card" shadow="never">
-              <div class="metric-value" :class="getChangeClass(sentimentData.yesterdayAvgChange)">
-                {{ formatPercent(sentimentData.yesterdayAvgChange) }}
-              </div>
-              <div class="metric-label">昨日涨停表现</div>
-            </el-card>
-          </el-col>
-          <el-col :span="8">
-            <el-card class="metric-card" shadow="never">
-              <div class="metric-value board-height">
-                {{ sentimentData.maxContinuousBoard }}板
-              </div>
-              <div class="metric-label">连板高度</div>
-            </el-card>
-          </el-col>
-          <el-col :span="8">
-            <el-card class="metric-card" shadow="never">
-              <div class="metric-value limit-count">
-                {{ sentimentData.limitUpCount }}/{{ sentimentData.limitDownCount }}
-              </div>
-              <div class="metric-label">涨停/跌停</div>
-            </el-card>
-          </el-col>
-        </el-row>
+      <!-- 核心指标卡片 -->
+      <div class="metrics-row">
+        <div class="metric-card" :class="yesterdayClass">
+          <div class="metric-value">
+            <span ref="yesterdayVal">{{ formatChange(sentimentData.yesterdayAvgChange) }}</span>
+          </div>
+          <div class="metric-label">昨日涨停表现</div>
+          <div class="metric-sub">
+            {{ sentimentData.yesterdayUpCount || 0 }}涨 / {{ sentimentData.yesterdayDownCount || 0 }}跌
+          </div>
+        </div>
+        <div class="metric-card board-card">
+          <div class="metric-value">
+            <em class="board-num">{{ sentimentData.maxContinuousBoard }}</em>
+            <span class="board-unit">板</span>
+          </div>
+          <div class="metric-label">连板高度</div>
+          <div class="metric-sub">
+            晋级率 {{ formatPercent(sentimentData.continuousBoardRate) }}
+          </div>
+        </div>
+        <div class="metric-card limit-card">
+          <div class="metric-value limit-split">
+            <span class="up-num">{{ sentimentData.limitUpCount }}</span>
+            <span class="split">/</span>
+            <span class="down-num">{{ sentimentData.limitDownCount }}</span>
+          </div>
+          <div class="metric-label">涨停 / 跌停</div>
+          <div class="metric-sub">
+            炸板率 {{ formatPercent(sentimentData.bombRate) }}
+          </div>
+        </div>
       </div>
 
-      <!-- 分时情绪图 -->
-      <div class="chart-container">
-        <div ref="chartRef" class="sentiment-chart"></div>
+      <!-- 分时趋势图 -->
+      <div class="chart-section">
+        <div class="chart-title">
+          <span class="chart-dot up-dot"></span> 涨停
+          <span class="chart-dot down-dot"></span> 跌停
+          <span class="chart-hint">· 盘中实时</span>
+        </div>
+        <div class="chart-container">
+          <div ref="chartRef" class="sentiment-chart"></div>
+        </div>
       </div>
     </div>
   </el-card>
@@ -88,17 +102,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Odometer, Refresh } from '@element-plus/icons-vue'
+import { Refresh, ArrowRight } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
-import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
-// 使用数据源混入
-const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
-
-// 响应式数据
+const loading = ref(false)
 const chartRef = ref(null)
-const chartInstance = ref(null)
+let chartInstance = null
+const updateTime = ref('')
 
 const sentimentData = ref({
   sentimentScore: 0,
@@ -108,317 +119,271 @@ const sentimentData = ref({
   limitDownCount: 0,
   continuousBoardRate: 0,
   bombRate: 0,
+  yesterdayUpCount: 0,
+  yesterdayDownCount: 0,
   timeseriesData: []
 })
 
-// 计算属性
-const getSentimentLevel = () => {
-  const score = sentimentData.value.sentimentScore
-  if (score >= 80) return '极度乐观'
-  if (score >= 60) return '乐观'
-  if (score >= 40) return '中性'
-  if (score >= 20) return '悲观'
-  return '极度悲观'
-}
+// 温度数字滚动动画
+const animatedTemp = ref(0)
+let tempAnimFrame = null
 
-const getSentimentStatus = () => {
-  const upCount = sentimentData.value.limitUpCount
-  const downCount = sentimentData.value.limitDownCount
-  
-  if (upCount > downCount * 2) return '多头占优'
-  if (downCount > upCount * 2) return '空头占优'
-  return '多空均衡'
-}
-
-const getSentimentColor = () => {
-  const score = sentimentData.value.sentimentScore
-  if (score >= 80) return '#f56c6c'
-  if (score >= 60) return '#e6a23c'
-  if (score >= 40) return '#409eff'
-  if (score >= 20) return '#67c23a'
-  return '#909399'
-}
-
-const getChangeClass = (value) => {
-  if (value > 0) return 'positive'
-  if (value < 0) return 'negative'
-  return 'neutral'
-}
-
-// 格式化函数
-const formatPercent = (value) => {
-  if (value > 0) return `+${value.toFixed(2)}%`
-  return `${value.toFixed(2)}%`
-}
-
-// 初始化图表
-const initChart = () => {
-  console.log('initChart被调用, chartRef存在:', !!chartRef.value)
-  
-  if (!chartRef.value) {
-    console.warn('图表容器DOM未就绪')
+function animateTemp(target) {
+  if (tempAnimFrame) cancelAnimationFrame(tempAnimFrame)
+  const start = animatedTemp.value
+  const diff = target - start
+  if (Math.abs(diff) < 0.5) {
+    animatedTemp.value = Math.round(target)
     return
   }
-
-  // 检查容器尺寸
-  const rect = chartRef.value.getBoundingClientRect()
-  console.log('图表容器尺寸:', rect.width, 'x', rect.height)
-  
-  if (rect.width === 0 || rect.height === 0) {
-    console.warn('图表容器尺寸为0，延迟初始化')
-    setTimeout(() => initChart(), 100)
-    return
+  const duration = 600
+  const startTime = performance.now()
+  function step(ts) {
+    const p = Math.min((ts - startTime) / duration, 1)
+    const ease = 1 - Math.pow(1 - p, 3)
+    animatedTemp.value = Math.round(start + diff * ease)
+    if (p < 1) {
+      tempAnimFrame = requestAnimationFrame(step)
+    }
   }
+  tempAnimFrame = requestAnimationFrame(step)
+}
 
+// 市场阶段判断
+const marketPhase = computed(() => {
+  const s = sentimentData.value.sentimentScore
+  if (s >= 80) return '激昂区'
+  if (s >= 65) return '高涨区'
+  if (s >= 45) return '中混区'
+  if (s >= 25) return '冰点区'
+  return '极寒区'
+})
+
+const marketPhaseDesc = computed(() => {
+  const s = sentimentData.value.sentimentScore
+  if (s >= 80) return '情绪过热，警惕分歧'
+  if (s >= 65) return '结构性机会为主'
+  if (s >= 45) return '结构性机会为主'
+  if (s >= 25) return '等待新主线诞生'
+  return '冰点博弈，关注转势'
+})
+
+const yesterdayClass = computed(() => {
+  const v = sentimentData.value.yesterdayAvgChange
+  if (v > 1) return 'card-up'
+  if (v < -1) return 'card-down'
+  return 'card-flat'
+})
+
+// 格式化
+function formatChange(v) {
+  if (v == null) return '--'
+  const sign = v > 0 ? '+' : ''
+  return sign + parseFloat(v).toFixed(2) + '%'
+}
+
+function formatPercent(v) {
+  if (v == null) return '--'
+  return parseFloat(v).toFixed(1) + '%'
+}
+
+function formatTime(ts) {
+  if (!ts) return ''
   try {
-    chartInstance.value = echarts.init(chartRef.value)
-    console.log('ECharts实例创建成功')
-  } catch (error) {
-    console.error('ECharts实例创建失败:', error)
+    const parts = ts.split(' ')
+    return parts.length >= 2 ? parts[1].substring(0, 5) : ts
+  } catch { return ts }
+}
+
+// 图表
+function initChart() {
+  if (!chartRef.value) return
+  try {
+    chartInstance = echarts.init(chartRef.value)
+  } catch (e) {
+    console.error('ECharts init failed:', e)
     return
   }
-  
-  const option = {
+
+  chartInstance.setOption({
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
+      backgroundColor: 'rgba(26, 26, 46, 0.9)',
       borderColor: 'transparent',
-      textStyle: { color: '#fff', fontSize: 12 },
-      axisPointer: {
-        type: 'cross',
-        label: {
-          backgroundColor: '#6a7985'
-        }
-      },
-      formatter: (params) => {
-        if (!params || params.length === 0) return ''
-        let result = `时间: ${params[0].axisValue}<br/>`
-        params.forEach(param => {
-          result += `${param.seriesName}: ${param.value}只<br/>`
+      textStyle: { color: '#e0e0e0', fontSize: 12, fontFamily: 'DIN, Consolas, monospace' },
+      axisPointer: { type: 'cross', label: { backgroundColor: '#6a7985' } },
+      formatter: (p) => {
+        if (!p || !p.length) return ''
+        let r = `<span style="font-weight:600">${p[0].axisValue}</span><br/>`
+        p.forEach(i => {
+          r += `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${i.color};margin-right:6px"></span>`
+          r += `${i.seriesName}：<b>${i.value}</b> 只<br/>`
         })
-        return result
+        return r
       }
     },
     legend: {
-      data: ['涨停', '跌停'],
-      bottom: 5,
-      textStyle: {
-        color: '#606266',
-        fontSize: 12
-      }
+      bottom: 0,
+      textStyle: { color: '#909399', fontSize: 11 }
     },
-    grid: {
-      left: '3%',
-      right: '3%',
-      bottom: '15%',
-      top: '5%',
-      containLabel: true
-    },
+    grid: { left: 10, right: 20, bottom: 32, top: 10, containLabel: true },
     xAxis: {
       type: 'category',
       data: [],
-      axisLine: {
-        lineStyle: { color: '#e4e7ed' }
-      },
+      axisLine: { lineStyle: { color: '#e8eaed' } },
       axisTick: { show: false },
-      axisLabel: {
-        color: '#909399',
-        fontSize: 10,
-        interval: 0
-      }
+      axisLabel: { color: '#909399', fontSize: 10, interval: 'auto' }
     },
     yAxis: {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: {
-        color: '#909399',
-        fontSize: 12
-      },
-      splitLine: {
-        lineStyle: { color: '#f0f2f5' }
-      }
+      splitLine: { lineStyle: { color: '#f5f6f8' } },
+      axisLabel: { color: '#909399', fontSize: 11 }
     },
     series: [
       {
         name: '涨停',
         type: 'line',
         data: [],
-        lineStyle: {
-          color: '#f56c6c',
-          width: 2
-        },
-        itemStyle: {
-          color: '#f56c6c'
-        },
-        symbol: 'circle',
-        symbolSize: 4
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { color: '#e8422d', width: 2.5 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(232,66,45,0.18)' },
+            { offset: 1, color: 'rgba(232,66,45,0.02)' }
+          ])
+        }
       },
       {
         name: '跌停',
         type: 'line',
         data: [],
-        lineStyle: {
-          color: '#67c23a',
-          width: 2
-        },
-        itemStyle: {
-          color: '#67c23a'
-        },
-        symbol: 'circle',
-        symbolSize: 4
+        smooth: true,
+        symbol: 'none',
+        lineStyle: { color: '#2E9E44', width: 2.5 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(46,158,68,0.18)' },
+            { offset: 1, color: 'rgba(46,158,68,0.02)' }
+          ])
+        }
       }
     ]
-  }
-
-  chartInstance.value.setOption(option)
-  console.log('图表配置设置成功')
+  })
 }
 
-// 更新图表数据
-const updateChart = (data) => {
-  console.log('updateChart被调用, chartInstance存在:', !!chartInstance.value)
-  console.log('分时数据:', data)
-  
-  if (!chartInstance.value) {
-    console.error('图表实例不存在，尝试重新初始化')
+function updateChart(data) {
+  if (!chartInstance) {
     initChart()
-    if (!chartInstance.value) {
-      console.error('重新初始化失败')
-      return
-    }
+    if (!chartInstance) return
   }
-  
-  if (!data || !data.length) {
-    console.warn('分时数据为空')
-    return
-  }
+  if (!data || !data.length) return
 
-  const times = data.map(item => item.time)
-  const limitUps = data.map(item => item.limitUpCount)
-  const limitDowns = data.map(item => item.limitDownCount)
+  const times = data.map(d => d.time)
+  const ups = data.map(d => d.limitUpCount)
+  const downs = data.map(d => d.limitDownCount)
 
-  console.log('时间数据:', times)
-  console.log('涨停数据:', limitUps)
-  console.log('跌停数据:', limitDowns)
+  chartInstance.setOption({
+    xAxis: { data: times },
+    series: [{ data: ups }, { data: downs }]
+  })
+}
 
+// 数据获取
+async function fetchData() {
+  loading.value = true
   try {
-    chartInstance.value.setOption({
-      xAxis: { data: times },
-      series: [
-        { data: limitUps },
-        { data: limitDowns }
-      ]
-    })
-    console.log('图表更新成功')
-  } catch (error) {
-    console.error('图表更新失败:', error)
+    let res
+    try {
+      res = await getSentimentData()
+    } catch {
+      res = await getSentimentDataFromDB()
+    }
+    if (res && res.success && res.data) {
+      const d = res.data
+      sentimentData.value = {
+        sentimentScore: d.sentimentScore || 0,
+        yesterdayAvgChange: d.yesterdayAvgChange || 0,
+        maxContinuousBoard: d.maxContinuousBoard || 0,
+        limitUpCount: d.limitUpCount || 0,
+        limitDownCount: d.limitDownCount || 0,
+        continuousBoardRate: d.continuousBoardRate || 0,
+        bombRate: d.bombRate || 0,
+        yesterdayUpCount: d.yesterdayUpCount || 0,
+        yesterdayDownCount: d.yesterdayDownCount || 0,
+        timeseriesData: d.timeseriesData || []
+      }
+      animateTemp(d.sentimentScore || 0)
+      updateChart(d.timeseriesData || [])
+      updateTime.value = formatTime(d.updateTime || '')
+    }
+  } catch (err) {
+    console.error('获取市场情绪失败:', err)
+  } finally {
+    loading.value = false
   }
 }
 
-// 获取数据
-const fetchData = async () => {
-  const processSentimentData = (data, isFromDatabase) => {
-    console.log('处理市场情绪数据:', data)
-    
-    // 统一处理数据格式（实时数据和数据库数据格式相同）
-    // 处理分时数据 - 后端返回的是 timeseriesData
-    let timeseriesData = []
-    const rawTimeseries = data.timeseriesData || data.timeseries_data || data.timeSeries || []
-    
-    if (Array.isArray(rawTimeseries)) {
-      timeseriesData = rawTimeseries.map(item => ({
-        time: item.time || '',
-        limitUpCount: item.limit_up_count || item.limitUpCount || 0,
-        limitDownCount: item.limit_down_count || item.limitDownCount || 0
-      }))
-    }
-    
-    sentimentData.value = {
-      sentimentScore: data.sentimentScore || data.sentiment_score || 0,
-      yesterdayAvgChange: data.yesterdayAvgChange || data.yesterday_avg_change || 0,
-      maxContinuousBoard: data.maxContinuousBoard || data.max_continuous_board || 0,
-      limitUpCount: data.limitUpCount || data.limit_up_count || 0,
-      limitDownCount: data.limitDownCount || data.limit_down_count || 0,
-      continuousBoardRate: data.continuousBoardRate || data.continuous_board_rate || 0,
-      bombRate: data.bombRate || data.bomb_rate || 0,
-      timeseriesData: timeseriesData
-    }
-    
-    console.log('处理后的市场情绪数据:', sentimentData.value)
-    console.log('分时数据长度:', timeseriesData.length)
-    updateChart(timeseriesData)
-    
-    return sentimentData.value
-  }
-  
-  return await fetchWithFallback(
-    () => getSentimentData(),
-    () => getSentimentDataFromDB(),
-    processSentimentData
-  )
-}
-
-// 查看详情
-const viewDetails = () => {
-  console.log('查看情绪周期详情')
-}
-
-const handleRefresh = async () => {
+function handleRefresh() {
   if (loading.value) return
-  await fetchData()
+  fetchData()
 }
 
-// 刷新数据（供父组件调用）
-const refreshData = async () => {
-  await fetchData()
+function viewDetails() {
+  // 跳转情绪周期详情页
 }
 
-// 响应式处理
-const handleResize = () => {
-  if (chartInstance.value) {
-    chartInstance.value.resize()
-  }
+// 响应式
+function handleResize() {
+  chartInstance?.resize()
 }
 
-// 生命周期
 onMounted(async () => {
   await nextTick()
   initChart()
-  // 不自动加载数据，等待父组件调用 refreshData()
+  await fetchData()
   window.addEventListener('resize', handleResize)
 })
 
 onUnmounted(() => {
-  if (chartInstance.value) {
-    chartInstance.value.dispose()
-  }
+  chartInstance?.dispose()
   window.removeEventListener('resize', handleResize)
+  if (tempAnimFrame) cancelAnimationFrame(tempAnimFrame)
 })
 
-// 暴露方法给父组件
-defineExpose({
-  refreshData
-})
+defineExpose({ refreshData: fetchData })
 </script>
 
 <style scoped>
+/* ======== Card ======== */
 .sentiment-card {
-  min-height: 400px;
-  height: auto;
   border-radius: 8px;
-  transition: all 0.3s ease;
+  border: 1px solid #e8eaed;
+  background: #fff;
+  min-height: 480px;
+  transition: box-shadow 0.3s ease;
 }
 
 .sentiment-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
 }
 
+.sentiment-card :deep(.el-card__header) {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.sentiment-card :deep(.el-card__body) {
+  padding: 12px 20px 16px;
+}
+
+/* ======== Header ======== */
 .card-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
 }
 
 .header-left {
@@ -427,160 +392,277 @@ defineExpose({
   gap: 8px;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.header-icon {
+  font-size: 18px;
+  filter: drop-shadow(0 2px 4px rgba(64, 158, 255, 0.3));
 }
 
 .card-title {
   font-size: 16px;
-  font-weight: 600;
-  color: #303133;
+  font-weight: 700;
+  color: #1a1a2e;
+  letter-spacing: 0.5px;
 }
 
-.data-source-tag {
-  margin-left: 8px;
-}
-
-.card-content {
-  min-height: 320px;
-  height: auto;
-  display: flex;
-  flex-direction: column;
-}
-
-.sentiment-header {
-  display: flex;
-  justify-content: space-between;
+.update-badge {
+  display: inline-flex;
   align-items: center;
-  margin-bottom: 16px;
-  padding: 16px;
-  background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-  border-radius: 8px;
+  gap: 4px;
+  font-size: 11px;
+  color: #909399;
+  background: #f5f7fa;
+  padding: 2px 8px;
+  border-radius: 10px;
 }
 
-.sentiment-main {
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #67C23A;
+  animation: dotPulse 2s infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(1.4); }
+}
+
+.header-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 6px;
 }
 
-.sentiment-temp {
+.refresh-btn {
+  border: 1px solid #e8eaed;
+  transition: transform 0.3s;
+}
+
+.refresh-btn:active {
+  transform: rotate(180deg);
+}
+
+.cycle-btn {
+  font-size: 12px;
+  color: #409EFF;
+}
+
+.cycle-btn:hover {
+  color: #337ECC;
+}
+
+/* ======== Temperature ======== */
+.temperature-section {
+  background: linear-gradient(135deg, #fafbfc 0%, #f5f7fa 100%);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+}
+
+.temp-main {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 14px;
+}
+
+.temp-number {
   display: flex;
   align-items: baseline;
 }
 
 .temp-value {
-  font-size: 36px;
-  font-weight: 700;
-  color: #303133;
+  font-size: 40px;
+  font-weight: 800;
+  color: #e8422d;
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  line-height: 1;
+  transition: color 0.5s ease;
 }
 
 .temp-unit {
-  font-size: 18px;
-  color: #606266;
+  font-size: 16px;
+  color: #909399;
   margin-left: 2px;
+  font-weight: 500;
 }
 
-.sentiment-desc {
+.temp-info {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.sentiment-level {
-  font-size: 16px;
+.phase-label {
+  font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: #1a1a2e;
 }
 
-.sentiment-status {
+.phase-desc {
   font-size: 12px;
   color: #909399;
 }
 
-.sentiment-progress {
-  width: 120px;
+/* 渐变温度条 */
+.temp-bar-wrap {
+  position: relative;
 }
 
-.key-metrics {
-  margin-bottom: 16px;
+.temp-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #67c23a 0%, #a7e8b8 15%, #409EFF 35%, #e6a23c 55%, #ffa39e 75%, #e8422d 100%);
+  position: relative;
+  overflow: visible;
+}
+
+.temp-fill {
+  display: none;
+}
+
+.temp-marker {
+  position: absolute;
+  top: -3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #e8422d;
+  box-shadow: 0 0 10px rgba(232, 66, 45, 0.3);
+  transform: translateX(-50%);
+  transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 2;
+}
+
+.temp-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #c0c4cc;
+  margin-top: 4px;
+}
+
+/* ======== Metrics Row ======== */
+.metrics-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
 .metric-card {
+  flex: 1;
   text-align: center;
+  padding: 12px 8px;
+  border-radius: 8px;
+  background: #fafbfc;
   border: 1px solid #f0f2f5;
-  border-radius: 6px;
+  transition: all 0.25s ease;
 }
 
-.metric-card :deep(.el-card__body) {
-  padding: 12px 8px;
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.metric-card.card-up {
+  background: linear-gradient(180deg, #fff7f0 0%, #fffbf8 100%);
+  border-color: rgba(232, 66, 45, 0.1);
+}
+
+.metric-card.card-down {
+  background: linear-gradient(180deg, #f6ffed 0%, #fafff6 100%);
+  border-color: rgba(46, 158, 68, 0.1);
 }
 
 .metric-value {
-  font-size: 18px;
-  font-weight: 600;
-  margin-bottom: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  color: #1a1a2e;
+  margin-bottom: 2px;
 }
+
+.card-up .metric-value { color: #e8422d; }
+.card-down .metric-value { color: #2E9E44; }
+
+.board-card .board-num {
+  color: #e6a23c;
+  font-size: 24px;
+  font-style: normal;
+}
+
+.board-unit {
+  font-size: 16px;
+  color: #e6a23c;
+}
+
+.limit-split {
+  font-size: 22px;
+}
+
+.up-num { color: #e8422d; }
+.split { color: #c0c4cc; margin: 0 2px; }
+.down-num { color: #2E9E44; }
 
 .metric-label {
   font-size: 11px;
   color: #909399;
+  margin-bottom: 2px;
 }
 
-.positive {
-  color: #f56c6c;
+.metric-sub {
+  font-size: 10px;
+  color: #c0c4cc;
 }
 
-.negative {
-  color: #67c23a;
+/* ======== Chart ======== */
+.chart-section {
+  margin-top: 2px;
 }
 
-.neutral {
+.chart-title {
+  font-size: 11px;
   color: #909399;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.board-height {
-  color: #e6a23c;
+.chart-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
 }
 
-.limit-count {
-  color: #409eff;
+.up-dot { background: #e8422d; }
+.down-dot { background: #2E9E44; }
+
+.chart-hint {
+  color: #c0c4cc;
 }
 
 .chart-container {
-  min-height: 200px;
-  height: 250px;
-  margin-top: 8px;
-  position: relative;
+  height: 220px;
 }
 
 .sentiment-chart {
   width: 100%;
   height: 100%;
-  min-height: 150px;
 }
 
-/* 响应式适配 */
-@media (max-width: 768px) {
-  .sentiment-header {
-    flex-direction: column;
-    gap: 12px;
-    text-align: center;
-  }
-  
-  .sentiment-main {
-    flex-direction: column;
-    gap: 8px;
-  }
-  
-  .temp-value {
-    font-size: 28px;
-  }
-  
-  .metric-value {
-    font-size: 16px;
-  }
+/* ======== Responsive ======== */
+@media (min-width: 1600px) {
+  .temp-value { font-size: 46px; }
+  .metric-value { font-size: 24px; }
+  .chart-container { height: 250px; }
+}
+
+@media (max-width: 1200px) {
+  .metrics-row { flex-wrap: wrap; }
+  .metric-card { flex: 1 1 30%; min-width: 90px; }
 }
 </style>

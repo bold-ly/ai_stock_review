@@ -1,37 +1,5 @@
 <template>
   <div class="dashboard-container">
-    <!-- 顶部导航栏 -->
-    <el-header class="dashboard-header">
-      <div class="header-left">
-        <h1 class="system-title">股市复盘系统</h1>
-        <el-tabs v-model="activeTab" class="nav-tabs">
-          <el-tab-pane label="首页" name="home"></el-tab-pane>
-          <el-tab-pane label="新闻词云图" name="news"></el-tab-pane>
-          <el-tab-pane label="自定义模块" name="custom"></el-tab-pane>
-        </el-tabs>
-      </div>
-      <div class="header-right">
-        <el-button 
-          type="primary" 
-          :icon="Refresh" 
-          :loading="isRefreshing"
-          @click="handleRefresh"
-        >
-          {{ isRefreshing ? '刷新中...' : '刷新数据' }}
-        </el-button>
-        <span class="update-time">更新时间：{{ updateTime }}</span>
-        <el-dropdown>
-          <el-avatar :size="32" src="/avatar.png" />
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item>个人设置</el-dropdown-item>
-              <el-dropdown-item>退出登录</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </div>
-    </el-header>
-
     <!-- 主要内容区域 -->
     <el-main class="dashboard-main">
       <el-row :gutter="20" class="main-grid">
@@ -68,6 +36,16 @@
             </el-col>
           </el-row>
         </el-collapse-item>
+        <el-collapse-item title="热点题材看板" name="hot-sectors">
+          <el-row :gutter="20">
+            <el-col :xs="24" :lg="12">
+              <HotSectorsCard ref="hotSectorsCardRef" />
+            </el-col>
+            <el-col :xs="24" :lg="12">
+              <CoreLeaderCard ref="coreLeaderCardRef" />
+            </el-col>
+          </el-row>
+        </el-collapse-item>
       </el-collapse>
     </el-main>
   </div>
@@ -75,24 +53,19 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
 import IndexCard from '@/components/dashboard/IndexCard.vue'
 import VolumeCard from '@/components/dashboard/VolumeCard.vue'
 import DistributionCard from '@/components/dashboard/DistributionCard.vue'
 import SentimentCard from '@/components/dashboard/SentimentCard.vue'
 import LimitBoardCard from '@/components/dashboard/LimitBoardCard.vue'
 import LimitBoardEffectCard from '@/components/dashboard/LimitBoardEffectCard.vue'
-
-// 路由
-const router = useRouter()
+import HotSectorsCard from '@/components/dashboard/HotSectorsCard.vue'
+import CoreLeaderCard from '@/components/dashboard/CoreLeaderCard.vue'
 
 // 响应式数据
-const activeTab = ref('home')
 const updateTime = ref('')
-const expandedPanels = ref(['limit-board'])
-const isRefreshing = ref(false)
+const expandedPanels = ref(['limit-board', 'hot-sectors'])
 
 // 组件引用
 const indexCardRef = ref(null)
@@ -101,6 +74,8 @@ const distributionCardRef = ref(null)
 const sentimentCardRef = ref(null)
 const limitBoardCardRef = ref(null)
 const limitBoardEffectCardRef = ref(null)
+const hotSectorsCardRef = ref(null)
+const coreLeaderCardRef = ref(null)
 
 // 更新时间
 const updateCurrentTime = () => {
@@ -126,7 +101,9 @@ const refreshAllData = async () => {
       { ref: distributionCardRef, name: '分布数据' },
       { ref: sentimentCardRef, name: '情绪数据' },
       { ref: limitBoardCardRef, name: '涨停板数据' },
-      { ref: limitBoardEffectCardRef, name: '打板效应数据' }
+      { ref: limitBoardEffectCardRef, name: '打板效应数据' },
+      { ref: hotSectorsCardRef, name: '热点板块数据' },
+      { ref: coreLeaderCardRef, name: '核心龙头数据' }
     ]
     
     let successCount = 0
@@ -166,34 +143,26 @@ const refreshAllData = async () => {
   }
 }
 
-// 手动刷新处理
-const handleRefresh = async () => {
-  if (isRefreshing.value) {
-    return
-  }
-  
-  isRefreshing.value = true
-  try {
-    await refreshAllData()
-  } finally {
-    isRefreshing.value = false
-  }
-}
-
 // 初始化加载数据
 const initializeData = async () => {
   updateCurrentTime()
-  isRefreshing.value = true
-  try {
-    await refreshAllData()
-  } finally {
-    isRefreshing.value = false
-  }
+  await refreshAllData()
+}
+
+// 监听来自 App.vue 的刷新事件
+const onRefreshRequest = async (e) => {
+  await refreshAllData()
+  if (e.detail?.done) e.detail.done()
 }
 
 // 生命周期
 onMounted(() => {
   initializeData()
+  window.addEventListener('dashboard-refresh', onRefreshRequest)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('dashboard-refresh', onRefreshRequest)
 })
 </script>
 
@@ -201,61 +170,6 @@ onMounted(() => {
 .dashboard-container {
   min-height: 100vh;
   background-color: #f5f7fa;
-}
-
-.dashboard-header {
-  background: white;
-  border-bottom: 1px solid #e4e7ed;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 24px;
-  height: 64px;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-}
-
-.system-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 600;
-  color: #303133;
-}
-
-.nav-tabs {
-  margin-bottom: 0;
-}
-
-.nav-tabs :deep(.el-tabs__header) {
-  margin: 0;
-}
-
-.nav-tabs :deep(.el-tabs__nav-wrap::after) {
-  display: none;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.header-right .el-button {
-  transition: all 0.3s ease;
-}
-
-.header-right .el-button:not(.is-link):hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.3);
-}
-
-.update-time {
-  font-size: 14px;
-  color: #909399;
 }
 
 .dashboard-main {
@@ -305,14 +219,6 @@ onMounted(() => {
 
 /* 响应式适配 */
 @media (max-width: 768px) {
-  .header-left {
-    gap: 16px;
-  }
-  
-  .system-title {
-    font-size: 18px;
-  }
-  
   .dashboard-main {
     padding: 16px;
   }
