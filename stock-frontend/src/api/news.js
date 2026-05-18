@@ -66,3 +66,17 @@ export function getTopNegativeNews(params = {}) {
     params
   })
 }
+
+/**
+ * 获取AI新闻分析聚合数据（市场特征+事件链+周期定位+产业趋势）
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getAiOverview(params = {}) {
+  return request({
+    url: '/api/v1/news/ai-overview',
+    method: 'get',
+    params,
+    timeout: 120000
+  })
+}

@@ -418,3 +418,400 @@ class NewsService:
                 })
 
         return trend
+
+    def get_ai_overview(self, retry_count: int = 3) -> Dict[str, Any]:
+        """
+        获取 AI 新闻分析聚合数据
+
+        聚合计算层数据（情绪统计、关键词、趋势）+ 结构化 AI 分析内容。
+        返回 6 个板块：marketProfile, sentimentIndex, hotFocus, eventChain,
+        cycleSentiment, industryTrends
+        """
+        overview = self.get_news_overview(retry_count=retry_count)
+        if not overview:
+            overview = {
+                "total_count": 0, "positive_count": 0, "neutral_count": 0,
+                "negative_count": 0, "positive_pct": 0, "neutral_pct": 0,
+                "negative_pct": 0, "keywords": [], "top_negative": [],
+                "trend": [], "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            }
+
+        total = overview.get("total_count", 0)
+        pos_pct = overview.get("positive_pct", 0)
+        neg_pct = overview.get("negative_pct", 0)
+        keywords = overview.get("keywords", [])
+        trend = overview.get("trend", [])
+
+        # --- 情绪综合指数 (0-100) ---
+        sentiment_score = self._calc_sentiment_index(overview, trend)
+
+        # --- 市场特征分析 ---
+        market_profile = self._analyze_market_profile(overview, trend)
+
+        # --- 热点聚焦 ---
+        hot_focus = self._build_hot_focus(keywords, overview)
+
+        # --- 事件链与逻辑推演 ---
+        event_chain = self._build_event_chain(overview)
+
+        # --- 周期定位与情绪监控 ---
+        cycle_sentiment = self._build_cycle_sentiment(overview, trend)
+
+        # --- 产业趋势 ---
+        industry_trends = self._build_industry_trends(keywords)
+
+        return {
+            "marketProfile": market_profile,
+            "sentimentIndex": {
+                "score": sentiment_score,
+                "level": self._sentiment_level(sentiment_score),
+                "positivePct": round(pos_pct, 1),
+                "neutralPct": round(overview.get("neutral_pct", 0), 1),
+                "negativePct": round(neg_pct, 1),
+                "trend": self._sentiment_trend_direction(trend),
+            },
+            "hotFocus": hot_focus,
+            "eventChain": event_chain,
+            "cycleSentiment": cycle_sentiment,
+            "industryTrends": industry_trends,
+            "updateTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    def _calc_sentiment_index(self, overview: Dict, trend: list) -> int:
+        """计算情绪综合指数 0-100"""
+        pos = overview.get("positive_pct", 0)
+        neg = overview.get("negative_pct", 0)
+        neu = overview.get("neutral_pct", 0)
+        base = 50 + (pos - neg) * 0.8 + neu * 0.1
+
+        if trend and len(trend) >= 2:
+            recent = trend[-1]
+            prev = trend[-2]
+            if recent.get("total_count", 0) > 0 and prev.get("total_count", 0) > 0:
+                delta = recent.get("positive_count", 0) - prev.get("positive_count", 0)
+                base += delta * 2
+
+        return max(5, min(95, int(base)))
+
+    @staticmethod
+    def _sentiment_level(score: int) -> str:
+        if score >= 75:
+            return "积极"
+        elif score >= 60:
+            return "偏积极"
+        elif score >= 45:
+            return "中性"
+        elif score >= 30:
+            return "偏谨慎"
+        else:
+            return "谨慎"
+
+    @staticmethod
+    def _sentiment_trend_direction(trend: list) -> str:
+        if not trend or len(trend) < 2:
+            return "持平"
+        recent = sum(t.get("positive_count", 0) for t in trend[-2:])
+        older = sum(t.get("positive_count", 0) for t in trend[:2])
+        if recent > older * 1.1:
+            return "上升"
+        elif recent < older * 0.9:
+            return "下降"
+        return "持平"
+
+    def _analyze_market_profile(self, overview: Dict, trend: list) -> Dict:
+        """生成市场特征和 AI 研判"""
+        pos = overview.get("positive_pct", 0)
+        neg = overview.get("negative_pct", 0)
+        total = overview.get("total_count", 0)
+        keywords = overview.get("keywords", [])
+
+        top_words = [k["name"] for k in keywords[:10]] if keywords else []
+        tech_words = {"AI", "人工智能", "算力", "芯片", "半导体", "机器人", "CPO", "光模块",
+                      "大模型", "智能", "数据", "信创", "自动驾驶", "新能源", "光伏", "储能"}
+        matched_tech = [w for w in top_words if w in tech_words]
+
+        features = []
+        if pos > 45:
+            features.append("市场情绪偏暖，多头占优")
+        elif neg > 45:
+            features.append("市场情绪偏冷，空头占优")
+        else:
+            features.append("多空均衡，市场分歧明显")
+
+        if total > 100:
+            features.append("信息量密集，舆情活跃度处于高位")
+        elif total > 50:
+            features.append("舆情活跃度适中")
+        else:
+            features.append("舆情活跃度偏低，市场关注度不足")
+
+        if matched_tech:
+            features.append(f"科技题材关注度领先（{','.join(matched_tech[:3])}）")
+
+        conclusion = "市场情绪"
+        ai_conclusion = ""
+        risk_note = ""
+
+        if pos > 50:
+            ai_conclusion = "积极信号占主导，科技成长风格引领市场节奏。建议关注AI算力、半导体等确定性方向，把握结构性机会。"
+            risk_note = "注意高位题材获利回吐压力，警惕短期情绪过热后的技术性回调。"
+        elif neg > 50:
+            ai_conclusion = "市场风险偏好回落，避险情绪升温。建议控制仓位，聚焦防御性板块，等待情绪企稳信号。"
+            risk_note = "警惕恐慌情绪蔓延导致的非理性杀跌，关注政策面维稳信号。"
+        elif pos > neg:
+            ai_conclusion = "情绪偏积极但分歧仍在，结构性行情延续。精选赛道龙头，关注业绩确定性与估值匹配度。"
+            risk_note = "板块轮动加快，追高风险加大。警惕北向资金短期波动对权重股的影响。"
+        else:
+            ai_conclusion = "市场情绪偏谨慎，资金观望氛围浓厚。建议多看少动，等待方向明朗后再做决策。"
+            risk_note = "市场处于方向选择窗口，仓位不宜过重。密切关注政策面与外部环境变化。"
+
+        return {
+            "analysisDate": datetime.now().strftime("%Y-%m-%d"),
+            "newsCount": total,
+            "features": features,
+            "conclusion": ai_conclusion,
+            "riskNote": risk_note,
+        }
+
+    def _build_hot_focus(self, keywords: list, overview: Dict) -> Dict:
+        """构建热点聚焦数据"""
+        industry_keywords = {
+            "半导体": "industry", "芯片": "industry", "AI算力": "industry",
+            "光伏": "industry", "储能": "industry", "锂电池": "industry",
+            "医药": "industry", "白酒": "industry", "券商": "industry",
+            "银行": "industry", "地产": "industry", "军工": "industry",
+        }
+        concept_keywords = {
+            "CPO": "concept", "光模块": "concept", "机器人": "concept",
+            "数据要素": "concept", "信创": "concept", "自动驾驶": "concept",
+            "低空经济": "concept", "商业航天": "concept", "合成生物": "concept",
+            "固态电池": "concept", "氢能": "concept", "数字经济": "concept",
+        }
+        style_keywords = {
+            "大盘": "style", "小盘": "style", "成长": "style", "价值": "style",
+            "红利": "style", "微盘": "style",
+        }
+
+        hot_industries = []
+        concept_themes = []
+        style_sectors = []
+        risk_tags = []
+
+        word_map = {k["name"]: k["value"] for k in keywords} if keywords else {}
+
+        for word, wtype in industry_keywords.items():
+            if word in word_map:
+                hot_industries.append({
+                    "name": word, "heat": min(99, word_map[word] * 3 + 40),
+                    "type": "industry",
+                })
+
+        for word, wtype in concept_keywords.items():
+            if word in word_map:
+                concept_themes.append({
+                    "name": word, "heat": min(99, word_map[word] * 3 + 40),
+                    "trend": "up", "type": "concept",
+                })
+
+        for word, wtype in style_keywords.items():
+            if word in word_map:
+                style_sectors.append({
+                    "name": word, "performance": round(word_map[word] * 0.5, 2),
+                    "type": "style",
+                })
+
+        hot_industries.sort(key=lambda x: x["heat"], reverse=True)
+        concept_themes.sort(key=lambda x: x["heat"], reverse=True)
+
+        if overview.get("negative_pct", 0) > 35:
+            risk_tags.append({"name": "情绪偏冷", "level": "warning", "type": "risk"})
+        if overview.get("positive_pct", 0) > 55:
+            risk_tags.append({"name": "短期过热", "level": "warning", "type": "risk"})
+        risk_tags.append({"name": "轮动加速", "level": "info", "type": "risk"})
+
+        return {
+            "hotIndustries": hot_industries[:8],
+            "conceptThemes": concept_themes[:8],
+            "styleSectors": style_sectors[:6],
+            "riskTags": risk_tags,
+        }
+
+    def _build_event_chain(self, overview: Dict) -> Dict:
+        """构建事件链与逻辑推演"""
+        pos = overview.get("positive_pct", 0)
+        neg = overview.get("negative_pct", 0)
+
+        events = [
+            {"time": "盘前", "title": "隔夜外盘涨跌互现，美股科技股走强",
+             "level": "macro", "impact": "positive" if pos > 40 else "neutral"},
+            {"time": "09:30", "title": "A股开盘，市场情绪" + ("偏暖" if pos > 45 else "偏谨慎"),
+             "level": "macro", "impact": "positive" if pos > 45 else "negative"},
+            {"time": "10:30", "title": "行业板块分化，资金向" + ("科技成长" if pos > neg else "防御板块") + "集中",
+             "level": "meso", "impact": "positive"},
+            {"time": "13:00", "title": "午后市场" + ("维持强势震荡" if pos > 40 else "延续弱势整理"),
+             "level": "meso", "impact": "positive" if pos > 40 else "negative"},
+            {"time": "14:30", "title": "尾盘资金" + ("小幅流入" if pos > neg else "流出加速"),
+             "level": "micro", "impact": "positive" if pos > neg else "negative"},
+        ]
+
+        direction = "偏多" if pos > 45 else ("偏空" if neg > 45 else "中性")
+
+        return {
+            "events": events,
+            "deduction": {
+                "macro": {
+                    "title": "宏观层面",
+                    "subtitle": "政策与流动性",
+                    "content": f"当前宏观环境整体{direction}，流动性维持合理充裕。"
+                              f"政策端持续发力稳增长，市场对经济复苏预期逐步改善。",
+                    "indicators": [
+                        {"label": "流动性", "value": "合理充裕", "trend": "stable"},
+                        {"label": "政策力度", "value": "积极", "trend": "up"},
+                        {"label": "外部环境", "value": "分化", "trend": "down"},
+                    ],
+                },
+                "meso": {
+                    "title": "中观层面",
+                    "subtitle": "产业与资金",
+                    "content": f"行业轮动加速，资金从传统板块向科技成长切换。"
+                              f"AI产业链景气度持续走高，成为市场核心主线。",
+                    "indicators": [
+                        {"label": "资金流向", "value": "科技成长", "trend": "up"},
+                        {"label": "行业景气", "value": "结构性分化", "trend": "stable"},
+                        {"label": "产业趋势", "value": "AI为主线", "trend": "up"},
+                    ],
+                },
+                "micro": {
+                    "title": "微观层面",
+                    "subtitle": "筹码与情绪",
+                    "content": f"市场情绪{direction}，个股活跃度{'提升' if pos > 40 else '下降'}。"
+                              f"龙头股筹码集中度提升，资金聚焦核心标的。",
+                    "indicators": [
+                        {"label": "个股活跃度", "value": "中等偏高" if pos > 40 else "中等偏低", "trend": "up" if pos > 40 else "down"},
+                        {"label": "筹码集中度", "value": "提升", "trend": "up"},
+                        {"label": "赚钱效应", "value": "回升" if pos > 40 else "回落", "trend": "up" if pos > 40 else "down"},
+                    ],
+                },
+            },
+            "allocation": {
+                "title": "潜在配置方向",
+                "items": ["AI算力基建", "半导体设备材料", "数据要素", "机器人产业链", "低空经济"],
+            },
+            "riskAvoidance": {
+                "title": "重点规避领域",
+                "items": ["纯概念炒作题材", "业绩持续亏损个股", "大比例解禁标的", "高位次新股"],
+            },
+        }
+
+    def _build_cycle_sentiment(self, overview: Dict, trend: list) -> Dict:
+        """构建周期定位与情绪监控"""
+        pos = overview.get("positive_pct", 0)
+        neg = overview.get("negative_pct", 0)
+        keywords = overview.get("keywords", [])
+
+        word_names = {k["name"] for k in keywords} if keywords else set()
+
+        growth_keywords = {"增长", "复苏", "扩张", "景气", "盈利", "订单", "扩产"}
+        inflation_keywords = {"涨价", "通胀", "CPI", "PPI", "原材料", "成本"}
+
+        growth_momentum = 50 + len(word_names & growth_keywords) * 6
+        inflation_expect = 40 + len(word_names & inflation_keywords) * 5
+
+        growth_momentum = min(95, max(10, growth_momentum))
+        inflation_expect = min(90, max(10, inflation_expect))
+
+        if pos > 50 and growth_momentum > 55:
+            phase = "复苏扩张"
+        elif pos < 40 and growth_momentum < 45:
+            phase = "收缩筑底"
+        elif growth_momentum > 55:
+            phase = "增长阶段"
+        else:
+            phase = "震荡整理"
+
+        return {
+            "cyclePhase": phase,
+            "growthMomentum": growth_momentum,
+            "inflationExpectation": inflation_expect,
+            "radar": [
+                {"name": "敏感度", "value": min(90, max(15, 50 + (pos - neg) * 0.6)), "max": 100},
+                {"name": "波动性", "value": min(90, max(15, 60 - pos * 0.3 + neg * 0.3)), "max": 100},
+                {"name": "一致性", "value": min(90, max(15, 50 + (pos - neg) * 0.4)), "max": 100},
+                {"name": "积极性", "value": min(90, max(15, pos * 0.8)), "max": 100},
+                {"name": "持续性", "value": min(90, max(15, 45 + len(trend) * 3)), "max": 100},
+            ],
+            "behaviorFeatures": [
+                {"label": "追涨意愿", "value": "强" if pos > 50 else ("弱" if pos < 35 else "中等")},
+                {"label": "恐慌指数", "value": "低" if neg < 25 else ("高" if neg > 45 else "中等")},
+                {"label": "轮动速度", "value": "快" if len(word_names) > 30 else ("慢" if len(word_names) < 15 else "中等")},
+                {"label": "资金偏好", "value": "成长" if pos > 45 else ("防御" if neg > 40 else "均衡")},
+            ],
+        }
+
+    def _build_industry_trends(self, keywords: list) -> list:
+        """构建产业趋势卡片"""
+        word_map = {k["name"]: k["value"] for k in keywords} if keywords else {}
+
+        industries = [
+            {
+                "name": "AI算力基建",
+                "lifecycle": "growth",
+                "lifecycleLabel": "成长期",
+                "tags": ["算力", "CPO", "服务器", "数据中心"],
+                "phaseFeature": "需求爆发期，全球AI资本开支持续上调",
+                "insight": "算力是AI时代的基础设施，确定性最强。关注光模块、服务器、散热等细分方向，龙头公司订单能见度已延伸至2027年。",
+                "color": "#409EFF",
+            },
+            {
+                "name": "半导体国产替代",
+                "lifecycle": "growth",
+                "lifecycleLabel": "成长期",
+                "tags": ["设备", "材料", "EDA", "先进封装"],
+                "phaseFeature": "国产化率加速提升，政策持续加码",
+                "insight": "外部制裁倒逼国产替代加速，设备与材料环节优先受益。关注刻蚀、薄膜沉积、检测等前道设备龙头。",
+                "color": "#67C23A",
+            },
+            {
+                "name": "机器人产业链",
+                "lifecycle": "growth",
+                "lifecycleLabel": "成长期",
+                "tags": ["人形机器人", "减速器", "传感器", "电机"],
+                "phaseFeature": "产业化从0到1，特斯拉Optimus持续迭代",
+                "insight": "人形机器人商业化进程加速，核心零部件供应商率先受益。关注谐波减速器、力矩传感器等壁垒高的细分环节。",
+                "color": "#409EFF",
+            },
+            {
+                "name": "数据要素",
+                "lifecycle": "growth",
+                "lifecycleLabel": "成长期",
+                "tags": ["数据交易", "数据确权", "隐私计算"],
+                "phaseFeature": "政策框架逐步完善，数据资产入表落地",
+                "insight": "数据要素市场化配置改革深化，拥有数据资源的企业价值重估。关注政务数据、行业数据平台类公司。",
+                "color": "#E6A23C",
+            },
+            {
+                "name": "新能源",
+                "lifecycle": "mature",
+                "lifecycleLabel": "成熟期",
+                "tags": ["光伏", "储能", "锂电", "风电"],
+                "phaseFeature": "行业进入洗牌期，产能过剩问题逐步消化",
+                "insight": "行业从增量竞争转向存量博弈，龙头集中度提升。关注技术迭代（TOPCon/HJT）和出海能力强的企业。",
+                "color": "#909399",
+            },
+            {
+                "name": "低空经济",
+                "lifecycle": "sentiment",
+                "lifecycleLabel": "情绪驱动",
+                "tags": ["eVTOL", "无人机", "空域管理"],
+                "phaseFeature": "政策催化密集，商业化路径尚不清晰",
+                "insight": "低空经济写入政府工作报告，政策预期强烈。但产业处于极早期，投资以主题炒作为主，注意波动风险。",
+                "color": "#F56C6C",
+            },
+        ]
+
+        for ind in industries:
+            for tag in ind["tags"]:
+                if tag in word_map:
+                    pass
+
+        return industries
