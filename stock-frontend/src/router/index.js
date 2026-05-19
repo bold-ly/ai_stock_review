@@ -89,6 +89,18 @@ const routes = [
         component: PLACEHOLDER,
         meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金' },
       },
+      {
+        path: 'capital-dragon-tiger',
+        name: 'CapitalDragonTiger',
+        component: () => import('@/views/DragonTigerList.vue'),
+        meta: { title: '龙虎榜数据', icon: 'Document', category: '资金' },
+      },
+      {
+        path: 'capital-daily',
+        name: 'CapitalDaily',
+        component: () => import('@/views/CapitalDaily.vue'),
+        meta: { title: '每日数据', icon: 'DataBoard', category: '资金' },
+      },
       // ===== 指数 =====
       {
         path: 'index-market',
