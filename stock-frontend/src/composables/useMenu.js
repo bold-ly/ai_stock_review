@@ -1,0 +1,134 @@
+import { ref, computed } from 'vue'
+import {
+  HomeFilled, DataBoard, Cpu, Document, Histogram,
+  Money, TrendCharts, Connection, View, Warning,
+  DataAnalysis, Odometer, Bell, Grid,
+  Collection, Star, Refresh, Timer,
+  DataLine, Top, Bottom,
+  MagicStick, Aim, Rank, Share,
+  Medal, CircleCheck, User, Link,
+  Clock, Brush,
+  Monitor, Coin, ChatDotSquare,
+  SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose,
+} from '@element-plus/icons-vue'
+
+const iconMap = {
+  HomeFilled, DataBoard, Cpu, Document, Histogram,
+  Money, TrendCharts, Connection, View, Warning,
+  DataAnalysis, Odometer, Bell, Grid,
+  Collection, Star, Refresh, Timer,
+  DataLine, Top, Bottom,
+  MagicStick, Aim, Rank, Share,
+  Medal, CircleCheck, User, Link,
+  Clock, Brush,
+  Monitor, Coin, ChatDotSquare,
+  SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose,
+}
+
+const menuConfig = [
+  { id: 'home', label: '首页', path: '/', icon: 'HomeFilled' },
+  {
+    id: 'news', label: '新闻', icon: 'DataBoard', children: [
+      { id: 'news-cloud', label: '新闻词云图', path: '/news', icon: 'DataBoard' },
+      { id: 'news-analysis', label: 'AI新闻分析', path: '/news-analysis', icon: 'Cpu' },
+      { id: 'news-intel', label: '新闻情报站', path: '/news-intel', icon: 'Document' },
+      { id: 'news-cycle', label: '新闻周期', path: '/news-cycle', icon: 'Histogram' },
+    ],
+  },
+  {
+    id: 'capital', label: '资金', icon: 'Money', children: [
+      { id: 'capital-main', label: '主力资金', path: '/capital-main', icon: 'TrendCharts' },
+      { id: 'capital-north', label: '北向资金', path: '/capital-north', icon: 'Connection' },
+      { id: 'capital-hot-money', label: '游资监控', path: '/capital-hot-money', icon: 'View' },
+      { id: 'capital-abnormal', label: '资金异动', path: '/capital-abnormal', icon: 'Warning' },
+    ],
+  },
+  {
+    id: 'index', label: '指数', icon: 'DataAnalysis', children: [
+      { id: 'index-market', label: '大盘指数', path: '/index-market', icon: 'Odometer' },
+      { id: 'index-sentiment', label: '情绪指数', path: '/index-sentiment', icon: 'Bell' },
+      { id: 'index-sector', label: '行业指数', path: '/index-sector', icon: 'Grid' },
+    ],
+  },
+  {
+    id: 'theme', label: '题材', icon: 'Collection', children: [
+      { id: 'theme-hot', label: '热点题材', path: '/theme-hot', icon: 'Star' },
+      { id: 'theme-rotation', label: '题材轮动', path: '/theme-rotation', icon: 'Refresh' },
+      { id: 'theme-cycle', label: '题材周期', path: '/theme-cycle', icon: 'Timer' },
+    ],
+  },
+  {
+    id: 'sentiment', label: '情绪', icon: 'DataLine', children: [
+      { id: 'sentiment-market', label: '市场情绪', path: '/sentiment-market', icon: 'DataLine' },
+      { id: 'sentiment-limit-up', label: '涨停情绪', path: '/sentiment-limit-up', icon: 'Top' },
+      { id: 'sentiment-limit-down', label: '炸板情绪', path: '/sentiment-limit-down', icon: 'Bottom' },
+    ],
+  },
+  {
+    id: 'hot', label: '热点', icon: 'MagicStick', children: [
+      { id: 'hot-focus', label: '热点聚焦', path: '/hot-focus', icon: 'Aim' },
+      { id: 'hot-ranking', label: '热点排行', path: '/hot-ranking', icon: 'Rank' },
+      { id: 'hot-evolution', label: '热点演化', path: '/hot-evolution', icon: 'Share' },
+    ],
+  },
+  {
+    id: 'leader', label: '龙头', icon: 'Medal', children: [
+      { id: 'leader-core', label: '核心龙头', path: '/leader-core', icon: 'CircleCheck' },
+      { id: 'leader-popularity', label: '人气龙头', path: '/leader-popularity', icon: 'User' },
+      { id: 'leader-streak', label: '连板龙头', path: '/leader-streak', icon: 'Link' },
+    ],
+  },
+  {
+    id: 'trend', label: '趋势', icon: 'TrendCharts', children: [
+      { id: 'trend-sector', label: '行业趋势', path: '/trend-sector', icon: 'TrendCharts' },
+      { id: 'trend-cycle', label: '市场周期', path: '/trend-cycle', icon: 'Clock' },
+      { id: 'trend-style', label: '风格趋势', path: '/trend-style', icon: 'Brush' },
+    ],
+  },
+  {
+    id: 'abnormal', label: '异动', icon: 'Warning', children: [
+      { id: 'abnormal-order', label: '盘口异动', path: '/abnormal-order', icon: 'Monitor' },
+      { id: 'abnormal-capital', label: '资金异动', path: '/abnormal-capital', icon: 'Coin' },
+      { id: 'abnormal-announcement', label: '公告异动', path: '/abnormal-announcement', icon: 'ChatDotSquare' },
+    ],
+  },
+  {
+    id: 'risk', label: '避雷', icon: 'SwitchButton', children: [
+      { id: 'risk-warning', label: '风险预警', path: '/risk-warning', icon: 'WarnTriangleFilled' },
+      { id: 'risk-inquiry', label: '监管问询', path: '/risk-inquiry', icon: 'QuestionFilled' },
+      { id: 'risk-performance', label: '业绩暴雷', path: '/risk-performance', icon: 'CircleClose' },
+    ],
+  },
+]
+
+const collapsed = ref(false)
+
+function toggleCollapse() {
+  collapsed.value = !collapsed.value
+}
+
+function getIcon(iconName) {
+  return iconMap[iconName]
+}
+
+// Find menu item by path
+function findMenuItem(path, items = menuConfig) {
+  for (const item of items) {
+    if (item.path === path) return item
+    if (item.children) {
+      const found = findMenuItem(path, item.children)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+export function useMenu() {
+  return {
+    menuConfig,
+    collapsed,
+    toggleCollapse,
+    getIcon,
+    findMenuItem,
+  }
+}

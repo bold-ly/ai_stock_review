@@ -1,0 +1,56 @@
+<template>
+  <div class="app-layout">
+    <!-- 左侧导航栏 -->
+    <SidebarMenu />
+
+    <!-- 右侧内容区 -->
+    <div class="layout-right" :class="{ 'sidebar-collapsed': collapsed }">
+      <!-- 顶部动态标签栏 -->
+      <DynamicTabs />
+
+      <!-- 内容工作区 -->
+      <div class="layout-content">
+        <router-view v-slot="{ Component }">
+          <keep-alive :max="15">
+            <component :is="Component" />
+          </keep-alive>
+        </router-view>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import SidebarMenu from './SidebarMenu.vue'
+import DynamicTabs from './DynamicTabs.vue'
+import { useMenu } from '@/composables/useMenu'
+
+const { collapsed } = useMenu()
+</script>
+
+<style scoped>
+.app-layout {
+  display: flex;
+  min-height: 100vh;
+  background: #f0f2f5;
+}
+
+.layout-right {
+  margin-left: 220px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.layout-right.sidebar-collapsed {
+  margin-left: 64px;
+}
+
+.layout-content {
+  flex: 1;
+  overflow: auto;
+}
+</style>

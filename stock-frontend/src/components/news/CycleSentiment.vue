@@ -1,0 +1,339 @@
+<template>
+  <div class="cycle-sentiment">
+    <!-- 左侧：周期定位 -->
+    <div class="cycle-left">
+      <div class="section-subtitle">
+        <span class="subtitle-dot dot-cycle"></span>周期定位
+      </div>
+
+      <div class="cycle-phase-card">
+        <div class="phase-badge">{{ data?.cyclePhase || '-' }}</div>
+        <div class="phase-desc">当前经济周期阶段</div>
+      </div>
+
+      <div class="metric-bars">
+        <!-- 增长动能 -->
+        <div class="metric-item">
+          <div class="metric-header">
+            <span class="metric-label">增长动能</span>
+            <span class="metric-value" :class="momentumClass">{{ data?.growthMomentum ?? 0 }}</span>
+          </div>
+          <div class="metric-bar">
+            <div
+              class="metric-fill fill-growth"
+              :style="{ width: (data?.growthMomentum ?? 0) + '%' }"
+            ></div>
+          </div>
+        </div>
+        <!-- 通胀预期 -->
+        <div class="metric-item">
+          <div class="metric-header">
+            <span class="metric-label">通胀预期</span>
+            <span class="metric-value" :class="inflationClass">{{ data?.inflationExpectation ?? 0 }}</span>
+          </div>
+          <div class="metric-bar">
+            <div
+              class="metric-fill fill-inflation"
+              :style="{ width: (data?.inflationExpectation ?? 0) + '%' }"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 行为特征 -->
+      <div class="section-subtitle" style="margin-top: 4px;">
+        <span class="subtitle-dot dot-behavior"></span>行为特征
+      </div>
+      <div class="behavior-grid">
+        <div
+          v-for="feat in data?.behaviorFeatures"
+          :key="feat.label"
+          class="behavior-item"
+        >
+          <span class="behavior-label">{{ feat.label }}</span>
+          <span class="behavior-value">{{ feat.value }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右侧：情绪雷达图 -->
+    <div class="cycle-right">
+      <div class="section-subtitle">
+        <span class="subtitle-dot dot-radar"></span>市场情绪多维画像
+      </div>
+      <div ref="radarRef" class="radar-chart"></div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import * as echarts from 'echarts'
+
+const props = defineProps({
+  data: { type: Object, default: null },
+})
+
+const radarRef = ref(null)
+let chart = null
+
+const momentumClass = computed(() => {
+  const v = props.data?.growthMomentum ?? 50
+  if (v >= 60) return 'val-high'
+  if (v <= 40) return 'val-low'
+  return 'val-mid'
+})
+
+const inflationClass = computed(() => {
+  const v = props.data?.inflationExpectation ?? 50
+  if (v >= 60) return 'val-warn'
+  if (v <= 40) return 'val-low'
+  return 'val-mid'
+})
+
+function renderRadar() {
+  if (!radarRef.value) return
+  if (!chart) chart = echarts.init(radarRef.value)
+
+  const indicators = (props.data?.radar || []).map(r => ({
+    name: r.name,
+    max: r.max || 100,
+  }))
+  const values = (props.data?.radar || []).map(r => r.value)
+
+  chart.setOption({
+    tooltip: {
+      trigger: 'item',
+      formatter: (p) => `${p.name}: <b>${p.value}</b>`,
+    },
+    radar: {
+      center: ['50%', '55%'],
+      radius: '68%',
+      indicator: indicators,
+      axisName: {
+        color: '#606266',
+        fontSize: 11,
+        fontWeight: 600,
+        borderRadius: 3,
+        padding: [2, 4],
+      },
+      axisLine: { lineStyle: { color: '#e8eaed' } },
+      splitLine: { lineStyle: { color: '#f0f2f5' } },
+      splitArea: {
+        areaStyle: { color: ['#fafbfc', '#fff'] },
+      },
+    },
+    series: [{
+      type: 'radar',
+      data: [{
+        value: values,
+        name: '市场情绪',
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 1, 1, [
+            { offset: 0, color: 'rgba(64, 158, 255, 0.35)' },
+            { offset: 1, color: 'rgba(118, 75, 162, 0.25)' },
+          ]),
+        },
+        lineStyle: { color: '#409EFF', width: 2 },
+        itemStyle: { color: '#409EFF', borderColor: '#fff', borderWidth: 2 },
+        symbol: 'circle',
+        symbolSize: 6,
+      }],
+    }],
+  })
+}
+
+function handleResize() {
+  chart?.resize()
+}
+
+watch(() => props.data, () => {
+  nextTick(renderRadar)
+}, { deep: true })
+
+onMounted(() => {
+  nextTick(renderRadar)
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
+  chart?.dispose()
+})
+</script>
+
+<style scoped>
+.cycle-sentiment {
+  display: flex;
+  gap: 24px;
+}
+
+/* ====== Left ====== */
+.cycle-left {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.section-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #606266;
+}
+
+.subtitle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.dot-cycle { background: #409EFF; }
+.dot-behavior { background: #E6A23C; }
+.dot-radar { background: #764ba2; }
+
+.cycle-phase-card {
+  background: linear-gradient(135deg, #f0f5ff, #f5f8ff);
+  border: 1px solid rgba(64, 158, 255, 0.15);
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+}
+
+.phase-badge {
+  display: inline-block;
+  font-size: 18px;
+  font-weight: 800;
+  color: #409EFF;
+  padding: 6px 20px;
+  background: rgba(64, 158, 255, 0.1);
+  border-radius: 20px;
+  margin-bottom: 6px;
+}
+
+.phase-desc {
+  font-size: 11px;
+  color: #909399;
+}
+
+/* 动能条 */
+.metric-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metric-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.metric-label {
+  font-size: 12px;
+  color: #606266;
+}
+
+.metric-value {
+  font-size: 16px;
+  font-weight: 800;
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+}
+
+.val-high { color: #67C23A; }
+.val-low  { color: #909399; }
+.val-mid  { color: #409EFF; }
+.val-warn { color: #F56C6C; }
+
+.metric-bar {
+  height: 6px;
+  background: #f0f2f5;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.metric-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.fill-growth {
+  background: linear-gradient(90deg, #67C23A, #409EFF);
+}
+
+.fill-inflation {
+  background: linear-gradient(90deg, #E6A23C, #F56C6C);
+}
+
+/* 行为特征 */
+.behavior-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.behavior-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #fafbfc;
+  border-radius: 6px;
+  padding: 10px 12px;
+  border: 1px solid #f0f2f5;
+}
+
+.behavior-label {
+  font-size: 11px;
+  color: #909399;
+}
+
+.behavior-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a1a2e;
+}
+
+/* ====== Right: Radar ====== */
+.cycle-right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.radar-chart {
+  flex: 1;
+  width: 100%;
+  min-height: 320px;
+}
+
+/* ====== Responsive ====== */
+@media (max-width: 1100px) {
+  .cycle-sentiment {
+    flex-direction: column;
+  }
+  .cycle-left {
+    width: 100%;
+  }
+  .behavior-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .behavior-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+</style>

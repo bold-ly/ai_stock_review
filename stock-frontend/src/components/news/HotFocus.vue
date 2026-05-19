@@ -1,0 +1,228 @@
+<template>
+  <div class="hot-focus">
+    <!-- 行业板块热度 -->
+    <div class="focus-section">
+      <div class="section-title">
+        <span class="title-dot dot-industry"></span>行业板块热度
+      </div>
+      <div class="tag-cloud">
+        <span
+          v-for="item in data?.hotIndustries"
+          :key="item.name"
+          class="focus-tag tag-industry"
+          :style="{ '--heat': item.heat / 100 }"
+        >
+          <span class="tag-name">{{ item.name }}</span>
+          <span class="tag-heat">{{ item.heat }}</span>
+        </span>
+        <span v-if="!data?.hotIndustries?.length" class="no-data">暂无数据</span>
+      </div>
+    </div>
+
+    <!-- 概念主题 -->
+    <div class="focus-section">
+      <div class="section-title">
+        <span class="title-dot dot-concept"></span>概念主题
+      </div>
+      <div class="tag-cloud">
+        <span
+          v-for="item in data?.conceptThemes"
+          :key="item.name"
+          class="focus-tag tag-concept"
+          :class="{ 'trend-up-tag': item.trend === 'up' }"
+        >
+          <span class="tag-name">{{ item.name }}</span>
+          <span v-if="item.trend === 'up'" class="tag-arrow-up">▲</span>
+          <span class="tag-heat">{{ item.heat }}</span>
+        </span>
+        <span v-if="!data?.conceptThemes?.length" class="no-data">暂无数据</span>
+      </div>
+    </div>
+
+    <!-- 风格板块 -->
+    <div class="focus-section">
+      <div class="section-title">
+        <span class="title-dot dot-style"></span>风格板块
+      </div>
+      <div class="tag-cloud">
+        <span
+          v-for="item in data?.styleSectors"
+          :key="item.name"
+          class="focus-tag tag-style"
+        >
+          <span class="tag-name">{{ item.name }}</span>
+          <span v-if="item.performance" class="tag-perf" :class="item.performance >= 0 ? 'perf-up' : 'perf-down'">
+            {{ item.performance >= 0 ? '+' : '' }}{{ item.performance }}%
+          </span>
+        </span>
+        <span v-if="!data?.styleSectors?.length" class="no-data">暂无数据</span>
+      </div>
+    </div>
+
+    <!-- 风险标签 -->
+    <div class="focus-section">
+      <div class="section-title">
+        <span class="title-dot dot-risk"></span>风险标识
+      </div>
+      <div class="tag-cloud">
+        <span
+          v-for="item in data?.riskTags"
+          :key="item.name"
+          class="focus-tag tag-risk"
+          :class="'risk-' + item.level"
+        >
+          <span class="tag-name">{{ item.name }}</span>
+        </span>
+        <span v-if="!data?.riskTags?.length" class="no-data">暂无数据</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+defineProps({
+  data: { type: Object, default: null },
+})
+</script>
+
+<style scoped>
+.hot-focus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.focus-section {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.title-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.dot-industry { background: #409EFF; }
+.dot-concept { background: #764ba2; }
+.dot-style   { background: #67C23A; }
+.dot-risk     { background: #F56C6C; }
+
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.focus-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid transparent;
+}
+
+.focus-tag:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+}
+
+/* 行业标签 */
+.tag-industry {
+  background: rgba(64, 158, 255, calc(0.06 + var(--heat, 0) * 0.12));
+  border-color: rgba(64, 158, 255, calc(0.15 + var(--heat, 0) * 0.3));
+  color: #2475d0;
+}
+.tag-industry:hover {
+  border-color: #409EFF;
+  box-shadow: 0 4px 14px rgba(64, 158, 255, 0.25);
+}
+
+/* 概念标签 */
+.tag-concept {
+  background: rgba(118, 75, 162, 0.08);
+  border-color: rgba(118, 75, 162, 0.18);
+  color: #764ba2;
+}
+.tag-concept:hover {
+  border-color: #764ba2;
+  box-shadow: 0 4px 14px rgba(118, 75, 162, 0.25);
+}
+.tag-concept.trend-up-tag {
+  background: rgba(118, 75, 162, 0.12);
+}
+.tag-arrow-up {
+  font-size: 9px;
+  color: #e8422d;
+}
+
+/* 风格标签 */
+.tag-style {
+  background: rgba(103, 194, 58, 0.08);
+  border-color: rgba(103, 194, 58, 0.18);
+  color: #529b2e;
+}
+.tag-style:hover {
+  border-color: #67C23A;
+  box-shadow: 0 4px 14px rgba(103, 194, 58, 0.25);
+}
+
+/* 风险标签 */
+.tag-risk {
+  background: rgba(245, 108, 108, 0.07);
+  border-color: rgba(245, 108, 108, 0.18);
+  color: #d94848;
+}
+.tag-risk:hover {
+  border-color: #F56C6C;
+  box-shadow: 0 4px 14px rgba(245, 108, 108, 0.2);
+}
+.risk-info {
+  background: rgba(230, 162, 60, 0.08);
+  border-color: rgba(230, 162, 60, 0.18);
+  color: #b8821e;
+}
+
+.tag-heat {
+  font-size: 10px;
+  opacity: 0.7;
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+}
+
+.tag-perf {
+  font-size: 10px;
+  font-weight: 600;
+}
+.perf-up { color: #e8422d; }
+.perf-down { color: #2E9E44; }
+
+.no-data {
+  font-size: 12px;
+  color: #c0c4cc;
+}
+
+@media (max-width: 1100px) {
+  .hot-focus {
+    flex-direction: column;
+    gap: 14px;
+  }
+}
+</style>
