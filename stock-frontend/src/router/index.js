@@ -62,8 +62,8 @@ const routes = [
       {
         path: 'capital-lhb',
         name: 'CapitalLhb',
-        component: PLACEHOLDER,
-        meta: { title: '龙虎榜数据', icon: 'Rank', category: '资金' },
+        component: () => import('@/views/DragonTigerList.vue'),
+        meta: { title: '龙虎榜数据', icon: 'Document', category: '资金' },
       },
       {
         path: 'capital-hot-money-lhb',
