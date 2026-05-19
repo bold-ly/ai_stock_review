@@ -50,7 +50,7 @@ const routes = [
       {
         path: 'capital-seal-fund',
         name: 'CapitalSealFund',
-        component: PLACEHOLDER,
+        component: () => import('@/views/CapitalSealFund.vue'),
         meta: { title: '封板资金', icon: 'Top', category: '资金' },
       },
       {

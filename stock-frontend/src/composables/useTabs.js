@@ -49,6 +49,8 @@ function addTab(route) {
   const existing = findTab(path)
   if (!existing) {
     tabs.value.push({ path, label, closable: path !== '/' })
+  } else if (label && existing.label !== label) {
+    existing.label = label
   }
   activeTab.value = path
   saveTabs()
@@ -101,13 +103,22 @@ export function useTabs() {
 
   // Sync activeTab from route changes (e.g. sidebar menu click via router-link)
   watch(() => route.path, (path) => {
+    const label = route.meta && route.meta.title
     if (activeTab.value !== path) {
       activeTab.value = path
-      const label = route.meta && route.meta.title
-      if (!findTab(path)) {
+      const existing = findTab(path)
+      if (!existing) {
         tabs.value.push({ path, label: label || path, closable: path !== '/' })
+      } else if (label && existing.label !== label) {
+        existing.label = label
       }
       saveTabs()
+    } else {
+      const existing = findTab(path)
+      if (existing && label && existing.label !== label) {
+        existing.label = label
+        saveTabs()
+      }
     }
   })
 

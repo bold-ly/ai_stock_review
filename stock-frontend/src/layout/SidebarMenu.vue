@@ -77,13 +77,14 @@ import { useMenu } from '@/composables/useMenu'
 import { useTabs } from '@/composables/useTabs'
 
 const route = useRoute()
-const { menuConfig, collapsed, toggleCollapse, getIcon } = useMenu()
+const { menuConfig, collapsed, toggleCollapse, getIcon, findMenuItem } = useMenu()
 const { addTab } = useTabs()
 
 const activeMenu = computed(() => route.path)
 
 function onMenuSelect(index) {
-  addTab({ path: index, meta: route.meta })
+  const item = findMenuItem(index)
+  addTab({ path: index, meta: { title: item?.label || index } })
 }
 </script>
 
