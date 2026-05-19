@@ -1,67 +1,253 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import Dashboard from '@/views/Dashboard.vue'
+
+const PLACEHOLDER = () => import('@/views/Placeholder.vue')
 
 const routes = [
   {
     path: '/',
-    name: 'Dashboard',
-    component: Dashboard,
-    meta: {
-      title: '股市复盘系统'
-    }
+    component: () => import('@/layout/AppLayout.vue'),
+    redirect: '/dashboard',
+    children: [
+      // ===== 首页 =====
+      {
+        path: 'dashboard',
+        name: 'Dashboard',
+        component: () => import('@/views/Dashboard.vue'),
+        meta: { title: '首页', icon: 'HomeFilled' },
+      },
+      // ===== 新闻 =====
+      {
+        path: 'news',
+        name: 'News',
+        component: () => import('@/views/News.vue'),
+        meta: { title: '新闻词云图', icon: 'DataBoard', category: '新闻' },
+      },
+      {
+        path: 'news-analysis',
+        name: 'NewsAnalysis',
+        component: () => import('@/views/NewsAnalysis.vue'),
+        meta: { title: 'AI新闻分析', icon: 'Cpu', category: '新闻' },
+      },
+      {
+        path: 'news-intel',
+        name: 'NewsIntel',
+        component: PLACEHOLDER,
+        meta: { title: '新闻情报站', icon: 'Document', category: '新闻' },
+      },
+      {
+        path: 'news-cycle',
+        name: 'NewsCycle',
+        component: PLACEHOLDER,
+        meta: { title: '新闻周期', icon: 'Histogram', category: '新闻' },
+      },
+      // ===== 资金 =====
+      {
+        path: 'capital-main',
+        name: 'CapitalMain',
+        component: PLACEHOLDER,
+        meta: { title: '主力资金', icon: 'TrendCharts', category: '资金' },
+      },
+      {
+        path: 'capital-north',
+        name: 'CapitalNorth',
+        component: PLACEHOLDER,
+        meta: { title: '北向资金', icon: 'Connection', category: '资金' },
+      },
+      {
+        path: 'capital-hot-money',
+        name: 'CapitalHotMoney',
+        component: PLACEHOLDER,
+        meta: { title: '游资监控', icon: 'View', category: '资金' },
+      },
+      {
+        path: 'capital-abnormal',
+        name: 'CapitalAbnormal',
+        component: PLACEHOLDER,
+        meta: { title: '资金异动', icon: 'Warning', category: '资金' },
+      },
+      // ===== 指数 =====
+      {
+        path: 'index-market',
+        name: 'IndexMarket',
+        component: PLACEHOLDER,
+        meta: { title: '大盘指数', icon: 'Odometer', category: '指数' },
+      },
+      {
+        path: 'index-sentiment',
+        name: 'IndexSentiment',
+        component: PLACEHOLDER,
+        meta: { title: '情绪指数', icon: 'Bell', category: '指数' },
+      },
+      {
+        path: 'index-sector',
+        name: 'IndexSector',
+        component: PLACEHOLDER,
+        meta: { title: '行业指数', icon: 'Grid', category: '指数' },
+      },
+      // ===== 题材 =====
+      {
+        path: 'theme-hot',
+        name: 'ThemeHot',
+        component: PLACEHOLDER,
+        meta: { title: '热点题材', icon: 'Star', category: '题材' },
+      },
+      {
+        path: 'theme-rotation',
+        name: 'ThemeRotation',
+        component: PLACEHOLDER,
+        meta: { title: '题材轮动', icon: 'Refresh', category: '题材' },
+      },
+      {
+        path: 'theme-cycle',
+        name: 'ThemeCycle',
+        component: PLACEHOLDER,
+        meta: { title: '题材周期', icon: 'Timer', category: '题材' },
+      },
+      // ===== 情绪 =====
+      {
+        path: 'sentiment-market',
+        name: 'SentimentMarket',
+        component: PLACEHOLDER,
+        meta: { title: '市场情绪', icon: 'DataLine', category: '情绪' },
+      },
+      {
+        path: 'sentiment-limit-up',
+        name: 'SentimentLimitUp',
+        component: PLACEHOLDER,
+        meta: { title: '涨停情绪', icon: 'Top', category: '情绪' },
+      },
+      {
+        path: 'sentiment-limit-down',
+        name: 'SentimentLimitDown',
+        component: PLACEHOLDER,
+        meta: { title: '炸板情绪', icon: 'Bottom', category: '情绪' },
+      },
+      // ===== 热点 =====
+      {
+        path: 'hot-focus',
+        name: 'HotFocus',
+        component: PLACEHOLDER,
+        meta: { title: '热点聚焦', icon: 'Aim', category: '热点' },
+      },
+      {
+        path: 'hot-ranking',
+        name: 'HotRanking',
+        component: PLACEHOLDER,
+        meta: { title: '热点排行', icon: 'Rank', category: '热点' },
+      },
+      {
+        path: 'hot-evolution',
+        name: 'HotEvolution',
+        component: PLACEHOLDER,
+        meta: { title: '热点演化', icon: 'Share', category: '热点' },
+      },
+      // ===== 龙头 =====
+      {
+        path: 'leader-core',
+        name: 'LeaderCore',
+        component: PLACEHOLDER,
+        meta: { title: '核心龙头', icon: 'CircleCheck', category: '龙头' },
+      },
+      {
+        path: 'leader-popularity',
+        name: 'LeaderPopularity',
+        component: PLACEHOLDER,
+        meta: { title: '人气龙头', icon: 'User', category: '龙头' },
+      },
+      {
+        path: 'leader-streak',
+        name: 'LeaderStreak',
+        component: PLACEHOLDER,
+        meta: { title: '连板龙头', icon: 'Link', category: '龙头' },
+      },
+      // ===== 趋势 =====
+      {
+        path: 'trend-sector',
+        name: 'TrendSector',
+        component: PLACEHOLDER,
+        meta: { title: '行业趋势', icon: 'TrendCharts', category: '趋势' },
+      },
+      {
+        path: 'trend-cycle',
+        name: 'TrendCycle',
+        component: PLACEHOLDER,
+        meta: { title: '市场周期', icon: 'Clock', category: '趋势' },
+      },
+      {
+        path: 'trend-style',
+        name: 'TrendStyle',
+        component: PLACEHOLDER,
+        meta: { title: '风格趋势', icon: 'Brush', category: '趋势' },
+      },
+      // ===== 异动 =====
+      {
+        path: 'abnormal-order',
+        name: 'AbnormalOrder',
+        component: PLACEHOLDER,
+        meta: { title: '盘口异动', icon: 'Monitor', category: '异动' },
+      },
+      {
+        path: 'abnormal-capital',
+        name: 'AbnormalCapital',
+        component: PLACEHOLDER,
+        meta: { title: '资金异动', icon: 'Coin', category: '异动' },
+      },
+      {
+        path: 'abnormal-announcement',
+        name: 'AbnormalAnnouncement',
+        component: PLACEHOLDER,
+        meta: { title: '公告异动', icon: 'ChatDotSquare', category: '异动' },
+      },
+      // ===== 避雷 =====
+      {
+        path: 'risk-warning',
+        name: 'RiskWarning',
+        component: PLACEHOLDER,
+        meta: { title: '风险预警', icon: 'WarnTriangleFilled', category: '避雷' },
+      },
+      {
+        path: 'risk-inquiry',
+        name: 'RiskInquiry',
+        component: PLACEHOLDER,
+        meta: { title: '监管问询', icon: 'QuestionFilled', category: '避雷' },
+      },
+      {
+        path: 'risk-performance',
+        name: 'RiskPerformance',
+        component: PLACEHOLDER,
+        meta: { title: '业绩暴雷', icon: 'CircleClose', category: '避雷' },
+      },
+      // ===== 保留旧路由 =====
+      {
+        path: 'popularity-rank',
+        name: 'PopularityRank',
+        component: () => import('@/views/PopularityRank.vue'),
+        meta: { title: 'A股人气排行', icon: 'User', category: '龙头' },
+      },
+      {
+        path: 'anomaly-monitor',
+        name: 'AnomalyMonitor',
+        component: () => import('@/views/AnomalyMonitor.vue'),
+        meta: { title: '严重异动监控', icon: 'Monitor', category: '异动' },
+      },
+      {
+        path: 'custom',
+        name: 'Custom',
+        component: PLACEHOLDER,
+        meta: { title: '自定义模块', icon: 'Tools' },
+      },
+    ],
   },
-  {
-    path: '/news',
-    name: 'News',
-    component: () => import('@/views/News.vue'),
-    meta: {
-      title: '新闻词云图'
-    }
-  },
-  {
-    path: '/news-analysis',
-    name: 'NewsAnalysis',
-    component: () => import('@/views/NewsAnalysis.vue'),
-    meta: {
-      title: 'AI新闻分析'
-    }
-  },
-  {
-    path: '/popularity-rank',
-    name: 'PopularityRank',
-    component: () => import('@/views/PopularityRank.vue'),
-    meta: {
-      title: 'A股人气排行榜'
-    }
-  },
-  {
-    path: '/anomaly-monitor',
-    name: 'AnomalyMonitor',
-    component: () => import('@/views/AnomalyMonitor.vue'),
-    meta: {
-      title: '严重异动监控'
-    }
-  },
-  {
-    path: '/custom',
-    name: 'Custom',
-    component: () => import('@/views/Custom.vue'),
-    meta: {
-      title: '自定义模块'
-    }
-  }
 ]
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes
+  routes,
 })
 
-// 路由守卫
 router.beforeEach((to, from, next) => {
-  // 设置页面标题
   if (to.meta.title) {
-    document.title = to.meta.title
+    document.title = `${to.meta.title} - 股市复盘系统`
   }
   next()
 })

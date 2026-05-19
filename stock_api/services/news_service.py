@@ -419,7 +419,7 @@ class NewsService:
 
         return trend
 
-    def get_ai_overview(self, retry_count: int = 3) -> Dict[str, Any]:
+    def get_ai_overview(self, retry_count: int = 3, trade_date: str = None) -> Dict[str, Any]:
         """
         获取 AI 新闻分析聚合数据
 
@@ -427,7 +427,8 @@ class NewsService:
         返回 6 个板块：marketProfile, sentimentIndex, hotFocus, eventChain,
         cycleSentiment, industryTrends
         """
-        overview = self.get_news_overview(retry_count=retry_count)
+        analysis_date = self._resolve_analysis_date(trade_date)
+        overview = self.get_news_overview(retry_count=retry_count, trade_date=trade_date)
         if not overview:
             overview = {
                 "total_count": 0, "positive_count": 0, "neutral_count": 0,
@@ -445,8 +446,16 @@ class NewsService:
         # --- 情绪综合指数 (0-100) ---
         sentiment_score = self._calc_sentiment_index(overview, trend)
 
+        # --- 较昨日新闻数量变化 ---
+        news_count_change = self._calc_news_count_change(analysis_date, total, trend)
+
         # --- 市场特征分析 ---
-        market_profile = self._analyze_market_profile(overview, trend)
+        market_profile = self._analyze_market_profile(
+            overview,
+            trend,
+            analysis_date=analysis_date,
+            news_count_change=news_count_change,
+        )
 
         # --- 热点聚焦 ---
         hot_focus = self._build_hot_focus(keywords, overview)
@@ -474,7 +483,56 @@ class NewsService:
             "eventChain": event_chain,
             "cycleSentiment": cycle_sentiment,
             "industryTrends": industry_trends,
-            "updateTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "analysisDate": analysis_date.strftime("%Y-%m-%d"),
+            "updateTime": overview.get("update_time") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    @staticmethod
+    def _resolve_analysis_date(trade_date: str = None) -> date:
+        """解析 AI 分析使用的日期，未指定时默认今天。"""
+        if not trade_date:
+            return date.today()
+        try:
+            return datetime.strptime(str(trade_date), "%Y-%m-%d").date()
+        except ValueError:
+            logger.warning(f"无效日期格式: {trade_date}")
+            return date.today()
+
+    def _calc_news_count_change(self, analysis_date: date, current_count: int, trend: list = None) -> Dict[str, Any]:
+        """计算较昨日新闻数量变化。"""
+        previous_date = analysis_date - timedelta(days=1)
+        previous_count = None
+
+        if self.db_manager:
+            try:
+                prev_stats = self.db_manager.get_daily_sentiment_stats(previous_date)
+                if prev_stats:
+                    previous_count = int(prev_stats.get("total_count", 0))
+                else:
+                    prev_overview = self.db_manager.get_news_overview(trade_date=previous_date)
+                    if prev_overview:
+                        previous_count = int(prev_overview.get("total_count", 0))
+            except Exception as e:
+                logger.warning(f"获取 {previous_date} 新闻数量失败: {e}")
+
+        if previous_count is None and trend:
+            previous_date_str = previous_date.strftime("%Y-%m-%d")
+            for item in trend:
+                if item.get("date") == previous_date_str:
+                    previous_count = int(item.get("total_count", 0))
+                    break
+
+        change = None if previous_count is None else current_count - previous_count
+        change_pct = None
+        if previous_count and previous_count > 0 and change is not None:
+            change_pct = round(change / previous_count * 100, 1)
+
+        return {
+            "previousDate": previous_date.strftime("%Y-%m-%d"),
+            "previousNewsCount": previous_count,
+            "newsCountChange": change,
+            "newsCountChangePct": change_pct,
+            "newsCountChangeRate": change_pct,
         }
 
     def _calc_sentiment_index(self, overview: Dict, trend: list) -> int:
@@ -518,8 +576,16 @@ class NewsService:
             return "下降"
         return "持平"
 
-    def _analyze_market_profile(self, overview: Dict, trend: list) -> Dict:
+    def _analyze_market_profile(
+        self,
+        overview: Dict,
+        trend: list,
+        analysis_date: date = None,
+        news_count_change: Dict[str, Any] = None,
+    ) -> Dict:
         """生成市场特征和 AI 研判"""
+        analysis_date = analysis_date or date.today()
+        news_count_change = news_count_change or {}
         pos = overview.get("positive_pct", 0)
         neg = overview.get("negative_pct", 0)
         total = overview.get("total_count", 0)
@@ -566,8 +632,13 @@ class NewsService:
             risk_note = "市场处于方向选择窗口，仓位不宜过重。密切关注政策面与外部环境变化。"
 
         return {
-            "analysisDate": datetime.now().strftime("%Y-%m-%d"),
+            "analysisDate": analysis_date.strftime("%Y-%m-%d"),
             "newsCount": total,
+            "previousDate": news_count_change.get("previousDate"),
+            "previousNewsCount": news_count_change.get("previousNewsCount"),
+            "newsCountChange": news_count_change.get("newsCountChange"),
+            "newsCountChangePct": news_count_change.get("newsCountChangePct"),
+            "newsCountChangeRate": news_count_change.get("newsCountChangeRate"),
             "features": features,
             "conclusion": ai_conclusion,
             "riskNote": risk_note,

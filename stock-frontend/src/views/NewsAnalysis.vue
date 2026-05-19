@@ -10,10 +10,41 @@
         </span>
       </div>
       <div class="header-right">
+        <el-button-group class="date-shortcuts">
+          <el-button
+            size="small"
+            :type="dateShortcut === 'today' ? 'primary' : 'default'"
+            @click="selectShortcut('today')"
+          >
+            今日
+          </el-button>
+          <el-button
+            size="small"
+            :type="dateShortcut === 'yesterday' ? 'primary' : 'default'"
+            @click="selectShortcut('yesterday')"
+          >
+            昨日
+          </el-button>
+        </el-button-group>
+        <el-date-picker
+          v-model="selectedDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          format="YYYY-MM-DD"
+          size="small"
+          :clearable="false"
+          :disabled-date="disableFutureDate"
+          :prefix-icon="Calendar"
+          class="analysis-date-picker"
+          @change="handleDateChange"
+        />
+        <span v-if="analysisStamp" class="analysis-stamp">
+          <el-icon><Clock /></el-icon>{{ analysisStamp }}
+        </span>
         <el-button
           :icon="Refresh"
           circle
-          size="default"
+          size="small"
           :loading="loading"
           @click="refreshAll"
           class="refresh-btn"
@@ -113,8 +144,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
-import { Refresh, ArrowDown } from '@element-plus/icons-vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { Refresh, ArrowDown, Calendar, Clock } from '@element-plus/icons-vue'
 import { getAiOverview } from '@/api/news'
 import OverviewBar from '@/components/news/OverviewBar.vue'
 import HotFocus from '@/components/news/HotFocus.vue'
@@ -125,6 +156,7 @@ import IndustryTrends from '@/components/news/IndustryTrends.vue'
 const loading = ref(false)
 const aiData = ref(null)
 const updateTime = ref('')
+const selectedDate = ref(formatDate(new Date()))
 
 const expandedModules = reactive({
   hotFocus: true,
@@ -135,8 +167,38 @@ const expandedModules = reactive({
 
 let silentTimer = null
 
+const dateShortcut = computed(() => {
+  if (selectedDate.value === formatDate(new Date())) return 'today'
+  if (selectedDate.value === getRelativeDate(-1)) return 'yesterday'
+  return 'custom'
+})
+
+const analysisStamp = computed(() => {
+  const stamp = formatDateTime(aiData.value?.updateTime || updateTime.value)
+  if (!stamp) return ''
+
+  const change = aiData.value?.marketProfile?.newsCountChange
+  if (change == null) return stamp
+  if (change > 0) return `${stamp}(${change}篇新增)`
+  if (change < 0) return `${stamp}(较昨日减少${Math.abs(change)}篇)`
+  return `${stamp}(较昨日持平)`
+})
+
 function toggleModule(key) {
   expandedModules[key] = !expandedModules[key]
+}
+
+function formatDate(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function getRelativeDate(offset) {
+  const date = new Date()
+  date.setDate(date.getDate() + offset)
+  return formatDate(date)
 }
 
 function fmtTime() {
@@ -145,28 +207,67 @@ function fmtTime() {
   })
 }
 
-async function refreshAll() {
-  loading.value = true
+function formatDateTime(value) {
+  if (!value) return ''
+  const normalized = String(value).replace('T', ' ').replace(/-/g, '/')
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime())) return String(value)
+  return date.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })
+}
+
+function disableFutureDate(date) {
+  const today = new Date()
+  today.setHours(23, 59, 59, 999)
+  return date.getTime() > today.getTime()
+}
+
+function buildQueryParams() {
+  const params = { retry_count: 3 }
+  if (selectedDate.value && selectedDate.value !== formatDate(new Date())) {
+    params.trade_date = selectedDate.value
+  }
+  return params
+}
+
+async function loadAiData({ silent = false } = {}) {
+  if (!silent) loading.value = true
   try {
-    const res = await getAiOverview({ retry_count: 3 })
+    const res = await getAiOverview(buildQueryParams())
     if (res.success && res.data) {
       aiData.value = res.data
-      updateTime.value = fmtTime()
+      updateTime.value = res.data.updateTime || fmtTime()
     }
   } catch (err) {
     console.error('获取AI分析数据失败:', err)
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
+async function refreshAll() {
+  await loadAiData()
+}
+
 function silentRefresh() {
-  getAiOverview().then(res => {
-    if (res.success && res.data) {
-      aiData.value = res.data
-      updateTime.value = fmtTime()
-    }
-  }).catch(() => {})
+  loadAiData({ silent: true })
+}
+
+function selectShortcut(type) {
+  selectedDate.value = type === 'yesterday' ? getRelativeDate(-1) : formatDate(new Date())
+  refreshAll()
+}
+
+function handleDateChange(value) {
+  selectedDate.value = value || formatDate(new Date())
+  refreshAll()
 }
 
 const onNewsRefresh = async (e) => {
@@ -250,7 +351,34 @@ onUnmounted(() => {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.date-shortcuts :deep(.el-button) {
+  min-width: 48px;
+  font-weight: 600;
+}
+
+.analysis-date-picker {
+  width: 148px;
+}
+
+.analysis-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-left: 1px solid #e8eaed;
+  font-size: 12px;
+  color: #606266;
+  white-space: nowrap;
+}
+
+.analysis-stamp :deep(.el-icon) {
+  color: #909399;
 }
 
 .refresh-btn {
@@ -356,8 +484,17 @@ onUnmounted(() => {
     align-items: flex-start;
     gap: 10px;
   }
+  .header-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
   .header-left {
     flex-wrap: wrap;
+  }
+  .analysis-stamp {
+    width: 100%;
+    border-left: none;
+    padding-left: 0;
   }
   .page-subtitle {
     border-left: none;

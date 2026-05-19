@@ -240,10 +240,11 @@ async def get_top_negative_news(
 @router.get("/ai-overview", response_model=BaseResponse)
 async def get_ai_overview(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
 ):
     """获取AI新闻分析聚合数据（市场特征+事件链+周期定位+产业趋势）"""
     try:
-        data = news_service.get_ai_overview(retry_count=retry_count)
+        data = news_service.get_ai_overview(retry_count=retry_count, trade_date=trade_date)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取AI分析数据失败")
