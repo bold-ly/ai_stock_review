@@ -222,7 +222,7 @@ const routes = [
         path: 'popularity-rank',
         name: 'PopularityRank',
         component: () => import('@/views/PopularityRank.vue'),
-        meta: { title: 'A股人气排行', icon: 'User', category: '龙头' },
+        meta: { title: 'A股人气排行', icon: 'User', category: '热点' },
       },
       {
         path: 'anomaly-monitor',
