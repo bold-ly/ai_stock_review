@@ -37,10 +37,14 @@ const menuConfig = [
   },
   {
     id: 'capital', label: '资金', icon: 'Money', children: [
-      { id: 'capital-main', label: '主力资金', path: '/capital-main', icon: 'TrendCharts' },
-      { id: 'capital-north', label: '北向资金', path: '/capital-north', icon: 'Connection' },
-      { id: 'capital-hot-money', label: '游资监控', path: '/capital-hot-money', icon: 'View' },
-      { id: 'capital-abnormal', label: '资金异动', path: '/capital-abnormal', icon: 'Warning' },
+      { id: 'capital-sector-flow', label: '板块资金流向', path: '/capital-sector-flow', icon: 'TrendCharts' },
+      { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'Top' },
+      { id: 'capital-daily', label: '每日资金', path: '/capital-daily', icon: 'Timer' },
+      { id: 'capital-lhb', label: '龙虎榜数据', path: '/capital-lhb', icon: 'Rank' },
+      { id: 'capital-hot-money-lhb', label: '游资龙虎榜', path: '/capital-hot-money-lhb', icon: 'Medal' },
+      { id: 'capital-hot-money-direction', label: '游资方向', path: '/capital-hot-money-direction', icon: 'Share' },
+      { id: 'capital-listed-stat', label: '上榜统计', path: '/capital-listed-stat', icon: 'Histogram' },
+      { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'DataAnalysis' },
     ],
   },
   {
