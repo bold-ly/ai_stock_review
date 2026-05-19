@@ -279,6 +279,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, 
 import { ElMessage } from 'element-plus'
 import { Aim, Calendar, Connection, Money, Refresh, Setting, TrendCharts } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { getCapitalSectorFlow } from '@/api/capital'
 
 const query = reactive({
   baseDate: '2026-04-17',
@@ -304,6 +305,15 @@ const detailFilters = [
 ]
 
 const mockData = reactive({
+  summary: {
+    inCount: 28,
+    outCount: 348,
+    flatCount: 11,
+    netTotal: -22195,
+    netDelta: -20279,
+    concentration: 36.1,
+    strongLines: 1,
+  },
   flipRange: '（2026-04-14 → 2026-04-15）',
   rankBaseDate: '2026-04-16',
   turnPositive: [
@@ -449,15 +459,7 @@ const mockData = reactive({
   ],
 })
 
-const summary = computed(() => ({
-  inCount: 28,
-  outCount: 348,
-  flatCount: 11,
-  netTotal: -22195,
-  netDelta: -20279,
-  concentration: 36.1,
-  strongLines: 1,
-}))
+const summary = computed(() => mockData.summary)
 
 const lineLegend = computed(() => mockData.lineSeries.map(({ name, color }) => ({ name, color })))
 const filteredSectorRows = computed(() => {
@@ -518,8 +520,109 @@ function barWidth(value) {
   return `${Math.max(8, Math.round((Math.abs(value) / max) * 100))}%`
 }
 
-function confirmPull() {
-  ElMessage.success('已使用模拟数据更新')
+function readPayloadField(source, camelKey, snakeKey = '') {
+  return source?.[camelKey] ?? (snakeKey ? source?.[snakeKey] : undefined)
+}
+
+function normalizeSectorFlowPayload(payload) {
+  if (!payload || typeof payload !== 'object') return null
+
+  const source = payload.data && typeof payload.data === 'object' ? payload.data : payload
+  const nextData = {}
+  const sourceQuery = source.query || {}
+  const nextQuery = {
+    baseDate: readPayloadField(sourceQuery, 'baseDate', 'base_date') ?? readPayloadField(source, 'baseDate', 'base_date'),
+    pullCount: readPayloadField(sourceQuery, 'pullCount', 'pull_count') ?? readPayloadField(source, 'pullCount', 'pull_count'),
+    window: readPayloadField(sourceQuery, 'window'),
+    metric: readPayloadField(sourceQuery, 'metric'),
+  }
+  Object.keys(nextQuery).forEach(key => nextQuery[key] === undefined && delete nextQuery[key])
+  if (Object.keys(nextQuery).length) nextData.query = nextQuery
+
+  const summaryPayload = readPayloadField(source, 'summary')
+  if (summaryPayload && typeof summaryPayload === 'object') {
+    nextData.summary = summaryPayload
+  }
+
+  const textFields = [
+    ['flipRange', 'flip_range'],
+    ['rankBaseDate', 'rank_base_date'],
+  ]
+  textFields.forEach(([camelKey, snakeKey]) => {
+    const value = readPayloadField(source, camelKey, snakeKey)
+    if (value !== undefined && value !== null && value !== '') nextData[camelKey] = value
+  })
+
+  const listFields = [
+    ['turnPositive', 'turn_positive'],
+    ['turnNegative', 'turn_negative'],
+    ['inflowTop', 'inflow_top'],
+    ['outflowTop', 'outflow_top'],
+    ['acceleratingIn', 'accelerating_in'],
+    ['acceleratingOut', 'accelerating_out'],
+    ['windowTop', 'window_top'],
+    ['lineDates', 'line_dates'],
+    ['lineSeries', 'line_series'],
+    ['sectorRows', 'sector_rows'],
+  ]
+  listFields.forEach(([camelKey, snakeKey]) => {
+    const value = readPayloadField(source, camelKey, snakeKey)
+    if (Array.isArray(value) && value.length) nextData[camelKey] = value
+  })
+
+  return Object.keys(nextData).length ? nextData : null
+}
+
+function applySectorFlowData(data) {
+  if (data.query) Object.assign(query, data.query)
+  if (data.summary) Object.assign(mockData.summary, data.summary)
+
+  const fields = [
+    'flipRange',
+    'rankBaseDate',
+    'turnPositive',
+    'turnNegative',
+    'inflowTop',
+    'outflowTop',
+    'acceleratingIn',
+    'acceleratingOut',
+    'windowTop',
+    'lineDates',
+    'lineSeries',
+    'sectorRows',
+  ]
+  fields.forEach(field => {
+    if (data[field] !== undefined) mockData[field] = data[field]
+  })
+}
+
+async function loadSectorFlowData(extraParams = {}) {
+  try {
+    const payload = await getCapitalSectorFlow({
+      base_date: query.baseDate,
+      window: query.window,
+      metric: query.metric,
+      ...extraParams,
+    })
+    const normalized = normalizeSectorFlowPayload(payload)
+    if (!normalized) return false
+
+    applySectorFlowData(normalized)
+    await nextTick()
+    renderLineChart()
+    return true
+  } catch (error) {
+    console.debug('[sector flow fallback]', error?.message || error)
+    return false
+  }
+}
+
+async function confirmPull() {
+  const loaded = await loadSectorFlowData({
+    refresh: true,
+    pull_count: query.pullCount,
+  })
+  ElMessage.success(loaded ? '已拉取接口数据' : '已使用模拟数据更新')
 }
 
 function goLatest() {
@@ -527,9 +630,10 @@ function goLatest() {
   ElMessage.success('已回到最新基准日')
 }
 
-function refreshPage() {
-  ElMessage.success('模拟数据已刷新')
-  renderLineChart()
+async function refreshPage() {
+  const loaded = await loadSectorFlowData({ refresh: true })
+  ElMessage.success(loaded ? '接口数据已刷新' : '模拟数据已刷新')
+  if (!loaded) renderLineChart()
 }
 
 function renderLineChart() {
@@ -585,6 +689,7 @@ function resizeCharts() {
 onMounted(async () => {
   await nextTick()
   renderLineChart()
+  loadSectorFlowData()
   window.addEventListener('resize', resizeCharts)
 })
 
