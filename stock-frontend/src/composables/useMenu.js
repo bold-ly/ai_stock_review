@@ -73,6 +73,7 @@ const menuConfig = [
       { id: 'hot-focus', label: '热点聚焦', path: '/hot-focus', icon: 'Aim' },
       { id: 'hot-ranking', label: '热点排行', path: '/hot-ranking', icon: 'Rank' },
       { id: 'hot-evolution', label: '热点演化', path: '/hot-evolution', icon: 'Share' },
+      { id: 'popularity-rank', label: 'A股排行榜', path: '/popularity-rank', icon: 'User' },
     ],
   },
   {

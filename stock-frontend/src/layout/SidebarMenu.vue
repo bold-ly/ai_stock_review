@@ -52,7 +52,7 @@
               :key="child.id"
               :index="child.path"
             >
-              <el-icon :size="16">
+              <el-icon v-if="child.icon" :size="16">
                 <component :is="getIcon(child.icon)" />
               </el-icon>
               <template #title>{{ child.label }}</template>

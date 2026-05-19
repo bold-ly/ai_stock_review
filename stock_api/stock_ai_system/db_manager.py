@@ -413,7 +413,7 @@ class DatabaseManager:
                         change_amount DECIMAL(8, 2) DEFAULT 0,
                         hot_value VARCHAR(20),
                         concept VARCHAR(200),
-                        reason VARCHAR(200),
+                        reason VARCHAR(500),
                         board_status VARCHAR(50),
                         update_time DATETIME,
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -421,6 +421,12 @@ class DatabaseManager:
                         INDEX idx_pop_code (code)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
+
+                # 迁移：扩大 reason 字段 (从 VARCHAR(200) → VARCHAR(500))
+                try:
+                    cursor.execute("ALTER TABLE popularity_rank MODIFY reason VARCHAR(500)")
+                except Exception:
+                    pass
 
                 # 概念映射缓存表 (股票代码→概念板块)
                 cursor.execute("""
