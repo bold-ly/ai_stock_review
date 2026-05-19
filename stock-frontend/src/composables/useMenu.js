@@ -41,6 +41,8 @@ const menuConfig = [
       { id: 'capital-north', label: '北向资金', path: '/capital-north', icon: 'Connection' },
       { id: 'capital-hot-money', label: '游资监控', path: '/capital-hot-money', icon: 'View' },
       { id: 'capital-abnormal', label: '资金异动', path: '/capital-abnormal', icon: 'Warning' },
+      { id: 'capital-dragon-tiger', label: '龙虎榜数据', path: '/capital-dragon-tiger', icon: 'Document' },
+      { id: 'capital-daily', label: '每日数据', path: '/capital-daily', icon: 'DataBoard' },
     ],
   },
   {
