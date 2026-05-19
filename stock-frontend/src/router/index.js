@@ -44,7 +44,7 @@ const routes = [
       {
         path: 'capital-sector-flow',
         name: 'CapitalSectorFlow',
-        component: PLACEHOLDER,
+        component: () => import('@/views/CapitalSectorFlow.vue'),
         meta: { title: '板块资金流向', icon: 'TrendCharts', category: '资金' },
       },
       {
