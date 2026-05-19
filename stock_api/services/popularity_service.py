@@ -117,7 +117,7 @@ class PopularityService:
                         item.get('changeAmount', 0),
                         str(item.get('hot', '')),
                         item.get('concept', ''),
-                        item.get('reason', ''),
+                        (item.get('reason', '') or '')[:500],
                         item.get('status', ''),
                         datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                     ))
