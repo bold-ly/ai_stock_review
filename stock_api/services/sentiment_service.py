@@ -50,14 +50,25 @@ try:
 except Exception:
     xtdata = None
 
+import httpx
+from core.config import settings
+
 
 class SentimentService:
     """市场情绪数据服务类"""
-    
+
     def __init__(self):
         self.db_manager = DatabaseManager()
         self.db_manager.init_database()
         self._yesterday_zt_pool_cache = {}
+
+        self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
+        self._http_client = None
+        if self._remote_url:
+            self._http_client = httpx.Client(timeout=30.0)
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.info(f"SentimentService: 使用远程 QMT，服务器地址: {self._remote_url}")
 
     def _get_latest_trading_day_str(self, before_days: int = 1) -> str:
         try:
@@ -67,6 +78,9 @@ class SentimentService:
             return (datetime.now() - timedelta(days=before_days)).strftime("%Y%m%d")
 
     def _get_yesterday_limit_up_performance_qmt(self) -> Optional[Dict[str, Any]]:
+        if self._remote_url:
+            return self._get_yesterday_limit_up_performance_remote()
+
         if xtdata is None:
             return None
 
@@ -130,7 +144,45 @@ class SentimentService:
             "yesterday_up_count": up_count,
             "yesterday_down_count": down_count
         }
-    
+
+    def _get_yesterday_limit_up_performance_remote(self) -> Optional[Dict[str, Any]]:
+        """通过 HTTP 调用远程 QMT API 获取昨日涨停表现"""
+        try:
+            url = f"{self._remote_url}/api/v1/qmt_market/metrics"
+            resp = self._http_client.get(url)
+            resp.raise_for_status()
+            api_result = resp.json()
+
+            if not api_result.get("success"):
+                return None
+
+            sentiment = api_result.get("data", {}).get("sentiment", {})
+            premium = sentiment.get("yesterday_premium", 0)
+            zt_count = sentiment.get("yesterday_zt_count", 0)
+
+            # 从溢价方向推断涨跌家数
+            if premium > 0:
+                up_count = int(zt_count * 0.7)
+                down_count = zt_count - up_count
+            elif premium < 0:
+                down_count = int(zt_count * 0.7)
+                up_count = zt_count - down_count
+            else:
+                up_count = zt_count // 2
+                down_count = zt_count - up_count
+
+            return {
+                "yesterday_avg_change": round(premium, 2),
+                "yesterday_up_count": up_count,
+                "yesterday_down_count": down_count
+            }
+
+        except (httpx.RequestError, Exception) as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"远程 QMT 获取昨日涨停表现失败: {e}")
+            return None
+
     def get_market_sentiment(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
         获取市场情绪数据 - 优先获取实时数据

@@ -2,20 +2,28 @@
 """
 QMT 数据服务层
 整合 xtquant 获取主要指数分时数据
+支持本地模式 (xtquant) 和远程模式 (HTTP 调用已封装的 QMT API)
 """
-from xtquant import xtdata
-import pandas as pd
 from datetime import datetime, date
 from typing import Optional, List, Dict, Any
 import logging
+import httpx
+from core.config import settings
+
+try:
+    from xtquant import xtdata
+except ImportError:
+    xtdata = None
+
+import pandas as pd
 from stock_ai_system.db_manager import DatabaseManager
 
 # 配置日志
 logger = logging.getLogger(__name__)
 
 class QMTService:
-    """QMT 数据服务"""
-    
+    """QMT 数据服务（配置驱动：QMT_SERVER_URL 有值走远程 HTTP，否则走本地 xtquant）"""
+
     # 指数代码映射
     INDEX_MAP = {
         "sh": "000001.SH",      # 上证指数
@@ -26,29 +34,39 @@ class QMTService:
     }
 
     def __init__(self):
-        # 初始化 QMT (xtdata 不需要显示连接，只要 QMT 客户端在运行即可)
         self.db_manager = DatabaseManager()
-        # 确保数据库已初始化
         self.db_manager.init_database()
 
+        self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
+        self._http_client = None
+
+        if self._remote_url:
+            self._http_client = httpx.Client(timeout=30.0)
+            logger.info(f"QMTService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
+        else:
+            if xtdata is None:
+                logger.warning("QMTService: xtquant 不可用且未配置 QMT_SERVER_URL，QMT 功能将不可用")
+            else:
+                logger.info("QMTService: 使用本地 xtquant 模式")
+
     def get_index_intraday(
-        self, 
-        name: str, 
-        period: str = "1m", 
-        start_time: str = "", 
-        end_time: str = "", 
+        self,
+        name: str,
+        period: str = "1m",
+        start_time: str = "",
+        end_time: str = "",
         count: int = 240
     ) -> Dict[str, Any]:
         """
         获取主要指数的分时数据
-        
+
         Args:
             name: 指数简称 (sh, sz, cyb, kczz, kc50)
             period: K线周期
             start_time: 开始时间 YYYYMMDD
             end_time: 结束时间 YYYYMMDD
             count: 获取条数
-            
+
         Returns:
             包含数据和元信息的字典
         """
@@ -62,21 +80,171 @@ class QMTService:
                 "symbol": "",
                 "total_count": 0
             }
-            
+
+        if self._remote_url:
+            return self._get_index_intraday_remote(name, period, start_time, end_time, count, symbol)
+
         return self.get_symbol_intraday(symbol, period, start_time, end_time, count, name.upper())
 
+    def _get_index_intraday_remote(
+        self,
+        name: str,
+        period: str,
+        start_time: str,
+        end_time: str,
+        count: int,
+        symbol: str
+    ) -> Dict[str, Any]:
+        """通过 HTTP 调用远程 QMT API 获取指数分时数据"""
+        try:
+            params = {"period": period, "start_time": start_time, "end_time": end_time, "count": count}
+            url = f"{self._remote_url}/api/v1/qmt/index/{name}"
+            resp = self._http_client.get(url, params=params)
+            resp.raise_for_status()
+            api_result = resp.json()
+
+            if not api_result.get("success"):
+                return {
+                    "success": False,
+                    "message": api_result.get("message", "远程 QMT API 返回失败"),
+                    "data": [],
+                    "index_name": name.upper(),
+                    "symbol": symbol,
+                    "total_count": 0
+                }
+
+            return self._parse_remote_intraday_response(api_result, name.upper(), symbol)
+
+        except httpx.RequestError as e:
+            logger.error(f"远程 QMT 请求失败 ({url}): {e}")
+            return {
+                "success": False,
+                "message": f"远程 QMT 请求失败: {str(e)}",
+                "data": [],
+                "index_name": name.upper(),
+                "symbol": symbol,
+                "total_count": 0
+            }
+
     def get_symbol_intraday(
-        self, 
-        symbol: str, 
-        period: str = "1m", 
-        start_time: str = "", 
-        end_time: str = "", 
+        self,
+        symbol: str,
+        period: str = "1m",
+        start_time: str = "",
+        end_time: str = "",
         count: int = 240,
         display_name: str = ""
     ) -> Dict[str, Any]:
         """
         获取指定代码的分时数据
         """
+        if self._remote_url:
+            return self._get_symbol_intraday_remote(symbol, period, start_time, end_time, count, display_name)
+        return self._get_symbol_intraday_local(symbol, period, start_time, end_time, count, display_name)
+
+    def _parse_remote_intraday_response(
+        self, api_result: Dict[str, Any], display_name: str, symbol: str
+    ) -> Dict[str, Any]:
+        """将远程 QMT API 的 JSON 响应解析为与本地模式一致的格式"""
+        raw_data = api_result.get("data", [])
+        data_list = []
+        for item in raw_data:
+            time_val = item.get("time")
+            if isinstance(time_val, str):
+                try:
+                    time_val = datetime.fromisoformat(time_val)
+                except (ValueError, TypeError):
+                    time_val = datetime.now()
+
+            data_list.append({
+                "time": time_val,
+                "open_price": float(item.get("open_price", 0)),
+                "high_price": float(item.get("high_price", 0)),
+                "low_price": float(item.get("low_price", 0)),
+                "close_price": float(item.get("close_price", 0)),
+                "volume": int(item.get("volume", 0)),
+                "amount": float(item.get("amount", 0))
+            })
+
+        trade_date = api_result.get("trade_date")
+        if isinstance(trade_date, str):
+            try:
+                trade_date = date.fromisoformat(trade_date)
+            except (ValueError, TypeError):
+                trade_date = date.today()
+
+        return {
+            "success": True,
+            "message": f"成功获取 {symbol} 分时数据 (远程 QMT)",
+            "data": data_list,
+            "index_name": display_name or symbol,
+            "symbol": symbol,
+            "trade_date": trade_date,
+            "total_count": len(data_list)
+        }
+
+    def _get_symbol_intraday_remote(
+        self,
+        symbol: str,
+        period: str,
+        start_time: str,
+        end_time: str,
+        count: int,
+        display_name: str
+    ) -> Dict[str, Any]:
+        """通过 HTTP 调用远程 QMT API 获取 K 线数据"""
+        try:
+            params = {"period": period, "start_time": start_time, "end_time": end_time, "count": count}
+            url = f"{self._remote_url}/api/v1/qmt/kline/{symbol}"
+            resp = self._http_client.get(url, params=params)
+            resp.raise_for_status()
+            api_result = resp.json()
+
+            if not api_result.get("success"):
+                return {
+                    "success": False,
+                    "message": api_result.get("message", "远程 QMT API 返回失败"),
+                    "data": [],
+                    "index_name": display_name or symbol,
+                    "symbol": symbol,
+                    "total_count": 0
+                }
+
+            return self._parse_remote_intraday_response(api_result, display_name, symbol)
+
+        except httpx.RequestError as e:
+            logger.error(f"远程 QMT 请求失败 ({url}): {e}")
+            return {
+                "success": False,
+                "message": f"远程 QMT 请求失败: {str(e)}",
+                "data": [],
+                "index_name": display_name or symbol,
+                "symbol": symbol,
+                "total_count": 0
+            }
+
+    def _get_symbol_intraday_local(
+        self,
+        symbol: str,
+        period: str = "1m",
+        start_time: str = "",
+        end_time: str = "",
+        count: int = 240,
+        display_name: str = ""
+    ) -> Dict[str, Any]:
+        """
+        获取指定代码的分时数据（本地 xtquant 模式）
+        """
+        if xtdata is None:
+            return {
+                "success": False,
+                "message": "xtquant 不可用，且未配置 QMT_SERVER_URL",
+                "data": [],
+                "index_name": display_name or symbol,
+                "symbol": symbol,
+                "total_count": 0
+            }
+
         try:
             logger.info(f"正在从 QMT 获取 {symbol} ({period}) 数据...")
             

@@ -1,14 +1,21 @@
 # coding:utf-8
 """
 QMT 全市场数据服务
-利用 xtquant 获取全市场实时行情并计算各项市场指标
+支持本地模式 (xtquant) 和远程模式 (HTTP 调用已封装的 QMT API)
 """
-from xtquant import xtdata
-import pandas as pd
-import numpy as np
 from datetime import datetime, date, timedelta
 import logging
 from typing import Dict, Any, List, Optional
+import httpx
+from core.config import settings
+
+try:
+    from xtquant import xtdata
+except ImportError:
+    xtdata = None
+
+import pandas as pd
+import numpy as np
 from stock_ai_system.db_manager import DatabaseManager
 import akshare as ak
 
@@ -20,31 +27,73 @@ class QMTMarketService:
         self.db_manager.init_database()
         self._instrument_detail_cache = {}
         self._zt_pool_cache = {}
-        # 预先订阅沪深全推行情
-        try:
-            xtdata.subscribe_whole_quote(['SH', 'SZ'])
-            logger.info("QMTMarketService: 已订阅沪深全推行情")
-        except Exception as e:
-            logger.error(f"QMTMarketService: 订阅行情失败: {e}")
+
+        self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
+        self._http_client = None
+
+        if self._remote_url:
+            self._http_client = httpx.Client(timeout=60.0)
+            logger.info(f"QMTMarketService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
+        else:
+            if xtdata is None:
+                logger.warning("QMTMarketService: xtquant 不可用且未配置 QMT_SERVER_URL，QMT 全市场功能将不可用")
+            else:
+                logger.info("QMTMarketService: 使用本地 xtquant 模式")
+                try:
+                    xtdata.subscribe_whole_quote(['SH', 'SZ'])
+                    logger.info("QMTMarketService: 已订阅沪深全推行情")
+                except Exception as e:
+                    logger.error(f"QMTMarketService: 订阅行情失败: {e}")
 
     def _get_yesterday_trading_day(self):
         """获取最近一个交易日"""
-        # 简单逻辑：如果是周一，返回周五；否则返回昨天
-        # 实际项目中建议使用 trading_utils.get_latest_trading_day
         today = datetime.now()
         offset = 1
-        if today.weekday() == 0: # Monday
+        if today.weekday() == 0:
             offset = 3
-        elif today.weekday() == 6: # Sunday
+        elif today.weekday() == 6:
             offset = 2
-        
+
         yesterday = today - timedelta(days=offset)
         return yesterday.strftime("%Y%m%d")
 
     def get_full_market_metrics(self) -> Dict[str, Any]:
-        """
-        获取全市场核心指标，并按照原有逻辑计算情绪得分
-        """
+        """获取全市场核心指标"""
+        if self._remote_url:
+            return self._get_full_market_metrics_remote()
+        return self._get_full_market_metrics_local()
+
+    def _get_full_market_metrics_remote(self) -> Dict[str, Any]:
+        """通过 HTTP 调用远程 QMT API 获取全市场指标"""
+        try:
+            url = f"{self._remote_url}/api/v1/qmt_market/metrics"
+            resp = self._http_client.get(url)
+            resp.raise_for_status()
+            api_result = resp.json()
+
+            if not api_result.get("success"):
+                return {"success": False, "message": api_result.get("message", "远程 QMT API 返回失败")}
+
+            data = api_result.get("data", {})
+            result = {
+                "success": True,
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "data": data
+            }
+
+            # 远程模式下仍然保存到本地数据库以便缓存
+            try:
+                self.db_manager.save_qmt_market_metrics(data)
+            except Exception as e:
+                logger.warning(f"保存远程 QMT 市场指标到本地数据库失败: {e}")
+
+            return result
+
+        except httpx.RequestError as e:
+            logger.error(f"远程 QMT 请求失败 ({url}): {e}")
+            return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
+
+    def _get_full_market_metrics_local(self) -> Dict[str, Any]:
         try:
             today_date = datetime.now().date()
 
@@ -242,9 +291,48 @@ class QMTMarketService:
             return {"success": False, "message": f"计算出错: {str(e)}"}
 
     def get_market_volume_data(self) -> Dict[str, Any]:
-        """
-        获取市场成交额及资金流向数据
-        """
+        """获取市场成交额及资金流向数据"""
+        if self._remote_url:
+            return self._get_market_volume_data_remote()
+        return self._get_market_volume_data_local()
+
+    def _get_market_volume_data_remote(self) -> Dict[str, Any]:
+        """通过 HTTP 调用远程 QMT API 获取成交额数据"""
+        try:
+            url = f"{self._remote_url}/api/v1/qmt_market/volume"
+            resp = self._http_client.get(url)
+            resp.raise_for_status()
+            api_result = resp.json()
+
+            if not api_result.get("success"):
+                return {"success": False, "message": api_result.get("message", "远程 QMT API 返回失败")}
+
+            data = api_result.get("data", {})
+
+            try:
+                db_data = {
+                    "date": data.get("date", datetime.now().strftime("%Y-%m-%d")),
+                    "data_source": data.get("dataSource", "QMT远程"),
+                    "sh_volume": data.get("volumeData", {}).get("shVolume", 0),
+                    "sz_volume": data.get("volumeData", {}).get("szVolume", 0),
+                    "total_volume": data.get("volumeData", {}).get("totalVolume", 0),
+                    "yesterday_volume": data.get("volumeData", {}).get("yesterdayVolume", 0),
+                    "volume_change": data.get("volumeData", {}).get("volumeChange", 0),
+                    "volume_change_pct": data.get("volumeData", {}).get("volumeChangePct", 0),
+                    "north_net": data.get("fundsData", {}).get("northNet", 0),
+                    "main_net": data.get("fundsData", {}).get("mainNet", 0)
+                }
+                self.db_manager.save_market_volume_data(db_data)
+            except Exception as e:
+                logger.warning(f"保存远程 QMT 成交额数据到本地数据库失败: {e}")
+
+            return {"success": True, "data": data}
+
+        except httpx.RequestError as e:
+            logger.error(f"远程 QMT 请求失败 ({url}): {e}")
+            return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
+
+    def _get_market_volume_data_local(self) -> Dict[str, Any]:
         try:
             import math
 
@@ -493,9 +581,30 @@ class QMTMarketService:
             return {"success": False, "message": str(e)}
 
     def get_limit_up_detail(self) -> Dict[str, Any]:
-        """
-        获取当前涨停个股的详细强度分析
-        """
+        """获取当前涨停个股的详细强度分析"""
+        if self._remote_url:
+            return self._get_limit_up_detail_remote()
+        return self._get_limit_up_detail_local()
+
+    def _get_limit_up_detail_remote(self) -> Dict[str, Any]:
+        """通过 HTTP 调用远程 QMT API 获取涨停强度分析"""
+        try:
+            url = f"{self._remote_url}/api/v1/qmt_market/limit_up"
+            resp = self._http_client.get(url)
+            resp.raise_for_status()
+            api_result = resp.json()
+
+            if not api_result.get("success"):
+                return {"success": False, "message": api_result.get("message", "远程 QMT API 返回失败")}
+
+            data = api_result.get("data", [])
+            return {"success": True, "count": len(data), "data": data}
+
+        except httpx.RequestError as e:
+            logger.error(f"远程 QMT 请求失败 ({url}): {e}")
+            return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
+
+    def _get_limit_up_detail_local(self) -> Dict[str, Any]:
         try:
             all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
             full_ticks = xtdata.get_full_tick(all_stocks)

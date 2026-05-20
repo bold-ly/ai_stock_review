@@ -12,10 +12,13 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     HOST: str = "0.0.0.0"
     PORT: int = 8000
-    
+
     # CORS配置
     ALLOWED_ORIGINS: List[str] = ["*"]
-    
+
+    # QMT 远程服务器地址（为空则使用本地 xtquant）
+    QMT_SERVER_URL: str = ""
+
     class Config:
         env_file = ".env"
 
