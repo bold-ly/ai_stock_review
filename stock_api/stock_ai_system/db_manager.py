@@ -5,6 +5,7 @@
 import mysql.connector
 from mysql.connector import Error
 import pandas as pd
+import json
 from datetime import datetime, date,timedelta
 from typing import Optional, Dict, Any
 from db_config import DB_CONFIG
@@ -195,6 +196,37 @@ class DatabaseManager:
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
                         INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+
+                # 每日涨停股完整明细表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS limit_up_stocks (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        trade_time DATETIME NOT NULL,
+                        data_source VARCHAR(50),
+                        code VARCHAR(20) NOT NULL,
+                        name VARCHAR(50) NOT NULL,
+                        latest_price DECIMAL(12, 2),
+                        change_pct DECIMAL(10, 2),
+                        first_limit_time VARCHAR(20),
+                        last_limit_time VARCHAR(20),
+                        open_times INT DEFAULT 0,
+                        board_count INT DEFAULT 1,
+                        limit_stat VARCHAR(100),
+                        turnover_rate DECIMAL(10, 2),
+                        amount DECIMAL(20, 2),
+                        seal_amount DECIMAL(20, 2),
+                        circulation_value DECIMAL(20, 2),
+                        industry VARCHAR(100),
+                        reason VARCHAR(500),
+                        raw_json TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_limit_stock_date_code (trade_date, code),
+                        INDEX idx_limit_trade_date (trade_date),
+                        INDEX idx_limit_board_count (trade_date, board_count),
+                        INDEX idx_limit_industry (trade_date, industry)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
                 
@@ -992,6 +1024,141 @@ class DatabaseManager:
         except Error as e:
             print(f"读取涨停板统计数据错误: {e}")
             return None
+
+    def _ensure_limit_up_stocks_table(self, cursor) -> None:
+        """确保每日涨停股完整明细表存在。"""
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS limit_up_stocks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50),
+                code VARCHAR(20) NOT NULL,
+                name VARCHAR(50) NOT NULL,
+                latest_price DECIMAL(12, 2),
+                change_pct DECIMAL(10, 2),
+                first_limit_time VARCHAR(20),
+                last_limit_time VARCHAR(20),
+                open_times INT DEFAULT 0,
+                board_count INT DEFAULT 1,
+                limit_stat VARCHAR(100),
+                turnover_rate DECIMAL(10, 2),
+                amount DECIMAL(20, 2),
+                seal_amount DECIMAL(20, 2),
+                circulation_value DECIMAL(20, 2),
+                industry VARCHAR(100),
+                reason VARCHAR(500),
+                raw_json TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_limit_stock_date_code (trade_date, code),
+                INDEX idx_limit_trade_date (trade_date),
+                INDEX idx_limit_board_count (trade_date, board_count),
+                INDEX idx_limit_industry (trade_date, industry)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+
+    def save_limit_up_stocks(self, stocks: list, trade_date: date = None, replace: bool = True) -> bool:
+        """保存每日涨停股完整明细。"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+
+            cursor = connection.cursor()
+            self._ensure_limit_up_stocks_table(cursor)
+
+            if replace:
+                cursor.execute("DELETE FROM limit_up_stocks WHERE trade_date = %s", (trade_date,))
+
+            now = datetime.now()
+            sql = """
+                INSERT INTO limit_up_stocks
+                (trade_date, trade_time, data_source, code, name, latest_price, change_pct,
+                 first_limit_time, last_limit_time, open_times, board_count, limit_stat,
+                 turnover_rate, amount, seal_amount, circulation_value, industry, reason, raw_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                trade_time=VALUES(trade_time), data_source=VALUES(data_source),
+                name=VALUES(name), latest_price=VALUES(latest_price), change_pct=VALUES(change_pct),
+                first_limit_time=VALUES(first_limit_time), last_limit_time=VALUES(last_limit_time),
+                open_times=VALUES(open_times), board_count=VALUES(board_count),
+                limit_stat=VALUES(limit_stat), turnover_rate=VALUES(turnover_rate),
+                amount=VALUES(amount), seal_amount=VALUES(seal_amount),
+                circulation_value=VALUES(circulation_value), industry=VALUES(industry),
+                reason=VALUES(reason), raw_json=VALUES(raw_json)
+            """
+
+            for item in stocks or []:
+                raw = item.get("raw") if isinstance(item, dict) else None
+                raw_json = json.dumps(raw, ensure_ascii=False, default=str) if raw else None
+                cursor.execute(sql, (
+                    trade_date,
+                    item.get("trade_time") or now,
+                    item.get("data_source", "东方财富"),
+                    str(item.get("code", "")),
+                    str(item.get("name", "")),
+                    item.get("latest_price"),
+                    item.get("change_pct"),
+                    item.get("first_limit_time", ""),
+                    item.get("last_limit_time", ""),
+                    int(item.get("open_times", 0) or 0),
+                    int(item.get("board_count", 1) or 1),
+                    item.get("limit_stat", ""),
+                    item.get("turnover_rate"),
+                    item.get("amount"),
+                    item.get("seal_amount"),
+                    item.get("circulation_value"),
+                    item.get("industry", ""),
+                    item.get("reason", ""),
+                    raw_json,
+                ))
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存每日涨停股明细错误: {e}")
+            return False
+
+    def get_limit_up_stocks(self, trade_date: date = None) -> list:
+        """从数据库读取每日涨停股完整明细。"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+
+            cursor = connection.cursor(dictionary=True)
+            self._ensure_limit_up_stocks_table(cursor)
+            query = """
+                SELECT *
+                FROM limit_up_stocks
+                WHERE trade_date = %s
+                ORDER BY board_count DESC, first_limit_time ASC, code ASC
+            """
+            cursor.execute(query, (trade_date,))
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+
+            result = []
+            for row in rows:
+                item = dict(row)
+                for key in ("latest_price", "change_pct", "turnover_rate", "amount", "seal_amount", "circulation_value"):
+                    if item.get(key) is not None:
+                        item[key] = float(item[key])
+                item["date"] = str(item.get("trade_date", ""))
+                result.append(item)
+            return result
+        except Error as e:
+            print(f"读取每日涨停股明细错误: {e}")
+            return []
     
     def save_limit_board_effect(self, effect: Dict[str, Any]) -> bool:
         """保存打板效应数据"""
