@@ -436,11 +436,21 @@ class DatabaseManager:
                         concept_name VARCHAR(100) NOT NULL,
                         update_date DATE NOT NULL,
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_code_concept (code, concept_name),
+                        UNIQUE KEY uk_code_concept_date (code, concept_name, update_date),
                         INDEX idx_code (code),
                         INDEX idx_update_date (update_date)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
+
+                # 迁移旧索引：概念映射是按日期缓存的，唯一键必须包含 update_date
+                try:
+                    cursor.execute("ALTER TABLE stock_concept_map DROP INDEX uk_code_concept")
+                except Exception:
+                    pass
+                try:
+                    cursor.execute("ALTER TABLE stock_concept_map ADD UNIQUE KEY uk_code_concept_date (code, concept_name, update_date)")
+                except Exception:
+                    pass
 
                 connection.commit()
                 cursor.close()
@@ -1855,6 +1865,7 @@ class DatabaseManager:
             from datetime import timedelta
             cutoff = today - timedelta(days=7)
             cursor.execute("DELETE FROM stock_concept_map WHERE update_date < %s", (cutoff,))
+            cursor.execute("DELETE FROM stock_concept_map WHERE update_date = %s", (today,))
 
             rows = []
             for code, concepts in code_concept_map.items():
@@ -1896,7 +1907,7 @@ class DatabaseManager:
                     "SELECT concept_name FROM stock_concept_map WHERE code = %s AND update_date = %s",
                     (code, today)
                 )
-                result = set(row[0] for row in cursor.fetchall())
+                result = {str(row[0]) for row in cursor.fetchall() if row[0]}
                 cursor.close()
                 conn.close()
                 return result
@@ -1907,7 +1918,10 @@ class DatabaseManager:
                 )
                 result = {}
                 for row in cursor.fetchall():
-                    result.setdefault(row[0], []).append(row[1])
+                    stock_code = str(row[0]) if row[0] else ""
+                    concept_name = str(row[1]) if row[1] else ""
+                    if stock_code and concept_name:
+                        result.setdefault(stock_code, []).append(concept_name)
                 cursor.close()
                 conn.close()
                 return result
