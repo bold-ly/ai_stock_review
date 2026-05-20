@@ -32,21 +32,14 @@ def get_lhb_data(start_date: str = datetime.now().strftime("%Y%m%d"),
     if not lhb_data:
         logging.info("数据库中无龙虎榜数据")
         df = ak.stock_lhb_detail_em(start_date, end_date)
-        logging.debug(df.to_json(orient="records", force_ascii=False, indent=4))
-        if df.empty or df is None:
+        if df is None or df.empty:
             logging.info("数据为空")
-            return None
-        else:
-            logging.debug("测试要被存入数据库的数据：",df.to_dict(orient="records"))
-            save_lhb_data_to_db(df.to_dict(orient="records"))
-            lhb_data = df.to_dict(orient="records")
+            return []
+
+        records = df.to_dict(orient="records")
+        logging.debug("测试要被存入数据库的数据：%s", records)
+        save_lhb_data_to_db(records)
+        lhb_data = records
 
 
-    return lhb_data
-
-def main():
-    lhb_data = get_lhb_data("20260519")
-
-
-if __name__ == '__main__':
-    main()
+    return lhb_data or []

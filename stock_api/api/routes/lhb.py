@@ -6,6 +6,7 @@ from typing import Optional
 from pydantic import Field
 from models.common import BaseResponse
 from services.lhb_detail_service import get_lhb_data
+from models.lhb_detail import LHBRawData, LHBListItem
 
 router = APIRouter()
 
@@ -30,7 +31,7 @@ async def get_lhb_stats(
         # 获取龙虎榜数据
         lhb_data = get_lhb_data(start_date=date_clean)
         
-        if not lhb_data:
+        if not isinstance(lhb_data, list) or not lhb_data:
             return LhbResponse(
                 success=True,
                 message="暂无龙虎榜统计数据",
@@ -44,7 +45,13 @@ async def get_lhb_stats(
             )
             
         # 统计各项净买额数据
-        net_buys = [item.get("龙虎榜净买额") for item in lhb_data if item.get("龙虎榜净买额") is not None]
+        net_buys = []
+        for item in lhb_data:
+            if not isinstance(item, dict):
+                continue
+            net_buy = item.get("龙虎榜净买额")
+            if net_buy is not None:
+                net_buys.append(net_buy)
         
         total_records = len(lhb_data)
         total_net_buy = sum(net_buys) if net_buys else 0
@@ -89,7 +96,7 @@ async def get_lhb_list(
         # 获取龙虎榜数据
         lhb_data = get_lhb_data(start_date=date_clean)
         
-        if not lhb_data:
+        if not isinstance(lhb_data, list) or not lhb_data:
             return LhbResponse(
                 success=True,
                 message="暂无龙虎榜列表数据",
@@ -101,67 +108,15 @@ async def get_lhb_list(
             
         items = []
         for idx, item in enumerate(lhb_data):
-            # 将 "解读" 字段解析为 logicTag 和 logicDesc
-            analysis = item.get("解读") or ""
-            if "，" in analysis:
-                parts = analysis.split("，", 1)
-                logic_tag = parts[0]
-                logic_desc = parts[1]
-            else:
-                # 回退策略
-                if "买入" in analysis:
-                    logic_tag = "席位买入"
-                elif "卖出" in analysis:
-                    logic_tag = "席位卖出"
-                else:
-                    logic_tag = "龙虎榜"
-                logic_desc = analysis
-                
-            # 从 "上榜原因" 粗略估算连板板数
-            reason = item.get("上榜原因") or ""
-            if "三个交易日" in reason or "3个交易日" in reason:
-                continuous_boards = "3板"
-            elif "两个交易日" in reason or "2个交易日" in reason:
-                continuous_boards = "2板"
-            elif "涨停" in reason:
-                continuous_boards = "1板"
-            else:
-                continuous_boards = "1板" # 默认情况
-                
-            # 净买额转换单位为亿元（保留两位小数）
-            net_buy = item.get("龙虎榜净买额")
-            buy_amount_str = f"{net_buy / 1e8:.2f}" if net_buy is not None else "0.00"
-            
-            # 格式化换手率
-            turnover_rate = item.get("换手率")
-            turnover_rate_str = f"{turnover_rate:.2f}%" if turnover_rate is not None else "-"
-            
-            # 格式化流通市值（流通值）
-            circ_val = item.get("流通市值")
-            circ_val_str = f"{circ_val / 1e8:.1f}亿" if circ_val is not None else "-"
-            
-            # 格式化涨跌幅
-            change_pct = item.get("涨跌幅")
-            if change_pct is not None:
-                change_pct_str = f"+{change_pct:.2f}%" if change_pct >= 0 else f"{change_pct:.2f}%"
-            else:
-                change_pct_str = "-"
-                
-            items.append({
-                "id": item.get("序号") or (idx + 1),
-                "stockName": item.get("名称") or "",
-                "stockCode": item.get("代码") or "",
-                "logicTag": logic_tag,
-                "logicDesc": logic_desc,
-                "price": f"{item.get('收盘价') or 0:.2f}",
-                "changePercent": change_pct_str,
-                "buyAmount": buy_amount_str,
-                "continuousBoards": continuous_boards,
-                "openBoards": "-",
-                "boardTime": "-",
-                "turnoverRate": turnover_rate_str,
-                "circulatingValue": circ_val_str
-            })
+            if not isinstance(item, dict):
+                continue
+
+            try:
+                raw_data = LHBRawData(**item)
+                list_item = LHBListItem.from_raw(idx + 1, raw_data)
+                items.append(list_item.model_dump())
+            except Exception as e:
+                continue
             
         # 执行分页逻辑
         start_idx = (page - 1) * pageSize
