@@ -94,8 +94,8 @@ class LHBListItem(BaseModel):
         else:
             continuous_boards = "1板" # 默认情况
             
-        # 净买额转换单位为亿元（保留两位小数）
-        buy_amount_str = f"{raw.net_buy_amount / 1e8:.2f}" if raw.net_buy_amount is not None else "0.00"
+        # 净买额转换单位为亿元（保留两位小数
+        buy_amount_str = f"{raw.net_buy_amount / 1e8:.2f} 亿" if raw.net_buy_amount is not None else "0.00 亿"
         
         # 格式化换手率
         turnover_rate_str = f"{raw.turnover_rate:.2f}%" if raw.turnover_rate is not None else "-"

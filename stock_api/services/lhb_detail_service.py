@@ -28,18 +28,20 @@ def get_lhb_data(start_date: str = datetime.now().strftime("%Y%m%d"),
         end_date = start_date
 
     lhb_data = get_lhb_data_from_db(start_date, end_date)
-    logging.info("获取到的lhb_data: %s", lhb_data)
     if not lhb_data:
         logging.info("数据库中无龙虎榜数据")
-        df = ak.stock_lhb_detail_em(start_date, end_date)
-        if df is None or df.empty:
+        try:
+            df = ak.stock_lhb_detail_em(start_date, end_date)
+        except TypeError as e:
             logging.info("数据为空")
             return []
-
         records = df.to_dict(orient="records")
-        logging.debug("测试要被存入数据库的数据：%s", records)
+        print(type(records))
         save_lhb_data_to_db(records)
+        logging.info("存储数据到数据库")
         lhb_data = records
 
 
-    return lhb_data or []
+    return lhb_data
+if __name__ == '__main__':
+    get_lhb_data(start_date="20260508", end_date="20260508")
