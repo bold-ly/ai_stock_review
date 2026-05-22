@@ -85,7 +85,9 @@ async def get_hot_sectors_analysis(
 
 
 @router.get("/dates", response_model=BaseResponse)
-async def get_available_dates():
+async def get_available_dates(
+    limit: int = Query(60, description="返回有数据的交易日数量", ge=1, le=250),
+):
     """获取数据库中有热点数据的日期列表"""
-    dates = hot_sectors_service.get_available_dates()
+    dates = hot_sectors_service.get_available_dates(limit=limit)
     return BaseResponse(success=True, message="获取成功", data=dates)
