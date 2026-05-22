@@ -12,7 +12,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from get_core_leader import get_core_leaders
+from stock_ai_system.get_core_leader import get_core_leaders
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +22,7 @@ class CoreLeaderService:
 
     def __init__(self):
         try:
-            from db_manager import DatabaseManager
+            from stock_ai_system.db_manager import DatabaseManager
             self.db_manager = DatabaseManager()
         except Exception:
             self.db_manager = None
