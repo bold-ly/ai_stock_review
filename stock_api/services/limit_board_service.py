@@ -41,10 +41,27 @@ class LimitBoardService:
         import logging
         logger = logging.getLogger(__name__)
         
-        # 如果指定了日期，从数据库获取
+        # 如果指定了日期
         if trade_date:
             try:
                 date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
+                # 查询今天时优先实时获取（akshare 只支持当日数据）
+                if date_obj == datetime.now().date():
+                    try:
+                        logger.info(f"查询今日数据，尝试实时获取")
+                        result = get_limit_board_statistics(retry_count)
+                        if result:
+                            result['from_database'] = False
+                            result['is_historical'] = False
+                            result['data_source'] = result.get('data_source', '东方财富')
+                            try:
+                                self.db_manager.save_limit_board_statistics(result)
+                            except Exception:
+                                pass
+                            return result
+                    except Exception as e:
+                        logger.warning(f"实时获取今日涨停板数据失败: {e}")
+
                 historical_data = self.db_manager.get_limit_board_statistics(trade_date=date_obj)
                 if historical_data:
                     logger.info(f"从数据库获取到 {trade_date} 的涨停板数据")

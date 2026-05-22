@@ -27,7 +27,7 @@
           size="small"
           class="date-picker"
         />
-        <el-button type="primary" :icon="Refresh" @click="refreshMockData">刷新</el-button>
+        <el-button type="primary" :icon="Refresh" :loading="summaryLoading" @click="refreshMockData">刷新</el-button>
       </aside>
     </section>
 
@@ -151,8 +151,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { getLimitBoardData } from '@/api/limitBoard'
+import { getHotSectors, getSectorDates } from '@/api/hotSectors'
+import { getNewsLimitStocks } from '@/api/newsIntel'
+import { getAllPopularityRank } from '@/api/popularity'
 import {
   Calendar,
   DataAnalysis,
@@ -163,249 +167,162 @@ import {
   TrendCharts,
 } from '@element-plus/icons-vue'
 
-const selectedDate = ref('2026-04-22')
+const today = new Date()
+const selectedDate = ref(
+  `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+)
 const expandedSector = ref('pc')
 const selectedTheme = ref('')
 
+const summaryLoading = ref(false)
+const sectorCount = ref(0)
+const limitUpCount = ref(0)
+const sealTotal = ref(0)
+const mainNetTotal = ref(0)
+
 const summaryCards = computed(() => [
-  { label: '板块数', value: '16', theme: 'purple', icon: Grid },
-  { label: '涨停限数', value: '53', theme: 'coral', icon: TrendCharts },
-  { label: '封板资金总额', value: '63.16亿', theme: 'pink', icon: Histogram },
-  { label: '主力净额总计', value: '71.99亿', theme: 'blue', icon: House },
+  { label: '板块数', value: summaryLoading.value ? '--' : String(sectorCount.value), theme: 'purple', icon: Grid },
+  { label: '涨停股数', value: summaryLoading.value ? '--' : String(limitUpCount.value), theme: 'coral', icon: TrendCharts },
+  { label: '封板资金总额', value: summaryLoading.value ? '--' : `${sealTotal.value.toFixed(2)}亿`, theme: 'pink', icon: Histogram },
+  { label: '主力净额总计', value: summaryLoading.value ? '--' : `${mainNetTotal.value.toFixed(2)}亿`, theme: 'blue', icon: House },
 ])
 
-const hotSectors = ref([
-  {
-    id: 'pc',
-    name: 'PC板',
-    limitCount: 3,
-    reason: '行业龙头业绩大增；上游密集涨价',
-    sealAmount: '2.32',
-    mainNet: '24.08',
-    volume: '9.98',
-    stocks: [
-      {
-        name: '株冶集团',
-        code: '600961',
-        price: '26.73',
-        seal: '5.35亿',
-        firstSealTime: '09:39:06',
-        popularity: 37,
-        mainNet: '5992.33万',
-        limitStat: '4天4板',
-        reason: '一季报增长+黄金+铅金属+央企',
-        comment: '五矿集团旗下，公司是国内最大铅生产商，25年净利润同比增长43.06%',
-      },
-      {
-        name: '胜宏科技',
-        code: '300476',
-        price: '68.24',
-        seal: '3.18亿',
-        firstSealTime: '09:42:18',
-        popularity: 62,
-        mainNet: '4120.55万',
-        limitStat: '2天2板',
-        reason: 'PCB+AI服务器+业绩预增',
-        comment: 'AI服务器订单保持高景气，高阶HDI和高速板业务放量',
-      },
-      {
-        name: '世运电路',
-        code: '603920',
-        price: '34.16',
-        seal: '1.86亿',
-        firstSealTime: '10:08:31',
-        popularity: 44,
-        mainNet: '2368.40万',
-        limitStat: '首板',
-        reason: 'PCB+汽车电子+出口链',
-        comment: '汽车电子与高端PCB订单改善，资金连续两日回流',
-      },
-    ],
-  },
-  {
-    id: 'battery',
-    name: '固态电池',
-    limitCount: 4,
-    reason: '产业链量产预期升温；电解质材料涨价',
-    sealAmount: '3.64',
-    mainNet: '18.72',
-    volume: '14.36',
-    stocks: [],
-  },
-  {
-    id: 'robot',
-    name: '机器人',
-    limitCount: 5,
-    reason: '人形机器人大会临近；核心零部件订单改善',
-    sealAmount: '4.18',
-    mainNet: '21.90',
-    volume: '18.52',
-    stocks: [],
-  },
-])
+const hotSectors = ref([])
 
-const rotationDays = ref([
-  {
-    date: '04/20',
-    weekday: '周一',
-    latest: true,
-    total: 20,
-    tags: [
-      { name: '航天', net: 13.4, mainNet: 24.8, count: 9 },
-      { name: 'PC板', net: 9.8, mainNet: 18.2, count: 6 },
-      { name: '机器人', net: 8.6, mainNet: 11.7, count: 8 },
-      { name: '固态电池', net: 7.9, mainNet: 9.4, count: 5 },
-      { name: 'AI应用', net: 6.7, mainNet: 8.9, count: 7 },
-      { name: '低空经济', net: -3.4, mainNet: -4.1, count: 4 },
-      { name: '数据中心', net: 5.2, mainNet: 6.6, count: 6 },
-      { name: '有色金属', net: -2.8, mainNet: -3.9, count: 3 },
-    ],
-  },
-  {
-    date: '04/17',
-    weekday: '周五',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 8.7, mainNet: 13.6, count: 6 },
-      { name: '固态电池', net: 12.1, mainNet: 19.4, count: 8 },
-      { name: 'CPO', net: 7.5, mainNet: 10.8, count: 5 },
-      { name: '机器人', net: 5.9, mainNet: 7.1, count: 4 },
-      { name: '医药电商', net: -4.6, mainNet: -5.2, count: 3 },
-      { name: '数据中心', net: 9.2, mainNet: 12.3, count: 6 },
-      { name: '半导体', net: 4.8, mainNet: 6.1, count: 5 },
-      { name: '消费电子', net: -2.6, mainNet: -3.2, count: 3 },
-    ],
-  },
-  {
-    date: '04/16',
-    weekday: '周四',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 6.3, mainNet: 8.8, count: 5 },
-      { name: 'AI应用', net: 11.4, mainNet: 17.5, count: 7 },
-      { name: '半导体', net: 9.7, mainNet: 14.2, count: 6 },
-      { name: 'CPO', net: 8.2, mainNet: 12.6, count: 5 },
-      { name: '机器人', net: -3.1, mainNet: -4.8, count: 3 },
-      { name: '低空经济', net: 5.6, mainNet: 7.2, count: 4 },
-      { name: '数据中心', net: 7.1, mainNet: 9.9, count: 5 },
-      { name: '稀土永磁', net: -1.9, mainNet: -2.7, count: 2 },
-    ],
-  },
-  {
-    date: '04/15',
-    weekday: '周三',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 5.1, mainNet: 6.4, count: 4 },
-      { name: '低空经济', net: 10.9, mainNet: 15.1, count: 8 },
-      { name: '机器人', net: 8.3, mainNet: 11.6, count: 6 },
-      { name: '有色金属', net: 7.4, mainNet: 9.1, count: 5 },
-      { name: '数据中心', net: -2.5, mainNet: -3.8, count: 3 },
-      { name: '固态电池', net: 6.6, mainNet: 8.4, count: 4 },
-      { name: 'CPO', net: 4.9, mainNet: 6.5, count: 4 },
-      { name: '医药电商', net: -3.3, mainNet: -4.2, count: 2 },
-    ],
-  },
-  {
-    date: '04/14',
-    weekday: '周二',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 4.2, mainNet: 5.8, count: 4 },
-      { name: '数据中心', net: 12.6, mainNet: 18.9, count: 8 },
-      { name: 'AI应用', net: 9.4, mainNet: 11.8, count: 7 },
-      { name: '半导体', net: 7.2, mainNet: 9.5, count: 5 },
-      { name: '机器人', net: 6.1, mainNet: 7.9, count: 5 },
-      { name: '消费电子', net: -2.2, mainNet: -3.1, count: 3 },
-      { name: '固态电池', net: 5.7, mainNet: 6.8, count: 4 },
-      { name: '有色金属', net: -1.6, mainNet: -2.4, count: 2 },
-    ],
-  },
-  {
-    date: '04/13',
-    weekday: '周一',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 3.8, mainNet: 4.6, count: 3 },
-      { name: 'CPO', net: 11.7, mainNet: 16.2, count: 7 },
-      { name: 'PC板', net: 8.9, mainNet: 10.4, count: 5 },
-      { name: '低空经济', net: 6.8, mainNet: 9.2, count: 5 },
-      { name: '机器人', net: 4.5, mainNet: 5.9, count: 4 },
-      { name: 'AI应用', net: 7.1, mainNet: 8.7, count: 5 },
-      { name: '半导体', net: -2.8, mainNet: -3.5, count: 3 },
-      { name: '医药电商', net: -1.9, mainNet: -2.6, count: 2 },
-    ],
-  },
-  {
-    date: '04/10',
-    weekday: '周五',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 2.9, mainNet: 3.7, count: 3 },
-      { name: '半导体', net: 10.8, mainNet: 14.5, count: 8 },
-      { name: '数据中心', net: 7.9, mainNet: 10.1, count: 5 },
-      { name: '固态电池', net: 6.2, mainNet: 8.2, count: 4 },
-      { name: 'CPO', net: 5.4, mainNet: 7.6, count: 4 },
-      { name: '机器人', net: -3.6, mainNet: -4.9, count: 3 },
-      { name: '有色金属', net: 4.7, mainNet: 5.4, count: 3 },
-      { name: '消费电子', net: -2.1, mainNet: -2.9, count: 2 },
-    ],
-  },
-  {
-    date: '04/09',
-    weekday: '周四',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 3.4, mainNet: 4.2, count: 3 },
-      { name: 'AI应用', net: 9.6, mainNet: 12.8, count: 7 },
-      { name: '机器人', net: 7.7, mainNet: 9.9, count: 6 },
-      { name: '数据中心', net: 6.8, mainNet: 8.6, count: 5 },
-      { name: '固态电池', net: -2.7, mainNet: -3.4, count: 3 },
-      { name: 'CPO', net: 5.1, mainNet: 6.8, count: 4 },
-      { name: '低空经济', net: 4.4, mainNet: 5.3, count: 4 },
-      { name: '医药电商', net: -1.8, mainNet: -2.5, count: 2 },
-    ],
-  },
-  {
-    date: '04/08',
-    weekday: '周三',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 2.7, mainNet: 3.6, count: 3 },
-      { name: 'PC板', net: 8.1, mainNet: 10.7, count: 5 },
-      { name: '半导体', net: 6.9, mainNet: 8.4, count: 5 },
-      { name: '有色金属', net: 5.8, mainNet: 7.2, count: 4 },
-      { name: '机器人', net: 4.9, mainNet: 6.1, count: 4 },
-      { name: '数据中心', net: -3.2, mainNet: -4.0, count: 3 },
-      { name: '消费电子', net: 3.6, mainNet: 4.7, count: 3 },
-      { name: '固态电池', net: -1.5, mainNet: -2.2, count: 2 },
-    ],
-  },
-  {
-    date: '04/07',
-    weekday: '周二',
-    latest: false,
-    total: 20,
-    tags: [
-      { name: '航天', net: 2.2, mainNet: 3.1, count: 2 },
-      { name: '低空经济', net: 8.8, mainNet: 11.9, count: 6 },
-      { name: 'CPO', net: 7.4, mainNet: 9.6, count: 5 },
-      { name: 'AI应用', net: 6.2, mainNet: 7.8, count: 5 },
-      { name: '半导体', net: 5.3, mainNet: 6.9, count: 4 },
-      { name: '机器人', net: -2.4, mainNet: -3.2, count: 3 },
-      { name: '有色金属', net: 4.1, mainNet: 5.0, count: 3 },
-      { name: '医药电商', net: -1.4, mainNet: -2.0, count: 2 },
-    ],
-  },
-])
+function formatSealAmount(yuan) {
+  if (!yuan) return '--'
+  const yi = yuan / 1e8
+  if (yi >= 0.01) return `${yi.toFixed(2)}亿`
+  const wan = yuan / 1e4
+  return `${wan.toFixed(0)}万`
+}
+
+async function loadAllData(date) {
+  summaryLoading.value = true
+  const tradeDate = date || selectedDate.value
+  try {
+    const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
+      getLimitBoardData({ trade_date: tradeDate, force_refresh: true }),
+      getHotSectors({ trade_date: tradeDate, limit: 400 }),
+      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 10, stock_limit: 100, refresh: true }),
+      getAllPopularityRank(),
+    ])
+
+    // ── 概览卡片 ──
+    if (limitRes?.data) {
+      limitUpCount.value = limitRes.data.limit_up_count ?? 0
+      sealTotal.value = limitRes.data.seal_amount ?? 0
+    }
+
+    // 板块查找表 + 板块数 / 主力净额总计
+    const sectorMap = {}
+    if (sectorsRes?.data && Array.isArray(sectorsRes.data)) {
+      const sectors = sectorsRes.data
+      sectorCount.value = sectors.filter(s => (s.limitUpCount ?? 0) > 0).length
+      mainNetTotal.value = sectors.reduce((sum, s) => sum + (s.netMoneyFlow ?? 0), 0)
+      for (const s of sectors) {
+        sectorMap[s.sectorName] = s
+      }
+    }
+
+    // 人气查找表 (按 code)
+    const popMap = {}
+    if (popularityRes?.data?.eastmoney) {
+      for (const item of popularityRes.data.eastmoney) {
+        popMap[item.code] = item
+      }
+    }
+
+    // ── 热点题材 · 封板资金 ──
+    if (limitStocksRes?.groups) {
+      hotSectors.value = limitStocksRes.groups.map(group => {
+        const stocks = (group.stocks || [])
+        return {
+          id: group.id,
+          name: group.name,
+          limitCount: stocks.length,
+          reason: stocks[0]?.reason || '',
+          sealAmount: (stocks.reduce((sum, s) => sum + (s.sealAmount || 0), 0) / 1e8).toFixed(2),
+          mainNet: (group.netMoneyFlow || 0).toFixed(2),
+          volume: (group.turnover || 0).toFixed(2),
+          stocks: stocks.map(s => ({
+            name: s.name,
+            code: s.code,
+            price: s.latestPrice,
+            seal: formatSealAmount(s.sealAmount),
+            firstSealTime: s.firstTime,
+            popularity: popMap[s.code]?.rank ?? '--',
+            mainNet: '--',
+            limitStat: s.limitStat,
+            reason: s.reason,
+            comment: s.logic,
+          })),
+        }
+      })
+    } else {
+      hotSectors.value = []
+    }
+
+    // 10日轮动（不阻塞主数据渲染）
+    loadRotationData()
+  } catch {
+    ElMessage.warning('获取数据失败')
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+async function loadRotationData() {
+  try {
+    const datesRes = await getSectorDates()
+    const dates = Array.isArray(datesRes?.data) ? datesRes.data : []
+    if (!dates.length) { rotationDays.value = []; return }
+
+    const targetDates = dates.slice(0, 10)
+
+    const results = await Promise.allSettled(
+      targetDates.map(d => getHotSectors({ trade_date: d, limit: 400 }))
+    )
+
+    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+    rotationDays.value = targetDates.map((dateStr, i) => {
+      const res = results[i]
+      const sectors = (res.status === 'fulfilled' && res.value?.data && Array.isArray(res.value.data))
+        ? res.value.data.filter(s => (s.limitUpCount ?? 0) > 0)
+        : []
+
+      sectors.sort((a, b) => Math.abs(b.netMoneyFlow || 0) - Math.abs(a.netMoneyFlow || 0))
+
+      const d = new Date(dateStr + 'T00:00:00')
+
+      return {
+        date: `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`,
+        weekday: weekdays[d.getDay()],
+        latest: i === 0,
+        total: sectors.length,
+        tags: sectors.slice(0, 8).map(s => ({
+          name: s.sectorName,
+          net: s.netMoneyFlow || 0,
+          mainNet: 0,
+          count: s.limitUpCount || 0,
+        })),
+      }
+    })
+  } catch {
+    // 静默失败
+  }
+}
+
+watch(selectedDate, (newDate) => {
+  if (newDate) loadAllData(newDate)
+})
+
+onMounted(() => {
+  loadAllData()
+})
+
+const rotationDays = ref([])
 
 function toggleSector(id) {
   expandedSector.value = expandedSector.value === id ? '' : id
@@ -415,8 +332,9 @@ function selectTheme(name) {
   selectedTheme.value = selectedTheme.value === name ? '' : name
 }
 
-function refreshMockData() {
-  ElMessage.success('模拟数据已刷新')
+async function refreshMockData() {
+  await loadAllData()
+  ElMessage.success('全局数据已刷新')
 }
 </script>
 

@@ -41,6 +41,7 @@ async def get_core_leader_analysis(
                     "sealTime": l["seal_time"],
                     "turnover": l["turnover"],
                     "marketCap": l["market_cap"],
+                    "sealAmount": l.get("seal_amount"),
                     "turnoverRate": l["turnover_rate"],
                     "titleStats": l["title_stats"],
                     "industry": l["industry"],

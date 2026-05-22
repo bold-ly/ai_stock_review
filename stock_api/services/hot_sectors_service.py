@@ -12,7 +12,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from db_manager import DatabaseManager
+from stock_ai_system.db_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ class HotSectorsService:
             logger.error(f"热点板块分析失败: {e}")
             return False
 
-    def get_available_dates(self) -> List[str]:
+    def get_available_dates(self, limit: int = 60) -> List[str]:
         """获取数据库中有数据的日期列表"""
         if not self.db_manager:
             return []
@@ -78,7 +78,8 @@ class HotSectorsService:
             conn = self.db_manager.get_connection()
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT DISTINCT trade_date FROM hot_sectors ORDER BY trade_date DESC LIMIT 10"
+                "SELECT DISTINCT trade_date FROM hot_sectors ORDER BY trade_date DESC LIMIT %s",
+                (limit,),
             )
             dates = [str(row[0]) for row in cursor.fetchall()]
             cursor.close()
