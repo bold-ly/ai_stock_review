@@ -38,23 +38,3 @@ export async function getNewsIntelList(params = {}) {
 
   return unwrapPayload(response)
 }
-
-export async function getNewsPotential(params = {}) {
-  const response = await silentRequest({
-    url: '/api/v1/news/intel/potential',
-    method: 'get',
-    params,
-  })
-
-  return unwrapPayload(response)
-}
-
-export async function getNewsLimitStocks(params = {}) {
-  const response = await silentRequest({
-    url: '/api/v1/news/intel/limit-stocks',
-    method: 'get',
-    params,
-  })
-
-  return unwrapPayload(response)
-}

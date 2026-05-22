@@ -9,9 +9,9 @@
           value-format="YYYY-MM-DD"
           size="small"
           class="intel-date-picker"
-          @change="refreshAllData()"
+          @change="loadNewsIntelData"
         />
-        <button class="icon-btn" :class="{ loading: loading.global }" :disabled="loading.global" aria-label="全局刷新" @click="refreshAllData">
+        <button class="icon-btn" :class="{ loading: isLoading }" :disabled="isLoading" aria-label="刷新" @click="refreshData">
           <el-icon><Refresh /></el-icon>
         </button>
       </div>
@@ -47,15 +47,15 @@
           <h2>每日新闻概念</h2>
           <div class="title-hint">
             <span>按热度排序 | 双击新闻内容可展开大屏</span>
-            <button class="panel-refresh" :class="{ loading: loading.news }" :disabled="loading.news" aria-label="刷新新闻概念" @click="refreshNewsData">
+            <button class="panel-refresh" :class="{ loading: isLoading }" :disabled="isLoading" aria-label="刷新新闻概念" @click="refreshData">
               <el-icon><Refresh /></el-icon>
             </button>
           </div>
         </div>
 
-        <div v-if="displayedConceptNews.length" class="news-list">
+        <div v-if="pageData.conceptNews.length" class="news-list">
           <article
-            v-for="(news, index) in displayedConceptNews"
+            v-for="(news, index) in pageData.conceptNews"
             :key="news.id"
             class="news-row"
             tabindex="0"
@@ -93,9 +93,9 @@
               value-format="YYYY-MM-DD"
               size="small"
               class="intel-date-picker mini"
-              @change="refreshLimitData()"
+              @change="loadNewsIntelData"
             />
-            <button class="panel-refresh" :class="{ loading: loading.limit }" :disabled="loading.limit" aria-label="刷新涨停个股" @click="refreshLimitData">
+            <button class="panel-refresh" :class="{ loading: isLoading }" :disabled="isLoading" aria-label="刷新涨停个股" @click="refreshData">
               <el-icon><Refresh /></el-icon>
             </button>
           </div>
@@ -175,18 +175,13 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, ArrowUp, Close, Refresh } from '@element-plus/icons-vue'
-import { getNewsIntelList, getNewsLimitStocks, getNewsPotential } from '@/api/newsIntel'
+import { getNewsIntelList } from '@/api/newsIntel'
 
 const selectedDate = ref(getTodayString())
 const activeNews = ref(null)
 const modalFontSize = ref(15)
 const expandedGroups = ref([])
-const loading = reactive({
-  global: false,
-  potential: false,
-  news: false,
-  limit: false,
-})
+const isLoading = ref(false)
 
 const pageData = reactive({
   potentialNews: [],
@@ -195,7 +190,6 @@ const pageData = reactive({
 })
 
 const limitStockCount = computed(() => pageData.limitGroups.reduce((total, group) => total + group.stocks.length, 0))
-const displayedConceptNews = computed(() => pageData.conceptNews.slice(0, 5))
 
 function getTodayString() {
   const now = new Date()
@@ -261,69 +255,9 @@ function normalizeNewsListPayload(payload) {
     }))
 }
 
-function normalizePotentialPayload(payload) {
-  const list = Array.isArray(payload) ? payload : []
-  return list
-    .filter(item => item && item.title)
-    .map((item, index) => ({
-      id: item.id || `potential-${index}`,
-      date: item.date || selectedDate.value || '',
-      tag: item.tag || '新闻',
-      theme: item.theme || (index % 2 === 0 ? 'blue' : 'purple'),
-      title: item.title,
-      stocks: Array.isArray(item.stocks) ? item.stocks : [],
-    }))
-}
-
-function normalizeLimitGroupsPayload(payload) {
-  const groups = Array.isArray(payload?.groups) ? payload.groups : []
-  return groups
-    .filter(group => group && Array.isArray(group.stocks) && group.stocks.length)
-    .map((group, groupIndex) => ({
-      id: group.id || `limit-group-${groupIndex}`,
-      name: group.name || '涨停个股',
-      stocks: group.stocks
-        .filter(stock => stock && stock.name && stock.code)
-        .map(stock => ({
-          date: stock.date || payload?.tradeDate || selectedDate.value || '',
-          name: stock.name,
-          code: stock.code,
-          firstTime: stock.firstTime || '--',
-          bombed: Boolean(stock.bombed),
-          record: stock.record || '--',
-          turnover: stock.turnover || '--',
-          logic: stock.logic || '暂无涨停逻辑',
-        })),
-    }))
-    .filter(group => group.stocks.length)
-}
-
-async function loadPotentialData() {
-  if (loading.potential) return false
-  loading.potential = true
-  try {
-    const params = {
-      limit: 2,
-      stocks_per_news: 3,
-    }
-    if (selectedDate.value) params.trade_date = selectedDate.value
-
-    const payload = await getNewsPotential(params)
-    const potentialNews = normalizePotentialPayload(payload)
-    pageData.potentialNews = potentialNews
-    return potentialNews.length > 0
-  } catch (error) {
-    console.debug('[news potential fallback]', error?.message || error)
-    pageData.potentialNews = []
-    return false
-  } finally {
-    loading.potential = false
-  }
-}
-
-async function loadNewsData() {
-  if (loading.news) return false
-  loading.news = true
+async function loadNewsIntelData() {
+  if (isLoading.value) return false
+  isLoading.value = true
   try {
     const params = {}
     if (selectedDate.value) params.trade_date = selectedDate.value
@@ -340,72 +274,16 @@ async function loadNewsData() {
     console.debug('[news intel fallback]', error?.message || error)
     return false
   } finally {
-    loading.news = false
+    isLoading.value = false
   }
 }
 
-async function loadLimitData(forceRefresh = false) {
-  if (loading.limit) return false
-  loading.limit = true
-  try {
-    const params = {
-      group_limit: 8,
-      stock_limit: 50,
-      refresh: forceRefresh,
-    }
-    if (selectedDate.value) params.trade_date = selectedDate.value
-
-    const payload = await getNewsLimitStocks(params)
-    const limitGroups = normalizeLimitGroupsPayload(payload)
-    pageData.limitGroups = limitGroups
-    expandedGroups.value = limitGroups.slice(0, 2).map(group => group.id)
-    return limitGroups.length > 0
-  } catch (error) {
-    console.debug('[news limit stocks fallback]', error?.message || error)
-    pageData.limitGroups = []
-    expandedGroups.value = []
-    return false
-  } finally {
-    loading.limit = false
-  }
-}
-
-async function refreshNewsData() {
-  const loaded = await loadNewsData()
+async function refreshData() {
+  const loaded = await loadNewsIntelData()
   if (loaded) {
     ElMessage.success('真实新闻数据已刷新')
   } else {
     ElMessage.warning('暂无真实新闻数据')
-  }
-}
-
-async function refreshLimitData() {
-  const loaded = await loadLimitData(true)
-  if (loaded) {
-    ElMessage.success('真实涨停个股数据已刷新')
-  } else {
-    ElMessage.warning('暂无真实涨停个股数据')
-  }
-}
-
-async function refreshAllData(notify = true) {
-  if (loading.global) return
-  loading.global = true
-  try {
-    const [potentialLoaded, newsLoaded, limitLoaded] = await Promise.all([
-      loadPotentialData(),
-      loadNewsData(),
-      loadLimitData(notify),
-    ])
-    if (notify) {
-      if (potentialLoaded || newsLoaded || limitLoaded) {
-        ElMessage.success('全局数据已刷新')
-      } else {
-        ElMessage.warning('暂无真实数据')
-      }
-    }
-  } finally {
-    loading.global = false
   }
 }
 
@@ -435,7 +313,7 @@ function toggleGroup(id) {
 }
 
 onMounted(() => {
-  refreshAllData(false)
+  loadNewsIntelData()
 })
 </script>
 
