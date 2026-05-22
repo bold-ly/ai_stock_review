@@ -931,8 +931,9 @@ class NewsService:
             if turnover_rate is not None:
                 turnover_text = f"{float(turnover_rate):.2f}%"
 
-            board_count = int(stock.get("board_count") or 0)
-            record = f"{board_count}板" if board_count > 0 else "--"
+            board_count = int(stock.get("board_count") or 1)
+            record = str(stock.get("limit_stat") or stock.get("title_stats") or "").strip() or f"{board_count}板"
+            board_status = str(popularity.get("board_status", ""))
             open_times = int(stock.get("open_times") or 0)
 
             grouped[group_name].append({
@@ -940,7 +941,7 @@ class NewsService:
                 "name": name,
                 "code": code,
                 "firstTime": str(stock.get("first_limit_time") or stock.get("seal_time") or "--"),
-                "bombed": open_times > 0,
+                "bombed": open_times > 0 or "炸" in board_status or "开板" in board_status,
                 "record": record,
                 "turnover": turnover_text,
                 "logic": self._build_limit_stock_logic(
