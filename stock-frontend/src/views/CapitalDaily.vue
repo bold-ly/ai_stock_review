@@ -7,18 +7,6 @@
         <el-radio-button label="crack">炸板板块</el-radio-button>
         <el-radio-button label="limit-down">跌停板块</el-radio-button>
       </el-radio-group>
-      <div class="right-actions">
-        <span class="date-label">日期</span>
-        <el-date-picker
-          v-model="currentDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          class="date-picker-daily"
-          :clearable="false"
-        />
-      </div>
     </div>
 
     <!-- Middle Section: Sector Stats & Stock Cards -->
@@ -147,11 +135,18 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { getDailySectorTags, getDailySectorStocks, getDailyTableList } from '@/api/dailyData'
 
 const activeTab = ref('limit-up')
-const currentDate = ref('2026-04-17')
+const getToday = () => {
+  const date = new Date()
+  date.setDate(date.getDate())
+  return date.toISOString().split('T')[0]
+}
+
+const currentDate = ref(getToday())
 
 // Middle section data
 const sectorTags = ref([])
@@ -167,30 +162,46 @@ const activeSectorName = computed(() => {
 const loading = ref(false)
 const tableData = ref([])
 const total = ref(0)
-const currentPage = ref(4)
+const currentPage = ref(1)
 const pageSize = ref(10)
 
 const fetchSectors = async () => {
   try {
     const res = await getDailySectorTags(currentDate.value, activeTab.value)
-    if (res.code === 200 && res.data.length > 0) {
+    if (res.code === 200) {
       sectorTags.value = res.data
-      handleSectorClick(res.data[0]) // Select first by default
+      if (res.data.length > 0) {
+        handleSectorClick(res.data[0]) // Select first by default
+      } else {
+        stockCards.value = []
+        activeSectorId.value = ''
+      }
+    } else {
+      ElMessage.error(res.message || '获取版块统计失败')
     }
   } catch (e) {
     console.error(e)
+    sectorTags.value = []
+    stockCards.value = []
+    activeSectorId.value = ''
+    ElMessage.error(e.response?.data?.detail || e.message || '获取版块统计失败')
   }
 }
 
 const handleSectorClick = async (tag) => {
+  if (!tag) return
   activeSectorId.value = tag.id
   try {
     const res = await getDailySectorStocks(tag.id, currentDate.value)
     if (res.code === 200) {
       stockCards.value = res.data
+    } else {
+      ElMessage.error(res.message || '获取成分股失败')
     }
   } catch (e) {
     console.error(e)
+    stockCards.value = []
+    ElMessage.error(e.response?.data?.detail || e.message || '获取成分股失败')
   }
 }
 
@@ -198,20 +209,35 @@ const fetchTableData = async () => {
     loading.value = true
     try {
         const res = await getDailyTableList({
-            date: currentDate.value,
+            // date: currentDate.value,
+            type: activeTab.value,
             page: currentPage.value,
             pageSize: pageSize.value
         })
-        if(res.code === 200) {
+        if (res.code === 200) {
             tableData.value = res.data.items
             total.value = res.data.total
+        } else {
+            tableData.value = []
+            total.value = 0
+            ElMessage.error(res.message || '获取个股明细失败')
         }
     } catch(e) {
         console.error(e)
+        tableData.value = []
+        total.value = 0
+        ElMessage.error(e.response?.data?.detail || e.message || '获取个股明细失败')
     } finally {
         loading.value = false
     }
 }
+
+// 监听 Tab 或者 日期 切换，自动重新获取数据
+watch([activeTab, currentDate], () => {
+  currentPage.value = 1
+  fetchSectors()
+  fetchTableData()
+})
 
 const handleSizeChange = (val) => {
   pageSize.value = val
@@ -331,6 +357,17 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+/* Custom scrollbar for tags grid */
+.tags-grid::-webkit-scrollbar {
+  width: 6px;
+}
+.tags-grid::-webkit-scrollbar-thumb {
+  background-color: #dcdfe6;
+  border-radius: 4px;
 }
 .sector-tag {
   display: flex;
@@ -376,6 +413,19 @@ onMounted(() => {
 /* Stock Cards Grid */
 .stocks-grid {
   row-gap: 16px;
+  max-height: 300px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 8px;
+  align-content: start;
+}
+/* Custom scrollbar for stocks grid */
+.stocks-grid::-webkit-scrollbar {
+  width: 6px;
+}
+.stocks-grid::-webkit-scrollbar-thumb {
+  background-color: #dcdfe6;
+  border-radius: 4px;
 }
 .stock-card {
   border: 1px solid #ebeef5;

@@ -5,7 +5,7 @@ Stock AI System API
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, daily_funds
 from core.config import settings
 from models.common import BaseResponse
 from datetime import datetime
@@ -53,6 +53,8 @@ app.include_router(news.router, prefix="/api/v1/news", tags=["新闻情绪"])
 app.include_router(north_flow.router, prefix="/api/v1/north-flow", tags=["北向资金"])
 app.include_router(core_leader.router, prefix="/api/v1/core-leader", tags=["核心龙头"])
 app.include_router(popularity.router, prefix="/api/v1/popularity", tags=["人气排行"])
+app.include_router(lhb.router, prefix="/api/v1/lhb", tags=["龙虎榜"])
+app.include_router(daily_funds.router, prefix="/api/v1/daily-funds", tags=["每日资金"])
 
 logger.info("所有API路由已注册")
 
@@ -146,7 +148,8 @@ async def root():
                 "涨停板": "/api/v1/limit-board",
                 "热点板块": "/api/v1/hot-sectors",
                 "成交额": "/api/v1/volume",
-                "涨跌分布": "/api/v1/distribution"
+                "涨跌分布": "/api/v1/distribution",
+                "龙虎榜": "/api/v1/lhb"
             }
         }
     )
