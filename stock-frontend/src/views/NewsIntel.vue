@@ -4,14 +4,14 @@
       <h1>潜伏新闻</h1>
       <div class="head-actions">
         <el-date-picker
-          v-model="selectedDate"
+          v-model="potentialDate"
           type="date"
           value-format="YYYY-MM-DD"
           size="small"
           class="intel-date-picker"
-          @change="refreshAllData()"
+          @change="loadPotentialData()"
         />
-        <button class="icon-btn" :class="{ loading: loading.global }" :disabled="loading.global" aria-label="全局刷新" @click="refreshAllData">
+        <button class="icon-btn" :class="{ loading: loading.potential }" :disabled="loading.potential" aria-label="刷新潜伏新闻" @click="refreshPotentialData">
           <el-icon><Refresh /></el-icon>
         </button>
       </div>
@@ -88,7 +88,7 @@
           </div>
           <div class="title-hint">
             <el-date-picker
-              v-model="selectedDate"
+              v-model="limitDate"
               type="date"
               value-format="YYYY-MM-DD"
               size="small"
@@ -135,10 +135,21 @@
                       </div>
                     </td>
                     <td><span class="time-pill">{{ stock.firstTime }}</span></td>
-                    <td>{{ stock.bombed ? '是' : '-' }}</td>
-                    <td><span class="record-pill">{{ stock.record }}</span></td>
+                    <td>{{ formatOpenTimes(stock.openTimes) }}</td>
+                    <td><span class="record-pill">{{ formatBoardCount(stock.boardCount) }}</span></td>
                     <td>{{ stock.turnover }}</td>
-                    <td>{{ stock.logic }}</td>
+                    <td class="logic-cell">
+                      <button
+                        type="button"
+                        class="logic-cell-button"
+                        :title="stock.logic"
+                        aria-label="双击查看涨停逻辑全文"
+                        @dblclick.stop="openLimitLogic(stock)"
+                        @keydown.enter.prevent="openLimitLogic(stock)"
+                      >
+                        {{ stock.logic }}
+                      </button>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -168,6 +179,23 @@
         </div>
       </article>
     </div>
+
+    <div v-if="activeLimitLogic" class="news-modal-mask" @click="closeLimitLogic">
+      <article class="news-modal logic-modal" @click.stop>
+        <header class="modal-head">
+          <div class="logic-modal-heading">
+            <h2>涨停逻辑</h2>
+            <p>{{ activeLimitLogic.name }} {{ activeLimitLogic.code }}<span v-if="activeLimitLogic.date"> | {{ activeLimitLogic.date }}</span></p>
+          </div>
+          <button class="modal-close" aria-label="关闭" @click="closeLimitLogic">
+            <el-icon><Close /></el-icon>
+          </button>
+        </header>
+        <div class="logic-modal-body">
+          <p>{{ activeLimitLogic.logic }}</p>
+        </div>
+      </article>
+    </div>
   </div>
 </template>
 
@@ -177,12 +205,14 @@ import { ElMessage } from 'element-plus'
 import { ArrowDown, ArrowUp, Close, Refresh } from '@element-plus/icons-vue'
 import { getNewsIntelList, getNewsLimitStocks, getNewsPotential } from '@/api/newsIntel'
 
-const selectedDate = ref(getTodayString())
+const potentialDate = ref(getTodayString())
+const newsDate = ref(getTodayString())
+const limitDate = ref(getTodayString())
 const activeNews = ref(null)
+const activeLimitLogic = ref(null)
 const modalFontSize = ref(15)
 const expandedGroups = ref([])
 const loading = reactive({
-  global: false,
   potential: false,
   news: false,
   limit: false,
@@ -239,7 +269,7 @@ function buildNewsTags(item) {
 function getNewsDate(item) {
   const publishTime = item.publishTime || item.publish_time || ''
   if (publishTime && publishTime.length >= 10) return publishTime.slice(0, 10)
-  return selectedDate.value || ''
+  return newsDate.value || ''
 }
 
 function normalizeNewsListPayload(payload) {
@@ -267,7 +297,7 @@ function normalizePotentialPayload(payload) {
     .filter(item => item && item.title)
     .map((item, index) => ({
       id: item.id || `potential-${index}`,
-      date: item.date || selectedDate.value || '',
+      date: item.date || potentialDate.value || '',
       tag: item.tag || '新闻',
       theme: item.theme || (index % 2 === 0 ? 'blue' : 'purple'),
       title: item.title,
@@ -284,18 +314,30 @@ function normalizeLimitGroupsPayload(payload) {
       name: group.name || '涨停个股',
       stocks: group.stocks
         .filter(stock => stock && stock.name && stock.code)
-        .map(stock => ({
-          date: stock.date || payload?.tradeDate || selectedDate.value || '',
-          name: stock.name,
-          code: stock.code,
-          firstTime: stock.firstTime || '--',
-          bombed: Boolean(stock.bombed),
-          record: stock.record || '--',
-          turnover: stock.turnover || '--',
-          logic: stock.logic || '暂无涨停逻辑',
-        })),
+        .map(stock => {
+          const boardCount = Number(stock.boardCount ?? stock.board_count ?? 0) || 0
+          const openTimes = Number(stock.openTimes ?? stock.open_times ?? 0) || 0
+
+          return {
+            date: stock.date || payload?.tradeDate || limitDate.value || '',
+            name: stock.name,
+            code: stock.code,
+            firstTime: stock.firstTime || '--',
+            bombed: openTimes > 0,
+            openTimes,
+            boardCount,
+            record: formatBoardCount(boardCount),
+            turnover: stock.turnover || '--',
+            logic: normalizeLimitLogic(stock.logic),
+          }
+        }),
     }))
     .filter(group => group.stocks.length)
+}
+
+function normalizeLimitLogic(logic) {
+  const text = String(logic || '').replace(/\s+/g, ' ').trim()
+  return text || '暂无涨停逻辑'
 }
 
 async function loadPotentialData() {
@@ -306,7 +348,7 @@ async function loadPotentialData() {
       limit: 2,
       stocks_per_news: 3,
     }
-    if (selectedDate.value) params.trade_date = selectedDate.value
+    if (potentialDate.value) params.trade_date = potentialDate.value
 
     const payload = await getNewsPotential(params)
     const potentialNews = normalizePotentialPayload(payload)
@@ -326,7 +368,7 @@ async function loadNewsData() {
   loading.news = true
   try {
     const params = {}
-    if (selectedDate.value) params.trade_date = selectedDate.value
+    if (newsDate.value) params.trade_date = newsDate.value
 
     const payload = await getNewsIntelList(params)
     const newsList = normalizeNewsListPayload(payload)
@@ -334,7 +376,7 @@ async function loadNewsData() {
     pageData.conceptNews = newsList
     if (!newsList.length) return false
 
-    if (newsList[0]?.date) selectedDate.value = newsList[0].date
+    if (newsList[0]?.date) newsDate.value = newsList[0].date
     return true
   } catch (error) {
     console.debug('[news intel fallback]', error?.message || error)
@@ -353,7 +395,7 @@ async function loadLimitData(forceRefresh = false) {
       stock_limit: 50,
       refresh: forceRefresh,
     }
-    if (selectedDate.value) params.trade_date = selectedDate.value
+    if (limitDate.value) params.trade_date = limitDate.value
 
     const payload = await getNewsLimitStocks(params)
     const limitGroups = normalizeLimitGroupsPayload(payload)
@@ -379,33 +421,21 @@ async function refreshNewsData() {
   }
 }
 
+async function refreshPotentialData() {
+  const loaded = await loadPotentialData()
+  if (loaded) {
+    ElMessage.success('潜伏新闻已刷新')
+  } else {
+    ElMessage.warning('暂无潜伏新闻数据')
+  }
+}
+
 async function refreshLimitData() {
   const loaded = await loadLimitData(true)
   if (loaded) {
     ElMessage.success('真实涨停个股数据已刷新')
   } else {
     ElMessage.warning('暂无真实涨停个股数据')
-  }
-}
-
-async function refreshAllData(notify = true) {
-  if (loading.global) return
-  loading.global = true
-  try {
-    const [potentialLoaded, newsLoaded, limitLoaded] = await Promise.all([
-      loadPotentialData(),
-      loadNewsData(),
-      loadLimitData(notify),
-    ])
-    if (notify) {
-      if (potentialLoaded || newsLoaded || limitLoaded) {
-        ElMessage.success('全局数据已刷新')
-      } else {
-        ElMessage.warning('暂无真实数据')
-      }
-    }
-  } finally {
-    loading.global = false
   }
 }
 
@@ -418,12 +448,35 @@ function closeNews() {
   activeNews.value = null
 }
 
+function openLimitLogic(stock) {
+  activeLimitLogic.value = {
+    name: stock?.name || '未知个股',
+    code: stock?.code || '',
+    date: stock?.date || '',
+    logic: normalizeLimitLogic(stock?.logic),
+  }
+}
+
+function closeLimitLogic() {
+  activeLimitLogic.value = null
+}
+
 function increaseFont() {
   modalFontSize.value = Math.min(19, modalFontSize.value + 1)
 }
 
 function decreaseFont() {
   modalFontSize.value = Math.max(13, modalFontSize.value - 1)
+}
+
+function formatOpenTimes(openTimes) {
+  const times = Number(openTimes || 0)
+  return times > 0 ? `${times}次` : '0次'
+}
+
+function formatBoardCount(boardCount) {
+  const count = Number(boardCount || 0)
+  return count > 0 ? `${count}板` : '--'
 }
 
 function toggleGroup(id) {
@@ -435,7 +488,9 @@ function toggleGroup(id) {
 }
 
 onMounted(() => {
-  refreshAllData(false)
+  loadPotentialData()
+  loadNewsData()
+  loadLimitData()
 })
 </script>
 
@@ -808,7 +863,6 @@ onMounted(() => {
 
 .limit-table {
   width: 100%;
-  min-width: 880px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -819,8 +873,7 @@ onMounted(() => {
 
 .limit-table th,
 .limit-table td {
-  height: 36px;
-  padding: 0 13px;
+  padding: 10px 12px;
   border-top: 1px solid #edf1f5;
   color: #4e5f75;
   font-size: 12px;
@@ -829,21 +882,45 @@ onMounted(() => {
 }
 
 .limit-table th {
+  height: 40px;
   color: #7a8aa1;
   font-weight: 500;
 }
 
+.limit-table th:nth-child(1),
+.limit-table td:nth-child(1) {
+  width: 96px;
+}
+
 .limit-table th:nth-child(2),
 .limit-table td:nth-child(2) {
-  width: 128px;
+  width: 122px;
+}
+
+.limit-table th:nth-child(3),
+.limit-table td:nth-child(3) {
+  width: 88px;
+}
+
+.limit-table th:nth-child(4),
+.limit-table td:nth-child(4) {
+  width: 72px;
+}
+
+.limit-table th:nth-child(5),
+.limit-table td:nth-child(5) {
+  width: 88px;
+}
+
+.limit-table th:nth-child(6),
+.limit-table td:nth-child(6) {
+  width: 82px;
 }
 
 .limit-table th:nth-child(7),
 .limit-table td:nth-child(7) {
-  width: 220px;
   font-size: 11px;
-  line-height: 1.2;
-  white-space: nowrap;
+  line-height: 1.5;
 }
 
 .stock-name-cell {
@@ -905,6 +982,36 @@ onMounted(() => {
   border-radius: 10px;
   background: #fff3df;
   color: #e58a24;
+}
+
+.logic-cell {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.logic-cell-button {
+  width: 100%;
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #43556f;
+  font-size: 11px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  cursor: zoom-in;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.logic-cell-button:hover,
+.logic-cell-button:focus-visible {
+  color: #176fcb;
+  outline: none;
 }
 
 .news-modal-mask {
@@ -980,6 +1087,35 @@ onMounted(() => {
   text-indent: 2em;
 }
 
+.logic-modal {
+  width: min(700px, calc(100vw - 48px));
+}
+
+.logic-modal-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.logic-modal-heading p {
+  margin: 0;
+  color: #8a96a8;
+  font-size: 12px;
+}
+
+.logic-modal-body {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+  padding: 24px 32px 32px;
+  color: #2d3748;
+}
+
+.logic-modal-body p {
+  margin: 0;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 @media (max-width: 1400px) {
   .stealth-grid,
   .content-grid {
@@ -1025,6 +1161,10 @@ onMounted(() => {
 
   .news-main p {
     white-space: normal;
+  }
+
+  .limit-table {
+    min-width: 720px;
   }
 }
 </style>
