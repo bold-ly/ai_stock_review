@@ -154,7 +154,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getLimitBoardData } from '@/api/limitBoard'
-import { getHotSectors, getSectorDates } from '@/api/hotSectors'
+import { getHotSectors } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
 import { getAllPopularityRank } from '@/api/popularity'
 import {
@@ -262,55 +262,10 @@ async function loadAllData(date) {
     } else {
       hotSectors.value = []
     }
-
-    // 10日轮动（不阻塞主数据渲染）
-    loadRotationData()
   } catch {
     ElMessage.warning('获取数据失败')
   } finally {
     summaryLoading.value = false
-  }
-}
-
-async function loadRotationData() {
-  try {
-    const datesRes = await getSectorDates()
-    const dates = Array.isArray(datesRes?.data) ? datesRes.data : []
-    if (!dates.length) { rotationDays.value = []; return }
-
-    const targetDates = dates.slice(0, 10)
-
-    const results = await Promise.allSettled(
-      targetDates.map(d => getHotSectors({ trade_date: d, limit: 400 }))
-    )
-
-    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
-    rotationDays.value = targetDates.map((dateStr, i) => {
-      const res = results[i]
-      const sectors = (res.status === 'fulfilled' && res.value?.data && Array.isArray(res.value.data))
-        ? res.value.data.filter(s => (s.limitUpCount ?? 0) > 0)
-        : []
-
-      sectors.sort((a, b) => Math.abs(b.netMoneyFlow || 0) - Math.abs(a.netMoneyFlow || 0))
-
-      const d = new Date(dateStr + 'T00:00:00')
-
-      return {
-        date: `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`,
-        weekday: weekdays[d.getDay()],
-        latest: i === 0,
-        total: sectors.length,
-        tags: sectors.slice(0, 8).map(s => ({
-          name: s.sectorName,
-          net: s.netMoneyFlow || 0,
-          mainNet: 0,
-          count: s.limitUpCount || 0,
-        })),
-      }
-    })
-  } catch {
-    // 静默失败
   }
 }
 
@@ -322,7 +277,168 @@ onMounted(() => {
   loadAllData()
 })
 
-const rotationDays = ref([])
+const rotationDays = ref([
+  {
+    date: '04/20',
+    weekday: '周一',
+    latest: true,
+    total: 20,
+    tags: [
+      { name: '航天', net: 13.4, mainNet: 24.8, count: 9 },
+      { name: 'PC板', net: 9.8, mainNet: 18.2, count: 6 },
+      { name: '机器人', net: 8.6, mainNet: 11.7, count: 8 },
+      { name: '固态电池', net: 7.9, mainNet: 9.4, count: 5 },
+      { name: 'AI应用', net: 6.7, mainNet: 8.9, count: 7 },
+      { name: '低空经济', net: -3.4, mainNet: -4.1, count: 4 },
+      { name: '数据中心', net: 5.2, mainNet: 6.6, count: 6 },
+      { name: '有色金属', net: -2.8, mainNet: -3.9, count: 3 },
+    ],
+  },
+  {
+    date: '04/17',
+    weekday: '周五',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 8.7, mainNet: 13.6, count: 6 },
+      { name: '固态电池', net: 12.1, mainNet: 19.4, count: 8 },
+      { name: 'CPO', net: 7.5, mainNet: 10.8, count: 5 },
+      { name: '机器人', net: 5.9, mainNet: 7.1, count: 4 },
+      { name: '医药电商', net: -4.6, mainNet: -5.2, count: 3 },
+      { name: '数据中心', net: 9.2, mainNet: 12.3, count: 6 },
+      { name: '半导体', net: 4.8, mainNet: 6.1, count: 5 },
+      { name: '消费电子', net: -2.6, mainNet: -3.2, count: 3 },
+    ],
+  },
+  {
+    date: '04/16',
+    weekday: '周四',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 6.3, mainNet: 8.8, count: 5 },
+      { name: 'AI应用', net: 11.4, mainNet: 17.5, count: 7 },
+      { name: '半导体', net: 9.7, mainNet: 14.2, count: 6 },
+      { name: 'CPO', net: 8.2, mainNet: 12.6, count: 5 },
+      { name: '机器人', net: -3.1, mainNet: -4.8, count: 3 },
+      { name: '低空经济', net: 5.6, mainNet: 7.2, count: 4 },
+      { name: '数据中心', net: 7.1, mainNet: 9.9, count: 5 },
+      { name: '稀土永磁', net: -1.9, mainNet: -2.7, count: 2 },
+    ],
+  },
+  {
+    date: '04/15',
+    weekday: '周三',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 5.1, mainNet: 6.4, count: 4 },
+      { name: '低空经济', net: 10.9, mainNet: 15.1, count: 8 },
+      { name: '机器人', net: 8.3, mainNet: 11.6, count: 6 },
+      { name: '有色金属', net: 7.4, mainNet: 9.1, count: 5 },
+      { name: '数据中心', net: -2.5, mainNet: -3.8, count: 3 },
+      { name: '固态电池', net: 6.6, mainNet: 8.4, count: 4 },
+      { name: 'CPO', net: 4.9, mainNet: 6.5, count: 4 },
+      { name: '医药电商', net: -3.3, mainNet: -4.2, count: 2 },
+    ],
+  },
+  {
+    date: '04/14',
+    weekday: '周二',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 4.2, mainNet: 5.8, count: 4 },
+      { name: '数据中心', net: 12.6, mainNet: 18.9, count: 8 },
+      { name: 'AI应用', net: 9.4, mainNet: 11.8, count: 7 },
+      { name: '半导体', net: 7.2, mainNet: 9.5, count: 5 },
+      { name: '机器人', net: 6.1, mainNet: 7.9, count: 5 },
+      { name: '消费电子', net: -2.2, mainNet: -3.1, count: 3 },
+      { name: '固态电池', net: 5.7, mainNet: 6.8, count: 4 },
+      { name: '有色金属', net: -1.6, mainNet: -2.4, count: 2 },
+    ],
+  },
+  {
+    date: '04/13',
+    weekday: '周一',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 3.8, mainNet: 4.6, count: 3 },
+      { name: 'CPO', net: 11.7, mainNet: 16.2, count: 7 },
+      { name: 'PC板', net: 8.9, mainNet: 10.4, count: 5 },
+      { name: '低空经济', net: 6.8, mainNet: 9.2, count: 5 },
+      { name: '机器人', net: 4.5, mainNet: 5.9, count: 4 },
+      { name: 'AI应用', net: 7.1, mainNet: 8.7, count: 5 },
+      { name: '半导体', net: -2.8, mainNet: -3.5, count: 3 },
+      { name: '医药电商', net: -1.9, mainNet: -2.6, count: 2 },
+    ],
+  },
+  {
+    date: '04/10',
+    weekday: '周五',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 2.9, mainNet: 3.7, count: 3 },
+      { name: '半导体', net: 10.8, mainNet: 14.5, count: 8 },
+      { name: '数据中心', net: 7.9, mainNet: 10.1, count: 5 },
+      { name: '固态电池', net: 6.2, mainNet: 8.2, count: 4 },
+      { name: 'CPO', net: 5.4, mainNet: 7.6, count: 4 },
+      { name: '机器人', net: -3.6, mainNet: -4.9, count: 3 },
+      { name: '有色金属', net: 4.7, mainNet: 5.4, count: 3 },
+      { name: '消费电子', net: -2.1, mainNet: -2.9, count: 2 },
+    ],
+  },
+  {
+    date: '04/09',
+    weekday: '周四',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 3.4, mainNet: 4.2, count: 3 },
+      { name: 'AI应用', net: 9.6, mainNet: 12.8, count: 7 },
+      { name: '机器人', net: 7.7, mainNet: 9.9, count: 6 },
+      { name: '数据中心', net: 6.8, mainNet: 8.6, count: 5 },
+      { name: '固态电池', net: -2.7, mainNet: -3.4, count: 3 },
+      { name: 'CPO', net: 5.1, mainNet: 6.8, count: 4 },
+      { name: '低空经济', net: 4.4, mainNet: 5.3, count: 4 },
+      { name: '医药电商', net: -1.8, mainNet: -2.5, count: 2 },
+    ],
+  },
+  {
+    date: '04/08',
+    weekday: '周三',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 2.7, mainNet: 3.6, count: 3 },
+      { name: 'PC板', net: 8.1, mainNet: 10.7, count: 5 },
+      { name: '半导体', net: 6.9, mainNet: 8.4, count: 5 },
+      { name: '有色金属', net: 5.8, mainNet: 7.2, count: 4 },
+      { name: '机器人', net: 4.9, mainNet: 6.1, count: 4 },
+      { name: '数据中心', net: -3.2, mainNet: -4.0, count: 3 },
+      { name: '消费电子', net: 3.6, mainNet: 4.7, count: 3 },
+      { name: '固态电池', net: -1.5, mainNet: -2.2, count: 2 },
+    ],
+  },
+  {
+    date: '04/07',
+    weekday: '周二',
+    latest: false,
+    total: 20,
+    tags: [
+      { name: '航天', net: 2.2, mainNet: 3.1, count: 2 },
+      { name: '低空经济', net: 8.8, mainNet: 11.9, count: 6 },
+      { name: 'CPO', net: 7.4, mainNet: 9.6, count: 5 },
+      { name: 'AI应用', net: 6.2, mainNet: 7.8, count: 5 },
+      { name: '半导体', net: 5.3, mainNet: 6.9, count: 4 },
+      { name: '机器人', net: -2.4, mainNet: -3.2, count: 3 },
+      { name: '有色金属', net: 4.1, mainNet: 5.0, count: 3 },
+      { name: '医药电商', net: -1.4, mainNet: -2.0, count: 2 },
+    ],
+  },
+])
 
 function toggleSector(id) {
   expandedSector.value = expandedSector.value === id ? '' : id
