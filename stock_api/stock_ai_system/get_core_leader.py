@@ -339,7 +339,6 @@ def get_core_leaders(retry_count: int = 3) -> List[Dict[str, Any]]:
             "seal_time": s["seal_time"],
             "turnover": turnover_yi,             # 成交额(亿)
             "market_cap": cap_yi,                # 流通市值(亿)
-            "seal_amount": s["seal_amount"],      # 封单金额(元)
             "turnover_rate": s["turnover_rate"],  # 换手率(%)
             "title_stats": s["title_stats"],      # 涨停统计
             "industry": s["industry"],            # 所属行业

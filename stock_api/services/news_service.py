@@ -640,25 +640,6 @@ class NewsService:
             logger.debug(f"读取热点题材失败: {e}")
             return []
 
-    def _get_hot_sector_map(self, target_date: date, limit: int = 50) -> Dict[str, Dict[str, float]]:
-        """获取热点板块资金数据查找表 {sector_name: {netMoneyFlow, turnover}}"""
-        if not self.db_manager:
-            return {}
-        try:
-            rows = self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
-            result = {}
-            for item in rows:
-                name = str(item.get("sector_name", "")).strip()
-                if name:
-                    result[name] = {
-                        "netMoneyFlow": float(item.get("net_money_flow", 0) or 0),
-                        "turnover": float(item.get("turnover", 0) or 0),
-                    }
-            return result
-        except Exception as e:
-            logger.debug(f"读取热点板块资金数据失败: {e}")
-            return {}
-
     def _select_limit_stock_group(
         self,
         stock: Dict[str, Any],
@@ -925,7 +906,6 @@ class NewsService:
             if item.get("code")
         }
         hot_sector_names = self._get_hot_sector_names(target_date)
-        hot_sector_map = self._get_hot_sector_map(target_date)
 
         grouped = {}
         group_order = []
@@ -963,12 +943,6 @@ class NewsService:
                 "bombed": open_times > 0,
                 "record": record,
                 "turnover": turnover_text,
-                "latestPrice": stock.get("latest_price"),
-                "sealAmount": stock.get("seal_amount"),
-                "amount": stock.get("amount"),
-                "limitStat": str(stock.get("limit_stat") or record or "--"),
-                "reason": str(stock.get("reason") or ""),
-                "industry": str(stock.get("industry") or ""),
                 "logic": self._build_limit_stock_logic(
                     stock=stock,
                     group_name=group_name,
@@ -995,12 +969,9 @@ class NewsService:
                 grouped[name],
                 key=lambda item: (-int(item.get("boardCount") or 0), item.get("firstTime") or "99:99:99"),
             )
-            sector_funds = hot_sector_map.get(name, {})
             groups.append({
                 "id": f"{target_date}-{name}",
                 "name": name,
-                "netMoneyFlow": sector_funds.get("netMoneyFlow", 0),
-                "turnover": sector_funds.get("turnover", 0),
                 "stocks": stocks,
             })
 
