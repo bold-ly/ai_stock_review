@@ -319,7 +319,7 @@ class NewsService:
             logger.warning(f"从数据库构建概览失败: {e}")
             return None
 
-    def get_news_list(self, retry_count: int = 3, sentiment: str = None, trade_date: str = None) -> List[Dict[str, Any]]:
+    def get_news_list(self, retry_count: int = 3, sentiment: str = None) -> List[Dict[str, Any]]:
         """
         增量获取新闻列表（带情绪标签）
 
@@ -328,26 +328,10 @@ class NewsService:
         参数:
             retry_count: 重试次数
             sentiment: 情绪过滤 (positive/neutral/negative)
-            trade_date: 指定日期 (YYYY-MM-DD)，传入时只读取数据库历史数据
 
         返回:
             list: 新闻列表
         """
-        if trade_date:
-            if not self.db_manager:
-                return []
-            try:
-                target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
-                db_list = self.db_manager.get_news_list(trade_date=target_date, sentiment=sentiment)
-                logger.info(f"返回 {trade_date} 数据库新闻 {len(db_list)} 条")
-                return db_list
-            except ValueError:
-                logger.warning(f"无效日期格式: {trade_date}")
-                return []
-            except Exception as e:
-                logger.warning(f"从数据库获取 {trade_date} 新闻失败: {e}")
-                return []
-
         # 1. 实时抓取最新新闻
         news_list = fetch_all_news(retry_count)
 

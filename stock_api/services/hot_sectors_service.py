@@ -12,7 +12,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from stock_ai_system.db_manager import DatabaseManager
+from db_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
 

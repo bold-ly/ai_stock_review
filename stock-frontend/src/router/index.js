@@ -31,7 +31,7 @@ const routes = [
       {
         path: 'news-intel',
         name: 'NewsIntel',
-        component: () => import('@/views/NewsIntel.vue'),
+        component: PLACEHOLDER,
         meta: { title: '新闻情报站', icon: 'Document', category: '新闻' },
       },
       {
