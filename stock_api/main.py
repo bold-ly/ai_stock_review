@@ -5,7 +5,7 @@ Stock AI System API
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, daily_funds
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, daily_funds, news_cycle
 from core.config import settings
 from models.common import BaseResponse
 from datetime import datetime
@@ -55,6 +55,7 @@ app.include_router(core_leader.router, prefix="/api/v1/core-leader", tags=["核�
 app.include_router(popularity.router, prefix="/api/v1/popularity", tags=["人气排行"])
 app.include_router(lhb.router, prefix="/api/v1/lhb", tags=["龙虎榜"])
 app.include_router(daily_funds.router, prefix="/api/v1/daily-funds", tags=["每日资金"])
+app.include_router(news_cycle.router, prefix="/api/v1/news-cycle", tags=["新闻周期"])
 
 logger.info("所有API路由已注册")
 

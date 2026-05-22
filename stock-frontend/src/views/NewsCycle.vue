@@ -153,7 +153,7 @@
                   </div>
                   <div class="info-row">
                     <span class="info-label">年内新增</span>
-                    <span class="info-value text-danger font-bold">{{ detailData.yearlyNew }}</span>
+                    <span class="info-value text-danger font-bold clickable-value" @click="openNewsDrawer">{{ detailData.yearlyNew }}</span>
                   </div>
                   <div class="info-row">
                     <span class="info-label">年内首先</span>
@@ -187,13 +187,68 @@
       本报告由 AI 辅助生成，数据来源于公开资讯整理。内容仅供参考，不构成任何投资建议。<br/>
       市场有风险，投资需谨慎。请独立判断并自行承担风险。
     </div>
+
+    <!-- 侧边抽屉 -->
+    <el-drawer
+      v-model="drawerVisible"
+      :title="drawerTitle"
+      size="800px"
+      class="news-cycle-drawer"
+    >
+      <template v-if="drawerMode === 'news'">
+        <div class="drawer-tip">点击任意新闻查看相关个股 ↓</div>
+        <el-table 
+          :data="drawerNewsList" 
+          v-loading="loadingDrawer"
+          stripe
+          @row-click="handleNewsClick"
+          class="clickable-table"
+        >
+          <el-table-column prop="index" label="序号" width="80" align="center" />
+          <el-table-column prop="content" label="新闻内容" min-width="200" />
+          <el-table-column prop="firstTime" label="首次出现" width="120" align="center" />
+          <el-table-column prop="lastTime" label="最后出现" width="120" align="center" />
+        </el-table>
+      </template>
+      <template v-else-if="drawerMode === 'stocks'">
+        <div class="stock-view-header">
+          <el-button link type="primary" @click="backToNews">← 返回新闻列表</el-button>
+          <div class="current-news-card">
+            <div class="card-label">当前新闻</div>
+            <div class="card-content">{{ currentNews?.content }}</div>
+          </div>
+        </div>
+        <el-table 
+          :data="drawerStocksList" 
+          v-loading="loadingDrawer"
+          stripe
+        >
+          <el-table-column label="个股" width="150">
+            <template #default="scope">
+              <span class="stock-name">{{ scope.row.name }}</span>
+              <span class="stock-code">{{ scope.row.code }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="reason" label="涨停原因" min-width="150" />
+          <el-table-column prop="date" label="日期" width="100" align="center" />
+          <el-table-column prop="price" label="涨停价" width="80" align="center" />
+          <el-table-column prop="consecutive" label="连板" width="60" align="center">
+            <template #default="scope">
+              <span class="consecutive-tag">{{ scope.row.consecutive }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="firstTime" label="首封" width="100" align="center" />
+          <el-table-column prop="turnoverRate" label="换手率" width="100" align="center" />
+        </el-table>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { CaretTop, Search, Timer, StarFilled, Collection, Calendar } from '@element-plus/icons-vue'
-import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail } from '@/api/newsCycle'
+import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getTopicNewsList, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
 import { ElMessage } from 'element-plus'
 
 // 数据状态
@@ -208,6 +263,15 @@ const searchQuery = ref('')
 const activeTopicId = ref(null)
 const loadingList = ref(false)
 const loadingDetail = ref(false)
+
+// 抽屉状态
+const drawerVisible = ref(false)
+const drawerTitle = ref('')
+const drawerMode = ref('news') // 'news' or 'stocks'
+const drawerNewsList = ref([])
+const drawerStocksList = ref([])
+const currentNews = ref(null)
+const loadingDrawer = ref(false)
 
 // 计算属性：过滤后的列表
 const filteredList = computed(() => {
@@ -233,7 +297,7 @@ const filteredList = computed(() => {
 const fetchSummary = async () => {
   try {
     const res = await getNewsCycleSummary()
-    if (res.code === 200) {
+    if (res.code === 200 || res.success) {
       summaryData.value = res.data
     }
   } catch (error) {
@@ -246,8 +310,9 @@ const fetchList = async () => {
   loadingList.value = true
   try {
     const res = await getNewsCycleList()
-    if (res.code === 200) {
+    if (res.code === 200 || res.success) {
       topicList.value = res.data
+      summaryData.value.totalMonitored = res.data.length
       // 默认选中第一条（可根据需求调整）
       // if (topicList.value.length > 0) {
       //   handleSelectTopic(topicList.value[0])
@@ -255,7 +320,7 @@ const fetchList = async () => {
     }
   } catch (error) {
     console.error('Failed to fetch list:', error)
-    ElMessage.error('获取由于题材列表失败')
+    ElMessage.error('获取题材列表失败')
   } finally {
     loadingList.value = false
   }
@@ -267,8 +332,12 @@ const handleSelectTopic = async (item) => {
   loadingDetail.value = true
   try {
     const res = await getNewsCycleDetail(item.id)
-    if (res.code === 200) {
+    if (res.code === 200 || res.success) {
       detailData.value = res.data
+      // 动态将列表中的当前项信息同步至详情中
+      detailData.value.name = item.title
+      detailData.value.yearlyNew = item.tags && item.tags.length > 0 ? item.tags[0].label : '0条新闻'
+      detailData.value.newsList = item.newsList || []
     }
   } catch (error) {
     console.error('Failed to fetch detail:', error)
@@ -276,6 +345,73 @@ const handleSelectTopic = async (item) => {
   } finally {
     loadingDetail.value = false
   }
+}
+
+// 方法：打开抽屉
+const openNewsDrawer = async () => {
+  if (!activeTopicId.value || !detailData.value) return
+  
+  drawerMode.value = 'news'
+  drawerTitle.value = `新闻周期详情 - ${detailData.value.name} (${detailData.value.yearlyNew})`
+  drawerVisible.value = true
+  
+  if (detailData.value.newsList && detailData.value.newsList.length > 0) {
+    drawerNewsList.value = detailData.value.newsList.map((news, index) => ({
+      id: news.id || `news_${index}`,
+      index: index + 1,
+      content: news.title || news.content,
+      firstTime: news.publish_time || news.date || '--',
+      lastTime: news.publish_time || news.date || '--',
+      ...news
+    }))
+  } else {
+    drawerNewsList.value = []
+  }
+}
+
+// 方法：点击新闻查看个股
+const handleNewsClick = async (row) => {
+  currentNews.value = row
+  drawerMode.value = 'stocks'
+  drawerTitle.value = '相关个股信息'
+  loadingDrawer.value = true
+  
+  try {
+    if (detailData.value && detailData.value.name) {
+      // 优先调用板块股票接口获取关联股票数据
+      const res = await getBoardStocks(detailData.value.name)
+      if (res.code === 200 || res.success) {
+        // 根据要求，将接口数据映射至现有的字段以展现在如图列表内
+        drawerStocksList.value = res.data.map(item => ({
+          id: item['序号'],
+          name: item['领涨股'] || '--',
+          code: '',
+          reason: '--',
+          date: analysisDate.value || '--',
+          price: item['领涨股-最新价'] ? `¥${item['领涨股-最新价']}` : '--',  // 借用领涨股最新价映射涨停价
+          consecutive: item['领涨股-涨跌幅'] ? `${item['领涨股-涨跌幅']}%` : '--', // 借用涨跌幅映射连板
+          firstTime:  '--',
+          turnoverRate: item['涨跌幅'] ? `${item['涨跌幅']}%` : '--' // 借用板块涨幅映射换手率位置
+        }))
+      }
+    } else {
+      // 降级使用原默认接口
+      const res = await getNewsRelatedStocks(row.id)
+      if (res.code === 200) {
+        drawerStocksList.value = res.data
+      }
+    }
+  } catch (error) {
+    ElMessage.error('获取相关个股失败')
+  } finally {
+    loadingDrawer.value = false
+  }
+}
+
+// 方法：返回新闻列表
+const backToNews = () => {
+  drawerMode.value = 'news'
+  drawerTitle.value = `新闻周期详情 - ${detailData.value.name} (${detailData.value.yearlyNew})`
 }
 
 onMounted(() => {
@@ -636,6 +772,11 @@ onMounted(() => {
                   color: #303133;
                 }
               }
+              /* 覆盖年内新增（.clickable-value）的默认灰色样式，保证为红色且无下划线 */
+              .info-row .info-value.clickable-value {
+                color: #f56c6c;
+                text-decoration: none;
+              }
             }
             
             .rating-card {
@@ -667,6 +808,81 @@ onMounted(() => {
     font-size: 12px;
     color: #999;
     line-height: 1.8;
+  }
+
+  .clickable-value {
+    cursor: pointer;
+    text-decoration: none; /* 去掉下划线 */
+    color: #f56c6c; /* 保持红色 */
+    transition: opacity 0.3s;
+    &:hover {
+      opacity: 0.9;
+      text-decoration: none;
+    }
+  }
+
+  /* 抽屉样式 */
+  :deep(.news-cycle-drawer) {
+    .el-drawer__header {
+      margin-bottom: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid #ebeef5;
+      font-weight: bold;
+      color: #303133;
+    }
+    
+    .drawer-tip {
+      font-size: 13px;
+      color: #909399;
+      margin-bottom: 16px;
+    }
+    
+    .clickable-table {
+      cursor: pointer;
+      :deep(.el-table__body-wrapper .el-table__row:hover) {
+        td {
+          background-color: #f5f7fa;
+        }
+      }
+    }
+    
+    .stock-view-header {
+      margin-bottom: 20px;
+      
+      .current-news-card {
+        margin-top: 16px;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        padding: 16px;
+        
+        .card-label {
+          font-size: 13px;
+          color: #909399;
+          margin-bottom: 8px;
+        }
+        
+        .card-content {
+          font-size: 16px;
+          font-weight: bold;
+          color: #303133;
+        }
+      }
+    }
+    
+    .stock-name {
+      color: #409EFF;
+      margin-right: 8px;
+    }
+    
+    .stock-code {
+      color: #909399;
+      font-size: 12px;
+    }
+    
+    .consecutive-tag {
+      color: #e6a23c;
+      font-weight: bold;
+    }
   }
 }
 </style>
