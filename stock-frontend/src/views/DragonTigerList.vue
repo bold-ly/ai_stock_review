@@ -30,7 +30,7 @@
 
     <!-- Data Table -->
     <div class="table-container">
-      <el-table :data="tableData" style="width: 100%" v-loading="loading">
+      <el-table :data="tableData" style="width: 100%" v-loading="loading" empty-text="暂无数据">
         <el-table-column prop="id" label="序号" width="60" />
         <el-table-column label="股票信息" width="200">
           <template #default="scope">
@@ -94,11 +94,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive } from 'vue'
+import { ref, onMounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
-const currentDate = ref('2026-04-22')
+const getYesterday = () => {
+  const date = new Date()
+  date.setDate(date.getDate() - 1) // 把日期减去 1 天
+  return date.toISOString().split('T')[0]
+}
+
+const currentDate = ref(getYesterday())
 const loading = ref(false)
 
 const statsCards = ref([
@@ -114,17 +120,36 @@ const total = ref(0)
 const currentPage = ref(4)
 const pageSize = ref(10)
 
+const resetStats = () => {
+  statsCards.value[0].value = '0'
+  statsCards.value[1].value = '0.00亿元'
+  statsCards.value[2].value = '0.00亿元'
+  statsCards.value[3].value = '0.00亿元'
+  statsCards.value[4].value = '0.00亿元'
+}
+
+const resetList = () => {
+  tableData.value = []
+  total.value = 0
+  currentPage.value = 1
+}
+
 const fetchStats = async () => {
     try {
         const res = await getDragonTigerStats(currentDate.value)
-        if (res.code === 200) {
-            statsCards.value[0].value = res.data.totalRecords.toString()
-            statsCards.value[1].value = res.data.totalNetBuy
-            statsCards.value[2].value = res.data.avgNetBuy
-            statsCards.value[3].value = res.data.maxNetBuy
-            statsCards.value[4].value = res.data.minNetBuy
+    const data = res?.data
+
+    if (res.code === 200 && data) {
+      statsCards.value[0].value = String(data.totalRecords ?? 0)
+      statsCards.value[1].value = data.totalNetBuy ?? '0.00亿元'
+      statsCards.value[2].value = data.avgNetBuy ?? '0.00亿元'
+      statsCards.value[3].value = data.maxNetBuy ?? '0.00亿元'
+      statsCards.value[4].value = data.minNetBuy ?? '0.00亿元'
+    } else {
+      resetStats()
         }
     } catch (e) {
+    resetStats()
         console.error(e)
     }
 }
@@ -137,11 +162,16 @@ const fetchList = async () => {
             page: currentPage.value,
             pageSize: pageSize.value
         })
-        if(res.code === 200) {
-            tableData.value = res.data.items
-            total.value = res.data.total
+        const data = res?.data
+
+        if (res.code === 200 && data) {
+          tableData.value = data.items ?? []
+          total.value = data.total ?? 0
+        } else {
+          resetList()
         }
     } catch(e) {
+        resetList()
         console.error(e)
     } finally {
         loading.value = false
@@ -164,7 +194,7 @@ const handleCurrentChange = (val) => {
 }
 
 const getPriceColorClass = (change) => {
-  if (!change) return ''
+  if (typeof change !== 'string' || !change) return ''
   return change.startsWith('-') ? 'text-green' : 'text-red'
 }
 

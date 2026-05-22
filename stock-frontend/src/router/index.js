@@ -37,7 +37,7 @@ const routes = [
       {
         path: 'news-cycle',
         name: 'NewsCycle',
-        component: PLACEHOLDER,
+        component: () => import('@/views/NewsCycle.vue'),
         meta: { title: '新闻周期', icon: 'Histogram', category: '新闻' },
       },
       // ===== 资金 =====
@@ -88,12 +88,6 @@ const routes = [
         name: 'CapitalHotMoneyStat',
         component: PLACEHOLDER,
         meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金' },
-      },
-      {
-        path: 'capital-dragon-tiger',
-        name: 'CapitalDragonTiger',
-        component: () => import('@/views/DragonTigerList.vue'),
-        meta: { title: '龙虎榜数据', icon: 'Document', category: '资金' },
       },
       {
         path: 'capital-daily',
