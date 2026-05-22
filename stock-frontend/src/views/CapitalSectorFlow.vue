@@ -238,7 +238,7 @@
           <div class="limit-date-picker">
             <span>日期</span>
             <el-date-picker
-              v-model="query.baseDate"
+              v-model="limitQuery.baseDate"
               type="date"
               value-format="YYYY-MM-DD"
               format="YYYY-MM-DD"
@@ -250,10 +250,10 @@
             />
           </div>
 
-          <button class="limit-soft-btn" @click="goLatest">跟随基准日</button>
-          <el-segmented v-model="query.window" :options="windowOptions" class="limit-window-switch" />
+          <button class="limit-soft-btn" @click="syncLimitToBase">跟随基准日</button>
+          <el-segmented v-model="limitQuery.window" :options="windowOptions" class="limit-window-switch" />
           <div class="limit-toolbar-spacer"></div>
-          <el-button class="limit-refresh-btn" round :icon="Refresh" :loading="loading.page" @click="refreshPage">刷新</el-button>
+          <el-button class="limit-refresh-btn" round :icon="Refresh" :loading="loading.limitFlow" @click="refreshLimitFlow">刷新</el-button>
           <button class="limit-setting-btn" aria-label="模块设置">
             <el-icon><Setting /></el-icon>
           </button>
@@ -463,9 +463,15 @@ const query = reactive({
   metric: 'daily',
 })
 
+const limitQuery = reactive({
+  baseDate: '',
+  window: '近5日',
+})
+
 const loading = reactive({
   bootstrap: false,
   page: false,
+  limitFlow: false,
 })
 
 const windowOptions = ['近5日', '近10日', '近15日']
@@ -479,6 +485,7 @@ const expandedSectorName = ref('')
 const availableDates = ref([])
 const sectorCache = reactive({})
 const limitGroups = ref([])
+const limitFlowGroups = ref([])
 const coreLeaders = ref([])
 
 const detailTabs = [
@@ -510,11 +517,27 @@ const windowDays = computed(() => {
   const matched = String(query.window || '').match(/\d+/)
   return matched ? Number(matched[0]) : 5
 })
+const limitWindowDays = computed(() => {
+  const matched = String(limitQuery.window || '').match(/\d+/)
+  return matched ? Number(matched[0]) : 5
+})
 const windowDatesDesc = computed(() => historyDatesDesc.value.slice(0, Math.min(windowDays.value, historyDatesDesc.value.length)))
 const windowDatesAsc = computed(() => windowDatesDesc.value.slice().reverse())
 const loadedDateCount = computed(() => windowDatesDesc.value.filter(date => Array.isArray(sectorCache[date])).length)
 const previousTradeDate = computed(() => historyDatesDesc.value[1] || '')
 const chartWindowLabel = computed(() => `${windowDatesAsc.value.length}个交易日`)
+const selectedLimitDateIndex = computed(() => {
+  const index = availableDates.value.indexOf(limitQuery.baseDate)
+  return index >= 0 ? index : 0
+})
+const limitHistoryDatesDesc = computed(() => availableDates.value.slice(
+  selectedLimitDateIndex.value,
+  selectedLimitDateIndex.value + HISTORY_DEPTH,
+))
+const limitWindowDatesDesc = computed(() => limitHistoryDatesDesc.value.slice(
+  0,
+  Math.min(limitWindowDays.value, limitHistoryDatesDesc.value.length),
+))
 
 const historyIndexByDate = computed(() => {
   const result = {}
@@ -525,6 +548,7 @@ const historyIndexByDate = computed(() => {
 })
 
 const currentRawRows = computed(() => sectorCache[query.baseDate] || [])
+const limitCurrentRawRows = computed(() => sectorCache[limitQuery.baseDate] || [])
 const limitGroupMap = computed(() => {
   const map = new Map()
   for (const group of limitGroups.value) {
@@ -602,6 +626,22 @@ const filteredSectorRows = computed(() => {
 const detailRankStart = computed(() => (detailPage.value - 1) * DETAIL_PAGE_SIZE)
 const pagedSectorRows = computed(() => {
   return filteredSectorRows.value.slice(detailRankStart.value, detailRankStart.value + DETAIL_PAGE_SIZE)
+})
+
+const limitSectorRows = computed(() => {
+  return limitCurrentRawRows.value.map(item => {
+    const sectorName = normalizeName(item.sectorName)
+    const windowSumYi = limitWindowDatesDesc.value.reduce((sum, date) => {
+      const row = (sectorCache[date] || []).find(candidate => normalizeName(candidate.sectorName) === sectorName)
+      return sum + (row?.netMoneyFlow || 0)
+    }, 0)
+
+    return {
+      name: sectorName,
+      dailyNet: yiToWan(item.netMoneyFlow),
+      windowNet: yiToWan(windowSumYi),
+    }
+  })
 })
 
 const summary = computed(() => {
@@ -698,10 +738,10 @@ const mockData = computed(() => {
 const lineLegend = computed(() => mockData.value.lineSeries.map(({ name, color }) => ({ name, color })))
 
 const limitFlowCards = computed(() => {
-  const baseCards = limitGroups.value.map((group, index) => {
-    const matchedSector = findSectorRowByName(group.name)
-    const dailyNet = matchedSector ? matchedSector.net : yiToWan(group.netMoneyFlow)
-    const windowNet = matchedSector ? matchedSector.fiveDaySum : dailyNet
+  const baseCards = limitFlowGroups.value.map((group, index) => {
+    const matchedSector = findLimitSectorRowByName(group.name)
+    const dailyNet = matchedSector ? matchedSector.dailyNet : yiToWan(group.netMoneyFlow)
+    const windowNet = matchedSector ? matchedSector.windowNet : dailyNet
     const metricNet = limitFlowMetric.value === 'window' ? windowNet : dailyNet
     const stocks = Array.isArray(group.stocks) ? group.stocks : []
     const topSealStocks = [...stocks]
@@ -756,6 +796,15 @@ function findSectorRowByName(name) {
   const target = normalizeName(name)
   if (!target) return null
   return sectorRows.value.find(row => {
+    const sectorName = normalizeName(row.name)
+    return sectorName === target || sectorName.includes(target) || target.includes(sectorName)
+  }) || null
+}
+
+function findLimitSectorRowByName(name) {
+  const target = normalizeName(name)
+  if (!target) return null
+  return limitSectorRows.value.find(row => {
     const sectorName = normalizeName(row.name)
     return sectorName === target || sectorName.includes(target) || target.includes(sectorName)
   }) || null
@@ -1049,6 +1098,38 @@ async function loadLimitGroups(forceRefresh = false) {
   limitGroups.value = normalizeLimitGroupsPayload(payload)
 }
 
+async function loadLimitFlowGroups(forceRefresh = false) {
+  if (!limitQuery.baseDate) {
+    limitFlowGroups.value = []
+    return
+  }
+
+  const payload = await getNewsLimitStocks({
+    trade_date: limitQuery.baseDate,
+    group_limit: 20,
+    stock_limit: 100,
+    refresh: forceRefresh,
+  })
+  limitFlowGroups.value = normalizeLimitGroupsPayload(payload)
+}
+
+async function loadLimitFlowData(force = false) {
+  if (!limitQuery.baseDate) return false
+
+  loading.limitFlow = true
+  try {
+    await ensureSectorSnapshots(limitHistoryDatesDesc.value, force)
+    await loadLimitFlowGroups(force)
+    limitFlowPage.value = 1
+    return true
+  } catch (error) {
+    console.error('load limit sector flow failed:', error)
+    return false
+  } finally {
+    loading.limitFlow = false
+  }
+}
+
 async function loadCoreLeaders() {
   if (!query.baseDate) {
     coreLeaders.value = []
@@ -1092,8 +1173,13 @@ async function bootstrapPage() {
     const dates = Array.isArray(response?.data) ? response.data : []
     availableDates.value = dates
     query.baseDate = dates[0] || ''
+    limitQuery.baseDate = query.baseDate
+    limitQuery.window = query.window
     if (query.baseDate) {
-      await loadPageData()
+      await Promise.all([
+        loadPageData(),
+        loadLimitFlowData(),
+      ])
     }
   } catch (error) {
     console.error('bootstrap capital sector flow failed:', error)
@@ -1118,12 +1204,32 @@ function goLatest() {
   ElMessage.success('已回到最新基准日')
 }
 
+async function syncLimitToBase() {
+  if (!query.baseDate) return
+  const changed = limitQuery.baseDate !== query.baseDate || limitQuery.window !== query.window
+  limitQuery.baseDate = query.baseDate
+  limitQuery.window = query.window
+  if (!changed) {
+    await loadLimitFlowData()
+  }
+  ElMessage.success('涨停板块资金流向已跟随基准日')
+}
+
 async function refreshPage() {
   const loaded = await loadPageData(true)
   if (loaded) {
     ElMessage.success('数据已刷新')
   } else {
     ElMessage.warning('数据刷新失败')
+  }
+}
+
+async function refreshLimitFlow() {
+  const loaded = await loadLimitFlowData(true)
+  if (loaded) {
+    ElMessage.success('涨停板块资金流向已刷新')
+  } else {
+    ElMessage.warning('涨停板块资金流向刷新失败')
   }
 }
 
@@ -1201,10 +1307,21 @@ watch(
 )
 
 watch(
+  () => [limitQuery.baseDate, limitQuery.window],
+  async ([baseDate]) => {
+    if (!baseDate || loading.bootstrap) return
+    await loadLimitFlowData()
+  },
+)
+
+watch(
   () => activeDetailTab.value,
   async value => {
     if (value === 'limitUp') {
       limitFlowPage.value = 1
+      if (limitQuery.baseDate && !limitFlowGroups.value.length) {
+        await loadLimitFlowData()
+      }
       return
     }
     detailPage.value = 1
