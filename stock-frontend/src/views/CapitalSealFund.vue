@@ -27,7 +27,7 @@
           size="small"
           class="date-picker"
         />
-        <el-button type="primary" :icon="Refresh" @click="refreshMockData">刷新</el-button>
+        <el-button type="primary" :icon="Refresh" :loading="summaryLoading" @click="refreshMockData">刷新</el-button>
       </aside>
     </section>
 
@@ -151,8 +151,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { getLimitBoardData } from '@/api/limitBoard'
+import { getHotSectors } from '@/api/hotSectors'
+import { getNewsLimitStocks } from '@/api/newsIntel'
+import { getAllPopularityRank } from '@/api/popularity'
 import {
   Calendar,
   DataAnalysis,
@@ -163,86 +167,115 @@ import {
   TrendCharts,
 } from '@element-plus/icons-vue'
 
-const selectedDate = ref('2026-04-22')
+const today = new Date()
+const selectedDate = ref(
+  `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+)
 const expandedSector = ref('pc')
 const selectedTheme = ref('')
 
+const summaryLoading = ref(false)
+const sectorCount = ref(0)
+const limitUpCount = ref(0)
+const sealTotal = ref(0)
+const mainNetTotal = ref(0)
+
 const summaryCards = computed(() => [
-  { label: '板块数', value: '16', theme: 'purple', icon: Grid },
-  { label: '涨停限数', value: '53', theme: 'coral', icon: TrendCharts },
-  { label: '封板资金总额', value: '63.16亿', theme: 'pink', icon: Histogram },
-  { label: '主力净额总计', value: '71.99亿', theme: 'blue', icon: House },
+  { label: '板块数', value: summaryLoading.value ? '--' : String(sectorCount.value), theme: 'purple', icon: Grid },
+  { label: '涨停股数', value: summaryLoading.value ? '--' : String(limitUpCount.value), theme: 'coral', icon: TrendCharts },
+  { label: '封板资金总额', value: summaryLoading.value ? '--' : `${sealTotal.value.toFixed(2)}亿`, theme: 'pink', icon: Histogram },
+  { label: '主力净额总计', value: summaryLoading.value ? '--' : `${mainNetTotal.value.toFixed(2)}亿`, theme: 'blue', icon: House },
 ])
 
-const hotSectors = ref([
-  {
-    id: 'pc',
-    name: 'PC板',
-    limitCount: 3,
-    reason: '行业龙头业绩大增；上游密集涨价',
-    sealAmount: '2.32',
-    mainNet: '24.08',
-    volume: '9.98',
-    stocks: [
-      {
-        name: '株冶集团',
-        code: '600961',
-        price: '26.73',
-        seal: '5.35亿',
-        firstSealTime: '09:39:06',
-        popularity: 37,
-        mainNet: '5992.33万',
-        limitStat: '4天4板',
-        reason: '一季报增长+黄金+铅金属+央企',
-        comment: '五矿集团旗下，公司是国内最大铅生产商，25年净利润同比增长43.06%',
-      },
-      {
-        name: '胜宏科技',
-        code: '300476',
-        price: '68.24',
-        seal: '3.18亿',
-        firstSealTime: '09:42:18',
-        popularity: 62,
-        mainNet: '4120.55万',
-        limitStat: '2天2板',
-        reason: 'PCB+AI服务器+业绩预增',
-        comment: 'AI服务器订单保持高景气，高阶HDI和高速板业务放量',
-      },
-      {
-        name: '世运电路',
-        code: '603920',
-        price: '34.16',
-        seal: '1.86亿',
-        firstSealTime: '10:08:31',
-        popularity: 44,
-        mainNet: '2368.40万',
-        limitStat: '首板',
-        reason: 'PCB+汽车电子+出口链',
-        comment: '汽车电子与高端PCB订单改善，资金连续两日回流',
-      },
-    ],
-  },
-  {
-    id: 'battery',
-    name: '固态电池',
-    limitCount: 4,
-    reason: '产业链量产预期升温；电解质材料涨价',
-    sealAmount: '3.64',
-    mainNet: '18.72',
-    volume: '14.36',
-    stocks: [],
-  },
-  {
-    id: 'robot',
-    name: '机器人',
-    limitCount: 5,
-    reason: '人形机器人大会临近；核心零部件订单改善',
-    sealAmount: '4.18',
-    mainNet: '21.90',
-    volume: '18.52',
-    stocks: [],
-  },
-])
+const hotSectors = ref([])
+
+function formatSealAmount(yuan) {
+  if (!yuan) return '--'
+  const yi = yuan / 1e8
+  if (yi >= 0.01) return `${yi.toFixed(2)}亿`
+  const wan = yuan / 1e4
+  return `${wan.toFixed(0)}万`
+}
+
+async function loadAllData(date) {
+  summaryLoading.value = true
+  const tradeDate = date || selectedDate.value
+  try {
+    const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
+      getLimitBoardData({ trade_date: tradeDate, force_refresh: true }),
+      getHotSectors({ trade_date: tradeDate, limit: 400 }),
+      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 10, stock_limit: 100, refresh: true }),
+      getAllPopularityRank(),
+    ])
+
+    // ── 概览卡片 ──
+    if (limitRes?.data) {
+      limitUpCount.value = limitRes.data.limit_up_count ?? 0
+      sealTotal.value = limitRes.data.seal_amount ?? 0
+    }
+
+    // 板块查找表 + 板块数 / 主力净额总计
+    const sectorMap = {}
+    if (sectorsRes?.data && Array.isArray(sectorsRes.data)) {
+      const sectors = sectorsRes.data
+      sectorCount.value = sectors.filter(s => (s.limitUpCount ?? 0) > 0).length
+      mainNetTotal.value = sectors.reduce((sum, s) => sum + (s.netMoneyFlow ?? 0), 0)
+      for (const s of sectors) {
+        sectorMap[s.sectorName] = s
+      }
+    }
+
+    // 人气查找表 (按 code)
+    const popMap = {}
+    if (popularityRes?.data?.eastmoney) {
+      for (const item of popularityRes.data.eastmoney) {
+        popMap[item.code] = item
+      }
+    }
+
+    // ── 热点题材 · 封板资金 ──
+    if (limitStocksRes?.groups) {
+      hotSectors.value = limitStocksRes.groups.map(group => {
+        const stocks = (group.stocks || [])
+        return {
+          id: group.id,
+          name: group.name,
+          limitCount: stocks.length,
+          reason: stocks[0]?.reason || '',
+          sealAmount: (stocks.reduce((sum, s) => sum + (s.sealAmount || 0), 0) / 1e8).toFixed(2),
+          mainNet: (group.netMoneyFlow || 0).toFixed(2),
+          volume: (group.turnover || 0).toFixed(2),
+          stocks: stocks.map(s => ({
+            name: s.name,
+            code: s.code,
+            price: s.latestPrice,
+            seal: formatSealAmount(s.sealAmount),
+            firstSealTime: s.firstTime,
+            popularity: popMap[s.code]?.rank ?? '--',
+            mainNet: '--',
+            limitStat: s.limitStat,
+            reason: s.reason,
+            comment: s.logic,
+          })),
+        }
+      })
+    } else {
+      hotSectors.value = []
+    }
+  } catch {
+    ElMessage.warning('获取数据失败')
+  } finally {
+    summaryLoading.value = false
+  }
+}
+
+watch(selectedDate, (newDate) => {
+  if (newDate) loadAllData(newDate)
+})
+
+onMounted(() => {
+  loadAllData()
+})
 
 const rotationDays = ref([
   {
@@ -415,8 +448,9 @@ function selectTheme(name) {
   selectedTheme.value = selectedTheme.value === name ? '' : name
 }
 
-function refreshMockData() {
-  ElMessage.success('模拟数据已刷新')
+async function refreshMockData() {
+  await loadAllData()
+  ElMessage.success('全局数据已刷新')
 }
 </script>
 
