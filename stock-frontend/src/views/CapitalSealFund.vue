@@ -151,33 +151,27 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   Calendar,
+  DataAnalysis,
   Grid,
   Histogram,
   House,
   Refresh,
   TrendCharts,
 } from '@element-plus/icons-vue'
-import { getCapitalSealFund } from '@/api/capital'
 
 const selectedDate = ref('2026-04-22')
 const expandedSector = ref('pc')
 const selectedTheme = ref('')
-const sealSummary = ref({
-  sectorCount: '16',
-  limitCount: '53',
-  sealAmountTotal: '63.16亿',
-  mainNetTotal: '71.99亿',
-})
 
 const summaryCards = computed(() => [
-  { label: '板块数', value: sealSummary.value.sectorCount, theme: 'purple', icon: Grid },
-  { label: '涨停限数', value: sealSummary.value.limitCount, theme: 'coral', icon: TrendCharts },
-  { label: '封板资金总额', value: sealSummary.value.sealAmountTotal, theme: 'pink', icon: Histogram },
-  { label: '主力净额总计', value: sealSummary.value.mainNetTotal, theme: 'blue', icon: House },
+  { label: '板块数', value: '16', theme: 'purple', icon: Grid },
+  { label: '涨停限数', value: '53', theme: 'coral', icon: TrendCharts },
+  { label: '封板资金总额', value: '63.16亿', theme: 'pink', icon: Histogram },
+  { label: '主力净额总计', value: '71.99亿', theme: 'blue', icon: House },
 ])
 
 const hotSectors = ref([
@@ -421,87 +415,9 @@ function selectTheme(name) {
   selectedTheme.value = selectedTheme.value === name ? '' : name
 }
 
-function readPayloadField(source, camelKey, snakeKey = '') {
-  return source?.[camelKey] ?? (snakeKey ? source?.[snakeKey] : undefined)
+function refreshMockData() {
+  ElMessage.success('模拟数据已刷新')
 }
-
-function toText(value) {
-  if (value === undefined || value === null || value === '') return undefined
-  return String(value)
-}
-
-function toAmountText(value) {
-  if (value === undefined || value === null || value === '') return undefined
-  return typeof value === 'number' ? `${value.toFixed(2)}亿` : String(value)
-}
-
-function normalizeSealSummary(source) {
-  const summarySource = source.summary || source
-  const summary = {
-    sectorCount: toText(readPayloadField(summarySource, 'sectorCount', 'sector_count')),
-    limitCount: toText(readPayloadField(summarySource, 'limitCount', 'limit_count')),
-    sealAmountTotal: toAmountText(readPayloadField(summarySource, 'sealAmountTotal', 'seal_amount_total')),
-    mainNetTotal: toAmountText(readPayloadField(summarySource, 'mainNetTotal', 'main_net_total')),
-  }
-  Object.keys(summary).forEach(key => summary[key] === undefined && delete summary[key])
-  return Object.keys(summary).length ? summary : null
-}
-
-function normalizeSealFundPayload(payload) {
-  if (!payload || typeof payload !== 'object') return null
-
-  const source = payload.data && typeof payload.data === 'object' ? payload.data : payload
-  const nextData = {}
-  const nextDate = readPayloadField(source, 'selectedDate', 'selected_date') || source.trade_date || source.date
-  const summary = normalizeSealSummary(source)
-  const sectors = readPayloadField(source, 'hotSectors', 'hot_sectors') || source.sectors
-  const rotation = readPayloadField(source, 'rotationDays', 'rotation_days') || source.rotation
-
-  if (nextDate) nextData.selectedDate = nextDate
-  if (summary) nextData.summary = summary
-  if (Array.isArray(sectors) && sectors.length) nextData.hotSectors = sectors
-  if (Array.isArray(rotation) && rotation.length) nextData.rotationDays = rotation
-
-  return Object.keys(nextData).length ? nextData : null
-}
-
-function applySealFundData(data) {
-  if (data.selectedDate) selectedDate.value = data.selectedDate
-  if (data.summary) Object.assign(sealSummary.value, data.summary)
-  if (data.hotSectors) {
-    hotSectors.value = data.hotSectors
-    if (!hotSectors.value.some(item => item.id === expandedSector.value)) {
-      expandedSector.value = hotSectors.value[0]?.id || ''
-    }
-  }
-  if (data.rotationDays) rotationDays.value = data.rotationDays
-}
-
-async function loadSealFundData(extraParams = {}) {
-  try {
-    const payload = await getCapitalSealFund({
-      trade_date: selectedDate.value,
-      ...extraParams,
-    })
-    const normalized = normalizeSealFundPayload(payload)
-    if (!normalized) return false
-
-    applySealFundData(normalized)
-    return true
-  } catch (error) {
-    console.debug('[seal fund fallback]', error?.message || error)
-    return false
-  }
-}
-
-async function refreshMockData() {
-  const loaded = await loadSealFundData({ refresh: true })
-  ElMessage.success(loaded ? '接口数据已刷新' : '模拟数据已刷新')
-}
-
-onMounted(() => {
-  loadSealFundData()
-})
 </script>
 
 <style scoped>
