@@ -3,8 +3,18 @@
     <div class="control-bar">
       <div class="control-pill date-pill">
         <span class="muted">基准日</span>
-        <strong>{{ query.baseDate || '--' }}</strong>
-        <el-icon><Calendar /></el-icon>
+        <el-date-picker
+          v-model="query.baseDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          format="YYYY-MM-DD"
+          :clearable="false"
+          :editable="false"
+          :disabled="loading.bootstrap"
+          :disabled-date="disableUnavailableDate"
+          class="base-date-picker"
+          placeholder="选择日期"
+        />
       </div>
 
       <div class="control-pill draw-pill">
@@ -218,6 +228,95 @@
         </button>
       </div>
 
+      <div v-if="activeDetailTab === 'limitUp'" class="limit-flow-view">
+        <div class="limit-flow-toolbar">
+          <div class="limit-mode-switch">
+            <button :class="{ active: limitFlowMetric === 'daily' }" @click="limitFlowMetric = 'daily'">基准日</button>
+            <button :class="{ active: limitFlowMetric === 'window' }" @click="limitFlowMetric = 'window'">窗口累计</button>
+          </div>
+
+          <div class="limit-date-picker">
+            <span>日期</span>
+            <el-date-picker
+              v-model="query.baseDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              format="YYYY-MM-DD"
+              :clearable="false"
+              :editable="false"
+              :disabled="loading.bootstrap"
+              :disabled-date="disableUnavailableDate"
+              placeholder="选择日期"
+            />
+          </div>
+
+          <button class="limit-soft-btn" @click="goLatest">跟随基准日</button>
+          <el-segmented v-model="query.window" :options="windowOptions" class="limit-window-switch" />
+          <div class="limit-toolbar-spacer"></div>
+          <el-button class="limit-refresh-btn" round :icon="Refresh" :loading="loading.page" @click="refreshPage">刷新</el-button>
+          <button class="limit-setting-btn" aria-label="模块设置">
+            <el-icon><Setting /></el-icon>
+          </button>
+        </div>
+
+        <div v-if="pagedLimitFlowCards.length" class="limit-sector-grid">
+          <article v-for="card in pagedLimitFlowCards" :key="card.id" class="limit-sector-card">
+            <div class="limit-card-head">
+              <h3>{{ card.name }}</h3>
+              <span>{{ card.limitCount }}只涨停</span>
+            </div>
+
+            <div class="limit-net" :class="valueClass(card.metricNet)">
+              {{ formatWan(card.metricNet) }}
+            </div>
+
+            <div class="limit-bar">
+              <span class="limit-bar-in" :style="{ width: card.inBarWidth }"></span>
+              <span class="limit-bar-out" :style="{ width: card.outBarWidth }"></span>
+            </div>
+
+            <div class="limit-flow-row">
+              <span :class="valueClass(card.netIn)">净流入{{ formatWan(card.netIn) }}</span>
+              <span :class="valueClass(card.netOut)">净流出{{ formatWan(card.netOut) }}</span>
+            </div>
+
+            <div class="limit-stock-section">
+              <div class="limit-stock-title hot">Top个股封单</div>
+              <div v-if="card.topSealStocks.length" class="limit-stock-tags">
+                <span v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg">
+                  {{ stock.name }} {{ formatRawMoneyWan(stock.sealAmount) }}
+                </span>
+              </div>
+              <div v-else class="limit-empty">暂无封单资金</div>
+            </div>
+
+            <div class="limit-stock-section">
+              <div class="limit-stock-title cool">Top个股成交额</div>
+              <div v-if="card.topAmountStocks.length" class="limit-stock-tags">
+                <span v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg">
+                  {{ stock.name }} {{ formatRawMoneyWan(stock.amount) }}
+                </span>
+              </div>
+              <div v-else class="limit-empty">暂无成交额数据</div>
+            </div>
+          </article>
+        </div>
+        <div v-else class="limit-card-empty">当前基准日暂无可复用的涨停板块资金流向数据</div>
+
+        <div class="limit-pagination">
+          <span>共{{ limitFlowCards.length }}条</span>
+          <el-pagination
+            v-model:current-page="limitFlowPage"
+            v-model:page-size="limitFlowPageSize"
+            :page-sizes="[8, 12, 16]"
+            :total="limitFlowCards.length"
+            layout="sizes, prev, pager, next, jumper"
+            background
+          />
+        </div>
+      </div>
+
+      <template v-else>
       <div class="detail-toolbar">
         <div class="detail-filter">
           <button
@@ -253,10 +352,10 @@
             </tr>
           </thead>
           <tbody>
-            <template v-for="(row, index) in filteredSectorRows" :key="`${row.name}-${index}`">
+            <template v-for="(row, index) in pagedSectorRows" :key="`${row.name}-${detailPage}-${index}`">
               <tr class="detail-main-row" :class="{ expanded: expandedSectorName === row.name }" @click="toggleSectorDetail(row)">
                 <td class="rank-cell">
-                  <span>{{ index + 1 }}</span>
+                  <span>{{ detailRankStart + index + 1 }}</span>
                   <span class="rank-delta" :class="rankDeltaClass(row.rankDelta)">
                     {{ formatRankDelta(row.rankDelta) }}
                   </span>
@@ -325,6 +424,17 @@
           </tbody>
         </table>
       </div>
+      <div class="detail-pagination">
+        <span>共{{ filteredSectorRows.length }}条</span>
+        <el-pagination
+          v-model:current-page="detailPage"
+          :page-size="DETAIL_PAGE_SIZE"
+          :total="filteredSectorRows.length"
+          layout="prev, pager, next, jumper"
+          background
+        />
+      </div>
+      </template>
     </section>
   </div>
 </template>
@@ -332,21 +442,23 @@
 <script setup>
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Aim, Calendar, Connection, Money, Refresh, Setting, TrendCharts } from '@element-plus/icons-vue'
+import { Aim, Connection, Money, Refresh, Setting, TrendCharts } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 
-const HISTORY_DEPTH = 10
+const HISTORY_DEPTH = 15
+const DATES_FETCH_LIMIT = 120
 const FETCH_LIMIT = 200
 const TOP_LIMIT = 20
 const CHART_LIMIT = 4
+const DETAIL_PAGE_SIZE = 10
 const CHART_COLORS = ['#d91b3c', '#61a60e', '#086788', '#f59e1b']
 
 const query = reactive({
   baseDate: '',
-  pullCount: 10,
+  pullCount: 5,
   window: '近5日',
   metric: 'daily',
 })
@@ -359,6 +471,10 @@ const loading = reactive({
 const windowOptions = ['近5日', '近10日', '近15日']
 const activeDetailTab = ref('all')
 const activeDetailFilter = ref('all')
+const detailPage = ref(1)
+const limitFlowMetric = ref('daily')
+const limitFlowPage = ref(1)
+const limitFlowPageSize = ref(8)
 const expandedSectorName = ref('')
 const availableDates = ref([])
 const sectorCache = reactive({})
@@ -381,6 +497,7 @@ const lineChartRef = ref(null)
 let lineChart = null
 
 const latestDate = computed(() => availableDates.value[0] || '')
+const availableDateSet = computed(() => new Set(availableDates.value))
 const selectedDateIndex = computed(() => {
   const index = availableDates.value.indexOf(query.baseDate)
   return index >= 0 ? index : 0
@@ -389,14 +506,15 @@ const historyDatesDesc = computed(() => availableDates.value.slice(
   selectedDateIndex.value,
   selectedDateIndex.value + HISTORY_DEPTH,
 ))
-const historyDatesAsc = computed(() => historyDatesDesc.value.slice().reverse())
-const loadedDateCount = computed(() => historyDatesDesc.value.filter(date => Array.isArray(sectorCache[date])).length)
-const previousTradeDate = computed(() => historyDatesDesc.value[1] || '')
 const windowDays = computed(() => {
   const matched = String(query.window || '').match(/\d+/)
   return matched ? Number(matched[0]) : 5
 })
-const chartWindowLabel = computed(() => `${Math.min(historyDatesAsc.value.length, windowDays.value)}个交易日`)
+const windowDatesDesc = computed(() => historyDatesDesc.value.slice(0, Math.min(windowDays.value, historyDatesDesc.value.length)))
+const windowDatesAsc = computed(() => windowDatesDesc.value.slice().reverse())
+const loadedDateCount = computed(() => windowDatesDesc.value.filter(date => Array.isArray(sectorCache[date])).length)
+const previousTradeDate = computed(() => historyDatesDesc.value[1] || '')
+const chartWindowLabel = computed(() => `${windowDatesAsc.value.length}个交易日`)
 
 const historyIndexByDate = computed(() => {
   const result = {}
@@ -428,8 +546,7 @@ const sectorRows = computed(() => {
     const previousRow = previousTradeDate.value
       ? historyIndexByDate.value[previousTradeDate.value]?.get(sectorName)
       : null
-    const windowDates = historyDatesDesc.value.slice(0, Math.min(windowDays.value, historyDatesDesc.value.length))
-    const windowSumYi = windowDates.reduce((sum, date) => {
+    const windowSumYi = windowDatesDesc.value.reduce((sum, date) => {
       const row = historyIndexByDate.value[date]?.get(sectorName)
       return sum + (row?.netMoneyFlow || 0)
     }, 0)
@@ -480,6 +597,11 @@ const filteredSectorRows = computed(() => {
     rows = rows.filter(row => row.abnormal)
   }
   return rows
+})
+
+const detailRankStart = computed(() => (detailPage.value - 1) * DETAIL_PAGE_SIZE)
+const pagedSectorRows = computed(() => {
+  return filteredSectorRows.value.slice(detailRankStart.value, detailRankStart.value + DETAIL_PAGE_SIZE)
 })
 
 const summary = computed(() => {
@@ -547,11 +669,11 @@ const mockData = computed(() => {
   const lineSource = [...sectorRows.value]
     .sort((a, b) => Math.abs(b.metricValue) - Math.abs(a.metricValue))
     .slice(0, CHART_LIMIT)
-  const lineDates = historyDatesAsc.value.map(date => date.slice(5))
+  const lineDates = windowDatesAsc.value.map(date => date.slice(5))
   const lineSeries = lineSource.map((row, index) => ({
     name: row.name,
     color: CHART_COLORS[index % CHART_COLORS.length],
-    data: historyDatesAsc.value.map(date => {
+    data: windowDatesAsc.value.map(date => {
       const daily = historyIndexByDate.value[date]?.get(row.name)
       return daily ? yiToWan(daily.netMoneyFlow) : 0
     }),
@@ -575,8 +697,80 @@ const mockData = computed(() => {
 
 const lineLegend = computed(() => mockData.value.lineSeries.map(({ name, color }) => ({ name, color })))
 
+const limitFlowCards = computed(() => {
+  const baseCards = limitGroups.value.map((group, index) => {
+    const matchedSector = findSectorRowByName(group.name)
+    const dailyNet = matchedSector ? matchedSector.net : yiToWan(group.netMoneyFlow)
+    const windowNet = matchedSector ? matchedSector.fiveDaySum : dailyNet
+    const metricNet = limitFlowMetric.value === 'window' ? windowNet : dailyNet
+    const stocks = Array.isArray(group.stocks) ? group.stocks : []
+    const topSealStocks = [...stocks]
+      .filter(stock => stock.sealAmount != null)
+      .sort((a, b) => Number(b.sealAmount || 0) - Number(a.sealAmount || 0))
+      .slice(0, 6)
+    const topAmountStocks = [...stocks]
+      .filter(stock => stock.amount != null)
+      .sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))
+      .slice(0, 6)
+
+    return {
+      id: group.id || `limit-flow-${index}`,
+      name: group.name,
+      limitCount: stocks.length,
+      dailyNet,
+      windowNet,
+      metricNet,
+      netIn: metricNet > 0 ? metricNet : null,
+      netOut: metricNet < 0 ? metricNet : null,
+      turnover: group.turnover,
+      topSealStocks,
+      topAmountStocks,
+    }
+  })
+
+  const maxAbs = baseCards.reduce((max, card) => Math.max(max, Math.abs(card.metricNet || 0)), 0)
+  return baseCards
+    .map(card => {
+      const width = maxAbs > 0 && card.metricNet
+        ? `${Math.max(10, Math.round((Math.abs(card.metricNet) / maxAbs) * 100))}%`
+        : '0%'
+      return {
+        ...card,
+        inBarWidth: card.metricNet > 0 ? width : '0%',
+        outBarWidth: card.metricNet < 0 ? width : '0%',
+      }
+    })
+    .sort((a, b) => Math.abs(b.metricNet || 0) - Math.abs(a.metricNet || 0))
+})
+
+const pagedLimitFlowCards = computed(() => {
+  const start = (limitFlowPage.value - 1) * limitFlowPageSize.value
+  return limitFlowCards.value.slice(start, start + limitFlowPageSize.value)
+})
+
 function normalizeName(value) {
   return String(value || '').trim()
+}
+
+function findSectorRowByName(name) {
+  const target = normalizeName(name)
+  if (!target) return null
+  return sectorRows.value.find(row => {
+    const sectorName = normalizeName(row.name)
+    return sectorName === target || sectorName.includes(target) || target.includes(sectorName)
+  }) || null
+}
+
+function formatLocalDate(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function disableUnavailableDate(date) {
+  if (!availableDates.value.length) return false
+  return !availableDateSet.value.has(formatLocalDate(date))
 }
 
 function toNumber(value) {
@@ -623,6 +817,8 @@ function normalizeLimitGroupsPayload(payload) {
     .map((group, groupIndex) => ({
       id: group.id || `limit-group-${groupIndex}`,
       name: normalizeName(group.name),
+      netMoneyFlow: toNumber(group.netMoneyFlow),
+      turnover: toNumber(group.turnover),
       stocks: Array.isArray(group.stocks)
         ? group.stocks
           .filter(stock => stock && stock.name && stock.code)
@@ -737,6 +933,19 @@ function fmtSigned(value, digits = 1) {
     maximumFractionDigits: digits,
   })
   return `${number > 0 ? '+' : ''}${formatted}`
+}
+
+function formatWan(value, digits = 1) {
+  if (value == null || value === '') return '--'
+  const text = fmtSigned(value, digits)
+  return text === '--' ? '--' : `${text}万`
+}
+
+function formatRawMoneyWan(value) {
+  if (value == null || value === '') return '--'
+  const number = Number(value)
+  if (!Number.isFinite(number)) return '--'
+  return formatWan(number / 10000, 0)
 }
 
 function formatPrice(value) {
@@ -879,7 +1088,7 @@ async function loadPageData(force = false) {
 async function bootstrapPage() {
   loading.bootstrap = true
   try {
-    const response = await getSectorDates()
+    const response = await getSectorDates({ limit: DATES_FETCH_LIMIT })
     const dates = Array.isArray(response?.data) ? response.data : []
     availableDates.value = dates
     query.baseDate = dates[0] || ''
@@ -973,12 +1182,74 @@ watch(
   async (value, oldValue) => {
     if (!value || value === oldValue || loading.bootstrap) return
     expandedSectorName.value = ''
+    detailPage.value = 1
     await loadPageData()
   },
 )
 
 watch(
-  () => [query.window, query.metric, sectorRows.value.length],
+  () => query.window,
+  async () => {
+    query.pullCount = windowDays.value
+    detailPage.value = 1
+    if (query.baseDate) {
+      await ensureSectorSnapshots(windowDatesDesc.value)
+    }
+    await nextTick()
+    renderLineChart()
+  },
+)
+
+watch(
+  () => activeDetailTab.value,
+  async value => {
+    if (value === 'limitUp') {
+      limitFlowPage.value = 1
+      return
+    }
+    detailPage.value = 1
+    await nextTick()
+    renderLineChart()
+  },
+)
+
+watch(
+  () => activeDetailFilter.value,
+  () => {
+    detailPage.value = 1
+    expandedSectorName.value = ''
+  },
+)
+
+watch(
+  () => [query.metric, filteredSectorRows.value.length],
+  () => {
+    const maxPage = Math.max(1, Math.ceil(filteredSectorRows.value.length / DETAIL_PAGE_SIZE))
+    if (detailPage.value > maxPage) {
+      detailPage.value = maxPage
+    }
+  },
+)
+
+watch(
+  () => detailPage.value,
+  () => {
+    expandedSectorName.value = ''
+  },
+)
+
+watch(
+  () => [limitFlowCards.value.length, limitFlowPageSize.value],
+  () => {
+    const maxPage = Math.max(1, Math.ceil(limitFlowCards.value.length / limitFlowPageSize.value))
+    if (limitFlowPage.value > maxPage) {
+      limitFlowPage.value = maxPage
+    }
+  },
+)
+
+watch(
+  () => [query.metric, sectorRows.value.length, loadedDateCount.value],
   async () => {
     await nextTick()
     renderLineChart()
@@ -1037,8 +1308,31 @@ onBeforeUnmount(() => {
   padding: 0 20px;
 }
 
+.date-pill {
+  gap: 12px;
+}
+
 .date-pill strong {
   min-width: 86px;
+}
+
+.base-date-picker {
+  width: 136px;
+}
+
+.base-date-picker :deep(.el-input__wrapper) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.base-date-picker :deep(.el-input__inner) {
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.base-date-picker :deep(.el-input__prefix) {
+  color: #0f172a;
 }
 
 .draw-pill {
@@ -1620,8 +1914,283 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.limit-flow-view {
+  padding-top: 18px;
+}
+
+.limit-flow-toolbar {
+  display: grid;
+  grid-template-columns: 160px 178px 102px 300px 1fr 100px 42px;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+
+.limit-mode-switch,
+.limit-date-picker,
+.limit-soft-btn,
+.limit-refresh-btn {
+  height: 38px;
+  border-radius: 8px;
+  background: #f4f6fa;
+  box-shadow: 0 8px 18px rgba(43, 54, 80, 0.05);
+}
+
+.limit-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+}
+
+.limit-mode-switch button,
+.limit-soft-btn {
+  border: none;
+  background: transparent;
+  color: #1f2937;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.limit-mode-switch button.active {
+  border-radius: 6px;
+  background: #108cff;
+  color: #ffffff;
+}
+
+.limit-date-picker {
+  display: grid;
+  grid-template-columns: 42px 1fr;
+  align-items: center;
+  padding: 0 12px;
+  color: #7b879a;
+  font-size: 12px;
+}
+
+.limit-date-picker :deep(.el-date-editor.el-input) {
+  width: 112px;
+}
+
+.limit-date-picker :deep(.el-input__wrapper) {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.limit-date-picker :deep(.el-input__inner) {
+  color: #111827;
+  font-weight: 800;
+}
+
+.limit-window-switch {
+  height: 38px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #f4f6fa;
+}
+
+.limit-window-switch :deep(.el-segmented__item) {
+  min-width: 84px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.limit-window-switch :deep(.el-segmented__item-selected) {
+  background: #108cff;
+}
+
+.limit-window-switch :deep(.el-segmented__item-selected .el-segmented__item-label) {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.limit-refresh-btn {
+  border: none;
+  color: #111827;
+  font-weight: 800;
+}
+
+.limit-setting-btn {
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 50%;
+  background: #f0f2f6;
+  color: #7a8495;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.limit-sector-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+.limit-sector-card {
+  min-height: 246px;
+  padding: 20px 16px 16px;
+  border-radius: 7px;
+  background: #fbfcff;
+  box-shadow: inset 0 0 0 1px #e8edf5;
+}
+
+.limit-card-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.limit-card-head h3 {
+  margin: 0;
+  color: #111827;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.limit-card-head span {
+  min-width: 64px;
+  height: 18px;
+  padding: 0 10px;
+  border: 1px solid #108cff;
+  border-radius: 5px;
+  color: #108cff;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: center;
+}
+
+.limit-net {
+  margin: 14px 0 6px 8px;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.limit-bar {
+  display: flex;
+  align-items: center;
+  height: 7px;
+  margin: 0 10px 12px 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #e8edf5;
+}
+
+.limit-bar-in {
+  height: 100%;
+  background: #d9001b;
+}
+
+.limit-bar-out {
+  height: 100%;
+  background: #4a9b83;
+}
+
+.limit-flow-row {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 14px;
+  color: #6b7891;
+  font-size: 12px;
+}
+
+.limit-stock-section + .limit-stock-section {
+  margin-top: 12px;
+}
+
+.limit-stock-title {
+  margin-bottom: 8px;
+  color: #111827;
+  font-size: 13px;
+}
+
+.limit-stock-title::before {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.limit-stock-title.hot::before {
+  content: "TOP";
+  color: #f59e0b;
+}
+
+.limit-stock-title.cool::before {
+  content: "TOP";
+  color: #67c7e5;
+}
+
+.limit-stock-tags {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.limit-stock-tag {
+  height: 20px;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.limit-stock-tag.rise-bg {
+  background: #fdebed;
+  color: #d9001b;
+}
+
+.limit-stock-tag.fall-bg {
+  background: #edf9e9;
+  color: #279063;
+}
+
+.limit-empty,
+.limit-card-empty {
+  color: #98a4b7;
+  font-size: 12px;
+}
+
+.limit-card-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+}
+
+.limit-pagination {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+  margin-top: 36px;
+  color: #111827;
+  font-size: 12px;
+}
+
+.limit-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
+  background: #108cff;
+}
+
 .detail-table-wrap {
   overflow-x: auto;
+}
+
+.detail-pagination {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 16px;
+  margin-top: 18px;
+  color: #111827;
+  font-size: 12px;
+}
+
+.detail-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
+  background: #108cff;
 }
 
 .detail-table {
@@ -1842,8 +2411,13 @@ onBeforeUnmount(() => {
 
   .main-grid,
   .bottom-grid,
-  .detail-toolbar {
+  .detail-toolbar,
+  .limit-flow-toolbar {
     grid-template-columns: 1fr;
+  }
+
+  .limit-sector-grid {
+    grid-template-columns: repeat(2, minmax(260px, 1fr));
   }
 }
 
@@ -1869,6 +2443,11 @@ onBeforeUnmount(() => {
   }
 
   .window-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .limit-sector-grid,
+  .limit-stock-tags {
     grid-template-columns: 1fr;
   }
 
