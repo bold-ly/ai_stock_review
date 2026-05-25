@@ -4,16 +4,19 @@
 """
 import akshare as ak
 import pandas as pd
-import time
-import random
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
 
 
-def add_anti_crawler_delay():
-    """添加反爬虫延迟"""
-    delay = random.uniform(1, 3)
-    time.sleep(delay)
+_AKSHARE_CACHE = {}
+
+
+def _cached_ak_call(func_name: str, *args, **kwargs):
+    """缓存同一运行周期内的 AkShare 调用结果，避免重复请求相同接口。"""
+    cache_key = (func_name, args, tuple(sorted(kwargs.items())))
+    if cache_key not in _AKSHARE_CACHE:
+        _AKSHARE_CACHE[cache_key] = getattr(ak, func_name)(*args, **kwargs)
+    return _AKSHARE_CACHE[cache_key]
 
 
 def get_latest_trade_date():
@@ -49,9 +52,8 @@ def get_market_volume_data(retry_count: int = 3):
 
     print("  → 通过A股实时行情汇总...")
     try:
-        add_anti_crawler_delay()
         # 获取A股实时行情
-        df_stocks = ak.stock_zh_a_spot()
+        df_stocks = _cached_ak_call("stock_zh_a_spot")
         
         if df_stocks is not None and not df_stocks.empty:
             # 按交易所分组汇总成交额
@@ -117,49 +119,39 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
     # ---------- 1. 获取北向资金汇总历史 ----------
     print("  → 获取北向资金历史数据...")
     north_list = []
-    for attempt in range(retry_count):
-        try:
-            if attempt > 0:
-                time.sleep(attempt * 2)
-            add_anti_crawler_delay()
-            df = ak.stock_hsgt_hist_em(symbol="北向资金")
-            if df is not None and not df.empty:
-                print(f"    列名: {list(df.columns)}, 行数: {len(df)}")
-                for _, row in df.iterrows():
-                    d = str(row.get("日期", ""))[:10]
-                    net = _safe(row.get("当日资金流入"))
-                    buy = _safe(row.get("当日买入成交额"))
-                    sell = _safe(row.get("当日卖出成交额"))
-                    if d:
-                        north_list.append({
-                            "trade_date": d,
-                            "north_net": net,
-                            "north_buy": buy,
-                            "north_sell": sell,
-                        })
-                break
-        except Exception as e:
-            print(f"    ✗ 尝试 {attempt+1}/{retry_count}: {e}")
+    try:
+        df = _cached_ak_call("stock_hsgt_hist_em", symbol="北向资金")
+        if df is not None and not df.empty:
+            print(f"    列名: {list(df.columns)}, 行数: {len(df)}")
+            for _, row in df.iterrows():
+                d = str(row.get("日期", ""))[:10]
+                net = _safe(row.get("当日资金流入"))
+                buy = _safe(row.get("当日买入成交额"))
+                sell = _safe(row.get("当日卖出成交额"))
+                if d:
+                    north_list.append({
+                        "trade_date": d,
+                        "north_net": net,
+                        "north_buy": buy,
+                        "north_sell": sell,
+                    })
+    except Exception as e:
+        print(f"    ✗ 北向资金历史数据获取失败: {e}")
 
     # ---------- 2. 获取沪股通 / 深股通分项 ----------
     sh_map = {}
     sz_map = {}
     for symbol, target_map in [("沪股通", sh_map), ("深股通", sz_map)]:
-        for attempt in range(retry_count):
-            try:
-                if attempt > 0:
-                    time.sleep(attempt * 2)
-                add_anti_crawler_delay()
-                df = ak.stock_hsgt_hist_em(symbol=symbol)
-                if df is not None and not df.empty:
-                    for _, row in df.iterrows():
-                        d = str(row.get("日期", ""))[:10]
-                        net = _safe(row.get("当日资金流入"))
-                        if d:
-                            target_map[d] = net
-                    break
-            except Exception as e:
-                print(f"    ✗ {symbol} 尝试 {attempt+1}/{retry_count}: {e}")
+        try:
+            df = _cached_ak_call("stock_hsgt_hist_em", symbol=symbol)
+            if df is not None and not df.empty:
+                for _, row in df.iterrows():
+                    d = str(row.get("日期", ""))[:10]
+                    net = _safe(row.get("当日资金流入"))
+                    if d:
+                        target_map[d] = net
+        except Exception as e:
+            print(f"    ✗ {symbol} 获取失败: {e}")
 
     # ---------- 3. 合并数据 ----------
     trend = []
@@ -206,45 +198,39 @@ def get_main_funds(retry_count: int = 3):
     """
     print("【3/4】获取主力资金数据")
     print("  → 尝试市场资金流向接口...")
-    for attempt in range(retry_count):
-        try:
-            if attempt > 0:
-                time.sleep(attempt * 2)
+    try:
+        df_market_flow = _cached_ak_call("stock_market_fund_flow")
+        
+        if df_market_flow is not None and not df_market_flow.empty:
+            latest = df_market_flow.iloc[-1]
             
-            add_anti_crawler_delay()
-            df_market_flow = ak.stock_market_fund_flow()
+            # 主力资金净流入
+            main_net = latest.get('主力净流入-净额', 0) if '主力净流入-净额' in latest else 0
             
-            if df_market_flow is not None and not df_market_flow.empty:
-                latest = df_market_flow.iloc[-1]
-                
-                # 主力资金净流入
-                main_net = latest.get('主力净流入-净额', 0) if '主力净流入-净额' in latest else 0
-                
-                # 如果是字符串，尝试转换
-                if isinstance(main_net, str):
-                    try:
-                        # 移除可能的单位符号
-                        main_net = main_net.replace('亿', '').replace('万', '').replace(',', '')
-                        main_net = float(main_net)
-                        if '万' in str(latest.get('主力净流入-净额', '')):
-                            main_net = main_net / 10000  # 万转亿
-                    except:
-                        main_net = 0
-                
-                # 处理 NaN 值
-                import math
-                if isinstance(main_net, float) and (math.isnan(main_net) or math.isinf(main_net)):
+            # 如果是字符串，尝试转换
+            if isinstance(main_net, str):
+                try:
+                    # 移除可能的单位符号
+                    main_net = main_net.replace('亿', '').replace('万', '').replace(',', '')
+                    main_net = float(main_net)
+                    if '万' in str(latest.get('主力净流入-净额', '')):
+                        main_net = main_net / 10000  # 万转亿
+                except:
                     main_net = 0
-                
-                print(f"  ✓ 市场资金流向接口获取成功")
-                print(f"    主力净流入-净额: {main_net:.2f}亿")
-                
-                return {
-                    'main_net': main_net
-                }
-        except Exception as e:
-            if attempt == retry_count - 1:
-                print(f"  ✗ 市场资金流向接口失败: {e}")
+            
+            # 处理 NaN 值
+            import math
+            if isinstance(main_net, float) and (math.isnan(main_net) or math.isinf(main_net)):
+                main_net = 0
+            
+            print(f"  ✓ 市场资金流向接口获取成功")
+            print(f"    主力净流入-净额: {main_net:.2f}亿")
+            
+            return {
+                'main_net': main_net
+            }
+    except Exception as e:
+        print(f"  ✗ 市场资金流向接口失败: {e}")
     
     # 如果所有尝试都失败，返回默认值
     print("  ✗ 无法获取主力资金数据，返回默认值")
@@ -266,68 +252,61 @@ def get_volume_trend(retry_count: int = 3, days: int = 10):
     print(f"【4/4】获取成交额趋势数据（最近{days}天）")
     
     # 方法1：通过指数历史数据获取
-    for attempt in range(retry_count):
-        try:
-            if attempt > 0:
-                time.sleep(attempt * 2)
+    try:
+        print("  → 获取指数历史成交额数据...")
+        
+        # 获取沪深市场历史成交额
+        df_sh_hist = _cached_ak_call("stock_zh_index_daily", symbol="sh000001")
+        df_sz_hist = _cached_ak_call("stock_zh_index_daily", symbol="sz399001")
+        
+        if df_sh_hist is not None and not df_sh_hist.empty and df_sz_hist is not None and not df_sz_hist.empty:
+            # 获取最近N天的数据
+            recent_sh = df_sh_hist.tail(days)
+            recent_sz = df_sz_hist.tail(days)
             
-            print(f"  → 获取指数历史成交额数据 (尝试 {attempt + 1}/{retry_count})...")
-            add_anti_crawler_delay()
+            trend_data = []
+            min_len = min(len(recent_sh), len(recent_sz))
             
-            # 获取沪深市场历史成交额
-            df_sh_hist = ak.stock_zh_index_daily(symbol="sh000001")
-            add_anti_crawler_delay()
-            df_sz_hist = ak.stock_zh_index_daily(symbol="sz399001")
+            for i in range(min_len):
+                sh_row = recent_sh.iloc[i]
+                sz_row = recent_sz.iloc[i]
+                
+                sh_vol = sh_row.get('volume', 0) / 100000000  # 转换为亿
+                sz_vol = sz_row.get('volume', 0) / 100000000  # 转换为亿
+                total_vol = sh_vol + sz_vol
+                
+                # 处理 NaN 值
+                import math
+                if isinstance(sh_vol, float) and (math.isnan(sh_vol) or math.isinf(sh_vol)):
+                    sh_vol = 0
+                if isinstance(sz_vol, float) and (math.isnan(sz_vol) or math.isinf(sz_vol)):
+                    sz_vol = 0
+                if isinstance(total_vol, float) and (math.isnan(total_vol) or math.isinf(total_vol)):
+                    total_vol = 0
+                
+                # 处理日期格式
+                date_value = sh_row.get('date', '')
+                if isinstance(date_value, str):
+                    date_str = date_value
+                else:
+                    # 如果是datetime对象，转换为字符串
+                    date_str = date_value.strftime('%Y-%m-%d') if hasattr(date_value, 'strftime') else str(date_value)
+                
+                trend_data.append({
+                    'date': date_str,
+                    'sh_volume': sh_vol,
+                    'sz_volume': sz_vol,
+                    'total_volume': total_vol
+                })
             
-            if df_sh_hist is not None and not df_sh_hist.empty and df_sz_hist is not None and not df_sz_hist.empty:
-                # 获取最近N天的数据
-                recent_sh = df_sh_hist.tail(days)
-                recent_sz = df_sz_hist.tail(days)
-                
-                trend_data = []
-                min_len = min(len(recent_sh), len(recent_sz))
-                
-                for i in range(min_len):
-                    sh_row = recent_sh.iloc[i]
-                    sz_row = recent_sz.iloc[i]
-                    
-                    sh_vol = sh_row.get('volume', 0) / 100000000  # 转换为亿
-                    sz_vol = sz_row.get('volume', 0) / 100000000  # 转换为亿
-                    total_vol = sh_vol + sz_vol
-                    
-                    # 处理 NaN 值
-                    import math
-                    if isinstance(sh_vol, float) and (math.isnan(sh_vol) or math.isinf(sh_vol)):
-                        sh_vol = 0
-                    if isinstance(sz_vol, float) and (math.isnan(sz_vol) or math.isinf(sz_vol)):
-                        sz_vol = 0
-                    if isinstance(total_vol, float) and (math.isnan(total_vol) or math.isinf(total_vol)):
-                        total_vol = 0
-                    
-                    # 处理日期格式
-                    date_value = sh_row.get('date', '')
-                    if isinstance(date_value, str):
-                        date_str = date_value
-                    else:
-                        # 如果是datetime对象，转换为字符串
-                        date_str = date_value.strftime('%Y-%m-%d') if hasattr(date_value, 'strftime') else str(date_value)
-                    
-                    trend_data.append({
-                        'date': date_str,
-                        'sh_volume': sh_vol,
-                        'sz_volume': sz_vol,
-                        'total_volume': total_vol
-                    })
-                
-                if trend_data:
-                    print(f"  ✓ 指数历史数据获取成功，共 {len(trend_data)} 天数据")
-                    print("  趋势数据详情:")
-                    for i, data in enumerate(trend_data):
-                        print(f"    {i+1}. {data['date']}: 沪市{data['sh_volume']:.2f}亿, 深市{data['sz_volume']:.2f}亿, 总计{data['total_volume']:.2f}亿")
-                    return trend_data
-        except Exception as e:
-            if attempt == retry_count - 1:
-                print(f"  ✗ 指数历史数据获取失败: {e}")
+            if trend_data:
+                print(f"  ✓ 指数历史数据获取成功，共 {len(trend_data)} 天数据")
+                print("  趋势数据详情:")
+                for i, data in enumerate(trend_data):
+                    print(f"    {i+1}. {data['date']}: 沪市{data['sh_volume']:.2f}亿, 深市{data['sz_volume']:.2f}亿, 总计{data['total_volume']:.2f}亿")
+                return trend_data
+    except Exception as e:
+        print(f"  ✗ 指数历史数据获取失败: {e}")
     
     # 如果所有尝试都失败，返回空列表
     print("  ✗ 无法获取成交额趋势数据，返回空列表")

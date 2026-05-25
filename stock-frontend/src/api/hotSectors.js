@@ -21,9 +21,10 @@ export function getHotSectors(params = {}) {
  * 获取有数据的日期列表
  * @returns {Promise}
  */
-export function getSectorDates() {
+export function getSectorDates(params = {}) {
   return request({
     url: '/api/v1/hot-sectors/dates',
-    method: 'get'
+    method: 'get',
+    params
   })
 }

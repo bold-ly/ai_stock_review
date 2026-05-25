@@ -90,13 +90,32 @@ def get_limit_board_statistics(retry_count: int = 3):
     bomb_rate = (bomb_count / (limit_up_count + bomb_count) * 100) if (limit_up_count + bomb_count) > 0 else 0
     print(f"  炸板率: {bomb_rate:.2f}%")
     
-    # 2. 封板资金（总流通市值）
+    # 2. 封板资金（封单金额总和）
     seal_amount = 0
-    if '流通市值' in df_limit_up.columns:
-        seal_amount = df_limit_up['流通市值'].sum() / 100000000  # 转换为亿
-        print(f"  封板资金: {seal_amount:.2f}亿")
+    seal_col = None
+    for col_name in ['封单金额', '封板资金', '封单资金']:
+        if col_name in df_limit_up.columns:
+            seal_col = col_name
+            break
+
+    if seal_col:
+        seal_amount = df_limit_up[seal_col].sum() / 100000000  # 转换为亿
+        print(f"  封板资金 ({seal_col}): {seal_amount:.2f}亿")
     else:
-        print(f"  封板资金: 数据不可用")
+        print(f"  封板资金列未找到，可用列: {list(df_limit_up.columns)[:20]}")
+        # 回退：从 limit_up_stocks 表汇总封单金额
+        try:
+            db = DatabaseManager()
+            stocks = db.get_limit_up_stocks(trade_date=datetime.now().date())
+            if stocks:
+                seal_amount = sum(
+                    float(s.get('seal_amount', 0) or 0) for s in stocks
+                ) / 100000000  # 单股封单金额是元，汇总后转亿
+                print(f"  封板资金 (limit_up_stocks汇总): {seal_amount:.2f}亿")
+            else:
+                print(f"  封板资金: 无可用数据源")
+        except Exception as e:
+            print(f"  封板资金回退失败: {e}")
     
     # 3. 最高连板股票
     max_board_stock = ""

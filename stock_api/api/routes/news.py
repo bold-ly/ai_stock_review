@@ -22,6 +22,8 @@ async def get_news_info():
             "endpoints": [
                 "GET /overview - 获取新闻概览（情绪统计+热词+趋势+消极TOP）",
                 "GET /list - 获取新闻列表（带情绪标签）",
+                "GET /intel/potential - 获取新闻情报站潜伏新闻",
+                "GET /intel/limit-stocks - 获取新闻情报站每日新闻涨停个股",
                 "GET /keywords - 获取热词云图数据",
                 "GET /trend - 获取近7天情绪趋势",
                 "GET /top-negative - 获取消极情绪TOP新闻",
@@ -102,12 +104,14 @@ async def get_news_overview(
 async def get_news_list(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     sentiment: Optional[str] = Query(None, description="情绪过滤: positive/neutral/negative"),
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
 ):
     """获取新闻列表"""
     try:
         news_list = news_service.get_news_list(
             retry_count=retry_count,
             sentiment=sentiment,
+            trade_date=trade_date,
         )
 
         if not news_list:
@@ -138,6 +142,52 @@ async def get_news_list(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取新闻列表失败: {str(e)}")
+
+
+@router.get("/intel/potential", response_model=BaseResponse)
+async def get_potential_news(
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    limit: int = Query(2, description="返回新闻卡片数量", ge=1, le=10),
+    stocks_per_news: int = Query(3, description="每条新闻关联股票数量", ge=0, le=10),
+):
+    """获取新闻情报站顶部潜伏新闻数据"""
+    try:
+        data = news_service.get_potential_news(
+            trade_date=trade_date,
+            limit=limit,
+            stocks_per_news=stocks_per_news,
+        )
+        return BaseResponse(
+            success=True,
+            message=f"获取潜伏新闻成功，共 {len(data)} 条",
+            data=data,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取潜伏新闻失败: {str(e)}")
+
+
+@router.get("/intel/limit-stocks", response_model=BaseResponse)
+async def get_news_limit_stocks(
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    group_limit: int = Query(8, description="返回分组数量", ge=1, le=20),
+    stock_limit: int = Query(50, description="参与聚合的涨停股票数量", ge=1, le=100),
+    refresh: bool = Query(False, description="是否强制重新获取完整涨停池数据"),
+):
+    """获取新闻情报站每日新闻涨停个股数据"""
+    try:
+        data = news_service.get_news_limit_stocks(
+            trade_date=trade_date,
+            group_limit=group_limit,
+            stock_limit=stock_limit,
+            refresh=refresh,
+        )
+        return BaseResponse(
+            success=True,
+            message=f"获取每日新闻涨停个股成功，共 {data.get('totalCount', 0)} 只",
+            data=data,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取每日新闻涨停个股失败: {str(e)}")
 
 
 @router.get("/keywords", response_model=BaseResponse)
