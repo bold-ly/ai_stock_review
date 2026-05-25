@@ -73,7 +73,7 @@ const fetchList = async () => {
   loading.value = true
   try {
     const res = await getHotMoneyList({ date: queryDate.value })
-    if (res.code === 200) {
+    if (res.success) {
       listData.value = res.data || []
       if (listData.value.length > 0 && !activeName.value) {
         handleSelect(listData.value[0])

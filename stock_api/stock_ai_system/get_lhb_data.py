@@ -49,6 +49,25 @@ def to_date_str(val) -> str:
     if isinstance(val, (date, datetime)):
         return val.strftime("%Y-%m-%d")
     s = str(val).replace("-", "").replace("/", "").strip()
+    # 如果是纯数字，可能是一个Unix时间戳（毫秒或秒）
+    if s.isdigit():
+        val_num = int(s)
+        # 如果时间戳太长，可能是毫秒级
+        if val_num > 10000000000:
+            val_num = val_num // 1000
+        try:
+            return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
+        except Exception:
+            pass
+    # 处理带有小数点的时间戳字符串，如 "1776816000000.0"
+    if s.replace(".", "", 1).isdigit():
+        try:
+            val_num = int(float(s))
+            if val_num > 10000000000:
+                val_num = val_num // 1000
+            return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
+        except Exception:
+            pass
     if len(s) >= 8:
         return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
     raise ValueError(f"无法识别的日期格式: {val}")
@@ -185,16 +204,29 @@ def save_lhb_data_to_db(lhb_list: List[Dict[str, Any]]) -> bool:
             cursor.execute("DELETE FROM lhb_detail WHERE trade_date = %s", (date_str,))
             
             insert_rows = []
+            seen_keys = set()  # 批次内去重，唯一键: (code, reason[:100])
             for item in rows:
                 normalized = {KEY_MAPPING.get(k, k): v for k, v in item.items()}
                 index_val = _safe_int(normalized.get("index"))
                 if index_val is None:
                     continue
-                    
+
+                code_val = str(normalized.get("code", "")).strip()
+                reason_raw = normalized.get("reason")
+                reason_str = str(reason_raw) if reason_raw is not None else ""
+                dedup_key = (code_val, reason_str[:100])
+                if dedup_key in seen_keys:
+                    logger.warning(
+                        f"批次内重复龙虎榜记录已跳过: date={date_str} code={code_val} "
+                        f"reason={reason_str[:50]}"
+                    )
+                    continue
+                seen_keys.add(dedup_key)
+
                 insert_rows.append((
                     date_str,
                     index_val,
-                    str(normalized.get("code", "")).strip(),
+                    code_val,
                     str(normalized.get("name", "")).strip(),
                     str(normalized.get("analysis")) if normalized.get("analysis") is not None else None,
                     _safe_float(normalized.get("close_price")),
@@ -208,7 +240,7 @@ def save_lhb_data_to_db(lhb_list: List[Dict[str, Any]]) -> bool:
                     _safe_float(normalized.get("turnover_ratio")),
                     _safe_float(normalized.get("turnover_rate")),
                     _safe_float(normalized.get("circulating_market_cap")),
-                    str(normalized.get("reason")) if normalized.get("reason") is not None else None,
+                    reason_str if reason_raw is not None else None,
                     _safe_float(normalized.get("post_1d")),
                     _safe_float(normalized.get("post_2d")),
                     _safe_float(normalized.get("post_5d")),

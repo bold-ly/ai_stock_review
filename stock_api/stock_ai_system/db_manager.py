@@ -465,6 +465,56 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='龙虎榜每日明细数据表';
                 """)
 
+                # 龙虎榜营业部列表表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS `lhb_yyb_list` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `trade_date` DATE NOT NULL COMMENT '上榜日',
+                        `yyb_code` VARCHAR(50) NOT NULL COMMENT '营业部代码',
+                        `yyb_name` VARCHAR(100) NOT NULL COMMENT '营业部名称',
+                        `buy_stock_count` INT DEFAULT 0 COMMENT '买入个股数',
+                        `sell_stock_count` INT DEFAULT 0 COMMENT '卖出个股数',
+                        `buy_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '买入总金额(元)',
+                        `sell_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '卖出总金额(元)',
+                        `net_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '总买卖净额(元)',
+                        `buy_stocks` TEXT DEFAULT NULL COMMENT '买入股票',
+                        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '系统入库时间',
+                        UNIQUE KEY `uk_date_code` (`trade_date`, `yyb_code`),
+                        INDEX `idx_trade_date` (`trade_date`),
+                        INDEX `idx_yyb_name` (`yyb_name`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='龙虎榜营业部列表数据表'
+                """)
+
+                # 龙虎榜营业部明细表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS `lhb_yyb_detail` (
+                        `id` INT AUTO_INCREMENT PRIMARY KEY,
+                        `trade_date` DATE NOT NULL COMMENT '交易日期',
+                        `yyb_code` VARCHAR(50) NOT NULL COMMENT '营业部代码',
+                        `yyb_name` VARCHAR(100) NOT NULL COMMENT '营业部名称',
+                        `yyb_short_name` VARCHAR(50) DEFAULT NULL COMMENT '营业部简称',
+                        `stock_code` VARCHAR(20) NOT NULL COMMENT '股票代码',
+                        `stock_name` VARCHAR(50) DEFAULT NULL COMMENT '股票名称',
+                        `change_pct` DECIMAL(10, 4) DEFAULT NULL COMMENT '涨跌幅(%)',
+                        `buy_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '买入金额(元)',
+                        `sell_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '卖出金额(元)',
+                        `net_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '净额(元)',
+                        `reason` VARCHAR(500) DEFAULT NULL COMMENT '上榜原因',
+                        `post_1d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后1日涨幅(%)',
+                        `post_2d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后2日涨幅(%)',
+                        `post_3d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后3日涨幅(%)',
+                        `post_5d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后5日涨幅(%)',
+                        `post_10d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后10日涨幅(%)',
+                        `post_20d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后20日涨幅(%)',
+                        `post_30d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后30日涨幅(%)',
+                        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '系统入库时间',
+                        UNIQUE KEY `uk_date_code_stock_reason` (`trade_date`, `yyb_code`, `stock_code`, `reason`(100)),
+                        INDEX `idx_trade_date` (`trade_date`),
+                        INDEX `idx_yyb_code` (`yyb_code`),
+                        INDEX `idx_stock_code` (`stock_code`)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='龙虎榜营业部明细数据表'
+                """)
+
                 # 人气排行榜表
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS popularity_rank (

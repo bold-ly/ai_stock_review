@@ -103,7 +103,7 @@ const fetchDetail = async () => {
       pageSize: pageSize.value
     })
     
-    if (res.code === 200 && res.data) {
+    if (res.success && res.data) {
       summary.value = res.data.summary || summary.value
       tableData.value = res.data.list || []
       total.value = res.data.total || 0

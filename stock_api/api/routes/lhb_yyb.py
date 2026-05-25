@@ -1,0 +1,90 @@
+"""
+龙虎榜营业部 (LHB YYB) API 路由
+"""
+from fastapi import APIRouter, HTTPException, Query
+from typing import Optional
+from datetime import datetime
+from models.common import BaseResponse
+from services.lhb_yyb_service import LhbYybService
+import logging
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+lhb_yyb_service = LhbYybService()
+
+
+@router.get("/hot-money/list", response_model=BaseResponse)
+async def get_hot_money_list(
+    date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
+    keyword: Optional[str] = Query(None, description="营业部名称关键词筛选"),
+):
+    """获取龙虎榜热门营业部列表"""
+    try:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
+
+        data = lhb_yyb_service.get_hot_money_list(date=date, keyword=keyword)
+
+        if not data:
+            return BaseResponse(
+                success=True,
+                message=f"暂无 {date} 的龙虎榜营业部数据",
+                data=[],
+            )
+
+        return BaseResponse(
+            success=True,
+            message=f"获取成功，共 {len(data)} 条记录",
+            data=data,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"获取热门营业部列表失败: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"获取热门营业部列表失败: {str(e)}")
+
+
+@router.get("/hot-money/detail", response_model=BaseResponse)
+async def get_hot_money_detail(
+    date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
+    name: str = Query(..., description="营业部名称"),
+    page: int = Query(1, ge=1, description="页码"),
+    pageSize: int = Query(10, ge=1, le=100, description="每页大小"),
+):
+    """获取龙虎榜营业部明细"""
+    try:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
+
+        data = lhb_yyb_service.get_hot_money_detail(
+            date=date, name=name, page=page, page_size=pageSize,
+        )
+
+        if not data or data.get("total", 0) == 0:
+            return BaseResponse(
+                success=True,
+                message=f"暂无营业部 [{name}] 在 {date} 的明细数据",
+                data={
+                    "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
+                    "list": [],
+                    "total": 0,
+                },
+            )
+
+        return BaseResponse(
+            success=True,
+            message=f"获取成功，共 {data['total']} 条记录",
+            data=data,
+        )
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"获取营业部明细失败: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"获取营业部明细失败: {str(e)}")
