@@ -20,7 +20,7 @@ router = APIRouter()
 async def radar_rank():
     """获取密集异动雷达·10日频率榜"""
     try:
-        data = get_radar_rank_list(use_cache=True)
+        data = get_radar_rank_list()
         return BaseResponse(
             success=True,
             message="获取异动频率榜成功",

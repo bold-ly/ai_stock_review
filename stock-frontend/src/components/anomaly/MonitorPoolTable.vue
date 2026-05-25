@@ -90,8 +90,8 @@ const cellStyle = {
 
 .col-code {
   font-size: 12px;
-  color: #606266;
-  font-family: 'Courier New', Courier, monospace;
+  color: #303133;
+  font-weight: 500;
 }
 
 .col-name {

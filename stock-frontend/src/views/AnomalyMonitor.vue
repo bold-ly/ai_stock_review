@@ -136,7 +136,7 @@ async function loadMockData() {
   await new Promise((resolve) => setTimeout(resolve, 400))
   cards.value = mockData.cards
   updateTime.value = mockData.updateTime
-  monitorPoolList.value = mockData.monitorPool.list
+  monitorPoolList.value = mockData.monitorPool.list.slice(0, 5)
   monitorPoolTotal.value = mockData.monitorPool.total
   radarRankList.value = mockData.radarRank.list.slice(0, 5)
 }
@@ -153,7 +153,7 @@ async function loadApiData() {
     updateTime.value = cardsRes.data.updateTime || formatNow()
   }
   if (poolRes.success) {
-    monitorPoolList.value = poolRes.data.list || []
+    monitorPoolList.value = (poolRes.data.list || []).slice(0, 5)
     monitorPoolTotal.value = poolRes.data.total || 0
   }
   if (radarRes.success) {

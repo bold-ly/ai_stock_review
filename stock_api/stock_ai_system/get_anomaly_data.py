@@ -1,29 +1,21 @@
 """
-严重异动监控 — 东方财富异动频率榜数据采集
-数据源: https://dycalchis.eastmoney.com/price-anomaly/count
+严重异动监控 — 东方财富数据采集
+数据源:
+  - 异动频率榜: https://dycalchis.eastmoney.com/price-anomaly/count
+  - 重点监控池: https://datacenter.eastmoney.com/securities/api/data/v1/get
 """
 import requests
 import logging
-from datetime import datetime
 from typing import List, Dict, Any, Optional
-
-try:
-    from db_manager import DatabaseManager
-except ImportError:
-    import os, sys
-    current_dir = os.path.dirname(__file__)
-    if current_dir not in sys.path:
-        sys.path.insert(0, current_dir)
-    from db_manager import DatabaseManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-EASTMONEY_API = "https://dycalchis.eastmoney.com/price-anomaly/count"
+RADAR_RANK_API = "https://dycalchis.eastmoney.com/price-anomaly/count"
+MONITOR_POOL_API = "https://datacenter.eastmoney.com/securities/api/data/v1/get"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0",
 }
-# Cookie 中的 st_si / st_psi / st_asi 等为会话级 token，有有效期，生产环境建议定期更新
 COOKIES = {
     "qgqp_b_id": "667288b63c35daa03558164571aa4ac3",
     "st_nvi": "hZJCT-hMWYRIPsFoDw98i570e",
@@ -31,6 +23,12 @@ COOKIES = {
     "st_psi": "20260525144233468-113807304294-3261013373",
     "st_asi": "20260525144138157-119122913307-1562396536-vip.yzydtx.dcyd.fqdj-2",
     "st_pvi": "04990917919706",
+}
+
+# UNUSUAL_TYPE 中文映射（后续确认触发条件后再调整）
+UNUSUAL_TYPE_MAP = {
+    "001": "异常波动",
+    "002": "严重异常波动",
 }
 
 
@@ -43,18 +41,22 @@ def _parse_price(val) -> Optional[float]:
         return None
 
 
+def _parse_date(val) -> str:
+    """截取日期部分 YYYY-MM-DD，空值返回空字符串"""
+    if not val:
+        return ""
+    return str(val)[:10]
+
+
+# ======================== 异动频率榜 ========================
+
 def fetch_radar_rank_from_api(
     page_size: int = 200,
     page_no: int = 1,
     sort_key: int = 0,
     sort_dir: int = 0,
 ) -> Optional[Dict[str, Any]]:
-    """
-    从东方财富接口获取异动频率榜原始数据
-
-    返回:
-        dict: { date, count, data: [{m, c, n, s, p, a, t, x, d}, ...] }
-    """
+    """从东方财富接口获取异动频率榜原始数据"""
     params = {
         "team": "h5",
         "product": "EastMoney",
@@ -68,28 +70,23 @@ def fetch_radar_rank_from_api(
         "sortDir": sort_dir,
     }
     try:
-        resp = requests.get(EASTMONEY_API, params=params, headers=HEADERS, cookies=COOKIES, timeout=15)
+        resp = requests.get(RADAR_RANK_API, params=params, headers=HEADERS, cookies=COOKIES, timeout=15)
         resp.raise_for_status()
         data = resp.json()
         if data.get("result") != 0:
-            logger.warning(f"东方财富接口返回异常: {data.get('msg')}")
+            logger.warning(f"东方财富异动频率榜接口返回异常: {data.get('msg')}")
             return None
         return data
     except requests.RequestException as e:
-        logger.error(f"请求东方财富异动频率榜失败: {e}")
+        logger.error(f"请求异动频率榜失败: {e}")
         return None
     except ValueError as e:
-        logger.error(f"解析JSON失败: {e}")
+        logger.error(f"解析异动频率榜JSON失败: {e}")
         return None
 
 
 def transform_radar_rank(api_data: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """
-    将东方财富API原始数据转换为前端所需格式
-
-    返回:
-        list: [{ rank, code, name, gain, price, maxDeviation, abnormalCount, market, statDays, tradeDate }]
-    """
+    """将东方财富API原始数据转换为前端所需格式"""
     records = api_data.get("data") or []
     trade_date = str(api_data.get("date", ""))
 
@@ -110,160 +107,80 @@ def transform_radar_rank(api_data: Dict[str, Any]) -> List[Dict[str, Any]]:
     return result
 
 
-def save_radar_rank_to_db(records: List[Dict[str, Any]]):
-    """将异动频率榜数据存入数据库"""
-    if not records:
-        logger.info("无数据需要存储")
-        return
+# ======================== 重点监控池 ========================
 
-    db = DatabaseManager()
-    conn = db.get_connection()
-    if not conn:
-        logger.error("无法连接数据库")
-        return
-
-    try:
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS anomaly_radar_rank (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                trade_date DATE NOT NULL,
-                rank_order INT NOT NULL,
-                code VARCHAR(10) NOT NULL,
-                name VARCHAR(50),
-                market INT DEFAULT 0,
-                price DECIMAL(10, 2),
-                gain DECIMAL(10, 4),
-                max_deviation DECIMAL(10, 4),
-                abnormal_count INT DEFAULT 0,
-                stat_days INT DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY uk_date_code (trade_date, code),
-                INDEX idx_trade_date (trade_date),
-                INDEX idx_rank (trade_date, rank_order)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-
-        insert_sql = """
-            INSERT INTO anomaly_radar_rank
-                (trade_date, rank_order, code, name, market, price, gain, max_deviation, abnormal_count, stat_days)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE
-                rank_order = VALUES(rank_order),
-                name = VALUES(name),
-                price = VALUES(price),
-                gain = VALUES(gain),
-                max_deviation = VALUES(max_deviation),
-                abnormal_count = VALUES(abnormal_count),
-                stat_days = VALUES(stat_days)
-        """
-
-        # 转换 tradeDate 格式：20260525 -> 2026-05-25
-        td = records[0].get("tradeDate", "")
-        trade_date_fmt = f"{td[:4]}-{td[4:6]}-{td[6:8]}" if len(td) >= 8 else td
-
-        for r in records:
-            cursor.execute(insert_sql, (
-                trade_date_fmt,
-                r.get("rank"),
-                r.get("code"),
-                r.get("name"),
-                r.get("market"),
-                r.get("price"),
-                r.get("gain"),
-                r.get("maxDeviation"),
-                r.get("abnormalCount"),
-                r.get("statDays"),
-            ))
-
-        conn.commit()
-        logger.info(f"成功存储 {len(records)} 条异动频率榜数据")
-
-    except Exception as e:
-        conn.rollback()
-        logger.error(f"存储异动频率榜数据失败: {e}")
-        raise
-    finally:
-        cursor.close()
-        conn.close()
-
-
-def get_radar_rank_from_db(trade_date: Optional[str] = None) -> List[Dict[str, Any]]:
+def fetch_monitor_pool_from_api() -> Optional[Dict[str, Any]]:
     """
-    从数据库读取异动频率榜数据
-
-    参数:
-        trade_date: 交易日 (YYYY-MM-DD)，默认取最新日期
-
-    返回:
-        list: [{ rank, code, name, gain, price, maxDeviation, abnormalCount, market, statDays, tradeDate }]
+    从东方财富接口获取重点监控证券数据（全部页）
     """
-    db = DatabaseManager()
-    conn = db.get_connection()
-    if not conn:
-        logger.error("无法连接数据库")
-        return []
+    all_data = []
+    page_no = 1
 
-    try:
-        cursor = conn.cursor(dictionary=True)
+    while True:
+        params = {
+            "pageNumber": page_no,
+            "pageSize": "50",
+            "sortTypes": "-1,-1",
+            "sortColumns": "NOTICE_DATE,END_DATE",
+            "source": "SECURITIES",
+            "client": "APP",
+            "reportName": "RPT_APP_UNUSUALBASIC",
+            "columns": "SECUCODE,SECURITY_CODE,SECURITY_NAME_ABBR,UNUSUAL_TYPE,START_DATE,END_DATE,INFO_CODE,NOTICE_DATE,UNUSUAL_REASON,UNUSUAL_REASON_TYPE,MRAKET_TYPE,PREDICT_START_DATE,PREDICT_END_DATE,IS_HIS",
+            "filter": '(UNUSUAL_TYPE="002")(IS_HIS="1")',
+            "v": "05474366780167972",
+        }
+        try:
+            resp = requests.get(MONITOR_POOL_API, params=params, headers=HEADERS, timeout=15)
+            resp.raise_for_status()
+            body = resp.json()
+            if not body.get("success"):
+                logger.warning(f"重点监控池接口返回失败")
+                break
 
-        if trade_date:
-            cursor.execute("""
-                SELECT rank_order AS `rank`, code, name, market, price, gain,
-                       max_deviation AS maxDeviation, abnormal_count AS abnormalCount,
-                       stat_days AS statDays, trade_date AS tradeDate
-                FROM anomaly_radar_rank
-                WHERE trade_date = %s
-                ORDER BY rank_order ASC
-            """, (trade_date,))
-        else:
-            cursor.execute("""
-                SELECT rank_order AS `rank`, code, name, market, price, gain,
-                       max_deviation AS maxDeviation, abnormal_count AS abnormalCount,
-                       stat_days AS statDays, trade_date AS tradeDate
-                FROM anomaly_radar_rank
-                WHERE trade_date = (SELECT MAX(trade_date) FROM anomaly_radar_rank)
-                ORDER BY rank_order ASC
-            """)
+            result = body.get("result") or {}
+            page_data = result.get("data") or []
+            all_data.extend(page_data)
 
-        rows = cursor.fetchall()
-        # 将 Decimal 转为 float
-        for r in rows:
-            for k in ("price", "gain", "maxDeviation"):
-                if r.get(k) is not None:
-                    r[k] = float(r[k])
-            if r.get("abnormalCount") is not None:
-                r["abnormalCount"] = int(r["abnormalCount"])
-            r["tradeDate"] = str(r.get("tradeDate", ""))
-        return rows
+            total_pages = result.get("pages", 1)
+            if page_no >= total_pages:
+                break
+            page_no += 1
 
-    except Exception as e:
-        logger.error(f"读取异动频率榜数据失败: {e}")
-        return []
-    finally:
-        cursor.close()
-        conn.close()
+        except requests.RequestException as e:
+            logger.error(f"请求重点监控池失败: {e}")
+            return None
+        except ValueError as e:
+            logger.error(f"解析重点监控池JSON失败: {e}")
+            return None
+
+    return {"data": all_data, "total": len(all_data)}
 
 
-def fetch_and_save_radar_rank() -> Optional[List[Dict[str, Any]]]:
+def transform_monitor_pool(api_data: Dict[str, Any]) -> Dict[str, Any]:
     """
-    从东方财富拉取数据并存储到数据库（每日定时任务调用）
+    将重点监控池API数据转换为前端格式
+    字段映射: SECURITY_CODE→code, SECURITY_NAME_ABBR→name,
+             PREDICT_START_DATE~PREDICT_END_DATE→监控区间,
+             UNUSUAL_TYPE→status
     """
-    logger.info("开始采集异动频率榜数据...")
-    api_data = fetch_radar_rank_from_api()
-    if not api_data:
-        logger.warning("采集失败，接口未返回有效数据")
-        return None
+    records = api_data.get("data") or []
 
-    records = transform_radar_rank(api_data)
-    if records:
-        save_radar_rank_to_db(records)
-        logger.info(f"采集完成: {len(records)} 条记录, 日期: {records[0].get('tradeDate')}")
-    else:
-        logger.info("当日无异动频率榜数据")
-    return records
+    items = []
+    for r in records:
+        start_date = _parse_date(r.get("PREDICT_START_DATE"))
+        end_date = _parse_date(r.get("PREDICT_END_DATE"))
+        unusual_type = r.get("UNUSUAL_TYPE", "")
+        status = UNUSUAL_TYPE_MAP.get(unusual_type, "异常波动")
 
+        items.append({
+            "code": r.get("SECURITY_CODE", ""),
+            "name": r.get("SECURITY_NAME_ABBR", ""),
+            "startDate": start_date,
+            "endDate": end_date,
+            "status": status,
+        })
 
-if __name__ == "__main__":
-    fetch_and_save_radar_rank()
+    return {
+        "total": api_data.get("total", len(items)),
+        "list": items,
+    }
