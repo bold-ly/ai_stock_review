@@ -211,22 +211,16 @@ const routes = [
       },
       // ===== 异动 =====
       {
-        path: 'abnormal-order',
-        name: 'AbnormalOrder',
-        component: PLACEHOLDER,
-        meta: { title: '盘口异动', icon: 'Monitor', category: '异动' },
+        path: 'anomaly-monitor',
+        name: 'AnomalyMonitor',
+        component: () => import('@/views/AnomalyMonitor.vue'),
+        meta: { title: '严重异动监控', icon: 'Monitor', category: '异动' },
       },
       {
-        path: 'abnormal-capital',
-        name: 'AbnormalCapital',
+        path: 'abnormal-seal-board',
+        name: 'AbnormalSealBoard',
         component: PLACEHOLDER,
-        meta: { title: '资金异动', icon: 'Coin', category: '异动' },
-      },
-      {
-        path: 'abnormal-announcement',
-        name: 'AbnormalAnnouncement',
-        component: PLACEHOLDER,
-        meta: { title: '公告异动', icon: 'ChatDotSquare', category: '异动' },
+        meta: { title: '个股封板信息', icon: 'Top', category: '异动' },
       },
       // ===== 避雷 =====
       {
@@ -253,12 +247,6 @@ const routes = [
         name: 'PopularityRank',
         component: () => import('@/views/PopularityRank.vue'),
         meta: { title: 'A股人气排行', icon: 'User', category: '龙头' },
-      },
-      {
-        path: 'anomaly-monitor',
-        name: 'AnomalyMonitor',
-        component: () => import('@/views/AnomalyMonitor.vue'),
-        meta: { title: '严重异动监控', icon: 'Monitor', category: '异动' },
       },
       {
         path: 'custom',
