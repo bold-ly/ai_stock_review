@@ -8,7 +8,7 @@ import {
   MagicStick, Aim, Rank, Share,
   Medal, CircleCheck, User, Link,
   Clock, Brush,
-  Monitor, Coin, ChatDotSquare,
+  Monitor,
   SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose,
 } from '@element-plus/icons-vue'
 
@@ -21,7 +21,7 @@ const iconMap = {
   MagicStick, Aim, Rank, Share,
   Medal, CircleCheck, User, Link,
   Clock, Brush,
-  Monitor, Coin, ChatDotSquare,
+  Monitor,
   SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose,
 }
 
@@ -92,9 +92,8 @@ const menuConfig = [
   },
   {
     id: 'abnormal', label: '异动', icon: 'Warning', children: [
-      { id: 'abnormal-order', label: '盘口异动', path: '/abnormal-order', icon: 'Monitor' },
-      { id: 'abnormal-capital', label: '资金异动', path: '/abnormal-capital', icon: 'Coin' },
-      { id: 'abnormal-announcement', label: '公告异动', path: '/abnormal-announcement', icon: 'ChatDotSquare' },
+      { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
+      { id: 'abnormal-seal-board', label: '个股封板信息', path: '/abnormal-seal-board', icon: 'Top' },
     ],
   },
   {
