@@ -68,7 +68,7 @@ const routes = [
       {
         path: 'capital-hot-money-lhb',
         name: 'CapitalHotMoneyLhb',
-        component: PLACEHOLDER,
+        component: () => import('@/views/CapitalHotMoneyLhb.vue'),
         meta: { title: '游资龙虎榜', icon: 'Medal', category: '资金' },
       },
       {
