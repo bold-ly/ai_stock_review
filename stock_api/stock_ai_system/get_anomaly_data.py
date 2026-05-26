@@ -396,10 +396,12 @@ def fetch_severe_cards_data() -> Dict[str, Any]:
         key=lambda r: r.get("NOTICE_DATE", "") or "",
         reverse=True,
     )
-    selected = sorted_list[:8]
+    selected = sorted_list[:20]
 
     cards = []
     for r in selected:
+        if len(cards) >= 8:
+            break
         code = r.get("SECURITY_CODE", "")
         name = r.get("SECURITY_NAME_ABBR", "")
         start_date = r.get("START_DATE") or r.get("PREDICT_START_DATE", "")
