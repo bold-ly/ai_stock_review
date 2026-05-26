@@ -74,7 +74,7 @@ const routes = [
       {
         path: 'capital-hot-money-direction',
         name: 'CapitalHotMoneyDirection',
-        component: PLACEHOLDER,
+        component: () => import('@/views/CapitalHotMoneyDirection.vue'),
         meta: { title: '游资方向', icon: 'Share', category: '资金' },
       },
       {

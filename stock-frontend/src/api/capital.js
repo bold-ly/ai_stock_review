@@ -38,3 +38,30 @@ export async function getCapitalSealFund(params = {}) {
 
   return unwrapPayload(response)
 }
+
+export async function getHotMoneyDirectionStats(params = {}) {
+  const response = await silentRequest({
+    url: '/api/v1/capital/hot-money-direction-stats',
+    method: 'get',
+    params,
+  })
+  return unwrapPayload(response)
+}
+
+export async function getHotMoneyDirectionSectors(params = {}) {
+  const response = await silentRequest({
+    url: '/api/v1/capital/hot-money-direction-sectors',
+    method: 'get',
+    params,
+  })
+  return unwrapPayload(response)
+}
+
+export async function getHotMoneyDirectionSectorDetail(params = {}) {
+  const response = await silentRequest({
+    url: '/api/v1/capital/hot-money-direction-sector-detail',
+    method: 'get',
+    params,
+  })
+  return unwrapPayload(response)
+}
