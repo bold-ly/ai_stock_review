@@ -92,43 +92,6 @@ def fetch_news_cls(retry_count: int = 3) -> List[Dict[str, Any]]:
     return _fetch_with_retry(_fetch, retry_count)
 
 
-def fetch_news_cctv(retry_count: int = 3) -> List[Dict[str, Any]]:
-    """
-    获取央视新闻（当天）
-    接口: news_cctv
-    字段: date、title、content
-    """
-    print("正在获取央视新闻 [news_cctv]...")
-
-    today_str = datetime.now().strftime("%Y%m%d")
-
-    def _fetch():
-        df = ak.news_cctv(date=today_str)
-        if df is None or df.empty:
-            return None
-        result = []
-        for _, row in df.iterrows():
-            title = _safe_str(row.get("title", ""))
-            if not title:
-                continue
-            result.append({
-                "title": title,
-                "content": _safe_str(row.get("content", "")),
-                "source": "央视新闻",
-                "publish_time": _safe_str(row.get("date", "")),
-            })
-        print(f"  获取成功 ({today_str})，本日 {len(result)} 条")
-        return result
-
-    all_news = _fetch_with_retry(_fetch, retry_count) or []
-
-    if all_news:
-        print(f"  央视新闻共获取 {len(all_news)} 条")
-    else:
-        print("  央视新闻获取失败")
-    return all_news
-
-
 def fetch_news_em(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     获取东方财富全球财经快讯
@@ -509,31 +472,26 @@ def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     except Exception as e:
         print(f"获取同花顺财经新闻失败: {e}")
 
-    # 4. 央视新闻
-    try:
-        all_news.extend(fetch_news_cctv(retry_count))
-    except Exception as e:
-        print(f"获取央视新闻失败: {e}")
 
-    # 5. 东方财富全球快讯
+    # 4. 东方财富全球快讯
     try:
         all_news.extend(fetch_news_em(retry_count))
     except Exception as e:
         print(f"获取东方财富全球快讯失败: {e}")
 
-    # 6. 财新网
+    # 5. 财新网
     try:
         all_news.extend(fetch_news_cx(retry_count))
     except Exception as e:
         print(f"获取财新网新闻失败: {e}")
 
-    # 7. 个股新闻（沪深300核心成分股）
+    # 6. 个股新闻（沪深300核心成分股）
     try:
         all_news.extend(fetch_news_stock_news_em(retry_count=retry_count))
     except Exception as e:
         print(f"获取个股新闻失败: {e}")
 
-    # 8. 华尔街见闻
+    # 7. 华尔街见闻
     try:
         all_news.extend(fetch_news_wallstreetcn(retry_count))
     except Exception as e:

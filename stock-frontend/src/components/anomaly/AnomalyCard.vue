@@ -50,7 +50,7 @@ const props = defineProps({
 defineEmits(['click'])
 
 const statusText = computed(() => {
-  return props.card.status === '已触发' ? '已触发' : '雷炸'
+  return props.card.status === '已触发' ? '已触发' : '临界'
 })
 
 const statusClass = computed(() => {
