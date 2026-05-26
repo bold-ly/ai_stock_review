@@ -330,14 +330,17 @@ def save_yyb_detail_to_db(records: List[Dict[str, Any]]) -> bool:
     try:
         cursor = conn.cursor()
         from collections import defaultdict
-        grouped = defaultdict(list)
+        grouped = defaultdict(lambda: defaultdict(list))
 
         for item in records:
             val = item.get("交易日期") or item.get("trade_date")
             if val:
                 try:
                     date_str = to_date_str(val)
-                    grouped[date_str].append(item)
+                    yyb_code_raw = str(
+                        item.get("yyb_code", "") or item.get("营业部代码", "")
+                    ).strip()
+                    grouped[date_str][yyb_code_raw].append(item)
                 except Exception as e:
                     logger.error(f"解析交易日期失败: {val}, 错误: {e}")
 
@@ -347,52 +350,56 @@ def save_yyb_detail_to_db(records: List[Dict[str, Any]]) -> bool:
             conn.close()
             return False
 
-        for date_str, rows in grouped.items():
-            cursor.execute("DELETE FROM lhb_yyb_detail WHERE trade_date = %s", (date_str,))
-
-            insert_rows = []
-            seen_keys = set()  # 批次内去重，唯一键: (yyb_code, stock_code, reason[:100])
-            for item in rows:
-                normalized = {YYB_DETAIL_KEY_MAPPING.get(k, k): v for k, v in item.items()}
-                stock_code = str(normalized.get("stock_code", "")).strip()
-                yyb_code = str(normalized.get("yyb_code", "")).strip()
-                if not stock_code or not yyb_code:
-                    continue
-
-                reason_raw = normalized.get("reason")
-                reason_str = str(reason_raw) if reason_raw is not None else ""
-                dedup_key = (yyb_code, stock_code, reason_str[:100])
-                if dedup_key in seen_keys:
-                    logger.warning(
-                        f"批次内重复明细记录已跳过: date={date_str} yyb={yyb_code} "
-                        f"stock={stock_code} reason={reason_str[:50]}"
-                    )
-                    continue
-                seen_keys.add(dedup_key)
-
-                post_values = tuple(
-                    _safe_float(normalized.get(f"post_{i}d"))
-                    for i in _POST_DAYS
+        for date_str, yyb_groups in grouped.items():
+            for yyb_code, rows in yyb_groups.items():
+                cursor.execute(
+                    "DELETE FROM lhb_yyb_detail WHERE trade_date = %s AND yyb_code = %s",
+                    (date_str, yyb_code),
                 )
 
-                insert_rows.append((
-                    date_str,
-                    yyb_code,
-                    str(normalized.get("yyb_name", "")).strip(),
-                    str(normalized.get("yyb_short_name", "")).strip(),
-                    stock_code,
-                    str(normalized.get("stock_name", "")).strip(),
-                    _safe_float(normalized.get("change_pct")),
-                    _safe_float(normalized.get("buy_amount")),
-                    _safe_float(normalized.get("sell_amount")),
-                    _safe_float(normalized.get("net_amount")),
-                    reason_str if reason_raw is not None else None,
-                    *post_values,
-                ))
+                insert_rows = []
+                seen_keys = set()  # 批次内去重，唯一键: (yyb_code, stock_code, reason[:100])
+                for item in rows:
+                    normalized = {YYB_DETAIL_KEY_MAPPING.get(k, k): v for k, v in item.items()}
+                    stock_code = str(normalized.get("stock_code", "")).strip()
+                    yyb_code = str(normalized.get("yyb_code", "")).strip()
+                    if not stock_code or not yyb_code:
+                        continue
 
-            if insert_rows:
-                cursor.executemany(YYB_DETAIL_INSERT_SQL, insert_rows)
-                logger.info(f"已批量写入营业部明细 {date_str}，共 {len(insert_rows)} 条")
+                    reason_raw = normalized.get("reason")
+                    reason_str = str(reason_raw) if reason_raw is not None else ""
+                    dedup_key = (yyb_code, stock_code, reason_str[:100])
+                    if dedup_key in seen_keys:
+                        logger.warning(
+                            f"批次内重复明细记录已跳过: date={date_str} yyb={yyb_code} "
+                            f"stock={stock_code} reason={reason_str[:50]}"
+                        )
+                        continue
+                    seen_keys.add(dedup_key)
+
+                    post_values = tuple(
+                        _safe_float(normalized.get(f"post_{i}d"))
+                        for i in _POST_DAYS
+                    )
+
+                    insert_rows.append((
+                        date_str,
+                        yyb_code,
+                        str(normalized.get("yyb_name", "")).strip(),
+                        str(normalized.get("yyb_short_name", "")).strip(),
+                        stock_code,
+                        str(normalized.get("stock_name", "")).strip(),
+                        _safe_float(normalized.get("change_pct")),
+                        _safe_float(normalized.get("buy_amount")),
+                        _safe_float(normalized.get("sell_amount")),
+                        _safe_float(normalized.get("net_amount")),
+                        reason_str if reason_raw is not None else None,
+                        *post_values,
+                    ))
+
+                if insert_rows:
+                    cursor.executemany(YYB_DETAIL_INSERT_SQL, insert_rows)
+                    logger.info(f"已批量写入营业部明细 {date_str}，共 {len(insert_rows)} 条")
 
         conn.commit()
         cursor.close()
