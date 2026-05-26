@@ -65,3 +65,21 @@ export async function getHotMoneyDirectionSectorDetail(params = {}) {
   })
   return unwrapPayload(response)
 }
+
+export async function getListedStatCharts(params = {}) {
+  const response = await silentRequest({
+    url: '/api/v1/capital/listed-stat-charts',
+    method: 'get',
+    params,
+  })
+  return unwrapPayload(response)
+}
+
+export async function getListedStatList(params = {}) {
+  const response = await silentRequest({
+    url: '/api/v1/capital/listed-stat-list',
+    method: 'get',
+    params,
+  })
+  return unwrapPayload(response)
+}

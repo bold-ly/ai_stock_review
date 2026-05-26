@@ -80,7 +80,7 @@ const routes = [
       {
         path: 'capital-listed-stat',
         name: 'CapitalListedStat',
-        component: PLACEHOLDER,
+        component: () => import('@/views/CapitalListedStat.vue'),
         meta: { title: '上榜统计', icon: 'Histogram', category: '资金' },
       },
       {
