@@ -2,16 +2,15 @@
 上榜统计数据获取与聚合模块
 
 数据源:
-  - stock_lhb_detail_em(start, end)  → 龙虎榜个股明细
-  - stock_lhb_hyyyb_em(start, end)   → 活跃营业部 (机构/游资判别)
+  - stock_lhb_detail_em(start, end)        → 龙虎榜个股明细 (总量)
+  - stock_lhb_jgstatistic_em(symbol)       → 机构席位追踪 (机构净买额/次数)
 
 聚合输出: chart_data (板块环形图) + list_data (上榜频次明细表)
 """
-import os
-import sys
 import logging
 from datetime import datetime, timedelta
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Dict, Any, Optional, Tuple
 
 import akshare as ak
@@ -32,7 +31,10 @@ def _get_trade_calendar() -> set:
         return _trade_calendar_cache
     try:
         df = ak.tool_trade_date_hist_sina()
-        _trade_calendar_cache = set(df["trade_date"].astype(str).tolist())
+        _trade_calendar_cache = set(
+            d.replace("-", "").replace("/", "").strip()
+            for d in df["trade_date"].astype(str).tolist()
+        )
         logger.info(f"交易日历加载完成, {len(_trade_calendar_cache)} 个交易日")
     except Exception as e:
         logger.warning(f"交易日历加载失败: {e}, 使用日历天数估算")
@@ -95,121 +97,94 @@ def fetch_lhb_daily_detail(start_date: str, end_date: str) -> List[Dict[str, Any
         return []
 
 
-def fetch_yyb_list(start_date: str, end_date: str) -> List[Dict[str, Any]]:
+def fetch_institution_data() -> Dict[str, Dict[str, float]]:
     """
-    拉取活跃营业部列表
+    拉取机构席位追踪数据
 
-    调用: ak.stock_lhb_hyyyb_em(start_date, end_date)
-    返回: [{营业部名称, 上榜日, 买入个股数, 卖出个股数,
-            买入总金额, 卖出总金额, 总买卖净额, 买入股票}, ...]
+    调用: ak.stock_lhb_jgstatistic_em(symbol="近一月")
+    返回: {股票代码: {"inst_net": 机构净买额, "inst_buy": 机构买入次数, "inst_sell": 机构卖出次数}}
     """
-    logger.info(f"拉取营业部列表: {start_date} ~ {end_date}")
+    logger.info("拉取机构席位追踪数据 (近一月)")
     try:
-        df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+        df = ak.stock_lhb_jgstatistic_em(symbol="近一月")
         if df is None or df.empty:
-            logger.warning("营业部列表为空")
-            return []
-        records = df.to_dict(orient="records")
-        logger.info(f"营业部列表: {len(records)} 条")
-        return records
+            logger.warning("机构席位追踪数据为空")
+            return {}
+        result = {}
+        for _, row in df.iterrows():
+            code = str(row.get("代码", "")).strip()
+            if not code:
+                continue
+            result[code] = {
+                "inst_net": float(row.get("机构净买额", 0) or 0),
+                "inst_buy": int(row.get("机构买入次数", 0) or 0),
+                "inst_sell": int(row.get("机构卖出次数", 0) or 0),
+            }
+        logger.info(f"机构席位追踪: {len(result)} 只股票")
+        return result
     except Exception as e:
-        logger.error(f"拉取营业部列表失败: {e}")
-        return []
-
-
-# ── 分类工具 ────────────────────────────────────────────────
-
-def is_institution(yyb_name: str) -> bool:
-    """判断营业部是否为机构席位"""
-    return "机构专用" in str(yyb_name)
-
-
-def build_name_code_map(detail_records: List[Dict]) -> Dict[str, str]:
-    """从龙虎榜明细建立 股票名称→代码 映射"""
-    mapping = {}
-    for r in detail_records:
-        name = str(r.get("名称", "")).strip()
-        code = str(r.get("代码", "")).strip()
-        if name and code:
-            if name not in mapping:
-                mapping[name] = code
-    return mapping
+        logger.error(f"拉取机构席位追踪数据失败: {e}")
+        return {}
 
 
 # ── 板块映射 ────────────────────────────────────────────────
 
-def get_stock_sector(code: str) -> str:
-    """查询个股所属概念板块, 返回第一个匹配的概念名"""
+_sector_cache: Optional[Dict[str, str]] = None
+
+
+def _load_sector_map() -> Dict[str, str]:
+    """全量加载股票→板块映射 (一次DB查询, 内存缓存)"""
+    global _sector_cache
+    if _sector_cache is not None:
+        return _sector_cache
     try:
         from db_manager import DatabaseManager
         db = DatabaseManager()
-        concepts = db.get_stock_concept_map(code)
-        if concepts:
-            return list(concepts)[0]
+        raw = db.get_stock_concept_map(code=None)
+        _sector_cache = {}
+        for code, concepts in (raw or {}).items():
+            if concepts:
+                _sector_cache[code] = list(concepts)[0]
+        logger.info(f"板块映射加载完成: {len(_sector_cache)} 只股票")
     except Exception as e:
-        logger.warning(f"板块映射查询失败 code={code}: {e}")
-    return "未知板块"
+        logger.warning(f"板块映射加载失败: {e}")
+        _sector_cache = {}
+    return _sector_cache
+
+
+def get_stock_sector(code: str) -> str:
+    """查询个股所属概念板块"""
+    mapping = _load_sector_map()
+    return mapping.get(code, "未知板块")
 
 
 # ── 核心聚合 ────────────────────────────────────────────────
 
-def _aggregate_yyb_to_stocks(
-    yyb_records: List[Dict],
-    name_code_map: Dict[str, str],
-) -> Dict[str, Dict[str, float]]:
-    """
-    将营业部数据拆解到个股
-
-    返回: {stock_code: {"inst_net": float, "hot_net": float}}
-    """
-    stock_amounts: Dict[str, Dict[str, float]] = defaultdict(
-        lambda: {"inst_net": 0.0, "hot_net": 0.0}
-    )
-
-    for row in yyb_records:
-        yyb_name = str(row.get("营业部名称", ""))
-        inst_flag = is_institution(yyb_name)
-        key = "inst_net" if inst_flag else "hot_net"
-
-        buy_stocks_str = str(row.get("买入股票", ""))
-        buy_count = float(row.get("买入个股数", 0) or 0)
-        sell_count = float(row.get("卖出个股数", 0) or 0)
-        net_amount = float(row.get("总买卖净额", 0) or 0)
-        buy_amount = float(row.get("买入总金额", 0) or 0)
-        sell_amount = float(row.get("卖出总金额", 0) or 0)
-
-        total_count = buy_count + sell_count
-        if total_count <= 0 or net_amount == 0:
-            continue
-
-        buy_names = [n.strip() for n in buy_stocks_str.split() if n.strip()]
-
-        per_stock_net = net_amount / total_count
-
-        for sname in buy_names:
-            code = name_code_map.get(sname)
-            if code:
-                stock_amounts[code][key] += per_stock_net
-
-    return dict(stock_amounts)
-
-
 def _aggregate_chart_data(
-    stock_amounts: Dict[str, Dict[str, float]],
+    inst_lookup: Dict[str, Dict[str, float]],
     code_sector_map: Dict[str, str],
+    detail_records: List[Dict],
 ) -> Dict[str, Any]:
     """
     按板块聚合环形图数据
 
+    inst_lookup: {code: {"inst_net": ..., "inst_buy": ..., "inst_sell": ...}}
     返回: {instTotal, hotTotal, instData: [{name, value}], hotData: [{name, value}]}
     """
     sector_inst: Dict[str, float] = defaultdict(float)
     sector_hot: Dict[str, float] = defaultdict(float)
 
-    for code, amounts in stock_amounts.items():
+    for row in detail_records:
+        code = str(row.get("代码", "")).strip()
+        if not code:
+            continue
+        lhb_net = float(row.get("龙虎榜净买额", 0) or 0)
+        inst_net = inst_lookup.get(code, {}).get("inst_net", 0)
+        hot_net = lhb_net - inst_net
+
         sector = code_sector_map.get(code, "未知板块")
-        sector_inst[sector] += amounts.get("inst_net", 0)
-        sector_hot[sector] += amounts.get("hot_net", 0)
+        sector_inst[sector] += inst_net
+        sector_hot[sector] += hot_net
 
     YI = 100_000_000
 
@@ -235,7 +210,7 @@ def _aggregate_chart_data(
 
 def _aggregate_list_data(
     detail_records: List[Dict],
-    stock_amounts: Dict[str, Dict[str, float]],
+    inst_lookup: Dict[str, Dict[str, float]],
     code_sector_map: Dict[str, str],
 ) -> List[Dict[str, Any]]:
     """
@@ -262,14 +237,15 @@ def _aggregate_list_data(
 
     result = []
     for idx, (code, info) in enumerate(stock_info.items()):
-        amounts = stock_amounts.get(code, {"inst_net": 0.0, "hot_net": 0.0})
-        inst_net = amounts.get("inst_net", 0)
-        hot_net = amounts.get("hot_net", 0)
+        inst = inst_lookup.get(code, {})
+        inst_net = inst.get("inst_net", 0)
+        lhb_net = info["lhb_net"]
+        hot_net = lhb_net - inst_net
 
         sector = code_sector_map.get(code, "未知板块")
 
-        inst_buy = 1 if inst_net > 0 else 0
-        inst_sell = 1 if inst_net < 0 else 0
+        inst_buy = inst.get("inst_buy", 0)
+        inst_sell = inst.get("inst_sell", 0)
         hot_buy = 1 if hot_net > 0 else 0
         hot_sell = 1 if hot_net < 0 else 0
 
@@ -283,7 +259,7 @@ def _aggregate_list_data(
             "instSellCount": inst_sell,
             "hotBuyCount": hot_buy,
             "hotSellCount": hot_sell,
-            "lhbNetAmount": round(info["lhb_net"] / WAN, 2),
+            "lhbNetAmount": round(lhb_net / WAN, 2),
             "instNetAmount": round(inst_net / WAN, 2),
             "hotNetAmount": round(hot_net / WAN, 2),
         })
@@ -310,24 +286,27 @@ def compute_listed_stat(
     start_date, end_date_clean = get_trade_dates_before(end_date, days)
     logger.info(f"上榜统计计算: {start_date} ~ {end_date_clean} ({days}日)")
 
-    detail = fetch_lhb_daily_detail(start_date, end_date_clean)
-    yyb_list = fetch_yyb_list(start_date, end_date_clean)
+    # 并行拉取: 龙虎榜明细 + 机构席位追踪
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        future_detail = executor.submit(fetch_lhb_daily_detail, start_date, end_date_clean)
+        future_inst = executor.submit(fetch_institution_data)
+        detail = future_detail.result()
+        inst_lookup = future_inst.result()
 
     if not detail:
         logger.warning("龙虎榜明细为空, 返回空数据")
         return _empty_chart_data(), []
 
-    name_code_map = build_name_code_map(detail)
+    # 板块映射
     code_sector_map = {}
     for r in detail:
         code = str(r.get("代码", "")).strip()
         if code and code not in code_sector_map:
             code_sector_map[code] = get_stock_sector(code)
 
-    stock_amounts = _aggregate_yyb_to_stocks(yyb_list, name_code_map)
-
-    chart_data = _aggregate_chart_data(stock_amounts, code_sector_map)
-    list_data = _aggregate_list_data(detail, stock_amounts, code_sector_map)
+    # 聚合
+    chart_data = _aggregate_chart_data(inst_lookup, code_sector_map, detail)
+    list_data = _aggregate_list_data(detail, inst_lookup, code_sector_map)
 
     logger.info(
         f"上榜统计完成: chart板块数 inst={len(chart_data['instData'])} "

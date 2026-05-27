@@ -14,7 +14,7 @@ stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 if stock_ai_system_path not in sys.path:
     sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from get_listed_stat_data import compute_listed_stat
+from stock_ai_system.get_listed_stat_data import compute_listed_stat
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
