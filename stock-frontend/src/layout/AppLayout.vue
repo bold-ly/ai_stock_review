@@ -32,7 +32,8 @@ const { collapsed } = useMenu()
 <style scoped>
 .app-layout {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
   background: #f0f2f5;
 }
 
@@ -52,5 +53,7 @@ const { collapsed } = useMenu()
 .layout-content {
   flex: 1;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
 }
 </style>

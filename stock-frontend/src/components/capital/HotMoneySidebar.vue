@@ -58,7 +58,13 @@ import { getHotMoneyList } from '@/api/hotMoney'
 
 const emit = defineEmits(['select'])
 
-const queryDate = ref('2026-04-22')
+const getYesterday = () => {
+  const date = new Date()
+  date.setDate(date.getDate() - 1) // 把日期减去 1 天
+  return date.toISOString().split('T')[0]
+}
+
+const queryDate = ref(getYesterday())
 const keyword = ref('')
 const listData = ref([])
 const activeName = ref('')
@@ -88,9 +94,10 @@ const fetchList = async () => {
 
 const handleSelect = (item) => {
   activeName.value = item.name
-  emit('select', { 
-    date: queryDate.value, 
-    name: item.name 
+  emit('select', {
+    date: queryDate.value,
+    name: item.name,
+    yybCode: item.yybCode
   })
 }
 
@@ -98,7 +105,12 @@ const handleRefresh = () => {
   fetchList()
   // Trigger re-selection to refresh right side if already selected
   if (activeName.value) {
-    emit('select', { date: queryDate.value, name: activeName.value })
+    const activeItem = listData.value.find(item => item.name === activeName.value)
+    emit('select', {
+      date: queryDate.value,
+      name: activeName.value,
+      yybCode: activeItem?.yybCode || ''
+    })
   }
 }
 
@@ -121,7 +133,11 @@ onMounted(() => {
 .sidebar-container {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
   background-color: #fff;
   border-radius: 4px;
 }
