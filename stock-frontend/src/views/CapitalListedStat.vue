@@ -15,10 +15,9 @@
         />
         
         <el-select v-model="periodMode" class="period-select input-control ml-16" @change="refreshData">
-          <el-option label="近3日" value="3" />
           <el-option label="近5日" value="5" />
           <el-option label="近10日" value="10" />
-          <el-option label="近15日" value="15" />
+          <el-option label="近一月" value="30" />
         </el-select>
 
         <el-button type="danger" @click="refreshData" class="refresh-btn ml-16" :loading="loadingData">
@@ -72,7 +71,8 @@ const chartData = ref({
 const listData = ref([])
 
 const periodDisplay = computed(() => {
-  return `近${periodMode.value}日`
+  const map = { '5': '近5日', '10': '近10日', '30': '近一月' }
+  return map[periodMode.value] || `近${periodMode.value}日`
 })
 
 // 图表Mock数据发生器
