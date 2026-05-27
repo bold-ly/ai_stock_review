@@ -23,7 +23,7 @@
         <span class="table-subtitle">点击左侧列表切换查看明细</span>
       </div>
 
-      <el-table :data="tableData" v-loading="loading" style="width: 100%" class="custom-table" header-row-class-name="custom-header">
+      <el-table :data="tableData" v-loading="loading" style="width: 100%; flex: 1; height: 100%;" height="100%" class="custom-table" header-row-class-name="custom-header">
         <el-table-column prop="type" label="买卖" width="80" align="center">
           <template #default="scope">
             <span :class="scope.row.type === '买入' ? 'is-positive' : 'is-negative'">{{ scope.row.type }}</span>
@@ -56,13 +56,11 @@
            v-model:current-page="currentPage"
            v-model:page-size="pageSize"
            :page-sizes="[10, 20, 50]"
-           layout="sizes, prev, pager, next, slot"
+           layout="sizes, prev, pager, next"
            :total="total"
            @size-change="handleSizeChange"
            @current-change="handleCurrentChange"
-         >
-           <span class="custom-pager-suffix">默认比例 <el-icon><ArrowDown /></el-icon></span>
-         </el-pagination>
+         />
       </div>
     </div>
   </div>
@@ -81,6 +79,10 @@ const props = defineProps({
   currentDate: {
     type: String,
     default: ''
+  },
+  currentYybCode: {
+    type: String,
+    default: ''
   }
 })
 
@@ -92,13 +94,13 @@ const currentPage = ref(1)
 const pageSize = ref(10)
 
 const fetchDetail = async () => {
-  if (!props.currentName) return
+  if (!props.currentYybCode) return
   
   loading.value = true
   try {
-    const res = await getHotMoneyDetail({ 
-      date: props.currentDate, 
-      name: props.currentName,
+    const res = await getHotMoneyDetail({
+      date: props.currentDate,
+      yybCode: props.currentYybCode,
       page: currentPage.value,
       pageSize: pageSize.value
     })
@@ -115,7 +117,7 @@ const fetchDetail = async () => {
   }
 }
 
-watch([() => props.currentName, () => props.currentDate], () => {
+watch([() => props.currentYybCode, () => props.currentDate], () => {
   currentPage.value = 1
   fetchDetail()
 }, { immediate: true })
@@ -178,6 +180,7 @@ const handleCurrentChange = () => {
   padding: 16px;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .table-header {

@@ -88,9 +88,10 @@ const fetchList = async () => {
 
 const handleSelect = (item) => {
   activeName.value = item.name
-  emit('select', { 
-    date: queryDate.value, 
-    name: item.name 
+  emit('select', {
+    date: queryDate.value,
+    name: item.name,
+    yybCode: item.yybCode
   })
 }
 
@@ -98,7 +99,12 @@ const handleRefresh = () => {
   fetchList()
   // Trigger re-selection to refresh right side if already selected
   if (activeName.value) {
-    emit('select', { date: queryDate.value, name: activeName.value })
+    const activeItem = listData.value.find(item => item.name === activeName.value)
+    emit('select', {
+      date: queryDate.value,
+      name: activeName.value,
+      yybCode: activeItem?.yybCode || ''
+    })
   }
 }
 
@@ -121,7 +127,11 @@ onMounted(() => {
 .sidebar-container {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
   background-color: #fff;
   border-radius: 4px;
 }

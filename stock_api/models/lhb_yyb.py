@@ -8,6 +8,7 @@ from typing import List
 class HotMoneyListItem(BaseModel):
     """热门营业部列表项"""
     id: int = Field(..., description="序号")
+    yybCode: str = Field("", description="营业部代码")
     name: str = Field(..., description="营业部名称")
     netBuy: str = Field("", description="净买额(千万)")
     buyAmount: str = Field("", description="买入额(千万)")

@@ -50,11 +50,11 @@ async def get_hot_money_list(
 @router.get("/hot-money/detail", response_model=BaseResponse)
 async def get_hot_money_detail(
     date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
-    name: str = Query(..., description="营业部名称"),
+    yybCode: str = Query(..., description="营业部代码"),
     page: int = Query(1, ge=1, description="页码"),
     pageSize: int = Query(10, ge=1, le=100, description="每页大小"),
 ):
-    """获取龙虎榜营业部明细"""
+    """获取龙虎榜营业部明细（按营业部代码查询）"""
     try:
         try:
             datetime.strptime(date, "%Y-%m-%d")
@@ -62,13 +62,13 @@ async def get_hot_money_detail(
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
         data = lhb_yyb_service.get_hot_money_detail(
-            date=date, name=name, page=page, page_size=pageSize,
+            date=date, yyb_code=yybCode, page=page, page_size=pageSize,
         )
 
         if not data or data.get("total", 0) == 0:
             return BaseResponse(
                 success=True,
-                message=f"暂无营业部 [{name}] 在 {date} 的明细数据",
+                message=f"暂无营业部 [{yybCode}] 在 {date} 的明细数据",
                 data={
                     "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
                     "list": [],

@@ -7,7 +7,7 @@
     
     <!-- Right Detail area -->
     <div class="detail-wrapper">
-      <HotMoneyDetail :currentDate="selection.date" :currentName="selection.name" />
+      <HotMoneyDetail :currentDate="selection.date" :currentName="selection.name" :currentYybCode="selection.yybCode" />
     </div>
   </div>
 </template>
@@ -19,7 +19,8 @@ import HotMoneyDetail from '@/components/capital/HotMoneyDetail.vue'
 
 const selection = ref({
   date: '',
-  name: ''
+  name: '',
+  yybCode: ''
 })
 
 const handleSidebarSelect = (payload) => {
@@ -29,22 +30,26 @@ const handleSidebarSelect = (payload) => {
 
 <style scoped>
 .hot-money-lhb-page {
+  flex: 1;
   display: flex;
-  height: 100%;
+  min-height: 0;
   gap: 16px;
   box-sizing: border-box;
+  padding: 16px;
 }
 
 .sidebar-wrapper {
   width: 280px;
   flex-shrink: 0;
   height: 100%;
+  position: relative;
 }
 
 .detail-wrapper {
   flex: 1;
   min-width: 0;
   height: 100%;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 </style>
