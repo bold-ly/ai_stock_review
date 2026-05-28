@@ -84,16 +84,8 @@ const setLatest = () => {
 const fetchStats = async () => {
     try {
         const res = await getHotMoneyDirectionStats({ date: currentDate.value, days: statDays.value })
-        if (res && res.data) {
-            statsData.value = res.data
-        } else {
-            // Mock Data
-            statsData.value = [
-                { title: '统计天数', value: '15 天', desc: '2026-05-04 ~ 2026-05-18' },
-                { title: '涉及模块', value: '5 个', desc: '机器人/国产芯片等' },
-                { title: '参与游资', value: '35 家', desc: '近15日活跃' },
-                { title: '总净额', value: '+245 亿', desc: '游资净买入' }
-            ]
+        if (res && Array.isArray(res) && res.length === 4) {
+            statsData.value = res
         }
     } catch (e) {
         console.error(e)
@@ -104,30 +96,17 @@ const fetchSectors = async () => {
     loadingSectors.value = true
     try {
         const res = await getHotMoneyDirectionSectors({ date: currentDate.value, days: statDays.value })
-        if (res && res.data) {
-            sectorData.value = res.data
+        if (Array.isArray(res) && res.length > 0) {
+            sectorData.value = res
         } else {
-            // Mock Data
-            const mocks = []
-            for (let i = 0; i < 15; i++) {
-                mocks.push({
-                    sectorId: i,
-                    sectorName: '机器人',
-                    buyCount: 53,
-                    sellCount: 54,
-                    totalCount: 68,
-                    netBuyCount: 47,
-                    netFlowRatio: '49.5%',
-                    netAmount: 263680.11
-                })
-            }
-            sectorData.value = mocks
+            sectorData.value = []
         }
         if (sectorData.value.length > 0) {
             handleSectorSelect(sectorData.value[0])
         }
     } catch (e) {
         console.error(e)
+        sectorData.value = []
     } finally {
         loadingSectors.value = false
     }
@@ -137,34 +116,28 @@ const fetchSectorDetail = async (sectorName) => {
     loadingDetail.value = true
     try {
         const res = await getHotMoneyDirectionSectorDetail({ date: currentDate.value, days: statDays.value, sector: sectorName })
-        if (res && res.data) {
-            sectorDetail.value = res.data
-        } else {
-            // Mock Data
-            const list = []
-            for (let i = 0; i < 20; i++) {
-                list.push({
-                    id: i,
-                    hotMoneyName: i % 2 === 0 ? '沪股通专用' : '深股通专用',
-                    buyAmount: i % 2 === 0 ? 34894.58 : 24004.59,
-                    sellAmount: i % 2 === 0 ? 35723.04 : 3302.11,
-                    netAmount: i % 2 === 0 ? 34261.96 : -13426.11,
-                    stockCount: 3
-                })
-            }
+        // 后端返回 {summary: {...}, list: [...]}，展平 summary 字段以匹配 DirectionDetailPanel 的 props
+        if (res && res.summary) {
             sectorDetail.value = {
-                hotMoneyCount: 21,
-                stockCount: 9,
-                totalBuy: 272156.95,
-                totalSell: 166553.06,
-                netAmount: 182177.11,
-                buyRatio: '62.0%',
-                sellRatio: '38.0%',
-                list
+                ...res.summary,
+                list: res.list || []
+            }
+        } else {
+            sectorDetail.value = {
+                hotMoneyCount: 0, stockCount: 0,
+                totalBuy: 0, totalSell: 0, netAmount: 0,
+                buyRatio: '0.0%', sellRatio: '0.0%',
+                list: []
             }
         }
     } catch (e) {
         console.error(e)
+        sectorDetail.value = {
+            hotMoneyCount: 0, stockCount: 0,
+            totalBuy: 0, totalSell: 0, netAmount: 0,
+            buyRatio: '0.0%', sellRatio: '0.0%',
+            list: []
+        }
     } finally {
         loadingDetail.value = false
     }
@@ -190,7 +163,9 @@ onMounted(() => {
 .custom-container {
   padding: 20px;
   background-color: #f5f7f9;
-  min-height: calc(100vh - 60px);
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
 }
@@ -241,16 +216,20 @@ onMounted(() => {
   display: flex;
   gap: 20px;
   flex: 1;
-  min-height: 500px;
+  min-height: 0;
 }
 
 .left-column {
   flex: 6;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .right-column {
   flex: 5;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 </style>

@@ -6,7 +6,8 @@
     <div class="table-container">
       <el-table 
         :data="data" 
-        style="width: 100%" 
+        style="width: 100%; flex: 1; height: 100%;" 
+        height="100%"
         v-loading="loading" 
         @row-click="handleRowClick"
         highlight-current-row
@@ -97,6 +98,9 @@ const formatMoney = (val) => {
   padding: 12px 20px 20px;
   flex: 1;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 :deep(.el-table__row) {

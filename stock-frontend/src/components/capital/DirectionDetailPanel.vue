@@ -61,7 +61,7 @@
 
       <!-- 表格区 -->
       <div class="list-container">
-        <el-table :data="filteredList" style="width: 100%" v-loading="loading">
+        <el-table :data="filteredList" style="width: 100%; flex: 1; height: 100%;" height="100%" v-loading="loading">
           <el-table-column prop="hotMoneyName" label="游资名称" min-width="150">
             <template #default="scope">
               <el-link type="primary" :underline="false">{{ scope.row.hotMoneyName }}</el-link>
@@ -191,6 +191,7 @@ const formatMoney = (val) => {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .summary-cards {
@@ -252,6 +253,7 @@ const formatMoney = (val) => {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .pagination-wrapper {
