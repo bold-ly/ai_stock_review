@@ -97,6 +97,12 @@ const routes = [
       },
       // ===== 指数 =====
       {
+        path: 'index-sh-stocks',
+        name: 'IndexShStocks',
+        component: () => import('@/views/IndexShStocks.vue'),
+        meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '指数' },
+      },
+      {
         path: 'index-market',
         name: 'IndexMarket',
         component: PLACEHOLDER,
@@ -113,6 +119,12 @@ const routes = [
         name: 'IndexSector',
         component: PLACEHOLDER,
         meta: { title: '行业指数', icon: 'Grid', category: '指数' },
+      },
+      {
+        path: 'index-hot-money-increase',
+        name: 'IndexHotMoneyIncrease',
+        component: () => import('@/views/IndexHotMoneyIncrease.vue'),
+        meta: { title: '市场总涨幅', icon: 'TrendCharts', category: '指数' },
       },
       // ===== 题材 =====
       {
