@@ -10,6 +10,14 @@
           </span>
         </div>
         <div class="header-right">
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="fetchData"
+            class="refresh-btn"
+          />
           <el-button type="primary" link size="small" class="more-btn">
             更多龙头
             <el-icon><ArrowRight /></el-icon>
@@ -73,8 +81,8 @@
             <span class="metric-value">{{ formatTurnover(item.turnover) }}</span>
             <span class="metric-label">成交额</span>
           </div>
-          <div class="metric-item" v-if="item.turnoverRate">
-            <span class="metric-value">{{ item.turnoverRate }}%</span>
+          <div class="metric-item" v-if="item.turnoverRate != null">
+            <span class="metric-value">{{ formatTurnoverRate(item.turnoverRate) }}%</span>
             <span class="metric-label">换手</span>
           </div>
         </div>
@@ -104,7 +112,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { ArrowRight } from '@element-plus/icons-vue'
+import { ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 
 const props = defineProps({
@@ -148,6 +156,11 @@ function formatTurnover(val) {
   if (val >= 10000) return `${(val / 10000).toFixed(1)}万亿`
   if (val >= 1) return `${val.toFixed(1)}亿`
   return `${(val * 10000).toFixed(0)}万`
+}
+
+function formatTurnoverRate(val) {
+  if (val == null) return '--'
+  return Number(val).toFixed(2)
 }
 
 function getRankTier(rank) {

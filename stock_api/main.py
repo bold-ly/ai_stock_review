@@ -5,7 +5,7 @@ Stock AI System API
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction, capital
 from core.config import settings
 from models.common import BaseResponse
 from datetime import datetime
@@ -153,7 +153,8 @@ async def root():
                 "热点板块": "/api/v1/hot-sectors",
                 "成交额": "/api/v1/volume",
                 "涨跌分布": "/api/v1/distribution",
-                "龙虎榜": "/api/v1/lhb"
+                "龙虎榜": "/api/v1/lhb",
+                "资金流向": "/api/v1/capital"
             }
         }
     )

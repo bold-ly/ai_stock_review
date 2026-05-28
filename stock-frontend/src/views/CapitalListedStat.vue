@@ -12,13 +12,13 @@
           value-format="YYYY-MM-DD"
           class="date-picker input-control"
           :clearable="false"
+          @change="refreshData"
         />
         
         <el-select v-model="periodMode" class="period-select input-control ml-16" @change="refreshData">
-          <el-option label="近3日" value="3" />
           <el-option label="近5日" value="5" />
           <el-option label="近10日" value="10" />
-          <el-option label="近15日" value="15" />
+          <el-option label="近一月" value="30" />
         </el-select>
 
         <el-button type="danger" @click="refreshData" class="refresh-btn ml-16" :loading="loadingData">
@@ -57,7 +57,7 @@ import { getListedStatCharts, getListedStatList } from '@/api/capital.js'
 import ListedStatCharts from '@/components/capital/ListedStatCharts.vue'
 import ListedStatTable from '@/components/capital/ListedStatTable.vue'
 
-const currentDate = ref('2026-04-17')
+const currentDate = ref(new Date().toISOString().slice(0, 10))
 const periodMode = ref('5')
 
 const loadingData = ref(false)
@@ -72,62 +72,9 @@ const chartData = ref({
 const listData = ref([])
 
 const periodDisplay = computed(() => {
-  return `近${periodMode.value}日`
+  const map = { '5': '近5日', '10': '近10日', '30': '近一月' }
+  return map[periodMode.value] || `近${periodMode.value}日`
 })
-
-// 图表Mock数据发生器
-const getMockChartData = () => {
-    return {
-        instTotal: '67.78',
-        hotTotal: '67.78',
-        instData: [
-            { name: '被动元件', value: 2.0 },
-            { name: '锂电池', value: 4.5 },
-            { name: '机器人', value: 6.5 },
-            { name: '光通信', value: 8.8 },
-            { name: '液冷服务器', value: 9.2 },
-            { name: '云计算数据中心', value: 9.5 },
-            { name: '未知板块', value: 10.5 },
-            { name: '玻璃基板封装', value: 20.5 },
-            { name: 'PCB板', value: 45.5 },
-            { name: '股权转让', value: 1.0 }
-        ],
-        hotData: [
-            { name: '被动元件', value: 2.0 },
-            { name: '锂电池', value: 4.5 },
-            { name: '机器人', value: 6.5 },
-            { name: '光通信', value: 8.8 },
-            { name: '液冷服务器', value: 9.2 },
-            { name: '云计算数据中心', value: 9.5 },
-            { name: '未知板块', value: 10.5 },
-            { name: '玻璃基板封装', value: 20.5 },
-            { name: 'PCB板', value: 45.5 },
-            { name: '股权转让', value: 1.0 }
-        ]
-    }
-}
-
-// 列表Mock数据发生器
-const getMockListData = () => {
-    const mockArr = []
-    for(let i=0; i<35; i++) {
-        mockArr.push({
-            id: i,
-            stockCode: '000012',
-            stockName: '南玻A',
-            sector: '玻璃基板封装',
-            listCount: 1,
-            instBuyCount: 0,
-            instSellCount: 0,
-            hotBuyCount: 2,
-            hotSellCount: 0,
-            lhbNetAmount: 9083.85,
-            instNetAmount: 0,
-            hotNetAmount: 2205.35
-        })
-    }
-    return mockArr
-}
 
 const fetchData = async () => {
   loadingData.value = true
@@ -143,18 +90,11 @@ const fetchData = async () => {
       getListedStatList(params)
     ])
 
-    if (chartRes && chartRes.data) {
-        chartData.value = chartRes.data
-    } else {
-        // Fallback
-        chartData.value = getMockChartData()
+    if (chartRes) {
+      chartData.value = chartRes
     }
-
-    if (listRes && listRes.data) {
-        listData.value = listRes.data
-    } else {
-        // Fallback
-        listData.value = getMockListData()
+    if (listRes) {
+      listData.value = listRes
     }
 
   } catch (error) {

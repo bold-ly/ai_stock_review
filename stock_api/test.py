@@ -48,3 +48,5 @@ import akshare as ak
 
 cfg = ak.stock_board_concept_cons_em()
 print(cfg.to_json(orient="records", force_ascii=False, indent=4))
+df = ak.stock_lhb_yyb_detail_em(symbol="10634757")
+print(df.to_json(orient="records", force_ascii=False, indent=4))
