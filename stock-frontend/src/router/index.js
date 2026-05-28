@@ -86,7 +86,7 @@ const routes = [
       {
         path: 'capital-hot-money-stat',
         name: 'CapitalHotMoneyStat',
-        component: PLACEHOLDER,
+        component: () => import('@/views/CapitalHotMoneyStat.vue'),
         meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金' },
       },
       {

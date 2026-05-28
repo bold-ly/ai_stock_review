@@ -1,0 +1,200 @@
+<template>
+  <div class="custom-container">
+    <!-- Header with controls -->
+    <div class="header-actions">
+      <div class="left-controls">
+        <span class="control-label">交易日期</span>
+        <el-date-picker
+          v-model="currentDate"
+          type="date"
+          placeholder="选择日期"
+          format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD"
+          class="date-picker input-control"
+          :clearable="false"
+        />
+        <span class="control-label ml-16">天数范围</span>
+        <el-select v-model="statDays" class="days-select input-control">
+          <el-option label="1天" :value="1" />
+          <el-option label="3天" :value="3" />
+          <el-option label="5天" :value="5" />
+          <el-option label="10天" :value="10" />
+        </el-select>
+        
+        <el-button type="primary" @click="refreshData" class="refresh-btn ml-16">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+        
+        <span class="stat-desc ml-16">
+          查询周期: {{ statDays }}天, 结束日期: {{ currentDate }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Main Content Area: Sidebar and Main Content -->
+    <div class="main-content-row">
+      <!-- Left: Department Sidebar -->
+      <div class="sidebar-column">
+        <HotMoneyStatSidebar 
+          :list-data="departmentList" 
+          :loading="loadingList"
+          @select="handleDepartmentSelect"
+        />
+      </div>
+      
+      <!-- Right: Main Content Panel -->
+      <div class="content-column">
+        <!-- Stats Cards -->
+        <HotMoneyStatCards :stats="statsData" />
+        
+        <!-- Detailed sector breakdown -->
+        <HotMoneyStatDetail 
+          :details="departmentDetails"
+          :loading="loadingDetail"
+        />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, watch } from 'vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { getDepartmentList, getDepartmentStats, getDepartmentDetails } from '@/api/hotMoneyStat.js'
+
+import HotMoneyStatSidebar from '@/components/capital/HotMoneyStatSidebar.vue'
+import HotMoneyStatCards from '@/components/capital/HotMoneyStatCards.vue'
+import HotMoneyStatDetail from '@/components/capital/HotMoneyStatDetail.vue'
+
+// ----- State -----
+const currentDate = ref('2026-04-22')
+const statDays = ref(1)
+
+const departmentList = ref([])
+const statsData = ref([])
+const departmentDetails = ref([])
+
+const loadingList = ref(false)
+const loadingDetail = ref(false)
+const activeDepartment = ref(null)
+
+// ----- Methods -----
+const fetchDepartmentList = async () => {
+  loadingList.value = true
+  try {
+    const res = await getDepartmentList({ date: currentDate.value, days: statDays.value })
+    if (res && res.success) {
+      departmentList.value = res.data
+    }
+  } catch (e) {
+    console.error('Fetch list error:', e)
+  } finally {
+    loadingList.value = false
+  }
+}
+
+const fetchDepartmentData = async (deptId) => {
+  loadingDetail.value = true
+  try {
+    const [statsRes, detailsRes] = await Promise.all([
+      getDepartmentStats({ date: currentDate.value, days: statDays.value, deptId }),
+      getDepartmentDetails({ date: currentDate.value, days: statDays.value, deptId })
+    ])
+    
+    if (statsRes && statsRes.success) {
+      statsData.value = statsRes.data
+    }
+    if (detailsRes && detailsRes.success) {
+      departmentDetails.value = detailsRes.data
+    }
+  } catch (e) {
+    console.error('Fetch data error:', e)
+  } finally {
+    loadingDetail.value = false
+  }
+}
+
+const handleDepartmentSelect = (dept) => {
+  activeDepartment.value = dept
+  fetchDepartmentData(dept.id)
+}
+
+const refreshData = () => {
+  fetchDepartmentList()
+  // Data fetching for details is triggered by the watcher in Sidebar if the list changes
+  // Or handled explicitly here if active doesn't change
+  if (activeDepartment.value) {
+    fetchDepartmentData(activeDepartment.value.id)
+  }
+}
+
+// Automatically refresh when controls change
+watch([currentDate, statDays], () => {
+  refreshData()
+})
+
+onMounted(() => {
+  fetchDepartmentList()
+})
+</script>
+
+<style scoped>
+.custom-container {
+  padding: 20px;
+  background-color: #f0f2f5;
+  min-height: calc(100vh - 60px);
+}
+
+.header-actions {
+  background: #fff;
+  padding: 16px 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+}
+
+.left-controls {
+  display: flex;
+  align-items: center;
+}
+
+.control-label {
+  font-size: 14px;
+  color: #606266;
+  margin-right: 8px;
+}
+
+.input-control {
+  width: 140px;
+}
+
+.ml-16 {
+  margin-left: 16px;
+}
+
+.stat-desc {
+  font-size: 13px;
+  color: #909399;
+}
+
+.main-content-row {
+  display: flex;
+  gap: 20px;
+  height: calc(100vh - 160px);
+}
+
+.sidebar-column {
+  width: 320px;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+}
+
+.content-column {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+</style>
