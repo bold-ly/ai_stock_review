@@ -53,14 +53,22 @@
         </div>
       </div>
       
-      <!-- 涨停热点按钮模拟占位 -->
+      <!-- 涨停热点 -->
       <div class="tooltip-footer">
-        <el-button type="danger" plain class="btn-block" @click="handleHotspotClick(1, $event)">
-          涨停热点: 光通信 (9只)
+        <el-button
+          v-for="(hot, idx) in topHotspots"
+          :key="idx"
+          :type="idx === 0 ? 'danger' : 'primary'"
+          plain
+          class="btn-block"
+          :style="idx > 0 ? 'margin-top: 8px; margin-left: 0;' : ''"
+          @click="handleHotspotClick(hot.name, $event)"
+        >
+          涨停热点: {{ hot.name }} ({{ hot.count }}只)
         </el-button>
-        <el-button type="primary" plain class="btn-block" style="margin-top: 8px; margin-left: 0;" @click="handleHotspotClick(2, $event)">
-          涨停热点2: 国产芯片 (9只)
-        </el-button>
+        <div v-if="topHotspots.length === 0" class="no-hotspot-tip">
+          暂无涨停热点数据
+        </div>
       </div>
     </div>
   </div>
@@ -75,10 +83,30 @@ const props = defineProps({
     type: Array,
     required: true,
     default: () => []
+  },
+  ztPool: {
+    type: Array,
+    default: () => []
   }
 })
 
-const emit = defineEmits(['range-change'])
+const emit = defineEmits(['range-change', 'date-click'])
+
+// 按行业分组统计涨停股数量，取 Top 2
+import { computed } from 'vue'
+const topHotspots = computed(() => {
+  if (!props.ztPool || props.ztPool.length === 0) return []
+  const industryMap = {}
+  for (const item of props.ztPool) {
+    const ind = item.industry || '其他'
+    if (!industryMap[ind]) industryMap[ind] = 0
+    industryMap[ind]++
+  }
+  return Object.entries(industryMap)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 2)
+})
 
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
@@ -98,32 +126,63 @@ const downBorderColor = '#008F28'
 // 为了点击某日时只高亮那一天
 const selectedDataIndex = ref(-1)
 
+// 本地计算 N 日简单移动平均 (SMA)
+const calcSMA = (data, field, period) => {
+  const result = []
+  for (let i = 0; i < data.length; i++) {
+    if (i < period - 1) {
+      result.push(null)
+    } else {
+      let sum = 0
+      for (let j = i - period + 1; j <= i; j++) {
+        sum += data[j][field]
+      }
+      result.push(Number((sum / period).toFixed(2)))
+    }
+  }
+  return result
+}
+
 const splitData = (rawData) => {
   const categoryData = []
   const values = []
   const volumes = []
-  const ma5 = []
-  const ma10 = []
-  const ma20 = []
+  
+  // 本地计算 MA5, MA10, MA20
+  const ma5 = calcSMA(rawData, 'close', 5)
+  const ma10 = calcSMA(rawData, 'close', 10)
+  const ma20 = calcSMA(rawData, 'close', 20)
   
   for (let i = 0; i < rawData.length; i++) {
-    categoryData.push(rawData[i].date)
-    // K线图数据: [open, close, low, high] (echarts格式, 注意通常是 [open, close, lowest, highest])
+    const item = rawData[i]
+    categoryData.push(item.date)
+
+    // 为每根 K 线附加 MA 值和涨跌信息
+    const enrichedItem = {
+      ...item,
+      ma5: ma5[i],
+      ma10: ma10[i],
+      ma20: ma20[i],
+      changeVal: item.changeVal != null ? item.changeVal : (item.close - item.open),
+      changePct: item.changePct != null ? item.changePct : ((item.close - item.open) / item.open * 100)
+    }
+
+    // K线图数据: [open, close, low, high, enrichedItem]
     values.push([
-      rawData[i].open,
-      rawData[i].close,
-      rawData[i].low,
-      rawData[i].high,
-      rawData[i] // 保留原始数据用于获取 change 等
+      item.open,
+      item.close,
+      item.low,
+      item.high,
+      enrichedItem
     ])
+
+    // 成交量柱状图: [index, volume_value, direction]
+    // 成交量单位是手，直接使用即可；不需要 volumeVal 字段
     volumes.push([
-      i, 
-      rawData[i].volumeVal, 
-      rawData[i].open > rawData[i].close ? -1 : 1 // 用于区分红绿柱
+      i,
+      item.volume,
+      item.open > item.close ? -1 : 1
     ])
-    ma5.push(rawData[i].ma5)
-    ma10.push(rawData[i].ma10)
-    ma20.push(rawData[i].ma20)
   }
   return { categoryData, values, volumes, ma5, ma10, ma20 }
 }
@@ -134,19 +193,23 @@ const renderChart = () => {
     
     chartInstance.value.on('dataZoom', (params) => {
       const option = chartInstance.value.getOption()
-      const xAxis = option.xAxis[0]
-      const startIdx = xAxis.rangeStart
-      const endIdx = xAxis.rangeEnd
+      let startIdx, endIdx
+      if (option && option.dataZoom && option.dataZoom.length > 0) {
+        startIdx = option.dataZoom[0].startValue
+        endIdx = option.dataZoom[0].endValue
+      }
       
-      const { categoryData } = splitData(props.data)
-      const startDate = categoryData[startIdx]
-      const endDate = categoryData[endIdx]
-      
-      emit('range-change', {
-        days: endIdx - startIdx + 1,
-        startDate,
-        endDate
-      })
+      if (startIdx !== undefined && endIdx !== undefined) {
+        const { categoryData } = splitData(props.data)
+        const startDate = categoryData[startIdx]
+        const endDate = categoryData[endIdx]
+        
+        emit('range-change', {
+          days: endIdx - startIdx + 1,
+          startDate,
+          endDate
+        })
+      }
       
       // 隐去 tooltip
       tooltipInfo.value.visible = false
@@ -175,6 +238,9 @@ const renderChart = () => {
         if (tooltipInfo.value.x + 220 > chartRef.value.clientWidth) {
           tooltipInfo.value.x = params.event.offsetX - 240
         }
+        
+        // 通知父组件加载该日的涨停热点数据
+        emit('date-click', rawDataPoint.date)
         
         // 更新高亮边框样式
         updateChartStyle()
@@ -223,6 +289,7 @@ const initFullOption = () => {
         show: true,
         xAxisIndex: [0, 1],
         type: 'slider',
+        brushSelect: false,
         bottom: '5%',
         height: '24px',
         start: startRatio,
@@ -288,7 +355,13 @@ const initFullOption = () => {
         scale: true,
         gridIndex: 1,
         splitNumber: 2,
-        axisLabel: { show: false },
+        axisLabel: { 
+          show: true,
+          formatter: function (value) {
+            if (value === 0) return '0万';
+            return Math.round(value / 10000) + '万';
+          }
+        },
         axisLine: { show: false },
         axisTick: { show: false },
         splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } }
@@ -349,10 +422,10 @@ const initFullOption = () => {
   chartInstance.value.setOption(option, true) // 取代之前的配置
   
   // 初始化触发一下 range-change
-  const xAxisInfo = chartInstance.value.getOption().xAxis[0]
-  if (xAxisInfo) {
-    const startIdx = xAxisInfo.rangeStart
-    const endIdx = xAxisInfo.rangeEnd
+  const currentOption = chartInstance.value.getOption()
+  if (currentOption && currentOption.dataZoom && currentOption.dataZoom.length > 0) {
+    const startIdx = currentOption.dataZoom[0].startValue
+    const endIdx = currentOption.dataZoom[0].endValue
     if (startIdx !== undefined && endIdx !== undefined) {
       emit('range-change', {
         days: endIdx - startIdx + 1,
@@ -503,5 +576,12 @@ onBeforeUnmount(() => {
 .btn-block {
   width: 100%;
   display: block;
+}
+
+.no-hotspot-tip {
+  text-align: center;
+  color: #999;
+  font-size: 12px;
+  padding: 4px 0;
 }
 </style>

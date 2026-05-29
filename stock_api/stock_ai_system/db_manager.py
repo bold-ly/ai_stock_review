@@ -568,6 +568,76 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                 except Exception:
                     pass
 
+                # 上证指数 K 线数据表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS sh_index_kline (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        open_price DECIMAL(12, 4) DEFAULT 0,
+                        high_price DECIMAL(12, 4) DEFAULT 0,
+                        low_price DECIMAL(12, 4) DEFAULT 0,
+                        close_price DECIMAL(12, 4) DEFAULT 0,
+                        volume BIGINT DEFAULT 0,
+                        amount DECIMAL(20, 2) DEFAULT 0,
+                        amplitude DECIMAL(10, 4) DEFAULT 0,
+                        change_pct DECIMAL(10, 4) DEFAULT 0,
+                        change_val DECIMAL(10, 4) DEFAULT 0,
+                        turnover DECIMAL(10, 4) DEFAULT 0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_trade_date (trade_date),
+                        INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上证指数日K线数据表'
+                """)
+
+                # 涨停热点板块表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS zt_pool (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        `rank` INT DEFAULT 0,
+                        code VARCHAR(20) NOT NULL,
+                        name VARCHAR(50) NOT NULL,
+                        change_pct DECIMAL(10, 4) DEFAULT 0,
+                        latest_price DECIMAL(12, 4) DEFAULT 0,
+                        amount DECIMAL(20, 2) DEFAULT 0,
+                        circulating_value DECIMAL(25, 2) DEFAULT 0,
+                        total_value DECIMAL(25, 2) DEFAULT 0,
+                        turnover_rate DECIMAL(10, 4) DEFAULT 0,
+                        seal_amount DECIMAL(20, 2) DEFAULT 0,
+                        first_seal_time VARCHAR(20) DEFAULT '',
+                        last_seal_time VARCHAR(20) DEFAULT '',
+                        bomb_count INT DEFAULT 0,
+                        zt_stat VARCHAR(20) DEFAULT '',
+                        board_count INT DEFAULT 0,
+                        industry VARCHAR(100) DEFAULT '',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_date_code (trade_date, code),
+                        INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='涨停热点板块数据表'
+                """)
+
+                # 上证指数实时行情表
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS sh_index_realtime (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        code VARCHAR(20) NOT NULL DEFAULT 'sh000001',
+                        name VARCHAR(50) NOT NULL DEFAULT '上证指数',
+                        latest_price DECIMAL(12, 4) DEFAULT 0,
+                        change_val DECIMAL(10, 4) DEFAULT 0,
+                        change_pct DECIMAL(10, 4) DEFAULT 0,
+                        prev_close DECIMAL(12, 4) DEFAULT 0,
+                        open_price DECIMAL(12, 4) DEFAULT 0,
+                        high_price DECIMAL(12, 4) DEFAULT 0,
+                        low_price DECIMAL(12, 4) DEFAULT 0,
+                        volume BIGINT DEFAULT 0,
+                        amount DECIMAL(20, 2) DEFAULT 0,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_trade_date (trade_date),
+                        INDEX idx_trade_date (trade_date)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上证指数实时行情表'
+                """)
+
                 connection.commit()
                 cursor.close()
                 connection.close()

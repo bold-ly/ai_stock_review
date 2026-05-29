@@ -60,36 +60,36 @@ def _fetch_with_retry(fetch_fn, retry_count: int = 3) -> List[Dict[str, Any]]:
     return []
 
 
-def fetch_news_cls(retry_count: int = 3) -> List[Dict[str, Any]]:
-    """
-    获取财联社全球财经快讯
-    接口: stock_info_global_cls
-    字段: 标题、内容、发布日期、发布时间
-    """
-    print("正在获取财联社新闻 [stock_info_global_cls]...")
-
-    def _fetch():
-        df = ak.stock_info_global_cls(symbol="全部")
-        if df is None or df.empty:
-            print("  数据为空")
-            return None
-        news_list = []
-        for _, row in df.iterrows():
-            title = _safe_str(row.get("标题", ""))
-            if not title:
-                continue
-            pub_date = _safe_str(row.get("发布日期", ""))
-            pub_time = _safe_str(row.get("发布时间", ""))
-            news_list.append({
-                "title": title,
-                "content": _safe_str(row.get("内容", "")),
-                "source": "财联社",
-                "publish_time": f"{pub_date} {pub_time}".strip(),
-            })
-        print(f"  获取成功，共 {len(news_list)} 条")
-        return news_list
-
-    return _fetch_with_retry(_fetch, retry_count)
+# def fetch_news_cls(retry_count: int = 3) -> List[Dict[str, Any]]:
+#     """
+#     获取财联社全球财经快讯
+#     接口: stock_info_global_cls
+#     字段: 标题、内容、发布日期、发布时间
+#     """
+#     print("正在获取财联社新闻 [stock_info_global_cls]...")
+#
+#     def _fetch():
+#         df = ak.stock_info_global_cls(symbol="全部")
+#         if df is None or df.empty:
+#             print("  数据为空")
+#             return None
+#         news_list = []
+#         for _, row in df.iterrows():
+#             title = _safe_str(row.get("标题", ""))
+#             if not title:
+#                 continue
+#             pub_date = _safe_str(row.get("发布日期", ""))
+#             pub_time = _safe_str(row.get("发布时间", ""))
+#             news_list.append({
+#                 "title": title,
+#                 "content": _safe_str(row.get("内容", "")),
+#                 "source": "财联社",
+#                 "publish_time": f"{pub_date} {pub_time}".strip(),
+#             })
+#         print(f"  获取成功，共 {len(news_list)} 条")
+#         return news_list
+#
+#     return _fetch_with_retry(_fetch, retry_count)
 
 
 def fetch_news_em(retry_count: int = 3) -> List[Dict[str, Any]]:

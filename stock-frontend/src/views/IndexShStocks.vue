@@ -56,7 +56,9 @@
       <ShCandlestickChart
         v-if="chartData.length > 0"
         :data="chartData"
+        :ztPool="ztPool"
         @range-change="handleRangeChange"
+        @date-click="handleDateClick"
       />
       <el-empty v-else description="暂无数据" />
     </div>
@@ -65,13 +67,14 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
-import { getShIndexData } from '@/api/marketIndex'
+import { getShIndexData, getZtPoolData } from '@/api/marketIndex'
 import ShCandlestickChart from '@/components/index/ShCandlestickChart.vue'
 import { TrendCharts } from '@element-plus/icons-vue'
 
 const searchKeyword = ref('')
 const loading = ref(false)
 const chartData = ref([])
+const ztPool = ref([])
 const summary = ref({
   latestClose: 0,
   changeVal: 0,
@@ -92,15 +95,17 @@ const fetchIndexData = async () => {
   loading.value = true
   try {
     const res = await getShIndexData({ keyword: searchKeyword.value })
-    if (res.code === 200) {
-      chartData.value = res.data
-      summary.value = res.summary || {}
+    if (res.success && res.data) {
+      // 新 API 格式: { success, message, data: { kline, spot, ztPool, summary } }
+      chartData.value = res.data.kline || []
+      ztPool.value = res.data.ztPool || []
+      summary.value = res.data.summary || {}
       
       // Default info when loaded
-      if (res.data.length > 0) {
-        displayDays.value = res.data.length
-        displayStartDate.value = res.data[0].date
-        displayEndDate.value = res.data[res.data.length - 1].date
+      if (chartData.value.length > 0) {
+        displayDays.value = chartData.value.length
+        displayStartDate.value = chartData.value[0].date
+        displayEndDate.value = chartData.value[chartData.value.length - 1].date
       }
     }
   } catch (error) {
@@ -118,6 +123,18 @@ const handleRangeChange = (info) => {
   displayDays.value = info.days
   displayStartDate.value = info.startDate
   displayEndDate.value = info.endDate
+}
+
+// 点击蜡烛图某日时，按日期加载该日的涨停热点
+const handleDateClick = async (date) => {
+  try {
+    const res = await getZtPoolData({ date })
+    if (res.success) {
+      ztPool.value = res.data || []
+    }
+  } catch (error) {
+    console.error('获取涨停热点失败:', error)
+  }
 }
 
 const getChangeColorClass = (val) => {
