@@ -18,7 +18,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from db_manager import DatabaseManager
+from stock_ai_system.db_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
 
@@ -101,37 +101,18 @@ class FundDirectionService:
 
     def _load_concept_map(self) -> Dict[str, List[str]]:
         """
-        从 stock_concept_map 表加载股票代码 → 概念板块名称列表 的映射
+        从文件缓存加载股票代码 → 概念板块名称列表 的映射
         返回：{code: [concept_name, ...]}
         """
         concept_map: Dict[str, List[str]] = {}
-        if self.db_manager is None:
-            logger.warning("DatabaseManager 不可用，概念映射为空")
-            return concept_map
-
         try:
-            conn = self.db_manager.get_connection()
-            if conn is None:
-                logger.warning("无法获取数据库连接")
-                return concept_map
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute(
-                "SELECT code, concept_name FROM stock_concept_map "
-                "WHERE update_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)"
-            )
-            rows = cursor.fetchall()
-            cursor.close()
-            conn.close()
-
-            for row in rows:
-                code = str(row.get("code", "") or "").strip()
-                concept = str(row.get("concept_name", "") or "").strip()
-                if not code or not concept:
+            from stock_ai_system.concept_map_cache import load_concept_map
+            raw = load_concept_map()
+            for code, concepts in raw.items():
+                code = str(code).strip()
+                if not code or not concepts:
                     continue
-                if code not in concept_map:
-                    concept_map[code] = []
-                if concept not in concept_map[code]:
-                    concept_map[code].append(concept)
+                concept_map[code] = list(concepts)
 
             logger.info(f"概念映射加载完成，共 {len(concept_map)} 支股票有板块标签")
         except Exception as e:

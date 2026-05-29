@@ -136,7 +136,7 @@ def fetch_market_increase_data(
     #    - 概念板块映射
     snapshots = fetch_all_stocks_snapshot()
     lhb_codes = fetch_lhb_stock_set(start_date, end_date)
-    concept_map = load_concept_map(db_manager) if db_manager else {}
+    concept_map = load_concept_map()
 
     if not snapshots:
         logger.error("全A股快照获取失败，无法继续")
@@ -162,7 +162,7 @@ def fetch_market_increase_data(
     logger.info(f"候选池: {len(candidates)} 只 (全市场 {len(snapshots)} 只)")
 
     # 4. 并发拉取 K 线 → 计算区间指标
-    kline_data = fetch_stocks_kline_batch(candidates, start_date, end_date, max_workers=20)
+    kline_data = fetch_stocks_kline_batch(candidates, start_date, end_date, max_workers=5)
 
     stock_metrics = {}
     for code, klines in kline_data.items():
@@ -192,8 +192,10 @@ def fetch_market_increase_data(
     logger.info(f"Top {len(top_stocks)} 涨幅个股 (涨幅范围: "
                 f"{top_stocks[-1]['increasePct']:.1f}% ~ {top_stocks[0]['increasePct']:.1f}%)")
 
-    # 6. 并发拉取资金流向 (仅 Top N)
-    fund_flow_data = fetch_stocks_fund_flow_batch(top_codes, max_workers=15)
+    # 6. 并发拉取资金流向 (仅 Top N，K线批次完成后稍等再发)
+    logger.info("等待 3s 后拉取资金流向...")
+    time.sleep(3)
+    fund_flow_data = fetch_stocks_fund_flow_batch(top_codes, max_workers=5)
 
     # 7. 组装最终数据
     items = []

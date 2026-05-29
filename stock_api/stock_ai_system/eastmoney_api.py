@@ -6,21 +6,46 @@
 """
 import logging
 import time
+import random
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Set
-
-import requests
 
 logger = logging.getLogger(__name__)
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0"
 UT = "fa5fd1943c7b386f172d6893dbfba10b"
 
+# 数据接口 base URL
+# 行情快照/概念板块: webguest 路径（不限频）
+# 历史K线/资金流向: push2 路径（需限频）
 BASE_SPOT = "https://push2.eastmoney.com/webguest/api/qt/clist/get"
-BASE_KLINE = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
-BASE_FUND_FLOW = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
+BASE_KLINE = "https://push2.eastmoney.com/api/qt/stock/kline/get"
+BASE_FUND_FLOW = "https://push2.eastmoney.com/api/qt/stock/fflow/daykline/get"
+
+# 全局 Session（连接复用，减少 TCP 握手）
+_shared_session = None  # requests.Session 实例，惰性初始化
+
+
+def _get_shared_session():
+    import requests
+
+    global _shared_session
+    if _shared_session is None:
+        _shared_session = requests.Session()
+        _shared_session.headers.update({"User-Agent": UA, "Referer": "https://data.eastmoney.com/"})
+    return _shared_session
 
 # ── 工具函数 ────────────────────────────────────────────────
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    """安全转 float，处理 '-'、None 等无效值"""
+    if val is None or val == "-" or val == "":
+        return default
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return default
 
 
 def _get_secid(code: str) -> str:
@@ -32,18 +57,22 @@ def _get_secid(code: str) -> str:
 
 
 def _api_get(url: str, params: dict, timeout: int = 15) -> dict:
-    """带重试的 API GET 请求"""
+    """带重试的 API GET 请求（共享 Session，自动限频）"""
+    session = _get_shared_session()
     for attempt in range(3):
         try:
-            resp = requests.get(url, params=params, headers={"User-Agent": UA}, timeout=timeout)
+            # 避免触发反爬：随机微延迟
+            if attempt > 0:
+                time.sleep(1 + random.uniform(0, 1))
+            resp = session.get(url, params=params, timeout=timeout)
             resp.raise_for_status()
             data = resp.json()
             if data.get("rc") == 0:
                 return data
-            logger.debug(f"API rc={data.get('rc')} url={url[:60]}, 重试 {attempt+1}/3")
+            logger.debug(f"API rc={data.get('rc')}, 重试 {attempt+1}/3")
         except Exception as e:
             logger.debug(f"API 请求失败 (attempt {attempt+1}/3): {e}")
-            time.sleep(1)
+            time.sleep(2 + attempt)
     return {}
 
 
@@ -77,15 +106,6 @@ def fetch_all_stocks_snapshot() -> Dict[str, dict]:
     logger.info(f"全A股行情快照: 共 {total} 只，开始分页拉取...")
 
     result = {}
-
-    def _safe_float(val):
-        """安全转 float，处理 '-'、None 等无效值"""
-        if val is None or val == "-" or val == "":
-            return 0.0
-        try:
-            return float(val)
-        except (ValueError, TypeError):
-            return 0.0
 
     def _collect(d):
         for s in d.get("data", {}).get("diff", []):
@@ -166,9 +186,9 @@ def fetch_stock_kline(code: str, start_date: str, end_date: str) -> List[dict]:
             continue
         result.append({
             "date": parts[0],
-            "close": float(parts[1]),
-            "amount": float(parts[2]),
-            "turnoverRate": float(parts[3]),
+            "close": _safe_float(parts[1]),
+            "amount": _safe_float(parts[2]),
+            "turnoverRate": _safe_float(parts[3]),
         })
     return result
 
@@ -177,7 +197,7 @@ def fetch_stocks_kline_batch(
     codes: List[str],
     start_date: str,
     end_date: str,
-    max_workers: int = 15,
+    max_workers: int = 5,
 ) -> Dict[str, List[dict]]:
     """
     并发获取多只股票日K线
@@ -236,7 +256,7 @@ def fetch_stock_fund_flow(code: str) -> List[dict]:
             continue
         result.append({
             "date": parts[0],
-            "mainNetInflow": float(parts[1]),
+            "mainNetInflow": _safe_float(parts[1]),
         })
     return result
 

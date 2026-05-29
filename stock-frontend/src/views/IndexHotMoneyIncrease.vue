@@ -259,7 +259,7 @@ import {
 } from '@/api/indexHotMoney'
 
 // 日期和参数状态
-const currentDate = ref('2026-04-22') // 原型默认基准日
+const currentDate = ref(new Date().toISOString().slice(0, 10))
 const statDays = ref(5)
 const activeView = ref('market') // market | industry
 const activeSubTab = ref('increase') // details | increase

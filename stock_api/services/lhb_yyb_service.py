@@ -46,7 +46,7 @@ class LhbYybService:
 
     def __init__(self):
         try:
-            from db_manager import DatabaseManager
+            from stock_ai_system.db_manager import DatabaseManager
             self.db_manager = DatabaseManager()
         except Exception:
             self.db_manager = None
@@ -426,27 +426,14 @@ class LhbYybService:
         return pattern.findall(buy_stocks)
 
     def _load_concept_map(self) -> Dict[str, str]:
-        """从 stock_concept_map 表加载股票代码 → 第一个板块名的映射"""
+        """从文件缓存加载股票代码 → 第一个板块名的映射"""
         concept_map: Dict[str, str] = {}
-        if self.db_manager is None:
-            return concept_map
         try:
-            conn = self.db_manager.get_connection()
-            if conn is None:
-                return concept_map
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute(
-                "SELECT code, concept_name FROM stock_concept_map "
-                "WHERE update_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)"
-            )
-            rows = cursor.fetchall()
-            cursor.close()
-            conn.close()
-            for row in rows:
-                code = str(row.get("code", "") or "").strip()
-                concept = str(row.get("concept_name", "") or "").strip()
-                if code and concept and code not in concept_map:
-                    concept_map[code] = concept
+            from stock_ai_system.concept_map_cache import load_concept_map
+            raw = load_concept_map()
+            for code, concepts in raw.items():
+                if code and concepts and code not in concept_map:
+                    concept_map[code] = concepts[0]
             logger.info(f"板块映射加载完成，共 {len(concept_map)} 支股票")
         except Exception as e:
             logger.error(f"加载板块映射失败: {e}")

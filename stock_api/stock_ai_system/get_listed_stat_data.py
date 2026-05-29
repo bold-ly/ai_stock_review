@@ -133,18 +133,17 @@ _sector_cache: Optional[Dict[str, str]] = None
 
 
 def _load_sector_map() -> Dict[str, str]:
-    """全量加载股票→板块映射 (一次DB查询, 内存缓存)"""
+    """全量加载股票→板块映射 (从文件缓存, 内存缓存)"""
     global _sector_cache
     if _sector_cache is not None:
         return _sector_cache
     try:
-        from db_manager import DatabaseManager
-        db = DatabaseManager()
-        raw = db.get_stock_concept_map(code=None)
+        from concept_map_cache import load_concept_map
+        raw = load_concept_map()
         _sector_cache = {}
-        for code, concepts in (raw or {}).items():
+        for code, concepts in raw.items():
             if concepts:
-                _sector_cache[code] = list(concepts)[0]
+                _sector_cache[code] = concepts[0]
         logger.info(f"板块映射加载完成: {len(_sector_cache)} 只股票")
     except Exception as e:
         logger.warning(f"板块映射加载失败: {e}")
