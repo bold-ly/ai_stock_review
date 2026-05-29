@@ -14,17 +14,13 @@ stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 if stock_ai_system_path not in sys.path:
     sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-# 预留真实数据拉取接口导入，这里使用 try-except 以便插拔
+# 真实数据拉取接口导入
 try:
-    # 假设未来在 stock_ai_system 下实现相应计算模块：
-    # from stock_ai_system.get_index_hot_money import (
-    #     fetch_market_increase_data,
-    #     fetch_industry_analysis_data,
-    #     fetch_sector_stocks
-    # )
-    pass
+    from stock_ai_system.index_hot_money.market_increase import fetch_market_increase_data
+    _REAL_DATA_AVAILABLE = True
 except ImportError:
-    pass
+    _REAL_DATA_AVAILABLE = False
+    fetch_market_increase_data = None
 
 logger = logging.getLogger(__name__)
 
@@ -54,35 +50,40 @@ def get_trading_days(base_date_str: str, count: int = 7) -> List[str]:
 
 class IndexHotMoneyService:
     """游资市场总涨幅数据服务类"""
-    
+
+    def __init__(self):
+        self.db_manager = None
+        try:
+            from stock_ai_system.db_manager import DatabaseManager
+            self.db_manager = DatabaseManager()
+        except Exception:
+            logger.warning("DatabaseManager 不可用，板块映射将不可用")
+
     def get_market_increase_data(self, date: str, days: int, sub_tab: str) -> Dict[str, Any]:
         """获取市场总涨幅分析数据（市场详情/市场涨幅）"""
         logger.info(f"获取市场总涨幅数据: date={date}, days={days}, sub_tab={sub_tab}")
-        
-        # 计算交易日范围
+
+        # ── 真实数据 ─────────────────────────────────────────
+        if _REAL_DATA_AVAILABLE:
+            try:
+                result = fetch_market_increase_data(
+                    date=date, days=days, sub_tab=sub_tab,
+                    db_manager=self.db_manager,
+                )
+                if result and result.get("items"):
+                    logger.info(f"真实数据返回 {len(result['items'])} 条")
+                    return result
+            except Exception as e:
+                logger.error(f"从数据源获取市场总涨幅数据失败，将回退到 Mock: {e}")
+
+        # ── Fallback 到 Mock 数据 ───────────────────────────
         dates = get_trading_days(date, count=days)
         date_range_str = f"{dates[0]} 至 {dates[-1]}" if dates else date
-        
-        # ── 真实数据插拔点 ───────────────────────────────────
-        items = None
-        try:
-            # TODO: 后续接入真实数据时在此处编写数据库或接口查询逻辑
-            # items = fetch_market_increase_data(date, days, sub_tab)
-            pass
-        except Exception as e:
-            logger.error(f"从数据源获取市场总涨幅数据失败，将回退到 Mock 数据: {e}")
-        
-        # ── Fallback 到高保真 Mock 数据 ───────────────────────
-        if not items:
-            if sub_tab == 'details':
-                items = self._get_mock_market_details(date, days)
-            else:
-                items = self._get_mock_market_increase(date, days)
-                
-        return {
-            "items": items,
-            "dateRange": date_range_str
-        }
+        if sub_tab == 'details':
+            items = self._get_mock_market_details(date, days)
+        else:
+            items = self._get_mock_market_increase(date, days)
+        return {"items": items, "dateRange": date_range_str}
 
     def get_industry_analysis_data(self, date: str, days: int, sort_by: str) -> List[Dict[str, Any]]:
         """获取资金行业分析的 7 日时间线卡片数据"""

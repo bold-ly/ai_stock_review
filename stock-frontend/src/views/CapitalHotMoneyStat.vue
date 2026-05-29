@@ -67,7 +67,7 @@ import HotMoneyStatCards from '@/components/capital/HotMoneyStatCards.vue'
 import HotMoneyStatDetail from '@/components/capital/HotMoneyStatDetail.vue'
 
 // ----- State -----
-const currentDate = ref('2026-04-22')
+const currentDate = ref(new Date().toISOString().split('T')[0])
 const statDays = ref(1)
 
 const departmentList = ref([])
@@ -93,14 +93,14 @@ const fetchDepartmentList = async () => {
   }
 }
 
-const fetchDepartmentData = async (deptId) => {
+const fetchDepartmentData = async (yybCode) => {
   loadingDetail.value = true
   try {
     const [statsRes, detailsRes] = await Promise.all([
-      getDepartmentStats({ date: currentDate.value, days: statDays.value, deptId }),
-      getDepartmentDetails({ date: currentDate.value, days: statDays.value, deptId })
+      getDepartmentStats({ date: currentDate.value, days: statDays.value, yybCode }),
+      getDepartmentDetails({ date: currentDate.value, days: statDays.value, yybCode })
     ])
-    
+
     if (statsRes && statsRes.success) {
       statsData.value = statsRes.data
     }
@@ -116,7 +116,7 @@ const fetchDepartmentData = async (deptId) => {
 
 const handleDepartmentSelect = (dept) => {
   activeDepartment.value = dept
-  fetchDepartmentData(dept.id)
+  fetchDepartmentData(dept.yybCode)
 }
 
 const refreshData = () => {
@@ -124,7 +124,7 @@ const refreshData = () => {
   // Data fetching for details is triggered by the watcher in Sidebar if the list changes
   // Or handled explicitly here if active doesn't change
   if (activeDepartment.value) {
-    fetchDepartmentData(activeDepartment.value.id)
+    fetchDepartmentData(activeDepartment.value.yybCode)
   }
 }
 

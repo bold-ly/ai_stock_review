@@ -18,7 +18,7 @@
         <div class="table-columns-container">
           <!-- 左侧：买入表格 -->
           <div class="table-column">
-            <el-table :data="item.buys" style="width: 100%" size="small" :show-header="true">
+            <el-table :data="item.buys" max-height="200" style="width: 100%" size="small" :show-header="true">
               <el-table-column prop="code" label="代码" width="100" align="center" />
               <el-table-column prop="name" label="股票名称" align="center">
                 <template #default="{ row }">
@@ -35,7 +35,7 @@
 
           <!-- 右侧：卖出表格 -->
           <div class="table-column">
-            <el-table :data="item.sells" style="width: 100%" size="small" :show-header="true">
+            <el-table :data="item.sells" max-height="200" style="width: 100%" size="small" :show-header="true">
               <el-table-column prop="code" label="代码" width="100" align="center" />
               <el-table-column prop="name" label="股票名称" align="center">
                 <template #default="{ row }">

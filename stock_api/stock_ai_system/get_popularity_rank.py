@@ -361,117 +361,30 @@ def build_stock_industry_map(db_manager=None) -> Dict[str, List[str]]:
 
 # ── 概念板块映射构建 ──────────────────────────────────────────
 
-def build_stock_concept_map(max_concepts: int = 150, db_manager=None) -> Dict[str, List[str]]:
+def build_stock_concept_map(max_concepts: int = 500, db_manager=None) -> Dict[str, List[str]]:
     """
-    扫描全量概念板块，构建 股票代码→概念列表 反向映射
+    构建 股票代码→概念列表 反向映射
 
-    通过 akshare 获取所有概念名称，逐个获取成分股，构建反向索引。
-    结果缓存到数据库 stock_concept_map 表，每日刷新一次。
+    通过东方财富原生 API 获取全部概念板块及成分股，构建反向索引。
+    结果缓存到 JSON 文件，每日刷新一次。
 
     参数:
-        max_concepts: 最多扫描的概念数量（按行情活跃度排序）
-        db_manager: DatabaseManager 实例，用于缓存写入
+        max_concepts: 最多扫描的概念数量
+        db_manager: (保留参数，不再使用，仅向后兼容)
 
     返回:
         dict: {code: [concept_name, ...]}
     """
-    from collections import defaultdict
+    from stock_ai_system.concept_map_cache import build_concept_map_via_eastmoney
 
     logger.info(f"开始构建概念板块映射 (最多 {max_concepts} 个概念)...")
-    start_time = time.time()
-
-    try:
-        import akshare as ak
-    except ImportError:
-        logger.warning("akshare 不可用，无法构建概念映射")
-        return {}
-
-    # 1. 获取所有概念板块名称
-    try:
-        concept_df = ak.stock_board_concept_name_em()
-        if concept_df is None or concept_df.empty:
-            logger.warning("概念板块列表为空")
-            return {}
-    except Exception as e:
-        logger.error(f"获取概念板块列表失败: {e}")
-        return {}
-
-    # 按涨跌幅绝对值排序，优先扫描最活跃的概念
-    if '涨跌幅' in concept_df.columns:
-        concept_df['_sort_key'] = concept_df['涨跌幅'].astype(float).abs()
-        concept_df = concept_df.sort_values('_sort_key', ascending=False)
-
-    concept_names = concept_df['板块名称'].tolist()[:max_concepts]
-    logger.info(f"将扫描 {len(concept_names)} 个概念板块")
-
-    stock_map = defaultdict(set)
-    success_count = 0
-    fail_count = 0
-
-    for i, name in enumerate(concept_names):
-        if not name or not str(name).strip():
-            continue
-
-        try:
-            df = ak.stock_board_concept_cons_em(symbol=str(name).strip())
-            if df is None or df.empty:
-                fail_count += 1
-                continue
-
-            code_col = None
-            for col in ['代码', 'code', '股票代码']:
-                if col in df.columns:
-                    code_col = col
-                    break
-            if not code_col:
-                fail_count += 1
-                continue
-
-            for _, row in df.iterrows():
-                raw_code = str(row[code_col]).strip()
-                clean = _format_code(raw_code)
-                if clean and len(clean) == 6:
-                    stock_map[clean].add(str(name).strip())
-
-            success_count += 1
-
-        except Exception as e:
-            fail_count += 1
-            if fail_count <= 3:
-                logger.debug(f"概念 '{name}' 获取失败: {e}")
-            continue
-
-        # 进度日志 + 速率控制
-        if (i + 1) % 30 == 0:
-            elapsed = time.time() - start_time
-            logger.info(f"概念扫描进度: {i+1}/{len(concept_names)} (成功 {success_count}), 已耗时 {elapsed:.1f}s")
-
-        time.sleep(random.uniform(0.08, 0.20))
-
-    elapsed = time.time() - start_time
-    result = {k: list(v)[:10] for k, v in stock_map.items()}
-    logger.info(f"概念映射构建完成: {len(result)} 只股票, 成功 {success_count}/{len(concept_names)} 个概念, 耗时 {elapsed:.1f}s")
-
-    # 写入数据库缓存
-    if db_manager and result:
-        try:
-            db_manager.save_stock_concept_map(result)
-            logger.info("概念映射已缓存到数据库")
-        except Exception as e:
-            logger.warning(f"概念映射缓存到数据库失败: {e}")
-
-    return result
+    return build_concept_map_via_eastmoney(max_sectors=max_concepts)
 
 
-def _load_concept_map_from_db(db_manager) -> Dict[str, List[str]]:
-    """从数据库加载当日概念映射缓存"""
-    if not db_manager:
-        return {}
-    try:
-        return db_manager.get_stock_concept_map()
-    except Exception as e:
-        logger.debug(f"从数据库加载概念映射失败: {e}")
-        return {}
+def _load_concept_map_from_db(db_manager=None) -> Dict[str, List[str]]:
+    """从文件缓存加载概念映射（替代数据库查询）"""
+    from stock_ai_system.concept_map_cache import load_concept_map
+    return load_concept_map()
 
 
 # ── 概念标签增强 ──────────────────────────────────────────────

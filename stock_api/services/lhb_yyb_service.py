@@ -4,14 +4,23 @@
 import os
 import sys
 import math
+import re
 import logging
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timedelta
+from typing import Optional, List, Dict, Any, Set
 
 import akshare as ak
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
 YUAN_TO_QIANWAN = 10_000_000  # 1千万 = 10,000,000 元
+YUAN_TO_YI = 100_000_000       # 1亿 = 100,000,000 元
+
+# 数据库访问路径
+current_dir = os.path.dirname(__file__)
+stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
+sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 
 def _safe_float(val, default: float = 0.0) -> float:
@@ -34,6 +43,14 @@ def _safe_float(val, default: float = 0.0) -> float:
 
 class LhbYybService:
     """龙虎榜营业部服务"""
+
+    def __init__(self):
+        try:
+            from stock_ai_system.db_manager import DatabaseManager
+            self.db_manager = DatabaseManager()
+        except Exception:
+            self.db_manager = None
+            logger.warning("DatabaseManager 不可用，板块映射将不可用")
 
     # ── 营业部列表 ──────────────────────────────────────────
 
@@ -172,3 +189,269 @@ class LhbYybService:
             "list": paginated,
             "total": total,
         }
+
+    # ── 游资统计 ────────────────────────────────────────────
+
+    def get_hot_money_stat_list(self, date: str, days: int = 1) -> List[Dict[str, Any]]:
+        """获取游资统计-营业部列表（按日期范围聚合）"""
+        start_date, end_date = self._calc_date_range(date, days)
+        logger.info(f"游资统计列表: {start_date} ~ {end_date}")
+
+        try:
+            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+        except Exception as e:
+            logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
+            return []
+
+        if df is None or df.empty:
+            logger.warning(f"{start_date}~{end_date} 无龙虎榜营业部数据")
+            return []
+
+        raw_records = df.to_dict(orient="records")
+
+        # 按营业部名称聚合（多天累加）
+        agg: Dict[str, Dict[str, Any]] = {}
+        for row in raw_records:
+            name = str(row.get("营业部名称", "") or "").strip()
+            if not name:
+                continue
+            yyb_code = str(row.get("营业部代码", "") or "").strip()
+            buy = _safe_float(row.get("买入总金额"))
+            sell = _safe_float(row.get("卖出总金额"))
+            net = _safe_float(row.get("总买卖净额"))
+            buy_stocks_raw = str(row.get("买入股票", "") or "")
+
+            if name not in agg:
+                agg[name] = {
+                    "yybCode": yyb_code,
+                    "name": name,
+                    "buyAmount": 0.0,
+                    "sellAmount": 0.0,
+                    "netAmount": 0.0,
+                    "stockCodes": set(),
+                }
+            agg[name]["buyAmount"] += buy
+            agg[name]["sellAmount"] += sell
+            agg[name]["netAmount"] += net
+            codes = self._extract_codes_from_buy_stocks(buy_stocks_raw)
+            agg[name]["stockCodes"].update(codes)
+
+        # 排序：按净额绝对值降序
+        sorted_items = sorted(agg.items(), key=lambda x: abs(x[1]["netAmount"]), reverse=True)
+
+        result = []
+        for idx, (name, data) in enumerate(sorted_items, start=1):
+            net_yi = data["netAmount"] / YUAN_TO_YI
+            result.append({
+                "id": idx,
+                "yybCode": data["yybCode"],
+                "name": name,
+                "netAmount": f"+{net_yi:.2f}" if net_yi >= 0 else f"{net_yi:.2f}",
+                "buyAmount": f"{data['buyAmount'] / YUAN_TO_YI:.2f}",
+                "sellAmount": f"{data['sellAmount'] / YUAN_TO_YI:.2f}",
+                "stockCount": len(data["stockCodes"]),
+            })
+
+        logger.info(f"游资统计列表生成完成，共 {len(result)} 家营业部")
+        return result
+
+    def get_hot_money_stat_stats(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
+        """获取游资统计-卡片数据"""
+        start_date, end_date = self._calc_date_range(date, days)
+        logger.info(f"游资统计卡片: {start_date} ~ {end_date}, yyb_code={yyb_code}")
+
+        try:
+            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+        except Exception as e:
+            logger.error(f"AkShare 调用失败: {e}")
+            return self._empty_stats()
+
+        if df is None or df.empty:
+            return self._empty_stats()
+
+        # 筛选该营业部的记录
+        total_buy = 0.0
+        total_sell = 0.0
+        all_codes: Set[str] = set()
+
+        for _, row in df.iterrows():
+            code = str(row.get("营业部代码", "") or "").strip()
+            if code != yyb_code:
+                continue
+            total_buy += _safe_float(row.get("买入总金额"))
+            total_sell += _safe_float(row.get("卖出总金额"))
+            buy_stocks_raw = str(row.get("买入股票", "") or "")
+            codes = self._extract_codes_from_buy_stocks(buy_stocks_raw)
+            all_codes.update(codes)
+
+        net = total_buy - total_sell
+        buy_yi = total_buy / YUAN_TO_YI
+        sell_yi = total_sell / YUAN_TO_YI
+        net_yi = net / YUAN_TO_YI
+
+        return [
+            {"title": "总买入", "value": f"{buy_yi:.2f}亿", "color": "var(--el-color-danger)"},
+            {"title": "总卖出", "value": f"{sell_yi:.2f}亿", "color": "var(--el-color-success)"},
+            {"title": "净额", "value": f"+{net_yi:.2f}亿" if net >= 0 else f"{net_yi:.2f}亿", "color": "var(--el-color-danger)"},
+            {"title": "操作股票数", "value": str(len(all_codes)), "color": "var(--el-text-color-primary)"},
+        ]
+
+    def get_hot_money_stat_detail(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
+        """获取游资统计-板块明细（买入/卖出按板块分组）"""
+        start_date, end_date = self._calc_date_range(date, days)
+        logger.info(f"游资统计明细: {start_date} ~ {end_date}, yyb_code={yyb_code}")
+
+        # 1. 从 stock_lhb_yyb_detail_em 获取该营业部的买卖明细
+        try:
+            df = ak.stock_lhb_yyb_detail_em(symbol=yyb_code)
+        except Exception as e:
+            logger.error(f"AkShare stock_lhb_yyb_detail_em 调用失败: {e}")
+            return []
+
+        if df is None or df.empty:
+            logger.warning(f"营业部 [{yyb_code}] 无明细数据")
+            return []
+
+        # 2. 加载板块映射
+        concept_map = self._load_concept_map()
+
+        # 3. 获取统计周期内该营业部涉及的股票集合（用于过滤历史数据）
+        period_stocks = self._get_period_stock_codes(start_date, end_date, yyb_code)
+
+        # 4. 按 (stock_code, stock_name) 聚合买卖金额
+        stock_agg: Dict[str, Dict[str, Any]] = {}
+        for _, row in df.iterrows():
+            stock_code = str(row.get("股票代码", "") or "").strip()
+            stock_name = str(row.get("股票名称", "") or "").strip()
+            if not stock_code:
+                continue
+            # 如果统计周期股票集合不为空，只保留周期内的股票
+            if period_stocks and stock_code not in period_stocks:
+                continue
+
+            buy_amount = _safe_float(row.get("买入金额"))
+            sell_amount = _safe_float(row.get("卖出金额"))
+
+            key = stock_code
+            if key not in stock_agg:
+                stock_agg[key] = {
+                    "code": stock_code,
+                    "name": stock_name,
+                    "buyAmount": 0.0,
+                    "sellAmount": 0.0,
+                }
+            stock_agg[key]["buyAmount"] += buy_amount
+            stock_agg[key]["sellAmount"] += sell_amount
+
+        if not stock_agg:
+            return []
+
+        # 5. 按板块分组
+        sector_map: Dict[str, Dict[str, Any]] = {}
+        for code, stock_data in stock_agg.items():
+            sector = concept_map.get(code, "其他板块")
+
+            if sector not in sector_map:
+                sector_map[sector] = {
+                    "buys": [],
+                    "sells": [],
+                    "totalBuy": 0.0,
+                    "totalSell": 0.0,
+                }
+
+            entry = {
+                "code": stock_data["code"],
+                "name": stock_data["name"],
+            }
+
+            if stock_data["buyAmount"] > 0:
+                buy_yi = stock_data["buyAmount"] / YUAN_TO_YI
+                sector_map[sector]["buys"].append({
+                    **entry,
+                    "amount": f"+{buy_yi:.3f}",
+                })
+                sector_map[sector]["totalBuy"] += stock_data["buyAmount"]
+
+            if stock_data["sellAmount"] > 0:
+                sell_yi = stock_data["sellAmount"] / YUAN_TO_YI
+                sector_map[sector]["sells"].append({
+                    **entry,
+                    "amount": f"-{sell_yi:.3f}",
+                })
+                sector_map[sector]["totalSell"] += stock_data["sellAmount"]
+
+        # 6. 转换为列表并按净额排序
+        result = []
+        for sector, data in sector_map.items():
+            net = data["totalBuy"] - data["totalSell"]
+            net_yi = net / YUAN_TO_YI
+            result.append({
+                "id": str(len(result) + 1),
+                "sector": sector,
+                "netAmount": f"+{net_yi:.2f}亿" if net >= 0 else f"{net_yi:.2f}亿",
+                "buys": sorted(data["buys"], key=lambda x: float(x["amount"]), reverse=True),
+                "sells": sorted(data["sells"], key=lambda x: float(x["amount"])),
+            })
+
+        result.sort(key=lambda x: abs(float(x["netAmount"].replace("+", "").replace("亿", ""))), reverse=True)
+        for idx, item in enumerate(result):
+            item["id"] = str(idx + 1)
+
+        logger.info(f"游资统计明细生成完成，共 {len(result)} 个板块")
+        return result
+
+    # ── 辅助方法 ─────────────────────────────────────────────
+
+    @staticmethod
+    def _calc_date_range(base_date: str, days: int):
+        """根据基准日和天数计算 start_date / end_date (YYYYMMDD)"""
+        end_dt = datetime.strptime(base_date, "%Y-%m-%d")
+        start_dt = end_dt - timedelta(days=days - 1)
+        return start_dt.strftime("%Y%m%d"), end_dt.strftime("%Y%m%d")
+
+    @staticmethod
+    def _empty_stats() -> List[Dict[str, Any]]:
+        return [
+            {"title": "总买入", "value": "0亿", "color": "var(--el-color-danger)"},
+            {"title": "总卖出", "value": "0亿", "color": "var(--el-color-success)"},
+            {"title": "净额", "value": "0亿", "color": "var(--el-color-danger)"},
+            {"title": "操作股票数", "value": "0", "color": "var(--el-text-color-primary)"},
+        ]
+
+    def _extract_codes_from_buy_stocks(self, buy_stocks: str) -> List[str]:
+        """从「买入股票」字段提取股票代码"""
+        if not buy_stocks or not isinstance(buy_stocks, str):
+            return []
+        pattern = re.compile(r"\b(\d{6})\b")
+        return pattern.findall(buy_stocks)
+
+    def _load_concept_map(self) -> Dict[str, str]:
+        """从文件缓存加载股票代码 → 第一个板块名的映射"""
+        concept_map: Dict[str, str] = {}
+        try:
+            from stock_ai_system.concept_map_cache import load_concept_map
+            raw = load_concept_map()
+            for code, concepts in raw.items():
+                if code and concepts and code not in concept_map:
+                    concept_map[code] = concepts[0]
+            logger.info(f"板块映射加载完成，共 {len(concept_map)} 支股票")
+        except Exception as e:
+            logger.error(f"加载板块映射失败: {e}")
+        return concept_map
+
+    def _get_period_stock_codes(self, start_date: str, end_date: str, yyb_code: str) -> Set[str]:
+        """获取统计周期内该营业部涉及的股票代码集合（用于过滤历史明细）"""
+        codes: Set[str] = set()
+        try:
+            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+            if df is None or df.empty:
+                return codes
+            for _, row in df.iterrows():
+                code = str(row.get("营业部代码", "") or "").strip()
+                if code != yyb_code:
+                    continue
+                buy_stocks_raw = str(row.get("买入股票", "") or "")
+                codes.update(self._extract_codes_from_buy_stocks(buy_stocks_raw))
+        except Exception as e:
+            logger.error(f"获取周期股票失败: {e}")
+        return codes

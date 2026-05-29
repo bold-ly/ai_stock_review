@@ -514,9 +514,10 @@ class NewsService:
             seen.add(code)
             candidates.append(item)
 
-        if self.db_manager and candidates:
+        if candidates:
             try:
-                concept_map = self.db_manager.get_stock_concept_map()
+                from stock_ai_system.concept_map_cache import load_concept_map
+                concept_map = load_concept_map()
                 for item in candidates:
                     concepts = concept_map.get(item["code"], [])
                     if concepts:
@@ -914,7 +915,8 @@ class NewsService:
             news_list = []
 
         try:
-            concept_map = self.db_manager.get_stock_concept_map() if self.db_manager else {}
+            from stock_ai_system.concept_map_cache import load_concept_map
+            concept_map = load_concept_map()
         except Exception as e:
             logger.debug(f"读取股票概念映射失败: {e}")
             concept_map = {}

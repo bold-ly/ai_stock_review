@@ -454,11 +454,11 @@ def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     all_news = []
 
-    # 1. 财联社
-    try:
-        all_news.extend(fetch_news_cls(retry_count))
-    except Exception as e:
-        print(f"获取财联社新闻失败: {e}")
+    # # 1. 财联社
+    # try:
+    #     all_news.extend(fetch_news_cls(retry_count))
+    # except Exception as e:
+    #     print(f"获取财联社新闻失败: {e}")
 
     # 2. 新浪财经
     try:

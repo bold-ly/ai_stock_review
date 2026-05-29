@@ -11,7 +11,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from db_manager import DatabaseManager
+from stock_ai_system.db_manager import DatabaseManager
 
 logger = logging.getLogger(__name__)
 
@@ -209,31 +209,26 @@ class PopularityService:
             return False
 
     def concept_map_exists(self) -> bool:
-        """检查当日概念映射缓存是否存在"""
-        if not self.db_manager:
-            return False
+        """检查当日概念映射缓存文件是否存在"""
         try:
-            mapping = self.db_manager.get_stock_concept_map()
-            return bool(mapping)
+            from stock_ai_system.concept_map_cache import CACHE_FILE
+            return os.path.exists(CACHE_FILE)
         except Exception:
             return False
 
-    def build_concept_map(self, max_concepts: int = 150) -> bool:
+    def build_concept_map(self, max_concepts: int = 500) -> bool:
         """
-        构建概念板块映射 (同步, 耗时约30-60秒)
+        构建概念板块映射 (通过东方财富 API)
 
         扫描全量概念板块，建立 股票代码→概念列表 反向索引，
-        结果缓存到 stock_concept_map 表。
+        结果缓存到 JSON 文件。
 
         返回:
             bool: 是否成功
         """
         try:
-            from stock_ai_system.get_popularity_rank import build_stock_concept_map
-            result = build_stock_concept_map(
-                max_concepts=max_concepts,
-                db_manager=self.db_manager
-            )
+            from stock_ai_system.concept_map_cache import build_concept_map_via_eastmoney
+            result = build_concept_map_via_eastmoney(max_sectors=max_concepts)
             return bool(result)
         except Exception as e:
             logger.error(f"构建概念映射失败: {e}")

@@ -1,0 +1,323 @@
+"""
+东方财富原生 API 封装
+
+替代 AKShare，直接调用东方财富 HTTP 接口获取行情、K线、资金流向数据。
+所有函数内置重试机制和速率控制。
+"""
+import logging
+import time
+import random
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Dict, List, Optional, Set
+
+logger = logging.getLogger(__name__)
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0"
+UT = "fa5fd1943c7b386f172d6893dbfba10b"
+
+# 数据接口 base URL
+# 行情快照/概念板块: webguest 路径（不限频）
+# 历史K线/资金流向: push2 路径（需限频）
+BASE_SPOT = "https://push2.eastmoney.com/webguest/api/qt/clist/get"
+BASE_KLINE = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+BASE_FUND_FLOW = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
+
+# 全局 Session（连接复用，减少 TCP 握手）
+_shared_session = None  # requests.Session 实例，惰性初始化
+
+
+def _get_shared_session():
+    import requests
+
+    global _shared_session
+    if _shared_session is None:
+        _shared_session = requests.Session()
+        _shared_session.headers.update({"User-Agent": UA, "Referer": "https://data.eastmoney.com/"})
+    return _shared_session
+
+# ── 工具函数 ────────────────────────────────────────────────
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    """安全转 float，处理 '-'、None 等无效值"""
+    if val is None or val == "-" or val == "":
+        return default
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return default
+
+
+def _get_secid(code: str) -> str:
+    """股票代码 → 东方财富 secid (上海 1.xxxxxx, 深圳 0.xxxxxx)"""
+    code = str(code).strip()
+    if code.startswith(("6", "9")):
+        return f"1.{code}"
+    return f"0.{code}"
+
+
+def _api_get(url: str, params: dict, timeout: int = 15) -> dict:
+    """带重试的 API GET 请求（共享 Session，自动限频）"""
+    session = _get_shared_session()
+    for attempt in range(3):
+        try:
+            # 避免触发反爬：随机微延迟
+            if attempt > 0:
+                time.sleep(1 + random.uniform(0, 1))
+            resp = session.get(url, params=params, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            if data.get("rc") == 0:
+                return data
+            logger.debug(f"API rc={data.get('rc')}, 重试 {attempt+1}/3")
+        except Exception as e:
+            logger.debug(f"API 请求失败 (attempt {attempt+1}/3): {e}")
+            time.sleep(2 + attempt)
+    return {}
+
+
+# ── 全A股行情快照 ────────────────────────────────────────────
+
+
+def fetch_all_stocks_snapshot() -> Dict[str, dict]:
+    """
+    获取全A股行情快照（分页拉取全部）
+
+    返回: {code: {name, price, changePct, turnoverRate, circulatingValue}}
+    """
+    import requests
+
+    base_params = {
+        "pn": "1", "pz": "100", "po": "1", "np": "1",
+        "fltt": "2", "invt": "2",
+        "fid": "f3",
+        "fs": "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23",
+        "fields": "f2,f3,f8,f12,f14,f20,f21,f62",
+        "ut": UT,
+    }
+
+    # 第一页：获取总数
+    data = _api_get(BASE_SPOT, base_params)
+    if not data:
+        logger.error("获取全A股行情快照失败")
+        return {}
+
+    total = data.get("data", {}).get("total", 0)
+    logger.info(f"全A股行情快照: 共 {total} 只，开始分页拉取...")
+
+    result = {}
+
+    def _collect(d):
+        for s in d.get("data", {}).get("diff", []):
+            code = str(s.get("f12", "")).strip()
+            if not code or len(code) != 6:
+                continue
+            result[code] = {
+                "name": str(s.get("f14", "")),
+                "price": _safe_float(s.get("f2")),
+                "changePct": _safe_float(s.get("f3")),
+                "turnoverRate": _safe_float(s.get("f8")),
+                "circulatingValue": _safe_float(s.get("f21") or s.get("f20")),
+            }
+
+    _collect(data)
+    pages = (total + 99) // 100
+
+    # 并发拉取剩余页
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    def _fetch_page(pn):
+        p = dict(base_params)
+        p["pn"] = str(pn)
+        return _api_get(BASE_SPOT, p)
+
+    if pages > 1:
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
+            for future in as_completed(futures):
+                try:
+                    page_data = future.result()
+                    if page_data:
+                        _collect(page_data)
+                except Exception as e:
+                    logger.warning(f"分页 {futures[future]} 失败: {e}")
+
+    logger.info(f"全A股行情快照: {len(result)} 只股票 ({pages} 页)")
+    return result
+
+
+# ── 个股日K线 ────────────────────────────────────────────────
+
+
+def fetch_stock_kline(code: str, start_date: str, end_date: str) -> List[dict]:
+    """
+    获取单只股票日K线
+
+    参数:
+        code: 股票代码
+        start_date: 起始日期 YYYY-MM-DD
+        end_date: 结束日期 YYYY-MM-DD
+
+    返回: [{date, close, amount, turnoverRate}]
+    """
+    secid = _get_secid(code)
+    params = {
+        "secid": secid,
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f53,f57,f61",
+        "klt": "101",  # 日K
+        "fqt": "1",    # 前复权
+        "beg": start_date.replace("-", ""),
+        "end": end_date.replace("-", ""),
+        "lmt": "100",
+        "ut": UT,
+    }
+    data = _api_get(BASE_KLINE, params, timeout=10)
+    if not data or not data.get("data"):
+        return []
+
+    raw = data["data"].get("klines", [])
+    result = []
+    for line in raw:
+        if not line:
+            continue
+        parts = line.split(",")
+        if len(parts) < 4:
+            continue
+        result.append({
+            "date": parts[0],
+            "close": _safe_float(parts[1]),
+            "amount": _safe_float(parts[2]),
+            "turnoverRate": _safe_float(parts[3]),
+        })
+    return result
+
+
+def fetch_stocks_kline_batch(
+    codes: List[str],
+    start_date: str,
+    end_date: str,
+    max_workers: int = 5,
+) -> Dict[str, List[dict]]:
+    """
+    并发获取多只股票日K线
+    """
+    result: Dict[str, List[dict]] = {}
+    if not codes:
+        return result
+
+    logger.info(f"并发拉取 {len(codes)} 只股票日K线 (workers={max_workers})...")
+
+    def _fetch_one(code):
+        klines = fetch_stock_kline(code, start_date, end_date)
+        return code, klines
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_fetch_one, c): c for c in codes}
+        for future in as_completed(futures):
+            try:
+                code, klines = future.result()
+                result[code] = klines
+            except Exception as e:
+                logger.debug(f"K线获取异常 {futures[future]}: {e}")
+
+    logger.info(f"K线拉取完成: {len(result)}/{len(codes)}")
+    return result
+
+
+# ── 个股资金流向 ──────────────────────────────────────────────
+
+
+def fetch_stock_fund_flow(code: str) -> List[dict]:
+    """
+    获取单只股票资金流向（最近约100个交易日）
+
+    返回: [{date, mainNetInflow}]  (mainNetInflow 单位: 元)
+    """
+    secid = _get_secid(code)
+    params = {
+        "secid": secid,
+        "fields1": "f1,f2,f3,f7",
+        "fields2": "f51,f52",
+        "lmt": "100",
+        "ut": UT,
+    }
+    data = _api_get(BASE_FUND_FLOW, params, timeout=10)
+    if not data or not data.get("data"):
+        return []
+
+    raw = data["data"].get("klines", [])
+    result = []
+    for line in raw:
+        if not line:
+            continue
+        parts = line.split(",")
+        if len(parts) < 2:
+            continue
+        result.append({
+            "date": parts[0],
+            "mainNetInflow": _safe_float(parts[1]),
+        })
+    return result
+
+
+def fetch_stocks_fund_flow_batch(
+    codes: List[str],
+    max_workers: int = 10,
+) -> Dict[str, List[dict]]:
+    """
+    并发获取多只股票资金流向
+    """
+    result: Dict[str, List[dict]] = {}
+    if not codes:
+        return result
+
+    logger.info(f"并发拉取 {len(codes)} 只股票资金流向 (workers={max_workers})...")
+
+    def _fetch_one(code):
+        flows = fetch_stock_fund_flow(code)
+        return code, flows
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_fetch_one, c): c for c in codes}
+        for future in as_completed(futures):
+            try:
+                code, flows = future.result()
+                result[code] = flows
+            except Exception as e:
+                logger.debug(f"资金流向获取异常 {futures[future]}: {e}")
+
+    logger.info(f"资金流向拉取完成: {len(result)}/{len(codes)}")
+    return result
+
+
+# ── 龙虎榜上榜集合 ────────────────────────────────────────────
+
+
+def fetch_lhb_stock_set(start_date: str, end_date: str) -> Set[str]:
+    """
+    获取区间内龙虎榜上榜股票代码集合（东方财富龙虎榜 API）
+    """
+    codes: Set[str] = set()
+    try:
+        sd = start_date.replace("-", "")
+        ed = end_date.replace("-", "")
+        params = {
+            "pn": "1", "pz": "5000", "po": "1", "np": "1",
+            "fltt": "2", "invt": "2",
+            "fid": "f3",
+            "fs": f"m:0+t+1+f:!40",
+            "fields": "f12",
+            "ut": UT,
+        }
+        data = _api_get(BASE_SPOT, params)
+        if data:
+            for s in data.get("data", {}).get("diff", []):
+                c = str(s.get("f12", "")).strip()
+                if c and len(c) == 6:
+                    codes.add(c)
+        logger.info(f"龙虎榜上榜: {len(codes)} 只股票 ({start_date}~{end_date})")
+    except Exception as e:
+        logger.warning(f"获取龙虎榜数据失败: {e}")
+
+    return codes

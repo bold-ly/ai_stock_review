@@ -59,6 +59,7 @@ app.include_router(daily_funds.router, prefix="/api/v1/daily-funds", tags=["每�
 app.include_router(news_cycle.router, prefix="/api/v1/news-cycle", tags=["新闻周期"])
 app.include_router(anomaly.router, prefix="/api/v1/anomaly", tags=["严重异动监控"])
 app.include_router(fund_direction.router, prefix="/api/v1/capital", tags=["游资板块方向"])
+app.include_router(capital.router, prefix="/api/v1/capital", tags=["上榜统计"])
 app.include_router(index_hot_money.router, prefix="/api/v1/index-hot-money", tags=["游资市场总涨幅"])
 app.include_router(sh_index.router, prefix="/api/v1/sh-index", tags=["上证指数"])
 
