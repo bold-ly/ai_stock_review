@@ -19,8 +19,8 @@ UT = "fa5fd1943c7b386f172d6893dbfba10b"
 # 行情快照/概念板块: webguest 路径（不限频）
 # 历史K线/资金流向: push2 路径（需限频）
 BASE_SPOT = "https://push2.eastmoney.com/webguest/api/qt/clist/get"
-BASE_KLINE = "https://push2.eastmoney.com/api/qt/stock/kline/get"
-BASE_FUND_FLOW = "https://push2.eastmoney.com/api/qt/stock/fflow/daykline/get"
+BASE_KLINE = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
+BASE_FUND_FLOW = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
 
 # 全局 Session（连接复用，减少 TCP 握手）
 _shared_session = None  # requests.Session 实例，惰性初始化

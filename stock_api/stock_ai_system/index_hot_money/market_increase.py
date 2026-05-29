@@ -179,6 +179,10 @@ def fetch_market_increase_data(
             "circulatingValue": snapshot.get("circulatingValue", 0),
         }
 
+    if not stock_metrics:
+        logger.warning("K线数据全部为空，回退到 Mock")
+        return {"items": [], "dateRange": date_range_str}
+
     # 5. 按涨幅降序取 Top 50/100
     sorted_stocks = sorted(
         stock_metrics.values(),
@@ -187,6 +191,11 @@ def fetch_market_increase_data(
     )
     top_n = 100 if sub_tab == "details" else 50
     top_stocks = sorted_stocks[:top_n]
+
+    if not top_stocks:
+        logger.warning("无有效个股数据，回退到 Mock")
+        return {"items": [], "dateRange": date_range_str}
+
     top_codes = [s["stockCode"] for s in top_stocks]
 
     logger.info(f"Top {len(top_stocks)} 涨幅个股 (涨幅范围: "
