@@ -74,29 +74,28 @@
           <el-table-column type="expand">
             <template #default="props">
               <div class="nested-table-wrapper">
-                <div class="nested-title">构成个股表现明细 ({{ props.row.sectorName }})</div>
                 <el-table :data="props.row.stocks" size="small" border class="inner-table">
-                  <el-table-column prop="stockCode" label="股票代码" width="100">
+                  <el-table-column prop="stockCode" label="股票代码" min-width="90">
                     <template #default="scope">
                       <span class="stock-code-clickable">{{ scope.row.stockCode }}</span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="stockName" label="股票名称" width="120" />
-                  <el-table-column prop="increasePct" label="区间涨幅" width="100">
+                  <el-table-column prop="stockName" label="股票名称" min-width="100" />
+                  <el-table-column prop="increasePct" label="区间涨幅" min-width="90">
                     <template #default="scope">
                       <span :class="getPriceColorClass(scope.row.increasePct)">{{ scope.row.increasePct }}</span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="mainBuy" label="主力买入" width="100" />
-                  <el-table-column prop="mainSell" label="主力卖出" width="100" />
-                  <el-table-column prop="netAmount" label="区间净额" width="100">
+                  <el-table-column prop="mainBuy" label="主力买入" min-width="90" />
+                  <el-table-column prop="mainSell" label="主力卖出" min-width="90" />
+                  <el-table-column prop="netAmount" label="区间净额" min-width="90">
                     <template #default="scope">
                       <span :class="getPriceColorClass(scope.row.netAmount)">{{ scope.row.netAmount }}</span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="turnoverRate" label="实际换手%" width="120" />
-                  <el-table-column prop="circulatingValue" label="实际流通" width="120" />
-                  <el-table-column prop="appearances" label="上榜" width="100">
+                  <el-table-column prop="turnoverRate" label="实际换手%" min-width="100" />
+                  <el-table-column prop="circulatingValue" label="实际流通" min-width="100" />
+                  <el-table-column prop="appearances" label="上榜" min-width="80">
                     <template #default="scope">
                       <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" size="small" type="danger">
                         {{ scope.row.appearances }}
@@ -104,7 +103,7 @@
                       <span v-else>-</span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="netInflowDays" label="净流入" width="80" align="center" />
+                  <el-table-column prop="netInflowDays" label="净流入" min-width="70" align="center" />
                 </el-table>
               </div>
             </template>
@@ -195,7 +194,7 @@
             <el-radio-button label="increase">按涨幅</el-radio-button>
           </el-radio-group>
           <span class="interact-tip ml-16">
-            <el-icon class="mr-4"><InfoFilled /></el-icon> 单击高亮同板块，双击板块查看资金详情
+            <el-icon class="mr-4"><InfoFilled /></el-icon> 单击高亮同板块
           </span>
         </div>
         <div class="panel-extra">
@@ -217,17 +216,21 @@
           <!-- 列卡片容器 -->
           <div class="column-cards-container">
             <div
-              v-for="card in col.sectors"
+              v-for="(card, index) in col.sectors"
               :key="card.name"
               class="sector-card"
               :class="{ 'is-highlighted': highlightedSectorName === card.name }"
               @click="handleCardClick(card)"
-              @dblclick="handleCardDoubleClick(card)"
             >
-              <!-- 左侧小图标框 -->
-              <div class="card-icon-box">
-                <el-icon :size="14"><FolderOpened /></el-icon>
-              </div>
+              <!-- 排名数字 -->
+              <div
+                class="card-icon-box"
+                :class="{
+                  'rank-gold': index === 0,
+                  'rank-silver': index === 1,
+                  'rank-bronze': index === 2
+                }"
+              >{{ index + 1 }}</div>
               <!-- 右侧详情 -->
               <div class="card-body">
                 <div class="card-title">{{ card.name }}</div>
@@ -243,62 +246,16 @@
       </div>
     </div>
 
-    <!-- 板块成分股弹窗 (双击卡片触发) -->
-    <el-dialog
-      v-model="dialogVisible"
-      :title="`板块成分股资金详情 - ${selectedSectorName}`"
-      width="850px"
-      destroy-on-close
-      class="constituent-dialog"
-    >
-      <el-table
-        :data="dialogTableData"
-        v-loading="dialogLoading"
-        style="width: 100%"
-        max-height="450"
-      >
-        <el-table-column prop="stockCode" label="股票代码" width="110">
-          <template #default="scope">
-            <span class="stock-code-clickable">{{ scope.row.stockCode }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="stockName" label="股票名称" width="120" />
-        <el-table-column prop="increasePct" label="区间涨幅" width="110">
-          <template #default="scope">
-            <span :class="getPriceColorClass(scope.row.increasePct)">{{ scope.row.increasePct }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="mainBuy" label="主力买入" width="110" />
-        <el-table-column prop="mainSell" label="主力卖出" width="110" />
-        <el-table-column prop="netAmount" label="区间净额" width="110">
-          <template #default="scope">
-            <span :class="getPriceColorClass(scope.row.netAmount)">{{ scope.row.netAmount }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="turnoverRate" label="实际换手%" width="120" />
-        <el-table-column prop="circulatingValue" label="实际流通" width="120" />
-        <el-table-column prop="appearances" label="上榜" width="90" align="center">
-          <template #default="scope">
-            <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" size="small" type="danger">
-              {{ scope.row.appearances }}
-            </el-tag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="netInflowDays" label="净流入" width="80" align="center" />
-      </el-table>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Refresh, Download, FolderOpened, InfoFilled } from '@element-plus/icons-vue'
+import { Refresh, Download, InfoFilled } from '@element-plus/icons-vue'
 import {
   getMarketIncreaseData,
-  getCapitalIndustryAnalysis,
-  getSectorConstituentStocks
+  getCapitalIndustryAnalysis
 } from '@/api/indexHotMoney'
 
 // 日期和参数状态
@@ -320,12 +277,6 @@ const industryData = ref([]) // 7日卡片数组
 const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(10)
-
-// 板块成分股 Dialog 状态
-const dialogVisible = ref(false)
-const selectedSectorName = ref('')
-const dialogTableData = ref([])
-const dialogLoading = ref(false)
 
 // 高亮板块状态 (单击高亮)
 const highlightedSectorName = ref('')
@@ -434,31 +385,6 @@ const handleCardClick = (card) => {
     highlightedSectorName.value = ''
   } else {
     highlightedSectorName.value = card.name
-  }
-}
-
-// 双击板块卡片弹窗成分股详情
-const handleCardDoubleClick = async (card) => {
-  selectedSectorName.value = card.name
-  dialogVisible.value = true
-  dialogLoading.value = true
-  dialogTableData.value = []
-  
-  try {
-    const res = await getSectorConstituentStocks({
-      sector_name: card.name,
-      date: currentDate.value
-    })
-    if (res && res.success) {
-      dialogTableData.value = res.data || []
-    } else {
-      ElMessage.error(res?.message || '获取成分股明细失败')
-    }
-  } catch (error) {
-    console.error(error)
-    ElMessage.error('无法获取该板块成分股明细')
-  } finally {
-    dialogLoading.value = false
   }
 }
 
@@ -680,16 +606,9 @@ onMounted(() => {
 
 /* 嵌套子表格背景样式 */
 .nested-table-wrapper {
-  padding: 12px 20px;
+  padding: 6px 10px;
   background-color: #fafbfd;
   border-radius: 8px;
-}
-
-.nested-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #5e6d82;
-  margin-bottom: 10px;
 }
 
 .inner-table {
@@ -849,13 +768,30 @@ onMounted(() => {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  background: #f0f2f5;
+  background: #e4e7ed;
   color: #909399;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
   transition: all 0.2s;
+}
+
+.card-icon-box.rank-gold {
+  background: #fff7d6;
+  color: #e6a23c;
+}
+
+.card-icon-box.rank-silver {
+  background: #dce6f5;
+  color: #5c7aad;
+}
+
+.card-icon-box.rank-bronze {
+  background: #fef0e6;
+  color: #e6a23c;
 }
 
 .sector-card.is-highlighted .card-icon-box {
@@ -888,13 +824,4 @@ onMounted(() => {
   color: #909399;
 }
 
-/* 成分股 Dialog 样式微调 */
-.constituent-dialog :deep(.el-dialog__header) {
-  padding-bottom: 12px;
-  border-bottom: 1px solid #f0f2f5;
-}
-
-.constituent-dialog :deep(.el-dialog__body) {
-  padding-top: 16px;
-}
 </style>
