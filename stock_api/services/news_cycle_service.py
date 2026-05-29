@@ -16,8 +16,8 @@ def get_board() -> Optional[List[str]]:
 
 
 def get_news_of_board() -> Optional[List[Dict[str,Any]]]:
-    all_news = get_news_data.fetch_news_cls(3)+get_news_data.fetch_news_em(3)+get_news_data.fetch_news_ths(3)+get_news_data.fetch_news_sina(3)+get_news_data.fetch_news_cx(3)
-    # all_news = get_news_data.fetch_news_em(3) + get_news_data.fetch_news_ths(3) + get_news_data.fetch_news_sina(3) + get_news_data.fetch_news_cx(3)
+    # all_news = get_news_data.fetch_news_cls(3)+get_news_data.fetch_news_em(3)+get_news_data.fetch_news_ths(3)+get_news_data.fetch_news_sina(3)+get_news_data.fetch_news_cx(3)
+    all_news = get_news_data.fetch_news_em(3) + get_news_data.fetch_news_ths(3) + get_news_data.fetch_news_sina(3) + get_news_data.fetch_news_cx(3)
 
     # all_news = get_news_data.fetch_news_cx()
     # for i in all_news:
