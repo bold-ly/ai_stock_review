@@ -214,8 +214,7 @@ import {
   Document, Sort,
 } from '@element-plus/icons-vue'
 import SectorStockDialog from '@/components/SectorStockDialog.vue'
-// TODO: 接入真实 API
-// import { getHotSectors, getSectorDates } from '@/api/hotSectors'
+import { getSectorsRealtime, getSectorDates } from '@/api/hotSectors'
 
 const PAGE_SIZE = 10
 
@@ -292,6 +291,50 @@ function generateMockData() {
 
 const rawList = ref([])
 
+// ===================== 数据规范化 =====================
+/**
+ * 将 API 返回的概念板块数据映射为前端表格需要的格式
+ * @param {Array} items - API 返回的 items 数组
+ * @returns {Array} 前端格式的板块列表
+ */
+function normalizeBoardList(items) {
+  if (!items || !Array.isArray(items)) return []
+
+  // 按涨跌幅降序排列
+  const sorted = [...items].sort((a, b) => (b.changePct || 0) - (a.changePct || 0))
+
+  return sorted.map((item, idx) => {
+    const upCount = item.upCount || 0
+    const downCount = item.downCount || 0
+    const stockCount = item.stockCount || 0
+    const flatCount = Math.max(0, stockCount - upCount - downCount)
+
+    // 领涨股构建
+    const leaderStocks = []
+    if (item.leaderStock) {
+      leaderStocks.push({
+        name: item.leaderStock,
+        changePct: item.leaderChange || 0,
+      })
+    }
+
+    return {
+      rank: idx + 1,
+      name: item.sectorName || '',
+      code: item.sectorCode || '',
+      changePct: item.changePct || 0,
+      fiveDayChange: item.fiveDayChange || 0,
+      upCount,
+      downCount,
+      flatCount,
+      limitUpCount: item.limitUpCount || 0,
+      leaderStocks,
+      laggardStocks: [],  // 实时API暂不提供领跌股
+      fundFlow: item.mainNetFlow || 0,
+    }
+  })
+}
+
 // ===================== 计算属性 =====================
 const filteredList = computed(() => {
   let list = rawList.value
@@ -330,21 +373,37 @@ const summary = computed(() => {
 // ===================== 方法 =====================
 function handleRefresh() {
   loading.value = true
-  setTimeout(() => {
-    rawList.value = generateMockData()
-    lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-    loading.value = false
-    ElMessage.success('数据已刷新')
-  }, 500)
-  // TODO: 替换为真实 API
-  // const res = await getHotSectors({ trade_date: query.value.date, limit: 200 })
-  // rawList.value = normalizeList(res.data)
+  const useDb = query.value.date && query.value.date !== new Date().toISOString().split('T')[0]
+
+  getSectorsRealtime({
+    sort_field: 'f3',
+    page: 1,
+    page_size: 500,
+    from_db: useDb,
+  })
+    .then(res => {
+      if (res && res.success && res.data) {
+        rawList.value = normalizeBoardList(res.data.items || [])
+        lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+        ElMessage.success(`数据已刷新，共 ${res.data.items?.length || 0} 个概念板块`)
+      } else {
+        ElMessage.warning(res?.message || '暂无数据')
+        rawList.value = []
+      }
+    })
+    .catch(err => {
+      console.error('获取概念板块数据失败:', err)
+      ElMessage.error('获取数据失败，请检查后端服务')
+      rawList.value = []
+    })
+    .finally(() => {
+      loading.value = false
+    })
 }
 
 function goLatest() {
   query.value.date = new Date().toISOString().split('T')[0]
   handleRefresh()
-  ElMessage.success('已返回最新数据')
 }
 
 function handleSearch() {
