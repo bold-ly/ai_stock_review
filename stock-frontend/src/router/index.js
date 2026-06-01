@@ -145,6 +145,12 @@ const routes = [
         component: PLACEHOLDER,
         meta: { title: '题材周期', icon: 'Timer', category: '题材' },
       },
+      {
+        path: 'theme-echelon',
+        name: 'ThemeEchelon',
+        component: () => import('@/views/ThemeEchelon.vue'),
+        meta: { title: '题材梯队', icon: 'Histogram', category: '题材' },
+      },
       // ===== 情绪 =====
       {
         path: 'sentiment-market',
