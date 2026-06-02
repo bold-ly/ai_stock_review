@@ -280,8 +280,8 @@ class DatabaseManager:
                         `rank` INT,
                         up_count INT,
                         down_count INT,
-                        net_money_flow DECIMAL(10, 2),
-                        turnover DECIMAL(10, 2),
+                        net_money_flow DECIMAL(20, 2),
+                        turnover DECIMAL(20, 2),
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE KEY uk_trade_sector (trade_date, trade_time, sector_name),
                         INDEX idx_trade_date (trade_date),
@@ -303,6 +303,16 @@ class DatabaseManager:
                         cursor.execute(f"ALTER TABLE hot_sectors {col}")
                     except Exception:
                         pass  # 字段已存在则跳过
+
+                # 兼容旧表：扩大资金字段精度（net_money_flow/turnover 可能存储亿级数值）
+                for alter_sql in [
+                    "MODIFY COLUMN net_money_flow DECIMAL(20, 2)",
+                    "MODIFY COLUMN turnover DECIMAL(20, 2)",
+                ]:
+                    try:
+                        cursor.execute(f"ALTER TABLE hot_sectors {alter_sql}")
+                    except Exception:
+                        pass
 
                 # 市场成交额和资金流向数据表
                 cursor.execute("""
@@ -567,76 +577,6 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     cursor.execute("ALTER TABLE stock_concept_map ADD UNIQUE KEY uk_code_concept_date (code, concept_name, update_date)")
                 except Exception:
                     pass
-
-                # 上证指数 K 线数据表
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS sh_index_kline (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        trade_date DATE NOT NULL,
-                        open_price DECIMAL(12, 4) DEFAULT 0,
-                        high_price DECIMAL(12, 4) DEFAULT 0,
-                        low_price DECIMAL(12, 4) DEFAULT 0,
-                        close_price DECIMAL(12, 4) DEFAULT 0,
-                        volume BIGINT DEFAULT 0,
-                        amount DECIMAL(20, 2) DEFAULT 0,
-                        amplitude DECIMAL(10, 4) DEFAULT 0,
-                        change_pct DECIMAL(10, 4) DEFAULT 0,
-                        change_val DECIMAL(10, 4) DEFAULT 0,
-                        turnover DECIMAL(10, 4) DEFAULT 0,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_trade_date (trade_date),
-                        INDEX idx_trade_date (trade_date)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上证指数日K线数据表'
-                """)
-
-                # 涨停热点板块表
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS zt_pool (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        trade_date DATE NOT NULL,
-                        `rank` INT DEFAULT 0,
-                        code VARCHAR(20) NOT NULL,
-                        name VARCHAR(50) NOT NULL,
-                        change_pct DECIMAL(10, 4) DEFAULT 0,
-                        latest_price DECIMAL(12, 4) DEFAULT 0,
-                        amount DECIMAL(20, 2) DEFAULT 0,
-                        circulating_value DECIMAL(25, 2) DEFAULT 0,
-                        total_value DECIMAL(25, 2) DEFAULT 0,
-                        turnover_rate DECIMAL(10, 4) DEFAULT 0,
-                        seal_amount DECIMAL(20, 2) DEFAULT 0,
-                        first_seal_time VARCHAR(20) DEFAULT '',
-                        last_seal_time VARCHAR(20) DEFAULT '',
-                        bomb_count INT DEFAULT 0,
-                        zt_stat VARCHAR(20) DEFAULT '',
-                        board_count INT DEFAULT 0,
-                        industry VARCHAR(100) DEFAULT '',
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_date_code (trade_date, code),
-                        INDEX idx_trade_date (trade_date)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='涨停热点板块数据表'
-                """)
-
-                # 上证指数实时行情表
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS sh_index_realtime (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        trade_date DATE NOT NULL,
-                        code VARCHAR(20) NOT NULL DEFAULT 'sh000001',
-                        name VARCHAR(50) NOT NULL DEFAULT '上证指数',
-                        latest_price DECIMAL(12, 4) DEFAULT 0,
-                        change_val DECIMAL(10, 4) DEFAULT 0,
-                        change_pct DECIMAL(10, 4) DEFAULT 0,
-                        prev_close DECIMAL(12, 4) DEFAULT 0,
-                        open_price DECIMAL(12, 4) DEFAULT 0,
-                        high_price DECIMAL(12, 4) DEFAULT 0,
-                        low_price DECIMAL(12, 4) DEFAULT 0,
-                        volume BIGINT DEFAULT 0,
-                        amount DECIMAL(20, 2) DEFAULT 0,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_trade_date (trade_date),
-                        INDEX idx_trade_date (trade_date)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上证指数实时行情表'
-                """)
 
                 connection.commit()
                 cursor.close()
@@ -1314,7 +1254,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"读取每日涨停股明细错误: {e}")
             return []
-    
+
     def save_limit_board_effect(self, effect: Dict[str, Any]) -> bool:
         """保存打板效应数据"""
         try:
@@ -2211,6 +2151,127 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"保存概念映射错误: {e}")
             return False
+
+    # ── 概念板块实时快照 ──────────────────────────────────────────
+
+    def save_concept_board_snapshot(self, items: list, trade_date: date = None) -> bool:
+        """
+        保存概念板块实时行情快照（同一天覆盖）
+
+        参数:
+            items: [{sectorCode, sectorName, changePct, fiveDayChange, upCount, downCount,
+                    stockCount, leaderStock, leaderCode, leaderChange, turnover, mainNetFlow}, ...]
+            trade_date: 交易日，默认今天
+        """
+        if not items:
+            return False
+
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+
+            cursor = connection.cursor()
+            now = datetime.now()
+
+            # 先删除当天旧数据
+            cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s AND data_source = %s",
+                           (trade_date, "concept_board_realtime"))
+
+            for idx, item in enumerate(items):
+                sql = """
+                    INSERT INTO hot_sectors
+                    (trade_date, trade_time, data_source, sector_name, concept_code,
+                     avg_change, limit_up_count,
+                     leader_stock, leader_code, leader_change,
+                     strength, stock_count, `rank`, up_count, down_count,
+                     net_money_flow, turnover)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """
+
+                cursor.execute(sql, (
+                    trade_date, now, "concept_board_realtime",
+                    item.get("sectorName", ""),
+                    item.get("sectorCode", ""),
+                    item.get("changePct", 0),
+                    int(item.get("limitUpCount", 0)),
+                    item.get("leaderStock", ""),
+                    item.get("leaderCode", ""),
+                    item.get("leaderChange", 0),
+                    item.get("strength", "轮动"),
+                    int(item.get("stockCount", 0)),
+                    idx + 1,  # rank = 排序序号
+                    int(item.get("upCount", 0)),
+                    int(item.get("downCount", 0)),
+                    item.get("mainNetFlow", 0),
+                    item.get("turnover", 0),
+                ))
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            print(f"概念板块实时快照保存完成: {len(items)} 条 ({trade_date})")
+            return True
+        except Error as e:
+            print(f"保存概念板块实时快照失败: {e}")
+            return False
+
+    def get_concept_board_snapshot(self, trade_date: date = None, limit: int = 500) -> list:
+        """
+        从数据库获取概念板块实时行情快照
+
+        参数:
+            trade_date: 交易日，默认今天
+            limit: 返回数量
+        """
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+
+            cursor = connection.cursor(dictionary=True)
+            query = """
+                SELECT * FROM hot_sectors
+                WHERE trade_date = %s AND data_source = 'concept_board_realtime'
+                ORDER BY `rank` ASC
+                LIMIT %s
+            """
+            cursor.execute(query, (trade_date, limit))
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+
+            result = []
+            for row in rows:
+                result.append({
+                    "sectorCode": str(row.get("concept_code", "")),
+                    "sectorName": str(row.get("sector_name", "")),
+                    "changePct": float(row.get("avg_change", 0)),
+                    "fiveDayChange": 0,  # DB未存储，用实时API补
+                    "upCount": int(row.get("up_count", 0)),
+                    "downCount": int(row.get("down_count", 0)),
+                    "stockCount": int(row.get("stock_count", 0)),
+                    "leaderStock": str(row.get("leader_stock", "")),
+                    "leaderCode": str(row.get("leader_code", "")),
+                    "leaderChange": float(row.get("leader_change", 0)),
+                    "turnover": float(row.get("turnover", 0)),
+                    "mainNetFlow": float(row.get("net_money_flow", 0)),
+                    "strength": str(row.get("strength", "轮动")),
+                    "limitUpCount": int(row.get("limit_up_count", 0)),
+                    "tradeDate": str(row.get("trade_date", "")),
+                    "rank": int(row.get("rank", 0)),
+                })
+
+            return result
+        except Error as e:
+            print(f"读取概念板块实时快照失败: {e}")
+            return []
 
     def get_stock_concept_map(self, code: str = None) -> dict:
         """

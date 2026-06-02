@@ -294,6 +294,99 @@ def fetch_stocks_fund_flow_batch(
 # ── 龙虎榜上榜集合 ────────────────────────────────────────────
 
 
+# ── 概念板块实时行情 ────────────────────────────────────────────
+
+
+def fetch_concept_board_snapshot(
+    sort_field: str = "f3",
+    page: int = 1,
+    page_size: int = 200,
+) -> dict:
+    """
+    获取概念板块实时行情快照（东方财富板块行情接口）
+    自动分页拉取全部板块（共约 486 个）
+
+    参数:
+        sort_field: 排序字段，默认 f3（涨跌幅）
+        page: 起始页码（分页模式下忽略，始终拉取全部）
+        page_size: 每页条数（API 单页上限约 100）
+
+    返回: {items: [{sectorCode, sectorName, changePct, upCount, downCount,
+                    leaderStock, leaderCode, leaderChange, ...}], total: int}
+    """
+    FETCH_PZ = 100  # 东方财富该接口单页上限
+
+    base_params = {
+        "pn": "1",
+        "pz": str(FETCH_PZ),
+        "po": "1",
+        "np": "1",
+        "fltt": "2",
+        "invt": "2",
+        "fid": sort_field,
+        "fs": "m:90+t:3+f:!50",
+        "fields": "f2,f3,f4,f8,f12,f14,f20,f104,f105,f128,f136,f140",
+        "ut": UT,
+    }
+
+    # 第一页：获取总数
+    data = _api_get(BASE_SPOT, base_params, timeout=15)
+    if not data:
+        logger.warning("获取概念板块行情快照失败")
+        return {"items": [], "total": 0}
+
+    total = data.get("data", {}).get("total", 0)
+    logger.info(f"概念板块行情快照: 共 {total} 个板块，开始分页拉取...")
+
+    all_items = []
+
+    def _collect(d):
+        for s in d.get("data", {}).get("diff", []):
+            code = str(s.get("f12", "")).strip()
+            name = str(s.get("f14", "")).strip()
+            if not code:
+                continue
+            all_items.append({
+                "sectorCode": code,
+                "sectorName": name,
+                "changePct": _safe_float(s.get("f3")),
+                "fiveDayChange": 0,
+                "turnoverRate": _safe_float(s.get("f8")),
+                "upCount": int(_safe_float(s.get("f104"))),
+                "downCount": int(_safe_float(s.get("f105"))),
+                "stockCount": 0,
+                "leaderStock": str(s.get("f128", "")).strip(),
+                "leaderCode": str(s.get("f140", "")).strip(),
+                "leaderChange": _safe_float(s.get("f136")),
+                "turnover": _safe_float(s.get("f4")),
+                "mainNetFlow": 0,
+                "totalValue": _safe_float(s.get("f20")),
+            })
+
+    _collect(data)
+    pages = (total + FETCH_PZ - 1) // FETCH_PZ
+
+    # 并发拉取剩余页
+    if pages > 1:
+        def _fetch_page(pn):
+            p = dict(base_params)
+            p["pn"] = str(pn)
+            return _api_get(BASE_SPOT, p)
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
+            for future in as_completed(futures):
+                try:
+                    page_data = future.result()
+                    if page_data:
+                        _collect(page_data)
+                except Exception as e:
+                    logger.warning(f"概念板块分页 {futures[future]} 失败: {e}")
+
+    logger.info(f"概念板块行情快照: {len(all_items)} 条 ({pages} 页)")
+    return {"items": all_items, "total": total}
+
+
 def fetch_lhb_stock_set(start_date: str, end_date: str) -> Set[str]:
     """
     获取区间内龙虎榜上榜股票代码集合（东方财富龙虎榜 API）
