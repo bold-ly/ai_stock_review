@@ -20,5 +20,13 @@ import akshare as ak
 # ss = ak.stock_zh_index_spot_sina()
 # sh = ak.index_zh_a_hist(symbol="000001")
 # tx = ak.stock_zh_index_daily_tx(symbol="sh000001",start_date="20260525")
-xw= ak.stock_info_global_cls()
-print(xw.to_json(orient="records", force_ascii=False, indent=4))
+zrzt = ak.stock_zt_pool_previous_em("20260603")
+print(gn.to_json(orient="records", force_ascii=False, indent=4))
+
+print("————————————————————————————————————————————————————————")
+print("————————————————————————————————————————————————————————")
+print("————————————————————————————————————————————————————————")
+print("————————————————————————————————————————————————————————")
+
+zt = ak.stock_zt_pool_em("20260602")
+print(zt.to_json(orient="records", force_ascii=False, indent=4))
