@@ -111,13 +111,16 @@
               <!-- 今日涨停 -->
               <template v-if="pair.today">
                 <div class="stock-card" :class="getStockTypeClass(pair.today.type)">
-                  <div class="stock-top">
-                    <span class="stock-name">{{ pair.today.name }}</span>
-                    <span class="stock-desc" :class="getTextColorClass(pair.today.type)">{{ pair.today.desc }}</span>
+                  <div class="stock-card-left">
+                    <div class="stock-name">{{ pair.today.name }}</div>
+                    <div class="stock-info-row">
+                      <span class="stock-code">{{ pair.today.code }}</span>
+                      <span v-if="pair.today.time" class="stock-divider">|</span>
+                      <span v-if="pair.today.time" class="stock-time">首封 {{ pair.today.time }}</span>
+                    </div>
                   </div>
-                  <div class="stock-bottom">
-                    <span class="stock-code">{{ pair.today.code }}</span>
-                    <span class="stock-time">| 首封 {{ pair.today.time }}</span>
+                  <div class="stock-card-right">
+                    <span class="stock-badge">{{ pair.today.desc }}</span>
                   </div>
                 </div>
               </template>
@@ -128,13 +131,16 @@
               <!-- 昨日涨停（如果存在显示在下方） -->
               <template v-if="pair.yesterday">
                 <div class="stock-card" :class="getStockTypeClass(pair.yesterday.type)">
-                  <div class="stock-top">
-                    <span class="stock-name">{{ pair.yesterday.name }}</span>
-                    <span class="stock-desc" :class="getTextColorClass(pair.yesterday.type)">{{ pair.yesterday.desc }}</span>
+                  <div class="stock-card-left">
+                    <div class="stock-name">{{ pair.yesterday.name }}</div>
+                    <div class="stock-info-row">
+                      <span class="stock-code">{{ pair.yesterday.code }}</span>
+                      <span v-if="pair.yesterday.time" class="stock-divider">|</span>
+                      <span v-if="pair.yesterday.time" class="stock-time">首封 {{ pair.yesterday.time }}</span>
+                    </div>
                   </div>
-                  <div class="stock-bottom">
-                    <span class="stock-code">{{ pair.yesterday.code }}</span>
-                    <span class="stock-time">| 首封 {{ pair.yesterday.time }}</span>
+                  <div class="stock-card-right">
+                    <span class="stock-badge">{{ pair.yesterday.desc }}</span>
                   </div>
                 </div>
               </template>
@@ -168,13 +174,21 @@ import { ref, onMounted } from 'vue'
 import { Refresh, MagicStick } from '@element-plus/icons-vue'
 import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'
 
-const currentDate = ref('2026-05-27') // TODO: 应该动态获取当天
+const getTodayDate = () => {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const currentDate = ref(getTodayDate())
 const statsLoading = ref(false)
 const listLoading = ref(false)
 
-const currentPage = ref(4)
+const currentPage = ref(1)
 const pageSize = ref(10)
-const totalCount = ref(6234)
+const totalCount = ref(0)
 
 const statsData = ref({
   limitUpCount: 0,
@@ -206,7 +220,7 @@ const fetchStats = async () => {
   statsLoading.value = true
   try {
     const res = await getThemeEchelonStats(currentDate.value)
-    if (res && res.code === 200) {
+    if (res && res.success) {
       statsData.value = res.data
     }
   } catch (error) {
@@ -219,9 +233,14 @@ const fetchStats = async () => {
 const fetchList = async () => {
   listLoading.value = true
   try {
-    const res = await getThemeEchelonList(currentDate.value)
-    if (res && res.code === 200) {
-      listData.value = res.data
+    const res = await getThemeEchelonList({
+      date: currentDate.value,
+      page: currentPage.value,
+      pageSize: pageSize.value
+    })
+    if (res && res.success) {
+      listData.value = res.data.list || []
+      totalCount.value = res.data.total || 0
     }
   } catch (error) {
     console.error('获取题材梯队列表失败:', error)
@@ -389,10 +408,15 @@ onMounted(() => {
 .header-col-left {
   width: 200px;
   padding-left: 30px;
+  flex-shrink: 0;
+  border-right: 1px solid #ebeef5;
+  box-sizing: border-box;
 }
 
 .header-col-right {
   flex: 1;
+  padding-left: 20px;
+  box-sizing: border-box;
 }
 
 .echelon-body {
@@ -402,7 +426,7 @@ onMounted(() => {
 .echelon-row {
   display: flex;
   border-bottom: 1px solid #f0f2f5;
-  padding: 15px 0;
+  padding: 0; /* padding is handled by children to allow borders to run full height */
 }
 
 .echelon-row:last-child {
@@ -414,7 +438,11 @@ onMounted(() => {
   width: 200px;
   flex-shrink: 0;
   padding-left: 20px;
+  padding-top: 16px;
+  padding-bottom: 16px;
   align-items: center;
+  border-right: 1px solid #ebeef5;
+  box-sizing: border-box;
 }
 
 .sector-rank {
@@ -429,6 +457,7 @@ onMounted(() => {
   font-size: 12px;
   font-weight: bold;
   margin-right: 12px;
+  flex-shrink: 0;
 }
 
 .sector-name {
@@ -441,6 +470,7 @@ onMounted(() => {
 .sector-counts {
   font-size: 12px;
   color: #909399;
+  white-space: nowrap;
 }
 
 .count-today {
@@ -451,67 +481,114 @@ onMounted(() => {
   flex: 1;
   display: flex;
   overflow-x: auto;
-  gap: 12px;
+  gap: 0;
   padding-right: 20px;
 }
 
 /* 隐藏滚动条但允许滚动 */
 .stocks-scroll-wrapper::-webkit-scrollbar {
-  height: 8px;
+  height: 6px;
 }
 .stocks-scroll-wrapper::-webkit-scrollbar-thumb {
-  background-color: #dcdfe6;
-  border-radius: 4px;
+  background-color: #cbd5e1;
+  border-radius: 3px;
 }
 .stocks-scroll-wrapper::-webkit-scrollbar-track {
-  background-color: #f5f7f9;
+  background-color: #f8fafc;
 }
 
 .stock-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   flex-shrink: 0;
+  width: 250px;
+  padding: 16px 20px;
+  border-right: 1px solid #ebeef5;
+  justify-content: center;
+  box-sizing: border-box;
 }
 
 .stock-card-empty {
-  height: 55px;
-  min-width: 170px;
+  height: 64px;
+  width: 100%;
+  box-sizing: border-box;
   pointer-events: none;
 }
 
 .stock-card {
-  min-width: 170px;
-  padding: 10px 12px;
-  border-radius: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 8px;
   border-left: 4px solid;
   flex-shrink: 0;
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 55px;
-}
-
-.stock-top {
-  display: flex;
+  flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 5px;
+  height: 64px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background-color: #ffffff;
+  transition: all 0.2s ease-in-out;
+}
+
+.stock-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+}
+
+.stock-card-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
+  overflow: hidden;
+  flex: 1;
+  margin-right: 8px;
 }
 
 .stock-name {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.stock-desc {
-  font-size: 12px;
+.stock-info-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
 }
 
-.stock-bottom {
-  font-size: 12px;
-  color: #909399;
+.stock-divider {
+  color: #cbd5e1;
+}
+
+.stock-time {
+  color: #64748b;
+}
+
+.stock-card-right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.stock-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background-color: #feecef;
+  color: #f56c6c;
+  white-space: nowrap;
+  border: 1px solid rgba(245, 108, 108, 0.15);
 }
 
 /* 底部信息与分页 */
@@ -527,7 +604,7 @@ onMounted(() => {
 
 .sort-rule {
   font-size: 13px;
-  color: #5b87c7; /* 基于截图中的淡蓝色偏灰色调 */
+  color: #5b87c7;
 }
 
 /* 样式变体 */
