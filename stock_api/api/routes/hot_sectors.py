@@ -101,17 +101,7 @@ async def get_sectors_realtime(
     - **from_db**: 强制从数据库读取（即使日期是今天）
     """
     try:
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        use_db = from_db or (trade_date is not None and trade_date != today_str)
-
-        # 今日 + 非强制实时：如果 DB 已有数据（含后台富化结果），优先走 DB
-        if not use_db and trade_date is None:
-            existing = hot_sectors_service.get_concept_board_history(
-                trade_date=today_str, window=window, limit=1,
-            )
-            if existing.get("items") and len(existing["items"]) > 0:
-                use_db = True
-                trade_date = today_str
+        use_db = from_db or (trade_date is not None and trade_date != datetime.now().strftime("%Y-%m-%d"))
 
         if use_db:
             result = hot_sectors_service.get_concept_board_history(

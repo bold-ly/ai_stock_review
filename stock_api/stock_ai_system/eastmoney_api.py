@@ -465,7 +465,7 @@ def fetch_board_multi_day() -> dict:
         stat5 = multi_data.get(code, {}).get("5", {})
         stat10 = multi_data.get(code, {}).get("10", {})
 
-        # 领涨股：优先用快照接口 f128/f140/f136，回退到今日资金流最大股 f204/f205
+        # 今日资金流最大股作为领涨股补充
         leader_stock = base.get("leaderStock", "")
         leader_code = base.get("leaderCode", "")
         leader_change = base.get("leaderChange", 0)
@@ -473,9 +473,9 @@ def fetch_board_multi_day() -> dict:
             leader_stock = str(stat1.get("f204", "")).strip()
             leader_code = str(stat1.get("f205", "")).strip()
 
-        # 注意：东方财富 push2 API 不提供领跌股字段
-        # f257/f258 是 5 日资金流数据，不是领跌股，不能映射
-        # 领跌股数据完全由 enrich_leader_laggard_async 通过成分股排序生成
+        # 5日/10日资金流最大股作为参考
+        laggard_stock = str(stat5.get("f257", "")).strip()
+        laggard_code = str(stat5.get("f258", "")).strip()
 
         items.append({
             "sectorCode": code,
@@ -490,9 +490,9 @@ def fetch_board_multi_day() -> dict:
             "leaderStock": leader_stock,
             "leaderCode": leader_code,
             "leaderChange": leader_change,
-            "laggardStock": "",
-            "laggardCode": "",
-            "laggardChange": 0,
+            "laggardStock": laggard_stock,
+            "laggardCode": laggard_code,
+            "laggardChange": 0,  # 资金流API不提供领跌股涨跌幅
             "netMoneyFlow": _safe_float(stat1.get("f62")),
             "fiveDayFlow": _safe_float(stat5.get("f164")),
             "tenDayFlow": _safe_float(stat10.get("f174")),
@@ -509,7 +509,7 @@ def fetch_board_multi_day() -> dict:
 
 def fetch_board_constituent_stocks(board_code: str) -> dict:
     """
-    获取概念板块成分股列表（含实时行情），自动分页拉取全部成分股
+    获取概念板块成分股列表（含实时行情）
 
     参数:
         board_code: 板块代码，如 BK0890
@@ -518,10 +518,8 @@ def fetch_board_constituent_stocks(board_code: str) -> dict:
                     circulatingMarketCap, totalMarketCap, industry, region}, ...],
            total: int, boardName: str}
     """
-    FETCH_PZ = 200  # 东方财富单页上限，设小一点避免超时
-
-    base_params = {
-        "pn": "1", "pz": str(FETCH_PZ), "po": "1", "np": "1",
+    params = {
+        "pn": "1", "pz": "500", "po": "1", "np": "1",
         "fltt": "2", "invt": "2",
         "fid": "f3",          # 按涨跌幅排序
         "fs": f"b:{board_code}+f:!50",
@@ -529,54 +527,34 @@ def fetch_board_constituent_stocks(board_code: str) -> dict:
         "ut": UT,
     }
 
-    # 第一页：获取总数
-    data = _api_get(BASE_SPOT, base_params, timeout=15)
+    data = _api_get(BASE_SPOT, params, timeout=15)
     if not data:
         logger.warning(f"获取板块 {board_code} 成分股失败")
         return {"items": [], "total": 0, "boardName": ""}
 
-    def _collect(d, out_list):
-        for s in d.get("data", {}).get("diff", []):
-            code = str(s.get("f12", "")).strip()
-            name = str(s.get("f14", "")).strip()
-            if not code or len(code) != 6:
-                continue
-            out_list.append({
-                "code": code,
-                "name": name,
-                "latestPrice": _safe_float(s.get("f2")),
-                "changePct": _safe_float(s.get("f3")),
-                "turnoverRate": _safe_float(s.get("f8")),
-                "circulatingMarketCap": _safe_float(s.get("f21")),
-                "totalMarketCap": _safe_float(s.get("f20")),
-                "industry": str(s.get("f100", "")).strip(),
-                "region": str(s.get("f102", "")).strip(),
-            })
+    total = data.get("data", {}).get("total", 0)
+    raw = data.get("data", {}).get("diff", [])
 
     items = []
-    _collect(data, items)
+    for s in raw:
+        code = str(s.get("f12", "")).strip()
+        name = str(s.get("f14", "")).strip()
+        if not code or len(code) != 6:
+            continue
 
-    total = data.get("data", {}).get("total", 0)
-    pages = (total + FETCH_PZ - 1) // FETCH_PZ
+        items.append({
+            "code": code,
+            "name": name,
+            "latestPrice": _safe_float(s.get("f2")),
+            "changePct": _safe_float(s.get("f3")),
+            "turnoverRate": _safe_float(s.get("f8")),
+            "circulatingMarketCap": _safe_float(s.get("f21")),
+            "totalMarketCap": _safe_float(s.get("f20")),
+            "industry": str(s.get("f100", "")).strip(),
+            "region": str(s.get("f102", "")).strip(),
+        })
 
-    # 并发拉取剩余页
-    if pages > 1:
-        def _fetch_page(pn):
-            p = dict(base_params)
-            p["pn"] = str(pn)
-            return _api_get(BASE_SPOT, p, timeout=15)
-
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
-            for future in as_completed(futures):
-                try:
-                    page_data = future.result()
-                    if page_data:
-                        _collect(page_data, items)
-                except Exception as e:
-                    logger.warning(f"板块 {board_code} 分页 {futures[future]} 失败: {e}")
-
-    logger.info(f"板块成分股: {board_code} 共 {len(items)} 只 (total={total}, pages={pages})")
+    logger.info(f"板块成分股: {board_code} 共 {len(items)} 只")
     return {"items": items, "total": total, "boardName": ""}
 
 

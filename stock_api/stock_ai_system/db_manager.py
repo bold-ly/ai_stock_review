@@ -11,16 +11,6 @@ from typing import Optional, Dict, Any
 from db_config import DB_CONFIG
 
 
-def _parse_json(raw, default=None):
-    """安全解析 JSON 字符串"""
-    if raw is None or raw == "":
-        return default if default is not None else []
-    try:
-        return json.loads(raw) if isinstance(raw, str) else raw
-    except (json.JSONDecodeError, TypeError):
-        return default if default is not None else []
-
-
 class DatabaseManager:
     """数据库管理类"""
 
@@ -314,7 +304,7 @@ class DatabaseManager:
                     except Exception:
                         pass  # 字段已存在则跳过
 
-                # 兼容旧表：扩大资金字段精度
+                # 兼容旧表：扩大资金字段精度（net_money_flow/turnover 可能存储亿级数值）
                 for alter_sql in [
                     "MODIFY COLUMN net_money_flow DECIMAL(20, 2)",
                     "MODIFY COLUMN turnover DECIMAL(20, 2)",
@@ -345,8 +335,6 @@ class DatabaseManager:
                         laggard_stock VARCHAR(50) DEFAULT '' COMMENT '领跌股名称',
                         laggard_code VARCHAR(20) DEFAULT '' COMMENT '领跌股代码',
                         laggard_change DECIMAL(10, 2) DEFAULT 0 COMMENT '领跌股涨跌幅',
-                        leader_json TEXT COMMENT '领涨股Top4 JSON',
-                        laggard_json TEXT COMMENT '领跌股Bottom4 JSON',
                         net_money_flow DECIMAL(20, 2) DEFAULT 0 COMMENT '今日主力净流入',
                         five_day_flow DECIMAL(20, 2) DEFAULT 0 COMMENT '5日主力净流入',
                         ten_day_flow DECIMAL(20, 2) DEFAULT 0 COMMENT '10日主力净流入',
@@ -357,16 +345,6 @@ class DatabaseManager:
                         INDEX idx_change (trade_date, change_pct)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
-
-                # 兼容旧表：新增 JSON 领涨/领跌列
-                for alter_sql in [
-                    "ADD COLUMN leader_json TEXT AFTER laggard_change",
-                    "ADD COLUMN laggard_json TEXT AFTER leader_json",
-                ]:
-                    try:
-                        cursor.execute(f"ALTER TABLE concept_board_daily {alter_sql}")
-                    except Exception:
-                        pass
 
                 # 市场成交额和资金流向数据表
                 cursor.execute("""
@@ -2330,13 +2308,11 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
     # ── 概念板块每日完整快照（含多日数据） ──────────────────────────
 
     def save_concept_board_daily(self, items: list, trade_date: date = None) -> bool:
-        """保存概念板块每日完整快照（UPSERT，保护已有的 leader_json / laggard_json）"""
+        """保存概念板块每日完整快照（同一天覆盖）"""
         if not items:
             return False
         if trade_date is None:
             trade_date = datetime.now().date()
-
-        import json as _json
 
         try:
             connection = self.get_connection()
@@ -2344,45 +2320,18 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                 return False
             cursor = connection.cursor()
 
+            cursor.execute("DELETE FROM concept_board_daily WHERE trade_date = %s", (trade_date,))
+
             sql = """
                 INSERT INTO concept_board_daily
                 (trade_date, sector_code, sector_name, `rank`, change_pct, five_day_change,
                  ten_day_change, board_index, up_count, down_count, limit_up_count,
                  leader_stock, leader_code, leader_change,
                  laggard_stock, laggard_code, laggard_change,
-                 leader_json, laggard_json,
                  net_money_flow, five_day_flow, ten_day_flow, stock_count)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE
-                    sector_name = VALUES(sector_name),
-                    `rank` = VALUES(`rank`),
-                    change_pct = VALUES(change_pct),
-                    five_day_change = VALUES(five_day_change),
-                    ten_day_change = VALUES(ten_day_change),
-                    board_index = VALUES(board_index),
-                    up_count = VALUES(up_count),
-                    down_count = VALUES(down_count),
-                    limit_up_count = VALUES(limit_up_count),
-                    leader_stock = VALUES(leader_stock),
-                    leader_code = VALUES(leader_code),
-                    leader_change = VALUES(leader_change),
-                    laggard_stock = VALUES(laggard_stock),
-                    laggard_code = VALUES(laggard_code),
-                    laggard_change = VALUES(laggard_change),
-                    leader_json = IF(VALUES(leader_json) IS NOT NULL
-                                     AND JSON_LENGTH(VALUES(leader_json)) > 0,
-                                     VALUES(leader_json), leader_json),
-                    laggard_json = IF(VALUES(laggard_json) IS NOT NULL
-                                      AND JSON_LENGTH(VALUES(laggard_json)) > 0,
-                                      VALUES(laggard_json), laggard_json),
-                    net_money_flow = VALUES(net_money_flow),
-                    five_day_flow = VALUES(five_day_flow),
-                    ten_day_flow = VALUES(ten_day_flow),
-                    stock_count = VALUES(stock_count)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
             for item in items:
-                leaders = item.get("leaderStocks", [])
-                laggards = item.get("laggardStocks", [])
                 cursor.execute(sql, (
                     trade_date,
                     item.get("sectorCode", ""),
@@ -2395,14 +2344,12 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     item.get("upCount", 0),
                     item.get("downCount", 0),
                     item.get("limitUpCount", 0),
-                    item.get("leaderStock", leaders[0]["name"] if leaders else ""),
-                    item.get("leaderCode", leaders[0]["code"] if leaders else ""),
-                    item.get("leaderChange", leaders[0]["changePct"] if leaders else 0),
-                    item.get("laggardStock", laggards[0]["name"] if laggards else ""),
-                    item.get("laggardCode", laggards[0]["code"] if laggards else ""),
-                    item.get("laggardChange", laggards[0]["changePct"] if laggards else 0),
-                    _json.dumps(leaders, ensure_ascii=False) if leaders else None,
-                    _json.dumps(laggards, ensure_ascii=False) if laggards else None,
+                    item.get("leaderStock", ""),
+                    item.get("leaderCode", ""),
+                    item.get("leaderChange", 0),
+                    item.get("laggardStock", ""),
+                    item.get("laggardCode", ""),
+                    item.get("laggardChange", 0),
                     item.get("netMoneyFlow", 0),
                     item.get("fiveDayFlow", 0),
                     item.get("tenDayFlow", 0),
@@ -2466,8 +2413,6 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     "laggardStock": str(row.get("laggard_stock", "")),
                     "laggardCode": str(row.get("laggard_code", "")),
                     "laggardChange": float(row.get("laggard_change", 0)),
-                    "leaderStocks": _parse_json(row.get("leader_json"), []),
-                    "laggardStocks": _parse_json(row.get("laggard_json"), []),
                     "netMoneyFlow": float(row.get("net_money_flow", 0)),
                     "fiveDayFlow": float(row.get("five_day_flow", 0)),
                     "tenDayFlow": float(row.get("ten_day_flow", 0)),
@@ -2497,58 +2442,6 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"获取概念板块日期列表失败: {e}")
             return []
-
-    def get_limit_up_count_by_board(
-        self, trade_date: date = None
-    ) -> dict:
-        """
-        计算每个概念板块的涨停家数（通过涨停股 + 概念映射聚合）
-
-        返回: {sector_name: limit_up_count}
-        """
-        if trade_date is None:
-            trade_date = datetime.now().date()
-
-        try:
-            connection = self.get_connection()
-            if not connection:
-                return {}
-            cursor = connection.cursor()
-
-            # 1. 获取今日涨停股代码
-            cursor.execute(
-                "SELECT DISTINCT code FROM limit_up_stocks WHERE trade_date = %s",
-                (trade_date,),
-            )
-            limit_up_codes = [str(row[0]) for row in cursor.fetchall()]
-            if not limit_up_codes:
-                cursor.close()
-                connection.close()
-                return {}
-
-            # 2. 查概念映射（取最新 update_date）
-            placeholders = ",".join(["%s"] * len(limit_up_codes))
-            cursor.execute(
-                f"SELECT code, concept_name FROM stock_concept_map "
-                f"WHERE code IN ({placeholders}) "
-                f"AND update_date = (SELECT MAX(update_date) FROM stock_concept_map)",
-                limit_up_codes,
-            )
-
-            # 3. 按板块聚合计数
-            board_counts = {}
-            for row in cursor.fetchall():
-                concept = str(row[1])
-                board_counts[concept] = board_counts.get(concept, 0) + 1
-
-            cursor.close()
-            connection.close()
-
-            print(f"涨停家数聚合: {len(limit_up_codes)} 只涨停股 → {len(board_counts)} 个板块")
-            return board_counts
-        except Error as e:
-            print(f"计算板块涨停家数失败: {e}")
-            return {}
 
     def get_stock_concept_map(self, code: str = None) -> dict:
         """

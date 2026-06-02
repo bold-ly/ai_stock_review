@@ -207,7 +207,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   Refresh, Top, Bottom, Minus, TrendCharts,
@@ -233,12 +233,6 @@ const windowOptions = ['今日', '5日', '10日']
 
 const dialogVisible = ref(false)
 const selectedSector = ref({ name: '', code: '' })
-
-// 自动重试：首次加载时领涨/领跌数据可能为空（后台富化尚未完成），30s 后静默刷新
-const retryCount = ref(0)
-const MAX_RETRIES = 2
-const RETRY_DELAY = 30_000  // 30 秒
-let retryTimer = null
 
 // ===================== Mock 数据 =====================
 const conceptNames = [
@@ -306,47 +300,53 @@ const rawList = ref([])
 function normalizeBoardList(items) {
   if (!items || !Array.isArray(items)) return []
 
-  // 根据当前窗口选择排序字段和显示字段
-  const windowConfig = {
-    '今日': { sortField: 'changePct', changeField: 'changePct', flowField: 'netMoneyFlow' },
-    '5日': { sortField: 'fiveDayChange', changeField: 'fiveDayChange', flowField: 'fiveDayFlow' },
-    '10日': { sortField: 'tenDayChange', changeField: 'tenDayChange', flowField: 'tenDayFlow' },
-  }
-  const cfg = windowConfig[query.value.window] || windowConfig['今日']
+  // API 已按涨跌幅排序，但确保一下
+  const sorted = [...items].sort((a, b) => (b.changePct || 0) - (a.changePct || 0))
 
-  // 按当前窗口涨跌幅降序排列
-  const sorted = [...items].sort((a, b) => (b[cfg.sortField] || 0) - (a[cfg.sortField] || 0))
+  // 根据当前窗口选择对应资金流字段
+  const windowFlowMap = {
+    '今日': 'netMoneyFlow',
+    '5日': 'fiveDayFlow',
+    '10日': 'tenDayFlow',
+  }
+  const flowField = windowFlowMap[query.value.window] || 'netMoneyFlow'
 
   return sorted.map((item, idx) => {
     const upCount = item.upCount || 0
     const downCount = item.downCount || 0
     const flatCount = Math.max(0, (item.stockCount || 0) - upCount - downCount)
 
-    // 领涨股：优先用 leaderStocks 数组（JSON），回退到单字段
-    let leaderStocks = item.leaderStocks || []
-    if (!leaderStocks.length && item.leaderStock) {
-      leaderStocks = [{ name: item.leaderStock, changePct: item.leaderChange || 0 }]
+    // 领涨股构建
+    const leaderStocks = []
+    if (item.leaderStock) {
+      leaderStocks.push({
+        name: item.leaderStock,
+        changePct: item.leaderChange || 0,
+      })
     }
 
-    // 领跌股：优先用 laggardStocks 数组（JSON），回退到单字段
-    let laggardStocks = item.laggardStocks || []
-    if (!laggardStocks.length && item.laggardStock) {
-      laggardStocks = [{ name: item.laggardStock, changePct: item.laggardChange || 0 }]
+    // 领跌股构建
+    const laggardStocks = []
+    if (item.laggardStock) {
+      laggardStocks.push({
+        name: item.laggardStock,
+        changePct: item.laggardChange || 0,
+      })
     }
 
     return {
       rank: idx + 1,
       name: item.sectorName || '',
       code: item.sectorCode || '',
-      changePct: item[cfg.changeField] || 0,          // 涨跌幅列 → 当前窗口值
-      fiveDayChange: item.fiveDayChange || 0,          // 5日涨幅列 → 始终显示5日
+      changePct: item.changePct || 0,
+      fiveDayChange: item.fiveDayChange || 0,
       upCount,
       downCount,
       flatCount,
       limitUpCount: item.limitUpCount || 0,
       leaderStocks,
       laggardStocks,
-      fundFlow: item[cfg.flowField] || 0,             // 资金流列 → 当前窗口值
+      fundFlow: item[flowField] || 0,
     }
   })
 }
@@ -387,35 +387,8 @@ const summary = computed(() => {
 })
 
 // ===================== 方法 =====================
-/**
- * 检查领涨/领跌数据是否大部分为空（用于判断后台富化是否完成）
- * @returns {boolean} true 表示大量数据缺失
- */
-function isEnrichmentMissing(list) {
-  if (!list || list.length === 0) return false
-  const emptyCount = list.filter(item =>
-    (!item.leaderStocks || item.leaderStocks.length === 0)
-  ).length
-  // 超过 50% 的板块缺少领涨股数据 → 认为富化尚未完成
-  return emptyCount > list.length * 0.5
-}
-
-function scheduleRetry() {
-  if (retryCount.value >= MAX_RETRIES) return
-  clearTimeout(retryTimer)
-  retryTimer = setTimeout(() => {
-    retryCount.value++
-    fetchData(true)  // silent = true，不显示 loading 和 toast
-  }, RETRY_DELAY)
-}
-
-/**
- * 核心数据加载方法
- * @param {boolean} silent - true 时静默刷新（不显示 loading 和 toast）
- */
-function fetchData(silent = false) {
-  if (!silent) loading.value = true
-
+function handleRefresh() {
+  loading.value = true
   const today = new Date().toISOString().split('T')[0]
   const useDb = query.value.date && query.value.date !== today
 
@@ -431,46 +404,28 @@ function fetchData(silent = false) {
         rawList.value = normalizeBoardList(items)
         lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 
-        // 非历史日期 + 富化数据缺失 → 自动重试
-        if (!useDb && isEnrichmentMissing(rawList.value)) {
-          scheduleRetry()
-        } else {
-          // 数据完整或历史查询，清除重试
-          clearTimeout(retryTimer)
-          retryCount.value = 0
-        }
-
-        if (!silent) {
-          if (useDb) {
-            if (items.length > 0) {
-              ElMessage.success(`已加载 ${query.value.date} 历史数据，共 ${items.length} 个板块`)
-            } else {
-              ElMessage.warning(`${query.value.date} 暂无历史数据，系统将在每日首次加载时自动保存`)
-            }
+        if (useDb) {
+          if (items.length > 0) {
+            ElMessage.success(`已加载 ${query.value.date} 历史数据，共 ${items.length} 个板块`)
           } else {
-            ElMessage.success(`数据已刷新，共 ${items.length} 个概念板块 (${query.value.window})`)
+            ElMessage.warning(`${query.value.date} 暂无历史数据，系统将在每日首次加载时自动保存`)
           }
+        } else {
+          ElMessage.success(`数据已刷新，共 ${items.length} 个概念板块 (${query.value.window})`)
         }
       } else {
-        if (!silent) ElMessage.warning(res?.message || '暂无数据')
+        ElMessage.warning(res?.message || '暂无数据')
         rawList.value = []
       }
     })
     .catch(err => {
       console.error('获取概念板块数据失败:', err)
-      if (!silent) ElMessage.error('获取数据失败，请检查后端服务')
+      ElMessage.error('获取数据失败，请检查后端服务')
       rawList.value = []
     })
     .finally(() => {
-      if (!silent) loading.value = false
+      loading.value = false
     })
-}
-
-function handleRefresh() {
-  // 手动刷新：重置重试计数
-  clearTimeout(retryTimer)
-  retryCount.value = 0
-  fetchData(false)
 }
 
 function goLatest() {
@@ -522,10 +477,6 @@ function valueClass(value) {
 onMounted(() => {
   query.value.date = new Date().toISOString().split('T')[0]
   handleRefresh()
-})
-
-onUnmounted(() => {
-  clearTimeout(retryTimer)
 })
 </script>
 
