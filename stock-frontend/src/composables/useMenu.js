@@ -58,7 +58,9 @@ const menuConfig = [
   },
   {
     id: 'theme', label: '题材', icon: 'Collection', children: [
-      { id: 'theme-concept', label: '概念题材', path: '/theme-concept', icon: 'Collection' },
+      { id: 'theme-hot', label: '热点题材', path: '/theme-hot', icon: 'Star' },
+      { id: 'theme-rotation', label: '题材轮动', path: '/theme-rotation', icon: 'Refresh' },
+      { id: 'theme-cycle', label: '题材周期', path: '/theme-cycle', icon: 'Timer' },
       { id: 'theme-echelon', label: '题材梯队', path: '/theme-echelon', icon: 'Histogram' },
     ],
   },

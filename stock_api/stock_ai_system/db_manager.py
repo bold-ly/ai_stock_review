@@ -280,8 +280,8 @@ class DatabaseManager:
                         `rank` INT,
                         up_count INT,
                         down_count INT,
-                        net_money_flow DECIMAL(20, 2),
-                        turnover DECIMAL(20, 2),
+                        net_money_flow DECIMAL(10, 2),
+                        turnover DECIMAL(10, 2),
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE KEY uk_trade_sector (trade_date, trade_time, sector_name),
                         INDEX idx_trade_date (trade_date),
@@ -303,16 +303,6 @@ class DatabaseManager:
                         cursor.execute(f"ALTER TABLE hot_sectors {col}")
                     except Exception:
                         pass  # 字段已存在则跳过
-
-                # 兼容旧表：扩大资金字段精度（net_money_flow/turnover 可能存储亿级数值）
-                for alter_sql in [
-                    "MODIFY COLUMN net_money_flow DECIMAL(20, 2)",
-                    "MODIFY COLUMN turnover DECIMAL(20, 2)",
-                ]:
-                    try:
-                        cursor.execute(f"ALTER TABLE hot_sectors {alter_sql}")
-                    except Exception:
-                        pass
 
                 # 市场成交额和资金流向数据表
                 cursor.execute("""
@@ -2221,127 +2211,6 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"保存概念映射错误: {e}")
             return False
-
-    # ── 概念板块实时快照 ──────────────────────────────────────────
-
-    def save_concept_board_snapshot(self, items: list, trade_date: date = None) -> bool:
-        """
-        保存概念板块实时行情快照（同一天覆盖）
-
-        参数:
-            items: [{sectorCode, sectorName, changePct, fiveDayChange, upCount, downCount,
-                    stockCount, leaderStock, leaderCode, leaderChange, turnover, mainNetFlow}, ...]
-            trade_date: 交易日，默认今天
-        """
-        if not items:
-            return False
-
-        if trade_date is None:
-            trade_date = datetime.now().date()
-
-        try:
-            connection = self.get_connection()
-            if not connection:
-                return False
-
-            cursor = connection.cursor()
-            now = datetime.now()
-
-            # 先删除当天旧数据
-            cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s AND data_source = %s",
-                           (trade_date, "concept_board_realtime"))
-
-            for idx, item in enumerate(items):
-                sql = """
-                    INSERT INTO hot_sectors
-                    (trade_date, trade_time, data_source, sector_name, concept_code,
-                     avg_change, limit_up_count,
-                     leader_stock, leader_code, leader_change,
-                     strength, stock_count, `rank`, up_count, down_count,
-                     net_money_flow, turnover)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """
-
-                cursor.execute(sql, (
-                    trade_date, now, "concept_board_realtime",
-                    item.get("sectorName", ""),
-                    item.get("sectorCode", ""),
-                    item.get("changePct", 0),
-                    int(item.get("limitUpCount", 0)),
-                    item.get("leaderStock", ""),
-                    item.get("leaderCode", ""),
-                    item.get("leaderChange", 0),
-                    item.get("strength", "轮动"),
-                    int(item.get("stockCount", 0)),
-                    idx + 1,  # rank = 排序序号
-                    int(item.get("upCount", 0)),
-                    int(item.get("downCount", 0)),
-                    item.get("mainNetFlow", 0),
-                    item.get("turnover", 0),
-                ))
-
-            connection.commit()
-            cursor.close()
-            connection.close()
-            print(f"概念板块实时快照保存完成: {len(items)} 条 ({trade_date})")
-            return True
-        except Error as e:
-            print(f"保存概念板块实时快照失败: {e}")
-            return False
-
-    def get_concept_board_snapshot(self, trade_date: date = None, limit: int = 500) -> list:
-        """
-        从数据库获取概念板块实时行情快照
-
-        参数:
-            trade_date: 交易日，默认今天
-            limit: 返回数量
-        """
-        if trade_date is None:
-            trade_date = datetime.now().date()
-
-        try:
-            connection = self.get_connection()
-            if not connection:
-                return []
-
-            cursor = connection.cursor(dictionary=True)
-            query = """
-                SELECT * FROM hot_sectors
-                WHERE trade_date = %s AND data_source = 'concept_board_realtime'
-                ORDER BY `rank` ASC
-                LIMIT %s
-            """
-            cursor.execute(query, (trade_date, limit))
-            rows = cursor.fetchall()
-            cursor.close()
-            connection.close()
-
-            result = []
-            for row in rows:
-                result.append({
-                    "sectorCode": str(row.get("concept_code", "")),
-                    "sectorName": str(row.get("sector_name", "")),
-                    "changePct": float(row.get("avg_change", 0)),
-                    "fiveDayChange": 0,  # DB未存储，用实时API补
-                    "upCount": int(row.get("up_count", 0)),
-                    "downCount": int(row.get("down_count", 0)),
-                    "stockCount": int(row.get("stock_count", 0)),
-                    "leaderStock": str(row.get("leader_stock", "")),
-                    "leaderCode": str(row.get("leader_code", "")),
-                    "leaderChange": float(row.get("leader_change", 0)),
-                    "turnover": float(row.get("turnover", 0)),
-                    "mainNetFlow": float(row.get("net_money_flow", 0)),
-                    "strength": str(row.get("strength", "轮动")),
-                    "limitUpCount": int(row.get("limit_up_count", 0)),
-                    "tradeDate": str(row.get("trade_date", "")),
-                    "rank": int(row.get("rank", 0)),
-                })
-
-            return result
-        except Error as e:
-            print(f"读取概念板块实时快照失败: {e}")
-            return []
 
     def get_stock_concept_map(self, code: str = None) -> dict:
         """

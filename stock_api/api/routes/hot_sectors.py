@@ -21,7 +21,6 @@ async def get_hot_sectors_info():
             "status": "已实现",
             "endpoints": [
                 "GET /analysis - 获取热点板块分析数据",
-                "GET /realtime - 获取概念板块实时行情（东方财富API）",
                 "GET /dates - 获取有数据的日期列表",
             ]
         }
@@ -83,46 +82,6 @@ async def get_hot_sectors_analysis(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取热点板块数据失败: {str(e)}")
-
-
-@router.get("/realtime", response_model=BaseResponse)
-async def get_sectors_realtime(
-    sort_field: str = Query("f3", description="排序字段，默认f3(涨跌幅)"),
-    page: int = Query(1, ge=1, description="页码"),
-    page_size: int = Query(200, ge=1, le=500, description="每页条数"),
-    from_db: bool = Query(False, description="是否从数据库读取历史快照"),
-):
-    """
-    获取概念板块实时行情（直接从东方财富 push2 API 拉取）
-
-    - **sort_field**: 排序字段 (f3=涨跌幅, f4=成交额 等)
-    - **from_db**: 设为 true 时从数据库读取历史快照（不触发实时拉取）
-    """
-    try:
-        if from_db:
-            result = hot_sectors_service.get_concept_board_history(
-                trade_date=None,
-                limit=page_size,
-            )
-        else:
-            result = hot_sectors_service.get_concept_board_realtime(
-                sort_field=sort_field,
-                page=page,
-                page_size=page_size,
-                save_to_db=True,
-            )
-
-        items = result.get("items", [])
-        message = f"获取成功，共 {len(items)} 个概念板块 (数据日期: {result.get('tradeDate', '--')})"
-
-        return BaseResponse(success=True, message=message, data={
-            "items": items,
-            "total": result.get("total", 0),
-            "tradeDate": result.get("tradeDate", ""),
-        })
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取概念板块实时行情失败: {str(e)}")
 
 
 @router.get("/dates", response_model=BaseResponse)
