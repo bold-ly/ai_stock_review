@@ -128,8 +128,8 @@
                 <div class="stock-card-empty"></div>
               </template>
 
-              <!-- 昨日涨停（如果存在显示在下方） -->
-              <template v-if="pair.yesterday">
+              <!-- 昨日涨停（仅当上方有今日涨停卡时才显示） -->
+              <template v-if="pair.today && pair.yesterday">
                 <div class="stock-card" :class="getStockTypeClass(pair.yesterday.type)">
                   <div class="stock-card-left">
                     <div class="stock-name">{{ pair.yesterday.name }}</div>

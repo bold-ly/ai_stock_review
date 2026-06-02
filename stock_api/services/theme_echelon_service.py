@@ -399,8 +399,8 @@ class ThemeEchelonService:
             # 今日涨停股按首封时间升序排序
             today_stocks_in_sector.sort(key=lambda s: s.get("time", "99:99:99"))
 
-            # 昨日涨停股不按时间排序，保持原始顺序
-            # （已在上面按 yesterday_zt_codes 遍历顺序添加）
+            # 昨日涨停股也按首封时间升序排序
+            yesterday_stocks_in_sector.sort(key=lambda s: s.get("time", "99:99:99"))
 
             # 构建 stockPairs：按下标对齐（今天[i] 对应 昨天[i]）
             stock_pairs = []
