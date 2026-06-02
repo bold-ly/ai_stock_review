@@ -110,7 +110,9 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Close, Sort } from '@element-plus/icons-vue'
+import { getBoardStocks } from '@/api/hotSectors'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -128,49 +130,61 @@ const dialogVisible = computed({
 const currentPage = ref(1)
 const pageSize = ref(5)
 const jumpPage = ref('')
-
-// Mock 成分股数据生成器
-function generateMockStocks(sector) {
-  const stockNames = [
-    { name: '利和兴', code: '002241', desc: '公司控股子公司奎芯科技主营高速接口IP的研发与授权，提供Chiplet解决方案和高速互联产品，并配套提供一站式芯片定制服务' },
-    { name: '联瑞新材', code: '688300', desc: '国内电子级硅微粉行业龙头，产品广泛应用于覆铜板、环氧塑封料等领域' },
-    { name: '甬矽电子', code: '688362', desc: '国内先进封装领域领先企业，专注于中高端封装测试业务' },
-    { name: '华天科技', code: '002185', desc: '国内半导体封装测试龙头企业之一，具备完整的封装测试产业链' },
-    { name: '长电科技', code: '600584', desc: '全球领先的集成电路封装测试企业，中国大陆排名第一、全球第三' },
-    { name: '通富微电', code: '002156', desc: '国内封装测试龙头企业，具备先进封装技术能力' },
-    { name: '晶方科技', code: '603005', desc: '全球领先的晶圆级封装企业，专注于传感器领域封装' },
-    { name: '深科技', code: '000021', desc: '国内领先的存储芯片封测企业，具备高端封测能力' },
-    { name: '大港股份', code: '002077', desc: '旗下艾科半导体是国内领先的集成电路测试企业' },
-    { name: '气派科技', code: '688216', desc: '国内集成电路封装测试企业，专注于传统封装及先进封装' },
-  ]
-
-  return stockNames
-    .map((item, index) => ({
-      ...item,
-      isCore: index < 3,
-      latestPrice: +(15 + Math.random() * 40).toFixed(2),
-      changePct: +(Math.random() * 12 - 2).toFixed(2),
-      change13Day: +(Math.random() * 25 - 5).toFixed(2),
-      turnoverRate: +(Math.random() * 8 + 0.5).toFixed(2),
-      circulatingMarketCap: +(Math.random() * 50 + 1).toFixed(2),
-      totalMarketCap: +(Math.random() * 2 - 0.5).toFixed(2),
-    }))
-    .sort((a, b) => b.changePct - a.changePct)
-    .map((item, index) => ({ ...item, rank: index + 1 }))
-}
+const loading = ref(false)
 
 const stockList = ref([])
 
+/**
+ * 将 API 返回的成分股数据映射为弹窗需要的格式
+ * 按涨跌幅降序排列，前3标记为 isCore
+ */
+function normalizeStockList(items) {
+  if (!items || !Array.isArray(items)) return []
+
+  const sorted = [...items].sort((a, b) => (b.changePct || 0) - (a.changePct || 0))
+
+  // 前3名标记为核心股
+  const top3Codes = new Set(sorted.slice(0, 3).map(s => s.code))
+
+  return sorted.map((item, idx) => ({
+    name: item.name || '',
+    code: item.code || '',
+    desc: [item.industry, item.region].filter(Boolean).join(' | ') || '--',
+    isCore: top3Codes.has(item.code),
+    latestPrice: item.latestPrice || 0,
+    changePct: item.changePct || 0,
+    change13Day: 0,                               // 成分股API不提供13日涨幅
+    turnoverRate: item.turnoverRate || 0,
+    circulatingMarketCap: item.circulatingMarketCap
+      ? (item.circulatingMarketCap / 1e8).toFixed(2)
+      : '0.00',
+    totalMarketCap: item.totalMarketCap || 0,
+    rank: idx + 1,
+  }))
+}
+
 watch(
   () => props.visible,
-  (val) => {
-    if (val) {
+  async (val) => {
+    if (val && props.sectorCode) {
       currentPage.value = 1
       jumpPage.value = ''
-      // TODO: 替换为真实 API 请求
-      // const res = await getSectorStocks({ sector_name: props.sectorName, trade_date: currentDate.value })
-      // stockList.value = res.data || []
-      stockList.value = generateMockStocks(props.sectorName)
+      loading.value = true
+      try {
+        const res = await getBoardStocks(props.sectorCode)
+        if (res && res.success && res.data) {
+          stockList.value = normalizeStockList(res.data.items || [])
+        } else {
+          ElMessage.warning('暂无成分股数据')
+          stockList.value = []
+        }
+      } catch (err) {
+        console.error('获取成分股失败:', err)
+        ElMessage.error('获取成分股数据失败')
+        stockList.value = []
+      } finally {
+        loading.value = false
+      }
     }
   },
 )

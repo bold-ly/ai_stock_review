@@ -65,41 +65,31 @@ class HotSectorsService:
 
     def get_concept_board_realtime(
         self,
-        sort_field: str = "f3",
         page: int = 1,
-        page_size: int = 200,
+        page_size: int = 500,
         save_to_db: bool = True,
     ) -> Dict[str, Any]:
         """
-        获取概念板块实时行情（直接从东方财富API）
+        获取概念板块多日行情（今日/5日/10日涨跌幅+资金流，合并3次API调用）
 
         参数:
-            sort_field: 排序字段，默认 f3（涨跌幅）
-            page: 页码
+            page: 页码（忽略，始终返回全部）
             page_size: 每页条数
-            save_to_db: 是否同时存入数据库
+            save_to_db: 是否存入 concept_board_daily 表
 
         返回:
             {items: [...], total: int, tradeDate: str}
         """
         try:
-            from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
+            from stock_ai_system.eastmoney_api import fetch_board_multi_day
 
-            result = fetch_concept_board_snapshot(
-                sort_field=sort_field,
-                page=page,
-                page_size=page_size,
-            )
-
+            result = fetch_board_multi_day()
             items = result.get("items", [])
 
-            # 按涨跌幅降序排列，生成排名
-            items.sort(key=lambda x: x.get("changePct", 0), reverse=True)
-
-            # 存入数据库
+            # 存入新表
             if save_to_db and self.db_manager and items:
                 trade_date = datetime.now().date()
-                self.db_manager.save_concept_board_snapshot(
+                self.db_manager.save_concept_board_daily(
                     items=items,
                     trade_date=trade_date,
                 )
@@ -110,17 +100,18 @@ class HotSectorsService:
                 "tradeDate": datetime.now().strftime("%Y-%m-%d"),
             }
         except Exception as e:
-            logger.error(f"获取概念板块实时行情失败: {e}")
+            logger.error(f"获取概念板块多日行情失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
 
     def get_concept_board_history(
-        self, trade_date: str = None, limit: int = 200
+        self, trade_date: str = None, window: str = "今日", limit: int = 500
     ) -> Dict[str, Any]:
         """
-        从数据库获取概念板块历史快照
+        从 concept_board_daily 表获取概念板块历史快照
 
         参数:
             trade_date: 日期 (YYYY-MM-DD)，不指定则用今日
+            window: "今日" / "5日" / "10日"
             limit: 返回数量
 
         返回:
@@ -135,8 +126,9 @@ class HotSectorsService:
             else:
                 target_date = datetime.now().date()
 
-            items = self.db_manager.get_concept_board_snapshot(
+            items = self.db_manager.get_concept_board_daily(
                 trade_date=target_date,
+                window=window,
                 limit=limit,
             )
 
@@ -144,10 +136,30 @@ class HotSectorsService:
                 "items": items,
                 "total": len(items),
                 "tradeDate": str(target_date),
+                "window": window,
             }
         except Exception as e:
             logger.warning(f"获取概念板块历史数据失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
+
+    def get_board_stocks(self, board_code: str) -> Dict[str, Any]:
+        """
+        获取指定概念板块的成分股列表（含实时行情，按涨跌幅降序）
+
+        参数:
+            board_code: 板块代码，如 BK0890
+
+        返回:
+            {items: [{code, name, latestPrice, changePct, turnoverRate,
+                      circulatingMarketCap, totalMarketCap, industry, region}, ...],
+             total: int, boardName: str}
+        """
+        try:
+            from stock_ai_system.eastmoney_api import fetch_board_constituent_stocks
+            return fetch_board_constituent_stocks(board_code)
+        except Exception as e:
+            logger.error(f"获取板块成分股失败 ({board_code}): {e}")
+            return {"items": [], "total": 0, "boardName": ""}
 
     def trigger_analysis(self) -> bool:
         """

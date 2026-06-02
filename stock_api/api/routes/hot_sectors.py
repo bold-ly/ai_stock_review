@@ -1,6 +1,7 @@
 """
 热点板块API路由
 """
+from datetime import datetime
 from fastapi import APIRouter, HTTPException, Query
 from typing import Optional
 from models.common import BaseResponse
@@ -87,42 +88,71 @@ async def get_hot_sectors_analysis(
 
 @router.get("/realtime", response_model=BaseResponse)
 async def get_sectors_realtime(
-    sort_field: str = Query("f3", description="排序字段，默认f3(涨跌幅)"),
-    page: int = Query(1, ge=1, description="页码"),
-    page_size: int = Query(200, ge=1, le=500, description="每页条数"),
-    from_db: bool = Query(False, description="是否从数据库读取历史快照"),
+    window: str = Query("今日", description="时间窗口: 今日/5日/10日"),
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
+    page_size: int = Query(500, ge=1, le=500, description="每页条数"),
+    from_db: bool = Query(False, description="是否强制从数据库读取"),
 ):
     """
-    获取概念板块实时行情（直接从东方财富 push2 API 拉取）
+    获取概念板块实时行情（合并今日/5日/10日涨跌幅+资金流）
 
-    - **sort_field**: 排序字段 (f3=涨跌幅, f4=成交额 等)
-    - **from_db**: 设为 true 时从数据库读取历史快照（不触发实时拉取）
+    - **window**: 排序和显示的时间窗口 (今日/5日/10日)
+    - **trade_date**: 指定历史日期时自动从 DB 读取
+    - **from_db**: 强制从数据库读取（即使日期是今天）
     """
     try:
-        if from_db:
+        use_db = from_db or (trade_date is not None and trade_date != datetime.now().strftime("%Y-%m-%d"))
+
+        if use_db:
             result = hot_sectors_service.get_concept_board_history(
-                trade_date=None,
+                trade_date=trade_date,
+                window=window,
                 limit=page_size,
             )
         else:
             result = hot_sectors_service.get_concept_board_realtime(
-                sort_field=sort_field,
-                page=page,
+                page=1,
                 page_size=page_size,
                 save_to_db=True,
             )
 
         items = result.get("items", [])
-        message = f"获取成功，共 {len(items)} 个概念板块 (数据日期: {result.get('tradeDate', '--')})"
+        message = f"获取成功，共 {len(items)} 个概念板块 (日期: {result.get('tradeDate', '--')}, 窗口: {window})"
 
         return BaseResponse(success=True, message=message, data={
             "items": items,
-            "total": result.get("total", 0),
+            "total": result.get("total", len(items)),
             "tradeDate": result.get("tradeDate", ""),
+            "window": window,
         })
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取概念板块实时行情失败: {str(e)}")
+
+
+@router.get("/{board_code}/stocks", response_model=BaseResponse)
+async def get_board_constituent_stocks(
+    board_code: str,
+):
+    """
+    获取指定概念板块的成分股列表（按涨跌幅降序排列）
+
+    - **board_code**: 板块代码，如 BK0890
+    """
+    try:
+        result = hot_sectors_service.get_board_stocks(board_code)
+
+        items = result.get("items", [])
+        if not items:
+            return BaseResponse(success=True, message="该板块暂无成分股数据", data={"items": [], "total": 0})
+
+        return BaseResponse(
+            success=True,
+            message=f"获取成功，共 {len(items)} 只成分股",
+            data={"items": items, "total": result.get("total", len(items))},
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取成分股失败: {str(e)}")
 
 
 @router.get("/dates", response_model=BaseResponse)

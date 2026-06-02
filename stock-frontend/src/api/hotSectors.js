@@ -45,3 +45,15 @@ export function getSectorDates(params = {}) {
     params
   })
 }
+
+/**
+ * 获取指定板块的成分股列表
+ * @param {string} boardCode - 板块代码，如 BK0890
+ * @returns {Promise}
+ */
+export function getBoardStocks(boardCode) {
+  return request({
+    url: `/api/v1/hot-sectors/${boardCode}/stocks`,
+    method: 'get',
+  })
+}

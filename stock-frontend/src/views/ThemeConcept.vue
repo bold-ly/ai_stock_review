@@ -220,7 +220,7 @@ const PAGE_SIZE = 10
 
 const query = ref({
   date: '',
-  window: '5天',
+  window: '今日',
 })
 
 const loading = ref(false)
@@ -229,7 +229,7 @@ const currentPage = ref(1)
 const pageSize = ref(PAGE_SIZE)
 const lastUpdateTime = ref('--')
 
-const windowOptions = ['5天', '10天', '15天']
+const windowOptions = ['今日', '5日', '10日']
 
 const dialogVisible = ref(false)
 const selectedSector = ref({ name: '', code: '' })
@@ -300,14 +300,21 @@ const rawList = ref([])
 function normalizeBoardList(items) {
   if (!items || !Array.isArray(items)) return []
 
-  // 按涨跌幅降序排列
+  // API 已按涨跌幅排序，但确保一下
   const sorted = [...items].sort((a, b) => (b.changePct || 0) - (a.changePct || 0))
+
+  // 根据当前窗口选择对应资金流字段
+  const windowFlowMap = {
+    '今日': 'netMoneyFlow',
+    '5日': 'fiveDayFlow',
+    '10日': 'tenDayFlow',
+  }
+  const flowField = windowFlowMap[query.value.window] || 'netMoneyFlow'
 
   return sorted.map((item, idx) => {
     const upCount = item.upCount || 0
     const downCount = item.downCount || 0
-    const stockCount = item.stockCount || 0
-    const flatCount = Math.max(0, stockCount - upCount - downCount)
+    const flatCount = Math.max(0, (item.stockCount || 0) - upCount - downCount)
 
     // 领涨股构建
     const leaderStocks = []
@@ -315,6 +322,15 @@ function normalizeBoardList(items) {
       leaderStocks.push({
         name: item.leaderStock,
         changePct: item.leaderChange || 0,
+      })
+    }
+
+    // 领跌股构建
+    const laggardStocks = []
+    if (item.laggardStock) {
+      laggardStocks.push({
+        name: item.laggardStock,
+        changePct: item.laggardChange || 0,
       })
     }
 
@@ -329,8 +345,8 @@ function normalizeBoardList(items) {
       flatCount,
       limitUpCount: item.limitUpCount || 0,
       leaderStocks,
-      laggardStocks: [],  // 实时API暂不提供领跌股
-      fundFlow: item.mainNetFlow || 0,
+      laggardStocks,
+      fundFlow: item[flowField] || 0,
     }
   })
 }
@@ -373,19 +389,30 @@ const summary = computed(() => {
 // ===================== 方法 =====================
 function handleRefresh() {
   loading.value = true
-  const useDb = query.value.date && query.value.date !== new Date().toISOString().split('T')[0]
+  const today = new Date().toISOString().split('T')[0]
+  const useDb = query.value.date && query.value.date !== today
 
   getSectorsRealtime({
-    sort_field: 'f3',
-    page: 1,
+    window: query.value.window,
+    trade_date: useDb ? query.value.date : undefined,
     page_size: 500,
     from_db: useDb,
   })
     .then(res => {
       if (res && res.success && res.data) {
-        rawList.value = normalizeBoardList(res.data.items || [])
+        const items = res.data.items || []
+        rawList.value = normalizeBoardList(items)
         lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-        ElMessage.success(`数据已刷新，共 ${res.data.items?.length || 0} 个概念板块`)
+
+        if (useDb) {
+          if (items.length > 0) {
+            ElMessage.success(`已加载 ${query.value.date} 历史数据，共 ${items.length} 个板块`)
+          } else {
+            ElMessage.warning(`${query.value.date} 暂无历史数据，系统将在每日首次加载时自动保存`)
+          }
+        } else {
+          ElMessage.success(`数据已刷新，共 ${items.length} 个概念板块 (${query.value.window})`)
+        }
       } else {
         ElMessage.warning(res?.message || '暂无数据')
         rawList.value = []
