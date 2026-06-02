@@ -64,22 +64,49 @@ def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[st
     logger.info("开始通过东方财富 API 构建概念板块映射...")
     start_time = time.time()
 
-    # 1. 获取全部概念板块列表
-    params = {
+    # 1. 获取全部概念板块列表（分页拉取，单页上限100）
+    FETCH_PZ = 100
+    base_params = {
         "timil": 1, "np": 1, "fltt": 1, "invt": 2,
         "fs": "m:90+t:3+f:!50",
         "fields": "f12,f14",
-        "fid": "f3", "pn": 1, "pz": max_sectors, "po": 1, "dect": 1,
+        "fid": "f3", "pn": 1, "pz": FETCH_PZ, "po": 1, "dect": 1,
         "ut": "fa5fd1943c7b386f172d6893dbfba10b",
         "wbp2u": "|0|0|0|web",
     }
-    data = _fetch_json(params)
+    data = _fetch_json(base_params)
     if not data:
         logger.error("获取概念板块列表失败")
         return {}
 
-    sectors = data.get("data", {}).get("diff", [])
-    logger.info(f"获取到 {len(sectors)} 个概念板块")
+    total = data.get("data", {}).get("total", 0)
+    sectors = list(data.get("data", {}).get("diff", []))
+
+    # 并发拉取剩余页
+    pages = (total + FETCH_PZ - 1) // FETCH_PZ
+    if pages > 1:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        def _fetch_page(pn):
+            p = dict(base_params)
+            p["pn"] = str(pn)
+            return _fetch_json(p)
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
+            for future in as_completed(futures):
+                try:
+                    page_data = future.result()
+                    if page_data:
+                        sectors.extend(page_data.get("data", {}).get("diff", []))
+                except Exception as e:
+                    logger.warning(f"概念板块列表分页 {futures[future]} 失败: {e}")
+
+    # 应用 max_sectors 限制
+    if max_sectors and len(sectors) > max_sectors:
+        sectors = sectors[:max_sectors]
+
+    logger.info(f"获取到 {len(sectors)} 个概念板块 (共 {total} 个)")
 
     # 2. 逐板块获取成分股
     stock_map = defaultdict(set)
