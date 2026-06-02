@@ -128,22 +128,16 @@ const routes = [
       },
       // ===== 题材 =====
       {
-        path: 'theme-hot',
-        name: 'ThemeHot',
-        component: PLACEHOLDER,
-        meta: { title: '热点题材', icon: 'Star', category: '题材' },
+        path: 'theme-concept',
+        name: 'ThemeConcept',
+        component: () => import('@/views/ThemeConcept.vue'),
+        meta: { title: '概念题材', icon: 'Collection', category: '题材' },
       },
       {
-        path: 'theme-rotation',
-        name: 'ThemeRotation',
-        component: PLACEHOLDER,
-        meta: { title: '题材轮动', icon: 'Refresh', category: '题材' },
-      },
-      {
-        path: 'theme-cycle',
-        name: 'ThemeCycle',
-        component: PLACEHOLDER,
-        meta: { title: '题材周期', icon: 'Timer', category: '题材' },
+        path: 'theme-echelon',
+        name: 'ThemeEchelon',
+        component: () => import('@/views/ThemeEchelon.vue'),
+        meta: { title: '题材梯队', icon: 'Histogram', category: '题材' },
       },
       {
         path: 'theme-echelon',
