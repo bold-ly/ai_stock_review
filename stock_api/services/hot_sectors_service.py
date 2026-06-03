@@ -71,6 +71,7 @@ class HotSectorsService:
     ) -> Dict[str, Any]:
         """
         获取概念板块多日行情（今日/5日/10日涨跌幅+资金流，合并3次API调用）
+        并发拉取所有板块成分股，提取领涨股(前4)和领跌股(后4)
 
         参数:
             page: 页码（忽略，始终返回全部）
@@ -81,18 +82,43 @@ class HotSectorsService:
             {items: [...], total: int, tradeDate: str}
         """
         try:
-            from stock_ai_system.eastmoney_api import fetch_board_multi_day
+            from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard
 
             result = fetch_board_multi_day()
             items = result.get("items", [])
 
-            # 存入新表
-            if save_to_db and self.db_manager and items:
+            # 并发拉取所有板块成分股，提取领涨/领跌股前四后四
+            if items:
+                logger.info(f"开始拉取 {len(items)} 个板块的成分股领涨/领跌数据...")
+                leader_laggard_map = fetch_all_boards_leader_laggard(items, max_workers=10)
+
+                # 合并到每个 item
+                for item in items:
+                    code = item.get("sectorCode", "")
+                    stocks = leader_laggard_map.get(code, {})
+                    item["leaderStocks"] = stocks.get("leaderStocks", [])
+                    item["laggardStocks"] = stocks.get("laggardStocks", [])
+
+                    # 向后兼容：同步更新单字段
+                    if item["leaderStocks"]:
+                        item["leaderStock"] = item["leaderStocks"][0]["name"]
+                        item["leaderCode"] = item["leaderStocks"][0]["code"]
+                        item["leaderChange"] = item["leaderStocks"][0]["changePct"]
+                    if item["laggardStocks"]:
+                        item["laggardStock"] = item["laggardStocks"][0]["name"]
+                        item["laggardCode"] = item["laggardStocks"][0]["code"]
+                        item["laggardChange"] = item["laggardStocks"][0]["changePct"]
+
+                # 存入新表
                 trade_date = datetime.now().date()
-                self.db_manager.save_concept_board_daily(
-                    items=items,
-                    trade_date=trade_date,
-                )
+                if save_to_db and self.db_manager:
+                    self.db_manager.save_concept_board_daily(
+                        items=items,
+                        trade_date=trade_date,
+                    )
+                    self.db_manager.save_board_leader_stocks_batch(
+                        leader_laggard_map, trade_date
+                    )
 
             return {
                 "items": items,
@@ -108,6 +134,7 @@ class HotSectorsService:
     ) -> Dict[str, Any]:
         """
         从 concept_board_daily 表获取概念板块历史快照
+        同时从 board_leader_stocks 读取领涨/领跌股前四后四
 
         参数:
             trade_date: 日期 (YYYY-MM-DD)，不指定则用今日
@@ -131,6 +158,17 @@ class HotSectorsService:
                 window=window,
                 limit=limit,
             )
+
+            # 读取领涨/领跌股前四后四
+            if items:
+                leader_map = self.db_manager.get_board_leader_stocks(
+                    trade_date=target_date
+                )
+                for item in items:
+                    code = item.get("sectorCode", "")
+                    stocks = leader_map.get(code, {})
+                    item["leaderStocks"] = stocks.get("leaderStocks", [])
+                    item["laggardStocks"] = stocks.get("laggardStocks", [])
 
             return {
                 "items": items,

@@ -234,60 +234,7 @@ const windowOptions = ['今日', '5日', '10日']
 const dialogVisible = ref(false)
 const selectedSector = ref({ name: '', code: '' })
 
-// ===================== Mock 数据 =====================
-const conceptNames = [
-  '宝丽迪', '光刻胶', '半导体', 'Chiplet概念', '存储芯片',
-  '先进封装', 'AI芯片', '华为概念', '机器人', 'CPO概念',
-  '液冷服务器', '算力租赁', '数据要素', '信创', '国产软件',
-  '文化传媒', '短剧游戏', 'ChatGPT概念', 'AIGC概念', '多模态AI',
-  '固态电池', '锂电池', '钠离子电池', '光伏', '储能',
-  '汽车零部件', '智能驾驶', '飞行汽车', '低空经济', '商业航天',
-  '合成生物', '创新药', 'CXO概念', '医疗器械', '医美概念',
-  '黄金概念', '有色金属', '稀土永磁', '煤炭', '电力',
-]
-
-const stockPool = [
-  '联瑞新材', '甬矽电子', '华天科技', '长电科技',
-  '通富微电', '晶方科技', '深科技', '大港股份',
-  '利和兴', '气派科技', '江化微', '容大感光',
-  '南大光电', '晶瑞电材', '飞凯材料', '强力新材',
-]
-
-function generateMockData() {
-  return conceptNames.map((name, idx) => {
-    const changePct = +(Math.random() * 10 - 3).toFixed(2)
-    const fiveDayChange = +(Math.random() * 30 - 5).toFixed(2)
-    const upCount = Math.floor(Math.random() * 15) + 1
-    const downCount = Math.floor(Math.random() * 10)
-    const flatCount = Math.floor(Math.random() * 3)
-    const fundFlow = +(Math.random() * 50 - 25).toFixed(2)
-
-    const shuffled = [...stockPool].sort(() => Math.random() - 0.5)
-    const leaders = shuffled.slice(0, 4).map(s => ({
-      name: s,
-      changePct: +(Math.random() * 12 + 2).toFixed(2),
-    }))
-    const laggards = shuffled.slice(4, 8).map(s => ({
-      name: s,
-      changePct: +(Math.random() * 6 - 4).toFixed(2),
-    }))
-
-    return {
-      rank: idx + 1,
-      name,
-      code: `8849${String(1000 + idx).slice(1)}`,
-      changePct,
-      fiveDayChange,
-      upCount,
-      downCount,
-      flatCount,
-      limitUpCount: Math.floor(Math.random() * 5),
-      leaderStocks: leaders,
-      laggardStocks: laggards,
-      fundFlow,
-    }
-  })
-}
+// ===================== Mock 数据（已删除，改为实时 API 获取） =====================
 
 const rawList = ref([])
 
@@ -316,18 +263,24 @@ function normalizeBoardList(items) {
     const downCount = item.downCount || 0
     const flatCount = Math.max(0, (item.stockCount || 0) - upCount - downCount)
 
-    // 领涨股构建
-    const leaderStocks = []
-    if (item.leaderStock) {
+    // 领涨股构建：优先从新数组字段读取，fallback 到旧单字段
+    const leaderStocks = (item.leaderStocks || []).map(s => ({
+      name: s.name,
+      changePct: s.changePct || 0,
+    }))
+    if (leaderStocks.length === 0 && item.leaderStock) {
       leaderStocks.push({
         name: item.leaderStock,
         changePct: item.leaderChange || 0,
       })
     }
 
-    // 领跌股构建
-    const laggardStocks = []
-    if (item.laggardStock) {
+    // 领跌股构建：优先从新数组字段读取，fallback 到旧单字段
+    const laggardStocks = (item.laggardStocks || []).map(s => ({
+      name: s.name,
+      changePct: s.changePct || 0,
+    }))
+    if (laggardStocks.length === 0 && item.laggardStock) {
       laggardStocks.push({
         name: item.laggardStock,
         changePct: item.laggardChange || 0,
@@ -391,6 +344,10 @@ function handleRefresh() {
   loading.value = true
   const today = new Date().toISOString().split('T')[0]
   const useDb = query.value.date && query.value.date !== today
+
+  if (!useDb) {
+    ElMessage.info('正在获取实时成分股数据，预计需要 30-60 秒...')
+  }
 
   getSectorsRealtime({
     window: query.value.window,

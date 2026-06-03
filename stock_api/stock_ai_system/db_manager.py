@@ -346,6 +346,23 @@ class DatabaseManager:
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 """)
 
+                # 板块领涨/领跌股明细表（前4+后4）
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS board_leader_stocks (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        board_code VARCHAR(20) NOT NULL,
+                        stock_code VARCHAR(20) NOT NULL,
+                        stock_name VARCHAR(50) NOT NULL,
+                        change_pct DECIMAL(10, 2) DEFAULT 0,
+                        stock_type ENUM('leader', 'laggard') NOT NULL COMMENT 'leader=领涨股, laggard=领跌股',
+                        sort_order TINYINT NOT NULL COMMENT '排序 1-4',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_date_board_type_order (trade_date, board_code, stock_type, sort_order),
+                        INDEX idx_date_board (trade_date, board_code)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+
                 # 市场成交额和资金流向数据表
                 cursor.execute("""
                     CREATE TABLE IF NOT EXISTS market_volume_data (
@@ -2442,6 +2459,156 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"获取概念板块日期列表失败: {e}")
             return []
+
+    # ── 板块领涨/领跌股明细 ──────────────────────────────────────
+
+    def save_board_leader_stocks(self, board_code: str, leader_stocks: list,
+                                  laggard_stocks: list, trade_date: date = None) -> bool:
+        """保存单个板块的领涨/领跌股（先删后插）"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            cursor = connection.cursor()
+
+            cursor.execute(
+                "DELETE FROM board_leader_stocks WHERE trade_date = %s AND board_code = %s",
+                (trade_date, board_code),
+            )
+
+            for i, s in enumerate(leader_stocks or []):
+                cursor.execute(
+                    "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s, 'leader', %s)",
+                    (trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                     s.get("changePct", 0), i + 1),
+                )
+
+            for i, s in enumerate(laggard_stocks or []):
+                cursor.execute(
+                    "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s, 'laggard', %s)",
+                    (trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                     s.get("changePct", 0), i + 1),
+                )
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存板块领涨/领跌股失败 ({board_code}): {e}")
+            return False
+
+    def save_board_leader_stocks_batch(self, data_map: dict, trade_date: date = None) -> bool:
+        """批量保存所有板块的领涨/领跌股"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        if not data_map:
+            return False
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            cursor = connection.cursor()
+
+            cursor.execute("DELETE FROM board_leader_stocks WHERE trade_date = %s", (trade_date,))
+            rows = []
+
+            for board_code, stocks in data_map.items():
+                for i, s in enumerate(stocks.get("leaderStocks", []) or []):
+                    rows.append((trade_date, board_code, s.get("code", ""),
+                                 s.get("name", ""), s.get("changePct", 0),
+                                 "leader", i + 1))
+                for i, s in enumerate(stocks.get("laggardStocks", []) or []):
+                    rows.append((trade_date, board_code, s.get("code", ""),
+                                 s.get("name", ""), s.get("changePct", 0),
+                                 "laggard", i + 1))
+
+            if rows:
+                cursor.executemany(
+                    "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    rows,
+                )
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            print(f"板块领涨/领跌股批量保存: {len(rows)} 条 ({trade_date})")
+            return True
+        except Error as e:
+            print(f"批量保存板块领涨/领跌股失败: {e}")
+            return False
+
+    def get_board_leader_stocks(self, trade_date: date = None, board_code: str = None) -> dict:
+        """
+        读取板块领涨/领跌股
+
+        参数:
+            trade_date: 交易日
+            board_code: 指定板块代码返回 {leaderStocks:[], laggardStocks:[]}；
+                       不指定返回 {board_code: {leaderStocks:[], laggardStocks:[]}}
+
+        返回:
+            dict
+        """
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return {} if board_code else {}
+            cursor = connection.cursor(dictionary=True)
+
+            if board_code:
+                cursor.execute(
+                    "SELECT stock_code, stock_name, change_pct, stock_type, sort_order "
+                    "FROM board_leader_stocks WHERE trade_date = %s AND board_code = %s "
+                    "ORDER BY stock_type, sort_order",
+                    (trade_date, board_code),
+                )
+                rows = cursor.fetchall()
+                cursor.close()
+                connection.close()
+
+                result = {"leaderStocks": [], "laggardStocks": []}
+                for row in rows:
+                    item = {"code": row["stock_code"], "name": row["stock_name"],
+                            "changePct": float(row["change_pct"]) if row["change_pct"] else 0}
+                    if row["stock_type"] == "leader":
+                        result["leaderStocks"].append(item)
+                    else:
+                        result["laggardStocks"].append(item)
+                return result
+            else:
+                cursor.execute(
+                    "SELECT board_code, stock_code, stock_name, change_pct, stock_type, sort_order "
+                    "FROM board_leader_stocks WHERE trade_date = %s "
+                    "ORDER BY board_code, stock_type, sort_order",
+                    (trade_date,),
+                )
+                rows = cursor.fetchall()
+                cursor.close()
+                connection.close()
+
+                result = {}
+                for row in rows:
+                    bc = row["board_code"]
+                    if bc not in result:
+                        result[bc] = {"leaderStocks": [], "laggardStocks": []}
+                    item = {"code": row["stock_code"], "name": row["stock_name"],
+                            "changePct": float(row["change_pct"]) if row["change_pct"] else 0}
+                    if row["stock_type"] == "leader":
+                        result[bc]["leaderStocks"].append(item)
+                    else:
+                        result[bc]["laggardStocks"].append(item)
+                return result
+        except Error as e:
+            print(f"读取板块领涨/领跌股失败: {e}")
+            return {} if board_code else {}
 
     def get_stock_concept_map(self, code: str = None) -> dict:
         """

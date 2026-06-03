@@ -558,6 +558,73 @@ def fetch_board_constituent_stocks(board_code: str) -> dict:
     return {"items": items, "total": total, "boardName": ""}
 
 
+def fetch_all_boards_leader_laggard(
+    board_items: list,
+    max_workers: int = 10,
+) -> dict:
+    """
+    并发获取所有板块的成分股，提取每个板块的领涨股(前4)和领跌股(后4)
+
+    参数:
+        board_items: fetch_board_multi_day() 返回的 items 列表
+        max_workers: 并发线程数（默认 10，避免被东方财富限频）
+
+    返回:
+        {board_code: {leaderStocks: [{code, name, changePct}, ...],
+                      laggardStocks: [{code, name, changePct}, ...]}}
+    """
+    result: dict = {}
+    codes = [item.get("sectorCode", "") for item in board_items if item.get("sectorCode")]
+    total = len(codes)
+    logger.info(f"开始并发拉取 {total} 个板块的成分股 (workers={max_workers})...")
+
+    completed = 0
+
+    def _fetch_one(board_code: str):
+        nonlocal completed
+        try:
+            data = fetch_board_constituent_stocks(board_code)
+            items = data.get("items", [])
+            # items 已按 changePct 降序排列（API fid=f3）
+            leader_stocks = []
+            laggard_stocks = []
+            if items:
+                # 前4 = 领涨股
+                for s in items[:4]:
+                    leader_stocks.append({
+                        "code": s.get("code", ""),
+                        "name": s.get("name", ""),
+                        "changePct": s.get("changePct", 0),
+                    })
+                # 后4 = 领跌股（涨幅最小 = 跌幅最大）
+                for s in items[-4:]:
+                    laggard_stocks.append({
+                        "code": s.get("code", ""),
+                        "name": s.get("name", ""),
+                        "changePct": s.get("changePct", 0),
+                    })
+            completed += 1
+            if completed % 50 == 0:
+                logger.info(f"  成分股拉取进度: {completed}/{total}")
+            return board_code, {"leaderStocks": leader_stocks, "laggardStocks": laggard_stocks}
+        except Exception as e:
+            logger.warning(f"获取板块 {board_code} 成分股失败: {e}")
+            completed += 1
+            return board_code, {"leaderStocks": [], "laggardStocks": []}
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_fetch_one, code): code for code in codes}
+        for future in as_completed(futures):
+            try:
+                code, stocks = future.result()
+                result[code] = stocks
+            except Exception as e:
+                logger.warning(f"成分股 future 异常 {futures[future]}: {e}")
+
+    logger.info(f"成分股拉取完成: {len(result)}/{total} 个板块")
+    return result
+
+
 def fetch_lhb_stock_set(start_date: str, end_date: str) -> Set[str]:
     """
     获取区间内龙虎榜上榜股票代码集合（东方财富龙虎榜 API）

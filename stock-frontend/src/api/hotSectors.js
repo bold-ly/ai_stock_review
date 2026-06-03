@@ -31,6 +31,7 @@ export function getSectorsRealtime(params = {}) {
     url: '/api/v1/hot-sectors/realtime',
     method: 'get',
     params,
+    timeout: 300000,  // 5 分钟，实时拉取全量成分股耗时长
   })
 }
 
