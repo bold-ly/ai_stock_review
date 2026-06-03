@@ -49,10 +49,7 @@ const menuConfig = [
   },
   {
     id: 'index', label: '指数', icon: 'DataAnalysis', children: [
-      { id: 'index-market', label: '大盘指数', path: '/index-market', icon: 'Odometer' },
       { id: 'index-sh-stocks', label: '上证(个股)指数', path: '/index-sh-stocks', icon: 'TrendCharts' },
-      { id: 'index-sentiment', label: '情绪指数', path: '/index-sentiment', icon: 'Bell' },
-      { id: 'index-sector', label: '行业指数', path: '/index-sector', icon: 'Grid' },
       { id: 'index-hot-money-increase', label: '市场总涨幅', path: '/index-hot-money-increase', icon: 'TrendCharts' },
     ],
   },

@@ -139,6 +139,12 @@ const routes = [
         component: () => import('@/views/ThemeEchelon.vue'),
         meta: { title: '题材梯队', icon: 'Histogram', category: '题材' },
       },
+      {
+        path: 'theme-trend',
+        name: 'ThemeTrend',
+        component: () => import('@/views/ThemeTrend.vue'),
+        meta: { title: '题材趋势', icon: 'TrendCharts', category: '题材' },
+      },
       // ===== 情绪 =====
       {
         path: 'sentiment-market',
