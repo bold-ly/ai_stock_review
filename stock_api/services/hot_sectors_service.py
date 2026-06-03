@@ -109,6 +109,9 @@ class HotSectorsService:
                         item["laggardCode"] = item["laggardStocks"][0]["code"]
                         item["laggardChange"] = item["laggardStocks"][0]["changePct"]
 
+                # 聚合涨停家数
+                self._enrich_limit_up_counts(items)
+
                 # 存入新表
                 trade_date = datetime.now().date()
                 if save_to_db and self.db_manager:
@@ -169,6 +172,9 @@ class HotSectorsService:
                     stocks = leader_map.get(code, {})
                     item["leaderStocks"] = stocks.get("leaderStocks", [])
                     item["laggardStocks"] = stocks.get("laggardStocks", [])
+
+                # 聚合涨停家数
+                self._enrich_limit_up_counts(items)
 
             return {
                 "items": items,
@@ -232,3 +238,79 @@ class HotSectorsService:
         except Exception as e:
             logger.warning(f"获取可用日期失败: {e}")
             return []
+
+    # ── 涨停家数聚合 ──────────────────────────────────────────
+
+    def _enrich_limit_up_counts(self, items: list) -> None:
+        """
+        通过涨停池+概念映射计算每个板块的真实涨停家数，直接修改 items
+
+        数据源:
+            - get_ztgc_today() → 当日涨停股票列表 (AKShare)
+            - stock_concept_map.json → 股票代码→概念名称映射
+        """
+        if not items:
+            return
+
+        try:
+            from stock_ai_system.get_zt_data import get_ztgc_today
+            from stock_ai_system.concept_map_cache import load_concept_map
+            from collections import defaultdict
+
+            # 1. 获取涨停股票列表
+            zt_stocks = get_ztgc_today()
+            if not zt_stocks:
+                logger.info("涨停池为空（非交易时间或API异常），涨停家数均为 0")
+                for item in items:
+                    item["limitUpCount"] = 0
+                return
+
+            # 2. 加载概念映射 {code: [概念名, ...]}
+            concept_map = load_concept_map()
+            if not concept_map:
+                logger.warning("概念映射为空，涨停家数均为 0")
+                for item in items:
+                    item["limitUpCount"] = 0
+                return
+
+            # 3. 构建板块名→代码查找表
+            name_to_code = {}
+            for item in items:
+                name = item.get("sectorName", "")
+                code = item.get("sectorCode", "")
+                if name and code:
+                    name_to_code[name] = code
+
+            # 4. 遍历涨停股，按板块聚合计数
+            board_count = defaultdict(int)
+            matched = 0
+            for stock in zt_stocks:
+                stock_code = str(stock.get("代码", "")).strip()
+                if not stock_code:
+                    continue
+                concepts = concept_map.get(stock_code, [])
+                stock_matched = False
+                for concept_name in concepts:
+                    sector_code = name_to_code.get(concept_name)
+                    if sector_code:
+                        board_count[sector_code] += 1
+                        stock_matched = True
+                if stock_matched:
+                    matched += 1
+
+            # 5. 注入到每个 item
+            for item in items:
+                code = item.get("sectorCode", "")
+                item["limitUpCount"] = board_count.get(code, 0)
+
+            total_zt = len(zt_stocks)
+            board_with_zt = sum(1 for c in board_count.values() if c > 0)
+            logger.info(
+                f"涨停家数聚合完成: {total_zt} 只涨停股, "
+                f"{matched} 只匹配到板块, {board_with_zt} 个板块有涨停"
+            )
+
+        except Exception as e:
+            logger.error(f"计算板块涨停家数失败: {e}")
+            for item in items:
+                item["limitUpCount"] = 0

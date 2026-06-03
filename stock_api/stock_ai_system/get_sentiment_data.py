@@ -190,20 +190,6 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
         error_msg = str(e)[:100]
         print(f"    ✗ akshare失败: {error_msg}")
 
-    # 尝试从数据库读取历史数据
-    print("  → 尝试从数据库读取历史数据...")
-    try:
-        db_manager = DatabaseManager()
-        sentiment = db_manager.get_market_sentiment()
-        if sentiment and 'yesterday_avg_change' in sentiment:
-            avg_change = float(sentiment['yesterday_avg_change'])
-            up_count = sentiment.get('yesterday_up_count', 0)
-            down_count = sentiment.get('yesterday_down_count', 0)
-            print(f"    ✓ 使用数据库历史数据: {avg_change:.2f}%")
-            return avg_change, up_count, down_count
-    except Exception as e:
-        print(f"    ✗ 数据库读取失败: {e}")
-
     print("  ✗ 无法获取昨日涨停今日表现，返回默认值")
     return 0.0, 0, 0
 
