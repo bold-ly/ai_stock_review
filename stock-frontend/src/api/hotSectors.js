@@ -18,6 +18,24 @@ export function getHotSectors(params = {}) {
 }
 
 /**
+ * 获取概念板块实时行情（东方财富 push2 API）
+ * @param {Object} params - 查询参数
+ * @param {string} params.sort_field - 排序字段，默认 f3（涨跌幅）
+ * @param {number} params.page - 页码
+ * @param {number} params.page_size - 每页条数
+ * @param {boolean} params.from_db - 是否从数据库读取历史快照
+ * @returns {Promise}
+ */
+export function getSectorsRealtime(params = {}) {
+  return request({
+    url: '/api/v1/hot-sectors/realtime',
+    method: 'get',
+    params,
+    timeout: 300000,  // 5 分钟，实时拉取全量成分股耗时长
+  })
+}
+
+/**
  * 获取有数据的日期列表
  * @returns {Promise}
  */
@@ -26,5 +44,17 @@ export function getSectorDates(params = {}) {
     url: '/api/v1/hot-sectors/dates',
     method: 'get',
     params
+  })
+}
+
+/**
+ * 获取指定板块的成分股列表
+ * @param {string} boardCode - 板块代码，如 BK0890
+ * @returns {Promise}
+ */
+export function getBoardStocks(boardCode) {
+  return request({
+    url: `/api/v1/hot-sectors/${boardCode}/stocks`,
+    method: 'get',
   })
 }

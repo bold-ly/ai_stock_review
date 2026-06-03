@@ -280,8 +280,8 @@ class DatabaseManager:
                         `rank` INT,
                         up_count INT,
                         down_count INT,
-                        net_money_flow DECIMAL(10, 2),
-                        turnover DECIMAL(10, 2),
+                        net_money_flow DECIMAL(20, 2),
+                        turnover DECIMAL(20, 2),
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                         UNIQUE KEY uk_trade_sector (trade_date, trade_time, sector_name),
                         INDEX idx_trade_date (trade_date),
@@ -303,6 +303,65 @@ class DatabaseManager:
                         cursor.execute(f"ALTER TABLE hot_sectors {col}")
                     except Exception:
                         pass  # 字段已存在则跳过
+
+                # 兼容旧表：扩大资金字段精度（net_money_flow/turnover 可能存储亿级数值）
+                for alter_sql in [
+                    "MODIFY COLUMN net_money_flow DECIMAL(20, 2)",
+                    "MODIFY COLUMN turnover DECIMAL(20, 2)",
+                ]:
+                    try:
+                        cursor.execute(f"ALTER TABLE hot_sectors {alter_sql}")
+                    except Exception:
+                        pass
+
+                # 概念板块每日完整快照（含多日涨跌幅 + 资金流）
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS concept_board_daily (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        sector_code VARCHAR(20) NOT NULL,
+                        sector_name VARCHAR(100) NOT NULL,
+                        `rank` INT DEFAULT 0,
+                        change_pct DECIMAL(10, 2) DEFAULT 0 COMMENT '今日涨跌幅',
+                        five_day_change DECIMAL(10, 2) DEFAULT 0 COMMENT '5日涨跌幅',
+                        ten_day_change DECIMAL(10, 2) DEFAULT 0 COMMENT '10日涨跌幅',
+                        board_index DECIMAL(15, 2) DEFAULT 0 COMMENT '板块指数点位',
+                        up_count INT DEFAULT 0 COMMENT '上涨家数',
+                        down_count INT DEFAULT 0 COMMENT '下跌家数',
+                        limit_up_count INT DEFAULT 0 COMMENT '涨停家数',
+                        leader_stock VARCHAR(50) DEFAULT '',
+                        leader_code VARCHAR(20) DEFAULT '',
+                        leader_change DECIMAL(10, 2) DEFAULT 0,
+                        laggard_stock VARCHAR(50) DEFAULT '' COMMENT '领跌股名称',
+                        laggard_code VARCHAR(20) DEFAULT '' COMMENT '领跌股代码',
+                        laggard_change DECIMAL(10, 2) DEFAULT 0 COMMENT '领跌股涨跌幅',
+                        net_money_flow DECIMAL(20, 2) DEFAULT 0 COMMENT '今日主力净流入',
+                        five_day_flow DECIMAL(20, 2) DEFAULT 0 COMMENT '5日主力净流入',
+                        ten_day_flow DECIMAL(20, 2) DEFAULT 0 COMMENT '10日主力净流入',
+                        stock_count INT DEFAULT 0 COMMENT '成分股数量',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_date_code (trade_date, sector_code),
+                        INDEX idx_trade_date (trade_date),
+                        INDEX idx_change (trade_date, change_pct)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
+
+                # 板块领涨/领跌股明细表（前4+后4）
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS board_leader_stocks (
+                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        trade_date DATE NOT NULL,
+                        board_code VARCHAR(20) NOT NULL,
+                        stock_code VARCHAR(20) NOT NULL,
+                        stock_name VARCHAR(50) NOT NULL,
+                        change_pct DECIMAL(10, 2) DEFAULT 0,
+                        stock_type ENUM('leader', 'laggard') NOT NULL COMMENT 'leader=领涨股, laggard=领跌股',
+                        sort_order TINYINT NOT NULL COMMENT '排序 1-4',
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE KEY uk_date_board_type_order (trade_date, board_code, stock_type, sort_order),
+                        INDEX idx_date_board (trade_date, board_code)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                """)
 
                 # 市场成交额和资金流向数据表
                 cursor.execute("""
@@ -567,76 +626,6 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     cursor.execute("ALTER TABLE stock_concept_map ADD UNIQUE KEY uk_code_concept_date (code, concept_name, update_date)")
                 except Exception:
                     pass
-
-                # 上证指数 K 线数据表
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS sh_index_kline (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        trade_date DATE NOT NULL,
-                        open_price DECIMAL(12, 4) DEFAULT 0,
-                        high_price DECIMAL(12, 4) DEFAULT 0,
-                        low_price DECIMAL(12, 4) DEFAULT 0,
-                        close_price DECIMAL(12, 4) DEFAULT 0,
-                        volume BIGINT DEFAULT 0,
-                        amount DECIMAL(20, 2) DEFAULT 0,
-                        amplitude DECIMAL(10, 4) DEFAULT 0,
-                        change_pct DECIMAL(10, 4) DEFAULT 0,
-                        change_val DECIMAL(10, 4) DEFAULT 0,
-                        turnover DECIMAL(10, 4) DEFAULT 0,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_trade_date (trade_date),
-                        INDEX idx_trade_date (trade_date)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上证指数日K线数据表'
-                """)
-
-                # 涨停热点板块表
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS zt_pool (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        trade_date DATE NOT NULL,
-                        `rank` INT DEFAULT 0,
-                        code VARCHAR(20) NOT NULL,
-                        name VARCHAR(50) NOT NULL,
-                        change_pct DECIMAL(10, 4) DEFAULT 0,
-                        latest_price DECIMAL(12, 4) DEFAULT 0,
-                        amount DECIMAL(20, 2) DEFAULT 0,
-                        circulating_value DECIMAL(25, 2) DEFAULT 0,
-                        total_value DECIMAL(25, 2) DEFAULT 0,
-                        turnover_rate DECIMAL(10, 4) DEFAULT 0,
-                        seal_amount DECIMAL(20, 2) DEFAULT 0,
-                        first_seal_time VARCHAR(20) DEFAULT '',
-                        last_seal_time VARCHAR(20) DEFAULT '',
-                        bomb_count INT DEFAULT 0,
-                        zt_stat VARCHAR(20) DEFAULT '',
-                        board_count INT DEFAULT 0,
-                        industry VARCHAR(100) DEFAULT '',
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_date_code (trade_date, code),
-                        INDEX idx_trade_date (trade_date)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='涨停热点板块数据表'
-                """)
-
-                # 上证指数实时行情表
-                cursor.execute("""
-                    CREATE TABLE IF NOT EXISTS sh_index_realtime (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
-                        trade_date DATE NOT NULL,
-                        code VARCHAR(20) NOT NULL DEFAULT 'sh000001',
-                        name VARCHAR(50) NOT NULL DEFAULT '上证指数',
-                        latest_price DECIMAL(12, 4) DEFAULT 0,
-                        change_val DECIMAL(10, 4) DEFAULT 0,
-                        change_pct DECIMAL(10, 4) DEFAULT 0,
-                        prev_close DECIMAL(12, 4) DEFAULT 0,
-                        open_price DECIMAL(12, 4) DEFAULT 0,
-                        high_price DECIMAL(12, 4) DEFAULT 0,
-                        low_price DECIMAL(12, 4) DEFAULT 0,
-                        volume BIGINT DEFAULT 0,
-                        amount DECIMAL(20, 2) DEFAULT 0,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE KEY uk_trade_date (trade_date),
-                        INDEX idx_trade_date (trade_date)
-                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='上证指数实时行情表'
-                """)
 
                 connection.commit()
                 cursor.close()
@@ -1314,7 +1303,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"读取每日涨停股明细错误: {e}")
             return []
-    
+
     def save_limit_board_effect(self, effect: Dict[str, Any]) -> bool:
         """保存打板效应数据"""
         try:
@@ -2211,6 +2200,415 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         except Error as e:
             print(f"保存概念映射错误: {e}")
             return False
+
+    # ── 概念板块实时快照 ──────────────────────────────────────────
+
+    def save_concept_board_snapshot(self, items: list, trade_date: date = None) -> bool:
+        """
+        保存概念板块实时行情快照（同一天覆盖）
+
+        参数:
+            items: [{sectorCode, sectorName, changePct, fiveDayChange, upCount, downCount,
+                    stockCount, leaderStock, leaderCode, leaderChange, turnover, mainNetFlow}, ...]
+            trade_date: 交易日，默认今天
+        """
+        if not items:
+            return False
+
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+
+            cursor = connection.cursor()
+            now = datetime.now()
+
+            # 先删除当天旧数据
+            cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s AND data_source = %s",
+                           (trade_date, "concept_board_realtime"))
+
+            for idx, item in enumerate(items):
+                sql = """
+                    INSERT INTO hot_sectors
+                    (trade_date, trade_time, data_source, sector_name, concept_code,
+                     avg_change, limit_up_count,
+                     leader_stock, leader_code, leader_change,
+                     strength, stock_count, `rank`, up_count, down_count,
+                     net_money_flow, turnover)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """
+
+                cursor.execute(sql, (
+                    trade_date, now, "concept_board_realtime",
+                    item.get("sectorName", ""),
+                    item.get("sectorCode", ""),
+                    item.get("changePct", 0),
+                    int(item.get("limitUpCount", 0)),
+                    item.get("leaderStock", ""),
+                    item.get("leaderCode", ""),
+                    item.get("leaderChange", 0),
+                    item.get("strength", "轮动"),
+                    int(item.get("stockCount", 0)),
+                    idx + 1,  # rank = 排序序号
+                    int(item.get("upCount", 0)),
+                    int(item.get("downCount", 0)),
+                    item.get("mainNetFlow", 0),
+                    item.get("turnover", 0),
+                ))
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            print(f"概念板块实时快照保存完成: {len(items)} 条 ({trade_date})")
+            return True
+        except Error as e:
+            print(f"保存概念板块实时快照失败: {e}")
+            return False
+
+    def get_concept_board_snapshot(self, trade_date: date = None, limit: int = 500) -> list:
+        """
+        从数据库获取概念板块实时行情快照
+
+        参数:
+            trade_date: 交易日，默认今天
+            limit: 返回数量
+        """
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+
+            cursor = connection.cursor(dictionary=True)
+            query = """
+                SELECT * FROM hot_sectors
+                WHERE trade_date = %s AND data_source = 'concept_board_realtime'
+                ORDER BY `rank` ASC
+                LIMIT %s
+            """
+            cursor.execute(query, (trade_date, limit))
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+
+            result = []
+            for row in rows:
+                result.append({
+                    "sectorCode": str(row.get("concept_code", "")),
+                    "sectorName": str(row.get("sector_name", "")),
+                    "changePct": float(row.get("avg_change", 0)),
+                    "fiveDayChange": 0,  # DB未存储，用实时API补
+                    "upCount": int(row.get("up_count", 0)),
+                    "downCount": int(row.get("down_count", 0)),
+                    "stockCount": int(row.get("stock_count", 0)),
+                    "leaderStock": str(row.get("leader_stock", "")),
+                    "leaderCode": str(row.get("leader_code", "")),
+                    "leaderChange": float(row.get("leader_change", 0)),
+                    "turnover": float(row.get("turnover", 0)),
+                    "mainNetFlow": float(row.get("net_money_flow", 0)),
+                    "strength": str(row.get("strength", "轮动")),
+                    "limitUpCount": int(row.get("limit_up_count", 0)),
+                    "tradeDate": str(row.get("trade_date", "")),
+                    "rank": int(row.get("rank", 0)),
+                })
+
+            return result
+        except Error as e:
+            print(f"读取概念板块实时快照失败: {e}")
+            return []
+
+    # ── 概念板块每日完整快照（含多日数据） ──────────────────────────
+
+    def save_concept_board_daily(self, items: list, trade_date: date = None) -> bool:
+        """保存概念板块每日完整快照（同一天覆盖）"""
+        if not items:
+            return False
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            cursor = connection.cursor()
+
+            cursor.execute("DELETE FROM concept_board_daily WHERE trade_date = %s", (trade_date,))
+
+            sql = """
+                INSERT INTO concept_board_daily
+                (trade_date, sector_code, sector_name, `rank`, change_pct, five_day_change,
+                 ten_day_change, board_index, up_count, down_count, limit_up_count,
+                 leader_stock, leader_code, leader_change,
+                 laggard_stock, laggard_code, laggard_change,
+                 net_money_flow, five_day_flow, ten_day_flow, stock_count)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """
+            for item in items:
+                cursor.execute(sql, (
+                    trade_date,
+                    item.get("sectorCode", ""),
+                    item.get("sectorName", ""),
+                    item.get("rank", 0),
+                    item.get("changePct", 0),
+                    item.get("fiveDayChange", 0),
+                    item.get("tenDayChange", 0),
+                    item.get("boardIndex", 0),
+                    item.get("upCount", 0),
+                    item.get("downCount", 0),
+                    item.get("limitUpCount", 0),
+                    item.get("leaderStock", ""),
+                    item.get("leaderCode", ""),
+                    item.get("leaderChange", 0),
+                    item.get("laggardStock", ""),
+                    item.get("laggardCode", ""),
+                    item.get("laggardChange", 0),
+                    item.get("netMoneyFlow", 0),
+                    item.get("fiveDayFlow", 0),
+                    item.get("tenDayFlow", 0),
+                    item.get("stockCount", 0),
+                ))
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            print(f"概念板块每日快照保存完成: {len(items)} 条 ({trade_date})")
+            return True
+        except Error as e:
+            print(f"保存概念板块每日快照失败: {e}")
+            return False
+
+    def get_concept_board_daily(
+        self, trade_date: date = None, window: str = "今日", limit: int = 500
+    ) -> list:
+        """从数据库获取概念板块每日快照，按 window 对应字段排序"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        sort_field = {
+            "今日": "change_pct",
+            "5日": "five_day_change",
+            "10日": "ten_day_change",
+        }.get(window, "change_pct")
+
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+            cursor = connection.cursor(dictionary=True)
+            query = f"""
+                SELECT * FROM concept_board_daily
+                WHERE trade_date = %s
+                ORDER BY {sort_field} DESC
+                LIMIT %s
+            """
+            cursor.execute(query, (trade_date, limit))
+            rows = cursor.fetchall()
+            cursor.close()
+            connection.close()
+
+            result = []
+            for row in rows:
+                result.append({
+                    "sectorCode": str(row.get("sector_code", "")),
+                    "sectorName": str(row.get("sector_name", "")),
+                    "rank": int(row.get("rank", 0)),
+                    "changePct": float(row.get("change_pct", 0)),
+                    "fiveDayChange": float(row.get("five_day_change", 0)),
+                    "tenDayChange": float(row.get("ten_day_change", 0)),
+                    "boardIndex": float(row.get("board_index", 0)),
+                    "upCount": int(row.get("up_count", 0)),
+                    "downCount": int(row.get("down_count", 0)),
+                    "limitUpCount": int(row.get("limit_up_count", 0)),
+                    "leaderStock": str(row.get("leader_stock", "")),
+                    "leaderCode": str(row.get("leader_code", "")),
+                    "leaderChange": float(row.get("leader_change", 0)),
+                    "laggardStock": str(row.get("laggard_stock", "")),
+                    "laggardCode": str(row.get("laggard_code", "")),
+                    "laggardChange": float(row.get("laggard_change", 0)),
+                    "netMoneyFlow": float(row.get("net_money_flow", 0)),
+                    "fiveDayFlow": float(row.get("five_day_flow", 0)),
+                    "tenDayFlow": float(row.get("ten_day_flow", 0)),
+                    "stockCount": int(row.get("stock_count", 0)),
+                    "tradeDate": str(row.get("trade_date", "")),
+                })
+            return result
+        except Error as e:
+            print(f"读取概念板块每日快照失败: {e}")
+            return []
+
+    def get_concept_board_dates(self, limit: int = 60) -> list:
+        """获取有概念板块数据的日期列表"""
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return []
+            cursor = connection.cursor()
+            cursor.execute(
+                "SELECT DISTINCT trade_date FROM concept_board_daily ORDER BY trade_date DESC LIMIT %s",
+                (limit,),
+            )
+            dates = [str(row[0]) for row in cursor.fetchall()]
+            cursor.close()
+            connection.close()
+            return dates
+        except Error as e:
+            print(f"获取概念板块日期列表失败: {e}")
+            return []
+
+    # ── 板块领涨/领跌股明细 ──────────────────────────────────────
+
+    def save_board_leader_stocks(self, board_code: str, leader_stocks: list,
+                                  laggard_stocks: list, trade_date: date = None) -> bool:
+        """保存单个板块的领涨/领跌股（先删后插）"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            cursor = connection.cursor()
+
+            cursor.execute(
+                "DELETE FROM board_leader_stocks WHERE trade_date = %s AND board_code = %s",
+                (trade_date, board_code),
+            )
+
+            for i, s in enumerate(leader_stocks or []):
+                cursor.execute(
+                    "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s, 'leader', %s)",
+                    (trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                     s.get("changePct", 0), i + 1),
+                )
+
+            for i, s in enumerate(laggard_stocks or []):
+                cursor.execute(
+                    "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s, 'laggard', %s)",
+                    (trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                     s.get("changePct", 0), i + 1),
+                )
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            return True
+        except Error as e:
+            print(f"保存板块领涨/领跌股失败 ({board_code}): {e}")
+            return False
+
+    def save_board_leader_stocks_batch(self, data_map: dict, trade_date: date = None) -> bool:
+        """批量保存所有板块的领涨/领跌股"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        if not data_map:
+            return False
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return False
+            cursor = connection.cursor()
+
+            cursor.execute("DELETE FROM board_leader_stocks WHERE trade_date = %s", (trade_date,))
+            rows = []
+
+            for board_code, stocks in data_map.items():
+                for i, s in enumerate(stocks.get("leaderStocks", []) or []):
+                    rows.append((trade_date, board_code, s.get("code", ""),
+                                 s.get("name", ""), s.get("changePct", 0),
+                                 "leader", i + 1))
+                for i, s in enumerate(stocks.get("laggardStocks", []) or []):
+                    rows.append((trade_date, board_code, s.get("code", ""),
+                                 s.get("name", ""), s.get("changePct", 0),
+                                 "laggard", i + 1))
+
+            if rows:
+                cursor.executemany(
+                    "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    rows,
+                )
+
+            connection.commit()
+            cursor.close()
+            connection.close()
+            print(f"板块领涨/领跌股批量保存: {len(rows)} 条 ({trade_date})")
+            return True
+        except Error as e:
+            print(f"批量保存板块领涨/领跌股失败: {e}")
+            return False
+
+    def get_board_leader_stocks(self, trade_date: date = None, board_code: str = None) -> dict:
+        """
+        读取板块领涨/领跌股
+
+        参数:
+            trade_date: 交易日
+            board_code: 指定板块代码返回 {leaderStocks:[], laggardStocks:[]}；
+                       不指定返回 {board_code: {leaderStocks:[], laggardStocks:[]}}
+
+        返回:
+            dict
+        """
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            connection = self.get_connection()
+            if not connection:
+                return {} if board_code else {}
+            cursor = connection.cursor(dictionary=True)
+
+            if board_code:
+                cursor.execute(
+                    "SELECT stock_code, stock_name, change_pct, stock_type, sort_order "
+                    "FROM board_leader_stocks WHERE trade_date = %s AND board_code = %s "
+                    "ORDER BY stock_type, sort_order",
+                    (trade_date, board_code),
+                )
+                rows = cursor.fetchall()
+                cursor.close()
+                connection.close()
+
+                result = {"leaderStocks": [], "laggardStocks": []}
+                for row in rows:
+                    item = {"code": row["stock_code"], "name": row["stock_name"],
+                            "changePct": float(row["change_pct"]) if row["change_pct"] else 0}
+                    if row["stock_type"] == "leader":
+                        result["leaderStocks"].append(item)
+                    else:
+                        result["laggardStocks"].append(item)
+                return result
+            else:
+                cursor.execute(
+                    "SELECT board_code, stock_code, stock_name, change_pct, stock_type, sort_order "
+                    "FROM board_leader_stocks WHERE trade_date = %s "
+                    "ORDER BY board_code, stock_type, sort_order",
+                    (trade_date,),
+                )
+                rows = cursor.fetchall()
+                cursor.close()
+                connection.close()
+
+                result = {}
+                for row in rows:
+                    bc = row["board_code"]
+                    if bc not in result:
+                        result[bc] = {"leaderStocks": [], "laggardStocks": []}
+                    item = {"code": row["stock_code"], "name": row["stock_name"],
+                            "changePct": float(row["change_pct"]) if row["change_pct"] else 0}
+                    if row["stock_type"] == "leader":
+                        result[bc]["leaderStocks"].append(item)
+                    else:
+                        result[bc]["laggardStocks"].append(item)
+                return result
+        except Error as e:
+            print(f"读取板块领涨/领跌股失败: {e}")
+            return {} if board_code else {}
 
     def get_stock_concept_map(self, code: str = None) -> dict:
         """

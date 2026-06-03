@@ -294,6 +294,337 @@ def fetch_stocks_fund_flow_batch(
 # ── 龙虎榜上榜集合 ────────────────────────────────────────────
 
 
+# ── 概念板块实时行情 ────────────────────────────────────────────
+
+
+def fetch_concept_board_snapshot(
+    sort_field: str = "f3",
+    page: int = 1,
+    page_size: int = 200,
+) -> dict:
+    """
+    获取概念板块实时行情快照（东方财富板块行情接口）
+    自动分页拉取全部板块（共约 486 个）
+
+    参数:
+        sort_field: 排序字段，默认 f3（涨跌幅）
+        page: 起始页码（分页模式下忽略，始终拉取全部）
+        page_size: 每页条数（API 单页上限约 100）
+
+    返回: {items: [{sectorCode, sectorName, changePct, upCount, downCount,
+                    leaderStock, leaderCode, leaderChange, ...}], total: int}
+    """
+    FETCH_PZ = 100  # 东方财富该接口单页上限
+
+    base_params = {
+        "pn": "1",
+        "pz": str(FETCH_PZ),
+        "po": "1",
+        "np": "1",
+        "fltt": "2",
+        "invt": "2",
+        "fid": sort_field,
+        "fs": "m:90+t:3+f:!50",
+        "fields": "f2,f3,f4,f8,f12,f14,f20,f104,f105,f128,f136,f140",
+        "ut": UT,
+    }
+
+    # 第一页：获取总数
+    data = _api_get(BASE_SPOT, base_params, timeout=15)
+    if not data:
+        logger.warning("获取概念板块行情快照失败")
+        return {"items": [], "total": 0}
+
+    total = data.get("data", {}).get("total", 0)
+    logger.info(f"概念板块行情快照: 共 {total} 个板块，开始分页拉取...")
+
+    all_items = []
+
+    def _collect(d):
+        for s in d.get("data", {}).get("diff", []):
+            code = str(s.get("f12", "")).strip()
+            name = str(s.get("f14", "")).strip()
+            if not code:
+                continue
+            all_items.append({
+                "sectorCode": code,
+                "sectorName": name,
+                "changePct": _safe_float(s.get("f3")),
+                "fiveDayChange": 0,
+                "turnoverRate": _safe_float(s.get("f8")),
+                "upCount": int(_safe_float(s.get("f104"))),
+                "downCount": int(_safe_float(s.get("f105"))),
+                "stockCount": 0,
+                "leaderStock": str(s.get("f128", "")).strip(),
+                "leaderCode": str(s.get("f140", "")).strip(),
+                "leaderChange": _safe_float(s.get("f136")),
+                "turnover": _safe_float(s.get("f4")),
+                "mainNetFlow": 0,
+                "totalValue": _safe_float(s.get("f20")),
+            })
+
+    _collect(data)
+    pages = (total + FETCH_PZ - 1) // FETCH_PZ
+
+    # 并发拉取剩余页
+    if pages > 1:
+        def _fetch_page(pn):
+            p = dict(base_params)
+            p["pn"] = str(pn)
+            return _api_get(BASE_SPOT, p)
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
+            for future in as_completed(futures):
+                try:
+                    page_data = future.result()
+                    if page_data:
+                        _collect(page_data)
+                except Exception as e:
+                    logger.warning(f"概念板块分页 {futures[future]} 失败: {e}")
+
+    logger.info(f"概念板块行情快照: {len(all_items)} 条 ({pages} 页)")
+    return {"items": all_items, "total": total}
+
+
+def fetch_board_multi_day() -> dict:
+    """
+    获取概念板块多日行情快照（合并今日/5日/10日涨跌幅+资金流）
+
+    调用 3 次 webguest API (stat=1/5/10)，按 f12 板块代码合并
+
+    返回: {items: [{sectorCode, sectorName, rank, changePct, fiveDayChange, tenDayChange,
+                    boardIndex, upCount, downCount, limitUpCount,
+                    leaderStock, leaderCode, leaderChange,
+                    laggardStock, laggardCode, laggardChange,
+                    netMoneyFlow, fiveDayFlow, tenDayFlow, stockCount}, ...], total: int}
+    """
+    # 1. 基础行情快照：涨跌家数 + 领涨股（无 stat）
+    snapshot = fetch_concept_board_snapshot()
+    snapshot_items = snapshot.get("items", [])
+    base_map = {s["sectorCode"]: s for s in snapshot_items}
+
+    # 2. 多日资金流：3 次调用合并
+    stat_configs = [
+        ("1", "f3", "f12,f14,f2,f3,f62,f104,f105,f128,f136,f140,f204,f205"),
+        ("5", "f109", "f12,f2,f109,f164,f257,f258"),
+        ("10", "f160", "f12,f2,f160,f174,f260,f261"),
+    ]
+
+    multi_data = {}  # {code: {stat1_fields, stat5_fields, stat10_fields}}
+
+    for stat, fid, fields in stat_configs:
+        base_params = {
+            "pn": "1", "pz": "100", "po": "1", "np": "1",
+            "fltt": "2", "invt": "2",
+            "fid": fid,
+            "fs": "m:90+t:3",
+            "stat": stat,
+            "fields": fields,
+            "ut": UT,
+        }
+        # 首页获取 total 并采集
+        data = _api_get(BASE_SPOT, base_params, timeout=15)
+        if not data:
+            continue
+
+        def _collect(d):
+            for s in d.get("data", {}).get("diff", []):
+                code = str(s.get("f12", "")).strip()
+                if not code:
+                    continue
+                if code not in multi_data:
+                    multi_data[code] = {}
+                multi_data[code][stat] = s
+
+        _collect(data)
+
+        # 分页拉取剩余页（stat=5/10 每页最多100条）
+        total = data.get("data", {}).get("total", 0)
+        pages = (total + 99) // 100
+        if pages > 1:
+            def _fetch_page(pn):
+                p = dict(base_params)
+                p["pn"] = str(pn)
+                return _api_get(BASE_SPOT, p)
+
+            with ThreadPoolExecutor(max_workers=5) as pool:
+                futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
+                for future in as_completed(futures):
+                    try:
+                        page_data = future.result()
+                        if page_data:
+                            _collect(page_data)
+                    except Exception as e:
+                        logger.warning(f"多日资金流 stat={stat} 分页 {futures[future]} 失败: {e}")
+
+    # 3. 合并
+    items = []
+    for code, base in base_map.items():
+        stat1 = multi_data.get(code, {}).get("1", {})
+        stat5 = multi_data.get(code, {}).get("5", {})
+        stat10 = multi_data.get(code, {}).get("10", {})
+
+        # 今日资金流最大股作为领涨股补充
+        leader_stock = base.get("leaderStock", "")
+        leader_code = base.get("leaderCode", "")
+        leader_change = base.get("leaderChange", 0)
+        if not leader_stock:
+            leader_stock = str(stat1.get("f204", "")).strip()
+            leader_code = str(stat1.get("f205", "")).strip()
+
+        # 5日/10日资金流最大股作为参考
+        laggard_stock = str(stat5.get("f257", "")).strip()
+        laggard_code = str(stat5.get("f258", "")).strip()
+
+        items.append({
+            "sectorCode": code,
+            "sectorName": base.get("sectorName", ""),
+            "changePct": _safe_float(stat1.get("f3")) or base.get("changePct", 0),
+            "fiveDayChange": _safe_float(stat5.get("f109")),
+            "tenDayChange": _safe_float(stat10.get("f160")),
+            "boardIndex": _safe_float(stat1.get("f2")) or base.get("boardIndex", 0),
+            "upCount": base.get("upCount", 0),
+            "downCount": base.get("downCount", 0),
+            "limitUpCount": 0,
+            "leaderStock": leader_stock,
+            "leaderCode": leader_code,
+            "leaderChange": leader_change,
+            "laggardStock": laggard_stock,
+            "laggardCode": laggard_code,
+            "laggardChange": 0,  # 资金流API不提供领跌股涨跌幅
+            "netMoneyFlow": _safe_float(stat1.get("f62")),
+            "fiveDayFlow": _safe_float(stat5.get("f164")),
+            "tenDayFlow": _safe_float(stat10.get("f174")),
+            "stockCount": base.get("stockCount", 0),
+        })
+
+    items.sort(key=lambda x: x.get("changePct", 0), reverse=True)
+    for i, item in enumerate(items):
+        item["rank"] = i + 1
+
+    logger.info(f"板块多日行情: {len(items)} 条 (合并完成)")
+    return {"items": items, "total": len(items)}
+
+
+def fetch_board_constituent_stocks(board_code: str) -> dict:
+    """
+    获取概念板块成分股列表（含实时行情）
+
+    参数:
+        board_code: 板块代码，如 BK0890
+
+    返回: {items: [{code, name, latestPrice, changePct, turnoverRate,
+                    circulatingMarketCap, totalMarketCap, industry, region}, ...],
+           total: int, boardName: str}
+    """
+    params = {
+        "pn": "1", "pz": "500", "po": "1", "np": "1",
+        "fltt": "2", "invt": "2",
+        "fid": "f3",          # 按涨跌幅排序
+        "fs": f"b:{board_code}+f:!50",
+        "fields": "f2,f3,f8,f12,f14,f20,f21,f100,f102",
+        "ut": UT,
+    }
+
+    data = _api_get(BASE_SPOT, params, timeout=15)
+    if not data:
+        logger.warning(f"获取板块 {board_code} 成分股失败")
+        return {"items": [], "total": 0, "boardName": ""}
+
+    total = data.get("data", {}).get("total", 0)
+    raw = data.get("data", {}).get("diff", [])
+
+    items = []
+    for s in raw:
+        code = str(s.get("f12", "")).strip()
+        name = str(s.get("f14", "")).strip()
+        if not code or len(code) != 6:
+            continue
+
+        items.append({
+            "code": code,
+            "name": name,
+            "latestPrice": _safe_float(s.get("f2")),
+            "changePct": _safe_float(s.get("f3")),
+            "turnoverRate": _safe_float(s.get("f8")),
+            "circulatingMarketCap": _safe_float(s.get("f21")),
+            "totalMarketCap": _safe_float(s.get("f20")),
+            "industry": str(s.get("f100", "")).strip(),
+            "region": str(s.get("f102", "")).strip(),
+        })
+
+    logger.info(f"板块成分股: {board_code} 共 {len(items)} 只")
+    return {"items": items, "total": total, "boardName": ""}
+
+
+def fetch_all_boards_leader_laggard(
+    board_items: list,
+    max_workers: int = 10,
+) -> dict:
+    """
+    并发获取所有板块的成分股，提取每个板块的领涨股(前4)和领跌股(后4)
+
+    参数:
+        board_items: fetch_board_multi_day() 返回的 items 列表
+        max_workers: 并发线程数（默认 10，避免被东方财富限频）
+
+    返回:
+        {board_code: {leaderStocks: [{code, name, changePct}, ...],
+                      laggardStocks: [{code, name, changePct}, ...]}}
+    """
+    result: dict = {}
+    codes = [item.get("sectorCode", "") for item in board_items if item.get("sectorCode")]
+    total = len(codes)
+    logger.info(f"开始并发拉取 {total} 个板块的成分股 (workers={max_workers})...")
+
+    completed = 0
+
+    def _fetch_one(board_code: str):
+        nonlocal completed
+        try:
+            data = fetch_board_constituent_stocks(board_code)
+            items = data.get("items", [])
+            # items 已按 changePct 降序排列（API fid=f3）
+            leader_stocks = []
+            laggard_stocks = []
+            if items:
+                # 前4 = 领涨股
+                for s in items[:4]:
+                    leader_stocks.append({
+                        "code": s.get("code", ""),
+                        "name": s.get("name", ""),
+                        "changePct": s.get("changePct", 0),
+                    })
+                # 后4 = 领跌股（涨幅最小 = 跌幅最大）
+                for s in items[-4:]:
+                    laggard_stocks.append({
+                        "code": s.get("code", ""),
+                        "name": s.get("name", ""),
+                        "changePct": s.get("changePct", 0),
+                    })
+            completed += 1
+            if completed % 50 == 0:
+                logger.info(f"  成分股拉取进度: {completed}/{total}")
+            return board_code, {"leaderStocks": leader_stocks, "laggardStocks": laggard_stocks}
+        except Exception as e:
+            logger.warning(f"获取板块 {board_code} 成分股失败: {e}")
+            completed += 1
+            return board_code, {"leaderStocks": [], "laggardStocks": []}
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        futures = {pool.submit(_fetch_one, code): code for code in codes}
+        for future in as_completed(futures):
+            try:
+                code, stocks = future.result()
+                result[code] = stocks
+            except Exception as e:
+                logger.warning(f"成分股 future 异常 {futures[future]}: {e}")
+
+    logger.info(f"成分股拉取完成: {len(result)}/{total} 个板块")
+    return result
+
+
 def fetch_lhb_stock_set(start_date: str, end_date: str) -> Set[str]:
     """
     获取区间内龙虎榜上榜股票代码集合（东方财富龙虎榜 API）
