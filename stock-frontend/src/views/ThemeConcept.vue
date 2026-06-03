@@ -207,7 +207,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
   Refresh, Top, Bottom, Minus, TrendCharts,
@@ -238,6 +238,23 @@ const selectedSector = ref({ name: '', code: '' })
 
 const rawList = ref([])
 
+// ===================== 自动刷新监听 =====================
+// 切换日期 → 自动重新加载
+watch(() => query.value.date, (newVal, oldVal) => {
+  if (newVal && newVal !== oldVal) {
+    currentPage.value = 1
+    handleRefresh()
+  }
+})
+
+// 切换窗口(今日/5日/10日) → 自动重新加载
+watch(() => query.value.window, (newVal, oldVal) => {
+  if (newVal && newVal !== oldVal) {
+    currentPage.value = 1
+    handleRefresh()
+  }
+})
+
 // ===================== 数据规范化 =====================
 /**
  * 将 API 返回的概念板块数据映射为前端表格需要的格式
@@ -247,8 +264,10 @@ const rawList = ref([])
 function normalizeBoardList(items) {
   if (!items || !Array.isArray(items)) return []
 
-  // API 已按涨跌幅排序，但确保一下
-  const sorted = [...items].sort((a, b) => (b.changePct || 0) - (a.changePct || 0))
+  // 根据当前窗口选择排序字段
+  const windowSortMap = { '今日': 'changePct', '5日': 'fiveDayChange', '10日': 'tenDayChange' }
+  const sortField = windowSortMap[query.value.window] || 'changePct'
+  const sorted = [...items].sort((a, b) => (b[sortField] || 0) - (a[sortField] || 0))
 
   // 根据当前窗口选择对应资金流字段
   const windowFlowMap = {
