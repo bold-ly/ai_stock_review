@@ -60,6 +60,7 @@ const menuConfig = [
     id: 'theme', label: '题材', icon: 'Collection', children: [
       { id: 'theme-concept', label: '概念题材', path: '/theme-concept', icon: 'Collection' },
       { id: 'theme-echelon', label: '题材梯队', path: '/theme-echelon', icon: 'Histogram' },
+      { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
     ],
   },
   {
