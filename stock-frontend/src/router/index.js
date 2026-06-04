@@ -145,6 +145,12 @@ const routes = [
         component: () => import('@/views/ThemeTrend.vue'),
         meta: { title: '题材趋势', icon: 'TrendCharts', category: '题材' },
       },
+      {
+        path: 'theme-rotation',
+        name: 'ThemeRotation',
+        component: () => import('@/views/ThemeRotation.vue'),
+        meta: { title: '精选板块轮动', icon: 'Refresh', category: '题材' },
+      },
       // ===== 情绪 =====
       {
         path: 'sentiment-market',
