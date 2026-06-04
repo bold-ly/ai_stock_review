@@ -9,7 +9,7 @@ import {
   Medal, CircleCheck, User, Link,
   Clock, Brush,
   Monitor,
-  SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose,
+  SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose, Search
 } from '@element-plus/icons-vue'
 
 const iconMap = {
@@ -22,7 +22,7 @@ const iconMap = {
   Medal, CircleCheck, User, Link,
   Clock, Brush,
   Monitor,
-  SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose,
+  SwitchButton, WarnTriangleFilled, QuestionFilled, CircleClose, Search
 }
 
 const menuConfig = [
@@ -59,6 +59,8 @@ const menuConfig = [
       { id: 'theme-echelon', label: '题材梯队', path: '/theme-echelon', icon: 'Histogram' },
       { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
       { id: 'theme-rotation', label: '精选板块轮动', path: '/theme-rotation', icon: 'Refresh' },
+      { id: 'theme-hot-sector-growth', label: '热点板块涨幅数据', path: '/theme-hot-sector-growth', icon: 'DataLine' },
+      { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
     ],
   },
   {
@@ -66,6 +68,7 @@ const menuConfig = [
       { id: 'sentiment-market', label: '市场情绪', path: '/sentiment-market', icon: 'DataLine' },
       { id: 'sentiment-limit-up', label: '涨停情绪', path: '/sentiment-limit-up', icon: 'Top' },
       { id: 'sentiment-limit-down', label: '炸板情绪', path: '/sentiment-limit-down', icon: 'Bottom' },
+      { id: 'sentiment-cycle', label: '情绪周期图', path: '/sentiment-cycle', icon: 'TrendCharts' },
     ],
   },
   {
