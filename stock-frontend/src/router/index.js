@@ -151,6 +151,18 @@ const routes = [
         component: () => import('@/views/ThemeRotation.vue'),
         meta: { title: '精选板块轮动', icon: 'Refresh', category: '题材' },
       },
+      {
+        path: 'theme-hot-sector-growth',
+        name: 'ThemeHotSectorGrowth',
+        component: () => import('@/views/ThemeHotSectorGrowth.vue'),
+        meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材' },
+      },
+      {
+        path: 'theme-search',
+        name: 'ThemeSearch',
+        component: () => import('@/views/ThemeSearch.vue'),
+        meta: { title: '题材搜索', icon: 'Search', category: '题材' },
+      },
       // ===== 情绪 =====
       {
         path: 'sentiment-market',
@@ -169,6 +181,12 @@ const routes = [
         name: 'SentimentLimitDown',
         component: PLACEHOLDER,
         meta: { title: '炸板情绪', icon: 'Bottom', category: '情绪' },
+      },
+      {
+        path: 'sentiment-cycle',
+        name: 'SentimentCycle',
+        component: () => import('@/views/SentimentCycle.vue'),
+        meta: { title: '情绪周期图', icon: 'TrendCharts', category: '情绪' },
       },
       // ===== 热点 =====
       {
