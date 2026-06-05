@@ -12,7 +12,7 @@ stock_ai_system_dir = current_dir / "stock_ai_system"
 sys.path.insert(0, str(stock_ai_system_dir))
 
 from stock_ai_system.get_intraday_data import get_intraday_data, get_intraday_data_with_fallback
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 import pandas as pd
 from datetime import datetime, date
 from typing import Optional, List, Dict, Any
@@ -27,10 +27,12 @@ class IntradayService:
     """分时数据服务"""
     
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        # 确保数据库已初始化
-        self.db_manager.init_database()
-    
+        pass
+
+    @property
+    def db_manager(self):
+        return get_async_db()
+
     def get_single_intraday_data(
         self, 
         em_code: str, 
@@ -150,7 +152,7 @@ class IntradayService:
                 "total_count": 0
             }
     
-    def get_intraday_data_with_fallback_service(
+    async def get_intraday_data_with_fallback_service(
         self, 
         em_code: str, 
         name: str, 
@@ -178,7 +180,7 @@ class IntradayService:
                 # 保存到数据库
                 try:
                     today = datetime.now().date()
-                    self.db_manager.save_intraday_data(df, name, today)
+                    await self.db_manager.save_intraday_data(df, name, today)
                     logger.info(f"{name} 实时数据已保存到数据库")
                 except Exception as e:
                     logger.warning(f"保存 {name} 数据到数据库失败: {e}")
@@ -189,7 +191,7 @@ class IntradayService:
             logger.warning(f"{name} 实时数据获取失败，尝试从数据库获取今日数据")
             today = datetime.now().date()
             try:
-                db_data = self.db_manager.get_intraday_data(name, today)
+                db_data = await self.db_manager.get_intraday_data(name, today)
                 if db_data is not None and not db_data.empty:
                     logger.info(f"从数据库获取到 {name} 今日分时数据")
                     return self._convert_dataframe_to_response(db_data, name, today, from_db=True, is_historical=False)
@@ -198,14 +200,14 @@ class IntradayService:
             
             # 如果今日数据也没有，尝试从数据库获取最近的历史数据
             logger.warning(f"{name} 今日数据不存在，尝试获取最近的历史数据")
-            return self._get_latest_intraday_from_db(name, max_days_back)
-            
+            return await self._get_latest_intraday_from_db(name, max_days_back)
+
         except Exception as e:
             logger.error(f"获取 {name} 分时数据失败: {str(e)}")
             # 最后的回退：尝试从数据库获取历史数据
-            return self._get_latest_intraday_from_db(name, max_days_back)
+            return await self._get_latest_intraday_from_db(name, max_days_back)
     
-    def _get_latest_intraday_from_db(self, name: str, days_back: int = 10) -> Dict[str, Any]:
+    async def _get_latest_intraday_from_db(self, name: str, days_back: int = 10) -> Dict[str, Any]:
         """从数据库获取最近的分时历史数据作为回退"""
         from datetime import timedelta
         
@@ -218,7 +220,7 @@ class IntradayService:
                 continue
                 
             try:
-                historical_data = self.db_manager.get_intraday_data(name, check_date)
+                historical_data = await self.db_manager.get_intraday_data(name, check_date)
                 if historical_data is not None and not historical_data.empty:
                     logger.info(f"找到 {name} 在 {check_date} 的历史分时数据作为回退")
                     return self._convert_dataframe_to_response(
@@ -343,7 +345,7 @@ class IntradayService:
         return result
     
 
-    def get_batch_intraday_data(
+    async def get_batch_intraday_data(
         self, 
         indices: List[Dict[str, str]], 
         target_date: Optional[date] = None,
@@ -382,7 +384,7 @@ class IntradayService:
             if target_date:
                 result = self.get_single_intraday_data(em_code, name, target_date)
             else:
-                result = self.get_intraday_data_with_fallback_service(em_code, name, max_days_back)
+                result = await self.get_intraday_data_with_fallback_service(em_code, name, max_days_back)
             
             results.append(result)
             if result["success"]:

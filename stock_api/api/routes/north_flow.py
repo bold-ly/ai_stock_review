@@ -41,7 +41,7 @@ async def get_north_flow(
             if not success:
                 raise HTTPException(status_code=500, detail="北向资金数据抓取失败")
 
-        raw = north_flow_service.get_flow_data(days=days)
+        raw = await north_flow_service.get_flow_data(days=days)
 
         if raw is None or len(raw) == 0:
             return BaseResponse(
@@ -84,7 +84,7 @@ async def get_today_north_flow(
         if refresh:
             north_flow_service.trigger_analysis()
 
-        item = north_flow_service.get_today_flow()
+        item = await north_flow_service.get_today_flow()
 
         if item is None:
             return BaseResponse(

@@ -9,29 +9,29 @@ from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
 
-# 沪深300核心成分股（覆盖主要行业），用于 stock_news_em 获取A股个股新闻
-_A_STOCK_SYMBOLS = [
-    "600519", "000858",  # 白酒：贵州茅台、五粮液
-    "601318", "601628",  # 保险：中国平安、中国人寿
-    "600036", "601166",  # 银行：招商银行、兴业银行
-    "000651", "000333",  # 家电：格力电器、美的集团
-    "600900", "601985",  # 电力：长江电力、中国核电
-    "601012", "600438",  # 光伏：隆基绿能、通威股份
-    "300750", "002594",  # 新能源：宁德时代、比亚迪
-    "600276", "300760",  # 医药：恒瑞医药、迈瑞医疗
-    "002415", "000063",  # 通信：海康威视、中兴通讯
-    "600585", "601668",  # 基建：海螺水泥、中国建筑
-    "601088", "600028",  # 能源：中国神华、中国石化
-    "002230", "688256",  # AI：科大讯飞、寒武纪
-    "600887", "002304",  # 消费：伊利股份、洋河股份
-    "601899", "600547",  # 有色：紫金矿业、山东黄金
-    "600309", "601225",  # 化工：万华化学、陕西煤业
-    "688981", "603501",  # 芯片：中芯国际、韦尔股份
-    "001979", "600048",  # 地产：招商蛇口、保利发展
-    "002714", "000895",  # 农业：牧原股份、双汇发展
-    "601111", "600029",  # 航空：中国国航、南方航空
-    "600031", "000338",  # 机械：三一重工、潍柴动力
-]
+# # 沪深300核心成分股（覆盖主要行业），用于 stock_news_em 获取A股个股新闻
+# _A_STOCK_SYMBOLS = [
+#     "600519", "000858",  # 白酒：贵州茅台、五粮液
+#     "601318", "601628",  # 保险：中国平安、中国人寿
+#     "600036", "601166",  # 银行：招商银行、兴业银行
+#     "000651", "000333",  # 家电：格力电器、美的集团
+#     "600900", "601985",  # 电力：长江电力、中国核电
+#     "601012", "600438",  # 光伏：隆基绿能、通威股份
+#     "300750", "002594",  # 新能源：宁德时代、比亚迪
+#     "600276", "300760",  # 医药：恒瑞医药、迈瑞医疗
+#     "002415", "000063",  # 通信：海康威视、中兴通讯
+#     "600585", "601668",  # 基建：海螺水泥、中国建筑
+#     "601088", "600028",  # 能源：中国神华、中国石化
+#     "002230", "688256",  # AI：科大讯飞、寒武纪
+#     "600887", "002304",  # 消费：伊利股份、洋河股份
+#     "601899", "600547",  # 有色：紫金矿业、山东黄金
+#     "600309", "601225",  # 化工：万华化学、陕西煤业
+#     "688981", "603501",  # 芯片：中芯国际、韦尔股份
+#     "001979", "600048",  # 地产：招商蛇口、保利发展
+#     "002714", "000895",  # 农业：牧原股份、双汇发展
+#     "601111", "600029",  # 航空：中国国航、南方航空
+#     "600031", "000338",  # 机械：三一重工、潍柴动力
+# ]
 
 
 def _anti_crawler_delay():
@@ -217,58 +217,58 @@ def fetch_news_cx(retry_count: int = 3) -> List[Dict[str, Any]]:
     return _fetch_with_retry(_fetch, retry_count)
 
 
-def fetch_news_stock_news_em(symbols: list = None, retry_count: int = 3) -> List[Dict[str, Any]]:
-    """
-    获取东方财富个股新闻（覆盖多个A股标的）
-    接口: stock_news_em
-    字段: 关键词, 新闻标题, 新闻内容, 发布时间, 文章来源, 新闻链接
-
-    参数:
-        symbols: 股票代码列表，不指定则使用沪深300核心成分股
-        retry_count: 重试次数
-
-    返回:
-        list: 新闻列表
-    """
-    if symbols is None:
-        symbols = _A_STOCK_SYMBOLS
-
-    print(f"正在获取个股新闻 [stock_news_em]，共 {len(symbols)} 只股票...")
-    all_news = []
-    total_success = 0
-
-    for idx, symbol in enumerate(symbols):
-        _anti_crawler_delay()
-        for attempt in range(retry_count):
-            try:
-                df = ak.stock_news_em(symbol=symbol)
-                if df is not None and not df.empty:
-                    for _, row in df.iterrows():
-                        title = _safe_str(row.get("新闻标题", ""))
-                        if not title:
-                            continue
-                        # 取原文来源，无则标记为"东方财富(个股)"
-                        original_source = _safe_str(row.get("文章来源", ""))
-                        source_label = original_source if original_source else f"东方财富(个股-{symbol})"
-                        all_news.append({
-                            "title": title,
-                            "content": _safe_str(row.get("新闻内容", "")),
-                            "source": source_label,
-                            "publish_time": _safe_str(row.get("发布时间", "")),
-                            "url": _safe_str(row.get("新闻链接", "")),
-                        })
-                    total_success += 1
-                    if (idx + 1) % 5 == 0:
-                        print(f"  已处理 {idx + 1}/{len(symbols)} 只股票，累计 {len(all_news)} 条")
-                    break
-            except Exception as e:
-                if attempt < retry_count - 1:
-                    time.sleep(2)
-                else:
-                    print(f"  股票 {symbol} 获取失败: {e}")
-
-    print(f"  个股新闻获取完成，成功 {total_success}/{len(symbols)} 只，共 {len(all_news)} 条")
-    return all_news
+# def fetch_news_stock_news_em(symbols: list = None, retry_count: int = 3) -> List[Dict[str, Any]]:
+#     """
+#     获取东方财富个股新闻（覆盖多个A股标的）
+#     接口: stock_news_em
+#     字段: 关键词, 新闻标题, 新闻内容, 发布时间, 文章来源, 新闻链接
+#
+#     参数:
+#         symbols: 股票代码列表，不指定则使用沪深300核心成分股
+#         retry_count: 重试次数
+#
+#     返回:
+#         list: 新闻列表
+#     """
+#     # if symbols is None:
+#     #     symbols = _A_STOCK_SYMBOLS
+#
+#     print(f"正在获取个股新闻 [stock_news_em]，共 {len(symbols)} 只股票...")
+#     all_news = []
+#     total_success = 0
+#
+#     for idx, symbol in enumerate(symbols):
+#         _anti_crawler_delay()
+#         for attempt in range(retry_count):
+#             try:
+#                 df = ak.stock_news_em(symbol=symbol)
+#                 if df is not None and not df.empty:
+#                     for _, row in df.iterrows():
+#                         title = _safe_str(row.get("新闻标题", ""))
+#                         if not title:
+#                             continue
+#                         # 取原文来源，无则标记为"东方财富(个股)"
+#                         original_source = _safe_str(row.get("文章来源", ""))
+#                         source_label = original_source if original_source else f"东方财富(个股-{symbol})"
+#                         all_news.append({
+#                             "title": title,
+#                             "content": _safe_str(row.get("新闻内容", "")),
+#                             "source": source_label,
+#                             "publish_time": _safe_str(row.get("发布时间", "")),
+#                             "url": _safe_str(row.get("新闻链接", "")),
+#                         })
+#                     total_success += 1
+#                     if (idx + 1) % 5 == 0:
+#                         print(f"  已处理 {idx + 1}/{len(symbols)} 只股票，累计 {len(all_news)} 条")
+#                     break
+#             except Exception as e:
+#                 if attempt < retry_count - 1:
+#                     time.sleep(2)
+#                 else:
+#                     print(f"  股票 {symbol} 获取失败: {e}")
+#
+#     print(f"  个股新闻获取完成，成功 {total_success}/{len(symbols)} 只，共 {len(all_news)} 条")
+#     return all_news
 
 
 def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[Dict[str, Any]]:
@@ -485,11 +485,11 @@ def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     except Exception as e:
         print(f"获取财新网新闻失败: {e}")
 
-    # 6. 个股新闻（沪深300核心成分股）
-    try:
-        all_news.extend(fetch_news_stock_news_em(retry_count=retry_count))
-    except Exception as e:
-        print(f"获取个股新闻失败: {e}")
+    # # 6. 个股新闻（沪深300核心成分股）
+    # try:
+    #     all_news.extend(fetch_news_stock_news_em(retry_count=retry_count))
+    # except Exception as e:
+    #     print(f"获取个股新闻失败: {e}")
 
     # 7. 华尔街见闻
     try:

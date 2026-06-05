@@ -22,6 +22,11 @@ except ImportError:
     _REAL_DATA_AVAILABLE = False
     fetch_market_increase_data = None
 
+try:
+    from stock_ai_system.db_manager_async import get_async_db
+except ImportError:
+    get_async_db = None
+
 logger = logging.getLogger(__name__)
 
 
@@ -52,12 +57,15 @@ class IndexHotMoneyService:
     """游资市场总涨幅数据服务类"""
 
     def __init__(self):
-        self.db_manager = None
+        pass
+
+    @property
+    def db_manager(self):
         try:
-            from stock_ai_system.db_manager import DatabaseManager
-            self.db_manager = DatabaseManager()
+            return get_async_db()
         except Exception:
             logger.warning("DatabaseManager 不可用，板块映射将不可用")
+            return None
 
     def get_market_increase_data(self, date: str, days: int, sub_tab: str) -> Dict[str, Any]:
         """获取市场总涨幅分析数据（市场详情/市场涨幅）"""

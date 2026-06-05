@@ -13,6 +13,7 @@ stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from stock_ai_system.get_core_leader import get_core_leaders
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
@@ -20,15 +21,11 @@ logger = logging.getLogger(__name__)
 class CoreLeaderService:
     """核心龙头服务"""
 
-    def __init__(self):
-        try:
-            from stock_ai_system.db_manager import DatabaseManager
-            self.db_manager = DatabaseManager()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用")
+    @property
+    def db_manager(self):
+        return get_async_db()
 
-    def get_analysis(self, retry_count: int = 3, trade_date: str = None) -> Optional[Dict[str, Any]]:
+    async def get_analysis(self, retry_count: int = 3, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
         获取核心龙头分析数据
 
@@ -41,18 +38,18 @@ class CoreLeaderService:
         """
         # 指定日期 → 从数据库查询
         if trade_date:
-            return self._get_by_date(trade_date)
+            return await self._get_by_date(trade_date)
 
         # 当日 → 实时拉取
-        return self._do_fetch(retry_count)
+        return await self._do_fetch(retry_count)
 
-    def _get_by_date(self, trade_date: str) -> Optional[Dict[str, Any]]:
+    async def _get_by_date(self, trade_date: str) -> Optional[Dict[str, Any]]:
         """从数据库获取历史龙头数据"""
         if not self.db_manager:
             return None
         try:
             target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
-            result = self.db_manager.get_core_leader(trade_date=target_date)
+            result = await self.db_manager.get_core_leader(trade_date=target_date)
             if result:
                 result["from_cache"] = True
             return result
@@ -60,7 +57,7 @@ class CoreLeaderService:
             logger.warning(f"从数据库获取核心龙头失败: {e}")
             return None
 
-    def _do_fetch(self, retry_count: int = 3) -> Optional[Dict[str, Any]]:
+    async def _do_fetch(self, retry_count: int = 3) -> Optional[Dict[str, Any]]:
         """实时获取龙头数据并入库"""
         logger.info("开始获取核心龙头数据...")
         data = get_core_leaders(retry_count)
@@ -70,7 +67,7 @@ class CoreLeaderService:
             # 尝试从数据库获取今日已有数据
             if self.db_manager:
                 today = date.today()
-                cached = self.db_manager.get_core_leader(trade_date=today)
+                cached = await self.db_manager.get_core_leader(trade_date=today)
                 if cached:
                     cached["from_cache"] = True
                     return cached
@@ -79,7 +76,7 @@ class CoreLeaderService:
         # 入库
         if self.db_manager:
             try:
-                self.db_manager.save_core_leader(data)
+                await self.db_manager.save_core_leader(data)
                 logger.info(f"核心龙头数据已入库: {len(data.get('leaders', []))} 只")
             except Exception as e:
                 logger.warning(f"保存核心龙头数据失败: {e}")

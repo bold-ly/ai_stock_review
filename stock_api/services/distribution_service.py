@@ -10,7 +10,7 @@ stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from typing import Optional, Dict, Any
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 
 # 直接导入原有的函数
 from stock_ai_system.get_market_distribution import (
@@ -27,10 +27,13 @@ class DistributionService:
     """市场涨跌分布数据服务类"""
     
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        self.db_manager.init_database()
-    
-    def get_market_distribution(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+        pass
+
+    @property
+    def db_manager(self):
+        return get_async_db()
+
+    async def get_market_distribution(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """
         获取市场涨跌分布数据 - 优先获取实时数据
         
@@ -56,7 +59,7 @@ class DistributionService:
                 
                 # 保存到数据库
                 try:
-                    self.db_manager.save_market_distribution(result)
+                    await self.db_manager.save_market_distribution(result)
                     logger.info("实时分布数据已保存到数据库")
                 except Exception as e:
                     logger.warning(f"保存分布数据到数据库失败: {e}")
@@ -67,7 +70,7 @@ class DistributionService:
         # 如果实时数据获取失败，从数据库获取今日数据
         try:
             logger.info("实时数据获取失败，尝试从数据库获取今日分布数据")
-            existing_data = self.db_manager.get_market_distribution()
+            existing_data = await self.db_manager.get_market_distribution()
             if existing_data:
                 logger.info("从数据库获取到今日分布数据")
                 existing_data['from_database'] = True
@@ -78,9 +81,9 @@ class DistributionService:
         
         # 如果今日数据也没有，回退到最近的历史数据
         logger.warning("今日数据不存在，尝试获取最近的历史数据")
-        return self._get_latest_distribution_data(days_back=7)
+        return await self._get_latest_distribution_data(days_back=7)
     
-    def _get_latest_distribution_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
+    async def _get_latest_distribution_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
         """获取最近的分布历史数据作为回退"""
         import logging
         from datetime import datetime, timedelta
@@ -95,7 +98,7 @@ class DistributionService:
                 continue
                 
             try:
-                historical_data = self.db_manager.get_market_distribution(trade_date=check_date)
+                historical_data = await self.db_manager.get_market_distribution(trade_date=check_date)
                 if historical_data:
                     logger.info(f"找到 {check_date} 的分布历史数据作为回退")
                     # 标记为历史数据
@@ -129,6 +132,6 @@ class DistributionService:
         """计算涨跌分布"""
         return calculate_distribution(df)
     
-    def get_distribution_from_db(self) -> Optional[Dict[str, Any]]:
+    async def get_distribution_from_db(self) -> Optional[Dict[str, Any]]:
         """从数据库获取分布数据"""
-        return self.db_manager.get_market_distribution()
+        return await self.db_manager.get_market_distribution()

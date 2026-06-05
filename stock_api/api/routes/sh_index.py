@@ -49,7 +49,7 @@ async def get_sh_index_kline(
         logger.info(f"获取上证指数 K 线数据: {start_str} ~ {end_str}")
 
         # 获取完整数据（K线 + 实时行情 + 涨停热点）
-        data = sh_index_service.get_full_data(
+        data = await sh_index_service.get_full_data(
             start_date=start_dt.strftime("%Y-%m-%d"),
             end_date=end_dt.strftime("%Y-%m-%d"),
         )
@@ -90,7 +90,7 @@ async def get_zt_pool(
             _validate_date(date)
             dt = date
 
-        data = sh_index_service.get_zt_pool(dt)
+        data = await sh_index_service.get_zt_pool(dt)
 
         if not data:
             return BaseResponse(
@@ -115,7 +115,7 @@ async def get_zt_pool(
 async def get_sh_index_spot():
     """获取上证指数实时行情"""
     try:
-        data = sh_index_service.get_realtime_spot()
+        data = await sh_index_service.get_realtime_spot()
 
         if not data:
             return BaseResponse(

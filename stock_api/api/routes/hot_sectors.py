@@ -7,6 +7,7 @@ from typing import Optional
 from models.common import BaseResponse
 from services.hot_sectors_service import HotSectorsService
 
+
 router = APIRouter()
 hot_sectors_service = HotSectorsService()
 
@@ -40,14 +41,14 @@ async def get_hot_sectors_analysis(
     默认读取数据库缓存；指定 refresh=true 时触发全量重新分析
     """
     try:
-        # 触发重新分析
+        # 触发重新分析（await service directly — service is now async）
         if refresh:
             success = hot_sectors_service.trigger_analysis()
             if not success:
                 raise HTTPException(status_code=500, detail="热点板块分析失败")
 
         # 读取数据
-        raw = hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit)
+        raw = await hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit)
 
         if raw is None:
             data = []
@@ -104,13 +105,14 @@ async def get_sectors_realtime(
         use_db = from_db or (trade_date is not None and trade_date != datetime.now().strftime("%Y-%m-%d"))
 
         if use_db:
-            result = hot_sectors_service.get_concept_board_history(
+            result = await hot_sectors_service.get_concept_board_history(
                 trade_date=trade_date,
                 window=window,
                 limit=page_size,
             )
         else:
-            result = hot_sectors_service.get_concept_board_realtime(
+            # 实时行情拉取涉及 ~500 次 HTTP 调用（60-180s），await service directly（service is now async）
+            result = await hot_sectors_service.get_concept_board_realtime(
                 page=1,
                 page_size=page_size,
                 save_to_db=True,
@@ -160,5 +162,5 @@ async def get_available_dates(
     limit: int = Query(60, description="返回有数据的交易日数量", ge=1, le=250),
 ):
     """获取数据库中有热点数据的日期列表"""
-    dates = hot_sectors_service.get_available_dates(limit=limit)
+    dates = await hot_sectors_service.get_available_dates(limit=limit)
     return BaseResponse(success=True, message="获取成功", data=dates)

@@ -29,8 +29,8 @@ async def get_lhb_stats(
         date_clean = date.replace("-", "").replace("/", "").strip()
         
         # 获取龙虎榜数据
-        lhb_data = get_lhb_data(start_date=date_clean)
-        
+        lhb_data = await get_lhb_data(start_date=date_clean)
+
         if not isinstance(lhb_data, list) or not lhb_data:
             return LhbResponse(
                 success=True,
@@ -94,8 +94,8 @@ async def get_lhb_list(
         date_clean = date.replace("-", "").replace("/", "").strip()
         
         # 获取龙虎榜数据
-        lhb_data = get_lhb_data(start_date=date_clean)
-        
+        lhb_data = await get_lhb_data(start_date=date_clean)
+
         if not isinstance(lhb_data, list) or not lhb_data:
             return LhbResponse(
                 success=True,

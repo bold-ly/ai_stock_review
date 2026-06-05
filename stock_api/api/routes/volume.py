@@ -8,6 +8,7 @@ from models.volume import MarketVolumeResponse, VolumeData, FundsData, VolumeTre
 from services.volume_service import VolumeService
 from services.qmt_market_service import QMTMarketService
 
+
 router = APIRouter()
 volume_service = VolumeService()
 qmt_market_service = QMTMarketService()
@@ -41,9 +42,9 @@ async def get_market_data(
 ):
     """获取完整市场成交额和资金流向数据"""
     try:
-        # 优先使用 QMT 数据源
+        # 优先使用 QMT 数据源（实时行情涉及多次外部调用，await service directly — service is now async）
         if not trade_date:
-            qmt_result = qmt_market_service.get_market_volume_data()
+            qmt_result = await qmt_market_service.get_market_volume_data()
             if qmt_result.get("success"):
                 return BaseResponse(
                     success=True,
@@ -52,13 +53,13 @@ async def get_market_data(
                 )
 
         if trade_date:
-            # 获取指定日期的数据
-            data = volume_service.get_market_volume_by_date(trade_date)
+            # 获取指定日期的数据（DB 查询，轻量）
+            data = await volume_service.get_market_volume_by_date(trade_date)
             if not data:
                 raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的数据")
         else:
-            # 获取最新数据
-            data = volume_service.analyze_market_volume(force_refresh=force_refresh, days=days)
+            # 获取最新数据（force_refresh 时触发 ~7 次 AKShare 调用，30-60s），await service directly（service is now async）
+            data = await volume_service.analyze_market_volume(force_refresh=force_refresh, days=days)
             if not data:
                 raise HTTPException(status_code=500, detail="获取市场数据失败")
         
@@ -133,7 +134,7 @@ async def get_market_volume(
 ):
     """获取市场成交额数据"""
     try:
-        data = volume_service.analyze_market_volume(force_refresh=force_refresh)
+        data = await volume_service.analyze_market_volume(force_refresh=force_refresh)
         if not data:
             raise HTTPException(status_code=500, detail="获取成交额数据失败")
         
@@ -226,10 +227,10 @@ async def get_volume_from_db(
     try:
         # 从数据库获取历史数据
         if trade_date:
-            data = volume_service.get_market_volume_by_date(trade_date)
+            data = await volume_service.get_market_volume_by_date(trade_date)
         else:
             # 获取最近的数据库数据
-            data = volume_service.analyze_market_volume(force_refresh=False, days=days)
+            data = await volume_service.analyze_market_volume(force_refresh=False, days=days)
         
         if not data:
             raise HTTPException(status_code=404, detail="数据库中未找到历史成交额数据")

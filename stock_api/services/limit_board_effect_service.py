@@ -8,7 +8,7 @@ import os
 current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 
 from datetime import datetime, date
 from typing import Optional, Dict, Any
@@ -26,13 +26,13 @@ class LimitBoardEffectService:
     """打板效应数据服务类"""
     
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        try:
-            self.db_manager.init_database()
-        except Exception as e:
-            logger.warning(f"数据库初始化失败: {e}")
-    
-    def get_limit_board_effect(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
+        pass
+
+    @property
+    def db_manager(self):
+        return get_async_db()
+
+    async def get_limit_board_effect(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
         获取打板效应数据 - 优先获取实时数据
         
@@ -51,7 +51,7 @@ class LimitBoardEffectService:
         if trade_date:
             try:
                 date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
-                historical_data = self.db_manager.get_limit_board_effect(trade_date=date_obj)
+                historical_data = await self.db_manager.get_limit_board_effect(trade_date=date_obj)
                 if historical_data:
                     logger.info(f"从数据库获取到 {trade_date} 的打板效应数据")
                     return historical_data
@@ -75,7 +75,7 @@ class LimitBoardEffectService:
                 
                 # 保存到数据库
                 try:
-                    self.db_manager.save_limit_board_effect(result)
+                    await self.db_manager.save_limit_board_effect(result)
                     logger.info("实时打板效应数据已保存到数据库")
                 except Exception as e:
                     logger.warning(f"保存打板效应数据到数据库失败: {e}")
@@ -88,7 +88,7 @@ class LimitBoardEffectService:
         # 如果实时数据获取失败，从数据库获取今日数据
         try:
             logger.info("实时数据获取失败，尝试从数据库获取今日打板效应数据")
-            existing_data = self.db_manager.get_limit_board_effect()
+            existing_data = await self.db_manager.get_limit_board_effect()
             if existing_data:
                 logger.info("从数据库获取到今日打板效应数据")
                 existing_data['from_database'] = True
@@ -99,9 +99,9 @@ class LimitBoardEffectService:
         
         # 如果今日数据也没有，回退到最近的历史数据
         logger.warning("今日数据不存在，尝试获取最近的历史数据")
-        return self._get_latest_effect_data(days_back=7)
+        return await self._get_latest_effect_data(days_back=7)
     
-    def _get_latest_effect_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
+    async def _get_latest_effect_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
         """获取最近的打板效应历史数据作为回退"""
         import logging
         from datetime import timedelta
@@ -116,7 +116,7 @@ class LimitBoardEffectService:
                 continue
                 
             try:
-                historical_data = self.db_manager.get_limit_board_effect(trade_date=check_date)
+                historical_data = await self.db_manager.get_limit_board_effect(trade_date=check_date)
                 if historical_data:
                     logger.info(f"找到 {check_date} 的打板效应历史数据作为回退")
                     # 标记为历史数据
@@ -141,10 +141,10 @@ class LimitBoardEffectService:
         }
     
 
-    def get_limit_board_effect_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_limit_board_effect_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """获取打板效应摘要"""
         try:
-            data = self.get_limit_board_effect(retry_count, force_refresh)
+            data = await self.get_limit_board_effect(retry_count, force_refresh)
             if not data:
                 return None
             
@@ -217,10 +217,10 @@ class LimitBoardEffectService:
         else:
             return "打板效应较差，建议观望为主"
     
-    def get_opening_distribution_analysis(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_opening_distribution_analysis(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """获取开盘收益分布分析"""
         try:
-            data = self.get_limit_board_effect(retry_count, force_refresh)
+            data = await self.get_limit_board_effect(retry_count, force_refresh)
             if not data:
                 return None
             
@@ -274,6 +274,6 @@ class LimitBoardEffectService:
         else:
             return f"收益分布较差，仅{up_ratio:.1f}%的股票次日上涨"
     
-    def get_effect_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+    async def get_effect_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
         """从数据库获取打板效应数据"""
-        return self.db_manager.get_limit_board_effect(trade_date)
+        return await self.db_manager.get_limit_board_effect(trade_date)

@@ -15,7 +15,7 @@ class DailyFundsResponse(BaseResponse):
 
 
 @router.get("/sectors", response_model=DailyFundsResponse)
-def get_sectors(
+async def get_sectors(
     type: str = Query(..., description="类型：limit-up (涨停), crack (炸板), limit-down (跌停)")
 ):
     """
@@ -34,7 +34,7 @@ def get_sectors(
         raise HTTPException(status_code=500, detail=f"获取行业数据失败: {str(e)}")
 
 @router.get("/sector-stocks", response_model=DailyFundsResponse)
-def get_sector_stocks(
+async def get_sector_stocks(
     sectorId: str = Query(..., description="行业标识，格式为：type:industry")
 ):
     """
@@ -53,7 +53,7 @@ def get_sector_stocks(
         raise HTTPException(status_code=500, detail=f"获取行业个股失败: {str(e)}")
 
 @router.get("/list", response_model=DailyFundsResponse)
-def get_list(
+async def get_list(
     type: str = Query(..., description="类型：limit-up (涨停), crack (炸板), limit-down (跌停)"),
     page: int = Query(1, ge=1, description="当前页码"),
     pageSize: int = Query(20, ge=1, description="每页大小")

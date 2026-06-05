@@ -16,7 +16,7 @@ except ImportError:
     xtdata = None
 
 import pandas as pd
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 
 # 配置日志
 logger = logging.getLogger(__name__)
@@ -34,9 +34,6 @@ class QMTService:
     }
 
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        self.db_manager.init_database()
-
         self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
         self._http_client = None
 
@@ -49,7 +46,11 @@ class QMTService:
             else:
                 logger.info("QMTService: 使用本地 xtquant 模式")
 
-    def get_index_intraday(
+    @property
+    def db_manager(self):
+        return get_async_db()
+
+    async def get_index_intraday(
         self,
         name: str,
         period: str = "1m",
@@ -84,7 +85,7 @@ class QMTService:
         if self._remote_url:
             return self._get_index_intraday_remote(name, period, start_time, end_time, count, symbol)
 
-        return self.get_symbol_intraday(symbol, period, start_time, end_time, count, name.upper())
+        return await self.get_symbol_intraday(symbol, period, start_time, end_time, count, name.upper())
 
     def _get_index_intraday_remote(
         self,
@@ -126,7 +127,7 @@ class QMTService:
                 "total_count": 0
             }
 
-    def get_symbol_intraday(
+    async def get_symbol_intraday(
         self,
         symbol: str,
         period: str = "1m",
@@ -140,7 +141,7 @@ class QMTService:
         """
         if self._remote_url:
             return self._get_symbol_intraday_remote(symbol, period, start_time, end_time, count, display_name)
-        return self._get_symbol_intraday_local(symbol, period, start_time, end_time, count, display_name)
+        return await self._get_symbol_intraday_local(symbol, period, start_time, end_time, count, display_name)
 
     def _parse_remote_intraday_response(
         self, api_result: Dict[str, Any], display_name: str, symbol: str
@@ -223,7 +224,7 @@ class QMTService:
                 "total_count": 0
             }
 
-    def _get_symbol_intraday_local(
+    async def _get_symbol_intraday_local(
         self,
         symbol: str,
         period: str = "1m",
@@ -328,7 +329,7 @@ class QMTService:
                     save_df = pd.DataFrame(save_df_rows)
                     # 使用专门的 QMT 保存方法，存入 qmt_intraday_data 表
                     db_index_name = display_name or symbol
-                    self.db_manager.save_qmt_intraday_data(symbol, db_index_name, save_df, period)
+                    await self.db_manager.save_qmt_intraday_data(symbol, db_index_name, save_df, period)
                     logger.info(f"成功将 {symbol} ({db_index_name}) 的 {len(data_list)} 条分时数据保存至 QMT 专属表")
                 except Exception as db_err:
                     logger.error(f"保存数据到 QMT 专属表失败: {db_err}")

@@ -67,7 +67,7 @@ async def get_market_distribution(
 ):
     """获取市场涨跌分布数据"""
     try:
-        raw_data = distribution_service.get_market_distribution(
+        raw_data = await distribution_service.get_market_distribution(
             retry_count=retry_count,
             force_refresh=force_refresh
         )
@@ -167,7 +167,7 @@ async def get_distribution_from_db(
                 raise HTTPException(status_code=400, detail="日期格式错误，请使用YYYY-MM-DD格式")
         
         # 调用service获取数据
-        data = distribution_service.db_manager.get_market_distribution(trade_date=date_obj)
+        data = await distribution_service.db_manager.get_market_distribution(trade_date=date_obj)
         
         if not data:
             raise HTTPException(status_code=404, detail="数据库中未找到历史涨跌分布数据")

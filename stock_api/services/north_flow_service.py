@@ -11,7 +11,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
@@ -19,19 +19,16 @@ logger = logging.getLogger(__name__)
 class NorthFlowService:
     """北向资金净流入服务"""
 
-    def __init__(self):
-        try:
-            self.db_manager = DatabaseManager()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用")
+    @property
+    def db_manager(self):
+        return get_async_db()
 
-    def get_flow_data(self, days: int = 30) -> Optional[List[Dict[str, Any]]]:
+    async def get_flow_data(self, days: int = 30) -> Optional[List[Dict[str, Any]]]:
         """获取最近N天的北向资金数据"""
         if not self.db_manager:
             return None
         try:
-            return self.db_manager.get_north_flow_data(days=days)
+            return await self.db_manager.get_north_flow_data(days=days)
         except Exception as e:
             logger.warning(f"获取北向资金数据失败: {e}")
             return None
@@ -46,9 +43,9 @@ class NorthFlowService:
             logger.error(f"北向资金分析失败: {e}")
             return False
 
-    def get_today_flow(self) -> Optional[Dict[str, Any]]:
+    async def get_today_flow(self) -> Optional[Dict[str, Any]]:
         """获取最新一天北向资金数据"""
-        data = self.get_flow_data(days=1)
+        data = await self.get_flow_data(days=1)
         if data and len(data) > 0:
             return data[-1]
         return None

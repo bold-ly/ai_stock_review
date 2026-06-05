@@ -16,15 +16,13 @@ except ImportError:
 
 import pandas as pd
 import numpy as np
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 import akshare as ak
 
 logger = logging.getLogger(__name__)
 
 class QMTMarketService:
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        self.db_manager.init_database()
         self._instrument_detail_cache = {}
         self._zt_pool_cache = {}
 
@@ -45,6 +43,10 @@ class QMTMarketService:
                 except Exception as e:
                     logger.error(f"QMTMarketService: 订阅行情失败: {e}")
 
+    @property
+    def db_manager(self):
+        return get_async_db()
+
     def _get_yesterday_trading_day(self):
         """获取最近一个交易日"""
         today = datetime.now()
@@ -57,13 +59,13 @@ class QMTMarketService:
         yesterday = today - timedelta(days=offset)
         return yesterday.strftime("%Y%m%d")
 
-    def get_full_market_metrics(self) -> Dict[str, Any]:
+    async def get_full_market_metrics(self) -> Dict[str, Any]:
         """获取全市场核心指标"""
         if self._remote_url:
-            return self._get_full_market_metrics_remote()
-        return self._get_full_market_metrics_local()
+            return await self._get_full_market_metrics_remote()
+        return await self._get_full_market_metrics_local()
 
-    def _get_full_market_metrics_remote(self) -> Dict[str, Any]:
+    async def _get_full_market_metrics_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取全市场指标"""
         try:
             url = f"{self._remote_url}/api/v1/qmt_market/metrics"
@@ -83,7 +85,7 @@ class QMTMarketService:
 
             # 远程模式下仍然保存到本地数据库以便缓存
             try:
-                self.db_manager.save_qmt_market_metrics(data)
+                await self.db_manager.save_qmt_market_metrics(data)
             except Exception as e:
                 logger.warning(f"保存远程 QMT 市场指标到本地数据库失败: {e}")
 
@@ -93,7 +95,7 @@ class QMTMarketService:
             logger.error(f"远程 QMT 请求失败 ({url}): {e}")
             return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
 
-    def _get_full_market_metrics_local(self) -> Dict[str, Any]:
+    async def _get_full_market_metrics_local(self) -> Dict[str, Any]:
         try:
             today_date = datetime.now().date()
 
@@ -282,7 +284,7 @@ class QMTMarketService:
             }
             
             # 7. 保存到数据库
-            self.db_manager.save_qmt_market_metrics(result['data'])
+            await self.db_manager.save_qmt_market_metrics(result['data'])
             
             return result
 
@@ -290,13 +292,13 @@ class QMTMarketService:
             logger.error(f"QMTMarketService: 获取市场指标失败: {e}", exc_info=True)
             return {"success": False, "message": f"计算出错: {str(e)}"}
 
-    def get_market_volume_data(self) -> Dict[str, Any]:
+    async def get_market_volume_data(self) -> Dict[str, Any]:
         """获取市场成交额及资金流向数据"""
         if self._remote_url:
-            return self._get_market_volume_data_remote()
-        return self._get_market_volume_data_local()
+            return await self._get_market_volume_data_remote()
+        return await self._get_market_volume_data_local()
 
-    def _get_market_volume_data_remote(self) -> Dict[str, Any]:
+    async def _get_market_volume_data_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取成交额数据"""
         try:
             url = f"{self._remote_url}/api/v1/qmt_market/volume"
@@ -322,7 +324,7 @@ class QMTMarketService:
                     "north_net": data.get("fundsData", {}).get("northNet", 0),
                     "main_net": data.get("fundsData", {}).get("mainNet", 0)
                 }
-                self.db_manager.save_market_volume_data(db_data)
+                await self.db_manager.save_market_volume_data(db_data)
             except Exception as e:
                 logger.warning(f"保存远程 QMT 成交额数据到本地数据库失败: {e}")
 
@@ -332,7 +334,7 @@ class QMTMarketService:
             logger.error(f"远程 QMT 请求失败 ({url}): {e}")
             return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
 
-    def _get_market_volume_data_local(self) -> Dict[str, Any]:
+    async def _get_market_volume_data_local(self) -> Dict[str, Any]:
         try:
             import math
 
@@ -494,7 +496,7 @@ class QMTMarketService:
                     # 获取上一交易日
                     from stock_ai_system.trading_utils import get_latest_trading_day
                     prev_trading_day = get_latest_trading_day(before_days=1)
-                    yesterday_data = self.db_manager.get_market_volume_data(trade_date=prev_trading_day)
+                    yesterday_data = await self.db_manager.get_market_volume_data(trade_date=prev_trading_day)
                     if yesterday_data:
                         yesterday_volume = yesterday_data.get('total_volume', 0)
                 except Exception as e:
@@ -569,7 +571,7 @@ class QMTMarketService:
                     "north_net": round(north_net, 2),
                     "main_net": round(main_net, 2)
                 }
-                self.db_manager.save_market_volume_data(db_data)
+                await self.db_manager.save_market_volume_data(db_data)
                 logger.info("成功将 QMT 市场成交额数据保存到数据库")
             except Exception as e:
                 logger.error(f"保存 QMT 市场成交额数据到数据库失败: {e}")

@@ -6,6 +6,7 @@ from typing import Optional
 from models.common import BaseResponse
 from services.news_service import NewsService
 
+
 router = APIRouter()
 news_service = NewsService()
 
@@ -40,7 +41,8 @@ async def get_news_overview(
 ):
     """获取新闻概览数据（返回缓存，后台异步刷新数据库）"""
     try:
-        data = news_service.get_news_overview(
+        # 新闻概览（缓存命中时轻量，冷启动时 ~50 次 API 调用），await service directly（service is now async）
+        data = await news_service.get_news_overview(
             retry_count=retry_count,
             trade_date=trade_date,
         )
@@ -108,7 +110,7 @@ async def get_news_list(
 ):
     """获取新闻列表"""
     try:
-        news_list = news_service.get_news_list(
+        news_list = await news_service.get_news_list(
             retry_count=retry_count,
             sentiment=sentiment,
             trade_date=trade_date,
@@ -152,7 +154,7 @@ async def get_potential_news(
 ):
     """获取新闻情报站顶部潜伏新闻数据"""
     try:
-        data = news_service.get_potential_news(
+        data = await news_service.get_potential_news(
             trade_date=trade_date,
             limit=limit,
             stocks_per_news=stocks_per_news,
@@ -175,7 +177,7 @@ async def get_news_limit_stocks(
 ):
     """获取新闻情报站每日新闻涨停个股数据"""
     try:
-        data = news_service.get_news_limit_stocks(
+        data = await news_service.get_news_limit_stocks(
             trade_date=trade_date,
             group_limit=group_limit,
             stock_limit=stock_limit,
@@ -197,7 +199,7 @@ async def get_news_keywords(
 ):
     """获取热词云图数据"""
     try:
-        data = news_service.get_news_overview(retry_count=retry_count)
+        data = await news_service.get_news_overview(retry_count=retry_count)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取热词数据失败")
@@ -220,7 +222,7 @@ async def get_news_keywords(
 async def get_news_trend():
     """获取近7天情绪趋势"""
     try:
-        data = news_service.get_news_overview(use_cache=True)
+        data = await news_service.get_news_overview(use_cache=True)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取情绪趋势失败")
@@ -256,7 +258,7 @@ async def get_top_negative_news(
 ):
     """获取消极情绪TOP新闻"""
     try:
-        data = news_service.get_news_overview(retry_count=retry_count)
+        data = await news_service.get_news_overview(retry_count=retry_count)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取消极新闻失败")
@@ -294,7 +296,7 @@ async def get_ai_overview(
 ):
     """获取AI新闻分析聚合数据（市场特征+事件链+周期定位+产业趋势）"""
     try:
-        data = news_service.get_ai_overview(retry_count=retry_count, trade_date=trade_date)
+        data = await news_service.get_ai_overview(retry_count=retry_count, trade_date=trade_date)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取AI分析数据失败")

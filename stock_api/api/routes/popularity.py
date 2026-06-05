@@ -33,7 +33,7 @@ async def get_all_popularity_rank(
 ):
     """获取双平台人气排行榜汇总数据"""
     try:
-        data = popularity_service.get_all_rank(force_refresh=force_refresh)
+        data = await popularity_service.get_all_rank(force_refresh=force_refresh)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取人气排行榜数据失败")
@@ -65,7 +65,7 @@ async def get_eastmoney_rank(
 ):
     """获取东方财富人气榜 Top100"""
     try:
-        data = popularity_service.get_eastmoney_rank(force_refresh=force_refresh)
+        data = await popularity_service.get_eastmoney_rank(force_refresh=force_refresh)
 
         up_count = sum(1 for s in data if s.get('changePct', 0) > 0)
         down_count = sum(1 for s in data if s.get('changePct', 0) < 0)
@@ -91,7 +91,7 @@ async def get_tonghuashun_rank(
 ):
     """获取同花顺人气榜 Top100"""
     try:
-        data = popularity_service.get_tonghuashun_rank(force_refresh=force_refresh)
+        data = await popularity_service.get_tonghuashun_rank(force_refresh=force_refresh)
 
         up_count = sum(1 for s in data if s.get('changePct', 0) > 0)
         down_count = sum(1 for s in data if s.get('changePct', 0) < 0)
