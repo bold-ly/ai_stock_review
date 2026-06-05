@@ -15,18 +15,17 @@ def get_board() -> Optional[List[str]]:
     return res
 
 
-def get_news_of_board() -> Optional[List[Dict[str,Any]]]:
-    # all_news = get_news_data.fetch_news_cls(3)+get_news_data.fetch_news_em(3)+get_news_data.fetch_news_ths(3)+get_news_data.fetch_news_sina(3)+get_news_data.fetch_news_cx(3)
-    all_news = get_news_data.fetch_news_em(3) + get_news_data.fetch_news_ths(3) + get_news_data.fetch_news_sina(3) + get_news_data.fetch_news_cx(3)
-
-    # all_news = get_news_data.fetch_news_cx()
-    # for i in all_news:
-    #     print(i)
+async def get_news_of_board() -> Optional[List[Dict[str,Any]]]:
+    em = await get_news_data.fetch_news_em(3)
+    ths = await get_news_data.fetch_news_ths(3)
+    sina = await get_news_data.fetch_news_sina(3)
+    cx = await get_news_data.fetch_news_cx(3)
+    all_news = em + ths + sina + cx
     return all_news
 
-def classify(all_news:List[Dict[str,Any]] = None, board_info:List[str] = None) -> Optional[Dict[str, List[Dict[str, Any]]]]:
+async def classify(all_news:List[Dict[str,Any]] = None, board_info:List[str] = None) -> Optional[Dict[str, List[Dict[str, Any]]]]:
     if all_news is None:
-        all_news = get_news_of_board() or []
+        all_news = await get_news_of_board() or []
     if board_info is None:
         board_info = get_board() or []
         

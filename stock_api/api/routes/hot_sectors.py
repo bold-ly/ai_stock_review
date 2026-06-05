@@ -102,23 +102,29 @@ async def get_sectors_realtime(
     - **from_db**: 强制从数据库读取（即使日期是今天）
     """
     try:
-        use_db = from_db or (trade_date is not None and trade_date != datetime.now().strftime("%Y-%m-%d"))
+        today = datetime.now().strftime("%Y-%m-%d")
+        query_date = trade_date or today
+        from_cache = True
 
-        if use_db:
-            result = await hot_sectors_service.get_concept_board_history(
-                trade_date=trade_date,
-                window=window,
-                limit=page_size,
-            )
-        else:
-            # 实时行情拉取涉及 ~500 次 HTTP 调用（60-180s），await service directly（service is now async）
+        # 优先读 DB（由后台定时任务每 3 分钟刷新）
+        result = await hot_sectors_service.get_concept_board_history(
+            trade_date=query_date,
+            window=window,
+            limit=page_size,
+        )
+        items = result.get("items", [])
+
+        # 当天 DB 无数据时回退到实时 API
+        if not items and query_date == today:
+            from_cache = False
             result = await hot_sectors_service.get_concept_board_realtime(
                 page=1,
                 page_size=page_size,
                 save_to_db=True,
             )
+            items = result.get("items", [])
 
-        items = result.get("items", [])
+        cached_at = result.get("cachedAt", "")
         message = f"获取成功，共 {len(items)} 个概念板块 (日期: {result.get('tradeDate', '--')}, 窗口: {window})"
 
         return BaseResponse(success=True, message=message, data={
@@ -126,6 +132,8 @@ async def get_sectors_realtime(
             "total": result.get("total", len(items)),
             "tradeDate": result.get("tradeDate", ""),
             "window": window,
+            "fromCache": from_cache,
+            "cachedAt": cached_at,
         })
 
     except Exception as e:
@@ -142,7 +150,7 @@ async def get_board_constituent_stocks(
     - **board_code**: 板块代码，如 BK0890
     """
     try:
-        result = hot_sectors_service.get_board_stocks(board_code)
+        result = await hot_sectors_service.get_board_stocks(board_code)
 
         items = result.get("items", [])
         if not items:

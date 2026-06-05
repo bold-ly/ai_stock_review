@@ -82,13 +82,13 @@ class HotSectorsService:
         try:
             from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard
 
-            result = fetch_board_multi_day()
+            result = await fetch_board_multi_day()
             items = result.get("items", [])
 
             # 并发拉取所有板块成分股，提取领涨/领跌股前四后四
             if items:
                 logger.info(f"开始拉取 {len(items)} 个板块的成分股领涨/领跌数据...")
-                leader_laggard_map = fetch_all_boards_leader_laggard(items, max_workers=10)
+                leader_laggard_map = await fetch_all_boards_leader_laggard(items, max_workers=10)
 
                 # 合并到每个 item
                 for item in items:
@@ -179,12 +179,13 @@ class HotSectorsService:
                 "total": len(items),
                 "tradeDate": str(target_date),
                 "window": window,
+                "cachedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
         except Exception as e:
             logger.warning(f"获取概念板块历史数据失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
 
-    def get_board_stocks(self, board_code: str) -> Dict[str, Any]:
+    async def get_board_stocks(self, board_code: str) -> Dict[str, Any]:
         """
         获取指定概念板块的成分股列表（含实时行情，按涨跌幅降序）
 
@@ -198,7 +199,7 @@ class HotSectorsService:
         """
         try:
             from stock_ai_system.eastmoney_api import fetch_board_constituent_stocks
-            return fetch_board_constituent_stocks(board_code)
+            return await fetch_board_constituent_stocks(board_code)
         except Exception as e:
             logger.error(f"获取板块成分股失败 ({board_code}): {e}")
             return {"items": [], "total": 0, "boardName": ""}

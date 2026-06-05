@@ -28,8 +28,8 @@ async def get_market_increase(
                 data=None
             )
             
-        # 市场总涨幅涉及 ~656 次 API 调用（120-300s），service is sync — no await needed
-        data = service.get_market_increase_data(date, days, sub_tab)
+        # 市场总涨幅涉及 ~656 次 API 调用（120-300s），异步并发拉取
+        data = await service.get_market_increase_data(date, days, sub_tab)
         return BaseResponse(
             success=True,
             message="获取市场总涨幅数据成功",

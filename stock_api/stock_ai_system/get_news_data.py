@@ -3,6 +3,7 @@
 使用 akshare 多个新闻接口，合并去重
 """
 import akshare as ak
+import asyncio
 import time
 import random
 from datetime import datetime, timedelta
@@ -34,9 +35,9 @@ from typing import List, Dict, Any
 # ]
 
 
-def _anti_crawler_delay():
+async def _anti_crawler_delay():
     """反爬虫延迟"""
-    time.sleep(random.uniform(1, 3))
+    await asyncio.sleep(random.uniform(1, 3))
 
 
 def _safe_str(val) -> str:
@@ -45,13 +46,13 @@ def _safe_str(val) -> str:
     return "" if s.lower() == "nan" else s
 
 
-def _fetch_with_retry(fetch_fn, retry_count: int = 3) -> List[Dict[str, Any]]:
+async def _fetch_with_retry(fetch_fn, retry_count: int = 3) -> List[Dict[str, Any]]:
     """通用重试获取逻辑"""
     for attempt in range(retry_count):
         try:
             if attempt > 0:
-                time.sleep(attempt * 2)
-            _anti_crawler_delay()
+                await asyncio.sleep(attempt * 2)
+            await _anti_crawler_delay()
             result = fetch_fn()
             if result is not None:
                 return result
@@ -92,7 +93,7 @@ def _fetch_with_retry(fetch_fn, retry_count: int = 3) -> List[Dict[str, Any]]:
 #     return _fetch_with_retry(_fetch, retry_count)
 
 
-def fetch_news_em(retry_count: int = 3) -> List[Dict[str, Any]]:
+async def fetch_news_em(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     获取东方财富全球财经快讯
     接口: stock_info_global_em
@@ -120,10 +121,10 @@ def fetch_news_em(retry_count: int = 3) -> List[Dict[str, Any]]:
         print(f"  获取成功，共 {len(news_list)} 条")
         return news_list
 
-    return _fetch_with_retry(_fetch, retry_count)
+    return await _fetch_with_retry(_fetch, retry_count)
 
 
-def fetch_news_sina(retry_count: int = 3) -> List[Dict[str, Any]]:
+async def fetch_news_sina(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     获取新浪财经-全球财经快讯
     接口: stock_info_global_sina
@@ -152,10 +153,10 @@ def fetch_news_sina(retry_count: int = 3) -> List[Dict[str, Any]]:
         print(f"  获取成功，共 {len(news_list)} 条")
         return news_list
 
-    return _fetch_with_retry(_fetch, retry_count)
+    return await _fetch_with_retry(_fetch, retry_count)
 
 
-def fetch_news_ths(retry_count: int = 3) -> List[Dict[str, Any]]:
+async def fetch_news_ths(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     获取同花顺财经-全球财经直播
     接口: stock_info_global_ths
@@ -183,10 +184,10 @@ def fetch_news_ths(retry_count: int = 3) -> List[Dict[str, Any]]:
         print(f"  获取成功，共 {len(news_list)} 条")
         return news_list
 
-    return _fetch_with_retry(_fetch, retry_count)
+    return await _fetch_with_retry(_fetch, retry_count)
 
 
-def fetch_news_cx(retry_count: int = 3) -> List[Dict[str, Any]]:
+async def fetch_news_cx(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     获取财新网-财新数据通-最新新闻
     接口: stock_news_main_cx
@@ -214,7 +215,7 @@ def fetch_news_cx(retry_count: int = 3) -> List[Dict[str, Any]]:
         print(f"  获取成功，共 {len(news_list)} 条")
         return news_list
 
-    return _fetch_with_retry(_fetch, retry_count)
+    return await _fetch_with_retry(_fetch, retry_count)
 
 
 # def fetch_news_stock_news_em(symbols: list = None, retry_count: int = 3) -> List[Dict[str, Any]]:
@@ -271,7 +272,7 @@ def fetch_news_cx(retry_count: int = 3) -> List[Dict[str, Any]]:
 #     return all_news
 
 
-def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[Dict[str, Any]]:
+async def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[Dict[str, Any]]:
     """
     获取华尔街见闻新闻数据
     接口: api-prod.wallstreetcn.com
@@ -295,7 +296,7 @@ def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[
     all_news = []
     seen_ids = set()
 
-    def _safe_get_lives(channel: str, label: str) -> list:
+    async def _safe_get_lives(channel: str, label: str) -> list:
         """获取7x24快讯"""
         print(f"  正在获取{label} [lives/{channel}]...")
         items = []
@@ -310,8 +311,8 @@ def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[
             for attempt in range(retry_count):
                 try:
                     if attempt > 0:
-                        time.sleep(attempt * 2)
-                    _anti_crawler_delay()
+                        await asyncio.sleep(attempt * 2)
+                    await _anti_crawler_delay()
                     r = requests.get(url, headers=headers, timeout=30)
                     r.encoding = "utf-8"
                     data = r.json()
@@ -348,14 +349,14 @@ def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[
                         return items
                 except Exception as e:
                     if attempt < retry_count - 1:
-                        time.sleep(2)
+                        await asyncio.sleep(2)
                     else:
                         print(f"    {label} 获取失败 (第{page}页): {e}")
                         return items
         print(f"    {label} 获取完成，共 {len(items)} 条 (已达上限)")
         return items
 
-    def _safe_get_articles(category: str, label: str) -> list:
+    async def _safe_get_articles(category: str, label: str) -> list:
         """获取资讯文章（单次请求，不支持游标翻页）"""
         print(f"  正在获取{label} [articles/{category}]...")
         items = []
@@ -366,8 +367,8 @@ def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[
         for attempt in range(retry_count):
             try:
                 if attempt > 0:
-                    time.sleep(attempt * 2)
-                _anti_crawler_delay()
+                    await asyncio.sleep(attempt * 2)
+                await _anti_crawler_delay()
                 r = requests.get(url, headers=headers, timeout=30)
                 r.encoding = "utf-8"
                 data = r.json()
@@ -412,30 +413,30 @@ def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[
                     return items
             except Exception as e:
                 if attempt < retry_count - 1:
-                    time.sleep(2)
+                    await asyncio.sleep(2)
                 else:
                     print(f"    {label} 获取失败: {e}")
         return items
 
     # 1. 7x24快讯：A股 + 全球
     try:
-        all_news.extend(_safe_get_lives("global-channel", "华尔街见闻·全球快讯"))
+        all_news.extend(await _safe_get_lives("global-channel", "华尔街见闻·全球快讯"))
     except Exception as e:
         print(f"  获取华尔街见闻全球快讯失败: {e}")
 
     try:
-        all_news.extend(_safe_get_lives("a-stock-channel", "华尔街见闻·A股快讯"))
+        all_news.extend(await _safe_get_lives("a-stock-channel", "华尔街见闻·A股快讯"))
     except Exception as e:
         print(f"  获取华尔街见闻A股快讯失败: {e}")
 
     # 2. 资讯文章：A股 + 全球
     try:
-        all_news.extend(_safe_get_articles("global", "华尔街见闻·全球资讯"))
+        all_news.extend(await _safe_get_articles("global", "华尔街见闻·全球资讯"))
     except Exception as e:
         print(f"  获取华尔街见闻全球资讯失败: {e}")
 
     try:
-        all_news.extend(_safe_get_articles("shares", "华尔街见闻·A股资讯"))
+        all_news.extend(await _safe_get_articles("shares", "华尔街见闻·A股资讯"))
     except Exception as e:
         print(f"  获取华尔街见闻A股资讯失败: {e}")
 
@@ -443,7 +444,7 @@ def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[
     return all_news
 
 
-def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
+async def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     合并多个数据源，按标题去重
 
@@ -456,44 +457,44 @@ def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
 
     # # 1. 财联社
     # try:
-    #     all_news.extend(fetch_news_cls(retry_count))
+    #     all_news.extend(await fetch_news_cls(retry_count))
     # except Exception as e:
     #     print(f"获取财联社新闻失败: {e}")
 
     # 2. 新浪财经
     try:
-        all_news.extend(fetch_news_sina(retry_count))
+        all_news.extend(await fetch_news_sina(retry_count))
     except Exception as e:
         print(f"获取新浪财经新闻失败: {e}")
 
     # 3. 同花顺
     try:
-        all_news.extend(fetch_news_ths(retry_count))
+        all_news.extend(await fetch_news_ths(retry_count))
     except Exception as e:
         print(f"获取同花顺财经新闻失败: {e}")
 
 
     # 4. 东方财富全球快讯
     try:
-        all_news.extend(fetch_news_em(retry_count))
+        all_news.extend(await fetch_news_em(retry_count))
     except Exception as e:
         print(f"获取东方财富全球快讯失败: {e}")
 
     # 5. 财新网
     try:
-        all_news.extend(fetch_news_cx(retry_count))
+        all_news.extend(await fetch_news_cx(retry_count))
     except Exception as e:
         print(f"获取财新网新闻失败: {e}")
 
     # # 6. 个股新闻（沪深300核心成分股）
     # try:
-    #     all_news.extend(fetch_news_stock_news_em(retry_count=retry_count))
+    #     all_news.extend(await fetch_news_stock_news_em(retry_count=retry_count))
     # except Exception as e:
     #     print(f"获取个股新闻失败: {e}")
 
     # 7. 华尔街见闻
     try:
-        all_news.extend(fetch_news_wallstreetcn(retry_count))
+        all_news.extend(await fetch_news_wallstreetcn(retry_count))
     except Exception as e:
         print(f"获取华尔街见闻新闻失败: {e}")
 
@@ -510,6 +511,6 @@ def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     return unique
 
 if __name__ == "__main__":
-    news = fetch_all_news()
+    news = asyncio.run(fetch_all_news())
     for n in news[:5]:
         print(f"[{n['source']}] {n['title']}")

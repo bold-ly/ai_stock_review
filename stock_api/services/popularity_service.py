@@ -205,28 +205,28 @@ class PopularityService:
         except Exception:
             return False
 
-    def build_concept_map(self, max_concepts: int = 500) -> bool:
+    async def build_concept_map(self, max_concepts: int = 500) -> bool:
         """
-        构建概念板块映射 (通过东方财富 API)
+        构建概念板块映射 (通过东方财富 API，异步并发)
 
         扫描全量概念板块，建立 股票代码→概念列表 反向索引，
-        结果缓存到 JSON 文件。
+        结果缓存到 JSON 文件（仅当日有效）。
 
         返回:
             bool: 是否成功
         """
         try:
             from stock_ai_system.concept_map_cache import build_concept_map_via_eastmoney
-            result = build_concept_map_via_eastmoney(max_sectors=max_concepts)
+            result = await build_concept_map_via_eastmoney(max_sectors=max_concepts)
             return bool(result)
         except Exception as e:
             logger.error(f"构建概念映射失败: {e}")
             return False
 
-    def ensure_concept_map(self) -> bool:
+    async def ensure_concept_map(self) -> bool:
         """确保概念映射存在，不存在则自动构建"""
         if self.concept_map_exists():
             logger.info("概念映射缓存已存在")
             return True
         logger.info("概念映射缓存不存在，开始自动构建...")
-        return self.build_concept_map()
+        return await self.build_concept_map()

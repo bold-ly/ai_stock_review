@@ -3,7 +3,8 @@ A股人气排行榜数据抓取
 - 东方财富人气榜: 使用 akshare stock_hot_rank_em()
 - 同花顺人气榜: 自定义HTTP爬虫, 多渠道fallback
 """
-import requests
+import asyncio
+import httpx
 import time
 import random
 import json
@@ -11,6 +12,8 @@ import re
 import logging
 from datetime import datetime
 from typing import Optional, Dict, Any, List
+
+from stock_ai_system.eastmoney_api import _get_shared_client
 
 logger = logging.getLogger(__name__)
 
@@ -52,24 +55,25 @@ THS_API_CANDIDATES = [
 ]
 
 
-def _safe_request(url: str, params: dict = None, headers: dict = None,
-                  timeout: int = 15, retries: int = 2) -> Optional[requests.Response]:
-    """带重试的HTTP GET"""
+async def _safe_request(url: str, params: dict = None, headers: dict = None,
+                        timeout: int = 15, retries: int = 2) -> Optional[httpx.Response]:
+    """带重试的HTTP GET (异步)"""
     h = headers or THS_HEADERS
+    client = await _get_shared_client()
     for attempt in range(retries):
         try:
-            resp = requests.get(url, params=params, headers=h, timeout=timeout)
+            resp = await client.get(url, params=params, headers=h, timeout=timeout)
             if resp.status_code == 200:
                 return resp
             logger.warning(f"请求返回 {resp.status_code}: {url} (尝试 {attempt+1}/{retries})")
-        except requests.RequestException as e:
+        except httpx.HTTPError as e:
             logger.warning(f"请求异常: {e} (尝试 {attempt+1}/{retries})")
             if attempt < retries - 1:
-                time.sleep(random.uniform(0.5, 1.5))
+                await asyncio.sleep(random.uniform(0.5, 1.5))
     return None
 
 
-def fetch_tonghuashun_hot_rank(retry_count: int = 3, concept_map: Dict[str, List[str]] = None) -> List[Dict[str, Any]]:
+async def fetch_tonghuashun_hot_rank(retry_count: int = 3, concept_map: Dict[str, List[str]] = None) -> List[Dict[str, Any]]:
     """
     爬取同花顺人气榜前100
 
@@ -80,7 +84,7 @@ def fetch_tonghuashun_hot_rank(retry_count: int = 3, concept_map: Dict[str, List
     params = THS_API_CANDIDATES[0]['params']
 
     logger.info(f"请求同花顺人气榜: {url}?{_params_to_str(params)}")
-    resp = _safe_request(url, params=params, retries=2)
+    resp = await _safe_request(url, params=params, retries=2)
     if not resp:
         logger.warning("同花顺人气榜请求失败")
         return []
@@ -542,7 +546,7 @@ def get_all_popularity_rank(retry_count: int = 3, db_manager=None) -> Dict[str, 
     # 并发抓取（可优化为线程池，当前顺序执行以降低反爬风险）
     em_data = fetch_eastmoney_hot_rank()
     time.sleep(random.uniform(0.3, 0.8))
-    ths_data = fetch_tonghuashun_hot_rank(concept_map=concept_map)
+    ths_data = asyncio.run(fetch_tonghuashun_hot_rank(concept_map=concept_map))
 
     # 价格交叉补全 (同花顺API不返回price，从东方财富数据补)
     em_price_map = {s['code']: s['price'] for s in em_data if s.get('price')}

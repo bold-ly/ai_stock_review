@@ -69,7 +69,9 @@ async def lifespan(app: FastAPI):
                 if not popularity_service.concept_map_exists():
                     logger.info("行业+概念映射缓存不存在，开始后台构建...")
                     popularity_service.build_industry_map()
-                popularity_service.build_concept_map()
+                # build_concept_map 是 async，通过 asyncio.run 在子线程中运行
+                import asyncio as _asyncio
+                _asyncio.run(popularity_service.build_concept_map())
             except Exception as e:
                 logger.warning(f"后台构建映射失败: {e}")
 
@@ -77,12 +79,25 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"启动映射后台构建失败: {e}")
 
+    # 4. 启动后台定时调度器（预计算热点数据）
+    try:
+        from core.scheduler import start_scheduler
+        start_scheduler()
+    except Exception as e:
+        logger.warning(f"启动调度器失败: {e}")
+
     logger.info(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info("=" * 80)
 
     yield  # 应用运行中
 
     # ===== 关闭 =====
+    # 停止调度器
+    try:
+        from core.scheduler import stop_scheduler
+        stop_scheduler()
+    except Exception:
+        pass
     logger.info("=" * 80)
     logger.info("FastAPI应用正在关闭...")
     logger.info(f"关闭时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -91,6 +106,13 @@ async def lifespan(app: FastAPI):
     try:
         from api.routes.sentiment import sentiment_service
         sentiment_service.stop_limit_timeseries_sampler()
+    except Exception:
+        pass
+
+    # 关闭 httpx AsyncClient（东方财富 API）
+    try:
+        from stock_ai_system.eastmoney_api import close_shared_client
+        await close_shared_client()
     except Exception:
         pass
 

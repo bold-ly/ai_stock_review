@@ -136,7 +136,7 @@ async def build_concept_map(
     popularity_service._building_map = True
 
     try:
-        success = popularity_service.build_concept_map(max_concepts=max_concepts)
+        success = await popularity_service.build_concept_map(max_concepts=max_concepts)
         popularity_service._building_map = False
 
         if success:

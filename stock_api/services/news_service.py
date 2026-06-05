@@ -229,7 +229,7 @@ class NewsService:
     async def _do_news_refresh(self, retry_count: int = 3) -> Optional[Dict[str, Any]]:
         """拉取新闻 → 情绪分类 → 增量入库 → 从数据库统计全量概览（供同步/后台调用）"""
         logger.info("开始获取新闻数据...")
-        news_list = fetch_all_news(retry_count)
+        news_list = await fetch_all_news(retry_count)
 
         if not news_list:
             logger.warning("未获取到任何新闻数据")
@@ -356,7 +356,7 @@ class NewsService:
                 return []
 
         # 1. 实时抓取最新新闻
-        news_list = fetch_all_news(retry_count)
+        news_list = await fetch_all_news(retry_count)
 
         # 2. 情绪分类 + 入库（增量，ON DUPLICATE KEY 自动去重）
         if news_list and self.db_manager:

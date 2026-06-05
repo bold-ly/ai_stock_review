@@ -5,8 +5,8 @@ from services.news_cycle_service import classify, get_stock_of_board
 router = APIRouter()
 
 @router.get("/list")
-def get_news_cycle_list():
-    classified_data = classify()
+async def get_news_cycle_list():
+    classified_data = await classify()
     
     res_data = []
     _id = 1
