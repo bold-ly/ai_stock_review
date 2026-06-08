@@ -1,0 +1,417 @@
+"""
+题材趋势服务
+提供散点图、折线图、表格、成分股四个核心接口
+"""
+import sys
+import os
+import logging
+import math
+from datetime import datetime, timedelta
+from typing import Dict, List, Any, Optional
+
+current_dir = os.path.dirname(__file__)
+stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
+sys.path.insert(0, os.path.abspath(stock_ai_system_path))
+
+logger = logging.getLogger(__name__)
+
+
+def _calc_period_return(klines: List[dict]) -> float:
+    """计算区间累计涨跌幅(%)"""
+    if len(klines) < 2:
+        return 0.0
+    first_close = klines[0]["close"]
+    last_close = klines[-1]["close"]
+    if first_close == 0:
+        return 0.0
+    return round((last_close / first_close - 1) * 100, 2)
+
+
+def _calc_annual_volatility(klines: List[dict]) -> float:
+    """计算年化波动率(%)"""
+    if len(klines) < 2:
+        return 0.0
+    closes = [k["close"] for k in klines]
+    returns = []
+    for i in range(1, len(closes)):
+        if closes[i - 1] != 0:
+            returns.append(closes[i] / closes[i - 1] - 1)
+    if len(returns) < 2:
+        return 0.0
+    mean_r = sum(returns) / len(returns)
+    variance = sum((r - mean_r) ** 2 for r in returns) / (len(returns) - 1)
+    std = math.sqrt(variance)
+    annual_vol = std * math.sqrt(252) * 100
+    return round(annual_vol, 2)
+
+
+def _normalize_klines(klines: List[dict], base: float = 100) -> List[float]:
+    """将收盘价序列归一化到起点=100"""
+    if not klines:
+        return []
+    first_close = klines[0]["close"]
+    if first_close == 0:
+        return [base] * len(klines)
+    return [round(base * k["close"] / first_close, 2) for k in klines]
+
+
+class ThemeTrendService:
+    """题材趋势服务"""
+
+    async def get_scatter_data(
+        self, date: str = None, period: int = 20
+    ) -> Dict[str, Any]:
+        """
+        获取散点图数据（板块波动率散点图：20日涨幅 × 年化波动率）
+
+        参数:
+            date: 截止日期 YYYY-MM-DD，默认今日
+            period: 计算周期天数，默认20
+
+        返回:
+            {data: [{name, x, y, isPositive}, ...], total: int, tradeDate: str}
+        """
+        try:
+            from stock_ai_system.eastmoney_api import (
+                fetch_board_multi_day,
+                fetch_board_kline_batch,
+            )
+
+            # 1. 获取板块列表
+            board_result = await fetch_board_multi_day()
+            board_items = board_result.get("items", [])
+            if not board_items:
+                return {"data": [], "total": 0, "tradeDate": date or ""}
+
+            # 2. 计算日期范围
+            end_date = date or datetime.now().strftime("%Y-%m-%d")
+            start_dt = datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=period * 2)
+            start_date = start_dt.strftime("%Y-%m-%d")
+
+            # 3. 批量拉取板块K线
+            board_codes = [item["sectorCode"] for item in board_items if item.get("sectorCode")]
+            logger.info(f"散点图: 拉取 {len(board_codes)} 个板块的 {period} 日K线...")
+            kline_map = await fetch_board_kline_batch(
+                board_codes, start_date, end_date, max_workers=10
+            )
+
+            # 4. 计算每个板块的涨幅和波动率
+            scatter_data = []
+            for item in board_items:
+                code = item.get("sectorCode", "")
+                name = item.get("sectorName", "")
+                klines = kline_map.get(code, [])
+
+                # 取最近 period 根K线
+                if len(klines) > period:
+                    klines = klines[-period:]
+
+                if len(klines) < 2:
+                    continue
+
+                x = _calc_period_return(klines)
+                y = _calc_annual_volatility(klines)
+
+                scatter_data.append({
+                    "name": name,
+                    "x": x,
+                    "y": y,
+                    "isPositive": x > 0,
+                })
+
+            logger.info(f"散点图数据: {len(scatter_data)} 个板块")
+            return {
+                "data": scatter_data,
+                "total": len(scatter_data),
+                "tradeDate": end_date,
+            }
+        except Exception as e:
+            logger.error(f"获取散点图数据失败: {e}")
+            return {"data": [], "total": 0, "tradeDate": date or ""}
+
+    async def get_line_data(
+        self,
+        sectors: List[str],
+        start_date: str = None,
+        end_date: str = None,
+    ) -> Dict[str, Any]:
+        """
+        获取折线图数据（板块指数走势对比，归一化到起点=100）
+
+        参数:
+            sectors: 板块名称列表，最多10个
+            start_date: 开始日期 YYYY-MM-DD
+            end_date: 结束日期 YYYY-MM-DD
+
+        返回:
+            {dates: [...], sectors: [...], seriesData: {板块名: [归一化值, ...]}}
+        """
+        try:
+            from stock_ai_system.eastmoney_api import (
+                fetch_board_multi_day,
+                fetch_board_kline_batch,
+            )
+
+            if not sectors or len(sectors) == 0:
+                return {"dates": [], "sectors": [], "seriesData": {}}
+
+            # 限制最多10个
+            sectors = sectors[:10]
+
+            # 1. 板块名称 → 板块代码映射
+            board_result = await fetch_board_multi_day()
+            board_items = board_result.get("items", [])
+            name_to_code = {}
+            for item in board_items:
+                name_to_code[item.get("sectorName", "")] = item.get("sectorCode", "")
+
+            # 2. 查找板块代码
+            board_codes = []
+            matched_names = []
+            for name in sectors:
+                code = name_to_code.get(name)
+                if code:
+                    board_codes.append(code)
+                    matched_names.append(name)
+
+            if not board_codes:
+                return {"dates": [], "sectors": [], "seriesData": {}}
+
+            # 3. 默认日期范围：最近6个月
+            if not end_date:
+                end_date = datetime.now().strftime("%Y-%m-%d")
+            if not start_date:
+                start_dt = datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=180)
+                start_date = start_dt.strftime("%Y-%m-%d")
+
+            # 4. 批量拉取K线
+            logger.info(f"折线图: 拉取 {len(board_codes)} 个板块K线 ({start_date} ~ {end_date})...")
+            kline_map = await fetch_board_kline_batch(
+                board_codes, start_date, end_date, max_workers=5
+            )
+
+            # 5. 归一化
+            dates_set = None
+            series_data = {}
+            for name, code in zip(matched_names, board_codes):
+                klines = kline_map.get(code, [])
+                if not klines:
+                    continue
+                kdates = [k["date"] for k in klines]
+                # 取所有板块日期的交集
+                if dates_set is None:
+                    dates_set = set(kdates)
+                else:
+                    dates_set = dates_set & set(kdates)
+                series_data[name] = {
+                    "dates": kdates,
+                    "values": _normalize_klines(klines),
+                }
+
+            if not series_data:
+                return {"dates": [], "sectors": [], "seriesData": {}}
+
+            # 使用第一个板块的日期序列作为基准（按日期排序）
+            first_name = list(series_data.keys())[0]
+            dates = series_data[first_name]["dates"]
+
+            # 构建最终 seriesData
+            final_series = {}
+            for name, info in series_data.items():
+                final_series[name] = info["values"]
+
+            return {
+                "dates": dates,
+                "sectors": list(final_series.keys()),
+                "seriesData": final_series,
+            }
+        except Exception as e:
+            logger.error(f"获取折线图数据失败: {e}")
+            return {"dates": [], "sectors": [], "seriesData": {}}
+
+    async def get_table_data(
+        self, date: str = None, period: int = 20
+    ) -> Dict[str, Any]:
+        """
+        获取表格数据（板块排行 + 涨幅/波动率指标）
+
+        参数:
+            date: 截止日期 YYYY-MM-DD，默认今日
+            period: 计算周期天数，默认20
+
+        返回:
+            {data: [{id, name, sectorCode, coreIncrease, twentyDayIncrease,
+                     annualVolatility, rangeIncrease, rangeVolatility, rangeDays}, ...],
+             total: int, tradeDate: str}
+        """
+        try:
+            from stock_ai_system.eastmoney_api import (
+                fetch_board_multi_day,
+                fetch_board_kline_batch,
+            )
+
+            # 1. 获取板块列表
+            board_result = await fetch_board_multi_day()
+            board_items = board_result.get("items", [])
+            if not board_items:
+                return {"data": [], "total": 0, "tradeDate": date or ""}
+
+            # 2. 计算日期范围
+            end_date = date or datetime.now().strftime("%Y-%m-%d")
+            start_dt = datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=period * 2)
+            start_date = start_dt.strftime("%Y-%m-%d")
+
+            # 3. 批量拉取板块K线
+            board_codes = [item["sectorCode"] for item in board_items if item.get("sectorCode")]
+            logger.info(f"表格: 拉取 {len(board_codes)} 个板块K线...")
+            kline_map = await fetch_board_kline_batch(
+                board_codes, start_date, end_date, max_workers=10
+            )
+
+            # 4. 计算指标
+            table_data = []
+            for idx, item in enumerate(board_items):
+                code = item.get("sectorCode", "")
+                name = item.get("sectorName", "")
+                klines = kline_map.get(code, [])
+
+                # 20日数据
+                klines_20 = klines[-period:] if len(klines) >= period else klines
+                twenty_day_increase = _calc_period_return(klines_20)
+                annual_volatility = _calc_annual_volatility(klines_20)
+
+                # 区间数据（全部K线）
+                range_increase = _calc_period_return(klines)
+                range_volatility = _calc_annual_volatility(klines)
+                range_days = len(klines)
+
+                # 核心涨幅 = 领涨股当日涨幅
+                leader_change = item.get("leaderChange", 0)
+                core_increase = f"+{leader_change:.2f}" if leader_change > 0 else f"{leader_change:.2f}"
+
+                table_data.append({
+                    "id": idx,
+                    "name": name,
+                    "sectorCode": code,
+                    "coreIncrease": core_increase,
+                    "twentyDayIncrease": twenty_day_increase,
+                    "annualVolatility": annual_volatility,
+                    "rangeIncrease": f"+{range_increase:.2f}" if range_increase > 0 else f"{range_increase:.2f}",
+                    "rangeVolatility": f"{range_volatility:.2f}",
+                    "rangeDays": range_days,
+                })
+
+            logger.info(f"表格数据: {len(table_data)} 个板块")
+            return {
+                "data": table_data,
+                "total": len(table_data),
+                "tradeDate": end_date,
+            }
+        except Exception as e:
+            logger.error(f"获取表格数据失败: {e}")
+            return {"data": [], "total": 0, "tradeDate": date or ""}
+
+    async def get_stocks_data(
+        self, sector_code: str, period: int = 20
+    ) -> Dict[str, Any]:
+        """
+        获取板块成分股数据（含20日涨幅/波动率）
+
+        参数:
+            sector_code: 板块代码，如 BK0890
+            period: 计算周期天数，默认20
+
+        返回:
+            {data: [{code, name, price, turnoverRate, floatMarketCap,
+                     totalMarketCap, twentyDayIncrease, annualVolatility,
+                     dailyChange, desc}, ...],
+             total: int}
+        """
+        try:
+            from stock_ai_system.eastmoney_api import (
+                fetch_board_constituent_stocks,
+                fetch_stocks_kline_batch,
+            )
+
+            # 1. 获取成分股列表
+            stock_result = await fetch_board_constituent_stocks(sector_code)
+            stock_items = stock_result.get("items", [])
+            if not stock_items:
+                return {"data": [], "total": 0}
+
+            # 2. 计算日期范围
+            end_date = datetime.now().strftime("%Y-%m-%d")
+            start_dt = datetime.now() - timedelta(days=period * 2)
+            start_date = start_dt.strftime("%Y-%m-%d")
+
+            # 3. 批量拉取个股K线
+            stock_codes = [s["code"] for s in stock_items]
+            logger.info(f"成分股: 拉取 {len(stock_codes)} 只股票K线 ({sector_code})...")
+            kline_map = await fetch_stocks_kline_batch(
+                stock_codes, start_date, end_date, max_workers=5
+            )
+
+            # 4. 组装数据
+            stocks_data = []
+            for stock in stock_items:
+                code = stock.get("code", "")
+                klines = kline_map.get(code, [])
+
+                # 取最近 period 根K线
+                if len(klines) > period:
+                    klines = klines[-period:]
+
+                twenty_day_increase = _calc_period_return(klines)
+                annual_volatility = _calc_annual_volatility(klines)
+
+                # 流通市值/总市值格式化（亿元）
+                float_cap = stock.get("circulatingMarketCap", 0)
+                total_cap = stock.get("totalMarketCap", 0)
+                float_cap_str = f"{float_cap / 1e8:.2f}亿" if float_cap else "-"
+                total_cap_str = f"{total_cap / 1e8:.2f}亿" if total_cap else "-"
+
+                # 个股描述
+                industry = stock.get("industry", "")
+                region = stock.get("region", "")
+                desc = f"{region}-{industry}" if region and industry else (industry or region or "")
+
+                daily_change = stock.get("changePct", 0)
+
+                stocks_data.append({
+                    "code": code,
+                    "name": stock.get("name", ""),
+                    "price": f"{stock.get('latestPrice', 0):.2f}" if stock.get("latestPrice") else "-",
+                    "turnoverRate": stock.get("turnoverRate", 0),
+                    "floatMarketCap": float_cap_str,
+                    "totalMarketCap": total_cap_str,
+                    "twentyDayIncrease": f"{twenty_day_increase:.2f}",
+                    "annualVolatility": annual_volatility,
+                    "dailyChange": f"{daily_change:.2f}" if daily_change else "0.00",
+                    "desc": desc,
+                })
+
+            logger.info(f"成分股数据: {len(stocks_data)} 只 ({sector_code})")
+            return {
+                "data": stocks_data,
+                "total": len(stocks_data),
+            }
+        except Exception as e:
+            logger.error(f"获取成分股数据失败 ({sector_code}): {e}")
+            return {"data": [], "total": 0}
+
+    async def get_available_sectors(self) -> List[str]:
+        """
+        获取所有可用板块名称列表（供折线图多选框使用）
+
+        返回:
+            板块名称列表
+        """
+        try:
+            from stock_ai_system.eastmoney_api import fetch_board_multi_day
+
+            board_result = await fetch_board_multi_day()
+            items = board_result.get("items", [])
+            return [item.get("sectorName", "") for item in items if item.get("sectorName")]
+        except Exception as e:
+            logger.error(f"获取板块名称列表失败: {e}")
+            return []

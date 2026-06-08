@@ -210,6 +210,106 @@ async def fetch_stocks_kline_batch(
     return result
 
 
+# ── 概念板块日K线 ────────────────────────────────────────────
+
+
+async def fetch_board_kline(
+    board_code: str, start_date: str, end_date: str
+) -> List[dict]:
+    """
+    获取概念板块日K线数据
+
+    参数:
+        board_code: 板块代码，如 "BK0890"
+        start_date: 开始日期 "YYYY-MM-DD"
+        end_date: 结束日期 "YYYY-MM-DD"
+
+    返回:
+        [{"date": "2026-05-06", "open": 1234.56, "close": 1245.67,
+          "high": 1250.00, "low": 1230.00, "volume": 123456789,
+          "amount": 1234567890.0, "turnoverRate": 3.45}, ...]
+    """
+    secid = f"90.{board_code}"  # 90 = 概念板块
+    params = {
+        "secid": secid,
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f61",
+        "klt": "101",       # 日线
+        "fqt": "1",         # 前复权
+        "beg": start_date.replace("-", ""),
+        "end": end_date.replace("-", ""),
+        "lmt": "100",
+        "ut": UT,
+    }
+    data = await _api_get(BASE_KLINE, params, timeout=10)
+    if not data or not data.get("data"):
+        return []
+
+    raw = data["data"].get("klines", [])
+    result = []
+    for line in raw:
+        if not line:
+            continue
+        parts = line.split(",")
+        if len(parts) < 8:
+            continue
+        result.append({
+            "date": parts[0],
+            "open": _safe_float(parts[1]),
+            "close": _safe_float(parts[2]),
+            "high": _safe_float(parts[3]),
+            "low": _safe_float(parts[4]),
+            "volume": _safe_float(parts[5]),
+            "amount": _safe_float(parts[6]),
+            "turnoverRate": _safe_float(parts[7]),
+        })
+    return result
+
+
+async def fetch_board_kline_batch(
+    board_codes: List[str],
+    start_date: str,
+    end_date: str,
+    max_workers: int = 10,
+) -> Dict[str, List[dict]]:
+    """并发获取多个概念板块日K线"""
+    result: Dict[str, List[dict]] = {}
+    if not board_codes:
+        return result
+
+    logger.info(f"并发拉取 {len(board_codes)} 个板块日K线 (concurrency={max_workers})...")
+    sem = asyncio.Semaphore(max_workers)
+    completed = 0
+    lock = asyncio.Lock()
+
+    async def _fetch_one(board_code: str):
+        nonlocal completed
+        try:
+            async with sem:
+                klines = await fetch_board_kline(board_code, start_date, end_date)
+            async with lock:
+                completed += 1
+                if completed % 50 == 0:
+                    logger.info(f"  板块K线拉取进度: {completed}/{len(board_codes)}")
+            return board_code, klines
+        except Exception as e:
+            logger.warning(f"获取板块 {board_code} K线失败: {e}")
+            async with lock:
+                completed += 1
+            return board_code, []
+
+    tasks = [_fetch_one(c) for c in board_codes]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    for item in results:
+        if isinstance(item, Exception):
+            continue
+        code, klines = item
+        result[code] = klines
+
+    logger.info(f"板块K线拉取完成: {len(result)}/{len(board_codes)}")
+    return result
+
+
 # ── 个股资金流向 ──────────────────────────────────────────────
 
 
