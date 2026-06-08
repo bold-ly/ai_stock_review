@@ -1,173 +1,88 @@
-export function getExpectedHotSpots(params) {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        code: 200,
-        success: true,
-        data: [
-          {
-            summary: '6月12日，2026财新夏季峰会将在香港举行。',
-            eventDate: '2026-06-12',
-            relatedTheme: '券商 (-0.88%)'
-          },
-          {
-            summary: '6月16日至20日，2026年中国-廊坊国际经济贸易洽谈会将在河北省廊坊市举行',
-            eventDate: '2026-06-16',
-            relatedTheme: '智能物流 (-1.34%)'
-          },
-          {
-            summary: '6月23日至25日，世界经济论坛第十七届新领军者年会（夏季达沃斯论坛）将在辽宁大连举办。',
-            eventDate: '2026-06-23',
-            relatedTheme: '人工智能 (-0.68%)'
-          },
-          {
-            summary: '6月23日至24日，中信证券-中信证券国际2026年东北亚投资论坛将在首尔举行。',
-            eventDate: '2026-06-23',
-            relatedTheme: '半导体 (2.45%)'
-          },
-          {
-            summary: '6月24日至25日，人工智能时代的全球治理与金融监管会议将在北京举行。',
-            eventDate: '2026-06-24',
-            relatedTheme: '人工智能 (-0.68%)'
-          },
-          {
-            summary: '6月25日，CIAS 2026第九届中国新能源汽车产业智峰会将在广东举行。',
-            eventDate: '2026-06-25',
-            relatedTheme: '汽车整车 (-0.86%)'
-          },
-          {
-            summary: '6月28日，第三届中国公司金融夏季论坛将在武汉举办。',
-            eventDate: '2026-06-28',
-            relatedTheme: '券商 (-0.88%)'
-          }
-        ]
-      })
-    }, 400)
+import request from '@/utils/request'
+
+/**
+ * 格式化成交额：将元转为亿/万，保留两位小数
+ */
+function formatAmount(val) {
+  if (val == null || val === '--' || val === '') return '--'
+  const num = Number(val)
+  if (isNaN(num) || num === 0) return '--'
+  if (num >= 1e8) return (num / 1e8).toFixed(2) + '亿'
+  if (num >= 1e4) return (num / 1e4).toFixed(2) + '万'
+  return num.toFixed(2)
+}
+
+/**
+ * 获取预期热点事件列表（从当日新闻中提取含未来日期的事件）
+ * @param {Object} params
+ * @param {string} params.date - 查询日期 YYYY-MM-DD
+ * @returns {Promise}
+ */
+export function getExpectedHotSpots(params = {}) {
+  return request({
+    url: '/api/v1/news/expected-hotspots',
+    method: 'get',
+    params: {
+      trade_date: params.date || undefined,
+    },
+    timeout: 60000,
   })
 }
 
-export function getDailyNewsHotStocks(params) {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        code: 200,
-        success: true,
-        data: {
-          total: 72,
-          list: [
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '000725',
-              stockName: '京东方 A',
-              increasePct: 3.29,
-              turnover: '8.2%',
-              volume: '170.67亿',
-              rank: 1
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '002156',
-              stockName: '通富微电',
-              increasePct: 9.99,
-              turnover: '5.45%',
-              volume: '57.23亿',
-              rank: 2
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '300433',
-              stockName: '蓝思科技',
-              increasePct: 8.1,
-              turnover: '4.7%',
-              volume: '102.39亿',
-              rank: 3
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '002475',
-              stockName: '立讯精密',
-              increasePct: 1.58,
-              turnover: '2.9%',
-              volume: '181.15亿',
-              rank: 4
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '300136',
-              stockName: '信维通信',
-              increasePct: 4.75,
-              turnover: '8.9%',
-              volume: '70.77亿',
-              rank: 5
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '000063',
-              stockName: '中兴通讯',
-              increasePct: 1.4,
-              turnover: '5.08%',
-              volume: '76.42亿',
-              rank: 6
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '600330',
-              stockName: '天通股份',
-              increasePct: 0.53,
-              turnover: '11.99%',
-              volume: '48.40亿',
-              rank: 7
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '002241',
-              stockName: '歌尔股份',
-              increasePct: 1.31,
-              turnover: '4.68%',
-              volume: '39.87亿',
-              rank: 8
-            },
-            {
-              date: '2026-06-03',
-              sectorName: '智能穿戴',
-              stockCode: '002938',
-              stockName: '鹏鼎控股',
-              increasePct: -3.11,
-              turnover: '2.09%',
-              volume: '53.43亿',
-              rank: 9
-            },
-            {
-              date: '2026-06-03',
-              sectorName: 'AI智能体',
-              stockCode: '000988',
-              stockName: '华工科技',
-              increasePct: 4.84,
-              turnover: '7.38%',
-              volume: '116.74亿',
-              rank: 1
-            },
-            {
-              date: '2026-06-03',
-              sectorName: 'AI智能体',
-              stockCode: '000063',
-              stockName: '中兴通讯',
-              increasePct: 1.4,
-              turnover: '5.08%',
-              volume: '76.42亿',
-              rank: 2
-            }
-          ]
-        }
-      })
-    }, 400)
+/**
+ * 获取每日新闻热点个股（调用 /intel/limit-stocks，展开分组后分页返回）
+ * @param {Object} params
+ * @param {string} params.date     - 查询日期 YYYY-MM-DD
+ * @param {number} params.page     - 当前页（从1开始）
+ * @param {number} params.pageSize - 每页条数
+ * @returns {Promise<{success, data: {list, total}}>}
+ */
+export async function getDailyNewsHotStocks(params = {}) {
+  const page = params.page || 1
+  const pageSize = params.pageSize || 10
+
+  const res = await request({
+    url: '/api/v1/news/intel/limit-stocks',
+    method: 'get',
+    params: {
+      trade_date: params.date || undefined,
+      group_limit: 20,   // 后端限制最大 20 个板块
+      stock_limit: 100,  // 后端限制最大 100 只
+    },
+    timeout: 60000,
   })
+
+  if (!res || !res.success) {
+    return { success: false, data: { list: [], total: 0 } }
+  }
+
+  // 展开分组：groups[] -> 扁平列表，每行注入板块名和组内排名
+  const groups = res.data?.groups || []
+  const flatList = []
+
+  groups.forEach((group) => {
+    const stocks = group.stocks || []
+    stocks.forEach((stock, index) => {
+      flatList.push({
+        date:        stock.date || '',
+        sectorName:  group.name || '',
+        stockCode:   stock.code || '',
+        stockName:   stock.name || '',
+        increasePct: stock.changePct ?? 0,
+        turnover:    stock.turnover || '--',
+        volume:      formatAmount(stock.amount),
+        rank:        index + 1,
+      })
+    })
+  })
+
+  // 前端分页
+  const total = flatList.length
+  const start = (page - 1) * pageSize
+  const list  = flatList.slice(start, start + pageSize)
+
+  return {
+    success: true,
+    data: { list, total },
+  }
 }

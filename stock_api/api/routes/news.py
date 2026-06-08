@@ -311,3 +311,28 @@ async def get_ai_overview(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取AI分析数据失败: {str(e)}")
+
+
+@router.get("/expected-hotspots", response_model=BaseResponse)
+async def get_expected_hotspots(
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    days_ahead: int = Query(60, description="向前看几天的事件范围", ge=1, le=180),
+):
+    """
+    从当日新闻中提取含明确未来日期的预期热点事件。
+    通过正则匹配新闻标题/内容中的 "X月X日" 格式日期，
+    结合关键词匹配标注关联题材，并附加热点板块涨跌幅。
+    """
+    try:
+        data = await news_service.get_expected_hotspots(
+            trade_date=trade_date,
+            days_ahead=days_ahead,
+        )
+        return BaseResponse(
+            success=True,
+            message=f"获取预期热点成功，共 {len(data)} 条",
+            data=data,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取预期热点失败: {str(e)}")
+
