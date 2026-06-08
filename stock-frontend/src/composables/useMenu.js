@@ -68,7 +68,9 @@ const menuConfig = [
       { id: 'sentiment-market', label: '市场情绪', path: '/sentiment-market', icon: 'DataLine' },
       { id: 'sentiment-limit-up', label: '涨停情绪', path: '/sentiment-limit-up', icon: 'Top' },
       { id: 'sentiment-limit-down', label: '炸板情绪', path: '/sentiment-limit-down', icon: 'Bottom' },
+      { id: 'sentiment-limit-switch', label: '涨停情绪与切换', path: '/sentiment-limit-switch', icon: 'TrendCharts' },
       { id: 'sentiment-cycle', label: '情绪周期图', path: '/sentiment-cycle', icon: 'TrendCharts' },
+      { id: 'sentiment-short-term', label: '短线交易情绪', path: '/sentiment-short-term', icon: 'Histogram' },
     ],
   },
   {
@@ -77,6 +79,7 @@ const menuConfig = [
       { id: 'hot-ranking', label: '热点排行', path: '/hot-ranking', icon: 'Rank' },
       { id: 'hot-evolution', label: '热点演化', path: '/hot-evolution', icon: 'Share' },
       { id: 'popularity-rank', label: 'A股排行榜', path: '/popularity-rank', icon: 'User' },
+      { id: 'hot-day-expectation', label: '当日 & 预期热点股', path: '/hot-day-expectation', icon: 'Document' },
     ],
   },
   {
