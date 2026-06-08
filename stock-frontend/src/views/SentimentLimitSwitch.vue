@@ -1,0 +1,264 @@
+<template>
+  <div class="sentiment-limit-switch-page custom-container">
+    <!-- Top Configuration Panel -->
+    <div class="top-panel filter-card">
+      <div class="filter-row">
+        <div class="filter-item">
+          <span class="label text-muted">截止交易日</span>
+          <el-date-picker
+            v-model="endDate"
+            type="date"
+            placeholder="选择日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            class="w-130"
+          />
+        </div>
+        
+        <div class="filter-item">
+          <span class="label text-muted">交易日数量</span>
+          <el-select v-model="days" class="w-100">
+            <el-option label="10日" value="10" />
+            <el-option label="20日" value="20" />
+            <el-option label="30日" value="30" />
+            <el-option label="60日" value="60" />
+          </el-select>
+        </div>
+
+        <div class="filter-item">
+          <span class="label text-muted">地叠线系数 Top N</span>
+          <el-select v-model="topN" class="w-100">
+            <el-option label="TOP3" value="3" />
+            <el-option label="TOP5" value="5" />
+            <el-option label="TOP10" value="10" />
+          </el-select>
+        </div>
+
+        <div class="filter-item">
+          <span class="label text-muted">Top 原因统计窗口</span>
+          <el-select v-model="window" class="w-100">
+            <el-option label="1天" value="1" />
+            <el-option label="3天" value="3" />
+            <el-option label="5天" value="5" />
+          </el-select>
+        </div>
+
+        <el-button type="primary" @click="fetchData" class="refresh-btn">
+          <el-icon class="mr-1"><Refresh /></el-icon> 刷新
+        </el-button>
+      </div>
+
+      <div class="info-alert mt-4">
+        <el-alert type="info" :closable="false" class="custom-alert">
+          <template #title>
+            <div class="text-sm">
+              <span class="text-muted">(K=当前区间未尾连续K个交易日，用于排名 Top N 涨停原因；与地叠线默认一致，未开启随末日平移)</span><br/>
+              区间内两日创出新高日 90日；地叠 Top 取未 10日排名前 12 个涨停原因。昨日涨停今均不含前一首板(仅前一日连板>=2的涨停榜当日涨跌幅)；一进二/二进三：昨日首板->今日二板，昨日二板->今日三板(按连板字殿) 占昨日对应梯度比例。非投资建议。
+            </div>
+          </template>
+        </el-alert>
+      </div>
+    </div>
+
+    <!-- Charts and Tables -->
+    <div v-loading="loading">
+      
+      <!-- Chart 1: 市场情绪与涨跌停结构 -->
+      <div class="chart-card mt-4">
+        <div class="card-header">
+          <div class="title font-bold">市场情绪与涨跌停结构</div>
+          <div class="subtitle text-red text-xs">注：该图表可通过点击图标控制是否要显示对应线条(要像这交互)，这句话不用开发</div>
+        </div>
+        <div class="chart-wrapper" style="height: 400px;">
+          <LimitUpStructureChart :data="apiData.structure" />
+        </div>
+      </div>
+
+      <!-- Chart 2: 昨日涨停今日表现 & 连板晋级率 -->
+      <div class="chart-card mt-4">
+        <div class="card-header">
+          <div class="title font-bold">昨日涨停今日表现 & 连板晋级率</div>
+          <div class="subtitle text-muted text-xs ml-2">系统：前一日连板>=2(不含前一首板)在当日的日K平均涨跌幅；青/橙线：昨日首板->今日二板，昨日二板->今日三板占比。区间首日无对应日。</div>
+          <div class="flex-spacer"></div>
+          <div class="subtitle text-red text-xs">注：该图表可通过点击图标控制是否要显示对应线条(要像这交互)，这句话不用开发</div>
+        </div>
+        <div class="chart-wrapper" style="height: 350px;">
+          <LimitUpPromotionChart :data="apiData.promotion" />
+        </div>
+      </div>
+
+      <!-- Chart 3: 涨停原因维度涨停家数 -->
+      <div class="chart-card mt-4">
+        <div class="card-header">
+          <div class="title font-bold">涨停原因维度涨停家数 <span class="text-muted text-xs font-normal">（区间末 10日排名 · Top 12 · 末交易日 2026-06-02）</span></div>
+        </div>
+        <div class="chart-wrapper" style="height: 350px;">
+          <LimitUpReasonCountChart :data="apiData.reasonCount" />
+        </div>
+      </div>
+
+      <!-- Chart 4: 涨停原因成交额占比（堆叠 %） -->
+      <div class="chart-card mt-4">
+        <div class="card-header">
+          <div class="title font-bold">涨停原因成交额占比（堆叠 %） <span class="text-muted text-xs font-normal">占比为近似：单股量=流通市值x换手率/100，分母为当日全部涨停股该量之和，仅看题材间相对强弱；在合计过亿仪在真实成交额刻时刻展示</span></div>
+        </div>
+        <div class="chart-wrapper" style="height: 350px;">
+          <LimitUpReasonRatioChart :data="apiData.reasonRatio" />
+        </div>
+      </div>
+
+      <!-- Chart 5: 龙虎榜净额与机构净额偏向 -->
+      <div class="chart-card mt-4">
+        <div class="card-header">
+          <div class="title font-bold">龙虎榜净额与机构净额偏向 <span class="text-muted text-xs font-normal">(柱状按涨停原因归因；紫线为机构净额偏向：优先席位类型/买卖方性质等字段)</span></div>
+          <div class="flex-spacer"></div>
+          <div class="subtitle text-red text-xs">注：该图表可通过点击图标控制是否要显示对应线条(要像这交互)，这句话不用开发</div>
+        </div>
+        <div class="chart-wrapper" style="height: 350px;">
+          <DragonTigerBiasChart :data="apiData.dragonTiger" />
+        </div>
+      </div>
+
+      <!-- Table 6: 切换节点列表 -->
+      <div class="chart-card mt-4 mb-4">
+        <div class="card-header border-bottom mb-2 pb-2">
+          <div class="title font-bold">切换节点列表 <span class="text-muted text-xs font-normal">(展开看具体题材与指标)</span></div>
+        </div>
+        <SwitchingNodeList :data="apiData.switchingNodes" />
+      </div>
+
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { Refresh } from '@element-plus/icons-vue'
+import { getLimitSwitchData } from '@/api/sentimentLimitSwitch'
+
+import LimitUpStructureChart from '@/components/sentiment/LimitUpStructureChart.vue'
+import LimitUpPromotionChart from '@/components/sentiment/LimitUpPromotionChart.vue'
+import LimitUpReasonCountChart from '@/components/sentiment/LimitUpReasonCountChart.vue'
+import LimitUpReasonRatioChart from '@/components/sentiment/LimitUpReasonRatioChart.vue'
+import DragonTigerBiasChart from '@/components/sentiment/DragonTigerBiasChart.vue'
+import SwitchingNodeList from '@/components/sentiment/SwitchingNodeList.vue'
+
+const endDate = ref('2026-05-06')
+const days = ref('30')
+const topN = ref('5')
+const window = ref('1')
+
+const loading = ref(false)
+const apiData = ref({
+  structure: {},
+  promotion: {},
+  reasonCount: {},
+  reasonRatio: {},
+  dragonTiger: {},
+  switchingNodes: []
+})
+
+const fetchData = async () => {
+  loading.value = true
+  try {
+    const res = await getLimitSwitchData({
+      endDate: endDate.value,
+      days: days.value,
+      topN: topN.value,
+      window: window.value
+    })
+    if (res.code === 200) {
+      apiData.value = res.data
+    }
+  } catch (error) {
+    console.error('Failed to fetch Limit Switch Data:', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  fetchData()
+})
+</script>
+
+<style scoped lang="scss">
+.sentiment-limit-switch-page {
+  padding: 16px;
+  background-color: #f5f7fa;
+  min-height: 100vh;
+}
+
+.filter-card {
+  background: #fff;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .filter-item {
+    display: flex;
+    align-items: center;
+    background-color: #f5f7fa;
+    padding: 4px 12px;
+    border-radius: 4px;
+
+    .label {
+      margin-right: 8px;
+      font-size: 14px;
+    }
+  }
+
+  .refresh-btn {
+    margin-left: 16px;
+  }
+}
+
+.chart-card {
+  background: #fff;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+
+  .card-header {
+    display: flex;
+    align-items: baseline;
+    margin-bottom: 12px;
+    
+    &.border-bottom {
+      border-bottom: 1px solid #ebeef5;
+    }
+
+    .title {
+      font-size: 16px;
+    }
+  }
+}
+
+.custom-alert {
+  background-color: #f0f9ff;
+  border: 1px solid #cce5ff;
+  color: #31708f;
+}
+
+.w-130 { width: 130px; }
+.w-100 { width: 100px; }
+.mt-4 { margin-top: 16px; }
+.mb-4 { margin-bottom: 16px; }
+.mb-2 { margin-bottom: 8px; }
+.pb-2 { padding-bottom: 8px; }
+.mr-1 { margin-right: 4px; }
+.ml-2 { margin-left: 8px; }
+.text-muted { color: #909399; }
+.text-red { color: #f56c6c; }
+.text-sm { font-size: 13px; line-height: 1.5; }
+.text-xs { font-size: 12px; }
+.font-bold { font-weight: bold; }
+.font-normal { font-weight: normal; }
+.flex-spacer { flex: 1; }
+</style>

@@ -183,10 +183,22 @@ const routes = [
         meta: { title: '炸板情绪', icon: 'Bottom', category: '情绪' },
       },
       {
+        path: 'sentiment-limit-switch',
+        name: 'SentimentLimitSwitch',
+        component: () => import('@/views/SentimentLimitSwitch.vue'),
+        meta: { title: '涨停情绪与切换', icon: 'TrendCharts', category: '情绪' },
+      },
+      {
         path: 'sentiment-cycle',
         name: 'SentimentCycle',
         component: () => import('@/views/SentimentCycle.vue'),
         meta: { title: '情绪周期图', icon: 'TrendCharts', category: '情绪' },
+      },
+      {
+        path: 'sentiment-short-term',
+        name: 'SentimentShortTerm',
+        component: () => import('@/views/SentimentShortTerm.vue'),
+        meta: { title: '短线交易情绪', icon: 'Histogram', category: '情绪' },
       },
       // ===== 热点 =====
       {
@@ -206,6 +218,12 @@ const routes = [
         name: 'HotEvolution',
         component: PLACEHOLDER,
         meta: { title: '热点演化', icon: 'Share', category: '热点' },
+      },
+      {
+        path: 'hot-day-expectation',
+        name: 'HotDayExpectation',
+        component: () => import('@/views/HotDayExpectation.vue'),
+        meta: { title: '当日 & 预期热点股', icon: 'Document', category: '热点' },
       },
       // ===== 龙头 =====
       {
