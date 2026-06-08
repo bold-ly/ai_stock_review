@@ -56,21 +56,57 @@ class PopularityService:
         return data.get('tonghuashun', [])
 
     async def _fetch_realtime(self) -> Dict[str, Any]:
-        """实时抓取双平台数据（确保概念映射存在后再抓取）"""
-        # 首次请求时，若映射缓存为空，先快速构建行业映射（3-5秒），
-        # 确保至少返回行业标签。全量概念映射由后台线程慢慢构建。
+        """实时抓取双平台数据（异步安全：直接 await，不经过 asyncio.run 包装器）"""
+        import asyncio as _asyncio
+        import time as _time
+        import random as _random
+
         if not self.concept_map_exists():
             logger.info("首次请求：快速构建行业映射以确保概念标签可用...")
             self.build_industry_map()
 
         try:
-            from stock_ai_system.get_popularity_rank import get_all_popularity_rank
-            data = get_all_popularity_rank(db_manager=self.db_manager)
-            if data:
+            from stock_ai_system.get_popularity_rank import (
+                fetch_eastmoney_hot_rank,
+                fetch_tonghuashun_hot_rank,
+            )
+            from stock_ai_system.concept_map_cache import load_concept_map
+
+            # 加载概念映射
+            concept_map = load_concept_map()
+
+            # 东方财富 — AKShare（同步），走线程池
+            loop = _asyncio.get_event_loop()
+            em_data = await loop.run_in_executor(
+                None, fetch_eastmoney_hot_rank,
+            )
+            await _asyncio.sleep(_random.uniform(0.3, 0.8))
+
+            # 同花顺 — 异步 HTTP，直接 await
+            ths_data = await fetch_tonghuashun_hot_rank(concept_map=concept_map)
+
+            # 价格交叉补全
+            em_price_map = {s['code']: s['price'] for s in em_data if s.get('price')}
+            for s in ths_data:
+                if not s.get('price') and s['code'] in em_price_map:
+                    s['price'] = em_price_map[s['code']]
+
+            data = {
+                'eastmoney': em_data,
+                'tonghuashun': ths_data,
+                'updateTime': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'totalUp': sum(1 for s in (em_data + ths_data) if s.get('changePct', 0) > 0),
+                'totalDown': sum(1 for s in (em_data + ths_data) if s.get('changePct', 0) < 0),
+                'emCount': len(em_data),
+                'thsCount': len(ths_data),
+            }
+
+            if data.get('eastmoney') or data.get('tonghuashun'):
                 await self._save_to_db(data)
             return data
         except Exception as e:
             logger.error(f"实时抓取人气排行榜失败: {e}")
+            import traceback; traceback.print_exc()
             return {
                 'eastmoney': [],
                 'tonghuashun': [],
