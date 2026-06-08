@@ -649,6 +649,123 @@ class NewsService:
             logger.debug(f"读取热点板块资金数据失败: {e}")
             return {}
 
+    async def _get_hot_sector_change_map(self, target_date: date, limit: int = 100) -> Dict[str, float]:
+        """获取热点板块涨跌幅查找表 {sector_name: avg_change}"""
+        if not self.db_manager:
+            return {}
+        try:
+            rows = await self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
+            return {
+                str(item.get("sector_name", "")).strip(): float(item.get("avg_change", 0) or 0)
+                for item in rows
+                if item.get("sector_name")
+            }
+        except Exception as e:
+            logger.debug(f"读取热点板块涨跌幅失败: {e}")
+            return {}
+
+    async def get_expected_hotspots(
+        self,
+        trade_date: str = None,
+        days_ahead: int = 60,
+    ) -> List[Dict[str, Any]]:
+        """
+        从当日新闻中提取含明确未来日期的预期热点事件。
+
+        流程：
+        1. 从 DB 读取当日 news_list
+        2. 正则匹配 "X月X日" / "XXXX年X月X日" 格式的日期
+        3. 筛选出 target_date 之后、days_ahead 天以内的事件
+        4. 用 _extract_intel_tags() 提取关联题材
+        5. 从 hot_sectors 表查询该题材的涨跌幅附加到关联题材字段
+        6. 按事件日期升序返回
+        """
+        import re
+
+        try:
+            target_date_obj = self._parse_optional_trade_date(trade_date)
+        except ValueError:
+            target_date_obj = date.today()
+
+        # 1. 读取当日新闻
+        news_list: List[Dict[str, Any]] = []
+        if self.db_manager:
+            try:
+                news_list = await self.db_manager.get_news_list(trade_date=target_date_obj) or []
+            except Exception as e:
+                logger.warning(f"读取新闻列表失败: {e}")
+
+        if not news_list:
+            return []
+
+        # 2. 板块涨跌幅查找表（允许回退到前几日数据）
+        change_map: Dict[str, float] = await self._get_hot_sector_change_map(target_date_obj)
+        if not change_map:
+            # 回退：往前最多查 7 天
+            for delta in range(1, 8):
+                fallback_date = target_date_obj - timedelta(days=delta)
+                change_map = await self._get_hot_sector_change_map(fallback_date)
+                if change_map:
+                    break
+
+        # 3. 正则：匹配 "2026年6月23日" 或 "6月23日"
+        date_pattern = re.compile(r'(\d{4}年)?(\d{1,2})月(\d{1,2})日')
+        current_year = target_date_obj.year
+
+        results: List[Dict[str, Any]] = []
+        seen_titles: set = set()
+
+        for news in news_list:
+            title = str(news.get("title", "")).strip()
+            content = str(news.get("content", "")).strip()
+            if not title or title in seen_titles:
+                continue
+
+            text = f"{title} {content[:200]}"
+            matches = date_pattern.findall(text)
+            if not matches:
+                continue
+
+            # 取第一个匹配日期
+            year_str, month_str, day_str = matches[0]
+            try:
+                year = int(year_str.replace("年", "")) if year_str else current_year
+                event_date = date(year, int(month_str), int(day_str))
+            except (ValueError, OverflowError):
+                continue
+
+            # 只保留未来事件
+            if event_date < target_date_obj:
+                continue
+            if (event_date - target_date_obj).days > days_ahead:
+                continue
+
+            # 4. 提取关联题材
+            tags = self._extract_intel_tags({"title": title, "content": content})
+            if not tags:
+                continue
+
+            theme_name = tags[0]
+
+            # 5. 附加涨跌幅
+            change_pct = change_map.get(theme_name)
+            if change_pct is not None:
+                sign = "+" if change_pct >= 0 else ""
+                related_theme = f"{theme_name} ({sign}{change_pct:.2f}%)"
+            else:
+                related_theme = theme_name
+
+            seen_titles.add(title)
+            results.append({
+                "summary": title,
+                "eventDate": str(event_date),
+                "relatedTheme": related_theme,
+            })
+
+        # 6. 按事件日期升序
+        results.sort(key=lambda x: x["eventDate"])
+        return results
+
     def _select_limit_stock_group(
         self,
         stock: Dict[str, Any],
