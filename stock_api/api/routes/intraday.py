@@ -18,6 +18,23 @@ intraday_service = IntradayService()
 qmt_service = QMTService()
 
 
+async def _get_intraday_from_index_table(db_manager, index_name: str):
+    """从 index_intraday_data 表回溯获取最近交易日分时数据，返回 (df, trade_date)"""
+    from datetime import timedelta
+    current_date = date.today()
+    for i in range(16):
+        check_date = current_date - timedelta(days=i)
+        if check_date.weekday() >= 5:
+            continue
+        try:
+            db_df = await db_manager.get_intraday_data(index_name, check_date)
+            if db_df is not None and not db_df.empty:
+                return db_df, check_date
+        except Exception:
+            continue
+    return None, None
+
+
 @router.get("/", response_model=BaseResponse)
 async def get_intraday_info():
     """获取分时数据API信息"""
@@ -162,8 +179,9 @@ async def get_intraday_by_code(
         
         # 优先使用 QMT 数据源
         result = None
-        data_source = "东方财富"
-        
+        data_source = "数据库"
+        is_from_db = False
+
         if index_code in qmt_mapping:
             qmt_name = qmt_mapping[index_code]
             qmt_result = await qmt_service.get_index_intraday(
@@ -174,14 +192,34 @@ async def get_intraday_by_code(
             if qmt_result.get("success"):
                 result = qmt_result
                 data_source = "QMT"
-        
-        # 如果 QMT 失败，回退到原有逻辑
+
+        # QMT 失败，直接从数据库获取（不走 AKShare）
         if not result:
-            result = await intraday_service.get_intraday_data_with_fallback_service(
-                em_code=index_code,
-                name=index_name,
-                max_days_back=max_days_back
-            )
+            db_manager = qmt_service.db_manager
+            # 1. 优先从 qmt_intraday_data 表读取
+            qmt_symbol = qmt_mapping.get(index_code, "")
+            if qmt_symbol:
+                qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
+                if qmt_symbol_full:
+                    db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full)
+                    if db_df is not None and not db_df.empty:
+                        result = intraday_service._convert_dataframe_to_response(
+                            db_df, index_name, db_date, from_db=True,
+                            is_historical=(db_date != date.today())
+                        )
+                        data_source = "数据库(QMT)"
+                        is_from_db = True
+
+            # 2. qmt_intraday_data 无数据，再查 index_intraday_data 表
+            if not result:
+                db_df, db_date = await _get_intraday_from_index_table(db_manager, index_name)
+                if db_df is not None and not db_date is None:
+                    result = intraday_service._convert_dataframe_to_response(
+                        db_df, index_name, db_date, from_db=True,
+                        is_historical=(db_date != date.today())
+                    )
+                    data_source = "数据库"
+                    is_from_db = True
         
         if not result.get('success'):
             raise HTTPException(status_code=500, detail=result.get('message', '获取数据失败'))
@@ -236,7 +274,8 @@ async def get_intraday_by_code(
             "changePercent": change_percent,
             "intradayData": intraday_data,
             "date": result.get('trade_date', date.today()),
-            "dataSource": data_source
+            "dataSource": data_source,
+            "fromDatabase": is_from_db
         }
         
         return BaseResponse(
@@ -256,41 +295,84 @@ async def get_intraday_from_db(
     index_code: str,
     trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
 ):
-    """从数据库获取历史指数分时数据"""
+    """从数据库获取历史指数分时数据（不走 AKShare）"""
     try:
         # 指数代码映射
         index_mapping = {
             "000001": "上证指数",
-            "399001": "深证成指", 
+            "399001": "深证成指",
             "399006": "创业板指",
             "000688": "科创综指"
         }
-        
+
+        # QMT symbol 映射
+        qmt_mapping = {
+            "000001": "sh",
+            "399001": "sz",
+            "399006": "cyb",
+            "000688": "kc50"
+        }
+
         if index_code not in index_mapping:
             raise HTTPException(status_code=404, detail=f"不支持的指数代码: {index_code}")
-        
+
         index_name = index_mapping[index_code]
-        
-        # 从数据库获取历史数据
-        # 注意：这里需要实现从数据库获取分时数据的逻辑
-        # 目前先使用回溯逻辑作为替代
-        result = await intraday_service.get_intraday_data_with_fallback_service(
-            em_code=index_code,
-            name=index_name,
-            max_days_back=15  # 回溯15天查找历史数据
-        )
-        
-        if not result.get('success'):
+        db_manager = qmt_service.db_manager
+
+        # 解析目标日期
+        target_date = None
+        if trade_date:
+            try:
+                target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+            except ValueError:
+                raise HTTPException(status_code=400, detail="日期格式错误，请使用 YYYY-MM-DD")
+
+        # 1. 优先从 qmt_intraday_data 表读取
+        result = None
+        data_source = "数据库"
+        qmt_symbol = qmt_mapping.get(index_code, "")
+        if qmt_symbol:
+            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
+            if qmt_symbol_full:
+                if target_date:
+                    db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full, target_date)
+                else:
+                    db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full)
+                if db_df is not None and not db_df.empty:
+                    result = intraday_service._convert_dataframe_to_response(
+                        db_df, index_name, db_date, from_db=True,
+                        is_historical=(db_date != date.today())
+                    )
+                    data_source = "数据库(QMT)"
+
+        # 2. qmt_intraday_data 无数据，再查 index_intraday_data 表
+        if not result:
+            if target_date:
+                db_df = await db_manager.get_intraday_data(index_name, target_date)
+                if db_df is not None and not db_df.empty:
+                    result = intraday_service._convert_dataframe_to_response(
+                        db_df, index_name, target_date, from_db=True,
+                        is_historical=(target_date != date.today())
+                    )
+                    data_source = "数据库"
+            else:
+                db_df, db_date = await _get_intraday_from_index_table(db_manager, index_name)
+                if db_df is not None and db_date is not None:
+                    result = intraday_service._convert_dataframe_to_response(
+                        db_df, index_name, db_date, from_db=True,
+                        is_historical=(db_date != date.today())
+                    )
+                    data_source = "数据库"
+
+        if not result or not result.get('success'):
             raise HTTPException(status_code=404, detail='数据库中未找到历史分时数据')
-        
+
         # 构造响应数据
         data_list = result.get('data', [])
-        
-        # 计算当前价格和涨跌幅
         current_price = 0
         change = 0
         change_percent = 0
-        
+
         if data_list:
             current_price = data_list[-1].get('close_price', 0)
             if len(data_list) > 1:
@@ -298,7 +380,7 @@ async def get_intraday_from_db(
                 if open_price > 0:
                     change = current_price - open_price
                     change_percent = (change / open_price) * 100
-        
+
         # 转换分时数据格式为前端期望的驼峰格式
         intraday_data = []
         for item in data_list:
@@ -311,39 +393,38 @@ async def get_intraday_from_db(
                             date_part = parts[0].split()[-1]
                             time_part = parts[1]
                             time_str = f"{date_part} {time_part}"
-                    
-                    from datetime import datetime
+
                     dt = datetime.strptime(time_str, "%Y-%m-%d %H:%M:%S")
                     formatted_time = dt.strftime("%H:%M")
                 except:
                     formatted_time = time_str
             else:
                 formatted_time = str(time_str)
-            
+
             intraday_data.append({
                 "time": formatted_time,
                 "close": item.get('close_price', 0)
             })
-        
+
+        actual_date = result.get('trade_date', '')
         response_data = {
             "current": current_price,
             "change": change,
             "changePercent": change_percent,
             "intradayData": intraday_data,
-            "date": result.get('trade_date', ''),
-            "dataSource": "数据库",
-            # 使用驼峰命名的数据来源标识
+            "date": actual_date,
+            "dataSource": data_source,
             "fromDatabase": True,
             "isHistorical": True,
-            "historicalDate": result.get('trade_date', '')
+            "historicalDate": str(actual_date) if actual_date else ''
         }
-        
+
         return BaseResponse(
             success=True,
-            message=f"从数据库获取{index_name}历史数据成功",
+            message=f"从数据库获取{index_name}历史数据成功 ({data_source})",
             data=response_data
         )
-        
+
     except HTTPException:
         raise
     except Exception as e:

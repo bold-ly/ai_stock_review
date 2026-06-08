@@ -13,6 +13,7 @@
             format="YYYY-MM-DD"
             :clearable="false"
             :editable="false"
+            :disabled-date="disabledDate"
             class="base-date-picker"
             placeholder="选择日期"
           />
@@ -169,8 +170,22 @@ watch(() => query.value.date, (newVal, oldVal) => {
   }
 })
 
+// 获取今天日期字符串 YYYY-MM-DD
+const getTodayStr = () => {
+  const d = new Date()
+  const yyyy = d.getFullYear()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+// 禁用未来日期
+const disabledDate = (time) => {
+  return time.getTime() > Date.now()
+}
+
 onMounted(() => {
-  query.value.date = '2026-05-06' // 初始化原型图上的日期
+  query.value.date = getTodayStr()
   fetchData()
 })
 </script>

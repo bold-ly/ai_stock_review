@@ -100,10 +100,12 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { Refresh, ArrowRight } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
+import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 const CACHE_KEY = 'hot_sectors_cache_v2'
+const CACHE_TTL = 30 * 60 * 1000 // 30分钟过期
 const router = useRouter()
-const loading = ref(false)
+const { dataSourceInfo, loading, fetchWithFallback } = useDataSource()
 const sectorList = ref([])
 const updateTime = ref('')
 let silentTimer = null
@@ -154,6 +156,11 @@ function loadCache() {
     const raw = localStorage.getItem(CACHE_KEY)
     if (raw) {
       const cache = JSON.parse(raw)
+      // 检查缓存是否过期
+      if (cache.timestamp && (Date.now() - cache.timestamp > CACHE_TTL)) {
+        localStorage.removeItem(CACHE_KEY)
+        return false
+      }
       if (cache.data && cache.data.length > 0) {
         sectorList.value = cache.data.slice(0, 5)
         updateTime.value = cache.updateTime || ''
@@ -166,27 +173,27 @@ function loadCache() {
 
 function saveCache(data, time) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ data, updateTime: time }))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ data, updateTime: time, timestamp: Date.now() }))
   } catch {}
 }
 
 async function refreshData() {
-  loading.value = true
-  try {
-    const res = await getHotSectors({ limit: 5, refresh: true })
-    if (res.success && res.data) {
-      const time = new Date().toLocaleString('zh-CN', {
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      })
-      sectorList.value = res.data.slice(0, 5)
-      updateTime.value = time
-      saveCache(res.data.slice(0, 5), time)
-    }
-  } catch (err) {
-    console.error('获取热点板块失败:', err)
-  } finally {
-    loading.value = false
+  const processSectorsData = (data, isFromDatabase) => {
+    const time = new Date().toLocaleString('zh-CN', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    })
+    const list = data.slice(0, 5)
+    sectorList.value = list
+    updateTime.value = time
+    saveCache(list, time)
+    return list
   }
+
+  return await fetchWithFallback(
+    () => getHotSectors({ limit: 5, refresh: true }),
+    () => loadCache() ? Promise.resolve({ success: true, data: sectorList.value }) : Promise.reject(new Error('无缓存')),
+    processSectorsData
+  )
 }
 
 function silentLoad() {
@@ -201,9 +208,7 @@ function silentLoad() {
 }
 
 onMounted(() => {
-  const hasCache = loadCache()
-  silentLoad()
-  if (!hasCache) refreshData()
+  loadCache()
   // 每小时静默刷新缓存
   silentTimer = setInterval(silentLoad, 3600000)
 })

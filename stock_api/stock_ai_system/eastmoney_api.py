@@ -68,18 +68,24 @@ def _get_secid(code: str) -> str:
 
 
 async def _api_get(url: str, params: dict, timeout: float = 15.0) -> dict:
-    """带重试的异步 API GET 请求"""
+    """带重试的异步 API GET 请求（asyncio.wait_for 硬超时保护）"""
     client = await _get_shared_client()
     for attempt in range(3):
         try:
             if attempt > 0:
                 await asyncio.sleep(1 + random.uniform(0, 1))
-            resp = await client.get(url, params=params, timeout=timeout)
+            # asyncio.wait_for 提供硬超时保护，避免 httpx 在网络层卡住不返回
+            resp = await asyncio.wait_for(
+                client.get(url, params=params, timeout=timeout),
+                timeout=timeout + 5,
+            )
             resp.raise_for_status()
             data = resp.json()
             if data.get("rc") == 0:
                 return data
             logger.debug(f"API rc={data.get('rc')}, 重试 {attempt+1}/3")
+        except asyncio.TimeoutError:
+            logger.warning(f"API 请求硬超时 (attempt {attempt+1}/3): {url}")
         except Exception as e:
             logger.debug(f"API 请求失败 (attempt {attempt+1}/3): {e}")
             await asyncio.sleep(2 + attempt)
@@ -270,14 +276,15 @@ async def fetch_board_kline_batch(
     board_codes: List[str],
     start_date: str,
     end_date: str,
-    max_workers: int = 10,
+    max_workers: int = 5,
+    batch_timeout: float = 60.0,
 ) -> Dict[str, List[dict]]:
-    """并发获取多个概念板块日K线"""
+    """并发获取多个概念板块日K线（含总超时保护）"""
     result: Dict[str, List[dict]] = {}
     if not board_codes:
         return result
 
-    logger.info(f"并发拉取 {len(board_codes)} 个板块日K线 (concurrency={max_workers})...")
+    logger.info(f"并发拉取 {len(board_codes)} 个板块日K线 (concurrency={max_workers}, timeout={batch_timeout}s)...")
     sem = asyncio.Semaphore(max_workers)
     completed = 0
     lock = asyncio.Lock()
@@ -289,22 +296,25 @@ async def fetch_board_kline_batch(
                 klines = await fetch_board_kline(board_code, start_date, end_date)
             async with lock:
                 completed += 1
+                if klines:
+                    result[board_code] = klines
                 if completed % 50 == 0:
                     logger.info(f"  板块K线拉取进度: {completed}/{len(board_codes)}")
-            return board_code, klines
         except Exception as e:
             logger.warning(f"获取板块 {board_code} K线失败: {e}")
             async with lock:
                 completed += 1
-            return board_code, []
 
     tasks = [_fetch_one(c) for c in board_codes]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-    for item in results:
-        if isinstance(item, Exception):
-            continue
-        code, klines = item
-        result[code] = klines
+    try:
+        # 总超时保护：避免任何单个请求卡住导致整个批次无限等待
+        await asyncio.wait_for(
+            asyncio.gather(*tasks, return_exceptions=True),
+            timeout=batch_timeout,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(f"板块K线批量拉取总超时 ({batch_timeout}s)，返回已获取的 {len(result)}/{len(board_codes)} 个板块数据")
+        return result
 
     logger.info(f"板块K线拉取完成: {len(result)}/{len(board_codes)}")
     return result

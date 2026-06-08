@@ -90,11 +90,9 @@ const updateCurrentTime = () => {
   })
 }
 
-// 刷新所有数据（顺序加载）
+// 刷新所有数据（并行加载）
 const refreshAllData = async () => {
   try {
-    console.log('开始顺序刷新数据...')
-    
     const components = [
       { ref: indexCardRef, name: '指数数据' },
       { ref: volumeCardRef, name: '成交额数据' },
@@ -105,28 +103,22 @@ const refreshAllData = async () => {
       { ref: hotSectorsCardRef, name: '热点板块数据' },
       { ref: coreLeaderCardRef, name: '核心龙头数据' }
     ]
-    
-    let successCount = 0
-    let failCount = 0
-    
-    // 顺序加载每个组件的数据
-    for (const component of components) {
-      if (component.ref.value?.refreshData) {
-        try {
-          console.log(`正在加载${component.name}...`)
-          await component.ref.value.refreshData()
-          successCount++
-          console.log(`${component.name}加载成功`)
-        } catch (err) {
-          failCount++
-          console.error(`${component.name}加载失败:`, err)
-          // 继续加载下一个组件，不中断流程
-        }
-      }
-    }
-    
-    console.log(`数据刷新完成: 成功 ${successCount}, 失败 ${failCount}`)
-    
+
+    // 并行发起所有请求，互不阻塞
+    const promises = components.map(component =>
+      component.ref.value?.refreshData
+        ? component.ref.value.refreshData()
+            .then(() => ({ name: component.name, status: 'fulfilled' }))
+            .catch(err => ({ name: component.name, status: 'rejected', error: err }))
+        : Promise.resolve({ name: component.name, status: 'skipped' })
+    )
+
+    const results = await Promise.allSettled(promises)
+    const settled = results.map(r => r.status === 'fulfilled' ? r.value : { name: 'unknown', status: 'rejected' })
+
+    const successCount = settled.filter(r => r.status === 'fulfilled').length
+    const failCount = settled.filter(r => r.status === 'rejected').length
+
     if (successCount > 0) {
       updateCurrentTime()
       if (failCount > 0) {
@@ -138,7 +130,6 @@ const refreshAllData = async () => {
       ElMessage.error('数据刷新失败，请检查后端服务')
     }
   } catch (error) {
-    console.error('数据刷新异常:', error)
     ElMessage.error('数据刷新异常，请稍后重试')
   }
 }

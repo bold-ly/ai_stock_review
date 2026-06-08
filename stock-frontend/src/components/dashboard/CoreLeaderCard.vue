@@ -114,6 +114,7 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
+import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 const props = defineProps({
   tradeDate: {
@@ -128,10 +129,10 @@ const props = defineProps({
 
 const emit = defineEmits(['update'])
 
+const { dataSourceInfo, loading, fetchWithFallback } = useDataSource()
 const leaders = ref([])
 const review = ref('')
 const updateTime = ref('')
-const loading = ref(true)
 let refreshTimer = null
 
 function formatCode(code) {
@@ -178,21 +179,23 @@ function labelClass(type) {
 }
 
 async function fetchData() {
-  try {
-    const params = {}
-    if (props.tradeDate) params.trade_date = props.tradeDate
-    const res = await getCoreLeaderAnalysis(params)
-    if (res.success && res.data) {
-      leaders.value = res.data.leaders || []
-      review.value = res.data.review || ''
-      updateTime.value = formatUpdateTime(res.data.updateTime)
-      emit('update', res.data)
-    }
-  } catch (err) {
-    console.error('获取核心龙头数据失败:', err)
-  } finally {
-    loading.value = false
+  const processLeaderData = (data, isFromDatabase) => {
+    leaders.value = data.leaders || []
+    review.value = data.review || ''
+    updateTime.value = formatUpdateTime(data.updateTime)
+    emit('update', data)
+    return data
   }
+
+  const params = {}
+  if (props.tradeDate) params.trade_date = props.tradeDate
+
+  return await fetchWithFallback(
+    () => getCoreLeaderAnalysis(params),
+    // CoreLeader 无 DB 回退 API，使用空数据兜底
+    () => Promise.reject(new Error('核心龙头无数据库回退')),
+    processLeaderData
+  )
 }
 
 function formatUpdateTime(timeStr) {
@@ -222,18 +225,18 @@ function stopAutoRefresh() {
 }
 
 watch(() => props.tradeDate, () => {
-  loading.value = true
   fetchData()
 })
 
 onMounted(() => {
-  fetchData()
-  startAutoRefresh()
+  // 不再自行加载数据，等待父组件 Dashboard 调用 refreshData
 })
 
 onUnmounted(() => {
   stopAutoRefresh()
 })
+
+defineExpose({ refreshData: fetchData })
 </script>
 
 <style scoped>

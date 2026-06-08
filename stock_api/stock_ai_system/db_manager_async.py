@@ -559,6 +559,57 @@ class AsyncDatabaseManager:
             logger.error(f"保存 QMT 分时数据错误: {e}")
             return False
 
+    async def get_qmt_intraday_data(self, symbol: str, trade_date: date = None):
+        """从 qmt_intraday_data 表获取分时数据，支持按日期回溯"""
+        import pandas as pd
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        # 先尝试指定日期，再回溯最多15天
+        from datetime import timedelta
+        for days_back in range(16):
+            check_date = trade_date - timedelta(days=days_back)
+            if check_date.weekday() >= 5:  # 跳过周末
+                continue
+            try:
+                async with self.pool.acquire() as conn:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        await cursor.execute(
+                            """SELECT trade_date, trade_time, open_price, high_price, low_price,
+                               close_price, volume, amount FROM qmt_intraday_data
+                               WHERE symbol = %s AND trade_date = %s ORDER BY trade_time""",
+                            (symbol, check_date),
+                        )
+                        rows = await cursor.fetchall()
+                if not rows:
+                    continue
+                df = pd.DataFrame(rows, columns=[
+                    'trade_date', 'trade_time', 'open_price', 'high_price',
+                    'low_price', 'close_price', 'volume', 'amount',
+                ])
+                datetime_strings = []
+                for _, row_data in df.iterrows():
+                    d_str = str(row_data['trade_date'])
+                    t = row_data['trade_time']
+                    if isinstance(t, timedelta):
+                        total_sec = int(t.total_seconds())
+                        h, m = total_sec // 3600, (total_sec % 3600) // 60
+                        s = total_sec % 60
+                        t_str = f"{h:02d}:{m:02d}:{s:02d}"
+                    else:
+                        t_str = str(t)
+                    datetime_strings.append(f"{d_str} {t_str}")
+                df['时间'] = pd.to_datetime(datetime_strings)
+                df['开盘'] = df['open_price']; df['最高'] = df['high_price']
+                df['最低'] = df['low_price']; df['收盘'] = df['close_price']
+                df['成交量'] = df['volume']; df['成交额'] = df['amount']
+                result = df[['时间', '开盘', '最高', '最低', '收盘', '成交量', '成交额']]
+                return result, check_date
+            except Exception as e:
+                logger.error(f"读取 QMT 分时数据错误 (symbol={symbol}, date={check_date}): {e}")
+                continue
+        return None, None
+
     async def get_intraday_data(self, index_name: str, trade_date: date = None):
         """从数据库获取分时数据"""
         import pandas as pd

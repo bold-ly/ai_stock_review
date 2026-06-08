@@ -105,8 +105,10 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Refresh, ArrowRight } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
+import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
-const loading = ref(false)
+// 使用数据源混入
+const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
 const chartRef = ref(null)
 let chartInstance = null
 const updateTime = ref('')
@@ -293,37 +295,30 @@ function updateChart(data) {
 
 // 数据获取
 async function fetchData() {
-  loading.value = true
-  try {
-    let res
-    try {
-      res = await getSentimentData()
-    } catch {
-      res = await getSentimentDataFromDB()
+  const processSentimentData = (data, isFromDatabase) => {
+    sentimentData.value = {
+      sentimentScore: data.sentimentScore || 0,
+      yesterdayAvgChange: data.yesterdayAvgChange || 0,
+      maxContinuousBoard: data.maxContinuousBoard || 0,
+      limitUpCount: data.limitUpCount || 0,
+      limitDownCount: data.limitDownCount || 0,
+      continuousBoardRate: data.continuousBoardRate || 0,
+      bombRate: data.bombRate || 0,
+      yesterdayUpCount: data.yesterdayUpCount || 0,
+      yesterdayDownCount: data.yesterdayDownCount || 0,
+      timeseriesData: data.timeseriesData || []
     }
-    if (res && res.success && res.data) {
-      const d = res.data
-      sentimentData.value = {
-        sentimentScore: d.sentimentScore || 0,
-        yesterdayAvgChange: d.yesterdayAvgChange || 0,
-        maxContinuousBoard: d.maxContinuousBoard || 0,
-        limitUpCount: d.limitUpCount || 0,
-        limitDownCount: d.limitDownCount || 0,
-        continuousBoardRate: d.continuousBoardRate || 0,
-        bombRate: d.bombRate || 0,
-        yesterdayUpCount: d.yesterdayUpCount || 0,
-        yesterdayDownCount: d.yesterdayDownCount || 0,
-        timeseriesData: d.timeseriesData || []
-      }
-      animateTemp(d.sentimentScore || 0)
-      updateChart(d.timeseriesData || [])
-      updateTime.value = formatTime(d.updateTime || '')
-    }
-  } catch (err) {
-    console.error('获取市场情绪失败:', err)
-  } finally {
-    loading.value = false
+    animateTemp(data.sentimentScore || 0)
+    updateChart(data.timeseriesData || [])
+    updateTime.value = formatTime(data.updateTime || data.date || '')
+    return sentimentData.value
   }
+
+  return await fetchWithFallback(
+    () => getSentimentData(),
+    () => getSentimentDataFromDB(),
+    processSentimentData
+  )
 }
 
 function handleRefresh() {
@@ -343,7 +338,6 @@ function handleResize() {
 onMounted(async () => {
   await nextTick()
   initChart()
-  await fetchData()
   window.addEventListener('resize', handleResize)
 })
 
