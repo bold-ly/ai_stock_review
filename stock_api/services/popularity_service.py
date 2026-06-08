@@ -91,6 +91,21 @@ class PopularityService:
                 if not s.get('price') and s['code'] in em_price_map:
                     s['price'] = em_price_map[s['code']]
 
+            # 概念标签从同花顺补全到东方财富 (同花顺API返回真实概念标签，东方财富API不返回)
+            ths_concept_map = {s['code']: s.get('concept', '') for s in ths_data if s.get('concept')}
+            for s in em_data:
+                ths_concept = ths_concept_map.get(s['code'], '')
+                if ths_concept:
+                    em_existing = s.get('concept', '')
+                    if em_existing:
+                        s['concept'] = ths_concept + ',' + em_existing
+                    else:
+                        s['concept'] = ths_concept
+
+            # 东方财富数据补充概念标签 (concept_map映射 + 关键词回退)
+            from stock_ai_system.get_popularity_rank import _enrich_concepts
+            em_data = _enrich_concepts(em_data, concept_map)
+
             data = {
                 'eastmoney': em_data,
                 'tonghuashun': ths_data,

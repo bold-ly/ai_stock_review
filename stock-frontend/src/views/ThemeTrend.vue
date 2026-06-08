@@ -13,7 +13,7 @@
           class="date-picker"
           @change="fetchData"
         />
-        <el-button type="primary" @click="fetchData" class="refresh-btn">
+        <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="scatterLoading || tableLoading">
           <el-icon><Refresh /></el-icon> 拉取排行并分析
         </el-button>
         <span class="query-date text-muted">查询日期: {{ currentDate }}</span>
@@ -31,7 +31,7 @@
           </el-tooltip>
         </div>
         <div class="axis-label y-axis">年化波动率(%)</div>
-        <div class="chart-content" ref="scatterChartRef"></div>
+        <div class="chart-content" ref="scatterChartRef" v-loading="scatterLoading"></div>
         <div class="axis-label x-axis">20日总涨幅(%)</div>
       </div>
 
@@ -50,6 +50,7 @@
             :max-collapse-tags="4"
             @change="handleSectorSelect"
             class="sector-select"
+            :loading="sectorsLoading"
           >
             <el-option
               v-for="item in availableSectors"
@@ -61,8 +62,8 @@
           </el-select>
         </div>
         <div class="axis-label y-axis">归一化指数</div>
-        <div class="chart-content" ref="lineChartRef">
-          <div v-if="selectedSectors.length === 0" class="empty-hint">
+        <div class="chart-content" ref="lineChartRef" v-loading="lineLoading">
+          <div v-if="selectedSectors.length === 0 && !lineLoading" class="empty-hint">
             分析完成后，在此多选板块即可绘制走势（各线独立以第一根 K 线为 100 归一化）。
           </div>
         </div>
@@ -77,11 +78,18 @@
         <span class="table-count text-muted">当前 {{ filteredTableData.length }} / {{ tableData.length }}</span>
       </div>
       
-      <el-table :data="filteredTableData" style="width: 100%" row-key="id" v-loading="tableLoading" border>
+      <el-table 
+        :data="pagedTableData" 
+        style="width: 100%" 
+        row-key="sectorCode" 
+        v-loading="tableLoading" 
+        border
+        @expand-change="handleExpandChange"
+      >
         <el-table-column type="expand">
           <template #default="props">
-            <div class="sub-table-container">
-              <el-table :data="props.row.stocks" :border="false" style="width: 100%" class="inner-table">
+            <div class="sub-table-container" v-loading="props.row._stocksLoading">
+              <el-table :data="props.row.stocks || []" :border="false" style="width: 100%" class="inner-table">
                 <el-table-column prop="code" label="股票代码" width="100" class-name="text-blue" />
                 <el-table-column prop="name" label="股票名称" width="120" class-name="text-blue" />
                 <el-table-column prop="price" label="最新价" width="100" />
@@ -93,6 +101,9 @@
                 <el-table-column prop="dailyChange" label="当日涨跌" width="100" />
                 <el-table-column prop="desc" label="个股描述" show-overflow-tooltip />
               </el-table>
+              <div v-if="!props.row.stocks || props.row.stocks.length === 0" class="empty-hint" style="padding: 20px; text-align: center;">
+                点击展开后加载成分股数据...
+              </div>
             </div>
           </template>
         </el-table-column>
@@ -104,20 +115,46 @@
         <el-table-column prop="rangeVolatility" label="区间年化波动率%" align="center" />
         <el-table-column prop="rangeDays" label="区间天数" align="center" />
       </el-table>
+
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          :total="filteredTableData.length"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick, computed, watch } from 'vue'
+import { ref, onMounted, nextTick, computed, onBeforeUnmount } from 'vue'
 import { Refresh, InfoFilled } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
-import { getThemeTrendScatter, getThemeTrendLine, getThemeTrendTable } from '@/api/themeTrend'
+import { 
+  getThemeTrendScatter, 
+  getThemeTrendLine, 
+  getThemeTrendTable, 
+  getThemeTrendStocks, 
+  getThemeTrendSectors 
+} from '@/api/themeTrend'
 
-const currentDate = ref('2026-05-06')
+const currentDate = ref(new Date().toISOString().split('T')[0])
 const searchKeyword = ref('')
 const tableData = ref([])
 const tableLoading = ref(false)
+const scatterLoading = ref(false)
+const lineLoading = ref(false)
+const sectorsLoading = ref(false)
+
+// 分页状态
+const currentPage = ref(1)
+const pageSize = ref(10)
 
 const scatterChartRef = ref(null)
 const lineChartRef = ref(null)
@@ -125,51 +162,128 @@ let scatterChart = null
 let lineChart = null
 
 const availableSectors = ref([])
-const selectedSectors = ref(['养鸡', '制冷剂', '煤炭', '甲醇'])
+const selectedSectors = ref([])
 const lineData = ref({ dates: [], seriesData: {} })
+
+// 记录已加载成分股的板块代码
+const loadedStocksMap = ref({})
 
 const filteredTableData = computed(() => {
   if (!searchKeyword.value) return tableData.value
-  return tableData.value.filter(item => 
+  return tableData.value.filter(item =>
     item.name.includes(searchKeyword.value)
   )
 })
 
+// 分页后的表格数据
+const pagedTableData = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  const end = start + pageSize.value
+  return filteredTableData.value.slice(start, end)
+})
+
 const handleSearch = () => {
-  // handled by computed property
+  currentPage.value = 1
+}
+
+const handlePageChange = (page) => {
+  currentPage.value = page
+}
+
+const handleSizeChange = (size) => {
+  pageSize.value = size
+  currentPage.value = 1
 }
 
 const fetchData = async () => {
+  scatterLoading.value = true
   tableLoading.value = true
+  
   try {
-    const [scatterRes, lineRes, tableRes] = await Promise.all([
+    // 并行获取散点图和表格数据（两者数据源相同，后端会并发拉取）
+    const [scatterRes, tableRes] = await Promise.all([
       getThemeTrendScatter(currentDate.value),
-      getThemeTrendLine(),
       getThemeTrendTable(currentDate.value)
     ])
 
-    if (scatterRes.code === 200) {
-      renderScatterChart(scatterRes.data)
+    // 处理散点图数据
+    if (scatterRes.success && scatterRes.data) {
+      renderScatterChart(scatterRes.data.data || [])
     }
 
-    if (lineRes.code === 200) {
-      lineData.value = lineRes.data
-      availableSectors.value = lineRes.data.sectors
-      renderLineChart()
+    // 处理表格数据
+    if (tableRes.success && tableRes.data) {
+      tableData.value = (tableRes.data.data || []).map(item => ({
+        ...item,
+        stocks: [],
+        _stocksLoading: false
+      }))
     }
 
-    if (tableRes.code === 200) {
-      tableData.value = tableRes.data
+    // 获取可用板块列表（供折线图多选框使用）
+    sectorsLoading.value = true
+    const sectorsRes = await getThemeTrendSectors()
+    if (sectorsRes.success && sectorsRes.data) {
+      availableSectors.value = sectorsRes.data
     }
+    sectorsLoading.value = false
+
   } catch (error) {
     console.error('Fetch data failed:', error)
+    ElMessage.error('数据加载失败，请稍后重试')
   } finally {
+    scatterLoading.value = false
     tableLoading.value = false
   }
 }
 
-const handleSectorSelect = () => {
-  renderLineChart()
+// 折线图板块选择变化时，按需加载数据
+const handleSectorSelect = async () => {
+  if (selectedSectors.value.length === 0) {
+    if (lineChart) {
+      lineChart.clear()
+    }
+    return
+  }
+
+  lineLoading.value = true
+  try {
+    // 计算日期范围：最近6个月
+    const endDate = currentDate.value
+    const startDate = new Date(new Date(endDate).getTime() - 180 * 24 * 3600 * 1000)
+      .toISOString().split('T')[0]
+
+    const lineRes = await getThemeTrendLine(selectedSectors.value, startDate, endDate)
+    if (lineRes.success && lineRes.data) {
+      lineData.value = lineRes.data
+      renderLineChart()
+    }
+  } catch (error) {
+    console.error('Fetch line data failed:', error)
+    ElMessage.error('折线图数据加载失败')
+  } finally {
+    lineLoading.value = false
+  }
+}
+
+// 表格展开行：懒加载成分股
+const handleExpandChange = async (row, expandedRows) => {
+  // 如果已加载过，不再重复请求
+  if (loadedStocksMap.value[row.sectorCode]) return
+  if (!expandedRows.includes(row)) return
+
+  row._stocksLoading = true
+  try {
+    const stocksRes = await getThemeTrendStocks(row.sectorCode)
+    if (stocksRes.success && stocksRes.data) {
+      row.stocks = stocksRes.data.data || []
+      loadedStocksMap.value[row.sectorCode] = true
+    }
+  } catch (error) {
+    console.error(`Fetch stocks for ${row.sectorCode} failed:`, error)
+  } finally {
+    row._stocksLoading = false
+  }
 }
 
 const renderScatterChart = (data) => {
@@ -178,11 +292,23 @@ const renderScatterChart = (data) => {
     scatterChart = echarts.init(scatterChartRef.value)
   }
 
+  if (!data || data.length === 0) {
+    scatterChart.clear()
+    return
+  }
+
+  // 动态计算坐标轴范围
+  const xValues = data.map(d => d.x)
+  const yValues = data.map(d => d.y)
+  const xMin = Math.floor(Math.min(...xValues) / 10) * 10 - 10
+  const xMax = Math.ceil(Math.max(...xValues) / 10) * 10 + 10
+  const yMax = Math.ceil(Math.max(...yValues) / 20) * 20 + 20
+
   const seriesData = data.map(item => ({
     name: item.name,
     value: [item.x, item.y],
     itemStyle: {
-      color: item.isPositive ? '#f56c6c' : '#20c997' // Red for positive, Green for negative based on requirements
+      color: item.isPositive ? '#f56c6c' : '#20c997'
     }
   }))
 
@@ -202,9 +328,8 @@ const renderScatterChart = (data) => {
     },
     xAxis: {
       type: 'value',
-      min: -40,
-      max: 40,
-      interval: 20,
+      min: xMin,
+      max: xMax,
       axisLabel: {
         formatter: '{value}%',
         color: '#666',
@@ -222,8 +347,7 @@ const renderScatterChart = (data) => {
     yAxis: {
       type: 'value',
       min: 0,
-      max: 80,
-      interval: 20,
+      max: yMax,
       axisLabel: {
         formatter: '{value}%',
         color: '#666',
@@ -246,41 +370,57 @@ const renderScatterChart = (data) => {
         label: {
           show: true,
           formatter: function(params) {
-            // Show label for specific items based on their names to match the screenshot
-            if (['黄金', '白银'].includes(params.data.name)) {
+            // 涨幅绝对值大于阈值的显示名称
+            if (Math.abs(params.value[0]) > 15 || params.value[1] > 50) {
               return params.data.name
             }
             return ''
           },
           position: 'top',
-          color: '#666'
+          color: '#666',
+          fontSize: 11
         }
       }
     ]
   }
 
-  scatterChart.setOption(option)
+  scatterChart.setOption(option, true)
 }
 
 const renderLineChart = () => {
   if (!lineChartRef.value) return
-  if (selectedSectors.value.length === 0) {
-    if (lineChart) {
-      lineChart.clear()
-    }
-    return
-  }
-  
   if (!lineChart) {
     lineChart = echarts.init(lineChartRef.value)
   }
 
-  const series = selectedSectors.value.map(sector => ({
+  const sectors = lineData.value.sectors || []
+  const seriesData = lineData.value.seriesData || {}
+  const dates = lineData.value.dates || []
+
+  if (sectors.length === 0 || dates.length === 0) {
+    lineChart.clear()
+    return
+  }
+
+  // 动态计算Y轴范围
+  const allValues = sectors.flatMap(s => seriesData[s] || [])
+  const yMin = allValues.length > 0 ? Math.floor(Math.min(...allValues) / 20) * 20 - 10 : 0
+  const yMax = allValues.length > 0 ? Math.ceil(Math.max(...allValues) / 20) * 20 + 10 : 200
+
+  const colors = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#48b8d0']
+
+  const series = sectors.map((sector, idx) => ({
     name: sector,
     type: 'line',
     smooth: true,
     symbol: 'none',
-    data: lineData.value.seriesData[sector]
+    data: seriesData[sector] || [],
+    lineStyle: {
+      width: 2
+    },
+    itemStyle: {
+      color: colors[idx % colors.length]
+    }
   }))
 
   const option = {
@@ -288,7 +428,7 @@ const renderLineChart = () => {
       trigger: 'axis'
     },
     legend: {
-      data: selectedSectors.value,
+      data: sectors,
       bottom: 0,
       icon: 'rect',
       itemWidth: 12,
@@ -297,25 +437,20 @@ const renderLineChart = () => {
     grid: {
       left: '3%',
       right: '4%',
-      bottom: '10%',
+      bottom: '12%',
       top: '5%',
       containLabel: true
     },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: lineData.value.dates,
+      data: dates,
       axisLabel: {
         color: '#999',
-        formatter: (value) => {
-          // just show month-day
-          return value.substring(5)
-        }
+        formatter: (value) => value.substring(5)
       },
       axisLine: {
-        lineStyle: {
-          color: '#eee'
-        }
+        lineStyle: { color: '#eee' }
       },
       splitLine: {
         show: true,
@@ -327,12 +462,9 @@ const renderLineChart = () => {
     },
     yAxis: {
       type: 'value',
-      min: 0,
-      max: 140,
-      interval: 35,
-      axisLabel: {
-        color: '#999'
-      },
+      min: yMin,
+      max: yMax,
+      axisLabel: { color: '#999' },
       splitLine: {
         lineStyle: {
           type: 'dashed',
@@ -343,12 +475,24 @@ const renderLineChart = () => {
     series: series
   }
 
-  lineChart.setOption(option)
+  lineChart.setOption(option, true)
 }
 
 onMounted(() => {
   fetchData()
   window.addEventListener('resize', handleResize)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize)
+  if (scatterChart) {
+    scatterChart.dispose()
+    scatterChart = null
+  }
+  if (lineChart) {
+    lineChart.dispose()
+    lineChart = null
+  }
 })
 
 const handleResize = () => {
@@ -414,7 +558,7 @@ const handleResize = () => {
     flex-direction: column;
     position: relative;
     box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-    width: 0; // Fix flex bug with echarts
+    width: 0;
 
     .card-header {
       font-size: 15px;
@@ -523,6 +667,12 @@ const handleResize = () => {
       }
     }
   }
+}
+
+.pagination-wrapper {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .text-muted {
