@@ -2,6 +2,7 @@
 Stock AI System API
 主应用入口
 """
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -17,12 +18,123 @@ from logging_config import setup_logging, LoggingMiddleware
 # 配置日志
 logger = setup_logging(log_dir="logs", log_level="INFO")
 
+
+# ── 应用生命周期 ──────────────────────────────────────────
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用启动/关闭生命周期管理"""
+    # ===== 启动 =====
+    logger.info("=" * 80)
+    logger.info("FastAPI应用启动中...")
+    logger.info(f"项目名称: {settings.PROJECT_NAME}")
+    logger.info(f"版本: {settings.VERSION}")
+    logger.info(f"API文档地址: http://{settings.HOST}:{settings.PORT}/docs")
+
+    # 1. 创建异步数据库连接池
+    from stock_ai_system.db_manager_async import init_async_db
+    try:
+        await init_async_db(
+            host=settings.DB_HOST,
+            port=settings.DB_PORT,
+            user=settings.DB_USER,
+            password=settings.DB_PASSWORD,
+            database=settings.DB_NAME,
+        )
+        # 初始化表结构
+        from stock_ai_system.db_manager_async import get_async_db
+        db = get_async_db()
+        await db.init_database()
+        logger.info("异步数据库连接池初始化完成")
+    except Exception as e:
+        logger.error(f"数据库初始化失败: {e}")
+        raise
+
+    # 2. 启动涨跌停分时采样器
+    try:
+        from api.routes.sentiment import sentiment_service
+        sentiment_service.start_limit_timeseries_sampler()
+    except Exception as e:
+        logger.warning(f"启动涨跌停分时采样失败: {e}")
+
+    # 3. 后台构建行业+概念板块映射
+    try:
+        import threading
+
+        def _build_maps_later():
+            import time
+            time.sleep(3)
+            try:
+                from api.routes.popularity import popularity_service
+                if not popularity_service.concept_map_exists():
+                    logger.info("行业+概念映射缓存不存在，开始后台构建...")
+                    popularity_service.build_industry_map()
+                # build_concept_map 是 async，通过 asyncio.run 在子线程中运行
+                import asyncio as _asyncio
+                _asyncio.run(popularity_service.build_concept_map())
+            except Exception as e:
+                logger.warning(f"后台构建映射失败: {e}")
+
+        threading.Thread(target=_build_maps_later, daemon=True).start()
+    except Exception as e:
+        logger.warning(f"启动映射后台构建失败: {e}")
+
+    # 4. 启动后台定时调度器（预计算热点数据）
+    try:
+        from core.scheduler import start_scheduler
+        start_scheduler()
+    except Exception as e:
+        logger.warning(f"启动调度器失败: {e}")
+
+    logger.info(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    logger.info("=" * 80)
+
+    yield  # 应用运行中
+
+    # ===== 关闭 =====
+    # 停止调度器
+    try:
+        from core.scheduler import stop_scheduler
+        stop_scheduler()
+    except Exception:
+        pass
+    logger.info("=" * 80)
+    logger.info("FastAPI应用正在关闭...")
+    logger.info(f"关闭时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+    # 停止采样器
+    try:
+        from api.routes.sentiment import sentiment_service
+        sentiment_service.stop_limit_timeseries_sampler()
+    except Exception:
+        pass
+
+    # 关闭 httpx AsyncClient（东方财富 API）
+    try:
+        from stock_ai_system.eastmoney_api import close_shared_client
+        await close_shared_client()
+    except Exception:
+        pass
+
+    # 关闭异步数据库连接池
+    try:
+        from stock_ai_system.db_manager_async import close_async_db
+        await close_async_db()
+    except Exception as e:
+        logger.error(f"关闭数据库连接池失败: {e}")
+
+    logger.info("=" * 80)
+
+
+# ── 应用实例 ──────────────────────────────────────────────
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="股票AI系统API接口",
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # 添加日志中间件
@@ -67,57 +179,7 @@ app.include_router(theme_echelon.router, prefix="/api/v1/theme/echelon", tags=["
 logger.info("所有API路由已注册")
 
 
-@app.on_event("startup")
-async def startup_event():
-    """应用启动事件"""
-    logger.info("=" * 80)
-    logger.info("FastAPI应用启动完成")
-    logger.info(f"项目名称: {settings.PROJECT_NAME}")
-    logger.info(f"版本: {settings.VERSION}")
-    logger.info(f"API文档地址: http://{settings.HOST}:{settings.PORT}/docs")
-    logger.info(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    logger.info("=" * 80)
-    try:
-        from api.routes.sentiment import sentiment_service
-        sentiment_service.start_limit_timeseries_sampler()
-    except Exception as e:
-        logger.warning(f"启动涨跌停分时采样失败: {e}")
-
-    # 后台自动构建行业+概念板块映射（先快速构建行业，再慢慢构建概念）
-    try:
-        import threading
-        def _build_maps_later():
-            import time
-            time.sleep(3)
-            try:
-                from api.routes.popularity import popularity_service
-                # 第一步: 快速构建行业映射 (~5秒)，确保基础标签立即可用
-                if not popularity_service.concept_map_exists():
-                    logger.info("行业+概念映射缓存不存在，开始后台构建...")
-                    popularity_service.build_industry_map()
-                # 第二步: 慢慢构建全量概念映射 (~30-60秒)
-                popularity_service.build_concept_map()
-            except Exception as e:
-                logger.warning(f"后台构建映射失败: {e}")
-
-        threading.Thread(target=_build_maps_later, daemon=True).start()
-    except Exception as e:
-        logger.warning(f"启动映射后台构建失败: {e}")
-
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """应用关闭事件"""
-    logger.info("=" * 80)
-    logger.info("FastAPI应用正在关闭")
-    logger.info(f"关闭时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    logger.info("=" * 80)
-    try:
-        from api.routes.sentiment import sentiment_service
-        sentiment_service.stop_limit_timeseries_sampler()
-    except Exception:
-        pass
-
+# ── 全局异常处理 ──────────────────────────────────────────
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -125,7 +187,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     logger.error(f"未处理的异常: {str(exc)}", exc_info=True)
     logger.error(f"请求路径: {request.url.path}")
     logger.error(f"请求方法: {request.method}")
-    
+
     return JSONResponse(
         status_code=500,
         content={
@@ -135,6 +197,8 @@ async def global_exception_handler(request: Request, exc: Exception):
         }
     )
 
+
+# ── 基础端点 ──────────────────────────────────────────────
 
 @app.get("/")
 async def root():

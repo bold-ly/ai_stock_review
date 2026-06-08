@@ -7,6 +7,7 @@ from typing import Optional
 from models.common import BaseResponse
 from services.hot_sectors_service import HotSectorsService
 
+
 router = APIRouter()
 hot_sectors_service = HotSectorsService()
 
@@ -40,14 +41,14 @@ async def get_hot_sectors_analysis(
     默认读取数据库缓存；指定 refresh=true 时触发全量重新分析
     """
     try:
-        # 触发重新分析
+        # 触发重新分析（await service directly — service is now async）
         if refresh:
             success = hot_sectors_service.trigger_analysis()
             if not success:
                 raise HTTPException(status_code=500, detail="热点板块分析失败")
 
         # 读取数据
-        raw = hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit)
+        raw = await hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit)
 
         if raw is None:
             data = []
@@ -101,22 +102,29 @@ async def get_sectors_realtime(
     - **from_db**: 强制从数据库读取（即使日期是今天）
     """
     try:
-        use_db = from_db or (trade_date is not None and trade_date != datetime.now().strftime("%Y-%m-%d"))
+        today = datetime.now().strftime("%Y-%m-%d")
+        query_date = trade_date or today
+        from_cache = True
 
-        if use_db:
-            result = hot_sectors_service.get_concept_board_history(
-                trade_date=trade_date,
-                window=window,
-                limit=page_size,
-            )
-        else:
-            result = hot_sectors_service.get_concept_board_realtime(
+        # 优先读 DB（由后台定时任务每 3 分钟刷新）
+        result = await hot_sectors_service.get_concept_board_history(
+            trade_date=query_date,
+            window=window,
+            limit=page_size,
+        )
+        items = result.get("items", [])
+
+        # 当天 DB 无数据时回退到实时 API
+        if not items and query_date == today:
+            from_cache = False
+            result = await hot_sectors_service.get_concept_board_realtime(
                 page=1,
                 page_size=page_size,
                 save_to_db=True,
             )
+            items = result.get("items", [])
 
-        items = result.get("items", [])
+        cached_at = result.get("cachedAt", "")
         message = f"获取成功，共 {len(items)} 个概念板块 (日期: {result.get('tradeDate', '--')}, 窗口: {window})"
 
         return BaseResponse(success=True, message=message, data={
@@ -124,6 +132,8 @@ async def get_sectors_realtime(
             "total": result.get("total", len(items)),
             "tradeDate": result.get("tradeDate", ""),
             "window": window,
+            "fromCache": from_cache,
+            "cachedAt": cached_at,
         })
 
     except Exception as e:
@@ -140,7 +150,7 @@ async def get_board_constituent_stocks(
     - **board_code**: 板块代码，如 BK0890
     """
     try:
-        result = hot_sectors_service.get_board_stocks(board_code)
+        result = await hot_sectors_service.get_board_stocks(board_code)
 
         items = result.get("items", [])
         if not items:
@@ -160,5 +170,5 @@ async def get_available_dates(
     limit: int = Query(60, description="返回有数据的交易日数量", ge=1, le=250),
 ):
     """获取数据库中有热点数据的日期列表"""
-    dates = hot_sectors_service.get_available_dates(limit=limit)
+    dates = await hot_sectors_service.get_available_dates(limit=limit)
     return BaseResponse(success=True, message="获取成功", data=dates)

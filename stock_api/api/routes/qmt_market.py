@@ -15,7 +15,7 @@ async def get_market_metrics():
     获取全市场核心指标 (基于 QMT 实时全推)
     包含：成交额、涨跌分布、市场情绪、涨停强度
     """
-    result = qmt_market_service.get_full_market_metrics()
+    result = await qmt_market_service.get_full_market_metrics()
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
     
@@ -45,7 +45,7 @@ async def get_market_volume():
     """
     获取全市场成交额及资金流向 (适配前端 VolumeCard)
     """
-    result = qmt_market_service.get_market_volume_data()
+    result = await qmt_market_service.get_market_volume_data()
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
     

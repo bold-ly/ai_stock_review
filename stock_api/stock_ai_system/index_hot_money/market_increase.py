@@ -6,8 +6,9 @@
 - 主力买入/卖出/净额、净流入天数
 - 板块映射、龙虎榜上榜标记
 """
-import logging
+import asyncio
 import time
+import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional
 
@@ -100,7 +101,7 @@ def _calc_fund_flow_metrics(flows: List[dict]) -> dict:
 # ── 主入口 ────────────────────────────────────────────────────
 
 
-def fetch_market_increase_data(
+async def fetch_market_increase_data(
     date: str,
     days: int,
     sub_tab: str,
@@ -134,8 +135,8 @@ def fetch_market_increase_data(
     #    - 全A股快照
     #    - 龙虎榜上榜集合
     #    - 概念板块映射
-    snapshots = fetch_all_stocks_snapshot()
-    lhb_codes = fetch_lhb_stock_set(start_date, end_date)
+    snapshots = await fetch_all_stocks_snapshot()
+    lhb_codes = await fetch_lhb_stock_set(start_date, end_date)
     concept_map = load_concept_map()
 
     if not snapshots:
@@ -162,7 +163,7 @@ def fetch_market_increase_data(
     logger.info(f"候选池: {len(candidates)} 只 (全市场 {len(snapshots)} 只)")
 
     # 4. 并发拉取 K 线 → 计算区间指标
-    kline_data = fetch_stocks_kline_batch(candidates, start_date, end_date, max_workers=5)
+    kline_data = await fetch_stocks_kline_batch(candidates, start_date, end_date, max_workers=5)
 
     stock_metrics = {}
     for code, klines in kline_data.items():
@@ -203,8 +204,8 @@ def fetch_market_increase_data(
 
     # 6. 并发拉取资金流向 (仅 Top N，K线批次完成后稍等再发)
     logger.info("等待 3s 后拉取资金流向...")
-    time.sleep(3)
-    fund_flow_data = fetch_stocks_fund_flow_batch(top_codes, max_workers=5)
+    await asyncio.sleep(3)
+    fund_flow_data = await fetch_stocks_fund_flow_batch(top_codes, max_workers=5)
 
     # 7. 组装最终数据
     items = []

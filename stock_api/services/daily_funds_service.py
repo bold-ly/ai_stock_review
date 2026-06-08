@@ -6,7 +6,6 @@ from typing import List, Dict, Any
 import logging
 from fastapi import HTTPException
 
-from stock_ai_system.get_lhb_data import save_lhb_data_to_db, get_lhb_data_from_db
 from stock_ai_system.get_zt_data import get_ztgc_today, get_zbgc_today, get_dtgc_today
 
 current_dir = os.path.dirname(__file__)

@@ -54,7 +54,7 @@ async def get_limit_board_statistics(
 ):
     """获取完整涨停板统计数据"""
     try:
-        data = limit_board_service.get_limit_board_statistics(
+        data = await limit_board_service.get_limit_board_statistics(
             retry_count=retry_count,
             force_refresh=force_refresh,
             trade_date=trade_date
@@ -106,7 +106,7 @@ async def get_limit_board_summary(
 ):
     """获取涨停板数据摘要"""
     try:
-        data = limit_board_service.get_limit_board_summary(
+        data = await limit_board_service.get_limit_board_summary(
             retry_count=retry_count,
             force_refresh=force_refresh
         )
@@ -160,7 +160,7 @@ async def get_board_ladder_analysis(
 ):
     """获取连板梯队分析"""
     try:
-        data = limit_board_service.get_board_ladder_analysis(
+        data = await limit_board_service.get_board_ladder_analysis(
             retry_count=retry_count,
             force_refresh=force_refresh
         )
@@ -187,7 +187,7 @@ async def get_bomb_rate_analysis(
 ):
     """获取炸板率分析"""
     try:
-        data = limit_board_service.get_bomb_rate_analysis(
+        data = await limit_board_service.get_bomb_rate_analysis(
             retry_count=retry_count,
             force_refresh=force_refresh
         )
@@ -222,7 +222,7 @@ async def get_statistics_from_db(
             except ValueError:
                 raise HTTPException(status_code=400, detail="日期格式错误，请使用YYYY-MM-DD格式")
         
-        data = limit_board_service.get_statistics_from_db(trade_date=date_obj)
+        data = await limit_board_service.get_statistics_from_db(trade_date=date_obj)
         
         if not data:
             message = f"数据库中未找到日期 {trade_date} 的涨停板数据" if trade_date else "数据库中未找到历史涨停板数据"
@@ -273,12 +273,12 @@ async def get_limit_board_effect(
 ):
     """获取打板效应数据"""
     try:
-        data = limit_board_effect_service.get_limit_board_effect(
+        data = await limit_board_effect_service.get_limit_board_effect(
             retry_count=retry_count,
             force_refresh=force_refresh,
             trade_date=trade_date
         )
-        
+
         if not data:
             if trade_date:
                 raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的打板效应数据")
@@ -331,7 +331,7 @@ async def get_limit_board_effect_summary(
 ):
     """获取打板效应摘要"""
     try:
-        data = limit_board_effect_service.get_limit_board_effect_summary(
+        data = await limit_board_effect_service.get_limit_board_effect_summary(
             retry_count=retry_count,
             force_refresh=force_refresh
         )
@@ -386,7 +386,7 @@ async def get_opening_distribution_analysis(
 ):
     """获取开盘收益分布分析"""
     try:
-        data = limit_board_effect_service.get_opening_distribution_analysis(
+        data = await limit_board_effect_service.get_opening_distribution_analysis(
             retry_count=retry_count,
             force_refresh=force_refresh
         )
@@ -414,14 +414,14 @@ async def get_limit_board_effect_from_db(
     try:
         # 从数据库获取历史数据
         if trade_date:
-            data = limit_board_effect_service.get_limit_board_effect(
+            data = await limit_board_effect_service.get_limit_board_effect(
                 retry_count=1,
                 force_refresh=False,
                 trade_date=trade_date
             )
         else:
             # 获取最近的数据库数据
-            data = limit_board_effect_service.get_limit_board_effect(
+            data = await limit_board_effect_service.get_limit_board_effect(
                 retry_count=1,
                 force_refresh=False
             )

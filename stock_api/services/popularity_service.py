@@ -4,6 +4,7 @@
 import sys
 import os
 import logging
+import asyncmy
 from datetime import datetime, date
 from typing import Optional, Dict, Any, List
 
@@ -11,7 +12,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
@@ -19,15 +20,11 @@ logger = logging.getLogger(__name__)
 class PopularityService:
     """人气排行榜数据服务"""
 
-    def __init__(self):
-        try:
-            self.db_manager = DatabaseManager()
-            self.db_manager.init_database()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用")
+    @property
+    def db_manager(self):
+        return get_async_db()
 
-    def get_all_rank(self, force_refresh: bool = False) -> Dict[str, Any]:
+    async def get_all_rank(self, force_refresh: bool = False) -> Dict[str, Any]:
         """
         获取双平台人气排行榜
 
@@ -38,42 +35,78 @@ class PopularityService:
             dict: { eastmoney, tonghuashun, updateTime, totalUp, totalDown }
         """
         if force_refresh:
-            return self._fetch_realtime()
+            return await self._fetch_realtime()
 
         # 先尝试数据库缓存
-        cached = self._get_from_db()
+        cached = await self._get_from_db()
         if cached:
             return cached
 
         # 无缓存则实时抓取
-        return self._fetch_realtime()
+        return await self._fetch_realtime()
 
-    def get_eastmoney_rank(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    async def get_eastmoney_rank(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         """获取东方财富人气榜"""
-        data = self.get_all_rank(force_refresh)
+        data = await self.get_all_rank(force_refresh)
         return data.get('eastmoney', [])
 
-    def get_tonghuashun_rank(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    async def get_tonghuashun_rank(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         """获取同花顺人气榜"""
-        data = self.get_all_rank(force_refresh)
+        data = await self.get_all_rank(force_refresh)
         return data.get('tonghuashun', [])
 
-    def _fetch_realtime(self) -> Dict[str, Any]:
-        """实时抓取双平台数据（确保概念映射存在后再抓取）"""
-        # 首次请求时，若映射缓存为空，先快速构建行业映射（3-5秒），
-        # 确保至少返回行业标签。全量概念映射由后台线程慢慢构建。
+    async def _fetch_realtime(self) -> Dict[str, Any]:
+        """实时抓取双平台数据（异步安全：直接 await，不经过 asyncio.run 包装器）"""
+        import asyncio as _asyncio
+        import time as _time
+        import random as _random
+
         if not self.concept_map_exists():
             logger.info("首次请求：快速构建行业映射以确保概念标签可用...")
             self.build_industry_map()
 
         try:
-            from stock_ai_system.get_popularity_rank import get_all_popularity_rank
-            data = get_all_popularity_rank(db_manager=self.db_manager)
-            if data:
-                self._save_to_db(data)
+            from stock_ai_system.get_popularity_rank import (
+                fetch_eastmoney_hot_rank,
+                fetch_tonghuashun_hot_rank,
+            )
+            from stock_ai_system.concept_map_cache import load_concept_map
+
+            # 加载概念映射
+            concept_map = load_concept_map()
+
+            # 东方财富 — AKShare（同步），走线程池
+            loop = _asyncio.get_event_loop()
+            em_data = await loop.run_in_executor(
+                None, fetch_eastmoney_hot_rank,
+            )
+            await _asyncio.sleep(_random.uniform(0.3, 0.8))
+
+            # 同花顺 — 异步 HTTP，直接 await
+            ths_data = await fetch_tonghuashun_hot_rank(concept_map=concept_map)
+
+            # 价格交叉补全
+            em_price_map = {s['code']: s['price'] for s in em_data if s.get('price')}
+            for s in ths_data:
+                if not s.get('price') and s['code'] in em_price_map:
+                    s['price'] = em_price_map[s['code']]
+
+            data = {
+                'eastmoney': em_data,
+                'tonghuashun': ths_data,
+                'updateTime': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'totalUp': sum(1 for s in (em_data + ths_data) if s.get('changePct', 0) > 0),
+                'totalDown': sum(1 for s in (em_data + ths_data) if s.get('changePct', 0) < 0),
+                'emCount': len(em_data),
+                'thsCount': len(ths_data),
+            }
+
+            if data.get('eastmoney') or data.get('tonghuashun'):
+                await self._save_to_db(data)
             return data
         except Exception as e:
             logger.error(f"实时抓取人气排行榜失败: {e}")
+            import traceback; traceback.print_exc()
             return {
                 'eastmoney': [],
                 'tonghuashun': [],
@@ -85,72 +118,64 @@ class PopularityService:
                 'error': str(e),
             }
 
-    def _save_to_db(self, data: Dict[str, Any]) -> bool:
+    async def _save_to_db(self, data: Dict[str, Any]) -> bool:
         """保存人气榜数据到数据库"""
         if not self.db_manager:
             return False
         try:
-            conn = self.db_manager.get_connection()
-            if not conn:
-                return False
-            cursor = conn.cursor()
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
-            trade_date = date.today()
-            cursor.execute("DELETE FROM popularity_rank WHERE trade_date = %s", (trade_date,))
+                    trade_date = date.today()
+                    await cursor.execute("DELETE FROM popularity_rank WHERE trade_date = %s", (trade_date,))
 
-            for platform_key in ['eastmoney', 'tonghuashun']:
-                stocks = data.get(platform_key, [])
-                for item in stocks:
-                    cursor.execute("""
-                        INSERT INTO popularity_rank
-                        (trade_date, platform, `rank`, code, name, price, change_pct,
-                         change_amount, hot_value, concept, reason, board_status, update_time)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    """, (
-                        trade_date,
-                        'em' if platform_key == 'eastmoney' else 'ths',
-                        item.get('rank', 0),
-                        item.get('code', ''),
-                        item.get('name', ''),
-                        item.get('price', 0),
-                        item.get('changePct', 0),
-                        item.get('changeAmount', 0),
-                        str(item.get('hot', '')),
-                        item.get('concept', ''),
-                        (item.get('reason', '') or '')[:500],
-                        item.get('status', ''),
-                        datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                    ))
+                    for platform_key in ['eastmoney', 'tonghuashun']:
+                        stocks = data.get(platform_key, [])
+                        for item in stocks:
+                            await cursor.execute("""
+                                INSERT INTO popularity_rank
+                                (trade_date, platform, `rank`, code, name, price, change_pct,
+                                 change_amount, hot_value, concept, reason, board_status, update_time)
+                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            """, (
+                                trade_date,
+                                'em' if platform_key == 'eastmoney' else 'ths',
+                                item.get('rank', 0),
+                                item.get('code', ''),
+                                item.get('name', ''),
+                                item.get('price', 0),
+                                item.get('changePct', 0),
+                                item.get('changeAmount', 0),
+                                str(item.get('hot', '')),
+                                item.get('concept', ''),
+                                (item.get('reason', '') or '')[:500],
+                                item.get('status', ''),
+                                datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                            ))
 
-            conn.commit()
-            cursor.close()
-            conn.close()
-            logger.info("人气排行榜数据已保存到数据库")
-            return True
+                    await conn.commit()
+                    logger.info("人气排行榜数据已保存到数据库")
+                    return True
         except Exception as e:
             logger.warning(f"保存人气榜数据失败: {e}")
             return False
 
-    def _get_from_db(self) -> Optional[Dict[str, Any]]:
+    async def _get_from_db(self) -> Optional[Dict[str, Any]]:
         """从数据库获取今日人气榜缓存"""
         if not self.db_manager:
             return None
         try:
-            conn = self.db_manager.get_connection()
-            if not conn:
-                return None
-            cursor = conn.cursor()
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
-            trade_date = date.today()
-            cursor.execute(
-                "SELECT platform, `rank`, code, name, price, change_pct, change_amount, "
-                "hot_value, concept, reason, board_status "
-                "FROM popularity_rank WHERE trade_date = %s ORDER BY platform, `rank`",
-                (trade_date,)
-            )
-            rows = cursor.fetchall()
-            cursor.close()
-            conn.close()
+                    trade_date = date.today()
+                    await cursor.execute(
+                        "SELECT platform, `rank`, code, name, price, change_pct, change_amount, "
+                        "hot_value, concept, reason, board_status "
+                        "FROM popularity_rank WHERE trade_date = %s ORDER BY platform, `rank`",
+                        (trade_date,)
+                    )
+                    rows = await cursor.fetchall()
 
             if not rows:
                 return None
@@ -159,18 +184,18 @@ class PopularityService:
             tonghuashun = []
             for row in rows:
                 item = {
-                    'code': row[2],
-                    'name': row[3],
-                    'price': float(row[4] or 0),
-                    'changePct': float(row[5] or 0),
-                    'changeAmount': float(row[6] or 0),
-                    'rank': int(row[1]),
-                    'hot': str(row[7] or ''),
-                    'concept': str(row[8] or ''),
-                    'reason': str(row[9] or ''),
-                    'status': str(row[10] or ''),
+                    'code': row['code'],
+                    'name': row['name'],
+                    'price': float(row['price'] or 0),
+                    'changePct': float(row['change_pct'] or 0),
+                    'changeAmount': float(row['change_amount'] or 0),
+                    'rank': int(row['rank']),
+                    'hot': str(row['hot_value'] or ''),
+                    'concept': str(row['concept'] or ''),
+                    'reason': str(row['reason'] or ''),
+                    'status': str(row['board_status'] or ''),
                 }
-                if row[0] == 'em':
+                if row['platform'] == 'em':
                     item['source'] = '东方财富'
                     eastmoney.append(item)
                 else:
@@ -216,28 +241,28 @@ class PopularityService:
         except Exception:
             return False
 
-    def build_concept_map(self, max_concepts: int = 500) -> bool:
+    async def build_concept_map(self, max_concepts: int = 500) -> bool:
         """
-        构建概念板块映射 (通过东方财富 API)
+        构建概念板块映射 (通过东方财富 API，异步并发)
 
         扫描全量概念板块，建立 股票代码→概念列表 反向索引，
-        结果缓存到 JSON 文件。
+        结果缓存到 JSON 文件（仅当日有效）。
 
         返回:
             bool: 是否成功
         """
         try:
             from stock_ai_system.concept_map_cache import build_concept_map_via_eastmoney
-            result = build_concept_map_via_eastmoney(max_sectors=max_concepts)
+            result = await build_concept_map_via_eastmoney(max_sectors=max_concepts)
             return bool(result)
         except Exception as e:
             logger.error(f"构建概念映射失败: {e}")
             return False
 
-    def ensure_concept_map(self) -> bool:
+    async def ensure_concept_map(self) -> bool:
         """确保概念映射存在，不存在则自动构建"""
         if self.concept_map_exists():
             logger.info("概念映射缓存已存在")
             return True
         logger.info("概念映射缓存不存在，开始自动构建...")
-        return self.build_concept_map()
+        return await self.build_concept_map()

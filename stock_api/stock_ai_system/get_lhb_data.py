@@ -7,17 +7,16 @@ import math
 import logging
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
+import asyncmy
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
+# 使用完整包路径，确保与 main.py 共享同一模块实例（避免双导入导致 _async_db_manager 为 None）
 try:
-    from db_manager import DatabaseManager
+    from stock_ai_system.db_manager_async import get_async_db
 except ImportError:
-    current_dir = os.path.dirname(__file__)
-    if current_dir not in sys.path:
-        sys.path.insert(0, current_dir)
-    from db_manager import DatabaseManager
+    from db_manager_async import get_async_db
 
 # 中文键名与数据库英文字段对应映射
 KEY_MAPPING = {
@@ -96,34 +95,34 @@ def _safe_int(val) -> Optional[int]:
 
 def get_lhb_data_from_db(start_date: str, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
     """
-    从数据库获取指定日期或指定日期范围内的龙虎榜数据
+    从数据库获取指定日期或指定日期范围内的龙虎榜数据 (同步兼容包装)
     """
-    db_manager = DatabaseManager()
-    conn = db_manager.get_connection()
-    if not conn:
-        logger.error("数据库连接获取失败")
-        return []
-        
+    import asyncio
+    return asyncio.get_event_loop().run_until_complete(
+        get_lhb_data_from_db_async(start_date, end_date)
+    )
+
+
+async def get_lhb_data_from_db_async(start_date: str, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    从数据库获取指定日期或指定日期范围内的龙虎榜数据 (异步版)
+    """
+    db = get_async_db()
     try:
-        cursor = conn.cursor(dictionary=True)
-        start_str = to_date_str(start_date)
-        
-        if end_date:
-            end_str = to_date_str(end_date)
-            query = "SELECT * FROM lhb_detail WHERE trade_date BETWEEN %s AND %s ORDER BY trade_date DESC, `index` ASC"
-            logger.info(f"执行查询 SQL: {query}，参数: ({start_str}, {end_str})")
-            cursor.execute(query, (start_str, end_str))
-        else:
-            query = "SELECT * FROM lhb_detail WHERE trade_date = %s ORDER BY `index` ASC"
-            logger.info(f"执行查询 SQL: {query}，参数: ({start_str},)")
-            cursor.execute(query, (start_str,))
-            
-        rows = cursor.fetchall()
-        cursor.close()
-        conn.close()
-        
-        logger.info(f"数据库查询返回记录数: {len(rows)}")
-        
+        async with db.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                start_str = to_date_str(start_date)
+                if end_date:
+                    end_str = to_date_str(end_date)
+                    await cursor.execute(
+                        "SELECT * FROM lhb_detail WHERE trade_date BETWEEN %s AND %s "
+                        "ORDER BY trade_date DESC, `index` ASC", (start_str, end_str))
+                else:
+                    await cursor.execute(
+                        "SELECT * FROM lhb_detail WHERE trade_date = %s ORDER BY `index` ASC",
+                        (start_str,))
+                rows = await cursor.fetchall()
+
         reverse_mapping = {v: k for k, v in KEY_MAPPING.items()}
         lhb_list = []
         for row in rows:
@@ -132,135 +131,105 @@ def get_lhb_data_from_db(start_date: str, end_date: Optional[str] = None) -> Lis
                 from decimal import Decimal
                 if isinstance(val, Decimal):
                     val = float(val)
-                
                 if col == "trade_date":
                     val_date = val.date() if isinstance(val, datetime) else val
                     dt = datetime.combine(val_date, datetime.min.time())
-                    # 返回前端所需的毫秒时间戳
                     item["上榜日"] = int(dt.timestamp() * 1000)
                     continue
-                    
                 chinese_key = reverse_mapping.get(col)
                 if chinese_key:
                     item[chinese_key] = val
             lhb_list.append(item)
-            
+        logger.info(f"数据库查询返回记录数: {len(lhb_list)}")
         return lhb_list
     except Exception as e:
         logger.error(f"读取数据库失败: {e}")
-        if conn:
-            conn.close()
         return []
 
 
 def save_lhb_data_to_db(lhb_list: List[Dict[str, Any]]) -> bool:
-    """
-    保存龙虎榜数据到数据库 (根据每条记录的实际日期分组覆盖写入)
-    """
+    """保存龙虎榜数据到数据库 (同步兼容包装)"""
+    import asyncio
+    return asyncio.get_event_loop().run_until_complete(save_lhb_data_to_db_async(lhb_list))
+
+
+async def save_lhb_data_to_db_async(lhb_list: List[Dict[str, Any]]) -> bool:
+    """保存龙虎榜数据到数据库 (异步版)"""
     if not lhb_list:
         logger.warning("数据列表为空，跳过写入")
         return False
-        
-    db_manager = DatabaseManager()
-    conn = db_manager.get_connection()
-    if not conn:
-        logger.error("数据库连接获取失败")
+
+    from collections import defaultdict
+    grouped_records = defaultdict(list)
+    for item in lhb_list:
+        val = item.get("上榜日") or item.get("trade_date")
+        if val:
+            try:
+                date_str = to_date_str(val)
+                grouped_records[date_str].append(item)
+            except Exception as e:
+                logger.error(f"解析上榜日失败: {val}, 错误: {e}")
+
+    if not grouped_records:
+        logger.warning("未能解析出任何含有有效上榜日期的数据")
         return False
-        
+
+    sql = """INSERT INTO lhb_detail (
+        trade_date, `index`, code, name, analysis, close_price, change_pct,
+        net_buy_amount, buy_amount, sell_amount, lhb_turnover, market_turnover,
+        net_buy_ratio, turnover_ratio, turnover_rate, circulating_market_cap, reason,
+        post_1d, post_2d, post_5d, post_10d
+    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+
+    db = get_async_db()
     try:
-        cursor = conn.cursor()
-        
-        # 按记录中的实际日期对数据进行分组
-        from collections import defaultdict
-        grouped_records = defaultdict(list)
-        
-        for item in lhb_list:
-            # 只针对 akshare 返回的 datetime.date 或 str 日期做转换和存储
-            val = item.get("上榜日") or item.get("trade_date")
-            if val:
-                try:
-                    date_str = to_date_str(val)
-                    grouped_records[date_str].append(item)
-                except Exception as e:
-                    logger.error(f"解析上榜日失败: {val}, 错误: {e}")
-                
-        if not grouped_records:
-            logger.warning("未能解析出任何含有有效上榜日期的数据")
-            cursor.close()
-            conn.close()
-            return False
-
-        sql = """
-            INSERT INTO lhb_detail (
-                trade_date, `index`, code, name, analysis, close_price, change_pct, 
-                net_buy_amount, buy_amount, sell_amount, lhb_turnover, market_turnover, 
-                net_buy_ratio, turnover_ratio, turnover_rate, circulating_market_cap, reason,
-                post_1d, post_2d, post_5d, post_10d
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        """
-        
-        for date_str, rows in grouped_records.items():
-            logger.info(f"执行删除旧数据，SQL: DELETE FROM lhb_detail WHERE trade_date = '{date_str}'")
-            cursor.execute("DELETE FROM lhb_detail WHERE trade_date = %s", (date_str,))
-            
-            insert_rows = []
-            seen_keys = set()  # 批次内去重，唯一键: (code, reason[:100])
-            for item in rows:
-                normalized = {KEY_MAPPING.get(k, k): v for k, v in item.items()}
-                index_val = _safe_int(normalized.get("index"))
-                if index_val is None:
-                    continue
-
-                code_val = str(normalized.get("code", "")).strip()
-                reason_raw = normalized.get("reason")
-                reason_str = str(reason_raw) if reason_raw is not None else ""
-                dedup_key = (code_val, reason_str[:100])
-                if dedup_key in seen_keys:
-                    logger.warning(
-                        f"批次内重复龙虎榜记录已跳过: date={date_str} code={code_val} "
-                        f"reason={reason_str[:50]}"
-                    )
-                    continue
-                seen_keys.add(dedup_key)
-
-                insert_rows.append((
-                    date_str,
-                    index_val,
-                    code_val,
-                    str(normalized.get("name", "")).strip(),
-                    str(normalized.get("analysis")) if normalized.get("analysis") is not None else None,
-                    _safe_float(normalized.get("close_price")),
-                    _safe_float(normalized.get("change_pct")),
-                    _safe_float(normalized.get("net_buy_amount")),
-                    _safe_float(normalized.get("buy_amount")),
-                    _safe_float(normalized.get("sell_amount")),
-                    _safe_float(normalized.get("lhb_turnover")),
-                    _safe_float(normalized.get("market_turnover")),
-                    _safe_float(normalized.get("net_buy_ratio")),
-                    _safe_float(normalized.get("turnover_ratio")),
-                    _safe_float(normalized.get("turnover_rate")),
-                    _safe_float(normalized.get("circulating_market_cap")),
-                    reason_str if reason_raw is not None else None,
-                    _safe_float(normalized.get("post_1d")),
-                    _safe_float(normalized.get("post_2d")),
-                    _safe_float(normalized.get("post_5d")),
-                    _safe_float(normalized.get("post_10d"))
-                ))
-                
-            if insert_rows:
-                cursor.executemany(sql, insert_rows)
-                logger.info(f"已批量写入 {date_str} 数据，共 {len(insert_rows)} 条记录")
-                
-        conn.commit()
-        cursor.close()
-        conn.close()
-        logger.info("数据库事务提交成功 (Commit completed)")
+        async with db.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                for date_str, rows in grouped_records.items():
+                    await cursor.execute("DELETE FROM lhb_detail WHERE trade_date = %s", (date_str,))
+                    insert_rows = []
+                    seen_keys = set()
+                    for item in rows:
+                        normalized = {KEY_MAPPING.get(k, k): v for k, v in item.items()}
+                        index_val = _safe_int(normalized.get("index"))
+                        if index_val is None:
+                            continue
+                        code_val = str(normalized.get("code", "")).strip()
+                        reason_raw = normalized.get("reason")
+                        reason_str = str(reason_raw) if reason_raw is not None else ""
+                        dedup_key = (code_val, reason_str[:100])
+                        if dedup_key in seen_keys:
+                            continue
+                        seen_keys.add(dedup_key)
+                        insert_rows.append((
+                            date_str, index_val, code_val,
+                            str(normalized.get("name", "")).strip(),
+                            str(normalized.get("analysis")) if normalized.get("analysis") is not None else None,
+                            _safe_float(normalized.get("close_price")),
+                            _safe_float(normalized.get("change_pct")),
+                            _safe_float(normalized.get("net_buy_amount")),
+                            _safe_float(normalized.get("buy_amount")),
+                            _safe_float(normalized.get("sell_amount")),
+                            _safe_float(normalized.get("lhb_turnover")),
+                            _safe_float(normalized.get("market_turnover")),
+                            _safe_float(normalized.get("net_buy_ratio")),
+                            _safe_float(normalized.get("turnover_ratio")),
+                            _safe_float(normalized.get("turnover_rate")),
+                            _safe_float(normalized.get("circulating_market_cap")),
+                            reason_str if reason_raw is not None else None,
+                            _safe_float(normalized.get("post_1d")),
+                            _safe_float(normalized.get("post_2d")),
+                            _safe_float(normalized.get("post_5d")),
+                            _safe_float(normalized.get("post_10d")),
+                        ))
+                    if insert_rows:
+                        await cursor.executemany(sql, insert_rows)
+                        logger.info(f"已批量写入 {date_str} 数据，共 {len(insert_rows)} 条")
+            await conn.commit()
+        logger.info("数据库事务提交成功")
         return True
     except Exception as e:
         logger.error(f"批量保存失败: {e}")
-        if conn:
-            conn.rollback()
-            conn.close()
         return False
 
 

@@ -23,27 +23,7 @@ from stock_ai_system.get_sentiment_data import (
     get_limit_up_down_timeseries
 )
 
-try:
-    from stock_ai_system.db_manager import DatabaseManager
-except ImportError:
-    try:
-        from db_manager import DatabaseManager
-    except ImportError:
-        class DatabaseManager:
-            def __init__(self):
-                pass
-            
-            def init_database(self):
-                pass
-            
-            def get_market_sentiment(self, trade_date=None):
-                return None
-            
-            def save_market_sentiment(self, data):
-                return True
-            
-            def save_limit_timeseries(self, data, trade_date):
-                return True
+from stock_ai_system.db_manager_async import get_async_db
 
 try:
     from xtquant import xtdata
@@ -57,9 +37,11 @@ from core.config import settings
 class SentimentService:
     """市场情绪数据服务类"""
 
+    @property
+    def db_manager(self):
+        return get_async_db()
+
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        self.db_manager.init_database()
         self._yesterday_zt_pool_cache = {}
 
         self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
@@ -183,7 +165,7 @@ class SentimentService:
             logger.warning(f"远程 QMT 获取昨日涨停表现失败: {e}")
             return None
 
-    def get_market_sentiment(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
+    async def get_market_sentiment(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
         获取市场情绪数据 - 优先获取实时数据
         
@@ -202,7 +184,7 @@ class SentimentService:
         if trade_date:
             try:
                 date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
-                historical_data = self.db_manager.get_market_sentiment(trade_date=date_obj)
+                historical_data = await self.db_manager.get_market_sentiment(trade_date=date_obj)
                 if historical_data:
                     logger.info(f"从数据库获取到 {trade_date} 的情绪数据")
                     return historical_data
@@ -233,7 +215,7 @@ class SentimentService:
                 
                 # 保存到数据库
                 try:
-                    self.db_manager.save_market_sentiment(result)
+                    await self.db_manager.save_market_sentiment(result)
                     logger.info("实时情绪数据已保存到数据库")
                 except Exception as e:
                     logger.warning(f"保存情绪数据到数据库失败: {e}")
@@ -244,7 +226,7 @@ class SentimentService:
         # 如果实时数据获取失败，从数据库获取今日数据
         try:
             logger.info("实时数据获取失败，尝试从数据库获取今日情绪数据")
-            existing_data = self.db_manager.get_market_sentiment()
+            existing_data = await self.db_manager.get_market_sentiment()
             if existing_data:
                 logger.info("从数据库获取到今日情绪数据")
                 existing_data['from_database'] = True
@@ -255,9 +237,9 @@ class SentimentService:
         
         # 如果今日数据也没有，回退到最近的历史数据
         logger.warning("今日数据不存在，尝试获取最近的历史数据")
-        return self._get_latest_sentiment_data(days_back=7)
+        return await self._get_latest_sentiment_data(days_back=7)
     
-    def _get_latest_sentiment_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
+    async def _get_latest_sentiment_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
         """获取最近的情绪历史数据作为回退"""
         import logging
         from datetime import timedelta
@@ -272,7 +254,7 @@ class SentimentService:
                 continue
                 
             try:
-                historical_data = self.db_manager.get_market_sentiment(trade_date=check_date)
+                historical_data = await self.db_manager.get_market_sentiment(trade_date=check_date)
                 if historical_data:
                     logger.info(f"找到 {check_date} 的情绪历史数据作为回退")
                     # 标记为历史数据
@@ -298,14 +280,14 @@ class SentimentService:
     
 
     
-    def get_sentiment_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_sentiment_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """
         获取情绪数据摘要
         
         返回:
             dict: 情绪数据摘要
         """
-        sentiment_data = self.get_market_sentiment(retry_count, force_refresh)
+        sentiment_data = await self.get_market_sentiment(retry_count, force_refresh)
         if not sentiment_data:
             return None
         
@@ -361,9 +343,9 @@ class SentimentService:
         """计算情绪分"""
         return calculate_sentiment_score(limit_up_count, continuous_board_rate, yesterday_change, bomb_rate)
     
-    def get_sentiment_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+    async def get_sentiment_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
         """从数据库获取情绪数据"""
-        return self.db_manager.get_market_sentiment(trade_date)
+        return await self.db_manager.get_market_sentiment(trade_date)
 
     # ---- 分时采样器 ----
 
@@ -380,23 +362,24 @@ class SentimentService:
         self._sampler_stop = threading.Event()
 
         def _sample_loop():
+            """采样循环 — 纯同步，使用独立的 DatabaseManager (mysql.connector)，不依赖异步连接池"""
+            # 采样器在独立线程中运行，使用同步 DB 驱动避免跨事件循环问题
+            from stock_ai_system.db_manager import DatabaseManager as SyncDB
+            sync_db = SyncDB()
             logger.info("涨跌停分时采样器已启动")
             first = True
             while not self._sampler_stop.is_set():
                 try:
                     now = datetime.now()
-                    # 仅交易日 9:25-15:05 采样
                     if now.weekday() < 5:
                         tm = now.hour * 60 + now.minute
-                        if 565 <= tm <= 905:  # 9:25-15:05
+                        if 565 <= tm <= 905:
                             if first:
-                                # 启动时立即采集第一个数据点
-                                self._sample_timeseries_point()
+                                self._do_sample(sync_db)
                                 first = False
-                            self._sample_timeseries_point()
+                            self._do_sample(sync_db)
                 except Exception as e:
                     logger.warning(f"分时采样异常: {e}")
-                # 每30秒采样一次
                 self._sampler_stop.wait(30)
 
         self._sampler_thread = threading.Thread(target=_sample_loop, daemon=True)
@@ -411,8 +394,8 @@ class SentimentService:
             self._sampler_stop.set()
             logger.info("涨跌停分时采样器已停止")
 
-    def _sample_timeseries_point(self):
-        """采集当前时刻的涨停/跌停数量并存入DB"""
+    def _do_sample(self, sync_db) -> None:
+        """采集当前时刻的涨停/跌停数量并存入DB（同步，使用独立 sync DB 实例）"""
         import logging
         logger = logging.getLogger(__name__)
         try:
@@ -435,7 +418,7 @@ class SentimentService:
                 "limit_up_count": up_count,
                 "limit_down_count": down_count,
             }
-            self.db_manager.save_limit_timeseries([point], now.date())
+            sync_db.save_limit_timeseries([point], now.date())
             logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count}")
         except Exception as e:
             logger.warning(f"分时采样数据获取失败: {e}")

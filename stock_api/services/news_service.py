@@ -16,6 +16,7 @@ stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from stock_ai_system.get_news_data import fetch_all_news
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
@@ -140,19 +141,11 @@ def extract_keywords(news_list: List[Dict[str, Any]], top_n: int = 150) -> List[
 class NewsService:
     """新闻情绪分析服务类"""
 
-    def __init__(self):
-        try:
-            from stock_ai_system.db_manager import DatabaseManager
-            self.db_manager = DatabaseManager()
-        except ImportError:
-            try:
-                from db_manager import DatabaseManager
-                self.db_manager = DatabaseManager()
-            except ImportError:
-                self.db_manager = None
-                logger.warning("DatabaseManager 不可用，新闻数据将不会持久化")
+    @property
+    def db_manager(self):
+        return get_async_db()
 
-    def get_news_overview(self, retry_count: int = 3, trade_date: str = None) -> Optional[Dict[str, Any]]:
+    async def get_news_overview(self, retry_count: int = 3, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
         获取新闻概览数据
 
@@ -165,12 +158,12 @@ class NewsService:
         """
         # 指定日期 → 从数据库查询历史数据
         if trade_date:
-            return self._get_overview_by_date(trade_date)
+            return await self._get_overview_by_date(trade_date)
 
         # 不指定日期 → 优先返回缓存，后台异步刷新
         if self.db_manager:
             try:
-                cached = self.db_manager.get_news_overview()
+                cached = await self.db_manager.get_news_overview()
                 if cached:
                     logger.info("返回数据库缓存，后台异步刷新中...")
                     cached["from_cache"] = True
@@ -179,9 +172,9 @@ class NewsService:
                 logger.warning(f"从数据库获取新闻缓存失败: {e}")
 
         # 无缓存时同步拉取
-        return self._do_news_refresh(retry_count)
+        return await self._do_news_refresh(retry_count)
 
-    def _get_overview_by_date(self, trade_date: str) -> Optional[Dict[str, Any]]:
+    async def _get_overview_by_date(self, trade_date: str) -> Optional[Dict[str, Any]]:
         """按指定日期从数据库构建概览数据"""
         if not self.db_manager:
             return None
@@ -194,21 +187,21 @@ class NewsService:
             return None
 
         # 1. 优先从 overview 表获取
-        overview = self.db_manager.get_news_overview(trade_date=target_date)
+        overview = await self.db_manager.get_news_overview(trade_date=target_date)
         if overview:
             overview["from_cache"] = True
             overview["update_time"] = overview.get("update_time", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             # 趋势以选定日期为基准重新计算
-            overview["trend"] = self._get_sentiment_trend(end_date=target_date)
+            overview["trend"] = await self._get_sentiment_trend(end_date=target_date)
             return overview
 
         # 2. 从 news_list 表实时计算
-        day_stats = self.db_manager.get_daily_sentiment_stats(target_date)
+        day_stats = await self.db_manager.get_daily_sentiment_stats(target_date)
         if not day_stats:
             logger.info(f"{trade_date} 无新闻数据")
             return None
 
-        news_list = self.db_manager.get_news_list(trade_date=target_date)
+        news_list = await self.db_manager.get_news_list(trade_date=target_date)
         keywords = extract_keywords(news_list) if news_list else []
 
         # 消极TOP
@@ -216,7 +209,7 @@ class NewsService:
         top_negative = sorted(negative_list, key=lambda x: x.get("sentiment_score", 0))[:10]
 
         # 趋势以选定日期为基准
-        trend = self._get_sentiment_trend(end_date=target_date)
+        trend = await self._get_sentiment_trend(end_date=target_date)
 
         return {
             "total_count": day_stats["total_count"],
@@ -233,19 +226,19 @@ class NewsService:
             "from_cache": False,
         }
 
-    def _do_news_refresh(self, retry_count: int = 3) -> Optional[Dict[str, Any]]:
+    async def _do_news_refresh(self, retry_count: int = 3) -> Optional[Dict[str, Any]]:
         """拉取新闻 → 情绪分类 → 增量入库 → 从数据库统计全量概览（供同步/后台调用）"""
         logger.info("开始获取新闻数据...")
-        news_list = fetch_all_news(retry_count)
+        news_list = await fetch_all_news(retry_count)
 
         if not news_list:
             logger.warning("未获取到任何新闻数据")
             # 即使实时拉取失败，仍尝试从数据库返回已有数据
             if self.db_manager:
                 today = date.today()
-                db_list = self.db_manager.get_news_list(trade_date=today)
+                db_list = await self.db_manager.get_news_list(trade_date=today)
                 if db_list:
-                    return self._build_overview_from_db(today)
+                    return await self._build_overview_from_db(today)
             return None
 
         # 情绪分类
@@ -258,12 +251,12 @@ class NewsService:
         # 增量入库
         if self.db_manager:
             try:
-                self.db_manager.save_news_list(news_list)
+                await self.db_manager.save_news_list(news_list)
                 logger.info(f"增量入库 {len(news_list)} 条新闻")
 
                 # 入库后从数据库读取今日全量数据来构建概览
                 today = date.today()
-                return self._build_overview_from_db(today)
+                return await self._build_overview_from_db(today)
             except Exception as e:
                 logger.warning(f"保存新闻数据到数据库失败: {e}")
 
@@ -278,7 +271,7 @@ class NewsService:
             [n for n in news_list if n["sentiment"] == "negative"],
             key=lambda x: x["sentiment_score"]
         )[:10]
-        trend = self._get_sentiment_trend()
+        trend = await self._get_sentiment_trend()
 
         return {
             "total_count": total,
@@ -295,20 +288,20 @@ class NewsService:
             "from_cache": False,
         }
 
-    def _build_overview_from_db(self, target_date: date) -> Optional[Dict[str, Any]]:
+    async def _build_overview_from_db(self, target_date: date) -> Optional[Dict[str, Any]]:
         """从数据库全量数据构建概览（入库后调用，确保统计准确）"""
         try:
-            day_stats = self.db_manager.get_daily_sentiment_stats(target_date)
+            day_stats = await self.db_manager.get_daily_sentiment_stats(target_date)
             if not day_stats or day_stats.get("total_count", 0) == 0:
                 return None
 
-            news_list = self.db_manager.get_news_list(trade_date=target_date)
+            news_list = await self.db_manager.get_news_list(trade_date=target_date)
             keywords = extract_keywords(news_list) if news_list else []
 
             negative_list = [n for n in news_list if n.get("sentiment") == "negative"]
             top_negative = sorted(negative_list, key=lambda x: x.get("sentiment_score", 0))[:10]
 
-            trend = self._get_sentiment_trend(end_date=target_date)
+            trend = await self._get_sentiment_trend(end_date=target_date)
 
             overview = {
                 "total_count": day_stats["total_count"],
@@ -326,14 +319,14 @@ class NewsService:
             }
 
             # 保存概览到数据库
-            self.db_manager.save_news_overview(overview, trade_date=target_date)
+            await self.db_manager.save_news_overview(overview, trade_date=target_date)
             logger.info(f"从数据库构建概览完成，今日共 {day_stats['total_count']} 条新闻")
             return overview
         except Exception as e:
             logger.warning(f"从数据库构建概览失败: {e}")
             return None
 
-    def get_news_list(self, retry_count: int = 3, sentiment: str = None, trade_date: str = None) -> List[Dict[str, Any]]:
+    async def get_news_list(self, retry_count: int = 3, sentiment: str = None, trade_date: str = None) -> List[Dict[str, Any]]:
         """
         增量获取新闻列表（带情绪标签）
 
@@ -352,7 +345,7 @@ class NewsService:
                 return []
             try:
                 target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
-                db_list = self.db_manager.get_news_list(trade_date=target_date, sentiment=sentiment)
+                db_list = await self.db_manager.get_news_list(trade_date=target_date, sentiment=sentiment)
                 logger.info(f"返回 {trade_date} 数据库新闻 {len(db_list)} 条")
                 return db_list
             except ValueError:
@@ -363,7 +356,7 @@ class NewsService:
                 return []
 
         # 1. 实时抓取最新新闻
-        news_list = fetch_all_news(retry_count)
+        news_list = await fetch_all_news(retry_count)
 
         # 2. 情绪分类 + 入库（增量，ON DUPLICATE KEY 自动去重）
         if news_list and self.db_manager:
@@ -374,7 +367,7 @@ class NewsService:
                 item["sentiment_score"] = result["score"]
 
             try:
-                self.db_manager.save_news_list(news_list)
+                await self.db_manager.save_news_list(news_list)
                 logger.info(f"增量入库 {len(news_list)} 条新闻")
             except Exception as e:
                 logger.warning(f"增量保存新闻列表失败: {e}")
@@ -383,7 +376,7 @@ class NewsService:
         if self.db_manager:
             try:
                 today = date.today()
-                db_list = self.db_manager.get_news_list(trade_date=today, sentiment=sentiment)
+                db_list = await self.db_manager.get_news_list(trade_date=today, sentiment=sentiment)
                 if db_list:
                     logger.info(f"返回今日数据库新闻 {len(db_list)} 条")
                     return db_list
@@ -440,51 +433,47 @@ class NewsService:
 
         return []
 
-    def _get_popularity_candidates(self, target_date: date) -> List[Dict[str, Any]]:
+    async def _get_popularity_candidates(self, target_date: date) -> List[Dict[str, Any]]:
         if not self.db_manager:
             return []
         try:
-            conn = self.db_manager.get_connection()
-            if not conn:
-                return []
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute(
-                """
-                SELECT platform, `rank`, code, name, price, change_pct, concept, reason, board_status
-                FROM popularity_rank
-                WHERE trade_date = %s
-                ORDER BY `rank` ASC
-                LIMIT 80
-                """,
-                (target_date,)
-            )
-            rows = cursor.fetchall()
-            cursor.close()
-            conn.close()
-            return [
-                {
-                    "code": str(row.get("code", "")),
-                    "name": str(row.get("name", "")),
-                    "change_pct": float(row.get("change_pct") or 0),
-                    "rank": int(row.get("rank") or 999),
-                    "concept": str(row.get("concept", "")),
-                    "reason": str(row.get("reason", "")),
-                    "board_status": str(row.get("board_status", "")),
-                    "source": str(row.get("platform", "")),
-                }
-                for row in rows
-            ]
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(dictionary=True) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT platform, `rank`, code, name, price, change_pct, concept, reason, board_status
+                        FROM popularity_rank
+                        WHERE trade_date = %s
+                        ORDER BY `rank` ASC
+                        LIMIT 80
+                        """,
+                        (target_date,)
+                    )
+                    rows = await cursor.fetchall()
+                    return [
+                        {
+                            "code": str(row.get("code", "")),
+                            "name": str(row.get("name", "")),
+                            "change_pct": float(row.get("change_pct") or 0),
+                            "rank": int(row.get("rank") or 999),
+                            "concept": str(row.get("concept", "")),
+                            "reason": str(row.get("reason", "")),
+                            "board_status": str(row.get("board_status", "")),
+                            "source": str(row.get("platform", "")),
+                        }
+                        for row in rows
+                    ]
         except Exception as e:
             logger.debug(f"读取人气榜候选失败: {e}")
             return []
 
-    def _get_stock_candidates(self, target_date: date) -> List[Dict[str, Any]]:
+    async def _get_stock_candidates(self, target_date: date) -> List[Dict[str, Any]]:
         candidates = []
         seen = set()
 
         if self.db_manager:
             try:
-                core_data = self.db_manager.get_core_leader(trade_date=target_date) or {}
+                core_data = await self.db_manager.get_core_leader(trade_date=target_date) or {}
                 for item in core_data.get("leaders", []):
                     code = str(item.get("code", ""))
                     if not code or code in seen:
@@ -507,7 +496,7 @@ class NewsService:
             except Exception as e:
                 logger.debug(f"读取核心龙头候选失败: {e}")
 
-        for item in self._get_popularity_candidates(target_date):
+        for item in await self._get_popularity_candidates(target_date):
             code = str(item.get("code", ""))
             if not code or code in seen:
                 continue
@@ -565,7 +554,7 @@ class NewsService:
             for _, item in scored[:limit]
         ]
 
-    def get_potential_news(
+    async def get_potential_news(
         self,
         trade_date: str = None,
         limit: int = 2,
@@ -581,11 +570,11 @@ class NewsService:
             logger.warning(f"无效日期格式: {trade_date}")
             return []
 
-        news_list = self.db_manager.get_news_list(trade_date=target_date)
+        news_list = await self.db_manager.get_news_list(trade_date=target_date)
         if not news_list:
             return []
 
-        candidates = self._get_stock_candidates(target_date)
+        candidates = await self._get_stock_candidates(target_date)
         ranked_news = sorted(
             news_list,
             key=lambda item: (
@@ -631,22 +620,22 @@ class NewsService:
             text = text.replace(sep, ",")
         return [item.strip() for item in text.split(",") if item.strip()]
 
-    def _get_hot_sector_names(self, target_date: date, limit: int = 50) -> List[str]:
+    async def _get_hot_sector_names(self, target_date: date, limit: int = 50) -> List[str]:
         if not self.db_manager:
             return []
         try:
-            rows = self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
+            rows = await self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
             return [str(item.get("sector_name", "")).strip() for item in rows if item.get("sector_name")]
         except Exception as e:
             logger.debug(f"读取热点题材失败: {e}")
             return []
 
-    def _get_hot_sector_map(self, target_date: date, limit: int = 50) -> Dict[str, Dict[str, float]]:
+    async def _get_hot_sector_map(self, target_date: date, limit: int = 50) -> Dict[str, Dict[str, float]]:
         """获取热点板块资金数据查找表 {sector_name: {netMoneyFlow, turnover}}"""
         if not self.db_manager:
             return {}
         try:
-            rows = self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
+            rows = await self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
             result = {}
             for item in rows:
                 name = str(item.get("sector_name", "")).strip()
@@ -834,7 +823,7 @@ class NewsService:
             "raw": row,
         }
 
-    def _fetch_limit_up_stocks_from_source(self, target_date: date) -> List[Dict[str, Any]]:
+    async def _fetch_limit_up_stocks_from_source(self, target_date: date) -> List[Dict[str, Any]]:
         """从东方财富涨停池获取完整涨停股明细，并缓存到数据库。"""
         try:
             import akshare as ak
@@ -855,28 +844,28 @@ class NewsService:
                     stocks.append(normalized)
 
             if stocks and self.db_manager:
-                self.db_manager.save_limit_up_stocks(stocks, trade_date=target_date, replace=True)
+                await self.db_manager.save_limit_up_stocks(stocks, trade_date=target_date, replace=True)
             return stocks
         except Exception as e:
             logger.warning(f"获取完整涨停池失败: {e}")
             return []
 
-    def _get_complete_limit_up_stocks(self, target_date: date, refresh: bool = False) -> List[Dict[str, Any]]:
+    async def _get_complete_limit_up_stocks(self, target_date: date, refresh: bool = False) -> List[Dict[str, Any]]:
         if not self.db_manager:
             return []
 
         if not refresh:
-            stocks = self.db_manager.get_limit_up_stocks(trade_date=target_date)
+            stocks = await self.db_manager.get_limit_up_stocks(trade_date=target_date)
             if stocks:
                 return stocks
 
-        stocks = self._fetch_limit_up_stocks_from_source(target_date)
+        stocks = await self._fetch_limit_up_stocks_from_source(target_date)
         if stocks:
             return stocks
 
-        return self.db_manager.get_limit_up_stocks(trade_date=target_date)
+        return await self.db_manager.get_limit_up_stocks(trade_date=target_date)
 
-    def get_news_limit_stocks(
+    async def get_news_limit_stocks(
         self,
         trade_date: str = None,
         group_limit: int = 8,
@@ -893,10 +882,10 @@ class NewsService:
             logger.warning(f"无效日期格式: {trade_date}")
             return {"tradeDate": trade_date or "", "groups": []}
 
-        limit_stocks = self._get_complete_limit_up_stocks(target_date, refresh=refresh)
+        limit_stocks = await self._get_complete_limit_up_stocks(target_date, refresh=refresh)
         data_source = "limit_up_stocks"
         if not limit_stocks:
-            core_data = self.db_manager.get_core_leader(trade_date=target_date) or {}
+            core_data = await self.db_manager.get_core_leader(trade_date=target_date) or {}
             limit_stocks = core_data.get("leaders", []) or []
             data_source = "core_leader_fallback"
 
@@ -909,7 +898,7 @@ class NewsService:
             }
 
         try:
-            news_list = self.db_manager.get_news_list(trade_date=target_date) or []
+            news_list = await self.db_manager.get_news_list(trade_date=target_date) or []
         except Exception as e:
             logger.debug(f"读取新闻列表失败: {e}")
             news_list = []
@@ -923,11 +912,11 @@ class NewsService:
 
         popularity_map = {
             item.get("code"): item
-            for item in self._get_popularity_candidates(target_date)
+            for item in await self._get_popularity_candidates(target_date)
             if item.get("code")
         }
-        hot_sector_names = self._get_hot_sector_names(target_date)
-        hot_sector_map = self._get_hot_sector_map(target_date)
+        hot_sector_names = await self._get_hot_sector_names(target_date)
+        hot_sector_map = await self._get_hot_sector_map(target_date)
 
         grouped = {}
         group_order = []
@@ -1013,7 +1002,7 @@ class NewsService:
             "groups": groups,
         }
 
-    def _get_sentiment_trend(self, days: int = 7, end_date: date = None) -> List[Dict[str, Any]]:
+    async def _get_sentiment_trend(self, days: int = 7, end_date: date = None) -> List[Dict[str, Any]]:
         """
         获取近N天的情绪趋势（始终从 news_list 表实时聚合，确保与当日数据一致）
 
@@ -1035,7 +1024,7 @@ class NewsService:
             check_date = end_date - timedelta(days=i)
             try:
                 # 始终从 news_list 表实时聚合统计（数据源的真实值）
-                day_stats = self.db_manager.get_daily_sentiment_stats(check_date)
+                day_stats = await self.db_manager.get_daily_sentiment_stats(check_date)
                 if day_stats and day_stats.get("total_count", 0) > 0:
                     trend.append({
                         "date": check_date.strftime("%Y-%m-%d"),
@@ -1067,7 +1056,7 @@ class NewsService:
 
         return trend
 
-    def get_ai_overview(self, retry_count: int = 3, trade_date: str = None) -> Dict[str, Any]:
+    async def get_ai_overview(self, retry_count: int = 3, trade_date: str = None) -> Dict[str, Any]:
         """
         获取 AI 新闻分析聚合数据
 
@@ -1076,7 +1065,7 @@ class NewsService:
         cycleSentiment, industryTrends
         """
         analysis_date = self._resolve_analysis_date(trade_date)
-        overview = self.get_news_overview(retry_count=retry_count, trade_date=trade_date)
+        overview = await self.get_news_overview(retry_count=retry_count, trade_date=trade_date)
         if not overview:
             overview = {
                 "total_count": 0, "positive_count": 0, "neutral_count": 0,
@@ -1095,7 +1084,7 @@ class NewsService:
         sentiment_score = self._calc_sentiment_index(overview, trend)
 
         # --- 较昨日新闻数量变化 ---
-        news_count_change = self._calc_news_count_change(analysis_date, total, trend)
+        news_count_change = await self._calc_news_count_change(analysis_date, total, trend)
 
         # --- 市场特征分析 ---
         market_profile = self._analyze_market_profile(
@@ -1146,18 +1135,18 @@ class NewsService:
             logger.warning(f"无效日期格式: {trade_date}")
             return date.today()
 
-    def _calc_news_count_change(self, analysis_date: date, current_count: int, trend: list = None) -> Dict[str, Any]:
+    async def _calc_news_count_change(self, analysis_date: date, current_count: int, trend: list = None) -> Dict[str, Any]:
         """计算较昨日新闻数量变化。"""
         previous_date = analysis_date - timedelta(days=1)
         previous_count = None
 
         if self.db_manager:
             try:
-                prev_stats = self.db_manager.get_daily_sentiment_stats(previous_date)
+                prev_stats = await self.db_manager.get_daily_sentiment_stats(previous_date)
                 if prev_stats:
                     previous_count = int(prev_stats.get("total_count", 0))
                 else:
-                    prev_overview = self.db_manager.get_news_overview(trade_date=previous_date)
+                    prev_overview = await self.db_manager.get_news_overview(trade_date=previous_date)
                     if prev_overview:
                         previous_count = int(prev_overview.get("total_count", 0))
             except Exception as e:

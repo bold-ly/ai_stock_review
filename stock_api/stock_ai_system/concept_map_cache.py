@@ -1,11 +1,12 @@
 """
-概念板块映射 — 文件缓存模块
+概念板块映射 — 文件缓存模块（异步版）
 
-数据源: 东方财富原生 API (替代 AKShare)
-- 1 次调用获取全部 486 个概念板块列表
-- 逐板块调用获取成分股，构建 股票代码→概念列表 反向映射
-- 结果缓存到 JSON 文件，服务启动时加载到内存
+数据源: 东方财富原生 API
+- 并发获取全部概念板块成分股，构建 股票代码→概念列表 反向映射
+- 结果缓存到 JSON 文件，仅当日有效
+- 加载时自动校验缓存日期，过期则触发重建
 """
+import asyncio
 import json
 import logging
 import os
@@ -16,55 +17,25 @@ from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-# 缓存文件路径（相对于 stock_api 目录）
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "cache")
 CACHE_FILE = os.path.join(CACHE_DIR, "stock_concept_map.json")
-
-# 东方财富 API 配置
-EASTMONEY_API = "https://push2.eastmoney.com/webguest/api/qt/clist/get"
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0"
 
 # 内存缓存（进程生命周期内有效）
 _memory_cache: Optional[Dict[str, List[str]]] = None
 
 
-def _fetch_json(params: dict) -> dict:
-    """带重试的东方财富 API 请求"""
-    import requests
-
-    for attempt in range(3):
-        try:
-            resp = requests.get(
-                EASTMONEY_API,
-                params=params,
-                headers={"User-Agent": UA},
-                timeout=15,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            if data.get("rc") == 0:
-                return data
-            logger.warning(f"API 返回 rc={data.get('rc')}, 重试 {attempt+1}/3")
-        except Exception as e:
-            logger.warning(f"API 请求失败 (attempt {attempt+1}/3): {e}")
-            time.sleep(1)
-    return {}
+async def _fetch_json(params: dict) -> dict:
+    """带重试的异步 API 请求（复用 eastmoney_api）"""
+    from stock_ai_system.eastmoney_api import _api_get
+    return await _api_get("https://push2.eastmoney.com/webguest/api/qt/clist/get", params)
 
 
-def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[str]]:
-    """
-    通过东方财富原生 API 构建 股票代码→概念列表 反向映射
-
-    参数:
-        max_sectors: 最多扫描的概念板块数量
-
-    返回:
-        {code: [concept_name, ...]}
-    """
+async def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[str]]:
+    """通过东方财富 API 构建 股票代码→概念列表 反向映射（异步并发）"""
     logger.info("开始通过东方财富 API 构建概念板块映射...")
     start_time = time.time()
 
-    # 1. 获取全部概念板块列表（分页拉取，单页上限100）
+    # 1. 获取全部概念板块列表（分页并发拉取）
     FETCH_PZ = 100
     base_params = {
         "timil": 1, "np": 1, "fltt": 1, "invt": 2,
@@ -74,7 +45,7 @@ def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[st
         "ut": "fa5fd1943c7b386f172d6893dbfba10b",
         "wbp2u": "|0|0|0|web",
     }
-    data = _fetch_json(base_params)
+    data = await _fetch_json(base_params)
     if not data:
         logger.error("获取概念板块列表失败")
         return {}
@@ -82,70 +53,74 @@ def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[st
     total = data.get("data", {}).get("total", 0)
     sectors = list(data.get("data", {}).get("diff", []))
 
-    # 并发拉取剩余页
     pages = (total + FETCH_PZ - 1) // FETCH_PZ
     if pages > 1:
-        from concurrent.futures import ThreadPoolExecutor, as_completed
+        sem = asyncio.Semaphore(5)
 
-        def _fetch_page(pn):
+        async def _fetch_page(pn):
             p = dict(base_params)
             p["pn"] = str(pn)
-            return _fetch_json(p)
+            async with sem:
+                return await _fetch_json(p)
 
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            futures = {pool.submit(_fetch_page, pn): pn for pn in range(2, pages + 1)}
-            for future in as_completed(futures):
-                try:
-                    page_data = future.result()
-                    if page_data:
-                        sectors.extend(page_data.get("data", {}).get("diff", []))
-                except Exception as e:
-                    logger.warning(f"概念板块列表分页 {futures[future]} 失败: {e}")
+        tasks = [_fetch_page(pn) for pn in range(2, pages + 1)]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        for page_data in results:
+            if page_data and not isinstance(page_data, Exception):
+                sectors.extend(page_data.get("data", {}).get("diff", []))
 
-    # 应用 max_sectors 限制
     if max_sectors and len(sectors) > max_sectors:
         sectors = sectors[:max_sectors]
 
     logger.info(f"获取到 {len(sectors)} 个概念板块 (共 {total} 个)")
 
-    # 2. 逐板块获取成分股
+    # 2. 并发获取每个板块的成分股（Semaphore=5 限流）
     stock_map = defaultdict(set)
     success = 0
     fail = 0
+    completed = 0
+    lock = asyncio.Lock()
+    sem = asyncio.Semaphore(5)
 
+    async def _fetch_one_sector(i: int, code: str, name: str):
+        nonlocal success, fail, completed
+        async with sem:
+            params = {
+                "timil": 1, "np": 1, "fltt": 1, "invt": 2,
+                "fs": f"b:{code}+f:!50",
+                "fields": "f12",
+                "fid": "f3", "pn": 1, "pz": 500, "po": 1, "dect": 1,
+                "ut": "fa5fd1943c7b386f172d6893dbfba10b",
+                "wbp2u": "|0|0|0|web",
+            }
+            sector_data = await _fetch_json(params)
+            if not sector_data:
+                async with lock:
+                    fail += 1
+                return
+            stocks_list = sector_data.get("data", {}).get("diff", [])
+            async with lock:
+                for stock in stocks_list:
+                    stock_code = stock.get("f12", "")
+                    if stock_code and len(stock_code) == 6:
+                        stock_map[stock_code].add(name)
+                success += 1
+                completed += 1
+                if completed % 50 == 0:
+                    elapsed = time.time() - start_time
+                    logger.info(f"进度: {completed}/{len(sectors)}, 已耗时 {elapsed:.1f}s")
+            # 速率控制
+            await asyncio.sleep(0.05)
+
+    tasks = []
     for i, sector in enumerate(sectors):
         code = sector.get("f12", "")
         name = sector.get("f14", "")
         if not code:
             continue
+        tasks.append(_fetch_one_sector(i, code, name))
 
-        params = {
-            "timil": 1, "np": 1, "fltt": 1, "invt": 2,
-            "fs": f"b:{code}+f:!50",
-            "fields": "f12",
-            "fid": "f3", "pn": 1, "pz": 500, "po": 1, "dect": 1,
-            "ut": "fa5fd1943c7b386f172d6893dbfba10b",
-            "wbp2u": "|0|0|0|web",
-        }
-        sector_data = _fetch_json(params)
-        if not sector_data:
-            fail += 1
-            continue
-
-        stocks = sector_data.get("data", {}).get("diff", [])
-        for stock in stocks:
-            stock_code = stock.get("f12", "")
-            if stock_code and len(stock_code) == 6:
-                stock_map[stock_code].add(name)
-
-        success += 1
-
-        if (i + 1) % 50 == 0:
-            elapsed = time.time() - start_time
-            logger.info(f"进度: {i+1}/{len(sectors)}, 已耗时 {elapsed:.1f}s")
-
-        # 速率控制，避免被封
-        time.sleep(0.05)
+    await asyncio.gather(*tasks, return_exceptions=True)
 
     result = {k: list(v)[:10] for k, v in stock_map.items()}
     elapsed = time.time() - start_time
@@ -159,20 +134,19 @@ def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[st
 
 
 def save_concept_map(mapping: Dict[str, List[str]]) -> None:
-    """将概念映射保存到 JSON 文件"""
+    """将概念映射保存到 JSON 文件（同步，IO 毫秒级）"""
     os.makedirs(CACHE_DIR, exist_ok=True)
     cache_data = {
         "update_date": datetime.now().strftime("%Y-%m-%d"),
         "stock_count": len(mapping),
         "map": mapping,
     }
-    # 原子写入：先写临时文件再重命名
     tmp_path = CACHE_FILE + ".tmp"
     try:
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(cache_data, f, ensure_ascii=False)
         os.replace(tmp_path, CACHE_FILE)
-        logger.info(f"概念映射已缓存到 {CACHE_FILE}")
+        logger.info(f"概念映射已缓存到 {CACHE_FILE} ({len(mapping)} 只股票)")
     except Exception as e:
         logger.error(f"写入缓存文件失败: {e}")
         if os.path.exists(tmp_path):
@@ -181,18 +155,20 @@ def save_concept_map(mapping: Dict[str, List[str]]) -> None:
 
 def load_concept_map(force_reload: bool = False) -> Dict[str, List[str]]:
     """
-    从 JSON 文件加载概念映射到内存
+    从 JSON 文件加载概念映射到内存（仅当天缓存有效）
 
     参数:
         force_reload: 是否强制重新从文件加载（忽略内存缓存）
 
     返回:
-        {code: [concept_name, ...]}
+        {code: [concept_name, ...]}  或 {} 表示缓存过期/不存在
     """
     global _memory_cache
 
     if _memory_cache is not None and not force_reload:
         return _memory_cache
+
+    today = datetime.now().strftime("%Y-%m-%d")
 
     if not os.path.exists(CACHE_FILE):
         logger.warning(f"缓存文件不存在: {CACHE_FILE}")
@@ -201,9 +177,13 @@ def load_concept_map(force_reload: bool = False) -> Dict[str, List[str]]:
     try:
         with open(CACHE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
+        cache_date = data.get("update_date", "")
+        if cache_date != today:
+            logger.info(f"概念映射缓存已过期 ({cache_date} != {today})，将触发重建")
+            return {}
+
         _memory_cache = data.get("map", {})
-        update_date = data.get("update_date", "unknown")
-        logger.info(f"概念映射加载完成: {len(_memory_cache)} 只股票 (日期: {update_date})")
+        logger.info(f"概念映射加载完成: {len(_memory_cache)} 只股票 (日期: {cache_date})")
         return _memory_cache
     except Exception as e:
         logger.error(f"加载缓存文件失败: {e}")

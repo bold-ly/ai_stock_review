@@ -41,7 +41,7 @@ async def get_index_kline(
 ):
     """获取主要指数的分时数据 (QMT数据源)"""
     try:
-        result = qmt_service.get_index_intraday(
+        result = await qmt_service.get_index_intraday(
             name=name,
             period=period,
             start_time=start_time,
@@ -70,7 +70,7 @@ async def get_symbol_kline(
 ):
     """通用 K线数据获取 (QMT数据源)"""
     try:
-        result = qmt_service.get_symbol_intraday(
+        result = await qmt_service.get_symbol_intraday(
             symbol=symbol,
             period=period,
             start_time=start_time,

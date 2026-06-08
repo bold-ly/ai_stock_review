@@ -17,7 +17,7 @@ async def get_core_leader_analysis(
 ):
     """获取核心龙头分析数据"""
     try:
-        data = core_leader_service.get_analysis(
+        data = await core_leader_service.get_analysis(
             retry_count=retry_count,
             trade_date=trade_date,
         )

@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from datetime import datetime, date
 from typing import Optional, Dict, Any
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 # 直接导入原有的函数
 from stock_ai_system.get_limit_board_data import (
     get_limit_board_statistics,
@@ -23,10 +23,13 @@ class LimitBoardService:
     """涨停板数据服务类"""
     
     def __init__(self):
-        self.db_manager = DatabaseManager()
-        self.db_manager.init_database()
-    
-    def get_limit_board_statistics(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
+        pass
+
+    @property
+    def db_manager(self):
+        return get_async_db()
+
+    async def get_limit_board_statistics(self, retry_count: int = 3, force_refresh: bool = False, trade_date: str = None) -> Optional[Dict[str, Any]]:
         """
         获取涨停板统计数据 - 优先获取实时数据
         
@@ -55,14 +58,14 @@ class LimitBoardService:
                             result['is_historical'] = False
                             result['data_source'] = result.get('data_source', '东方财富')
                             try:
-                                self.db_manager.save_limit_board_statistics(result)
+                                await self.db_manager.save_limit_board_statistics(result)
                             except Exception:
                                 pass
                             return result
                     except Exception as e:
                         logger.warning(f"实时获取今日涨停板数据失败: {e}")
 
-                historical_data = self.db_manager.get_limit_board_statistics(trade_date=date_obj)
+                historical_data = await self.db_manager.get_limit_board_statistics(trade_date=date_obj)
                 if historical_data:
                     logger.info(f"从数据库获取到 {trade_date} 的涨停板数据")
                     return historical_data
@@ -85,7 +88,7 @@ class LimitBoardService:
                 
                 # 保存到数据库
                 try:
-                    self.db_manager.save_limit_board_statistics(result)
+                    await self.db_manager.save_limit_board_statistics(result)
                     logger.info("实时涨停板数据已保存到数据库")
                 except Exception as e:
                     logger.warning(f"保存涨停板数据到数据库失败: {e}")
@@ -96,7 +99,7 @@ class LimitBoardService:
         # 如果实时数据获取失败，从数据库获取今日数据
         try:
             logger.info("实时数据获取失败，尝试从数据库获取今日涨停板数据")
-            existing_data = self.db_manager.get_limit_board_statistics()
+            existing_data = await self.db_manager.get_limit_board_statistics()
             if existing_data:
                 logger.info("从数据库获取到今日涨停板数据")
                 existing_data['from_database'] = True
@@ -107,9 +110,9 @@ class LimitBoardService:
         
         # 如果今日数据也没有，回退到最近的历史数据
         logger.warning("今日数据不存在，尝试获取最近的历史数据")
-        return self._get_latest_limit_board_data(days_back=7)
+        return await self._get_latest_limit_board_data(days_back=7)
     
-    def _get_latest_limit_board_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
+    async def _get_latest_limit_board_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
         """获取最近的涨停板历史数据作为回退"""
         import logging
         from datetime import timedelta
@@ -124,7 +127,7 @@ class LimitBoardService:
                 continue
                 
             try:
-                historical_data = self.db_manager.get_limit_board_statistics(trade_date=check_date)
+                historical_data = await self.db_manager.get_limit_board_statistics(trade_date=check_date)
                 if historical_data:
                     logger.info(f"找到 {check_date} 的涨停板历史数据作为回退")
                     # 标记为历史数据
@@ -150,14 +153,14 @@ class LimitBoardService:
     
 
     
-    def get_limit_board_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_limit_board_summary(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """
         获取涨停板数据摘要
         
         返回:
             dict: 涨停板数据摘要
         """
-        statistics_data = self.get_limit_board_statistics(retry_count, force_refresh)
+        statistics_data = await self.get_limit_board_statistics(retry_count, force_refresh)
         if not statistics_data:
             return None
         
@@ -190,14 +193,14 @@ class LimitBoardService:
         
         return summary
     
-    def get_board_ladder_analysis(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_board_ladder_analysis(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """
         获取连板梯队分析
         
         返回:
             dict: 连板梯队分析数据
         """
-        statistics_data = self.get_limit_board_statistics(retry_count, force_refresh)
+        statistics_data = await self.get_limit_board_statistics(retry_count, force_refresh)
         if not statistics_data:
             return None
         
@@ -229,14 +232,14 @@ class LimitBoardService:
         
         return ladder_analysis
     
-    def get_bomb_rate_analysis(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_bomb_rate_analysis(self, retry_count: int = 3, force_refresh: bool = False) -> Optional[Dict[str, Any]]:
         """
         获取炸板率分析
         
         返回:
             dict: 炸板率分析数据
         """
-        statistics_data = self.get_limit_board_statistics(retry_count, force_refresh)
+        statistics_data = await self.get_limit_board_statistics(retry_count, force_refresh)
         if not statistics_data:
             return None
         
@@ -271,6 +274,6 @@ class LimitBoardService:
         
         return bomb_analysis
     
-    def get_statistics_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+    async def get_statistics_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
         """从数据库获取涨停板统计数据"""
-        return self.db_manager.get_limit_board_statistics(trade_date)
+        return await self.db_manager.get_limit_board_statistics(trade_date)

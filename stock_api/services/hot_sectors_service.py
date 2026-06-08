@@ -5,6 +5,7 @@
 import sys
 import os
 import logging
+import asyncmy
 from datetime import datetime, date
 from typing import Optional, List, Dict, Any
 
@@ -12,7 +13,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
@@ -20,14 +21,11 @@ logger = logging.getLogger(__name__)
 class HotSectorsService:
     """热点题材板块服务"""
 
-    def __init__(self):
-        try:
-            self.db_manager = DatabaseManager()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用")
+    @property
+    def db_manager(self):
+        return get_async_db()
 
-    def get_sectors(self, trade_date: str = None, limit: int = 50) -> Optional[List[Dict[str, Any]]]:
+    async def get_sectors(self, trade_date: str = None, limit: int = 50) -> Optional[List[Dict[str, Any]]]:
         """
         获取热点题材板块数据（优先读分析数据，fallback 到实时快照）
 
@@ -48,13 +46,13 @@ class HotSectorsService:
                 target_date = datetime.now().date()
 
             # 优先读分析数据
-            result = self.db_manager.get_hot_sectors(
+            result = await self.db_manager.get_hot_sectors(
                 trade_date=target_date,
                 limit=limit
             )
             # 分析数据为空则尝试读实时快照
             if not result:
-                result = self.db_manager.get_concept_board_snapshot(
+                result = await self.db_manager.get_concept_board_snapshot(
                     trade_date=target_date,
                     limit=limit
                 )
@@ -63,7 +61,7 @@ class HotSectorsService:
             logger.warning(f"获取热点板块数据失败: {e}")
             return None
 
-    def get_concept_board_realtime(
+    async def get_concept_board_realtime(
         self,
         page: int = 1,
         page_size: int = 500,
@@ -84,13 +82,13 @@ class HotSectorsService:
         try:
             from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard
 
-            result = fetch_board_multi_day()
+            result = await fetch_board_multi_day()
             items = result.get("items", [])
 
             # 并发拉取所有板块成分股，提取领涨/领跌股前四后四
             if items:
                 logger.info(f"开始拉取 {len(items)} 个板块的成分股领涨/领跌数据...")
-                leader_laggard_map = fetch_all_boards_leader_laggard(items, max_workers=10)
+                leader_laggard_map = await fetch_all_boards_leader_laggard(items, max_workers=10)
 
                 # 合并到每个 item
                 for item in items:
@@ -115,11 +113,11 @@ class HotSectorsService:
                 # 存入新表
                 trade_date = datetime.now().date()
                 if save_to_db and self.db_manager:
-                    self.db_manager.save_concept_board_daily(
+                    await self.db_manager.save_concept_board_daily(
                         items=items,
                         trade_date=trade_date,
                     )
-                    self.db_manager.save_board_leader_stocks_batch(
+                    await self.db_manager.save_board_leader_stocks_batch(
                         leader_laggard_map, trade_date
                     )
 
@@ -132,7 +130,7 @@ class HotSectorsService:
             logger.error(f"获取概念板块多日行情失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
 
-    def get_concept_board_history(
+    async def get_concept_board_history(
         self, trade_date: str = None, window: str = "今日", limit: int = 500
     ) -> Dict[str, Any]:
         """
@@ -156,7 +154,7 @@ class HotSectorsService:
             else:
                 target_date = datetime.now().date()
 
-            items = self.db_manager.get_concept_board_daily(
+            items = await self.db_manager.get_concept_board_daily(
                 trade_date=target_date,
                 window=window,
                 limit=limit,
@@ -164,7 +162,7 @@ class HotSectorsService:
 
             # 读取领涨/领跌股前四后四
             if items:
-                leader_map = self.db_manager.get_board_leader_stocks(
+                leader_map = await self.db_manager.get_board_leader_stocks(
                     trade_date=target_date
                 )
                 for item in items:
@@ -181,12 +179,13 @@ class HotSectorsService:
                 "total": len(items),
                 "tradeDate": str(target_date),
                 "window": window,
+                "cachedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
         except Exception as e:
             logger.warning(f"获取概念板块历史数据失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
 
-    def get_board_stocks(self, board_code: str) -> Dict[str, Any]:
+    async def get_board_stocks(self, board_code: str) -> Dict[str, Any]:
         """
         获取指定概念板块的成分股列表（含实时行情，按涨跌幅降序）
 
@@ -200,7 +199,7 @@ class HotSectorsService:
         """
         try:
             from stock_ai_system.eastmoney_api import fetch_board_constituent_stocks
-            return fetch_board_constituent_stocks(board_code)
+            return await fetch_board_constituent_stocks(board_code)
         except Exception as e:
             logger.error(f"获取板块成分股失败 ({board_code}): {e}")
             return {"items": [], "total": 0, "boardName": ""}
@@ -220,21 +219,20 @@ class HotSectorsService:
             logger.error(f"热点板块分析失败: {e}")
             return False
 
-    def get_available_dates(self, limit: int = 60) -> List[str]:
+    async def get_available_dates(self, limit: int = 60) -> List[str]:
         """获取数据库中有数据的日期列表（含分析数据和实时快照）"""
         if not self.db_manager:
             return []
         try:
-            conn = self.db_manager.get_connection()
-            cursor = conn.cursor()
-            cursor.execute(
-                "SELECT DISTINCT trade_date FROM hot_sectors ORDER BY trade_date DESC LIMIT %s",
-                (limit,),
-            )
-            dates = [str(row[0]) for row in cursor.fetchall()]
-            cursor.close()
-            conn.close()
-            return dates
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT DISTINCT trade_date FROM hot_sectors ORDER BY trade_date DESC LIMIT %s",
+                        (limit,),
+                    )
+                    rows = await cursor.fetchall()
+                    dates = [str(row['trade_date']) for row in rows]
+                    return dates
         except Exception as e:
             logger.warning(f"获取可用日期失败: {e}")
             return []

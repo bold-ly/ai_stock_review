@@ -7,6 +7,7 @@ from models.common import BaseResponse
 from models.sentiment import MarketSentiment, SentimentSummary, TimeseriesItem
 from services.sentiment_service import SentimentService
 
+
 router = APIRouter()
 sentiment_service = SentimentService()
 
@@ -48,10 +49,11 @@ async def get_market_sentiment(
 ):
     """获取完整市场情绪数据"""
     try:
-        data = sentiment_service.get_market_sentiment(
+        # 市场情绪数据涉及 ~3-5 次 AKShare 调用（20-60s），await service directly（service is now async）
+        data = await sentiment_service.get_market_sentiment(
             retry_count=retry_count,
             force_refresh=force_refresh,
-            trade_date=trade_date
+            trade_date=trade_date,
         )
         
         if not data:
@@ -114,9 +116,9 @@ async def get_sentiment_summary(
 ):
     """获取市场情绪摘要"""
     try:
-        data = sentiment_service.get_sentiment_summary(
+        data = await sentiment_service.get_sentiment_summary(
             retry_count=retry_count,
-            force_refresh=force_refresh
+            force_refresh=force_refresh,
         )
         
         if not data:
@@ -263,7 +265,7 @@ async def get_sentiment_from_db(
             except ValueError:
                 raise HTTPException(status_code=400, detail="日期格式错误，请使用YYYY-MM-DD格式")
         
-        data = sentiment_service.get_sentiment_from_db(trade_date=date_obj)
+        data = await sentiment_service.get_sentiment_from_db(trade_date=date_obj)
         
         if not data:
             message = f"数据库中未找到日期 {trade_date} 的情绪数据" if trade_date else "数据库中未找到历史情绪数据"

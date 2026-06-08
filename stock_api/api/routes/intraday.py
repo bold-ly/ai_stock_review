@@ -60,9 +60,9 @@ async def get_single_intraday_data(
             target_date=parsed_date,
             retry_count=retry_count
         )
-        
+
         return IntradayDataResponse(**result)
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取分时数据失败: {str(e)}")
 
@@ -92,7 +92,7 @@ async def get_intraday_data_with_fallback(
 ):
     """获取分时数据（带回溯功能）"""
     try:
-        result = intraday_service.get_intraday_data_with_fallback_service(
+        result = await intraday_service.get_intraday_data_with_fallback_service(
             em_code=em_code,
             name=name,
             max_days_back=max_days_back
@@ -118,7 +118,7 @@ async def get_batch_intraday_data(request: BatchIntradayRequest):
             if "em_code" not in index_info or "name" not in index_info:
                 raise HTTPException(status_code=400, detail=f"第 {i+1} 个指数配置缺少必要字段 em_code 或 name")
         
-        result = intraday_service.get_batch_intraday_data(
+        result = await intraday_service.get_batch_intraday_data(
             indices=request.indices,
             target_date=request.target_date,
             max_days_back=request.max_days_back
@@ -166,7 +166,7 @@ async def get_intraday_by_code(
         
         if index_code in qmt_mapping:
             qmt_name = qmt_mapping[index_code]
-            qmt_result = qmt_service.get_index_intraday(
+            qmt_result = await qmt_service.get_index_intraday(
                 name=qmt_name,
                 period="1m",
                 count=240
@@ -177,7 +177,7 @@ async def get_intraday_by_code(
         
         # 如果 QMT 失败，回退到原有逻辑
         if not result:
-            result = intraday_service.get_intraday_data_with_fallback_service(
+            result = await intraday_service.get_intraday_data_with_fallback_service(
                 em_code=index_code,
                 name=index_name,
                 max_days_back=max_days_back
@@ -274,7 +274,7 @@ async def get_intraday_from_db(
         # 从数据库获取历史数据
         # 注意：这里需要实现从数据库获取分时数据的逻辑
         # 目前先使用回溯逻辑作为替代
-        result = intraday_service.get_intraday_data_with_fallback_service(
+        result = await intraday_service.get_intraday_data_with_fallback_service(
             em_code=index_code,
             name=index_name,
             max_days_back=15  # 回溯15天查找历史数据
@@ -364,7 +364,7 @@ async def get_default_intraday_data(
             {"em_code": "000688", "name": "科创综指"},
         ]
         
-        result = intraday_service.get_batch_intraday_data(
+        result = await intraday_service.get_batch_intraday_data(
             indices=default_indices,
             target_date=None,
             max_days_back=max_days_back
