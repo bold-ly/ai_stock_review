@@ -463,6 +463,19 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_code_concept_date (code, concept_name, update_date),
                 INDEX idx_code (code), INDEX idx_update_date (update_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 题材趋势缓存表 ---
+            """CREATE TABLE IF NOT EXISTS theme_trend_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                period INT NOT NULL DEFAULT 20,
+                data_type VARCHAR(20) NOT NULL COMMENT 'scatter/table',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON序列化的计算结果',
+                total_count INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_period_type (trade_date, period, data_type),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -1846,3 +1859,48 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"读取概念映射错误: {e}")
             return {} if code else {}
+
+    # ══════════════════════════════════════════════════════════
+    #  题材趋势缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_theme_trend_cache(self, trade_date: date, period: int,
+                                     data_type: str, data: list, total_count: int) -> bool:
+        """保存题材趋势计算结果缓存"""
+        import json as _json
+        try:
+            data_json = _json.dumps(data, ensure_ascii=False, default=str)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO theme_trend_cache
+                           (trade_date, period, data_type, data_json, total_count)
+                           VALUES (%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_json=new.data_json, total_count=new.total_count""",
+                        (trade_date, period, data_type, data_json, total_count))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存题材趋势缓存失败 ({data_type}, {trade_date}): {e}")
+            return False
+
+    async def get_theme_trend_cache(self, trade_date: date, period: int,
+                                    data_type: str) -> list:
+        """读取题材趋势缓存"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT data_json, total_count FROM theme_trend_cache "
+                        "WHERE trade_date = %s AND period = %s AND data_type = %s",
+                        (trade_date, period, data_type))
+                    row = await cursor.fetchone()
+            if row:
+                data = _json.loads(row["data_json"])
+                return data
+            return []
+        except Exception as e:
+            logger.error(f"读取题材趋势缓存失败 ({data_type}, {trade_date}): {e}")
+            return []
