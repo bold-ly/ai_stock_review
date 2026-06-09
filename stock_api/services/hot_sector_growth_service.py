@@ -85,6 +85,7 @@ class HotSectorGrowthService:
         trade_date: str = None,
         page: int = 1,
         page_size: int = 15,
+        force_refresh: bool = False,
     ) -> Dict[str, Any]:
         """
         获取热点板块涨幅数据（涨停股票列表）
@@ -93,16 +94,17 @@ class HotSectorGrowthService:
             trade_date: 交易日期 YYYY-MM-DD，默认今日
             page: 页码
             page_size: 每页条数
+            force_refresh: 是否强制刷新（跳过缓存，直接调AKShare并入库），供调度器使用
 
         返回:
-            {items: [...], total: int, tradeDate: str, source: str}
+            {items: [...], total: int, tradeDate: str, source: str, cachedAt: str}
         """
         # 解析日期
         if trade_date:
             try:
                 target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
             except ValueError:
-                return {"items": [], "total": 0, "tradeDate": trade_date, "source": "error"}
+                return {"items": [], "total": 0, "tradeDate": trade_date, "source": "error", "cachedAt": ""}
         else:
             target_date = date.today()
 
@@ -112,40 +114,50 @@ class HotSectorGrowthService:
                 "items": [], "total": 0,
                 "tradeDate": target_date.strftime("%Y-%m-%d"),
                 "source": "future_date",
+                "cachedAt": "",
                 "message": "该日期尚未到来，无法获取数据"
             }
 
-        # 1. 优先从数据库缓存读取
-        if self.db_manager:
+        # 1. 优先从数据库缓存读取（force_refresh 时跳过）
+        if not force_refresh and self.db_manager:
             try:
                 cached = await self.db_manager.get_limit_up_stocks(trade_date=target_date)
                 if cached:
                     items = self._transform_from_db(cached)
                     total = len(items)
                     paged = self._paginate(items, page, page_size)
+                    # 从数据库记录中取最新的 created_at 作为缓存时间
+                    cached_at = ""
+                    if cached:
+                        first_created = cached[0].get("created_at")
+                        if first_created:
+                            cached_at = str(first_created) if isinstance(first_created, str) else first_created.strftime("%Y-%m-%d %H:%M:%S")
                     return {
                         "items": paged,
                         "total": total,
                         "tradeDate": target_date.strftime("%Y-%m-%d"),
                         "source": "database",
+                        "cachedAt": cached_at,
                     }
             except Exception as e:
                 logger.warning(f"数据库读取缓存失败: {e}")
 
-        # 2. 缓存未命中，调用 AKShare 获取
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        # 2. 缓存未命中（或 force_refresh），调用 AKShare 获取
         try:
             raw_items = await self._fetch_from_akshare(target_date)
         except Exception as e:
             logger.error(f"AKShare 获取涨停数据失败: {e}")
-            return {"items": [], "total": 0, "tradeDate": target_date.strftime("%Y-%m-%d"), "source": "error"}
+            return {"items": [], "total": 0, "tradeDate": target_date.strftime("%Y-%m-%d"), "source": "error", "cachedAt": ""}
 
         if not raw_items:
-            return {"items": [], "total": 0, "tradeDate": target_date.strftime("%Y-%m-%d"), "source": "akshare_empty"}
+            return {"items": [], "total": 0, "tradeDate": target_date.strftime("%Y-%m-%d"), "source": "akshare_empty", "cachedAt": now_str}
 
         # 3. 转换数据
         items = self._transform_from_akshare(raw_items, target_date)
 
-        # 4. 入库缓存（异步，不阻塞返回）
+        # 4. 入库缓存
         if self.db_manager:
             try:
                 db_records = self._to_db_records(raw_items, target_date)
@@ -162,6 +174,7 @@ class HotSectorGrowthService:
             "total": total,
             "tradeDate": target_date.strftime("%Y-%m-%d"),
             "source": "akshare",
+            "cachedAt": now_str,
         }
 
     async def _fetch_from_akshare(self, target_date: date) -> List[Dict[str, Any]]:

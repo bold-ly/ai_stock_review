@@ -116,6 +116,24 @@ async def _job_market_increase():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P1.5: 热点板块涨幅（涨停股池）— 每 5 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_hot_sector_growth():
+    """拉取当日涨停股池，存入 limit_up_stocks 表"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新涨停股池...")
+        from services.hot_sector_growth_service import HotSectorGrowthService
+        svc = HotSectorGrowthService()
+        result = await svc.get_hot_sector_growth(force_refresh=True)
+        logger.info(f"[定时] 涨停股池刷新完成: {result.get('total', 0)} 只 (来源: {result.get('source', '?')})")
+    except Exception as e:
+        logger.error(f"[定时] 涨停股池刷新失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P2: 新闻抓取 — 每 5 分钟
 # ══════════════════════════════════════════════════════════════
 
@@ -177,6 +195,13 @@ def _register_all_jobs():
         IntervalTrigger(minutes=5),
         id="news_fetch",
         name="新闻预抓取",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_hot_sector_growth,
+        IntervalTrigger(minutes=5),
+        id="hot_sector_growth",
+        name="涨停股池刷新",
         replace_existing=True,
     )
     scheduler.add_job(

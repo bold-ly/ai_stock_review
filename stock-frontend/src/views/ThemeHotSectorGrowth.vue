@@ -34,6 +34,7 @@
     <section class="table-panel">
       <div class="table-header">
         <h3 class="table-title">热点板块涨幅数据 <span class="total-count">({{ totalCount }} 条)</span></h3>
+        <span v-if="cachedAt" class="cache-time">数据更新于 {{ cachedAt }}</span>
       </div>
       
       <div class="table-wrap">
@@ -119,6 +120,7 @@ const currentPage = ref(1)
 const pageSize = ref(15)
 const totalCount = ref(0)
 const dataList = ref([])
+const cachedAt = ref('')
 
 // 获取数据
 const fetchData = async () => {
@@ -129,13 +131,15 @@ const fetchData = async () => {
       page: currentPage.value,
       pageSize: pageSize.value
     })
-    
+
     if (res && res.success) {
       dataList.value = res.data.items || []
       totalCount.value = res.data.total || 0
+      cachedAt.value = res.data.cachedAt || ''
     } else {
       dataList.value = []
       totalCount.value = 0
+      cachedAt.value = ''
     }
   } catch (error) {
     console.error('获取热点板块涨幅数据失败:', error)
@@ -288,6 +292,12 @@ onMounted(() => {
   color: #8792a8;
   font-size: 14px;
   margin-left: 4px;
+}
+
+.cache-time {
+  font-size: 12px;
+  color: #a0aab4;
+  margin-left: 16px;
 }
 
 .table-wrap {
