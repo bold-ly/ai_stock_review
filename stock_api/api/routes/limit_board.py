@@ -466,3 +466,37 @@ async def get_limit_board_effect_from_db(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"从数据库获取打板效应数据失败: {str(e)}")
+
+
+@router.get("/sentiment/short-term", response_model=BaseResponse)
+async def get_short_term_sentiment(
+    days: int = Query(20, description="获取最近N天的数据", ge=5, le=60),
+    end_date: Optional[str] = Query(None, description="结束日期(YYYY-MM-DD)")
+):
+    """获取短线交易情绪历史数据"""
+    try:
+        data = await limit_board_service.get_short_term_sentiment_history(days=days, end_date=end_date)
+        return BaseResponse(
+            success=True,
+            message="获取短线交易情绪历史数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取短线交易情绪历史数据失败: {str(e)}")
+
+
+@router.get("/sentiment/promotion-rate", response_model=BaseResponse)
+async def get_promotion_rate(
+    days: int = Query(20, description="获取最近N天的数据", ge=5, le=60),
+    end_date: Optional[str] = Query(None, description="结束日期(YYYY-MM-DD)")
+):
+    """获取板数晋级率历史数据"""
+    try:
+        data = await limit_board_service.get_promotion_rate_history(days=days, end_date=end_date)
+        return BaseResponse(
+            success=True,
+            message="获取板数晋级率历史数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取板数晋级率历史数据失败: {str(e)}")

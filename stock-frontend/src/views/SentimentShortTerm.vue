@@ -6,7 +6,16 @@
         <div class="control-pill date-pill">
           <el-icon class="muted"><Filter /></el-icon>
           <span class="muted">选择日期</span>
-          <span class="font-bold ml-2 mr-2">2026-05-06</span>
+          <el-date-picker
+            v-model="currentDate"
+            type="date"
+            placeholder="选择日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            class="custom-date-picker ml-2 mr-2"
+            :clearable="false"
+            style="width: 140px"
+          />
           <el-icon class="muted"><Calendar /></el-icon>
           <span class="muted ml-4">日期范围</span>
           <el-select v-model="dateRangeType" class="custom-select" style="width: 100px; margin-left: 8px;">
@@ -28,7 +37,7 @@
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
         
-        <span class="data-hint">最新: 2026年06月03日 查询: 2026年06月03日 往前30天</span>
+        <span class="data-hint">基准日期: {{ currentDate }} 往前 {{ dateRangeType }} 天</span>
       </div>
     </div>
 
@@ -93,11 +102,21 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { Filter, Refresh, Calendar } from '@element-plus/icons-vue'
 import ShortTermSentimentChart from '@/components/sentiment/ShortTermSentimentChart.vue'
 import PromotionRateChart from '@/components/sentiment/PromotionRateChart.vue'
 import { getShortTermSentimentData, getPromotionRateData } from '@/api/sentimentShortTerm'
+
+const getTodayDate = () => {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const currentDate = ref(getTodayDate())
 
 const loading = ref(false)
 const dateRangeType = ref('7')
@@ -110,9 +129,17 @@ const promotionData = ref([])
 const fetchData = async () => {
   loading.value = true
   try {
+    const params1 = {
+      days: parseInt(dateRangeType.value),
+      end_date: currentDate.value
+    }
+    const params2 = {
+      days: parseInt(dateRangeTypeBottom.value),
+      end_date: currentDate.value
+    }
     const [sentimentRes, promotionRes] = await Promise.all([
-      getShortTermSentimentData(),
-      getPromotionRateData()
+      getShortTermSentimentData(params1),
+      getPromotionRateData(params2)
     ])
     
     if (sentimentRes.success) {
@@ -137,6 +164,10 @@ const handleAutoRefreshChange = (val) => {
     fetchData()
   }
 }
+
+watch([currentDate, dateRangeType, dateRangeTypeBottom], () => {
+  fetchData()
+})
 
 onMounted(() => {
   fetchData()

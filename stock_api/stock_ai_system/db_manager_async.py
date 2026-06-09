@@ -935,6 +935,44 @@ class AsyncDatabaseManager:
             logger.error(f"读取涨停板统计数据错误: {e}")
             return None
 
+    async def get_limit_board_statistics_history(self, limit: int = 30, end_date: str = None) -> List[Dict[str, Any]]:
+        """批量拉取最近 N 天的涨停板统计数据，按日期正序排列"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 使用子查询按日期去重取最新一条，再外层排序
+                    query = """SELECT t.* FROM limit_board_statistics t
+                           INNER JOIN (
+                               SELECT trade_date, MAX(trade_time) as max_time
+                               FROM limit_board_statistics
+                               {where_clause}
+                               GROUP BY trade_date
+                           ) max_t ON t.trade_date = max_t.trade_date AND t.trade_time = max_t.max_time
+                           ORDER BY t.trade_date DESC LIMIT %s"""
+                    where_clause = "WHERE trade_date <= %s" if end_date else ""
+                    formatted_query = query.format(where_clause=where_clause)
+                    
+                    if end_date:
+                        await cursor.execute(formatted_query, (end_date, limit))
+                    else:
+                        await cursor.execute(formatted_query, (limit,))
+                    rows = await cursor.fetchall()
+            if rows:
+                results = []
+                # 反转列表，使其按日期正序排列 (最老的在前)
+                for row in reversed(rows):
+                    row['date'] = row['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                    # Convert Decimals to float
+                    for key in row:
+                        if hasattr(row[key], 'normalize'):  # Simple decimal check
+                            row[key] = float(row[key])
+                    results.append(row)
+                return results
+            return []
+        except Exception as e:
+            logger.error(f"读取历史涨停板统计数据错误: {e}")
+            return []
+
     # ══════════════════════════════════════════════════════════
     #  每日涨停股明细
     # ══════════════════════════════════════════════════════════
@@ -1068,6 +1106,42 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"读取打板效应数据错误: {e}")
             return None
+
+    async def get_limit_board_effect_history(self, limit: int = 30, end_date: str = None) -> List[Dict[str, Any]]:
+        """批量拉取最近 N 天的打板效应数据，按日期正序排列"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 使用子查询按日期去重取最新一条，再外层排序
+                    query = """SELECT t.* FROM limit_board_effect t
+                           INNER JOIN (
+                               SELECT trade_date, MAX(trade_time) as max_time
+                               FROM limit_board_effect
+                               {where_clause}
+                               GROUP BY trade_date
+                           ) max_t ON t.trade_date = max_t.trade_date AND t.trade_time = max_t.max_time
+                           ORDER BY t.trade_date DESC LIMIT %s"""
+                    where_clause = "WHERE trade_date <= %s" if end_date else ""
+                    formatted_query = query.format(where_clause=where_clause)
+                    
+                    if end_date:
+                        await cursor.execute(formatted_query, (end_date, limit))
+                    else:
+                        await cursor.execute(formatted_query, (limit,))
+                    rows = await cursor.fetchall()
+            if rows:
+                results = []
+                for row in reversed(rows):
+                    row['date'] = row['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                    for key in row:
+                        if hasattr(row[key], 'normalize'):
+                            row[key] = float(row[key])
+                    results.append(row)
+                return results
+            return []
+        except Exception as e:
+            logger.error(f"读取历史打板效应数据错误: {e}")
+            return []
 
     # ══════════════════════════════════════════════════════════
     #  热点题材板块

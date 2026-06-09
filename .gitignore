@@ -5,3 +5,12 @@
 test.py
 .clinerules
 .codegraph/.gitignore
+# Comet / Superpowers skills
+.agents/
+.claude/
+docs/superpowers/
+node_modules/
+package-lock.json
+package.json
+skills-lock.json
+stock_api/cache/stock_concept_map.json
