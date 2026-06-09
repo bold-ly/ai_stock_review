@@ -661,3 +661,89 @@ async def fetch_lhb_stock_set(start_date: str, end_date: str) -> Set[str]:
     except Exception as e:
         logger.warning(f"获取龙虎榜数据失败: {e}")
     return codes
+
+
+# ── 个股F10基本信息 ──────────────────────────────────────────
+
+def _code_to_f10_market(code: str) -> str:
+    """将6位股票代码转为F10接口所需格式：CODE.SH / CODE.SZ"""
+    code = str(code).strip()
+    if code.startswith(("6", "9")):
+        return f"{code}.SH"
+    return f"{code}.SZ"
+
+F10_URL = "https://emweb.securities.eastmoney.com/PC_HSF10/CompanySurvey/PageAjax"
+
+
+async def fetch_stock_profile(code: str) -> dict:
+    """
+    获取个股F10基本信息（东方财富数据源）
+
+    参数:
+        code: 6位股票代码
+
+    返回:
+        {code, name, mainBusiness, operatingScope}
+    """
+    f10_code = _code_to_f10_market(code)
+    try:
+        data = await _api_get(F10_URL, {"code": f10_code}, timeout=10)
+        if not data:
+            return {}
+        jbzl_list = data.get("jbzl", [])
+        if not jbzl_list:
+            return {}
+        jbzl = jbzl_list[0]
+        return {
+            "code": code,
+            "name": jbzl.get("SECURITY_NAME_ABBR", ""),
+            "mainBusiness": jbzl.get("ORG_PROFILE", ""),
+            "operatingScope": jbzl.get("BUSINESS_SCOPE", ""),
+        }
+    except Exception as e:
+        logger.warning(f"获取F10信息失败 ({code}): {e}")
+        return {}
+
+
+async def fetch_stock_profile_batch(codes: List[str], max_workers: int = 10) -> Dict[str, dict]:
+    """
+    批量获取个股F10基本信息
+
+    参数:
+        codes: 股票代码列表
+        max_workers: 并发数
+
+    返回:
+        {code: {code, name, mainBusiness, operatingScope}, ...}
+    """
+    if not codes:
+        return {}
+    result: Dict[str, dict] = {}
+    sem = asyncio.Semaphore(max_workers)
+    completed = 0
+    total = len(codes)
+    lock = asyncio.Lock()
+
+    async def _fetch_one(code: str):
+        nonlocal completed
+        async with sem:
+            profile = await fetch_stock_profile(code)
+        async with lock:
+            completed += 1
+            if completed % 20 == 0:
+                logger.info(f"  F10批量进度: {completed}/{total}")
+        if profile:
+            return code, profile
+        return code, {}
+
+    tasks = [_fetch_one(c) for c in codes]
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    for item in results:
+        if isinstance(item, Exception):
+            continue
+        code, profile = item
+        if profile:
+            result[code] = profile
+
+    logger.info(f"F10批量完成: {len(result)}/{total}")
+    return result

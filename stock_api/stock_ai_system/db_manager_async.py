@@ -476,6 +476,18 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_date_period_type (trade_date, period, data_type),
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 题材搜索结果缓存表 ---
+            """CREATE TABLE IF NOT EXISTS theme_search_cache (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                keyword VARCHAR(100) NOT NULL COMMENT '搜索关键词',
+                trade_date DATE NOT NULL COMMENT '交易日期',
+                result_json MEDIUMTEXT NOT NULL COMMENT '搜索结果JSON',
+                total_count INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_keyword_date (keyword, trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -1903,4 +1915,47 @@ class AsyncDatabaseManager:
             return []
         except Exception as e:
             logger.error(f"读取题材趋势缓存失败 ({data_type}, {trade_date}): {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  题材搜索结果缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_theme_search_cache(self, keyword: str, trade_date: date,
+                                      items: list, total_count: int) -> bool:
+        """保存题材搜索结果缓存"""
+        import json as _json
+        try:
+            data_json = _json.dumps(items, ensure_ascii=False, default=str)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO theme_search_cache
+                           (keyword, trade_date, result_json, total_count)
+                           VALUES (%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           result_json=new.result_json, total_count=new.total_count""",
+                        (keyword, trade_date, data_json, total_count))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存题材搜索缓存失败 ({keyword}): {e}")
+            return False
+
+    async def get_theme_search_cache(self, keyword: str, trade_date: date) -> list:
+        """读取题材搜索结果缓存"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT result_json FROM theme_search_cache "
+                        "WHERE keyword = %s AND trade_date = %s",
+                        (keyword, trade_date))
+                    row = await cursor.fetchone()
+            if row:
+                return _json.loads(row["result_json"])
+            return []
+        except Exception as e:
+            logger.error(f"读取题材搜索缓存失败 ({keyword}): {e}")
             return []
