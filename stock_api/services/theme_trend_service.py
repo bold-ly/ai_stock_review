@@ -69,40 +69,60 @@ class ThemeTrendService:
             period: 计算周期天数，默认20
 
         返回:
-            {data: [{name, x, y, isPositive}, ...], total: int, tradeDate: str}
+            {data: [{name, x, y, isPositive}, ...], total: int, tradeDate: str, cachedAt: str}
         """
+        end_date = date or datetime.now().strftime("%Y-%m-%d")
+        target_date_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
+
+        # 1. 优先读缓存
+        try:
+            from stock_ai_system.db_manager_async import get_async_db
+            db = get_async_db()
+            if db:
+                cached = await db.get_theme_trend_cache(target_date_obj, period, "scatter")
+                if cached:
+                    logger.info(f"散点图命中缓存: {len(cached)} 条 ({end_date}, period={period})")
+                    return {
+                        "data": cached,
+                        "total": len(cached),
+                        "tradeDate": end_date,
+                        "cachedAt": "",
+                        "fromCache": True,
+                    }
+        except Exception as e:
+            logger.warning(f"散点图读缓存失败: {e}")
+
+        # 2. 缓存未命中，实时计算
         try:
             from stock_ai_system.eastmoney_api import (
                 fetch_board_multi_day,
                 fetch_board_kline_batch,
             )
 
-            # 1. 获取板块列表
+            # 获取板块列表
             board_result = await fetch_board_multi_day()
             board_items = board_result.get("items", [])
             if not board_items:
-                return {"data": [], "total": 0, "tradeDate": date or ""}
+                return {"data": [], "total": 0, "tradeDate": end_date, "cachedAt": "", "fromCache": False}
 
-            # 2. 计算日期范围
-            end_date = date or datetime.now().strftime("%Y-%m-%d")
+            # 计算日期范围
             start_dt = datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=period * 2)
             start_date = start_dt.strftime("%Y-%m-%d")
 
-            # 3. 批量拉取板块K线
+            # 批量拉取板块K线
             board_codes = [item["sectorCode"] for item in board_items if item.get("sectorCode")]
             logger.info(f"散点图: 拉取 {len(board_codes)} 个板块的 {period} 日K线...")
             kline_map = await fetch_board_kline_batch(
                 board_codes, start_date, end_date, max_workers=10
             )
 
-            # 4. 计算每个板块的涨幅和波动率
+            # 计算每个板块的涨幅和波动率
             scatter_data = []
             for item in board_items:
                 code = item.get("sectorCode", "")
                 name = item.get("sectorName", "")
                 klines = kline_map.get(code, [])
 
-                # 取最近 period 根K线
                 if len(klines) > period:
                     klines = klines[-period:]
 
@@ -120,14 +140,25 @@ class ThemeTrendService:
                 })
 
             logger.info(f"散点图数据: {len(scatter_data)} 个板块")
+
+            # 3. 入库缓存
+            if db:
+                try:
+                    await db.save_theme_trend_cache(
+                        target_date_obj, period, "scatter", scatter_data, len(scatter_data))
+                except Exception as e:
+                    logger.warning(f"散点图写缓存失败: {e}")
+
             return {
                 "data": scatter_data,
                 "total": len(scatter_data),
                 "tradeDate": end_date,
+                "cachedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "fromCache": False,
             }
         except Exception as e:
             logger.error(f"获取散点图数据失败: {e}")
-            return {"data": [], "total": 0, "tradeDate": date or ""}
+            return {"data": [], "total": 0, "tradeDate": date or "", "cachedAt": "", "fromCache": False}
 
     async def get_line_data(
         self,
@@ -242,50 +273,68 @@ class ThemeTrendService:
         返回:
             {data: [{id, name, sectorCode, coreIncrease, twentyDayIncrease,
                      annualVolatility, rangeIncrease, rangeVolatility, rangeDays}, ...],
-             total: int, tradeDate: str}
+             total: int, tradeDate: str, cachedAt: str, fromCache: bool}
         """
+        end_date = date or datetime.now().strftime("%Y-%m-%d")
+        target_date_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
+
+        # 1. 优先读缓存
+        try:
+            from stock_ai_system.db_manager_async import get_async_db
+            db = get_async_db()
+            if db:
+                cached = await db.get_theme_trend_cache(target_date_obj, period, "table")
+                if cached:
+                    logger.info(f"表格命中缓存: {len(cached)} 条 ({end_date}, period={period})")
+                    return {
+                        "data": cached,
+                        "total": len(cached),
+                        "tradeDate": end_date,
+                        "cachedAt": "",
+                        "fromCache": True,
+                    }
+        except Exception as e:
+            logger.warning(f"表格读缓存失败: {e}")
+
+        # 2. 缓存未命中，实时计算
         try:
             from stock_ai_system.eastmoney_api import (
                 fetch_board_multi_day,
                 fetch_board_kline_batch,
             )
 
-            # 1. 获取板块列表
+            # 获取板块列表
             board_result = await fetch_board_multi_day()
             board_items = board_result.get("items", [])
             if not board_items:
-                return {"data": [], "total": 0, "tradeDate": date or ""}
+                return {"data": [], "total": 0, "tradeDate": end_date, "cachedAt": "", "fromCache": False}
 
-            # 2. 计算日期范围
-            end_date = date or datetime.now().strftime("%Y-%m-%d")
+            # 计算日期范围
             start_dt = datetime.strptime(end_date, "%Y-%m-%d") - timedelta(days=period * 2)
             start_date = start_dt.strftime("%Y-%m-%d")
 
-            # 3. 批量拉取板块K线
+            # 批量拉取板块K线
             board_codes = [item["sectorCode"] for item in board_items if item.get("sectorCode")]
             logger.info(f"表格: 拉取 {len(board_codes)} 个板块K线...")
             kline_map = await fetch_board_kline_batch(
                 board_codes, start_date, end_date, max_workers=10
             )
 
-            # 4. 计算指标
+            # 计算指标
             table_data = []
             for idx, item in enumerate(board_items):
                 code = item.get("sectorCode", "")
                 name = item.get("sectorName", "")
                 klines = kline_map.get(code, [])
 
-                # 20日数据
                 klines_20 = klines[-period:] if len(klines) >= period else klines
                 twenty_day_increase = _calc_period_return(klines_20)
                 annual_volatility = _calc_annual_volatility(klines_20)
 
-                # 区间数据（全部K线）
                 range_increase = _calc_period_return(klines)
                 range_volatility = _calc_annual_volatility(klines)
                 range_days = len(klines)
 
-                # 核心涨幅 = 领涨股当日涨幅
                 leader_change = item.get("leaderChange", 0)
                 core_increase = f"+{leader_change:.2f}" if leader_change > 0 else f"{leader_change:.2f}"
 
@@ -302,14 +351,25 @@ class ThemeTrendService:
                 })
 
             logger.info(f"表格数据: {len(table_data)} 个板块")
+
+            # 3. 入库缓存
+            if db:
+                try:
+                    await db.save_theme_trend_cache(
+                        target_date_obj, period, "table", table_data, len(table_data))
+                except Exception as e:
+                    logger.warning(f"表格写缓存失败: {e}")
+
             return {
                 "data": table_data,
                 "total": len(table_data),
                 "tradeDate": end_date,
+                "cachedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "fromCache": False,
             }
         except Exception as e:
             logger.error(f"获取表格数据失败: {e}")
-            return {"data": [], "total": 0, "tradeDate": date or ""}
+            return {"data": [], "total": 0, "tradeDate": date or "", "cachedAt": "", "fromCache": False}
 
     async def get_stocks_data(
         self, sector_code: str, period: int = 20
