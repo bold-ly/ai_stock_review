@@ -41,9 +41,9 @@ async def get_hot_sectors_analysis(
     默认读取数据库缓存；指定 refresh=true 时触发全量重新分析
     """
     try:
-        # 触发重新分析（await service directly — service is now async）
+        # 触发重新分析（异步，约10-20秒）
         if refresh:
-            success = hot_sectors_service.trigger_analysis()
+            success = await hot_sectors_service.trigger_analysis()
             if not success:
                 raise HTTPException(status_code=500, detail="热点板块分析失败")
 
@@ -57,24 +57,24 @@ async def get_hot_sectors_analysis(
             data = []
             message = "查询日期无热点板块数据"
         else:
-            # 转为驼峰格式
+            # get_sectors 已返回统一 camelCase 格式
             data = []
             for item in raw:
                 data.append({
-                    "sectorName": item.get("sector_name", ""),
-                    "avgChange": float(item.get("avg_change", 0)),
-                    "limitUpCount": int(item.get("limit_up_count", 0)),
-                    "leaderStock": item.get("leader_stock", ""),
-                    "leaderCode": item.get("leader_code", ""),
-                    "leaderChange": float(item.get("leader_change", 0)),
+                    "sectorName": item.get("sectorName", ""),
+                    "avgChange": float(item.get("changePct", 0)),
+                    "limitUpCount": int(item.get("limitUpCount", 0)),
+                    "leaderStock": item.get("leaderStock", ""),
+                    "leaderCode": item.get("leaderCode", ""),
+                    "leaderChange": float(item.get("leaderChange", 0)),
                     "strength": item.get("strength", "轮动"),
-                    "stockCount": int(item.get("stock_count", 0)),
+                    "stockCount": int(item.get("stockCount", 0)),
                     "rank": int(item.get("rank", 0)),
-                    "upCount": int(item.get("up_count", 0)),
-                    "downCount": int(item.get("down_count", 0)),
-                    "netMoneyFlow": float(item.get("net_money_flow", 0)),
+                    "upCount": int(item.get("upCount", 0)),
+                    "downCount": int(item.get("downCount", 0)),
+                    "netMoneyFlow": float(item.get("netMoneyFlow", 0)),
                     "turnover": float(item.get("turnover", 0)),
-                    "tradeDate": str(item.get("trade_date", "")),
+                    "tradeDate": str(item.get("tradeDate", "")),
                     "updateTime": item.get("date", ""),
                 })
             message = f"获取成功，共 {len(data)} 个板块"

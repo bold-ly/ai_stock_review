@@ -64,6 +64,24 @@ async def _job_concept_board_realtime():
                 item["laggardCode"] = item["laggardStocks"][0]["code"]
                 item["laggardChange"] = item["laggardStocks"][0]["changePct"]
 
+        # 强度标签
+        for item in items:
+            up = int(item.get("upCount", 0))
+            down = int(item.get("downCount", 0))
+            stock_count = up + down
+            up_ratio = up / stock_count if stock_count > 0 else 0
+            chg = float(item.get("changePct", 0))
+            if chg >= 5 and up_ratio >= 0.8:
+                item["strength"] = "极强"
+            elif chg >= 4 and up_ratio >= 0.7:
+                item["strength"] = "强势"
+            elif chg >= 3 and up_ratio >= 0.6:
+                item["strength"] = "较强"
+            elif chg >= 2 and up_ratio >= 0.5:
+                item["strength"] = "关注"
+            else:
+                item["strength"] = "轮动"
+
         from stock_ai_system.db_manager_async import get_async_db
         db = get_async_db()
         await db.save_concept_board_daily(items=items, trade_date=trade_date)

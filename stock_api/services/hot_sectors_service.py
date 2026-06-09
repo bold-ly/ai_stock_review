@@ -27,14 +27,16 @@ class HotSectorsService:
 
     async def get_sectors(self, trade_date: str = None, limit: int = 50) -> Optional[List[Dict[str, Any]]]:
         """
-        获取热点题材板块数据（优先读分析数据，fallback 到实时快照）
+        获取热点题材板块数据（多源fallback，统一返回camelCase格式）
+
+        读取优先级: hot_sectors 表 → concept_board_snapshot → concept_board_daily
 
         参数:
             trade_date: 日期 (YYYY-MM-DD)，不指定则用今日
             limit: 返回数量
 
         返回:
-            list: 板块数据列表
+            list: 板块数据列表 (camelCase: sectorName, changePct, limitUpCount, leaderStock, strength, ...)
         """
         if not self.db_manager:
             return None
@@ -45,21 +47,58 @@ class HotSectorsService:
             else:
                 target_date = datetime.now().date()
 
-            # 优先读分析数据
-            result = await self.db_manager.get_hot_sectors(
-                trade_date=target_date,
-                limit=limit
+            result = None
+
+            # 1. 优先读旧分析数据 (hot_sectors 表)
+            raw = await self.db_manager.get_hot_sectors(
+                trade_date=target_date, limit=limit
             )
-            # 分析数据为空则尝试读实时快照
+            if raw:
+                result = self._normalize_from_hot_sectors(raw)
+
+            # 2. fallback: concept_board_snapshot (hot_sectors 表 with data_source filter)
             if not result:
                 result = await self.db_manager.get_concept_board_snapshot(
-                    trade_date=target_date,
-                    limit=limit
+                    trade_date=target_date, limit=limit
                 )
+
+            # 3. fallback: concept_board_daily (新表)
+            if not result:
+                result = await self.db_manager.get_concept_board_daily(
+                    trade_date=target_date, limit=limit
+                )
+                # get_concept_board_daily 不包含 strength，需计算
+                if result:
+                    self._enrich_strength(result)
+
             return result
         except Exception as e:
             logger.warning(f"获取热点板块数据失败: {e}")
             return None
+
+    @staticmethod
+    def _normalize_from_hot_sectors(rows: list) -> list:
+        """将 hot_sectors 表的 snake_case 格式转为 camelCase"""
+        result = []
+        for row in rows:
+            result.append({
+                "sectorCode": str(row.get("concept_code", "")),
+                "sectorName": str(row.get("sector_name", "")),
+                "changePct": float(row.get("avg_change", 0)),
+                "upCount": int(row.get("up_count", 0)),
+                "downCount": int(row.get("down_count", 0)),
+                "stockCount": int(row.get("stock_count", 0)),
+                "limitUpCount": int(row.get("limit_up_count", 0)),
+                "leaderStock": str(row.get("leader_stock", "")),
+                "leaderCode": str(row.get("leader_code", "")),
+                "leaderChange": float(row.get("leader_change", 0)),
+                "strength": str(row.get("strength", "轮动")),
+                "turnover": float(row.get("turnover", 0)),
+                "netMoneyFlow": float(row.get("net_money_flow", 0)),
+                "rank": int(row.get("rank", 0)),
+                "tradeDate": str(row.get("trade_date", "")),
+            })
+        return result
 
     async def get_concept_board_realtime(
         self,
@@ -107,8 +146,9 @@ class HotSectorsService:
                         item["laggardCode"] = item["laggardStocks"][0]["code"]
                         item["laggardChange"] = item["laggardStocks"][0]["changePct"]
 
-                # 聚合涨停家数
+                # 聚合涨停家数 + 强度标签
                 self._enrich_limit_up_counts(items)
+                self._enrich_strength(items)
 
                 # 存入新表
                 trade_date = datetime.now().date()
@@ -171,8 +211,9 @@ class HotSectorsService:
                     item["leaderStocks"] = stocks.get("leaderStocks", [])
                     item["laggardStocks"] = stocks.get("laggardStocks", [])
 
-                # 聚合涨停家数
+                # 聚合涨停家数 + 强度标签
                 self._enrich_limit_up_counts(items)
+                self._enrich_strength(items)
 
             return {
                 "items": items,
@@ -204,17 +245,18 @@ class HotSectorsService:
             logger.error(f"获取板块成分股失败 ({board_code}): {e}")
             return {"items": [], "total": 0, "boardName": ""}
 
-    def trigger_analysis(self) -> bool:
+    async def trigger_analysis(self) -> bool:
         """
-        触发全量分析（同步，耗时较长）
+        触发全量分析（异步，基于东方财富API，约10-20秒）
 
         返回:
             bool: 是否成功
         """
         try:
-            from stock_ai_system.get_hot_sectors import analyze_hot_sectors
-            result = analyze_hot_sectors()
-            return result is not None and len(result) > 0
+            result = await self.get_concept_board_realtime(save_to_db=True)
+            items = result.get("items", [])
+            logger.info(f"热点板块分析完成: {len(items)} 个板块")
+            return len(items) > 0
         except Exception as e:
             logger.error(f"热点板块分析失败: {e}")
             return False
@@ -312,3 +354,30 @@ class HotSectorsService:
             logger.error(f"计算板块涨停家数失败: {e}")
             for item in items:
                 item["limitUpCount"] = 0
+
+    # ── 强度标签计算 ──────────────────────────────────────────
+
+    @staticmethod
+    def calculate_strength(change_pct: float, up_count: int, down_count: int) -> str:
+        """根据涨跌幅和上涨占比计算板块强度标签"""
+        stock_count = up_count + down_count
+        up_ratio = up_count / stock_count if stock_count > 0 else 0
+        if change_pct >= 5 and up_ratio >= 0.8:
+            return "极强"
+        elif change_pct >= 4 and up_ratio >= 0.7:
+            return "强势"
+        elif change_pct >= 3 and up_ratio >= 0.6:
+            return "较强"
+        elif change_pct >= 2 and up_ratio >= 0.5:
+            return "关注"
+        else:
+            return "轮动"
+
+    def _enrich_strength(self, items: list) -> None:
+        """为每个板块计算并注入 strength 字段"""
+        for item in items:
+            item["strength"] = self.calculate_strength(
+                change_pct=float(item.get("changePct", 0)),
+                up_count=int(item.get("upCount", 0)),
+                down_count=int(item.get("downCount", 0)),
+            )
