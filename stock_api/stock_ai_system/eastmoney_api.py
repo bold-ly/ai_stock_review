@@ -276,7 +276,7 @@ async def fetch_board_kline_batch(
     board_codes: List[str],
     start_date: str,
     end_date: str,
-    max_workers: int = 5,
+    max_workers: int = 10,
     batch_timeout: float = 60.0,
 ) -> Dict[str, List[dict]]:
     """并发获取多个概念板块日K线（含总超时保护）"""

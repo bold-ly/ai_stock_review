@@ -5,17 +5,18 @@
     "description": "基于Vue3+Element Plus+FastAPI的专业A股市场复盘系统"
   },
   "api": {
-    "host": "localhost",
+    "host": "192.168.2.74",
     "port": 8000,
     "cors_origins": [
       "http://localhost:8080",
-      "http://127.0.0.1:8080"
+      "http://127.0.0.1:8080",
+      "http://192.168.2.74:8080"
     ]
   },
   "frontend": {
-    "host": "localhost", 
+    "host": "192.168.2.74", 
     "port": 8080,
-    "api_base_url": "http://localhost:8000"
+    "api_base_url": "http://192.168.2.74:8000"
   },
   "data": {
     "refresh_interval": 30,
