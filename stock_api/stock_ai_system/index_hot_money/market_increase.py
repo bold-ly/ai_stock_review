@@ -5,18 +5,23 @@
 - 区间涨幅、累计换手率、累计成交额
 - 主力买入/卖出/净额、净流入天数
 - 板块映射、龙虎榜上榜标记
+
+支持缓存：从 db_manager_async 获取计算好的 5/10/30 天缓存结果，极大提升访问速度。
 """
 import asyncio
 import time
 import logging
 from datetime import datetime, timedelta
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 
+from xtquant import xtdata
 from stock_ai_system.eastmoney_api import (
     fetch_all_stocks_snapshot,
-    fetch_stocks_kline_batch,
+    
     fetch_stocks_fund_flow_batch,
     fetch_lhb_stock_set,
+    fetch_concept_board_snapshot,
+    fetch_board_kline_batch
 )
 from stock_ai_system.concept_map_cache import load_concept_map
 
@@ -35,7 +40,7 @@ def get_trading_days(base_date_str: str, count: int = 7) -> List[str]:
 
     dates = []
     current = base_date
-    max_iter = 30
+    max_iter = 60
     while len(dates) < count and max_iter > 0:
         if current.weekday() < 5:  # Mon-Fri
             dates.append(current.strftime("%Y-%m-%d"))
@@ -49,20 +54,17 @@ def get_trading_days(base_date_str: str, count: int = 7) -> List[str]:
 # ── 指标计算 ──────────────────────────────────────────────────
 
 
-def _calc_interval_metrics(klines: List[dict]) -> dict:
-    """
-    从 K 线数据计算区间指标
 
-    返回: {increasePct, turnoverRate, volume}
-    """
+def _calc_interval_metrics(klines: list) -> dict:
+    # 兼容原有的字典格式（主要是用于板块K线）
     if not klines:
-        return {"increasePct": 0, "turnoverRate": 0, "volume": 0}
+        return {"increasePct": 0.0, "turnoverRate": 0.0, "volume": 0.0}
 
     first_close = klines[0]["close"]
     last_close = klines[-1]["close"]
-    increase_pct = ((last_close / first_close) - 1) * 100 if first_close else 0
-    turnover = sum(d["turnoverRate"] for d in klines)
-    volume = sum(d["amount"] for d in klines)
+    increase_pct = ((last_close / first_close) - 1) * 100 if first_close else 0.0
+    turnover = sum(d.get("turnoverRate", 0.0) for d in klines)
+    volume = sum(d.get("amount", 0.0) for d in klines)
 
     return {
         "increasePct": round(increase_pct, 2),
@@ -70,20 +72,21 @@ def _calc_interval_metrics(klines: List[dict]) -> dict:
         "volume": volume,
     }
 
+def _to_qmt_code(code: str) -> str:
+    if code.startswith('6') or code.startswith('5'):
+        return f"{code}.SH"
+    elif code.startswith('8') or code.startswith('4') or code.startswith('2'):
+        return f"{code}.BJ"
+    else:
+        return f"{code}.SZ"
 
 def _calc_fund_flow_metrics(flows: List[dict]) -> dict:
-    """
-    从资金流向数据计算区间指标
-
-    返回: {mainBuy, mainSell, netAmount, netInflowDays}
-    单位: 亿元
-    """
     main_buy = 0.0
     main_sell = 0.0
     net_days = 0
 
     for d in flows:
-        net = d["mainNetInflow"]
+        net = d.get("mainNetInflow", 0.0)
         if net > 0:
             main_buy += net
             net_days += 1
@@ -98,7 +101,204 @@ def _calc_fund_flow_metrics(flows: List[dict]) -> dict:
     }
 
 
-# ── 主入口 ────────────────────────────────────────────────────
+# ── 核心缓存构建逻辑 ────────────────────────────────────────────
+
+
+
+async def build_market_increase_cache(date_str: str, days: int, db_manager):
+    """
+    后台任务调用：使用 QMT 并行计算个股区间数据，极大提升速度。
+    """
+    start_time = time.time()
+    trading_days = get_trading_days(date_str, count=days)
+    if not trading_days:
+        return
+    start_date = trading_days[0]
+    end_date = trading_days[-1]
+    
+    qmt_start = start_date.replace('-', '')
+    qmt_end = end_date.replace('-', '')
+    
+    date_range_str = f"{start_date} 至 {end_date}"
+
+    logger.info(f"开始构建市场总涨幅缓存(QMT版): date={date_str}, days={days}, 区间={date_range_str}")
+
+    # 1. 获取全局快照数据
+    snapshots = await fetch_all_stocks_snapshot()
+    lhb_codes = await fetch_lhb_stock_set(start_date, end_date)
+    concept_map = load_concept_map()
+    board_snapshots = await fetch_concept_board_snapshot()
+
+    if not snapshots:
+        logger.error("快照数据拉取失败！")
+        return
+
+    # 2. 筛选活跃个股池以计算个股排名
+    candidates = [
+        code for code, info in snapshots.items()
+        if abs(info.get("changePct", 0)) > 2.0 or info.get("turnoverRate", 0) > 5.0
+    ]
+    if len(candidates) < 100:
+        candidates = list(snapshots.keys())
+    if len(candidates) > 600:
+        candidates = sorted(
+            snapshots.keys(),
+            key=lambda c: abs(snapshots[c].get("changePct", 0)),
+            reverse=True,
+        )[:600]
+
+    # 3. 使用 QMT 拉取个股 K 线
+    qmt_codes = [_to_qmt_code(c) for c in candidates]
+    logger.info(f"下载 QMT 个股历史数据: {len(qmt_codes)} 只")
+    
+    for c in qmt_codes:
+        xtdata.download_history_data(c, period='1d', start_time=qmt_start)
+        
+    qmt_kline_data = xtdata.get_market_data_ex(
+        field_list=[], 
+        stock_list=qmt_codes, 
+        period='1d', 
+        start_time=qmt_start,
+        end_time=qmt_end,
+        dividend_type='front'
+    )
+    
+    # 东方财富资金流保持不变
+    fund_flow_data = await fetch_stocks_fund_flow_batch(candidates, max_workers=5)
+
+    # 4. 计算个股指标
+    stock_items = []
+    for code in candidates:
+        qmt_c = _to_qmt_code(code)
+        df_stock = qmt_kline_data.get(qmt_c)
+        if df_stock is None or df_stock.empty:
+            continue
+            
+        # 根据 QMT DataFrame 计算
+        first_open = float(df_stock.iloc[0]["open"])
+        last_close = float(df_stock.iloc[-1]["close"])
+        increase_pct = ((last_close / first_open) - 1) * 100 if first_open else 0.0
+        
+        volume_amt = float(df_stock["amount"].sum())
+        
+        snapshot = snapshots.get(code, {})
+        circ_val = snapshot.get("circulatingValue", 0)
+        
+        # 换手率 = 成交金额 / 流通市值
+        if circ_val and circ_val > 0:
+            turnover_rate = (volume_amt / circ_val) * 100
+        else:
+            turnover_rate = 0.0
+        
+        flows = fund_flow_data.get(code, [])
+        period_flows = [f for f in flows if start_date <= f["date"] <= end_date]
+        ff = _calc_fund_flow_metrics(period_flows)
+        
+        concepts = concept_map.get(code, [])
+        sector_name = concepts[0] if concepts else "其他"
+        
+        stock_items.append({
+            "stockCode": code,
+            "stockName": snapshot.get("name", ""),
+            "sectorName": sector_name,
+            "_raw_increasePct": increase_pct,
+            "increasePct": f"{increase_pct:+.2f}%",
+            "mainBuy": f"{ff['mainBuy']:.1f}亿",
+            "mainSell": f"{ff['mainSell']:.1f}亿",
+            "_raw_netAmount": ff['netAmount'],
+            "netAmount": f"{ff['netAmount']:+.1f}亿",
+            "turnoverRate": f"{turnover_rate:.2f}%",
+            "_raw_volume": volume_amt,
+            "volume": f"{volume_amt / 1e8:.1f}亿" if volume_amt else "-",
+            "circulatingValue": f"{circ_val / 1e8:.1f}亿" if circ_val else "-",
+            "appearances": "游资" if code in lhb_codes else "-",
+            "netInflowDays": ff["netInflowDays"],
+        })
+
+    # ============ 存储【市场涨幅】数据 ============
+    stock_items.sort(key=lambda x: x["_raw_increasePct"], reverse=True)
+    increase_result = []
+    for rank, item in enumerate(stock_items[:100], 1):
+        clean_item = {k: v for k, v in item.items() if not k.startswith('_')}
+        clean_item["rank"] = rank
+        increase_result.append(clean_item)
+
+    if db_manager:
+        await db_manager.save_market_increase_cache(date_str, days, "increase", {
+            "items": increase_result,
+            "dateRange": date_range_str
+        })
+
+    # ============ 存储【市场详情】板块数据 ============
+    sector_flows = {}
+    for item in stock_items:
+        s_name = item["sectorName"]
+        if s_name not in sector_flows:
+            sector_flows[s_name] = {
+                "mainBuy": 0.0, "mainSell": 0.0, "netAmount": 0.0,
+                "netInflowDays": item["netInflowDays"],
+                "stocks": []
+            }
+        
+        sf = sector_flows[s_name]
+        sf["mainBuy"] += float(item["mainBuy"].replace("亿", ""))
+        sf["mainSell"] += float(item["mainSell"].replace("亿", ""))
+        sf["netAmount"] += float(item["netAmount"].replace("亿", "").replace("+", ""))
+        
+        clean_item = {k: v for k, v in item.items() if not k.startswith('_')}
+        sf["stocks"].append(clean_item)
+
+    board_name_to_code = {b["name"]: b["code"] for b in board_snapshots}
+    target_boards = list(sector_flows.keys())
+    target_board_codes = [board_name_to_code[name] for name in target_boards if name in board_name_to_code][:80]
+    
+    board_klines = {}
+    if target_board_codes:
+        # 板块K线依然使用原来API，避免没有映射导致报错
+        board_klines = await fetch_board_kline_batch(target_board_codes, start_date, end_date, max_workers=5)
+
+    details_result = []
+    for s_name, sf in sector_flows.items():
+        b_code = board_name_to_code.get(s_name)
+        if not b_code or b_code not in board_klines:
+            continue
+            
+        b_interval = _calc_interval_metrics(board_klines[b_code])
+        b_snap = next((b for b in board_snapshots if b["name"] == s_name), None)
+        circ_val = b_snap["circulatingValue"] if b_snap else 0
+        
+        sf["stocks"].sort(key=lambda x: float(x["increasePct"].replace("%", "").replace("+", "")), reverse=True)
+        for idx, s in enumerate(sf["stocks"], 1):
+            s["rank"] = idx
+            
+        intensity = b_interval["increasePct"] + (sf["netAmount"] / 10)
+        
+        details_result.append({
+            "sectorName": s_name,
+            "increasePct": f"{b_interval['increasePct']:+.2f}%",
+            "mainBuy": f"{sf['mainBuy']:.1f}亿",
+            "mainSell": f"{sf['mainSell']:.1f}亿",
+            "netAmount": f"{sf['netAmount']:+.1f}亿",
+            "volume": f"{b_interval['volume'] / 1e8:.1f}亿" if b_interval['volume'] else "-",
+            "circulatingValue": f"{circ_val / 1e8:.1f}亿" if circ_val else "-",
+            "netInflowDays": sf["netInflowDays"],
+            "intensity": f"{intensity:.1f}",
+            "_raw_intensity": intensity,
+            "stocks": sf["stocks"][:10]
+        })
+        
+    details_result.sort(key=lambda x: x["_raw_intensity"], reverse=True)
+    for rank, item in enumerate(details_result, 1):
+        item["rank"] = rank
+        del item["_raw_intensity"]
+
+    if db_manager:
+        await db_manager.save_market_increase_cache(date_str, days, "details", {
+            "items": details_result,
+            "dateRange": date_range_str
+        })
+        
+    logger.info(f"市场总涨幅缓存构建完毕(QMT版), 耗时 {time.time()-start_time:.1f}s")
 
 
 async def fetch_market_increase_data(
@@ -108,152 +308,22 @@ async def fetch_market_increase_data(
     db_manager=None,
 ) -> Dict[str, Any]:
     """
-    获取市场总涨幅分析数据
-
-    参数:
-        date: 基准日期
-        days: 统计周期 (5/10/30)
-        sub_tab: 'increase' (市场涨幅) 或 'details' (市场详情)
-        db_manager: 数据库管理器（用于板块映射）
-
-    返回:
-        {items: [...], dateRange: "start 至 end"}
+    前端获取市场总涨幅分析数据（极速缓存直读）。
+    若缓存未命中，则触发首次后台计算，并阻塞等待（或返回 Mock）。
     """
-    start_time = time.time()
+    # 1. 尝试读取数据库缓存
+    if db_manager:
+        cached = await db_manager.get_market_increase_cache(date, days, sub_tab)
+        if cached:
+            return cached
 
-    # 1. 计算交易日范围
-    trading_days = get_trading_days(date, count=days)
-    if not trading_days:
-        return {"items": [], "dateRange": date}
-    start_date = trading_days[0]
-    end_date = trading_days[-1]
-    date_range_str = f"{start_date} 至 {end_date}"
+    logger.warning(f"缓存未命中: date={date}, days={days}, sub_tab={sub_tab}，开始同步构建（可能较慢）")
+    
+    # 2. 强制同步构建缓存
+    if db_manager:
+        await build_market_increase_cache(date, days, db_manager)
+        cached = await db_manager.get_market_increase_cache(date, days, sub_tab)
+        if cached:
+            return cached
 
-    logger.info(f"市场涨幅聚合: date={date}, days={days}, 区间={date_range_str}, sub_tab={sub_tab}")
-
-    # 2. 并行获取基础数据
-    #    - 全A股快照
-    #    - 龙虎榜上榜集合
-    #    - 概念板块映射
-    snapshots = await fetch_all_stocks_snapshot()
-    lhb_codes = await fetch_lhb_stock_set(start_date, end_date)
-    concept_map = load_concept_map()
-
-    if not snapshots:
-        logger.error("全A股快照获取失败，无法继续")
-        return {"items": [], "dateRange": date_range_str}
-
-    # 3. 筛选候选池: 取当日涨跌幅绝对值 > 1% 的股票，或最近成交活跃的
-    #    目的是减少 K 线 API 调用量
-    candidates = [
-        code for code, info in snapshots.items()
-        if abs(info["changePct"]) > 0.5 or info["turnoverRate"] > 3
-    ]
-    if len(candidates) < 100:
-        # 候选太少，放宽条件取全部
-        candidates = list(snapshots.keys())
-    if len(candidates) > 500:
-        # 候选太多，取涨跌幅绝对值前 500 名
-        candidates = sorted(
-            snapshots.keys(),
-            key=lambda c: abs(snapshots[c]["changePct"]),
-            reverse=True,
-        )[:500]
-
-    logger.info(f"候选池: {len(candidates)} 只 (全市场 {len(snapshots)} 只)")
-
-    # 4. 并发拉取 K 线 → 计算区间指标
-    kline_data = await fetch_stocks_kline_batch(candidates, start_date, end_date, max_workers=5)
-
-    stock_metrics = {}
-    for code, klines in kline_data.items():
-        if not klines:
-            continue
-        snapshot = snapshots.get(code, {})
-        interval = _calc_interval_metrics(klines)
-        stock_metrics[code] = {
-            "stockCode": code,
-            "stockName": snapshot.get("name", ""),
-            "increasePct": interval["increasePct"],
-            "turnoverRate": interval["turnoverRate"],
-            "volume": interval["volume"],
-            "circulatingValue": snapshot.get("circulatingValue", 0),
-        }
-
-    if not stock_metrics:
-        logger.warning("K线数据全部为空，回退到 Mock")
-        return {"items": [], "dateRange": date_range_str}
-
-    # 5. 按涨幅降序取 Top 50/100
-    sorted_stocks = sorted(
-        stock_metrics.values(),
-        key=lambda x: x["increasePct"],
-        reverse=True,
-    )
-    top_n = 100 if sub_tab == "details" else 50
-    top_stocks = sorted_stocks[:top_n]
-
-    if not top_stocks:
-        logger.warning("无有效个股数据，回退到 Mock")
-        return {"items": [], "dateRange": date_range_str}
-
-    top_codes = [s["stockCode"] for s in top_stocks]
-
-    logger.info(f"Top {len(top_stocks)} 涨幅个股 (涨幅范围: "
-                f"{top_stocks[-1]['increasePct']:.1f}% ~ {top_stocks[0]['increasePct']:.1f}%)")
-
-    # 6. 并发拉取资金流向 (仅 Top N，K线批次完成后稍等再发)
-    logger.info("等待 3s 后拉取资金流向...")
-    await asyncio.sleep(3)
-    fund_flow_data = await fetch_stocks_fund_flow_batch(top_codes, max_workers=5)
-
-    # 7. 组装最终数据
-    items = []
-    for rank, stock in enumerate(top_stocks, 1):
-        code = stock["stockCode"]
-        snapshot = snapshots.get(code, {})
-
-        # 资金流指标
-        flows = fund_flow_data.get(code, [])
-        # 仅保留统计周期内的资金数据
-        period_flows = [f for f in flows if start_date <= f["date"] <= end_date]
-        ff = _calc_fund_flow_metrics(period_flows)
-
-        # 板块映射
-        concepts = concept_map.get(code, [])
-        sector_name = concepts[0] if concepts else "其他"
-
-        # 上榜标记
-        appearances = "游资" if code in lhb_codes else "-"
-
-        # 流通市值格式化
-        circ_val = snapshot.get("circulatingValue", 0)
-        circ_str = f"{circ_val / 1e8:.1f}亿" if circ_val else "-"
-
-        # 区间成交格式化
-        vol = stock["volume"]
-        vol_str = f"{vol / 1e8:.1f}亿" if vol else "-"
-
-        items.append({
-            "rank": rank,
-            "stockCode": code,
-            "stockName": stock["stockName"],
-            "sectorName": sector_name,
-            "increasePct": f"{stock['increasePct']:+.2f}%",
-            "mainBuy": f"{ff['mainBuy']:.1f}亿",
-            "mainSell": f"{ff['mainSell']:.1f}亿",
-            "netAmount": f"{ff['netAmount']:+.1f}亿",
-            "turnoverRate": f"{stock['turnoverRate']:.2f}%",
-            "volume": vol_str,
-            "circulatingValue": circ_str,
-            "appearances": appearances,
-            "netInflowDays": ff["netInflowDays"],
-        })
-
-    elapsed = time.time() - start_time
-    logger.info(f"市场涨幅聚合完成: {len(items)} 条, 耗时 {elapsed:.1f}s")
-
-    return {
-        "items": items,
-        "dateRange": date_range_str,
-    }
+    return {"items": [], "dateRange": date}

@@ -17,6 +17,8 @@ import pandas as pd
 from datetime import datetime, date
 from typing import Optional, List, Dict, Any
 import logging
+import asyncio
+from core.cache_utils import dashboard_cache
 
 # 配置日志
 logging.basicConfig(level=logging.INFO)
@@ -156,7 +158,8 @@ class IntradayService:
         self, 
         em_code: str, 
         name: str, 
-        max_days_back: int = 10
+        max_days_back: int = 10,
+        force_refresh: bool = False
     ) -> Dict[str, Any]:
         """
         获取分时数据（带回溯功能）- 优先获取实时数据
@@ -172,8 +175,30 @@ class IntradayService:
         try:
             logger.info(f"开始获取 {name} ({em_code}) 的分时数据（优先实时）")
             
-            # 优先尝试获取实时数据
-            df = get_intraday_data_with_fallback(em_code, name, max_days_back)
+            cache_key = f"intraday_{em_code}_{max_days_back}"
+            
+            # 1. 检查内存缓存
+            if not force_refresh:
+                cached_data = dashboard_cache.get(cache_key)
+                if cached_data:
+                    logger.info(f"从内存 TTL 缓存获取 {name} 分时数据")
+                    return cached_data
+                
+                # 2. 如果内存没命中，优先查数据库当天的最新记录
+                try:
+                    today = datetime.now().date()
+                    db_data = await self.db_manager.get_intraday_data(name, today)
+                    if db_data is not None and not db_data.empty:
+                        logger.info(f"从数据库获取到 {name} 今日分时数据(纯读库)")
+                        result = self._convert_dataframe_to_response(db_data, name, today, from_db=True, is_historical=False)
+                        dashboard_cache.set(cache_key, result, ttl_seconds=30)
+                        return result
+                except Exception as e:
+                    logger.warning(f"从数据库获取今日数据失败: {e}")
+            
+            # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
+            logger.info(f"拉取实时数据(强制刷新或数据库无数据)")
+            df = await asyncio.to_thread(get_intraday_data_with_fallback, em_code, name, max_days_back)
             
             if df is not None and not df.empty:
                 logger.info(f"成功获取 {name} 实时分时数据")
@@ -185,18 +210,9 @@ class IntradayService:
                 except Exception as e:
                     logger.warning(f"保存 {name} 数据到数据库失败: {e}")
                 # 标记为实时数据
-                return self._convert_dataframe_to_response(df, name, from_db=False, is_historical=False)
-            
-            # 如果实时数据获取失败，尝试从数据库获取今日数据
-            logger.warning(f"{name} 实时数据获取失败，尝试从数据库获取今日数据")
-            today = datetime.now().date()
-            try:
-                db_data = await self.db_manager.get_intraday_data(name, today)
-                if db_data is not None and not db_data.empty:
-                    logger.info(f"从数据库获取到 {name} 今日分时数据")
-                    return self._convert_dataframe_to_response(db_data, name, today, from_db=True, is_historical=False)
-            except Exception as e:
-                logger.warning(f"从数据库获取今日数据失败: {e}")
+                result = self._convert_dataframe_to_response(df, name, from_db=False, is_historical=False)
+                dashboard_cache.set(cache_key, result, ttl_seconds=30)
+                return result
             
             # 如果今日数据也没有，尝试从数据库获取最近的历史数据
             logger.warning(f"{name} 今日数据不存在，尝试获取最近的历史数据")

@@ -1,23 +1,21 @@
 <template>
-  <el-card class="effect-card" shadow="hover">
+  <el-card class="effect-card" shadow="hover" :body-style="{ padding: '20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon><Promotion /></el-icon>
+          <el-icon color="#3B71FF" :size="18"><Promotion /></el-icon>
           <span class="card-title">赚钱效应</span>
-          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small" class="data-source-tag">
-            {{ dataSourceInfo }}
-          </el-tag>
         </div>
         <div class="header-right">
           <el-button
             :icon="Refresh"
             circle
             size="small"
-            :loading="loading"
+            :loading="isRefreshing || loading"
             @click="handleRefresh"
+            class="refresh-btn"
           />
-          <el-button type="primary" link size="small" @click="viewDetails">
+          <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
             效应分析
           </el-button>
         </div>
@@ -26,70 +24,53 @@
 
     <div v-loading="loading" class="card-content">
       <!-- 核心指标 -->
-      <div class="effect-metrics">
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <div class="metric-card">
-              <div class="metric-value success-rate">
-                {{ effectData.successRate.toFixed(1) }}%
-              </div>
-              <div class="metric-label">打板成功率</div>
-              <el-progress
-                :percentage="effectData.successRate"
-                :stroke-width="4"
-                :show-text="false"
-                color="#67c23a"
-              />
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="metric-card">
-              <div class="metric-value profit-rate" :class="getProfitClass()">
-                {{ formatPercent(effectData.profitRate) }}
-              </div>
-              <div class="metric-label">打板盈利率</div>
-              <el-progress
-                :percentage="Math.abs(effectData.profitRate) * 10"
-                :stroke-width="4"
-                :show-text="false"
-                :color="getProfitColor()"
-              />
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="metric-card">
-              <div class="metric-value comprehensive-score">
-                {{ effectData.comprehensiveScore.toFixed(0) }}分
-              </div>
-              <div class="metric-label">综合评分</div>
-              <el-progress
-                :percentage="effectData.comprehensiveScore"
-                :stroke-width="4"
-                :show-text="false"
-                :color="getScoreColor()"
-              />
-            </div>
-          </el-col>
-        </el-row>
+      <div class="metrics-row">
+        <!-- 成功率 -->
+        <div class="metric-box">
+          <div class="m-val green">{{ effectData.successRate.toFixed(1) }}%</div>
+          <div class="m-label">打板成功率</div>
+          <div class="m-progress">
+            <div class="m-fill bg-green" :style="{ width: effectData.successRate + '%' }"></div>
+          </div>
+        </div>
+        <!-- 盈利率 -->
+        <div class="metric-box">
+          <div class="m-val red">{{ formatPercent(effectData.profitRate) }}</div>
+          <div class="m-label">打板盈利率</div>
+          <div class="m-progress">
+            <div class="m-fill" :class="effectData.profitRate >= 0 ? 'bg-red' : 'bg-green'" :style="{ width: Math.min(Math.abs(effectData.profitRate) * 10, 100) + '%' }"></div>
+          </div>
+        </div>
+        <!-- 综合评分 -->
+        <div class="metric-box">
+          <div class="m-val blue">{{ effectData.comprehensiveScore.toFixed(0) }}分</div>
+          <div class="m-label">综合评分</div>
+          <div class="m-progress">
+            <div class="m-fill" :class="getScoreProgressClass()" :style="{ width: effectData.comprehensiveScore + '%' }"></div>
+          </div>
+        </div>
       </div>
 
-      <!-- 效应等级 -->
-      <div class="effect-level">
-        <el-tag
-          :type="getEffectTagType()"
-          effect="light"
-          size="large"
-          class="level-tag"
-        >
+      <!-- 效应评级与昨日数据 -->
+      <div class="effect-level-row">
+        <div class="level-tag" :class="getEffectLevelClass()">
           {{ getEffectLevel() }} · {{ getRiskLevel() }}风险
-        </el-tag>
-        <span class="non-yizi-count">昨日非一字涨停: {{ effectData.nonYiziCount }}只</span>
+        </div>
+        <div class="yizi-text">
+          昨日非一字涨停: {{ effectData.nonYiziCount }}只
+        </div>
       </div>
 
       <!-- 收益分布图 -->
-      <div class="chart-container">
+      <div class="chart-box">
         <div class="chart-title">今日开盘涨幅分布</div>
-        <div ref="chartRef" class="effect-chart"></div>
+        <div ref="chartRef" class="echart-container"></div>
+      </div>
+
+      <!-- AI 分析 -->
+      <div class="ai-analysis-box">
+        <el-icon class="ai-icon"><Opportunity /></el-icon>
+        <span class="ai-text">{{ aiAnalysisText }}</span>
       </div>
     </div>
   </el-card>
@@ -97,15 +78,16 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Promotion, Refresh } from '@element-plus/icons-vue'
+import { Promotion, Refresh, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
-// 使用数据源混入
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
+const isRefreshing = ref(false)
+
 const chartRef = ref(null)
-const chartInstance = ref(null)
+let chartInstance = null
 
 const effectData = ref({
   successRate: 0,
@@ -113,17 +95,9 @@ const effectData = ref({
   comprehensiveScore: 0,
   nonYiziCount: 0,
   distribution: {
-    down10: 0,
-    down8: 0,
-    down6: 0,
-    down4: 0,
-    down2: 0,
+    down10: 0, down8: 0, down6: 0, down4: 0, down2: 0,
     flat: 0,
-    up2: 0,
-    up4: 0,
-    up6: 0,
-    up8: 0,
-    up10: 0
+    up2: 0, up4: 0, up6: 0, up8: 0, up10: 0
   }
 })
 
@@ -146,126 +120,82 @@ const getRiskLevel = () => {
   return '高'
 }
 
-const getEffectTagType = () => {
+const getEffectLevelClass = () => {
   const score = effectData.value.comprehensiveScore
-  if (score >= 80) return 'success'
-  if (score >= 60) return 'warning'
-  if (score >= 40) return 'info'
-  return 'danger'
+  if (score >= 60) return 'level-safe'
+  if (score >= 40) return 'level-warn'
+  return 'level-danger'
 }
 
-const getProfitClass = () => {
-  const rate = effectData.value.profitRate
-  if (rate > 0) return 'positive'
-  if (rate < 0) return 'negative'
-  return 'neutral'
-}
-
-const getProfitColor = () => {
-  const rate = effectData.value.profitRate
-  return rate >= 0 ? '#f56c6c' : '#67c23a'
-}
-
-const getScoreColor = () => {
+const getScoreProgressClass = () => {
   const score = effectData.value.comprehensiveScore
-  if (score >= 80) return '#67c23a'
-  if (score >= 60) return '#e6a23c'
-  if (score >= 40) return '#409eff'
-  return '#f56c6c'
+  if (score >= 60) return 'bg-red'
+  if (score >= 40) return 'bg-orange'
+  return 'bg-red' // 参考原型图，较差分数也用红色进度条标示警告
 }
 
-// 格式化函数
 const formatPercent = (value) => {
   if (value > 0) return `+${value.toFixed(2)}%`
   return `${value.toFixed(2)}%`
 }
 
-// 初始化图表
-const initChart = () => {
-  console.log('initChart被调用, chartRef存在:', !!chartRef.value)
+const aiAnalysisText = computed(() => {
+  const data = effectData.value
+  const score = data.comprehensiveScore
+  const success = data.successRate
+  const profit = data.profitRate
   
-  if (!chartRef.value) {
-    console.warn('图表容器DOM未就绪')
-    return
-  }
+  let part1 = score >= 60 ? '赚钱效应较好' : '赚钱效应较弱'
+  let part2 = success >= 50 ? '打板成功率较高' : '打板成功率偏低'
+  let part3 = profit > 0 ? `平均盈利${profit.toFixed(2)}%` : `平均亏损${Math.abs(profit).toFixed(2)}%`
+  let part4 = score >= 60 ? '建议积极寻找接力机会。' : '接力风险较高，建议观望或控制仓位。'
+  
+  return `💡 市场${part1}，${part2}，打板${part3}，${part4}`
+})
 
-  // 检查容器尺寸
-  const rect = chartRef.value.getBoundingClientRect()
-  console.log('图表容器尺寸:', rect.width, 'x', rect.height)
-  
-  if (rect.width === 0 || rect.height === 0) {
-    console.warn('图表容器尺寸为0，延迟初始化')
-    setTimeout(() => initChart(), 100)
-    return
-  }
+// 图表
+function initChart() {
+  if (!chartRef.value) return
+  chartInstance = echarts.init(chartRef.value)
 
-  try {
-    chartInstance.value = echarts.init(chartRef.value)
-    console.log('ECharts实例创建成功')
-  } catch (error) {
-    console.error('ECharts实例创建失败:', error)
-    return
-  }
-  
   const option = {
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff', fontSize: 12 },
-      axisPointer: {
-        type: 'shadow'
-      },
+      backgroundColor: '#FFFFFF',
+      borderColor: '#EBEEF5',
+      textStyle: { color: '#303133', fontSize: 13 },
+      axisPointer: { type: 'shadow' },
       formatter: (params) => {
-        if (!params || params.length === 0) return ''
-        const point = params[0]
-        return `${point.axisValue}: ${point.value}只`
+        if (!params || !params.length) return ''
+        return `${params[0].axisValue}: <span style="font-weight:bold;color:#E11B1B">${params[0].value}</span> 只`
       }
     },
-    grid: {
-      left: '3%',
-      right: '3%',
-      bottom: '8%',
-      top: '10%',
-      containLabel: true
-    },
+    grid: { left: '1%', right: '1%', bottom: '5%', top: '15%', containLabel: true },
     xAxis: {
       type: 'category',
       data: ['-10%', '-8%', '-6%', '-4%', '-2%', '0%', '+2%', '+4%', '+6%', '+8%', '+10%'],
-      axisLine: {
-        lineStyle: { color: '#e4e7ed' }
-      },
+      axisLine: { lineStyle: { color: '#EBEEF5' } },
       axisTick: { show: false },
-      axisLabel: {
-        color: '#909399',
-        fontSize: 11,
-        rotate: 45
-      }
+      axisLabel: { color: '#909399', fontSize: 11, interval: 0, rotate: 45 }
     },
     yAxis: {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: {
-        color: '#909399',
-        fontSize: 12
-      },
-      splitLine: {
-        lineStyle: { color: '#f0f2f5' }
-      },
-      minInterval: 1,
-      scale: true
+      axisLabel: { color: '#909399', fontSize: 12 },
+      splitLine: { lineStyle: { color: '#EBEEF5', type: 'dashed' } }
     },
     series: [{
       type: 'bar',
       data: [],
-      barWidth: '60%',
-      barMinHeight: 3,
+      barWidth: '40%',
       itemStyle: {
+        borderRadius: [2, 2, 0, 0],
         color: (params) => {
           const colors = [
-            '#67c23a', '#85ce61', '#95d475', '#b3e19d', '#c0c4cc',
-            '#909399', '#fca5a5', '#f78989', '#f56c6c', '#e6a23c', '#f56c6c'
+            '#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6', // -10 to -2
+            '#909399', // 0
+            '#FBC4C4', '#F56C6C', '#F56C6C', '#E6A23C', '#E11B1B'  // +2 to +10
           ]
           return colors[params.dataIndex] || '#409eff'
         }
@@ -273,67 +203,30 @@ const initChart = () => {
       label: {
         show: true,
         position: 'top',
-        formatter: (params) => {
-          return params.value > 0 ? params.value : ''
-        },
-        fontSize: 11,
-        color: '#303133',
-        fontWeight: 500,
+        formatter: (params) => params.value > 0 ? params.value : '',
+        fontSize: 12,
+        color: '#606266',
+        fontWeight: 'bold',
         distance: 5
       }
     }]
   }
 
-  chartInstance.value.setOption(option)
-  console.log('图表配置设置成功')
+  chartInstance.setOption(option)
 }
 
-// 更新图表数据
-const updateChart = (distribution) => {
-  console.log('updateChart被调用, chartInstance存在:', !!chartInstance.value)
-  console.log('分布数据:', distribution)
-  
-  if (!chartInstance.value) {
-    console.error('图表实例不存在，尝试重新初始化')
-    initChart()
-    if (!chartInstance.value) {
-      console.error('重新初始化失败')
-      return
-    }
-  }
-
+function updateChart(distribution) {
+  if (!chartInstance) return
   const chartData = [
-    distribution.down10 || 0,
-    distribution.down8 || 0,
-    distribution.down6 || 0,
-    distribution.down4 || 0,
-    distribution.down2 || 0,
+    distribution.down10 || 0, distribution.down8 || 0, distribution.down6 || 0, distribution.down4 || 0, distribution.down2 || 0,
     distribution.flat || 0,
-    distribution.up2 || 0,
-    distribution.up4 || 0,
-    distribution.up6 || 0,
-    distribution.up8 || 0,
-    distribution.up10 || 0
+    distribution.up2 || 0, distribution.up4 || 0, distribution.up6 || 0, distribution.up8 || 0, distribution.up10 || 0
   ]
-
-  console.log('图表数据数组:', chartData)
-
-  try {
-    chartInstance.value.setOption({
-      series: [{ data: chartData }]
-    })
-    console.log('图表更新成功')
-  } catch (error) {
-    console.error('图表更新失败:', error)
-  }
+  chartInstance.setOption({ series: [{ data: chartData }] })
 }
 
-// 获取数据
-const fetchData = async () => {
-  const processEffectData = (data, isFromDatabase) => {
-    console.log('处理打板效应数据:', data)
-    
-    // 统一处理数据格式 - 后端返回驼峰格式
+async function fetchData() {
+  const processEffectData = (data) => {
     effectData.value = {
       successRate: data.successRate || data.success_rate || 0,
       profitRate: data.profitRate || data.profit_rate || 0,
@@ -353,62 +246,53 @@ const fetchData = async () => {
         up10: data.distUp10 || data.dist_up_10 || 0
       }
     }
-    
-    console.log('处理后的打板效应数据:', effectData.value)
-    console.log('分布数据:', effectData.value.distribution)
     updateChart(effectData.value.distribution)
-    
     return effectData.value
   }
   
   return await fetchWithFallback(
-    () => getLimitBoardEffectData(),
-    () => getLimitBoardEffectDataFromDB(),
+    () => getLimitBoardEffectData({ t: Date.now() }),
+    () => getLimitBoardEffectDataFromDB({ t: Date.now() }),
     processEffectData
   )
 }
 
-// 查看详情
-const viewDetails = () => {
-  console.log('查看赚钱效应详细分析')
-}
-
-const handleRefresh = async () => {
-  if (loading.value) return
-  await fetchData()
-}
-
-// 刷新数据（供父组件调用）
-const refreshData = async () => {
-  await fetchData()
-}
-
-// 响应式处理
-const handleResize = () => {
-  if (chartInstance.value) {
-    chartInstance.value.resize()
+async function handleRefresh() {
+  if (isRefreshing.value || loading.value) return
+  isRefreshing.value = true
+  const startTime = Date.now()
+  try {
+    await fetchData()
+  } finally {
+    const elapsed = Date.now() - startTime
+    if (elapsed < 500) {
+      setTimeout(() => { isRefreshing.value = false }, 500 - elapsed)
+    } else {
+      isRefreshing.value = false
+    }
   }
 }
 
-// 生命周期
+function viewDetails() {
+  console.log('查看效应分析')
+}
+
+function handleResize() {
+  chartInstance?.resize()
+}
+
 onMounted(async () => {
   await nextTick()
   initChart()
-  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 
 onUnmounted(() => {
-  if (chartInstance.value) {
-    chartInstance.value.dispose()
-  }
+  chartInstance?.dispose()
   window.removeEventListener('resize', handleResize)
 })
 
-// 暴露方法给父组件
-defineExpose({
-  refreshData
-})
+defineExpose({ refreshData: fetchData })
 </script>
 
 <style scoped>
@@ -416,12 +300,14 @@ defineExpose({
   min-height: 400px;
   height: auto;
   border-radius: 8px;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
   transition: all 0.3s ease;
 }
 
 .effect-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
 }
 
 .card-header {
@@ -436,12 +322,6 @@ defineExpose({
   gap: 8px;
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .card-title {
   font-size: 16px;
   font-weight: 600;
@@ -449,108 +329,183 @@ defineExpose({
 }
 
 .data-source-tag {
-  margin-left: 8px;
+  background-color: #FFF2E8;
+  color: #FA8C16;
+  border-color: #FFD591;
+  border-radius: 4px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.refresh-btn {
+  border: none;
+  color: #909399;
+}
+.refresh-btn:hover {
+  background-color: transparent;
+  color: #3B71FF;
+}
+
+.detail-link {
+  font-size: 13px;
+  color: #3B71FF;
 }
 
 .card-content {
-  min-height: 320px;
-  height: auto;
   display: flex;
   flex-direction: column;
+}
+
+/* ============ 顶部：三大指标卡片 ============ */
+.metrics-row {
+  display: flex;
   gap: 16px;
+  margin-bottom: 16px;
 }
 
-.effect-metrics {
-  margin-bottom: 8px;
+.metric-box {
+  flex: 1;
+  background-color: #F8F9FB;
+  border-radius: 8px;
+  padding: 24px 0 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: all 0.25s ease;
+}
+.metric-box:hover {
+  background-color: #F0F2F5;
 }
 
-.metric-card {
-  text-align: center;
-  padding: 12px;
-  background-color: #f8f9fa;
-  border-radius: 6px;
+.m-val {
+  font-size: 26px;
+  font-weight: bold;
+  font-family: 'DIN', sans-serif;
+  margin-bottom: 10px;
+}
+.m-val.green { color: #67C23A; }
+.m-val.red { color: #F56C6C; }
+.m-val.blue { color: #3B71FF; }
+
+.m-label {
+  font-size: 13px;
+  color: #606266;
+  margin-bottom: 16px;
 }
 
-.metric-value {
-  font-size: 20px;
-  font-weight: 600;
-  margin-bottom: 4px;
+.m-progress {
+  width: 70%;
+  height: 4px;
+  background-color: #EBEEF5;
+  border-radius: 2px;
+  overflow: hidden;
 }
 
-.metric-label {
-  font-size: 12px;
-  color: #909399;
-  margin-bottom: 8px;
+.m-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
+.bg-green { background-color: #67C23A; }
+.bg-red { background-color: #F56C6C; }
+.bg-orange { background-color: #E6A23C; }
 
-.success-rate {
-  color: #67c23a;
-}
-
-.positive {
-  color: #f56c6c;
-}
-
-.negative {
-  color: #67c23a;
-}
-
-.neutral {
-  color: #909399;
-}
-
-.comprehensive-score {
-  color: #409eff;
-}
-
-.effect-level {
+/* ============ 中部：效应评级与昨日数据 ============ */
+.effect-level-row {
+  background-color: #F8F9FB;
+  border-radius: 8px;
+  padding: 16px 20px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px;
-  background-color: #f8f9fa;
-  border-radius: 6px;
+  margin-bottom: 24px;
 }
 
 .level-tag {
-  font-size: 14px;
-  padding: 8px 16px;
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  font-weight: 500;
 }
 
-.non-yizi-count {
+.level-danger {
+  background-color: #FEF0F0;
+  color: #F56C6C;
+  border: 1px solid #FBC4C4;
+}
+.level-warn {
+  background-color: #FDF6EC;
+  color: #E6A23C;
+  border: 1px solid #F5DAB1;
+}
+.level-safe {
+  background-color: #F0F9EB;
+  color: #67C23A;
+  border: 1px solid #C2E7B0;
+}
+
+.yizi-text {
   font-size: 13px;
   color: #606266;
 }
 
-.chart-container {
-  min-height: 150px;
-  margin-top: 8px;
-  position: relative;
+/* ============ 下部：柱状图 ============ */
+.chart-box {
+  width: 100%;
+  height: 180px;
+  margin-bottom: 12px;
 }
 
 .chart-title {
   font-size: 13px;
   color: #606266;
-  margin-bottom: 8px;
   text-align: center;
+  margin-bottom: 8px;
 }
 
-.effect-chart {
+.echart-container {
   width: 100%;
-  height: calc(100% - 24px);
-  min-height: 100px;
+  height: 100%;
+}
+
+/* ============ 底部：AI 分析 ============ */
+.ai-analysis-box {
+  background-color: #F8F9FB;
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.ai-icon {
+  margin-top: 2px;
+  font-size: 16px;
+  color: #303133;
+}
+
+.ai-text {
+  font-size: 13px;
+  color: #606266;
+  line-height: 1.5;
 }
 
 /* 响应式适配 */
 @media (max-width: 768px) {
-  .effect-level {
-    flex-direction: column;
-    gap: 8px;
-    text-align: center;
+  .metrics-row {
+    flex-wrap: wrap;
   }
-  
-  .metric-value {
-    font-size: 18px;
+  .metric-box {
+    flex: 100%;
+  }
+  .effect-level-row {
+    flex-direction: column;
+    gap: 12px;
   }
 }
 </style>

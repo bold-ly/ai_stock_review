@@ -96,17 +96,67 @@ class IndexHotMoneyService:
             items = self._get_mock_market_increase(date, days)
         return {"items": items, "dateRange": date_range_str}
 
-    def get_industry_analysis_data(self, date: str, days: int, sort_by: str) -> List[Dict[str, Any]]:
+    async def get_industry_analysis_data(self, date: str, days: int, sort_by: str) -> List[Dict[str, Any]]:
         """获取资金行业分析的 7 日时间线卡片数据"""
         logger.info(f"获取资金行业分析数据: date={date}, days={days}, sort_by={sort_by}")
         
         # ── 真实数据插拔点 ───────────────────────────────────
         try:
-            # TODO: 后续接入真实数据
-            # data = fetch_industry_analysis_data(date, days, sort_by)
-            # if data:
-            #     return data
-            pass
+            db = self.db_manager
+            if db:
+                trading_dates = get_trading_days(date, count=7)
+                timeline_data = []
+                has_real_data = False
+                
+                for i, dt in enumerate(trading_dates):
+                    is_latest = (i == len(trading_dates) - 1)
+                    from datetime import datetime
+                    sectors = await db.get_hot_sectors(datetime.strptime(dt, "%Y-%m-%d").date(), limit=20)
+                    
+                    sectors_list = []
+                    if sectors:
+                        has_real_data = True
+                        for sec in sectors:
+                            vol = (sec.get("turnover") or 0) / 1e8
+                            net = (sec.get("net_money_flow") or 0) / 1e8
+                            pct = sec.get("avg_change") or 0
+                            
+                            sectors_list.append({
+                                "name": sec.get("sector_name", ""),
+                                "volume": f"{vol:.1f}亿",
+                                "volumeVal": vol,
+                                "increasePct": f"{pct:+.2f}%" if pct > 0 else f"{pct:.2f}%",
+                                "increaseVal": pct,
+                                "netAmount": f"{net:+.1f}亿" if net > 0 else f"{net:.1f}亿",
+                                "netAmountVal": net
+                            })
+                            
+                        # 根据排序字段重新排序
+                        if sort_by == 'turnover' or sort_by == 'volume':
+                            sectors_list.sort(key=lambda x: x["volumeVal"], reverse=True)
+                        elif sort_by == 'net_inflow' or sort_by == 'net':
+                            sectors_list.sort(key=lambda x: x["netAmountVal"], reverse=True)
+                        elif sort_by == 'increase' or sort_by == 'pct':
+                            sectors_list.sort(key=lambda x: x["increaseVal"], reverse=True)
+                        else:
+                            sectors_list.sort(key=lambda x: x["volumeVal"], reverse=True)
+                            
+                        # 填入排名
+                        for rank_idx, sec in enumerate(sectors_list):
+                            sec["rank"] = rank_idx + 1
+                            del sec["volumeVal"]
+                            del sec["increaseVal"]
+                            del sec["netAmountVal"]
+                            
+                    timeline_data.append({
+                        "date": dt[5:].replace('-', '/'),
+                        "fullDate": dt,
+                        "isLatest": is_latest,
+                        "sectors": sectors_list
+                    })
+                    
+                if has_real_data:
+                    return timeline_data
         except Exception as e:
             logger.error(f"从数据源获取资金行业分析数据失败，将回退到 Mock 数据: {e}")
             

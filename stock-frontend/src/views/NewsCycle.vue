@@ -246,13 +246,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { CaretTop, Search, Timer, StarFilled, Collection, Calendar } from '@element-plus/icons-vue'
 import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getTopicNewsList, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
 import { ElMessage } from 'element-plus'
 
 // 数据状态
-const analysisDate = ref('2026-04-16')
+const getTodayString = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const analysisDate = ref(getTodayString())
 const summaryData = ref({})
 const topicList = ref([])
 const detailData = ref(null)
@@ -309,7 +313,7 @@ const fetchSummary = async () => {
 const fetchList = async () => {
   loadingList.value = true
   try {
-    const res = await getNewsCycleList()
+    const res = await getNewsCycleList({ date: analysisDate.value })
     if (res.code === 200 || res.success) {
       topicList.value = res.data
       summaryData.value.totalMonitored = res.data.length
@@ -413,6 +417,11 @@ const backToNews = () => {
   drawerMode.value = 'news'
   drawerTitle.value = `新闻周期详情 - ${detailData.value.name} (${detailData.value.yearlyNew})`
 }
+
+watch(analysisDate, () => {
+  fetchSummary()
+  fetchList()
+})
 
 onMounted(() => {
   fetchSummary()

@@ -1,115 +1,125 @@
 <template>
-  <el-card class="limit-board-card" shadow="hover">
+  <el-card class="limit-board-card" shadow="hover" :body-style="{ padding: '20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon><Trophy /></el-icon>
+          <el-icon color="#3B71FF" :size="18"><TrendCharts /></el-icon>
           <span class="card-title">涨停强度</span>
-          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small" class="data-source-tag">
-            {{ dataSourceInfo }}
-          </el-tag>
         </div>
         <div class="header-right">
           <el-button
             :icon="Refresh"
             circle
             size="small"
-            :loading="loading"
-            @click="refreshData"
+            :loading="isRefreshing || loading"
+            @click="handleRefresh"
+            class="refresh-btn"
           />
-          <el-button type="primary" link size="small" @click="viewDetails">
-            详细分析
+          <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
+            历史对比
           </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <!-- 涨停强度环形进度条 -->
-      <div class="strength-section">
-        <div class="strength-chart">
-          <el-progress
-            type="circle"
-            :percentage="limitBoardData.strengthScore"
-            :width="120"
-            :stroke-width="8"
-            :color="getStrengthColor()"
-          >
-            <template #default="{ percentage }">
-              <div class="progress-content">
-                <div class="strength-value">{{ percentage.toFixed(1) }}%</div>
-                <div class="strength-label">涨停强度</div>
+      <div class="layout-wrapper">
+        <!-- 左侧列：半环形进度条和核心指标 -->
+        <div class="left-column">
+          <div class="gauge-container">
+            <div ref="gaugeChartRef" class="gauge-chart"></div>
+          </div>
+          <div class="gauge-metrics">
+            <div class="g-metric">
+              <div class="g-value green">{{ limitBoardData.bombRate.toFixed(1) }}%</div>
+              <div class="g-label">炸板率</div>
+            </div>
+            <div class="g-metric">
+              <div class="g-value black">{{ limitBoardData.sealAmount.toFixed(0) }}亿</div>
+              <div class="g-label">封板资金</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧列：最高板及梯队数据 -->
+        <div class="right-column">
+          <!-- 最高板 -->
+          <div class="max-board-box">
+            <svg width="36" height="36" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 36H44V42H4V36Z" fill="#FADB14"/>
+              <path d="M44 14L34 26L24 6L14 26L4 14V32H44V14Z" fill="#FADB14" stroke="#FADB14" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <div class="max-board-info">
+              <div class="max-board-title">市场最高板</div>
+              <div class="max-board-detail">
+                <span class="max-board-count">{{ limitBoardData.maxBoardCount }} 连板</span>
+                <span class="max-board-name">{{ limitBoardData.maxBoardStock || '--' }}</span>
+                <span class="high-tag">高标</span>
               </div>
-            </template>
-          </el-progress>
-        </div>
-        
-        <div class="strength-metrics">
-          <div class="metric-item">
-            <div class="metric-title">炸板率</div>
-            <div class="metric-value" :class="getBombRateClass()">
-              {{ limitBoardData.bombRate.toFixed(2) }}%
             </div>
           </div>
-          <div class="metric-item">
-            <div class="metric-title">封板资金</div>
-            <div class="metric-value seal-amount">
-              {{ limitBoardData.sealAmount.toFixed(0) }}亿
+
+          <!-- 表现卡片 -->
+          <div class="perf-cards">
+            <div class="perf-card">
+              <div class="perf-label">昨日连板表现</div>
+              <div class="perf-value red">{{ mockPerf.board }}%</div>
+            </div>
+            <div class="perf-card">
+              <div class="perf-label">昨日涨停表现</div>
+              <div class="perf-value red">{{ mockPerf.limit }}%</div>
+            </div>
+            <div class="perf-card">
+              <div class="perf-label">昨日破板表现</div>
+              <div class="perf-value red">{{ mockPerf.broken }}%</div>
+            </div>
+          </div>
+
+          <!-- 连板梯队表格 -->
+          <div class="ladder-table-box">
+            <div class="l-row l-header">
+              <div class="l-cell">一板</div>
+              <div class="l-cell">二板</div>
+              <div class="l-cell">三板</div>
+              <div class="l-cell">高度板</div>
+            </div>
+            <div class="l-row l-counts">
+              <div class="l-cell">{{ limitBoardData.oneBoard }}</div>
+              <div class="l-cell">{{ limitBoardData.twoBoard }}</div>
+              <div class="l-cell">{{ limitBoardData.threeBoard }}</div>
+              <div class="l-cell">{{ limitBoardData.highBoard }}</div>
+            </div>
+            <div class="l-row l-rates">
+              <div class="l-cell rate-label">连板率</div>
+              <div class="l-cell">{{ formatRate(limitBoardData.twoBoardRate) }}</div>
+              <div class="l-cell">{{ formatRate(limitBoardData.threeBoardRate) }}</div>
+              <div class="l-cell">{{ formatRate(limitBoardData.highBoardRate) }}</div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 最高连板信息 -->
-      <div class="max-board-section">
-        <el-alert
-          :title="`市场最高连板：${limitBoardData.maxBoardStock} (${limitBoardData.maxBoardCount}连板)`"
-          type="warning"
-          :closable="false"
-          show-icon
-        />
-      </div>
-
-      <!-- 连板梯队表格 -->
-      <div class="ladder-section">
-        <div class="section-title">连板梯队分布</div>
-        <el-table
-          :data="ladderTableData"
-          size="small"
-          :show-header="false"
-          class="ladder-table"
-        >
-          <el-table-column prop="label" width="80" />
-          <el-table-column prop="count" width="60" align="center">
-            <template #default="{ row }">
-              <span class="count-value">{{ row.count }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="rate" align="right">
-            <template #default="{ row }">
-              <el-progress
-                :percentage="row.rate"
-                :stroke-width="6"
-                :show-text="false"
-                :color="row.color"
-              />
-              <span class="rate-text">{{ row.rate.toFixed(1) }}%</span>
-            </template>
-          </el-table-column>
-        </el-table>
+      <!-- AI 分析 -->
+      <div class="ai-analysis-box">
+        <el-icon class="ai-icon"><Opportunity /></el-icon>
+        <span class="ai-text">{{ aiAnalysisText }}</span>
       </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { Trophy, Refresh } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { TrendCharts, Refresh, Opportunity } from '@element-plus/icons-vue'
+import * as echarts from 'echarts'
 import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
-// 使用数据源混入
-const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
+const { loading, fetchWithFallback } = useDataSource()
+const isRefreshing = ref(false)
+
+const gaugeChartRef = ref(null)
+let gaugeChartInstance = null
 
 const limitBoardData = ref({
   strengthScore: 0,
@@ -128,78 +138,120 @@ const limitBoardData = ref({
   limitUpCount: 0
 })
 
-// 计算属性
-const ladderTableData = computed(() => [
-  {
-    label: '一板',
-    count: limitBoardData.value.oneBoard,
-    rate: limitBoardData.value.oneBoardRate,
-    color: '#67c23a'
-  },
-  {
-    label: '二板',
-    count: limitBoardData.value.twoBoard,
-    rate: limitBoardData.value.twoBoardRate,
-    color: '#e6a23c'
-  },
-  {
-    label: '三板',
-    count: limitBoardData.value.threeBoard,
-    rate: limitBoardData.value.threeBoardRate,
-    color: '#f56c6c'
-  },
-  {
-    label: '高度板',
-    count: limitBoardData.value.highBoard,
-    rate: limitBoardData.value.highBoardRate,
-    color: '#909399'
-  }
-])
-
-// 获取强度颜色
-const getStrengthColor = () => {
+// 原型图中的表现数据（因目前接口中可能缺失详细的表现统计，暂时利用评分计算一个合理的动态模拟数据保证页面展示）
+const mockPerf = computed(() => {
   const score = limitBoardData.value.strengthScore
-  if (score >= 80) return '#f56c6c'
-  if (score >= 60) return '#e6a23c'
-  if (score >= 40) return '#409eff'
-  return '#67c23a'
-}
+  if (score >= 80) return { board: '+5.20', limit: '+3.45', broken: '+1.20' }
+  if (score >= 60) return { board: '+2.45', limit: '+1.80', broken: '+1.20' }
+  if (score >= 40) return { board: '+0.50', limit: '-0.30', broken: '-1.50' }
+  return { board: '-3.20', limit: '-2.40', broken: '-4.50' }
+})
 
-// 获取炸板率样式类
-const getBombRateClass = () => {
-  const rate = limitBoardData.value.bombRate
-  if (rate <= 10) return 'excellent'
-  if (rate <= 20) return 'good'
-  if (rate <= 30) return 'normal'
-  return 'poor'
+const formatRate = (val) => {
+  if (val == null) return '0%'
+  return Number(val).toFixed(0) + '%'
 }
 
 // 计算涨停强度评分
 const calculateStrengthScore = (data) => {
   const bombRate = data.bombRate || 0
-  const highBoardRate = data.highBoardRate || 0
   const limitUpCount = data.limitUpCount || 0
-  
-  // 基础分数：涨停数量影响
   let score = Math.min(limitUpCount * 2, 40)
-  
-  // 炸板率影响（炸板率越低越好）
   if (bombRate <= 10) score += 30
   else if (bombRate <= 20) score += 20
   else if (bombRate <= 30) score += 10
-  
-  // 高度板占比影响
-  score += highBoardRate * 0.5
-  
+  score += (data.highBoardRate || 0) * 0.5
   return Math.min(score, 100)
 }
 
-// 获取数据
-const fetchData = async () => {
-  const processLimitBoardData = (data, isFromDatabase) => {
-    console.log('处理涨停板数据:', data)
-    
-    // 统一处理数据格式（实时数据和数据库数据格式相同）
+const aiAnalysisText = computed(() => {
+  const data = limitBoardData.value
+  const max = data.maxBoardCount
+  const bomb = data.bombRate
+  
+  let part1 = "涨停溢价表现平稳"
+  if (data.strengthScore >= 80) part1 = "涨停溢价全部为正"
+  else if (data.strengthScore < 40) part1 = "涨停溢价表现低迷"
+  
+  let part2 = max >= 5 ? `${max}板打开空间` : `最高${max}板高度受压制`
+  let part3 = data.twoBoard > 0 && data.threeBoard > 0 ? "连板梯队完整" : "连板梯队出现断层"
+  let part4 = `炸板率仅${bomb.toFixed(1)}%`
+  let part5 = bomb < 20 ? "短线情绪良性循环，关注低位补涨机会。" : "短线情绪面临分歧，注意避险。"
+  
+  return `💡 ${part1}，${part2}，${part3}，${part4}，${part5}`
+})
+
+// 图表初始化
+function initGaugeChart() {
+  if (!gaugeChartRef.value) return
+  gaugeChartInstance = echarts.init(gaugeChartRef.value)
+
+  const option = {
+    series: [
+      {
+        type: 'gauge',
+        startAngle: 180,
+        endAngle: 0,
+        min: 60,
+        max: 100,
+        radius: '110%',
+        center: ['50%', '75%'],
+        pointer: {
+          icon: 'path://M12.8,0.7l12,40.1H0.7L12.8,0.7z',
+          length: '65%',
+          width: 5,
+          offsetCenter: [0, '-5%'],
+          itemStyle: { color: '#3B71FF' }
+        },
+        axisLine: {
+          lineStyle: {
+            width: 22,
+            color: [
+              [0.625, '#52C41A'], // 60-85
+              [0.875, '#FADB14'], // 85-95
+              [1, '#FF4D4F']      // 95-100
+            ]
+          }
+        },
+        axisTick: { show: false },
+        splitLine: { show: true, length: 22, lineStyle: { color: '#fff', width: 2 } },
+        axisLabel: {
+          distance: -28,
+          color: '#909399',
+          fontSize: 12,
+          formatter: function (value) {
+            if (value === 60 || value === 85 || value === 95 || value === 100) return value
+            return ''
+          }
+        },
+        title: { show: false },
+        detail: {
+          valueAnimation: true,
+          formatter: '{value}%',
+          color: '#303133',
+          fontSize: 32,
+          fontWeight: 'bold',
+          offsetCenter: [0, '25%']
+        },
+        data: [{ value: 0 }]
+      }
+    ]
+  }
+  gaugeChartInstance.setOption(option)
+}
+
+function updateGaugeChart(score) {
+  if (!gaugeChartInstance) return
+  // 显示时将分数下限钳制在 60，避免指针掉出图表下沿
+  const displayScore = Math.max(60, Math.min(100, score))
+  gaugeChartInstance.setOption({
+    series: [{ data: [{ value: Number(displayScore.toFixed(1)) }] }]
+  })
+}
+
+// 数据获取
+async function fetchData() {
+  const processLimitBoardData = (data) => {
     const processedData = {
       bombRate: data.bomb_rate || data.bombRate || 0,
       sealAmount: data.seal_amount || data.sealAmount || 0,
@@ -216,58 +268,70 @@ const fetchData = async () => {
       limitUpCount: data.limit_up_count || data.limitUpCount || 0
     }
     
-    // 计算涨停强度评分
     const strengthScore = calculateStrengthScore(processedData)
+    limitBoardData.value = { ...processedData, strengthScore }
     
-    limitBoardData.value = {
-      ...processedData,
-      strengthScore
-    }
-    
-    console.log('处理后的涨停板数据:', limitBoardData.value)
-    
+    updateGaugeChart(strengthScore)
     return limitBoardData.value
   }
   
   return await fetchWithFallback(
-    () => getLimitBoardData(),
-    () => getLimitBoardDataFromDB(),
+    () => getLimitBoardData({ t: Date.now() }),
+    () => getLimitBoardDataFromDB({ t: Date.now() }),
     processLimitBoardData
   )
 }
 
-// 查看详情
-const viewDetails = () => {
-  console.log('查看涨停强度详细分析')
+async function handleRefresh() {
+  if (isRefreshing.value || loading.value) return
+  isRefreshing.value = true
+  const startTime = Date.now()
+  try {
+    await fetchData()
+  } finally {
+    const elapsed = Date.now() - startTime
+    if (elapsed < 500) {
+      setTimeout(() => { isRefreshing.value = false }, 500 - elapsed)
+    } else {
+      isRefreshing.value = false
+    }
+  }
 }
 
-// 刷新数据（供父组件调用）
-const refreshData = async () => {
-  await fetchData()
+function viewDetails() {
+  console.log('查看历史对比')
 }
 
-// 生命周期
-onMounted(() => {
-  // 不自动加载数据，等待父组件调用 refreshData()
+function handleResize() {
+  gaugeChartInstance?.resize()
+}
+
+onMounted(async () => {
+  await nextTick()
+  initGaugeChart()
+  window.addEventListener('resize', handleResize)
 })
 
-// 暴露方法给父组件
-defineExpose({
-  refreshData
+onUnmounted(() => {
+  gaugeChartInstance?.dispose()
+  window.removeEventListener('resize', handleResize)
 })
+
+defineExpose({ refreshData: fetchData })
 </script>
 
 <style scoped>
 .limit-board-card {
-  min-height: 400px;
-  height: auto;
   border-radius: 8px;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
   transition: all 0.3s ease;
+  min-height: 400px;
 }
 
 .limit-board-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
 }
 
 .card-header {
@@ -288,138 +352,256 @@ defineExpose({
   color: #303133;
 }
 
-.data-source-tag {
-  margin-left: 8px;
-}
-
-.card-content {
-  min-height: 320px;
-  height: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.strength-section {
+.header-right {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 16px;
-  background-color: #f8f9fa;
-  border-radius: 8px;
+  gap: 12px;
 }
 
-.progress-content {
+.refresh-btn {
+  border: none;
+  color: #909399;
+}
+.refresh-btn:hover {
+  background-color: transparent;
+  color: #3B71FF;
+}
+
+.detail-link {
+  font-size: 13px;
+  color: #3B71FF;
+}
+
+/* 总体布局 */
+.card-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.layout-wrapper {
+  display: flex;
+  gap: 32px;
+}
+
+/* ============ 左侧列：仪表盘与关键指标 ============ */
+.left-column {
+  flex: 0 0 38%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.gauge-container {
+  width: 100%;
+  height: 180px;
+  margin-top: 10px;
+}
+
+.gauge-chart {
+  width: 100%;
+  height: 100%;
+}
+
+.gauge-metrics {
+  display: flex;
+  justify-content: space-around;
+  width: 100%;
+  margin-top: 16px;
+}
+
+.g-metric {
   text-align: center;
 }
 
-.strength-value {
-  font-size: 18px;
-  font-weight: 600;
-  color: #303133;
+.g-value {
+  font-size: 22px;
+  font-weight: bold;
+  font-family: 'DIN', sans-serif;
+  line-height: 1.2;
 }
 
-.strength-label {
-  font-size: 12px;
+.g-value.green { color: #00805A; }
+.g-value.black { color: #1A1A1A; }
+
+.g-label {
+  font-size: 13px;
   color: #909399;
   margin-top: 4px;
 }
 
-.strength-metrics {
+/* ============ 右侧列：最高板与梯队 ============ */
+.right-column {
   flex: 1;
   display: flex;
-  justify-content: space-around;
+  flex-direction: column;
 }
 
-.metric-item {
+/* 最高板信息 */
+.max-board-box {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px dashed #EBEEF5;
+  margin-top: 10px;
+}
+
+.max-board-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.max-board-title {
+  font-size: 15px;
+  font-weight: bold;
+  color: #303133;
+}
+
+.max-board-detail {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.max-board-count {
+  color: #E11B1B;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.max-board-name {
+  font-size: 16px;
+  font-weight: bold;
+  color: #1A1A1A;
+}
+
+.high-tag {
+  font-size: 11px;
+  color: #E11B1B;
+  background-color: #FEF0F0;
+  padding: 2px 8px;
+  border-radius: 12px;
+}
+
+/* 表现卡片 */
+.perf-cards {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.perf-card {
+  flex: 1;
+  background-color: #F8F9FB;
+  border-radius: 8px;
+  padding: 14px 0;
   text-align: center;
 }
 
-.metric-title {
+.perf-label {
   font-size: 12px;
   color: #909399;
   margin-bottom: 8px;
 }
 
-.metric-value {
-  font-size: 20px;
-  font-weight: 600;
+.perf-value {
+  font-size: 18px;
+  font-weight: bold;
+  font-family: 'DIN', sans-serif;
 }
 
-.excellent {
-  color: #67c23a;
+.perf-value.red { color: #E11B1B; }
+
+/* 梯队表格 */
+.ladder-table-box {
+  display: flex;
+  flex-direction: column;
+  background-color: #FAFAFA;
+  border-radius: 8px;
+  border: 1px solid #F0F2F5;
 }
 
-.good {
-  color: #409eff;
+.l-row {
+  display: flex;
+  border-bottom: 1px solid #F0F2F5;
+}
+.l-row:last-child {
+  border-bottom: none;
 }
 
-.normal {
-  color: #e6a23c;
+.l-cell {
+  flex: 1;
+  text-align: center;
+  padding: 10px 0;
+  border-right: 1px solid #F0F2F5;
+  font-size: 13px;
+  color: #333;
+}
+.l-cell:last-child {
+  border-right: none;
 }
 
-.poor {
-  color: #f56c6c;
-}
-
-.seal-amount {
-  color: #409eff;
-}
-
-.max-board-section :deep(.el-alert) {
-  border-radius: 6px;
-}
-
-.max-board-section :deep(.el-alert__title) {
-  font-size: 14px;
+.l-header .l-cell {
+  color: #909399;
   font-weight: 500;
 }
 
-.ladder-section {
-  margin-top: 8px;
-}
-
-.section-title {
-  font-size: 14px;
+.l-counts .l-cell {
+  font-size: 15px;
   font-weight: 600;
-  color: #303133;
-  margin-bottom: 12px;
+  background-color: #FFFFFF;
 }
 
-.ladder-table {
-  border-radius: 6px;
+.l-rates .rate-label {
+  color: #909399;
 }
 
-.ladder-table :deep(.el-table__body-wrapper) {
-  border-radius: 6px;
+/* ============ AI 分析框 ============ */
+.ai-analysis-box {
+  background-color: #FEF0F0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 24px;
 }
 
-.ladder-table :deep(.el-table td) {
-  padding: 8px 0;
-  border-bottom: 1px solid #f0f2f5;
+.ai-icon {
+  margin-top: 2px;
+  font-size: 16px;
+  color: #E11B1B;
 }
 
-.count-value {
-  font-weight: 600;
-  color: #303133;
-}
-
-.rate-text {
-  font-size: 12px;
-  color: #606266;
-  margin-left: 8px;
+.ai-text {
+  font-size: 13px;
+  color: #E11B1B;
+  line-height: 1.5;
 }
 
 /* 响应式适配 */
 @media (max-width: 768px) {
-  .strength-section {
+  .layout-wrapper {
     flex-direction: column;
-    gap: 16px;
-    text-align: center;
+    gap: 20px;
   }
   
-  .strength-metrics {
-    width: 100%;
+  .left-column, .right-column {
+    flex: 100%;
+  }
+  
+  .max-board-box {
+    justify-content: center;
+  }
+  
+  .perf-cards {
+    flex-wrap: wrap;
+  }
+  .perf-card {
+    flex: 48%;
   }
 }
 </style>

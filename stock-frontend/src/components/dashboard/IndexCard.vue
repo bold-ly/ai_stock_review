@@ -1,59 +1,52 @@
 <template>
-  <el-card class="index-card" shadow="hover">
+  <el-card class="index-card" shadow="hover" :body-style="{ padding: '20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon><TrendCharts /></el-icon>
+          <el-icon color="#3B71FF" :size="18"><TrendCharts /></el-icon>
           <span class="card-title">大盘指数</span>
-          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small" class="data-source-tag">
-            {{ dataSourceInfo }}
-          </el-tag>
         </div>
         <div class="header-right">
-          <el-select v-model="selectedIndex" @change="onIndexChange" size="small">
-            <el-option
-              v-for="index in indexOptions"
-              :key="index.code"
-              :label="index.name"
-              :value="index.code"
-            />
-          </el-select>
           <el-button
             :icon="Refresh"
             circle
             size="small"
             :loading="loading"
             @click="handleRefresh"
+            class="refresh-btn"
           />
-          <el-button type="primary" link size="small" @click="viewDetails">
-            查看详情
+          <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
+            详细 >
           </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <!-- 核心数据区 -->
-      <div class="index-stats">
-        <div class="main-stats">
-          <el-statistic
-            :value="indexData.current"
-            :precision="2"
-            class="index-value"
-          >
-            <template #title>
-              <span class="index-name">{{ currentIndexName }}</span>
-            </template>
-          </el-statistic>
-          
-          <div class="change-stats">
-            <div class="change-item" :class="changeClass">
-              <span class="change-label">涨跌额</span>
-              <span class="change-value">{{ formatChange(indexData.change) }}</span>
-            </div>
-            <div class="change-item" :class="changeClass">
-              <span class="change-label">涨跌幅</span>
-              <span class="change-value">{{ formatPercent(indexData.changePercent) }}</span>
+      <!-- 核心数据与控制区 -->
+      <div class="index-stats-container">
+        <!-- 左侧：指数数值与涨跌 -->
+        <div class="index-left">
+          <div class="index-value" :class="changeClass">
+            {{ formattedCurrent }}
+          </div>
+          <div class="index-change" :class="changeClass">
+            <span>{{ formattedChangePercent }}</span>
+            <span>{{ formattedChange }}</span>
+          </div>
+        </div>
+
+        <!-- 右侧：指数切换按钮 -->
+        <div class="index-right">
+          <div class="index-tabs">
+            <div 
+              v-for="index in indexOptions" 
+              :key="index.code"
+              class="index-tab-item"
+              :class="{ active: selectedIndex === index.code }"
+              @click="selectIndex(index.code)"
+            >
+              {{ index.name }}
             </div>
           </div>
         </div>
@@ -68,7 +61,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
@@ -78,7 +71,7 @@ import { useDataSource } from '@/components/common/DataSourceMixin.js'
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
 const selectedIndex = ref('000001')
 const chartRef = ref(null)
-const chartInstance = ref(null)
+const chartInstance = shallowRef(null)
 
 const indexData = ref({
   current: 0,
@@ -95,27 +88,33 @@ const indexOptions = [
   { code: '000688', name: '科创综指' }
 ]
 
-// 计算属性
-const currentIndexName = computed(() => {
-  const index = indexOptions.find(item => item.code === selectedIndex.value)
-  return index ? index.name : '上证指数'
+// 安全格式化数据
+const formattedCurrent = computed(() => {
+  return Number(indexData.value.current || 0).toFixed(2)
+})
+
+const formattedChange = computed(() => {
+  const val = Number(indexData.value.change || 0)
+  return val > 0 ? `+${val.toFixed(2)}` : val.toFixed(2)
+})
+
+const formattedChangePercent = computed(() => {
+  const val = Number(indexData.value.changePercent || 0)
+  return val > 0 ? `+${val.toFixed(2)}%` : `${val.toFixed(2)}%`
 })
 
 const changeClass = computed(() => {
-  if (indexData.value.change > 0) return 'positive'
-  if (indexData.value.change < 0) return 'negative'
+  const change = Number(indexData.value.change || 0)
+  if (change > 0) return 'positive'
+  if (change < 0) return 'negative'
   return 'neutral'
 })
 
-// 格式化函数
-const formatChange = (value) => {
-  if (value > 0) return `+${value.toFixed(2)}`
-  return value.toFixed(2)
-}
-
-const formatPercent = (value) => {
-  if (value > 0) return `+${value.toFixed(2)}%`
-  return `${value.toFixed(2)}%`
+// 选择指数
+const selectIndex = (code) => {
+  if (selectedIndex.value === code) return
+  selectedIndex.value = code
+  fetchData()
 }
 
 // 初始化图表
@@ -127,9 +126,10 @@ const initChart = () => {
   const option = {
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff', fontSize: 12 },
+      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+      borderColor: '#ebeef5',
+      borderWidth: 1,
+      textStyle: { color: '#303133', fontSize: 12 },
       axisPointer: {
         type: 'cross',
         label: {
@@ -139,68 +139,65 @@ const initChart = () => {
       formatter: (params) => {
         if (!params || params.length === 0) return ''
         const point = params[0]
-        return `时间: ${point.axisValue}<br/>价格: ${point.value}`
+        const val = point.value !== undefined && point.value !== null ? point.value : '-'
+        return `<div style="font-weight:bold;margin-bottom:4px;">${point.axisValue}</div>
+                <div>价格: <span style="font-weight:bold;">${val}</span></div>`
       }
     },
     grid: {
-      left: '3%',
-      right: '3%',
-      bottom: '8%',
-      top: '5%',
+      left: '1%',
+      right: '6%',
+      bottom: '5%',
+      top: '10%',
       containLabel: true
     },
     xAxis: {
       type: 'category',
       data: [],
+      boundaryGap: false,
       axisLine: {
         lineStyle: { color: '#e4e7ed' }
       },
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 12,
-        formatter: (value) => {
-          // 只显示关键时间点
-          if (['09:30', '11:30', '13:00', '15:00'].includes(value)) {
-            return value
-          }
-          return ''
+        fontSize: 11,
+        showMinLabel: true,
+        showMaxLabel: true,
+        interval: (index, value) => {
+          return ['09:30', '11:30', '15:00'].includes(value)
         }
       }
     },
     yAxis: {
       type: 'value',
       scale: true,
+      position: 'right',
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 12
+        fontSize: 11,
+        padding: [0, 0, 0, 8]
       },
       splitLine: {
-        lineStyle: { color: '#f0f2f5' }
+        lineStyle: { color: '#f0f2f5', type: 'dashed' }
       }
     },
     series: [{
       type: 'line',
       data: [],
       smooth: true,
-      symbol: 'circle',
-      symbolSize: 6,
-      showSymbol: false,
+      symbol: 'none',
       lineStyle: {
-        color: '#f56c6c',
-        width: 2
+        color: '#FF4D4F',
+        width: 1.5
       },
       areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0, y: 0, x2: 0, y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(245, 108, 108, 0.3)' },
-            { offset: 1, color: 'rgba(245, 108, 108, 0.05)' }
-          ]
-        }
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: 'rgba(255, 77, 79, 0.2)' },
+          { offset: 1, color: 'rgba(255, 77, 79, 0.02)' }
+        ])
       }
     }]
   }
@@ -209,15 +206,71 @@ const initChart = () => {
 }
 
 // 更新图表数据
-const updateChart = (data) => {
-  if (!chartInstance.value || !data.length) return
+const updateChart = (data, current, change) => {
+  if (!chartInstance.value) return
+  if (!data || !data.length) {
+    chartInstance.value.clear()
+    initChart()
+    return
+  }
 
-  const times = data.map(item => item.time)
-  const prices = data.map(item => item.close)
+  // 1. 生成标准的 A 股分时时间轴 (共241个点)
+  const fullTimes = []
+  for (let h = 9; h <= 11; h++) {
+    for (let m = 0; m < 60; m++) {
+      if (h === 9 && m < 30) continue
+      if (h === 11 && m > 30) break
+      fullTimes.push(`${h < 10 ? '0'+h : h}:${m < 10 ? '0'+m : m}`)
+    }
+  }
+  for (let h = 13; h <= 15; h++) {
+    for (let m = 0; m < 60; m++) {
+      if (h === 13 && m === 0) continue // 11:30 和 13:00 等位
+      if (h === 15 && m > 0) break
+      fullTimes.push(`${h}:${m < 10 ? '0'+m : m}`)
+    }
+  }
+
+  // 2. 将后端数据按时间戳映射对齐
+  const priceMap = {}
+  data.forEach(item => {
+    const t = item.time ? item.time.substring(0, 5) : ''
+    if (t) priceMap[t] = item.close
+  })
+
+  // 3. 构造与时间轴等长的数据数组，没有数据的时刻填 null
+  const prices = fullTimes.map(t => priceMap[t] !== undefined ? priceMap[t] : null)
+  
+  const currentPrice = Number(current)
+  const changeValue = Number(change)
+  const labelColor = changeValue > 0 ? '#E11B1B' : (changeValue < 0 ? '#52C41A' : '#909399')
 
   chartInstance.value.setOption({
-    xAxis: { data: times },
-    series: [{ data: prices }]
+    xAxis: { data: fullTimes },
+    series: [{ 
+      data: prices,
+      markLine: {
+        symbol: ['none', 'none'],
+        data: [{
+          yAxis: currentPrice,
+          label: {
+            position: 'end',
+            formatter: (params) => params.value.toFixed(2),
+            backgroundColor: labelColor,
+            color: 'white',
+            padding: [2, 4],
+            borderRadius: 2,
+            fontSize: 10
+          },
+          lineStyle: {
+            color: labelColor,
+            type: 'dashed',
+            width: 1,
+            opacity: 0.5
+          }
+        }]
+      }
+    }]
   })
 }
 
@@ -226,7 +279,7 @@ const fetchData = async () => {
   const processIntradayData = (data, isFromDatabase) => {
     console.log('处理分时数据:', data)
     
-    // 统一处理数据格式（实时数据和数据库数据格式相同）
+    // 统一处理数据格式
     const processedData = {
       current: data.current || 0,
       change: data.change || 0,
@@ -234,30 +287,19 @@ const fetchData = async () => {
       intradayData: data.intraday_data || data.intradayData || []
     }
     
-    indexData.value = {
-      current: processedData.current || 0,
-      change: processedData.change || 0,
-      changePercent: processedData.changePercent || 0,
-      intradayData: processedData.intradayData || []
-    }
+    indexData.value = processedData
     
     console.log('处理后的分时数据:', indexData.value)
-    updateChart(processedData.intradayData || [])
+    updateChart(processedData.intradayData, processedData.current, processedData.change)
     
     return indexData.value
   }
   
-  // 使用数据库回退：实时数据 -> 数据库历史数据
   return await fetchWithFallback(
     () => getIntradayData(selectedIndex.value),
     () => getIntradayDataFromDB(selectedIndex.value),
     processIntradayData
   )
-}
-
-// 指数切换
-const onIndexChange = () => {
-  fetchData()
 }
 
 const handleRefresh = async () => {
@@ -267,7 +309,6 @@ const handleRefresh = async () => {
 
 // 查看详情
 const viewDetails = () => {
-  // 路由跳转到详情页
   console.log('查看详情')
 }
 
@@ -310,11 +351,13 @@ defineExpose({
   height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
 .index-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
 }
 
 .card-header {
@@ -345,6 +388,20 @@ defineExpose({
   gap: 12px;
 }
 
+.detail-link {
+  font-size: 13px;
+  color: #3B71FF;
+}
+
+.refresh-btn {
+  border: none;
+  color: #909399;
+}
+.refresh-btn:hover {
+  background-color: transparent;
+  color: #3B71FF;
+}
+
 .card-content {
   min-height: 320px;
   height: auto;
@@ -352,65 +409,81 @@ defineExpose({
   flex-direction: column;
 }
 
-.index-stats {
-  margin-bottom: 16px;
-}
-
-.main-stats {
+/* 核心数据与控制区 */
+.index-stats-container {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+  margin-bottom: 24px;
 }
 
-.index-value :deep(.el-statistic__content) {
-  font-size: 32px;
-  font-weight: 600;
-  color: #303133;
-}
-
-.index-name {
-  font-size: 14px;
-  color: #606266;
-  font-weight: 500;
-}
-
-.change-stats {
+/* 左侧：数值与涨跌 */
+.index-left {
   display: flex;
-  gap: 24px;
+  flex-direction: column;
 }
 
-.change-item {
-  text-align: right;
+.index-value {
+  font-size: 32px;
+  font-weight: bold;
+  line-height: 1.1;
 }
 
-.change-label {
-  display: block;
-  font-size: 12px;
-  color: #909399;
-  margin-bottom: 4px;
-}
-
-.change-value {
-  display: block;
-  font-size: 16px;
+.index-change {
+  font-size: 14px;
   font-weight: 600;
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
 }
 
-.positive .change-value {
-  color: #f56c6c;
+.positive {
+  color: #E11B1B; /* 红色代表上涨 */
 }
 
-.negative .change-value {
-  color: #67c23a;
+.negative {
+  color: #52C41A; /* 绿色代表下跌 */
 }
 
-.neutral .change-value {
+.neutral {
   color: #909399;
 }
 
+/* 右侧：指数切换标签 */
+.index-right {
+  display: flex;
+}
+
+.index-tabs {
+  display: flex;
+  gap: 8px;
+}
+
+.index-tab-item {
+  padding: 6px 16px;
+  border-radius: 4px;
+  background-color: #F5F7FA;
+  color: #606266;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.index-tab-item:hover {
+  background-color: #E4E7ED;
+}
+
+.index-tab-item.active {
+  background-color: #E11B1B;
+  color: #FFFFFF;
+}
+
+/* 图表区 */
 .chart-container {
   min-height: 250px;
   height: 300px;
+  width: 100%;
 }
 
 .intraday-chart {
@@ -420,17 +493,14 @@ defineExpose({
 
 /* 响应式适配 */
 @media (max-width: 768px) {
-  .main-stats {
+  .index-stats-container {
     flex-direction: column;
+    align-items: flex-start;
     gap: 16px;
   }
   
-  .change-stats {
-    gap: 16px;
-  }
-  
-  .index-value :deep(.el-statistic__content) {
-    font-size: 24px;
+  .index-tabs {
+    flex-wrap: wrap;
   }
 }
 </style>

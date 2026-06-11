@@ -1,83 +1,67 @@
 <template>
-  <el-card class="distribution-card" shadow="hover">
+  <el-card class="distribution-card" shadow="hover" :body-style="{ padding: '20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon><DataAnalysis /></el-icon>
-          <span class="card-title">市场涨跌分布</span>
-          <el-tag v-if="dataSourceInfo" :type="getDataSourceType()" size="small" class="data-source-tag">
-            {{ dataSourceInfo }}
-          </el-tag>
+          <!-- 替换为原型图的上下箭头图标 -->
+          <el-icon color="#3B71FF" :size="18"><Sort /></el-icon>
+          <span class="card-title">市场涨跌</span>
         </div>
         <div class="header-right">
           <el-button
             :icon="Refresh"
             circle
             size="small"
-            :loading="loading"
+            :loading="isRefreshing || loading"
             @click="handleRefresh"
+            class="refresh-btn"
           />
-          <el-button type="primary" link size="small" @click="viewDetails">
-            查看详情
+          <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
+            详情
           </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <!-- 汇总数据 -->
-      <div class="summary-stats">
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <div class="stat-item positive">
-              <div class="stat-value">{{ distributionData.totalUp }}</div>
-              <div class="stat-label">上涨家数</div>
-              <div class="stat-percent">{{ distributionData.upRatio.toFixed(1) }}%</div>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="stat-item negative">
-              <div class="stat-value">{{ distributionData.totalDown }}</div>
-              <div class="stat-label">下跌家数</div>
-              <div class="stat-percent">{{ distributionData.downRatio.toFixed(1) }}%</div>
-            </div>
-          </el-col>
-          <el-col :span="8">
-            <div class="stat-item neutral">
-              <div class="stat-value">{{ distributionData.totalFlat }}</div>
-              <div class="stat-label">平盘/停牌</div>
-              <div class="stat-percent">{{ distributionData.flatRatio.toFixed(1) }}%</div>
-            </div>
-          </el-col>
-        </el-row>
-        
-        <!-- 数据来源信息 -->
-        <div class="data-source-info">
-          <span class="total-stocks">总计: {{ distributionData.totalStocks }} 只</span>
-        </div>
-      </div>
-
       <!-- 分布柱状图 -->
       <div class="chart-container">
         <div ref="chartRef" class="distribution-chart"></div>
       </div>
 
-      <!-- 市场解读 -->
-      <div class="market-analysis">
-        <el-alert
-          :title="getMarketAnalysis()"
-          type="info"
-          :closable="false"
-          show-icon
-        />
+      <!-- 汇总数据 -->
+      <div class="summary-stats-container">
+        <div class="stat-item">
+          <div class="stat-label">上涨家数</div>
+          <div class="stat-value positive">{{ formattedTotalUp }}</div>
+          <div class="stat-percent">占比{{ distributionData.upRatio.toFixed(1) }}%</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <div class="stat-label">下跌家数</div>
+          <div class="stat-value negative">{{ formattedTotalDown }}</div>
+          <div class="stat-percent">占比{{ distributionData.downRatio.toFixed(1) }}%</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <div class="stat-label">平盘/停牌</div>
+          <div class="stat-value neutral">{{ formattedTotalFlat }}</div>
+          <div class="stat-percent">占比{{ distributionData.flatRatio.toFixed(1) }}%</div>
+        </div>
+      </div>
+
+      <!-- AI 分析 -->
+      <div class="ai-analysis-box">
+        <el-icon class="ai-icon"><Opportunity /></el-icon>
+        <span class="ai-text">{{ aiAnalysisText }}</span>
       </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
-import { DataAnalysis, Refresh } from '@element-plus/icons-vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { Sort, Opportunity, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -87,7 +71,7 @@ const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDat
 
 // 图表相关
 const chartRef = ref(null)
-const chartInstance = ref(null)
+const chartInstance = shallowRef(null)
 
 const distributionData = ref({
   limitDown: 0,
@@ -108,193 +92,143 @@ const distributionData = ref({
   totalStocks: 0
 })
 
+const formattedTotalUp = computed(() => Number(distributionData.value.totalUp || 0).toLocaleString())
+const formattedTotalDown = computed(() => Number(distributionData.value.totalDown || 0).toLocaleString())
+const formattedTotalFlat = computed(() => Number(distributionData.value.totalFlat || 0).toLocaleString())
+
+const aiAnalysisText = computed(() => {
+  const data = distributionData.value
+  const breadth = Number(data.totalUp || 0) - Number(data.totalDown || 0)
+  const breadthStr = breadth > 0 ? `+${breadth.toLocaleString()}` : breadth.toLocaleString()
+  
+  let sentiment = ''
+  let advice = ''
+  const upRatio = data.upRatio || 0
+  
+  if (upRatio >= 70) {
+    sentiment = '处于强势区域，赚钱效应明显'
+    advice = '短线可积极参与。'
+  } else if (upRatio >= 50) {
+    sentiment = '处于偏强区域，具有一定赚钱效应'
+    advice = '短线可择机参与。'
+  } else if (upRatio >= 30) {
+    sentiment = '处于偏弱区域，亏钱效应显现'
+    advice = '短线建议谨慎，控制仓位。'
+  } else {
+    sentiment = '处于弱势区域，市场情绪冰点'
+    advice = '建议空仓观望，等待情绪反转。'
+  }
+  
+  return `市场宽度 ${breadthStr}，${sentiment}，${advice}`
+})
+
 // 初始化图表
 const initChart = () => {
-  console.log('initChart被调用, chartRef存在:', !!chartRef.value)
-  
-  if (!chartRef.value) {
-    console.warn('图表容器DOM未就绪')
-    return
-  }
+  if (!chartRef.value) return
 
-  // 检查容器尺寸
-  const rect = chartRef.value.getBoundingClientRect()
-  console.log('图表容器尺寸:', rect.width, 'x', rect.height)
-  
-  if (rect.width === 0 || rect.height === 0) {
-    console.warn('图表容器尺寸为0，延迟初始化')
-    setTimeout(() => initChart(), 100)
-    return
-  }
-
-  try {
-    chartInstance.value = echarts.init(chartRef.value)
-    console.log('ECharts实例创建成功')
-  } catch (error) {
-    console.error('ECharts实例创建失败:', error)
-    return
-  }
+  chartInstance.value = echarts.init(chartRef.value)
   
   const option = {
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: 'transparent',
-      textStyle: { color: '#fff', fontSize: 12 },
-      axisPointer: {
-        type: 'shadow'
-      },
+      backgroundColor: 'rgba(255, 255, 255, 0.95)',
+      borderColor: '#ebeef5',
+      textStyle: { color: '#303133', fontSize: 12 },
+      axisPointer: { type: 'shadow' },
       formatter: (params) => {
         if (!params || params.length === 0) return ''
         const point = params[0]
-        return `${point.axisValue}: ${point.value}只`
+        return `<div style="font-weight:bold;margin-bottom:4px;">${point.axisValue}</div>
+                <div>数量: <span style="font-weight:bold;">${point.value}家</span></div>`
       }
     },
     grid: {
-      left: '3%',
-      right: '3%',
-      bottom: '20%',
-      top: '10%',
+      left: '2%',
+      right: '2%',
+      bottom: '12%',
+      top: '15%',
       containLabel: true
     },
     xAxis: {
       type: 'category',
-      data: ['跌停', '跌停-5%', '-5%~-1%', '-1%~0%', '平盘', '0%~1%', '1%~5%', '5%~涨停', '涨停'],
-      axisLine: {
-        lineStyle: { color: '#e4e7ed' }
-      },
+      data: ['涨停', '涨停-5%', '5%-1%', '1%-0%', '平盘', '0%-1%', '1%-5%', '5%-跌停', '跌停'],
+      axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
-        color: '#909399',
-        fontSize: 10,
-        rotate: 45,
-        interval: 0
+        fontSize: 12,
+        interval: 0,
+        formatter: (value, index) => {
+          const style = index < 4 ? 'up' : (index === 4 ? 'flat' : 'down')
+          return `{${style}|${value}}`
+        },
+        rich: {
+          up: { borderTopColor: '#E11B1B', borderTopWidth: 2, padding: [6, 8, 0, 8], color: '#303133' },
+          flat: { borderTopColor: '#909399', borderTopWidth: 2, padding: [6, 8, 0, 8], color: '#303133' },
+          down: { borderTopColor: '#00805A', borderTopWidth: 2, padding: [6, 8, 0, 8], color: '#303133' }
+        }
       }
     },
     yAxis: {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: {
-        color: '#909399',
-        fontSize: 11,
-        margin: 8,
-        formatter: (value) => {
-          // 大数值简化显示
-          if (value >= 1000) {
-            return (value / 1000).toFixed(1) + 'k'
-          }
-          return value
-        }
-      },
-      splitLine: {
-        lineStyle: { color: '#f0f2f5' }
-      },
-      // 设置合理的刻度间隔，避免重叠
-      interval: 'auto',
-      minInterval: 100
+      axisLabel: { show: false },
+      splitLine: { show: false }
     },
     series: [{
       type: 'bar',
       data: [],
-      barWidth: '70%',
-      barMinHeight: 3,
+      barWidth: '55%',
       itemStyle: {
         color: (params) => {
-          const colors = [
-            '#67c23a', // 跌停 - 绿色
-            '#85ce61', // 跌停-5% - 浅绿
-            '#95d475', // -5%~-1% - 更浅绿
-            '#b3e19d', // -1%~0% - 很浅绿
-            '#909399', // 平盘 - 灰色
-            '#fca5a5', // 0%~1% - 很浅红
-            '#f78989', // 1%~5% - 浅红
-            '#f56c6c', // 5%~涨停 - 红色
-            '#e6a23c'  // 涨停 - 橙红色
-          ]
-          return colors[params.dataIndex] || '#409eff'
-        }
+          const index = params.dataIndex
+          if (index < 4) return '#E11B1B' // 上涨区域红色
+          if (index === 4) return '#909399' // 平盘区域灰色
+          return '#00805A' // 下跌区域深绿色
+        },
+        borderRadius: [2, 2, 0, 0]
       },
       label: {
         show: true,
         position: 'top',
-        formatter: (params) => {
-          return params.value > 0 ? params.value : ''
-        },
-        fontSize: 10,
-        color: '#303133',
-        fontWeight: 500,
-        distance: 3
+        formatter: (params) => params.value > 0 ? params.value : '',
+        fontSize: 14,
+        color: '#303133'
       }
     }]
   }
 
   chartInstance.value.setOption(option)
-  console.log('图表配置设置成功')
 }
 
 // 更新图表数据
 const updateChart = (data) => {
-  console.log('updateChart被调用, chartInstance存在:', !!chartInstance.value)
-  console.log('更新图表数据:', data)
-  
-  if (!chartInstance.value) {
-    console.error('图表实例不存在，尝试重新初始化')
-    initChart()
-    if (!chartInstance.value) {
-      console.error('重新初始化失败')
-      return
-    }
-  }
+  if (!chartInstance.value) return
 
+  // 严格按照原型图顺序：涨停 -> 跌停，从左到右
   const chartData = [
-    data.limitDown || 0,      // 跌停
-    data.down5ToLimit || 0,   // 跌停-5%
-    data.down1To5 || 0,       // -5%~-1%
-    data.down0To1 || 0,       // -1%~0%
+    data.limitUp || 0,        // 涨停
+    data.up5ToLimit || 0,     // 涨停-5%
+    data.up1To5 || 0,         // 5%-1%
+    data.up0To1 || 0,         // 1%-0%
     data.flat || 0,           // 平盘
-    data.up0To1 || 0,         // 0%~1%
-    data.up1To5 || 0,         // 1%~5%
-    data.up5ToLimit || 0,     // 5%~涨停
-    data.limitUp || 0         // 涨停
+    data.down0To1 || 0,       // 0%-1%
+    data.down1To5 || 0,       // 1%-5%
+    data.down5ToLimit || 0,   // 5%-跌停
+    data.limitDown || 0       // 跌停
   ]
 
-  console.log('图表数据数组:', chartData)
-
-  try {
-    chartInstance.value.setOption({
-      series: [{ data: chartData }]
-    })
-    console.log('图表更新成功')
-  } catch (error) {
-    console.error('图表更新失败:', error)
-  }
+  chartInstance.value.setOption({
+    series: [{ data: chartData }]
+  })
 }
 
-// 获取市场解读
-const getMarketAnalysis = () => {
-  const data = distributionData.value
-  const upRatio = data.upRatio
-  const limitUpCount = data.limitUp
-  const limitDownCount = data.limitDown
-  
-  if (upRatio >= 70) {
-    return `市场情绪高涨，上涨家数占比${upRatio.toFixed(1)}%，多头占优，空间打开`
-  } else if (upRatio >= 50) {
-    return `市场情绪偏强，上涨家数占比${upRatio.toFixed(1)}%，多空相对均衡`
-  } else if (upRatio >= 30) {
-    return `市场情绪偏弱，上涨家数占比${upRatio.toFixed(1)}%，空头占优`
-  } else {
-    return `市场情绪低迷，上涨家数占比${upRatio.toFixed(1)}%，谨慎操作`
-  }
-}
+// 刷新状态控制，确保至少转圈 500ms 让用户感知
+const isRefreshing = ref(false)
 
 // 获取数据
 const fetchData = async () => {
   const processDistributionData = (data, isFromDatabase) => {
-    console.log('处理涨跌分布数据:', data)
-    
-    // 统一处理数据格式 - 后端返回驼峰格式
     distributionData.value = {
       limitDown: data.limitDown || data.limit_down || 0,
       down5ToLimit: data.down5ToLimit || data.down_5_to_limit || 0,
@@ -314,16 +248,14 @@ const fetchData = async () => {
       totalStocks: data.totalStocks || data.total_stocks || 0
     }
     
-    console.log('处理后的涨跌分布数据:', distributionData.value)
-    console.log('图表数据检查 - limitUp:', distributionData.value.limitUp, 'totalStocks:', distributionData.value.totalStocks)
     updateChart(distributionData.value)
-    
     return distributionData.value
   }
   
+  // 带上时间戳参数，强制跳过浏览器 GET 缓存
   return await fetchWithFallback(
-    () => getDistributionData(),
-    () => getDistributionDataFromDB(),
+    () => getDistributionData({ t: Date.now() }),
+    () => getDistributionDataFromDB({ t: Date.now() }),
     processDistributionData
   )
 }
@@ -334,8 +266,24 @@ const viewDetails = () => {
 }
 
 const handleRefresh = async () => {
-  if (loading.value) return
-  await fetchData()
+  if (isRefreshing.value || loading.value) return
+  
+  isRefreshing.value = true
+  const startTime = Date.now()
+  
+  try {
+    await fetchData()
+  } finally {
+    // 强制至少展示 500ms 的 Loading 状态，避免因接口响应过快（或数据没变化）导致用户认为没刷新
+    const elapsed = Date.now() - startTime
+    if (elapsed < 500) {
+      setTimeout(() => {
+        isRefreshing.value = false
+      }, 500 - elapsed)
+    } else {
+      isRefreshing.value = false
+    }
+  }
 }
 
 // 刷新数据（供父组件调用）
@@ -354,7 +302,6 @@ const handleResize = () => {
 onMounted(async () => {
   await nextTick()
   initChart()
-  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
 })
 
@@ -377,11 +324,13 @@ defineExpose({
   height: auto;
   border-radius: 8px;
   transition: all 0.3s ease;
+  border: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
 .distribution-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
 }
 
 .card-header {
@@ -391,12 +340,6 @@ defineExpose({
 }
 
 .header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.header-right {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -412,105 +355,129 @@ defineExpose({
   margin-left: 8px;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.refresh-btn {
+  border: none;
+  color: #909399;
+}
+.refresh-btn:hover {
+  background-color: transparent;
+  color: #3B71FF;
+}
+
+.detail-link {
+  font-size: 13px;
+  color: #3B71FF;
+}
+
 .card-content {
-  min-height: 320px;
-  height: auto;
   display: flex;
   flex-direction: column;
 }
 
-.summary-stats {
-  margin-bottom: 16px;
-}
-
-.data-source-info {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid #f0f2f5;
-}
-
-.total-stocks {
-  font-size: 12px;
-  color: #909399;
-}
-
-.stat-item {
-  text-align: center;
-  padding: 12px;
-  border-radius: 6px;
-  background-color: #f8f9fa;
-}
-
-.stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-
-.stat-label {
-  font-size: 12px;
-  color: #606266;
-  margin-bottom: 2px;
-}
-
-.stat-percent {
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.positive .stat-value,
-.positive .stat-percent {
-  color: #f56c6c;
-}
-
-.negative .stat-value,
-.negative .stat-percent {
-  color: #67c23a;
-}
-
-.neutral .stat-value,
-.neutral .stat-percent {
-  color: #909399;
-}
-
+/* 图表区 */
 .chart-container {
-  min-height: 180px;
-  height: 250px;
-  margin-bottom: 12px;
-  position: relative;
+  height: 240px;
+  width: 100%;
+  margin-bottom: 24px;
 }
 
 .distribution-chart {
   width: 100%;
   height: 100%;
-  min-height: 120px;
 }
 
-.market-analysis {
-  margin-top: auto;
+/* 汇总数据区 */
+.summary-stats-container {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  margin-bottom: 24px;
 }
 
-.market-analysis :deep(.el-alert) {
-  border-radius: 6px;
-  padding: 8px 12px;
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
 }
 
-.market-analysis :deep(.el-alert__title) {
+.stat-divider {
+  width: 1px;
+  height: 40px;
+  background-color: #EBEEF5;
+}
+
+.stat-label {
   font-size: 13px;
-  line-height: 1.4;
+  color: #909399;
+  margin-bottom: 8px;
+}
+
+.stat-value {
+  font-size: 26px;
+  font-weight: bold;
+  line-height: 1.1;
+  margin-bottom: 4px;
+}
+
+.stat-percent {
+  font-size: 12px;
+  color: #C0C4CC;
+}
+
+.positive {
+  color: #E11B1B; /* 红色代表上涨 */
+}
+
+.negative {
+  color: #00805A; /* 深绿色代表下跌 */
+}
+
+.neutral {
+  color: #909399;
+}
+
+/* AI 分析框 */
+.ai-analysis-box {
+  background-color: #F8F9FB;
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ai-icon {
+  margin-top: 2px;
+  font-size: 16px;
+  color: #303133;
+}
+
+.ai-text {
+  font-size: 13px;
+  color: #606266;
+  line-height: 1.5;
 }
 
 /* 响应式适配 */
 @media (max-width: 768px) {
-  .stat-value {
-    font-size: 20px;
+  .summary-stats-container {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  
+  .stat-divider {
+    display: none;
   }
   
   .stat-item {
-    padding: 8px;
+    flex: 50%;
   }
 }
 </style>

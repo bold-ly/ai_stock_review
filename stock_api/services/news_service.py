@@ -982,6 +982,29 @@ class NewsService:
 
         return await self.db_manager.get_limit_up_stocks(trade_date=target_date)
 
+    async def save_news_limit_stocks_cache(self, target_date: date = None) -> bool:
+        """定时任务调用，将涨停股池聚合结果更新到缓存库"""
+        if not self.db_manager:
+            return False
+        if not target_date:
+            target_date = datetime.now().date()
+        logger.info(f"开始后台聚合封板资金数据 (日期: {target_date})")
+        
+        # 强制刷新计算
+        result = await self.get_news_limit_stocks(
+            trade_date=str(target_date),
+            group_limit=15, 
+            stock_limit=150,
+            refresh=True
+        )
+        
+        if result and result.get("groups"):
+            success = await self.db_manager.save_news_limit_stocks_cache(target_date, result["groups"])
+            if success:
+                logger.info(f"封板资金缓存更新成功 (板块数: {len(result['groups'])})")
+                return True
+        return False
+
     async def get_news_limit_stocks(
         self,
         trade_date: str = None,
@@ -998,6 +1021,27 @@ class NewsService:
         except ValueError:
             logger.warning(f"无效日期格式: {trade_date}")
             return {"tradeDate": trade_date or "", "groups": []}
+
+        # 如果允许读缓存，直接从 news_limit_stocks_cache 表读取
+        if not refresh:
+            try:
+                cached_groups = await self.db_manager.get_news_limit_stocks_cache(target_date)
+                if cached_groups is not None:
+                    # 返回缓存中的前 group_limit 个板块
+                    limited_groups = []
+                    for group in cached_groups[:group_limit]:
+                        group_copy = dict(group)
+                        group_copy["stocks"] = group.get("stocks", [])[:stock_limit]
+                        limited_groups.append(group_copy)
+                        
+                    return {
+                        "tradeDate": str(target_date),
+                        "dataSource": "limit_up_stocks_cache",
+                        "totalCount": sum(len(item["stocks"]) for item in limited_groups),
+                        "groups": limited_groups,
+                    }
+            except Exception as e:
+                logger.warning(f"读取封板资金缓存失败: {e}")
 
         limit_stocks = await self._get_complete_limit_up_stocks(target_date, refresh=refresh)
         data_source = "limit_up_stocks"

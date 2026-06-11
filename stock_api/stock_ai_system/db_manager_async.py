@@ -488,6 +488,44 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_keyword_date (keyword, trade_date),
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 封板资金详情缓存表 ---
+            """CREATE TABLE IF NOT EXISTS news_limit_stocks_cache (
+                trade_date DATE PRIMARY KEY,
+                groups_data JSON NOT NULL,
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 市场总涨幅缓存表 ---
+            """CREATE TABLE IF NOT EXISTS market_increase_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                period_days INT NOT NULL,
+                sub_tab VARCHAR(20) NOT NULL COMMENT 'details/increase',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_period_tab (trade_date, period_days, sub_tab),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 严重异动监控缓存表 ---
+            """CREATE TABLE IF NOT EXISTS anomaly_monitor_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                tab_type VARCHAR(50) NOT NULL COMMENT 'radar_rank/monitor_pool/severe_cards',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_tab (trade_date, tab_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 新闻周期数据表 ---
+            """CREATE TABLE IF NOT EXISTS news_cycle_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                classified_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
         ]
 
         for sql in tables_sql:
@@ -676,6 +714,43 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"读取分时数据错误: {e}")
             return None
+
+    # ==========================================
+    #  新闻周期数据缓存 (News Cycle)
+    # ==========================================
+    async def save_news_cycle_data(self, trade_date, data: dict):
+        try:
+            date_str = trade_date.strftime('%Y-%m-%d') if hasattr(trade_date, 'strftime') else str(trade_date)
+            import json
+            data_json = json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """INSERT INTO news_cycle_data (trade_date, classified_json)
+                             VALUES (%s, %s)
+                             ON DUPLICATE KEY UPDATE classified_json = %s"""
+                    await cursor.execute(sql, (date_str, data_json, data_json))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存新闻周期缓存失败: {e}")
+            return False
+
+    async def get_news_cycle_data(self, trade_date) -> dict:
+        try:
+            date_str = trade_date.strftime('%Y-%m-%d') if hasattr(trade_date, 'strftime') else str(trade_date)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    sql = "SELECT classified_json FROM news_cycle_data WHERE trade_date = %s"
+                    await cursor.execute(sql, (date_str,))
+                    row = await cursor.fetchone()
+                    if row and row['classified_json']:
+                        import json
+                        return json.loads(row['classified_json'])
+            return {}
+        except Exception as e:
+            logger.error(f"读取新闻周期缓存失败: {e}")
+            return {}
+
 
     # ══════════════════════════════════════════════════════════
     #  QMT 市场指标
@@ -2033,3 +2108,126 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"读取题材搜索缓存失败 ({keyword}): {e}")
             return []
+
+    # ══════════════════════════════════════════════════════════
+    #  封板资金数据缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_news_limit_stocks_cache(self, trade_date, groups_data: list) -> bool:
+        """保存封板资金缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO news_limit_stocks_cache (trade_date, groups_data)
+                           VALUES (%s, %s)
+                           ON DUPLICATE KEY UPDATE groups_data = VALUES(groups_data)""",
+                        (trade_date, _json.dumps(groups_data, ensure_ascii=False))
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_news_limit_stocks_cache(self, trade_date) -> list:
+        """获取封板资金缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT groups_data FROM news_limit_stocks_cache WHERE trade_date = %s",
+                        (trade_date,)
+                    )
+                    row = await cursor.fetchone()
+                    if row and row['groups_data']:
+                        if isinstance(row['groups_data'], str):
+                            return _json.loads(row['groups_data'])
+                        return row['groups_data']
+                    return None
+        except Exception as e:
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  市场总涨幅缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_market_increase_cache(self, trade_date: str, period_days: int, sub_tab: str, data: dict) -> bool:
+        """保存市场总涨幅缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO market_increase_cache (trade_date, period_days, sub_tab, data_json)
+                           VALUES (%s, %s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE data_json = new.data_json""",
+                        (trade_date, period_days, sub_tab, _json.dumps(data, ensure_ascii=False))
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_market_increase_cache(self, trade_date: str, period_days: int, sub_tab: str):
+        """读取市场总涨幅缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM market_increase_cache 
+                           WHERE trade_date = %s AND period_days = %s AND sub_tab = %s""",
+                        (trade_date, period_days, sub_tab)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  严重异动监控缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_anomaly_cache(self, trade_date: str, tab_type: str, data: dict) -> bool:
+        """保存严重异动监控缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO anomaly_monitor_cache (trade_date, tab_type, data_json)
+                           VALUES (%s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE data_json = new.data_json""",
+                        (trade_date, tab_type, _json.dumps(data, ensure_ascii=False))
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_anomaly_cache(self, trade_date: str, tab_type: str):
+        """读取严重异动监控缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM anomaly_monitor_cache 
+                           WHERE trade_date = %s AND tab_type = %s""",
+                        (trade_date, tab_type)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            return None
+

@@ -22,8 +22,8 @@ from stock_ai_system.get_market_volume import (
 )
 
 from stock_ai_system.db_manager_async import get_async_db
-
-
+import asyncio
+from core.cache_utils import dashboard_cache
 class VolumeService:
     """成交额数据服务类"""
     
@@ -55,37 +55,33 @@ class VolumeService:
         import logging
         logger = logging.getLogger(__name__)
         
-        # 如果强制刷新，直接调用原函数
-        if force_refresh:
+        cache_key = "volume_market_realtime"
+        
+        # 1. 如果不是强制刷新，优先检查内存缓存
+        if not force_refresh:
+            cached_data = dashboard_cache.get(cache_key)
+            if cached_data:
+                logger.info("从内存 TTL 缓存获取市场成交额数据")
+                return cached_data
+                
+            # 2. 如果内存没命中，优先查数据库当天的最新记录
             try:
-                logger.info("强制刷新，直接获取实时数据")
-                result = analyze_market_volume(retry_count=3)
-                if result:
-                    # 保存到数据库
-                    try:
-                        await self.db_manager.save_market_volume_data(result)
-                        logger.info("实时数据已保存到数据库")
-                    except Exception as e:
-                        logger.warning(f"保存数据到数据库失败: {e}")
-                    return result
+                today = datetime.now().date()
+                existing_data = await self.db_manager.get_market_volume_data(trade_date=today)
+                if existing_data:
+                    logger.info("从数据库获取到今日数据(纯读库)")
+                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=30)
+                    return existing_data
             except Exception as e:
-                logger.error(f"获取实时数据失败: {e}")
+                logger.warning(f"从数据库获取今日数据失败: {e}")
         
-        # 先尝试获取今日数据库数据
-        today = datetime.now().date()
+        # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
         try:
-            existing_data = await self.db_manager.get_market_volume_data(trade_date=today)
-            if existing_data:
-                logger.info("从数据库获取到今日数据")
-                return existing_data
-        except Exception as e:
-            logger.warning(f"从数据库获取今日数据失败: {e}")
-        
-        # 尝试获取实时数据
-        try:
-            logger.info("尝试获取实时数据")
-            result = analyze_market_volume(retry_count=3)
+            logger.info("拉取实时数据(强制刷新或数据库无数据)")
+            result = await asyncio.to_thread(analyze_market_volume, 3)
             if result:
+                # 更新缓存
+                dashboard_cache.set(cache_key, result, ttl_seconds=30)
                 # 保存到数据库
                 try:
                     await self.db_manager.save_market_volume_data(result)

@@ -3,11 +3,8 @@
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <span class="header-icon">&#128200;</span>
-          <span class="card-title">热门题材</span>
-          <span class="update-badge" v-if="updateTime">
-            <span class="pulse-dot"></span>{{ updateTime }}
-          </span>
+          <el-icon class="header-icon" color="#409EFF"><Menu /></el-icon>
+          <span class="card-title">热点题材</span>
         </div>
         <div class="header-right">
           <el-button
@@ -19,7 +16,7 @@
             class="refresh-btn"
           />
           <el-link type="primary" :underline="false" class="all-link" @click="goToAllSectors">
-            全部板块 <el-icon><ArrowRight /></el-icon>
+            全部板块 >
           </el-link>
         </div>
       </div>
@@ -29,8 +26,8 @@
       <!-- 表头 -->
       <div class="table-header">
         <div class="th th-name">题材板块</div>
-        <div class="th th-change">涨跌幅</div>
-        <div class="th th-limit">涨停</div>
+        <div class="th th-change">跌涨幅</div>
+        <div class="th th-limit">涨停家数</div>
         <div class="th th-leader">龙头股</div>
         <div class="th th-strength">强度</div>
       </div>
@@ -40,32 +37,17 @@
         <TransitionGroup name="sector-list" tag="div" class="sectors-table">
           <div
             class="sector-row"
-            v-for="(item, index) in sectorList"
+            v-for="item in sectorList"
             :key="item.sectorName"
-            :class="[
-              `rank-tier-${getRankTier(index + 1)}`,
-              { 'is-hot': isHotStrength(item.strength) }
-            ]"
           >
-            <!-- Rank -->
+            <!-- Name -->
             <div class="td td-name">
-              <span class="row-rank" :class="`rank-color-${getRankTier(index + 1)}`">
-                {{ index + 1 }}
-              </span>
               <span class="sector-name-text">{{ item.sectorName }}</span>
-              <span v-if="isHotStrength(item.strength)" class="hot-dot"></span>
             </div>
 
             <!-- Change % -->
             <div class="td td-change" :class="item.avgChange >= 0 ? 'rise' : 'fall'">
               <span class="change-value">{{ fmtChange(item.avgChange) }}</span>
-              <div class="mini-bar-bg">
-                <div
-                  class="mini-bar-fill"
-                  :class="item.avgChange >= 0 ? 'bar-up' : 'bar-down'"
-                  :style="{ width: changeBarWidth(item.avgChange) }"
-                ></div>
-              </div>
             </div>
 
             <!-- Limit-up count -->
@@ -90,14 +72,20 @@
         </TransitionGroup>
       </div>
 
+      <!-- AI Analysis Summary -->
+      <div class="ai-summary" v-if="sectorList.length > 0">
+        <el-icon color="#e6a23c" :size="16"><Opportunity /></el-icon>
+        <span class="summary-text">{{ aiDescription }}</span>
+      </div>
+
       <el-empty v-else description="暂无数据，请点击刷新" :image-size="70" />
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { Refresh, ArrowRight } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ArrowRight, Menu, Opportunity, Refresh } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -109,6 +97,17 @@ const { dataSourceInfo, loading, fetchWithFallback } = useDataSource()
 const sectorList = ref([])
 const updateTime = ref('')
 let silentTimer = null
+
+const aiDescription = computed(() => {
+  if (sectorList.value.length >= 2) {
+    const s1 = sectorList.value[0]
+    const s2 = sectorList.value[1]
+    return `资金聚焦: ${s1.sectorName}与${s2.sectorName}形成双主线，当前板块情绪高涨`
+  } else if (sectorList.value.length === 1) {
+    return `资金聚焦: ${sectorList.value[0].sectorName}成为当前唯一强势主线`
+  }
+  return '暂无数据分析'
+})
 
 function fmtChange(val) {
   if (val == null) return '-'
@@ -190,7 +189,7 @@ async function refreshData() {
   }
 
   return await fetchWithFallback(
-    () => getHotSectors({ limit: 5, refresh: true }),
+    () => getHotSectors({ limit: 5 }),
     () => loadCache() ? Promise.resolve({ success: true, data: sectorList.value }) : Promise.reject(new Error('无缓存')),
     processSectorsData
   )
@@ -471,15 +470,13 @@ defineExpose({ refreshData })
 .td-change {
   width: 70px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
 }
 
 .change-value {
   font-size: 13px;
-  font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 500;
 }
 
 .rise .change-value {
@@ -490,28 +487,7 @@ defineExpose({ refreshData })
   color: #2E9E44;
 }
 
-.mini-bar-bg {
-  width: 50px;
-  height: 3px;
-  background: #f0f2f5;
-  border-radius: 1.5px;
-  overflow: hidden;
-}
 
-.mini-bar-fill {
-  height: 100%;
-  border-radius: 1.5px;
-  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.bar-up {
-  background: linear-gradient(90deg, #ffa39e, #e8422d);
-}
-
-.bar-down {
-  background: linear-gradient(90deg, #a7e8b8, #2E9E44);
-  margin-left: auto;
-}
 
 /* ============ Limit-up count ============ */
 .td-limit {
@@ -523,10 +499,9 @@ defineExpose({ refreshData })
 }
 
 .limit-num {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
   color: #e8422d;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .limit-unit {
@@ -538,16 +513,17 @@ defineExpose({ refreshData })
 .td-leader {
   flex: 1.2;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
   min-width: 0;
 }
 
 .leader-name {
   font-size: 13px;
-  font-weight: 700;
-  color: #1a1a2e;
+  color: #303133;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -555,9 +531,8 @@ defineExpose({ refreshData })
 }
 
 .leader-code {
-  font-size: 10px;
-  color: #c0c4cc;
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  color: #a8abb2;
 }
 
 /* ============ Strength tags ============ */
@@ -568,55 +543,40 @@ defineExpose({ refreshData })
 }
 
 .strength-tag {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 10px;
-  border-radius: 10px;
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 12px;
   white-space: nowrap;
-  letter-spacing: 0.3px;
-  transition: all 0.3s ease;
 }
 
-/* 极强 - red glow */
+/* 极强 - light red */
 .tag-extreme {
-  background: linear-gradient(135deg, #fff1f0, #fff7f0);
-  color: #e8422d;
-  border: 1px solid rgba(232, 66, 45, 0.2);
-  box-shadow: 0 0 8px rgba(232, 66, 45, 0.10);
-  animation: extremeGlow 2s ease-in-out infinite;
+  background: #fff0f0;
+  color: #f56c6c;
 }
 
-@keyframes extremeGlow {
-  0%, 100% { box-shadow: 0 0 6px rgba(232, 66, 45, 0.08); }
-  50% { box-shadow: 0 0 14px rgba(232, 66, 45, 0.20); }
-}
-
-/* 强势 - orange */
+/* 强势 - light red/orange */
 .tag-strong {
-  background: linear-gradient(135deg, #fff7e6, #fffbf0);
-  color: #d46b08;
-  border: 1px solid rgba(212, 107, 8, 0.2);
+  background: #fff0f0;
+  color: #f56c6c;
 }
 
-/* 较强 - warm */
+/* 较强 - light blue */
 .tag-warm {
-  background: linear-gradient(135deg, #fef3e2, #fffaf0);
-  color: #d48806;
-  border: 1px solid rgba(212, 136, 6, 0.15);
+  background: #f0f9eb;
+  color: #409eff;
 }
 
-/* 关注 - blue */
+/* 关注 - light blue */
 .tag-watch {
-  background: linear-gradient(135deg, #e6f7ff, #f0f5ff);
-  color: #096dd9;
-  border: 1px solid rgba(9, 109, 217, 0.15);
+  background: #ecf5ff;
+  color: #409eff;
 }
 
 /* 轮动 - gray */
 .tag-rotate {
-  background: #f5f7fa;
+  background: #f4f4f5;
   color: #909399;
-  border: 1px solid #e8eaed;
 }
 
 /* ============ Transition ============ */
@@ -640,6 +600,22 @@ defineExpose({ refreshData })
 
 .sector-list-move {
   transition: transform 0.4s ease;
+}
+
+/* ============ AI Summary ============ */
+.ai-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 0 4px;
+  margin-top: 10px;
+  border-top: 1px dashed #ebeef5;
+}
+
+.summary-text {
+  font-size: 13px;
+  color: #909399;
+  line-height: 1.4;
 }
 
 /* ============ Responsive ============ */

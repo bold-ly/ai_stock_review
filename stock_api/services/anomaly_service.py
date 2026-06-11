@@ -1,64 +1,51 @@
 """
 严重异动监控 — 服务层
-直接调用东方财富接口获取当天数据
+极速查询数据库缓存，如果缓存未命中则回退模拟数据或触发异步构建
 """
 import logging
 from typing import List, Dict, Any
 from datetime import datetime
+import asyncio
 
-from stock_ai_system.get_anomaly_data import (
-    fetch_radar_rank_from_api,
-    transform_radar_rank,
-    fetch_monitor_pool_from_api,
-    transform_monitor_pool,
-    fetch_severe_cards_data,
-)
+from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.get_anomaly_data import build_anomaly_monitor_cache
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-
-
-def get_radar_rank_list() -> List[Dict[str, Any]]:
-    """
-    获取密集异动雷达·10日频率榜数据
-    直接调用东方财富接口获取当天数据
-    """
-    logger.info("调用东方财富异动频率榜接口...")
-    api_data = fetch_radar_rank_from_api()
-    if not api_data:
-        logger.warning("调用东方财富接口失败")
-        return []
-
-    records = transform_radar_rank(api_data)
-    logger.info(f"获取异动频率榜: {len(records)} 条")
-    return records
-
 
 def get_update_time() -> str:
     """获取当前格式化时间"""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+async def _get_cache_or_build(tab_type: str, mock_data: Any):
+    """通用逻辑：读取缓存，读不到则触发构建并返回Mock"""
+    db = get_async_db()
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    
+    if db:
+        cached = await db.get_anomaly_cache(date_str, tab_type)
+        if cached:
+            return cached
+            
+        logger.warning(f"严重异动监控缓存未命中: {tab_type}，正在后台触发重构并回退数据")
+        # 触发后台强制重构（不阻塞）
+        asyncio.create_task(build_anomaly_monitor_cache(db))
+    
+    return mock_data
 
-# ---- 以下为严重偏离监控卡片 & 重点监控池的占位逻辑，待后续补充 ----
+async def get_radar_rank_list() -> List[Dict[str, Any]]:
+    """获取密集异动雷达·10日频率榜数据（读库）"""
+    logger.info("获取异动频率榜数据...")
+    cached = await _get_cache_or_build("radar_rank", None)
+    if cached and "list" in cached:
+        return cached["list"]
+    return []
 
-def get_severe_monitor_cards() -> Dict[str, Any]:
-    """
-    获取严重偏离监控卡片数据
-    从东方财富监控池获取名单 → 用 akshare 逐只计算偏离值
-    失败时回退模拟数据
-    """
-    logger.info("计算严重偏离监控卡片数据...")
-    try:
-        result = fetch_severe_cards_data()
-        if result and result.get("cards"):
-            logger.info(f"严重偏离卡片计算完成: {len(result['cards'])} 张")
-            return result
-    except Exception as e:
-        logger.error(f"计算严重偏离卡片失败: {e}")
-
-    # 回退模拟数据
-    logger.warning("严重偏离卡片回退使用模拟数据")
-    return {
+async def get_severe_monitor_cards() -> Dict[str, Any]:
+    """获取严重偏离监控卡片数据（读库）"""
+    logger.info("获取严重偏离监控卡片数据...")
+    
+    mock_cards = {
         "updateTime": get_update_time(),
         "cards": [
             {"name": "立方数科", "code": "300044", "status": "临界", "todayChange": 3.45, "rangeDeviation": -46.70, "window": "7日周期", "abnormalGain": 10.13, "threshold": "收盘涨幅偏离值达5.50%"},
@@ -71,19 +58,10 @@ def get_severe_monitor_cards() -> Dict[str, Any]:
             {"name": "金牛化工", "code": "600722", "status": "临界", "todayChange": 2.56, "rangeDeviation": -8.90, "window": "5日周期", "abnormalGain": 4.78, "threshold": "区间偏离超15%"},
         ],
     }
+    
+    return await _get_cache_or_build("severe_cards", mock_cards)
 
-
-def get_monitor_pool() -> Dict[str, Any]:
-    """
-    获取重点监控池数据
-    调用东方财富重点监控证券接口
-    """
-    logger.info("调用东方财富重点监控池接口...")
-    api_data = fetch_monitor_pool_from_api()
-    if not api_data:
-        logger.warning("调用重点监控池接口失败")
-        return {"total": 0, "list": []}
-
-    result = transform_monitor_pool(api_data)
-    logger.info(f"获取重点监控池: {result['total']} 条")
-    return result
+async def get_monitor_pool() -> Dict[str, Any]:
+    """获取重点监控池数据（读库）"""
+    logger.info("获取重点监控池数据...")
+    return await _get_cache_or_build("monitor_pool", {"total": 0, "list": []})

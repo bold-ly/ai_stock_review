@@ -1,0 +1,38 @@
+"""
+简单的内存 TTL 缓存工具
+用于保护高频读取的 API 接口，防止在短时间内发生大量重复的数据源请求
+"""
+import time
+from typing import Any, Dict, Optional
+
+class MemoryTTLCache:
+    def __init__(self):
+        self._cache: Dict[str, Dict[str, Any]] = {}
+
+    def get(self, key: str) -> Optional[Any]:
+        """
+        获取缓存值，如果过期或不存在则返回 None
+        """
+        if key in self._cache:
+            item = self._cache[key]
+            if time.time() < item['expires_at']:
+                return item['value']
+            else:
+                del self._cache[key]
+        return None
+
+    def set(self, key: str, value: Any, ttl_seconds: int = 30):
+        """
+        设置缓存，默认生存时间为 30 秒
+        """
+        self._cache[key] = {
+            'value': value,
+            'expires_at': time.time() + ttl_seconds
+        }
+    
+    def clear(self):
+        """清空缓存"""
+        self._cache.clear()
+
+# 全局共享实例
+dashboard_cache = MemoryTTLCache()

@@ -67,8 +67,19 @@ class HotSectorsService:
                 result = await self.db_manager.get_concept_board_daily(
                     trade_date=target_date, limit=limit
                 )
-                # get_concept_board_daily 不包含 strength，需计算
                 if result:
+                    # 获取并拼接领涨股信息
+                    leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
+                    if leader_map:
+                        for item in result:
+                            code = item.get("sectorCode", "")
+                            stocks = leader_map.get(code, {})
+                            if "leaderStocks" in stocks and stocks["leaderStocks"]:
+                                item["leaderStock"] = stocks["leaderStocks"][0]["name"]
+                                item["leaderCode"] = stocks["leaderStocks"][0]["code"]
+                                item["leaderChange"] = stocks["leaderStocks"][0]["changePct"]
+                    
+                    # get_concept_board_daily 不包含 strength，需计算
                     self._enrich_strength(result)
 
             return result

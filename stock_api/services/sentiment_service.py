@@ -32,8 +32,8 @@ except Exception:
 
 import httpx
 from core.config import settings
-
-
+import asyncio
+from core.cache_utils import dashboard_cache
 class SentimentService:
     """市场情绪数据服务类"""
 
@@ -195,10 +195,40 @@ class SentimentService:
                 logger.error(f"获取指定日期情绪数据失败: {e}")
                 return None
         
-        # 优先尝试获取实时数据
+        cache_key = "sentiment_market_realtime"
+        
+        # 1. 检查内存缓存
+        if not force_refresh:
+            cached_data = dashboard_cache.get(cache_key)
+            if cached_data:
+                logger.info("从内存 TTL 缓存获取市场情绪数据")
+                return cached_data
+                
+            # 2. 如果内存没命中，优先查数据库当天的最新记录
+            try:
+                existing_data = await self.db_manager.get_market_sentiment()
+                if existing_data:
+                    logger.info("从数据库获取到今日情绪数据(纯读库)")
+                    
+                    try:
+                        timeseries_data = await self.db_manager.get_limit_timeseries()
+                        existing_data['timeseries_data'] = timeseries_data or []
+                    except Exception as e:
+                        logger.warning(f"获取分时数据失败: {e}")
+                        existing_data['timeseries_data'] = []
+                        
+                    existing_data['from_database'] = True
+                    existing_data['is_historical'] = False
+                    # 放入短缓存
+                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=30)
+                    return existing_data
+            except Exception as e:
+                logger.warning(f"从数据库获取今日情绪数据失败: {e}")
+        
+        # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
         try:
-            logger.info("尝试获取实时情绪数据")
-            result = get_market_sentiment(retry_count)
+            logger.info("拉取实时情绪数据(强制刷新或数据库无数据)")
+            result = await asyncio.to_thread(get_market_sentiment, retry_count)
             if result:
                 try:
                     perf = self._get_yesterday_limit_up_performance_qmt()
@@ -213,6 +243,9 @@ class SentimentService:
                 result['is_historical'] = False
                 result['data_source'] = result.get('data_source', '东方财富')
                 
+                # 更新缓存
+                dashboard_cache.set(cache_key, result, ttl_seconds=30)
+                
                 # 保存到数据库
                 try:
                     await self.db_manager.save_market_sentiment(result)
@@ -222,18 +255,6 @@ class SentimentService:
                 return result
         except Exception as e:
             logger.error(f"获取实时情绪数据失败: {e}")
-        
-        # 如果实时数据获取失败，从数据库获取今日数据
-        try:
-            logger.info("实时数据获取失败，尝试从数据库获取今日情绪数据")
-            existing_data = await self.db_manager.get_market_sentiment()
-            if existing_data:
-                logger.info("从数据库获取到今日情绪数据")
-                existing_data['from_database'] = True
-                existing_data['is_historical'] = False
-                return existing_data
-        except Exception as e:
-            logger.warning(f"从数据库获取今日情绪数据失败: {e}")
         
         # 如果今日数据也没有，回退到最近的历史数据
         logger.warning("今日数据不存在，尝试获取最近的历史数据")
@@ -257,6 +278,14 @@ class SentimentService:
                 historical_data = await self.db_manager.get_market_sentiment(trade_date=check_date)
                 if historical_data:
                     logger.info(f"找到 {check_date} 的情绪历史数据作为回退")
+                    
+                    try:
+                        timeseries_data = await self.db_manager.get_limit_timeseries(trade_date=check_date)
+                        historical_data['timeseries_data'] = timeseries_data or []
+                    except Exception as e:
+                        logger.warning(f"获取分时数据失败: {e}")
+                        historical_data['timeseries_data'] = []
+                        
                     # 标记为历史数据
                     historical_data['from_database'] = True
                     historical_data['is_historical'] = True
@@ -345,7 +374,16 @@ class SentimentService:
     
     async def get_sentiment_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
         """从数据库获取情绪数据"""
-        return await self.db_manager.get_market_sentiment(trade_date)
+        data = await self.db_manager.get_market_sentiment(trade_date)
+        if data:
+            try:
+                timeseries = await self.db_manager.get_limit_timeseries(trade_date)
+                data['timeseries_data'] = timeseries or []
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"获取分时数据失败: {e}")
+                data['timeseries_data'] = []
+        return data
 
     # ---- 分时采样器 ----
 

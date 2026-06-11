@@ -6,11 +6,13 @@
 """
 import asyncio
 import logging
-from datetime import datetime
-
+from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.index_hot_money.market_increase import build_market_increase_cache
+from stock_ai_system.get_anomaly_data import build_anomaly_monitor_cache
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +153,77 @@ async def _job_news_fetch():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P2.2: 新闻周期分类 — 每 15 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_news_cycle_classify():
+    """全网拉取新闻并执行板块分类匹配，存入数据库缓存"""
+    try:
+        logger.info("[定时] 开始新闻周期分类计算...")
+        from services.news_cycle_service import classify
+        from stock_ai_system.db_manager_async import get_async_db
+        
+        # 获取最新分类数据
+        classified_data = await classify()
+        
+        if classified_data:
+            trade_date = datetime.now().date()
+            db = get_async_db()
+            success = await db.save_news_cycle_data(trade_date, classified_data)
+            if success:
+                logger.info(f"[定时] 新闻周期分类完成并入库, 共有 {len(classified_data)} 个分类")
+            else:
+                logger.error("[定时] 新闻周期分类入库失败")
+    except Exception as e:
+        logger.error(f"[定时] 新闻周期分类失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  P2.3: 封板资金详情聚合 — 高频更新
+# ══════════════════════════════════════════════════════════════
+
+async def _job_market_increase_aggregate():
+    """聚合市场总涨幅的各项区间数据"""
+    logger.info("开始执行定时任务: _job_market_increase_aggregate")
+    try:
+        from datetime import datetime
+        db = get_async_db()
+        date_str = datetime.now().strftime("%Y-%m-%d")
+        
+        # 依次聚合 5天, 10天, 30天
+        for days in [5, 10, 30]:
+            logger.info(f"构建 {days} 天聚合缓存...")
+            await build_market_increase_cache(date_str, days, db)
+            
+        logger.info("定时任务 _job_market_increase_aggregate 执行完成")
+    except Exception as e:
+        logger.error(f"定时任务 _job_market_increase_aggregate 失败: {e}")
+
+async def _job_anomaly_monitor_aggregate():
+    """严重异动监控聚合任务"""
+    logger.info("开始执行定时任务: _job_anomaly_monitor_aggregate")
+    try:
+        db = get_async_db()
+        await build_anomaly_monitor_cache(db)
+        logger.info("定时任务 _job_anomaly_monitor_aggregate 执行完成")
+    except Exception as e:
+        logger.error(f"定时任务 _job_anomaly_monitor_aggregate 失败: {e}")
+
+async def _job_news_limit_stocks_aggregate():
+    """实时聚合涨停股池的分组数据并写入缓存"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始聚合封板资金详情数据...")
+        from services.news_service import NewsService
+        news_svc = NewsService()
+        await news_svc.save_news_limit_stocks_cache(target_date=None)
+        logger.info("[定时] 封板资金详情数据聚合完成")
+    except Exception as e:
+        logger.error(f"[定时] 封板资金详情数据聚合失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P2.5: 题材趋势缓存预热 — 交易日 15:30
 # ══════════════════════════════════════════════════════════════
 
@@ -192,6 +265,93 @@ async def _job_concept_map_build():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P3.5: QMT 分时数据 — 每 2 分钟拉取
+# ══════════════════════════════════════════════════════════════
+
+async def _job_qmt_intraday_refresh():
+    """定时拉取核心指数分时数据（通过 QMT），自动落库更新"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新大盘分时数据(QMT)...")
+        from services.qmt_service import QMTService
+        qmt_svc = QMTService()
+        
+        # 核心四大指数：上证、深指、创业板、科创50
+        indices = ["sh", "sz", "cyb", "kc50"]
+        for idx in indices:
+            await qmt_svc.get_index_intraday(name=idx, period="1m", count=240)
+            
+        logger.info("[定时] 大盘分时数据(QMT)刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 刷新大盘分时数据(QMT)失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  Phase 2: 首页卡片定时入库 (高频 1 分钟)
+# ══════════════════════════════════════════════════════════════
+
+async def _job_high_freq_refresh():
+    """定时拉取高频实时数据（大盘分布、情绪、涨停板统计、打板效应）并入库"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新高频核心数据(Phase 2)...")
+        from services.distribution_service import DistributionService
+        from services.sentiment_service import SentimentService
+        from services.limit_board_service import LimitBoardService
+        from services.limit_board_effect_service import LimitBoardEffectService
+
+        dist_svc = DistributionService()
+        sent_svc = SentimentService()
+        board_svc = LimitBoardService()
+        effect_svc = LimitBoardEffectService()
+
+        # 并发执行高频拉取，强制覆盖缓存并入库
+        await asyncio.gather(
+            dist_svc.get_market_distribution(force_refresh=True),
+            sent_svc.get_market_sentiment(force_refresh=True),
+            board_svc.get_limit_board_statistics(force_refresh=True),
+            effect_svc.get_limit_board_effect(force_refresh=True),
+            return_exceptions=True
+        )
+        logger.info("[定时] 高频核心数据刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 刷新高频核心数据失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  Phase 2: 首页卡片定时入库 (中频 10 分钟)
+# ══════════════════════════════════════════════════════════════
+
+async def _job_medium_freq_refresh():
+    """定时拉取中频数据（核心龙头）并入库（题材行情已由_job_concept_board_realtime处理）"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新核心龙头数据(Phase 2)...")
+        from services.core_leader_service import CoreLeaderService
+        leader_svc = CoreLeaderService()
+        await leader_svc.get_analysis(trade_date=None) # trade_date=None 即实时拉取
+        logger.info("[定时] 核心龙头数据刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 刷新核心龙头数据失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  Phase 2: 首页卡片定时入库 (低频/日线 每日15:05)
+# ══════════════════════════════════════════════════════════════
+
+async def _job_low_freq_refresh():
+    """定时拉取低频日线数据（市场成交额）并入库"""
+    try:
+        logger.info("[定时] 开始刷新低频市场成交额数据(Phase 2)...")
+        from services.volume_service import VolumeService
+        vol_svc = VolumeService()
+        await vol_svc.analyze_market_volume(force_refresh=True)
+        logger.info("[定时] 低频市场成交额数据刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 刷新低频市场成交额数据失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
 
@@ -218,11 +378,14 @@ def _register_all_jobs():
         name="新闻预抓取",
         replace_existing=True,
     )
+    # P2.1, P2.3: 依赖当日基础数据的分析聚合
+    scheduler.add_job(_job_hot_sector_growth, 'cron', day_of_week='0-6', hour='9-15', minute='*/5', id='job_hot_sector_growth')
+    scheduler.add_job(_job_news_limit_stocks_aggregate, 'cron', day_of_week='0-6', hour='9-15', minute='2-59/5', id='job_news_limit_stocks_aggregate')
     scheduler.add_job(
-        _job_hot_sector_growth,
-        IntervalTrigger(minutes=5),
-        id="hot_sector_growth",
-        name="涨停股池刷新",
+        _job_news_cycle_classify,
+        IntervalTrigger(minutes=15),
+        id="news_cycle_classify",
+        name="新闻周期分类",
         replace_existing=True,
     )
     scheduler.add_job(
@@ -239,12 +402,59 @@ def _register_all_jobs():
         name="概念映射构建",
         replace_existing=True,
     )
+    scheduler.add_job(
+        _job_qmt_intraday_refresh,
+        IntervalTrigger(minutes=2),
+        id="qmt_intraday_refresh",
+        name="QMT分时数据定时拉取",
+        replace_existing=True,
+    )
+    
+    # Phase 2 注册
+    scheduler.add_job(
+        _job_high_freq_refresh,
+        IntervalTrigger(minutes=1),
+        id="high_freq_refresh",
+        name="高频核心数据刷新",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_medium_freq_refresh,
+        IntervalTrigger(minutes=10),
+        id="medium_freq_refresh",
+        name="核心龙头刷新",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_low_freq_refresh,
+        CronTrigger(hour=15, minute=5),
+        id="low_freq_refresh",
+        name="市场成交额收盘刷新",
+        replace_existing=True,
+    )
+
     logger.info("所有定时任务已注册")
 
 
 def start_scheduler():
     """启动调度器"""
     _register_all_jobs()
+    scheduler.add_job(
+        _job_market_increase_aggregate,
+        trigger=CronTrigger(hour=16, minute=0),
+        id='job_market_increase_aggregate',
+        name='市场总涨幅数据计算与缓存',
+        replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_anomaly_monitor_aggregate,
+        trigger=IntervalTrigger(hours=1),
+        id='job_anomaly_monitor_aggregate',
+        name='严重异动监控数据计算与缓存',
+        replace_existing=True
+    )
+
     scheduler.start()
     logger.info("后台调度器已启动")
 

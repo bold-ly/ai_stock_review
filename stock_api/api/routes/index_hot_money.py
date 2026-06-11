@@ -55,7 +55,7 @@ async def get_industry_analysis(
                 data=None
             )
             
-        data = service.get_industry_analysis_data(date, days, sort_by)
+        data = await service.get_industry_analysis_data(date, days, sort_by)
         return BaseResponse(
             success=True,
             message="获取资金行业分析数据成功",

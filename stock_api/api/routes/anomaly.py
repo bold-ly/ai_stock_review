@@ -20,7 +20,7 @@ router = APIRouter()
 async def radar_rank():
     """获取密集异动雷达·10日频率榜"""
     try:
-        data = get_radar_rank_list()
+        data = await get_radar_rank_list()
         return BaseResponse(
             success=True,
             message="获取异动频率榜成功",
@@ -38,7 +38,7 @@ async def radar_rank():
 async def severe_monitor():
     """获取严重偏离监控卡片数据"""
     try:
-        data = get_severe_monitor_cards()
+        data = await get_severe_monitor_cards()
         return BaseResponse(
             success=True,
             message="获取严重偏离监控数据成功",
@@ -53,7 +53,7 @@ async def severe_monitor():
 async def monitor_pool():
     """获取重点监控池数据"""
     try:
-        data = get_monitor_pool()
+        data = await get_monitor_pool()
         return BaseResponse(
             success=True,
             message="获取重点监控池数据成功",

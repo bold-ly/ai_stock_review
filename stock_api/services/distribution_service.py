@@ -19,10 +19,8 @@ from stock_ai_system.get_market_distribution import (
     calculate_distribution,
     print_distribution_summary
 )
-
-
-
-
+import asyncio
+from core.cache_utils import dashboard_cache
 class DistributionService:
     """市场涨跌分布数据服务类"""
     
@@ -47,15 +45,40 @@ class DistributionService:
         import logging
         logger = logging.getLogger(__name__)
         
-        # 优先尝试获取实时数据
+        cache_key = "distribution_market_realtime"
+        
+        # 1. 如果不是强制刷新，优先检查内存缓存
+        if not force_refresh:
+            cached_data = dashboard_cache.get(cache_key)
+            if cached_data:
+                logger.info("从内存 TTL 缓存获取大盘分布数据")
+                return cached_data
+                
+            # 2. 如果内存没命中，优先查数据库当天的最新记录
+            try:
+                existing_data = await self.db_manager.get_market_distribution()
+                if existing_data:
+                    logger.info("从数据库获取到今日分布数据(纯读库)")
+                    existing_data['from_database'] = True
+                    existing_data['is_historical'] = False
+                    # 放入短缓存
+                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=30)
+                    return existing_data
+            except Exception as e:
+                logger.warning(f"从数据库获取今日分布数据失败: {e}")
+                
+        # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
         try:
-            logger.info("尝试获取实时分布数据")
-            result = get_market_distribution(retry_count)
+            logger.info("拉取实时分布数据(强制刷新或数据库无数据)")
+            result = await asyncio.to_thread(get_market_distribution, retry_count)
             if result:
                 # 标记为实时数据
                 result['from_database'] = False
                 result['is_historical'] = False
                 result['data_source'] = result.get('data_source', '东方财富')
+                
+                # 更新缓存 (存活30秒)
+                dashboard_cache.set(cache_key, result, ttl_seconds=30)
                 
                 # 保存到数据库
                 try:
@@ -66,18 +89,6 @@ class DistributionService:
                 return result
         except Exception as e:
             logger.error(f"获取实时分布数据失败: {e}")
-        
-        # 如果实时数据获取失败，从数据库获取今日数据
-        try:
-            logger.info("实时数据获取失败，尝试从数据库获取今日分布数据")
-            existing_data = await self.db_manager.get_market_distribution()
-            if existing_data:
-                logger.info("从数据库获取到今日分布数据")
-                existing_data['from_database'] = True
-                existing_data['is_historical'] = False
-                return existing_data
-        except Exception as e:
-            logger.warning(f"从数据库获取今日分布数据失败: {e}")
         
         # 如果今日数据也没有，回退到最近的历史数据
         logger.warning("今日数据不存在，尝试获取最近的历史数据")

@@ -176,53 +176,46 @@ async def get_intraday_by_code(
             raise HTTPException(status_code=404, detail=f"不支持的指数代码: {index_code}")
         
         index_name = index_mapping[index_code]
-        
-        # 优先使用 QMT 数据源
+        # ==========================================
+        # 修改后：统一走本地数据库，依赖后台定时拉取更新
+        # ==========================================
         result = None
         data_source = "数据库"
-        is_from_db = False
-
-        if index_code in qmt_mapping:
-            qmt_name = qmt_mapping[index_code]
-            qmt_result = await qmt_service.get_index_intraday(
-                name=qmt_name,
-                period="1m",
-                count=240
-            )
-            if qmt_result.get("success"):
-                result = qmt_result
-                data_source = "QMT"
-
-        # QMT 失败，直接从数据库获取（不走 AKShare）
-        if not result:
-            db_manager = qmt_service.db_manager
-            # 1. 优先从 qmt_intraday_data 表读取
-            qmt_symbol = qmt_mapping.get(index_code, "")
-            if qmt_symbol:
-                qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
-                if qmt_symbol_full:
-                    db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full)
-                    if db_df is not None and not db_df.empty:
-                        result = intraday_service._convert_dataframe_to_response(
-                            db_df, index_name, db_date, from_db=True,
-                            is_historical=(db_date != date.today())
-                        )
-                        data_source = "数据库(QMT)"
-                        is_from_db = True
-
-            # 2. qmt_intraday_data 无数据，再查 index_intraday_data 表
-            if not result:
-                db_df, db_date = await _get_intraday_from_index_table(db_manager, index_name)
-                if db_df is not None and not db_date is None:
+        is_from_db = True
+        
+        db_manager = qmt_service.db_manager
+        
+        # 1. 优先从 qmt_intraday_data 表读取
+        qmt_symbol = qmt_mapping.get(index_code, "")
+        if qmt_symbol:
+            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
+            if qmt_symbol_full:
+                db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full)
+                if db_df is not None and not db_df.empty:
                     result = intraday_service._convert_dataframe_to_response(
                         db_df, index_name, db_date, from_db=True,
                         is_historical=(db_date != date.today())
                     )
-                    data_source = "数据库"
-                    is_from_db = True
-        
-        if not result.get('success'):
-            raise HTTPException(status_code=500, detail=result.get('message', '获取数据失败'))
+                    data_source = "数据库(QMT)"
+
+        # 2. qmt_intraday_data 无数据，再查 index_intraday_data 表
+        if not result:
+            db_df, db_date = await _get_intraday_from_index_table(db_manager, index_name)
+            if db_df is not None and not db_date is None:
+                result = intraday_service._convert_dataframe_to_response(
+                    db_df, index_name, db_date, from_db=True,
+                    is_historical=(db_date != date.today())
+                )
+                data_source = "数据库"
+                
+        # 3. 两张表都没有数据，说明定时任务未启动且表空，构造一个空的合法结构返回
+        if not result:
+            result = {
+                "success": True,
+                "message": "数据库中暂无数据",
+                "data": [],
+                "trade_date": date.today()
+            }
         
         # 构造响应数据，确保格式正确
         data_list = result.get('data', [])

@@ -204,7 +204,7 @@ async function loadAllData(date) {
     const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
       getLimitBoardData({ trade_date: tradeDate, force_refresh: true }),
       getHotSectors({ trade_date: tradeDate, limit: 400 }),
-      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 10, stock_limit: 100, refresh: true }),
+      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 10, stock_limit: 100 }),
       getAllPopularityRank(),
     ])
 
@@ -214,12 +214,20 @@ async function loadAllData(date) {
       sealTotal.value = limitRes.data.seal_amount ?? 0
     }
 
-    // 板块查找表 + 板块数 / 主力净额总计
+    // 从 limitStocksRes.groups 准确统计包含涨停股的板块数与主力净额
+    if (limitStocksRes?.data?.groups) {
+      const groups = limitStocksRes.data.groups
+      sectorCount.value = groups.length
+      mainNetTotal.value = groups.reduce((sum, g) => sum + (g.netMoneyFlow ?? 0), 0)
+    } else {
+      sectorCount.value = 0
+      mainNetTotal.value = 0
+    }
+
+    // 仅保留板块查找表（用于展示板块其它信息如换手率等，若有需要）
     const sectorMap = {}
     if (sectorsRes?.data && Array.isArray(sectorsRes.data)) {
       const sectors = sectorsRes.data
-      sectorCount.value = sectors.filter(s => (s.limitUpCount ?? 0) > 0).length
-      mainNetTotal.value = sectors.reduce((sum, s) => sum + (s.netMoneyFlow ?? 0), 0)
       for (const s of sectors) {
         sectorMap[s.sectorName] = s
       }
