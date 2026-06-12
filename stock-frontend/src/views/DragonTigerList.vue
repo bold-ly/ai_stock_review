@@ -164,13 +164,14 @@ const fetchStats = async () => {
     }
 }
 
-const fetchList = async () => {
+const fetchList = async (isForceRefresh = false) => {
     loading.value = true
     try {
         const res = await getDragonTigerList({
             date: currentDate.value,
             page: currentPage.value,
-            pageSize: pageSize.value
+            pageSize: pageSize.value,
+            force_refresh: isForceRefresh
         })
         const data = res?.data
 
@@ -190,7 +191,7 @@ const fetchList = async () => {
 
 const refreshData = () => {
     fetchStats()
-    fetchList()
+    fetchList(true) // 手动点击刷新按钮时，传入 true 强制要求后端去拉取 AKShare 最新数据
 }
 
 const handleSizeChange = (val) => {

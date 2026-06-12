@@ -65,16 +65,53 @@ async def fetch_seats_for_record(record: Dict[str, Any], date_str: str) -> Dict[
     return record
 
 
+async def force_refresh_lhb_data(
+    start_date: str,
+    end_date: str = ""
+) -> List[Dict[str, Any]]:
+    """强制从 AKShare 获取最新的龙虎榜数据并存入数据库"""
+    if end_date == "":
+        end_date = start_date
+        
+    logger.info(f"强制拉取 {start_date} 至 {end_date} 龙虎榜数据")
+    try:
+        df = await asyncio.to_thread(ak.stock_lhb_detail_em, start_date, end_date)
+    except TypeError:
+        logger.info("AKShare 数据为空")
+        return []
+    except Exception as e:
+        logger.error(f"AKShare 接口调用失败: {e}")
+        return []
+        
+    if df is None or df.empty:
+        logger.info("AKShare 数据为空")
+        return []
+        
+    records = df.to_dict(orient="records")
+    
+    # 批量获取所有上榜股票的席位信息
+    date_str = start_date.replace("-", "")
+    tasks = [fetch_seats_for_record(rec, date_str) for rec in records]
+    if tasks:
+        records = await asyncio.gather(*tasks)
+
+    await save_lhb_data_to_db_async(records)
+    logger.info(f"已强制拉取并存储 {len(records)} 条龙虎榜数据到数据库")
+    return records
+
+
 async def get_lhb_data(
     start_date: str = None,
     end_date: str = "",
+    force_refresh: bool = False
 ) -> Optional[List[Dict[str, Any]]]:
     """
-    获取龙虎榜数据（先查 DB，无数据则调 AKShare）
+    获取龙虎榜数据
 
     参数:
         start_date: 开始日期 (YYYYMMDD)，默认今天
         end_date:   结束日期 (YYYYMMDD)，为空时等于 start_date
+        force_refresh: 是否强制从 AKShare 获取并覆盖本地数据库
 
     返回:
         龙虎榜记录列表
@@ -84,25 +121,14 @@ async def get_lhb_data(
     if end_date == "":
         end_date = start_date
 
-    lhb_data = await get_lhb_data_from_db_async(start_date, end_date)
-    if not lhb_data:
-        logger.info("数据库中无龙虎榜数据，调用 AKShare")
-        try:
-            df = ak.stock_lhb_detail_em(start_date, end_date)
-        except TypeError:
-            logger.info("AKShare 数据为空")
+    if force_refresh:
+        lhb_data = await force_refresh_lhb_data(start_date, end_date)
+    else:
+        lhb_data = await get_lhb_data_from_db_async(start_date, end_date)
+        if not lhb_data:
+            logger.info("数据库中无龙虎榜数据，且未开启强制刷新，返回空")
+            # 不再静默等待漫长的 AKShare 接口
             return []
-        records = df.to_dict(orient="records")
-        
-        # 批量获取所有上榜股票的席位信息
-        date_str = start_date.replace("-", "")
-        tasks = [fetch_seats_for_record(rec, date_str) for rec in records]
-        if tasks:
-            records = await asyncio.gather(*tasks)
-
-        await save_lhb_data_to_db_async(records)
-        logger.info(f"已存储 {len(records)} 条龙虎榜数据到数据库")
-        lhb_data = records
 
     # 去重处理，同一天的同一只股票只保留一行
     dedup_lhb_data = []

@@ -14,6 +14,9 @@ from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
 from datetime import datetime
 
+# 引入 LHB 服务
+from services.lhb_detail_service import force_refresh_lhb_data
+
 logger = logging.getLogger(__name__)
 
 scheduler = AsyncIOScheduler()
@@ -451,6 +454,25 @@ async def _job_low_freq_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P1: 龙虎榜数据刷新 — 交易日 16:00-20:00 每 10 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_lhb_daily_refresh():
+    """盘后拉取龙虎榜数据及营业部明细"""
+    now = datetime.now()
+    if now.weekday() >= 5:  # 周六/日 不更新
+        return
+
+    try:
+        logger.info("[定时] 开始拉取最新龙虎榜数据并存入数据库...")
+        date_str = now.strftime("%Y%m%d")
+        await force_refresh_lhb_data(start_date=date_str)
+        logger.info("[定时] 龙虎榜数据拉取完成")
+    except Exception as e:
+        logger.error(f"[定时] 龙虎榜数据刷新异常: {e}", exc_info=True)
+
+
+# ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
 
@@ -480,6 +502,14 @@ def _register_all_jobs():
     # P2.1, P2.3: 依赖当日基础数据的分析聚合
     scheduler.add_job(_job_hot_sector_growth, 'cron', day_of_week='0-6', hour='9-15', minute='*/5', id='job_hot_sector_growth')
     scheduler.add_job(_job_news_limit_stocks_aggregate, 'cron', day_of_week='0-6', hour='9-15', minute='2-59/5', id='job_news_limit_stocks_aggregate')
+    scheduler.add_job(
+        _job_lhb_daily_refresh,
+        'cron',
+        day_of_week='0-4',  # 周一至周五
+        hour='16-20',       # 16:00 到 20:59 期间
+        minute='*/10',      # 每 10 分钟一次
+        id='job_lhb_daily_refresh'
+    )
     scheduler.add_job(
         _job_news_cycle_classify,
         IntervalTrigger(minutes=15),

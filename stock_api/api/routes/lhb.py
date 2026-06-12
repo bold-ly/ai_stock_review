@@ -81,7 +81,8 @@ async def get_lhb_stats(
 async def get_lhb_list(
     date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
     page: int = Query(1, description="当前页码", ge=1),
-    pageSize: int = Query(10, description="每页大小", ge=1)
+    pageSize: int = Query(10, description="每页大小", ge=1),
+    force_refresh: bool = Query(False, description="是否强制刷新数据")
 ):
     """获取龙虎榜列表数据"""
     try:
@@ -94,7 +95,7 @@ async def get_lhb_list(
         date_clean = date.replace("-", "").replace("/", "").strip()
         
         # 获取龙虎榜数据
-        lhb_data = await get_lhb_data(start_date=date_clean)
+        lhb_data = await get_lhb_data(start_date=date_clean, force_refresh=force_refresh)
 
         if not isinstance(lhb_data, list) or not lhb_data:
             return LhbResponse(
