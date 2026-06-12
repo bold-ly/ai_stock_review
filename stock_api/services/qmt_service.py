@@ -87,6 +87,24 @@ class QMTService:
 
         return await self.get_symbol_intraday(symbol, period, start_time, end_time, count, name.upper())
 
+    async def get_pre_close(self, symbol: str) -> float:
+        """获取指定代码的昨收价"""
+        if self._remote_url:
+            # 如果是远程模式，可以通过特殊接口或者暂时返回 0.0，等需要时完善
+            return 0.0
+        
+        if xtdata is None:
+            return 0.0
+            
+        try:
+            tick_data = xtdata.get_full_tick([symbol])
+            if tick_data and symbol in tick_data:
+                return float(tick_data[symbol].get('preClose', 0.0))
+        except Exception as e:
+            logger.warning(f"获取 {symbol} 昨收价失败: {e}")
+            
+        return 0.0
+
     def _get_index_intraday_remote(
         self,
         name: str,
@@ -181,7 +199,8 @@ class QMTService:
             "index_name": display_name or symbol,
             "symbol": symbol,
             "trade_date": trade_date,
-            "total_count": len(data_list)
+            "total_count": len(data_list),
+            "pre_close": api_result.get("pre_close", 0.0)
         }
 
     def _get_symbol_intraday_remote(
@@ -339,6 +358,15 @@ class QMTService:
             if data_list:
                 trade_date = data_list[-1]['time'].date()
 
+            # 获取全量tick以取得昨收价 (preClose)
+            pre_close = 0.0
+            try:
+                tick_data = xtdata.get_full_tick([symbol])
+                if tick_data and symbol in tick_data:
+                    pre_close = float(tick_data[symbol].get('preClose', 0.0))
+            except Exception as e:
+                logger.warning(f"获取 {symbol} tick数据(preClose)失败: {e}")
+
             return {
                 "success": True,
                 "message": f"成功获取 {symbol} 分时数据",
@@ -346,7 +374,8 @@ class QMTService:
                 "index_name": display_name or symbol,
                 "symbol": symbol,
                 "trade_date": trade_date,
-                "total_count": len(data_list)
+                "total_count": len(data_list),
+                "pre_close": pre_close
             }
             
         except Exception as e:

@@ -5,12 +5,32 @@ from fastapi import APIRouter, HTTPException, Query
 from datetime import datetime
 from models.common import BaseResponse
 from services.theme_echelon_service import ThemeEchelonService
+from services.theme_echelon_service import ThemeEchelonService
 import logging
+import asyncio
+from core.cache_utils import dashboard_cache
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 theme_echelon_service = ThemeEchelonService()
+
+_theme_tasks = {}
+
+async def _get_with_cache(key: str, func, *args):
+    cached = dashboard_cache.get(key)
+    if cached is not None:
+        return cached
+
+    if key not in _theme_tasks or _theme_tasks[key].done():
+        _theme_tasks[key] = asyncio.create_task(asyncio.to_thread(func, *args))
+    else:
+        logger.info(f"等待共享任务: {key}")
+        
+    res = await _theme_tasks[key]
+    if res is not None:
+        dashboard_cache.set(key, res, ttl_seconds=600)
+    return res
 
 
 @router.get("/stats", response_model=BaseResponse)
@@ -20,7 +40,8 @@ async def get_theme_echelon_stats(
     """获取题材梯队顶部三卡片统计数据"""
     try:
         _validate_date(date)
-        data = theme_echelon_service.get_stats(date=date)
+        cache_key = f"theme_ech_stats_{date}"
+        data = await _get_with_cache(cache_key, theme_echelon_service.get_stats, date)
         return BaseResponse(
             success=True,
             message="获取成功",
@@ -42,7 +63,8 @@ async def get_theme_echelon_list(
     """获取题材梯队列表"""
     try:
         _validate_date(date)
-        data = theme_echelon_service.get_list(date=date, page=page, page_size=pageSize)
+        cache_key = f"theme_ech_list_{date}_{page}_{pageSize}"
+        data = await _get_with_cache(cache_key, theme_echelon_service.get_list, date, page, pageSize)
         return BaseResponse(
             success=True,
             message=f"获取成功，共 {data['total']} 个板块",

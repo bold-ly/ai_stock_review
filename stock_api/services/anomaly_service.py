@@ -17,8 +17,11 @@ def get_update_time() -> str:
     """获取当前格式化时间"""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+_build_task = None
+
 async def _get_cache_or_build(tab_type: str, mock_data: Any):
     """通用逻辑：读取缓存，读不到则触发构建并返回Mock"""
+    global _build_task
     db = get_async_db()
     date_str = datetime.now().strftime("%Y-%m-%d")
     
@@ -28,8 +31,9 @@ async def _get_cache_or_build(tab_type: str, mock_data: Any):
             return cached
             
         logger.warning(f"严重异动监控缓存未命中: {tab_type}，正在后台触发重构并回退数据")
-        # 触发后台强制重构（不阻塞）
-        asyncio.create_task(build_anomaly_monitor_cache(db))
+        # 触发后台强制重构（防并发锁）
+        if _build_task is None or _build_task.done():
+            _build_task = asyncio.create_task(build_anomaly_monitor_cache(db))
     
     return mock_data
 

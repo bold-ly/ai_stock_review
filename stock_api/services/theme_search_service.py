@@ -24,6 +24,7 @@ class ThemeSearchService:
     # 概念板块列表内存缓存 (当日有效)
     _concept_boards_cache: Optional[List[Dict]] = None
     _concept_cache_date: Optional[date] = None
+    _concept_fetch_task = None
 
     @property
     def db_manager(self):
@@ -38,12 +39,21 @@ class ThemeSearchService:
                 and self._concept_cache_date == today):
             return self._concept_boards_cache
 
-        from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
-        result = await fetch_concept_board_snapshot(sort_field="f3", page_size=500)
-        self._concept_boards_cache = result.get("items", [])
-        self._concept_cache_date = today
-        logger.info(f"概念板块列表已缓存: {len(self._concept_boards_cache)} 个")
-        return self._concept_boards_cache
+        import asyncio
+        if self._concept_fetch_task is not None and not self._concept_fetch_task.done():
+            logger.info("等待共享获取概念板块列表任务...")
+            return await self._concept_fetch_task
+
+        async def _do_fetch():
+            from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
+            result = await fetch_concept_board_snapshot(sort_field="f3", page_size=500)
+            self._concept_boards_cache = result.get("items", [])
+            self._concept_cache_date = today
+            logger.info(f"概念板块列表已缓存: {len(self._concept_boards_cache)} 个")
+            return self._concept_boards_cache
+
+        self._concept_fetch_task = asyncio.create_task(_do_fetch())
+        return await self._concept_fetch_task
 
     # ── 关键词匹配 ────────────────────────────────────────────
 

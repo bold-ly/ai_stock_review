@@ -2,7 +2,7 @@
 龙虎榜明细数据模型
 """
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, Any
 from datetime import datetime
 
 class LHBRawData(BaseModel):
@@ -19,7 +19,7 @@ class LHBRawData(BaseModel):
     index: Optional[int] = Field(None, validation_alias="序号", description="序号")
     code: Optional[str] = Field("", validation_alias="代码", description="股票代码")
     name: Optional[str] = Field("", validation_alias="名称", description="股票名称")
-    list_date_ms: Optional[int] = Field(None, validation_alias="上榜日", description="上榜日期时间戳(毫秒)")
+    list_date_ms: Optional[Any] = Field(None, validation_alias="上榜日", description="上榜日期时间戳(毫秒)")
     analysis: Optional[str] = Field("", validation_alias="解读", description="解读")
     close_price: Optional[float] = Field(0.0, validation_alias="收盘价", description="收盘价")
     change_pct: Optional[float] = Field(0.0, validation_alias="涨跌幅", description="涨跌幅(%)")
@@ -35,6 +35,9 @@ class LHBRawData(BaseModel):
     post_2d: Optional[float] = Field(None, validation_alias="上榜后2日")
     post_5d: Optional[float] = Field(None, validation_alias="上榜后5日")
     post_10d: Optional[float] = Field(None, validation_alias="上榜后10日")
+    buy_seats: Optional[str] = Field("[]", validation_alias="buy_seats", description="买入席位JSON")
+    sell_seats: Optional[str] = Field("[]", validation_alias="sell_seats", description="卖出席位JSON")
+    max_buy_amount: Optional[float] = Field(0.0, validation_alias="max_buy_amount", description="最大买入金额")
 
 
 class LHBListItem(BaseModel):
@@ -59,6 +62,9 @@ class LHBListItem(BaseModel):
     boardTime: str = Field("-", description="封板时间（占位符）")
     turnoverRate: str = Field(..., description="换手率格式化字符串")
     circulatingValue: str = Field(..., description="流通值格式化字符串（亿元）")
+    buy_seats: Optional[str] = Field("[]", description="买入席位JSON")
+    sell_seats: Optional[str] = Field("[]", description="卖出席位JSON")
+    max_buy_amount: Optional[float] = Field(0.0, description="最大买入金额")
 
     @classmethod
     def from_raw(cls, fallback_index: int, raw: LHBRawData) -> "LHBListItem":
@@ -94,7 +100,7 @@ class LHBListItem(BaseModel):
         else:
             continuous_boards = "1板" # 默认情况
             
-        # 净买额转换单位为亿元（保留两位小数
+        # 净买额转换单位为亿元（保留两位小数）
         buy_amount_str = f"{raw.net_buy_amount / 1e8:.2f} 亿" if raw.net_buy_amount is not None else "0.00 亿"
         
         # 格式化换手率
@@ -111,16 +117,19 @@ class LHBListItem(BaseModel):
             
         return cls(
             id=item_id,
-            stockName=raw.name or "",
-            stockCode=raw.code or "",
+            stockName=raw.name,
+            stockCode=raw.code,
             logicTag=logic_tag,
             logicDesc=logic_desc,
-            price=f"{raw.close_price or 0:.2f}",
+            price=f"{raw.close_price:.2f}" if raw.close_price is not None else "-",
             changePercent=change_pct_str,
             buyAmount=buy_amount_str,
             continuousBoards=continuous_boards,
-            openBoards="-",
-            boardTime="-",
+            openBoards="-",  # 暂无该数据
+            boardTime="-", # 暂无该数据
             turnoverRate=turnover_rate_str,
-            circulatingValue=circ_val_str
+            circulatingValue=circ_val_str,
+            buy_seats=raw.buy_seats,
+            sell_seats=raw.sell_seats,
+            max_buy_amount=raw.max_buy_amount
         )

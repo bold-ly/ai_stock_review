@@ -39,7 +39,10 @@ KEY_MAPPING = {
     "上榜后1日": "post_1d",
     "上榜后2日": "post_2d",
     "上榜后5日": "post_5d",
-    "上榜后10日": "post_10d"
+    "上榜后10日": "post_10d",
+    "buy_seats": "buy_seats",
+    "sell_seats": "sell_seats",
+    "max_buy_amount": "max_buy_amount"
 }
 
 
@@ -178,15 +181,24 @@ async def save_lhb_data_to_db_async(lhb_list: List[Dict[str, Any]]) -> bool:
         trade_date, `index`, code, name, analysis, close_price, change_pct,
         net_buy_amount, buy_amount, sell_amount, lhb_turnover, market_turnover,
         net_buy_ratio, turnover_ratio, turnover_rate, circulating_market_cap, reason,
-        post_1d, post_2d, post_5d, post_10d
-    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+        post_1d, post_2d, post_5d, post_10d, buy_seats, sell_seats, max_buy_amount
+    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    ON DUPLICATE KEY UPDATE 
+        name=VALUES(name), analysis=VALUES(analysis), close_price=VALUES(close_price), 
+        change_pct=VALUES(change_pct), net_buy_amount=VALUES(net_buy_amount), 
+        buy_amount=VALUES(buy_amount), sell_amount=VALUES(sell_amount), 
+        lhb_turnover=VALUES(lhb_turnover), market_turnover=VALUES(market_turnover), 
+        net_buy_ratio=VALUES(net_buy_ratio), turnover_ratio=VALUES(turnover_ratio), 
+        turnover_rate=VALUES(turnover_rate), circulating_market_cap=VALUES(circulating_market_cap), 
+        reason=VALUES(reason), post_1d=VALUES(post_1d), post_2d=VALUES(post_2d), 
+        post_5d=VALUES(post_5d), post_10d=VALUES(post_10d), buy_seats=VALUES(buy_seats), 
+        sell_seats=VALUES(sell_seats), max_buy_amount=VALUES(max_buy_amount)"""
 
     db = get_async_db()
     try:
         async with db.pool.acquire() as conn:
             async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                 for date_str, rows in grouped_records.items():
-                    await cursor.execute("DELETE FROM lhb_detail WHERE trade_date = %s", (date_str,))
                     insert_rows = []
                     seen_keys = set()
                     for item in rows:
@@ -221,6 +233,9 @@ async def save_lhb_data_to_db_async(lhb_list: List[Dict[str, Any]]) -> bool:
                             _safe_float(normalized.get("post_2d")),
                             _safe_float(normalized.get("post_5d")),
                             _safe_float(normalized.get("post_10d")),
+                            str(normalized.get("buy_seats", "")),
+                            str(normalized.get("sell_seats", "")),
+                            _safe_float(normalized.get("max_buy_amount")),
                         ))
                     if insert_rows:
                         await cursor.executemany(sql, insert_rows)

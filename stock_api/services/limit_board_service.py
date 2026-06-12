@@ -24,7 +24,7 @@ class LimitBoardService:
     """涨停板数据服务类"""
     
     def __init__(self):
-        pass
+        self._fetch_task = None
 
     @property
     def db_manager(self):
@@ -49,30 +49,16 @@ class LimitBoardService:
         if trade_date:
             try:
                 date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
-                # 查询今天时优先实时获取（akshare 只支持当日数据）
                 if date_obj == datetime.now().date():
-                    try:
-                        logger.info(f"查询今日数据，尝试实时获取")
-                        result = await asyncio.to_thread(get_limit_board_statistics, retry_count)
-                        if result:
-                            result['from_database'] = False
-                            result['is_historical'] = False
-                            result['data_source'] = result.get('data_source', '东方财富')
-                            try:
-                                await self.db_manager.save_limit_board_statistics(result)
-                            except Exception:
-                                pass
-                            return result
-                    except Exception as e:
-                        logger.warning(f"实时获取今日涨停板数据失败: {e}")
-
-                historical_data = await self.db_manager.get_limit_board_statistics(trade_date=date_obj)
-                if historical_data:
-                    logger.info(f"从数据库获取到 {trade_date} 的涨停板数据")
-                    return historical_data
+                    trade_date = None  # 视同未指定日期，走下方带缓存的实时拉取逻辑
                 else:
-                    logger.warning(f"数据库中未找到 {trade_date} 的涨停板数据")
-                    return None
+                    historical_data = await self.db_manager.get_limit_board_statistics(trade_date=date_obj)
+                    if historical_data:
+                        logger.info(f"从数据库获取到 {trade_date} 的涨停板数据")
+                        return historical_data
+                    else:
+                        logger.warning(f"数据库中未找到 {trade_date} 的涨停板数据")
+                        return None
             except Exception as e:
                 logger.error(f"获取指定日期涨停板数据失败: {e}")
                 return None
@@ -101,7 +87,15 @@ class LimitBoardService:
         # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
         try:
             logger.info("拉取实时涨停板数据(强制刷新或数据库无数据)")
-            result = await asyncio.to_thread(get_limit_board_statistics, retry_count)
+            # 防并发雪崩（单例任务锁）
+            if self._fetch_task is None or self._fetch_task.done():
+                self._fetch_task = asyncio.create_task(
+                    asyncio.to_thread(get_limit_board_statistics, retry_count)
+                )
+            else:
+                logger.info("已存在正在执行的涨停板拉取任务，等待共享结果...")
+                
+            result = await self._fetch_task
             if result:
                 # 标记为实时数据
                 result['from_database'] = False

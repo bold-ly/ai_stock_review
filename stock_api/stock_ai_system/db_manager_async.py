@@ -404,6 +404,8 @@ class AsyncDatabaseManager:
                 reason VARCHAR(500) DEFAULT NULL,
                 post_1d DECIMAL(10,4) DEFAULT NULL, post_2d DECIMAL(10,4) DEFAULT NULL,
                 post_5d DECIMAL(10,4) DEFAULT NULL, post_10d DECIMAL(10,4) DEFAULT NULL,
+                buy_seats JSON DEFAULT NULL, sell_seats JSON DEFAULT NULL,
+                max_buy_amount DECIMAL(20,2) DEFAULT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_code_reason (trade_date, code, reason(100)),
                 INDEX idx_trade_date (trade_date), INDEX idx_code (code)
@@ -2113,7 +2115,7 @@ class AsyncDatabaseManager:
     #  封板资金数据缓存
     # ══════════════════════════════════════════════════════════
 
-    async def save_news_limit_stocks_cache(self, trade_date, groups_data: list) -> bool:
+    async def save_news_limit_stocks_cache(self, trade_date, groups_data: dict) -> bool:
         """保存封板资金缓存数据"""
         import json as _json
         try:
@@ -2130,7 +2132,7 @@ class AsyncDatabaseManager:
         except Exception as e:
             return False
 
-    async def get_news_limit_stocks_cache(self, trade_date) -> list:
+    async def get_news_limit_stocks_cache(self, trade_date) -> dict:
         """获取封板资金缓存数据"""
         import json as _json
         try:

@@ -21,6 +21,9 @@ logger = logging.getLogger(__name__)
 class HotSectorsService:
     """热点题材板块服务"""
 
+    def __init__(self):
+        self._trigger_task = None
+
     @property
     def db_manager(self):
         return get_async_db()
@@ -81,6 +84,8 @@ class HotSectorsService:
                     
                     # get_concept_board_daily 不包含 strength，需计算
                     self._enrich_strength(result)
+                    # 补充动态重算涨停家数
+                    await self._enrich_limit_up_counts(result)
 
             return result
         except Exception as e:
@@ -158,7 +163,7 @@ class HotSectorsService:
                         item["laggardChange"] = item["laggardStocks"][0]["changePct"]
 
                 # 聚合涨停家数 + 强度标签
-                self._enrich_limit_up_counts(items)
+                await self._enrich_limit_up_counts(items)
                 self._enrich_strength(items)
 
                 # 存入新表
@@ -223,7 +228,7 @@ class HotSectorsService:
                     item["laggardStocks"] = stocks.get("laggardStocks", [])
 
                 # 聚合涨停家数 + 强度标签
-                self._enrich_limit_up_counts(items)
+                await self._enrich_limit_up_counts(items)
                 self._enrich_strength(items)
 
             return {
@@ -263,14 +268,23 @@ class HotSectorsService:
         返回:
             bool: 是否成功
         """
-        try:
-            result = await self.get_concept_board_realtime(save_to_db=True)
-            items = result.get("items", [])
-            logger.info(f"热点板块分析完成: {len(items)} 个板块")
-            return len(items) > 0
-        except Exception as e:
-            logger.error(f"热点板块分析失败: {e}")
-            return False
+        import asyncio
+        if self._trigger_task is not None and not self._trigger_task.done():
+            logger.info("已存在正在执行的热点板块分析任务，等待共享结果...")
+            return await self._trigger_task
+
+        async def _do_trigger():
+            try:
+                result = await self.get_concept_board_realtime(save_to_db=True)
+                items = result.get("items", [])
+                logger.info(f"热点板块分析完成: {len(items)} 个板块")
+                return len(items) > 0
+            except Exception as e:
+                logger.error(f"热点板块分析失败: {e}")
+                return False
+
+        self._trigger_task = asyncio.create_task(_do_trigger())
+        return await self._trigger_task
 
     async def get_available_dates(self, limit: int = 60) -> List[str]:
         """获取数据库中有数据的日期列表（含分析数据和实时快照）"""
@@ -280,7 +294,14 @@ class HotSectorsService:
             async with self.db_manager.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
-                        "SELECT DISTINCT trade_date FROM hot_sectors ORDER BY trade_date DESC LIMIT %s",
+                        """
+                        SELECT trade_date FROM (
+                            SELECT DISTINCT trade_date FROM hot_sectors
+                            UNION
+                            SELECT DISTINCT trade_date FROM concept_board_daily
+                        ) AS all_dates
+                        ORDER BY trade_date DESC LIMIT %s
+                        """,
                         (limit,),
                     )
                     rows = await cursor.fetchall()
@@ -292,7 +313,7 @@ class HotSectorsService:
 
     # ── 涨停家数聚合 ──────────────────────────────────────────
 
-    def _enrich_limit_up_counts(self, items: list) -> None:
+    async def _enrich_limit_up_counts(self, items: list) -> None:
         """
         通过涨停池+概念映射计算每个板块的真实涨停家数，直接修改 items
 
@@ -305,7 +326,7 @@ class HotSectorsService:
 
         try:
             from stock_ai_system.get_zt_data import get_ztgc_today
-            from stock_ai_system.concept_map_cache import load_concept_map
+            from stock_ai_system.concept_map_cache import load_concept_map, build_concept_map_via_eastmoney
             from collections import defaultdict
 
             # 1. 获取涨停股票列表
@@ -319,10 +340,13 @@ class HotSectorsService:
             # 2. 加载概念映射 {code: [概念名, ...]}
             concept_map = load_concept_map()
             if not concept_map:
-                logger.warning("概念映射为空，涨停家数均为 0")
-                for item in items:
-                    item["limitUpCount"] = 0
-                return
+                logger.warning("概念映射为空或已过期，触发后台重建...")
+                concept_map = await build_concept_map_via_eastmoney()
+                if not concept_map:
+                    logger.warning("重建概念映射失败，涨停家数均为 0")
+                    for item in items:
+                        item["limitUpCount"] = 0
+                    return
 
             # 3. 构建板块名→代码查找表
             name_to_code = {}

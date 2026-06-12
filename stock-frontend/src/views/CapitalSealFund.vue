@@ -197,28 +197,27 @@ function formatSealAmount(yuan) {
   return `${wan.toFixed(0)}万`
 }
 
-async function loadAllData(date) {
+async function loadAllData(date, force = false) {
   summaryLoading.value = true
   const tradeDate = date || selectedDate.value
   try {
     const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
-      getLimitBoardData({ trade_date: tradeDate, force_refresh: true }),
-      getHotSectors({ trade_date: tradeDate, limit: 400 }),
-      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 10, stock_limit: 100 }),
+      getLimitBoardData({ trade_date: tradeDate, force_refresh: force }),
+      getHotSectors({ trade_date: tradeDate, limit: 400, refresh: force }),
+      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 5, stock_limit: 100, refresh: force }),
       getAllPopularityRank(),
     ])
 
     // ── 概览卡片 ──
     if (limitRes?.data) {
-      limitUpCount.value = limitRes.data.limit_up_count ?? 0
       sealTotal.value = limitRes.data.seal_amount ?? 0
     }
 
-    // 从 limitStocksRes.groups 准确统计包含涨停股的板块数与主力净额
-    if (limitStocksRes?.data?.groups) {
-      const groups = limitStocksRes.data.groups
-      sectorCount.value = groups.length
-      mainNetTotal.value = groups.reduce((sum, g) => sum + (g.netMoneyFlow ?? 0), 0)
+    // 从 limitStocksRes 准确统计包含涨停股的板块数与主力净额
+    if (limitStocksRes) {
+      limitUpCount.value = limitStocksRes.totalCount || 0
+      sectorCount.value = limitStocksRes.sectorCount || 0
+      mainNetTotal.value = limitStocksRes.mainNetTotal || 0
     } else {
       sectorCount.value = 0
       mainNetTotal.value = 0
@@ -341,7 +340,7 @@ function selectTheme(name) {
 }
 
 async function refreshMockData() {
-  await loadAllData()
+  await loadAllData(null, true)
   ElMessage.success('全局数据已刷新')
 }
 </script>

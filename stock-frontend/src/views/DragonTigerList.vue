@@ -40,40 +40,50 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="逻辑分析" min-width="500">
+        <el-table-column label="买入席位" min-width="300">
           <template #default="scope">
-            <div class="logic-analysis">
-              <el-tag size="small" class="logic-tag">{{ scope.row.logicTag }}</el-tag>
-              <el-tooltip :content="scope.row.logicDesc" placement="bottom" effect="light" :show-after="200">
-                <span class="logic-desc">{{ scope.row.logicDesc }}</span>
-              </el-tooltip>
+            <div class="seat-tags">
+              <el-tag 
+                v-for="(seat, index) in parseSeats(scope.row.buy_seats)" 
+                :key="'buy-'+index" 
+                size="small" 
+                class="seat-tag"
+                type="info"
+                effect="plain"
+              >
+                {{ seat }}
+              </el-tag>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="价格表现" width="120">
+        <el-table-column label="卖出席位" min-width="300">
           <template #default="scope">
-            <div class="price-performance">
-              <span class="price" :class="getPriceColorClass(scope.row.changePercent)">{{ scope.row.price }}</span>
-              <span class="change" :class="getPriceColorClass(scope.row.changePercent)">{{ scope.row.changePercent }}</span>
+            <div class="seat-tags">
+              <el-tag 
+                v-for="(seat, index) in parseSeats(scope.row.sell_seats)" 
+                :key="'sell-'+index" 
+                size="small" 
+                class="seat-tag"
+                type="info"
+                effect="plain"
+              >
+                {{ seat }}
+              </el-tag>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="buyAmount" label="封单额" width="90" />
-        <el-table-column label="连板" width="80" align="center">
-           <template #default="scope">
-              <div :class="['board-count', scope.row.continuousBoards !== '1板' ? 'purple-bg' : 'gray-bg']">
-                 {{ scope.row.continuousBoards }}
-              </div>
-           </template>
+        <el-table-column label="总净买入金额(亿)" width="140" align="center">
+          <template #default="scope">
+            <span class="price" :class="getPriceColorClass(scope.row.buyAmount)">
+              {{ formatAmountToYi(scope.row.buyAmount) }}
+            </span>
+          </template>
         </el-table-column>
-        <el-table-column label="开板" width="80" align="center">
-            <template #default="scope">
-              <span class="open-board-count">{{ scope.row.openBoards }}</span>
-           </template>
+        <el-table-column label="最大买入金额(亿)" width="140" align="center">
+          <template #default="scope">
+            <span>{{ formatAmountToYiRaw(scope.row.max_buy_amount) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column prop="boardTime" label="封板时间" width="160" />
-        <el-table-column prop="turnoverRate" label="换手率" width="100" />
-        <el-table-column prop="circulatingValue" label="流通值" width="100" />
       </el-table>
       
       <!-- Pagination -->
@@ -194,8 +204,47 @@ const handleCurrentChange = (val) => {
 }
 
 const getPriceColorClass = (change) => {
+  if (typeof change === 'number') {
+    return change < 0 ? 'text-green' : 'text-red'
+  }
   if (typeof change !== 'string' || !change) return ''
   return change.startsWith('-') ? 'text-green' : 'text-red'
+}
+
+const parseSeats = (seatsJson) => {
+  if (!seatsJson || seatsJson === '[]') return []
+  try {
+    return JSON.parse(seatsJson)
+  } catch(e) {
+    return []
+  }
+}
+
+const formatAmountToYi = (amountStr) => {
+  if (!amountStr) return '0.00'
+  // The backend currently passes something like "-561.27 万" or pure number strings?
+  // Let's assume buyAmount is string or number, we'll strip units and calculate.
+  let amount = parseFloat(String(amountStr).replace(/[^0-9.-]/g, ''))
+  if (isNaN(amount)) return '0.00'
+  // If the backend already gave it as standard amount (not parsed string), or it's '2.4亿'
+  if (String(amountStr).includes('亿')) {
+    return amount > 0 ? `+${amount.toFixed(2)}` : amount.toFixed(2)
+  } else if (String(amountStr).includes('万')) {
+    amount = amount / 10000
+    return amount > 0 ? `+${amount.toFixed(2)}` : amount.toFixed(2)
+  } else {
+    // raw value maybe? Let's just output raw if we don't know
+    return amount > 0 ? `+${amount.toFixed(2)}` : amount.toFixed(2)
+  }
+}
+
+const formatAmountToYiRaw = (amount) => {
+  if (!amount) return '0.00'
+  const val = parseFloat(amount)
+  if (isNaN(val)) return '0.00'
+  // max_buy_amount is float from backend, likely raw RMB.
+  const yi = val / 100000000
+  return yi.toFixed(2)
 }
 
 onMounted(() => {
@@ -360,6 +409,22 @@ onMounted(() => {
 }
 .text-green {
   color: #67c23a;
+}
+
+.seat-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.seat-tag {
+  background-color: #f4f4f5;
+  border-color: #e9e9eb;
+  color: #909399;
+  border-radius: 4px;
+  padding: 0 8px;
+  height: 24px;
+  line-height: 22px;
 }
 
 .board-count {

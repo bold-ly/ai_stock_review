@@ -57,7 +57,7 @@
           circle
           size="small"
           :loading="loading"
-          @click="refreshAll"
+          @click="() => refreshAll(true)"
           class="refresh-btn"
         />
       </div>
@@ -322,10 +322,11 @@ function boardTagClass(status) {
 }
 
 // ── 数据获取 ──
-async function refreshAll() {
+async function refreshAll(force = false) {
   loading.value = true
+  const isForce = force === true
   try {
-    const res = await getAllPopularityRank({ force_refresh: true })
+    const res = await getAllPopularityRank({ force_refresh: isForce })
     if (res.success && res.data) {
       const d = res.data
       thsRaw.value = (d.tonghuashun || []).map(normalizeStock)

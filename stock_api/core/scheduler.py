@@ -265,6 +265,86 @@ async def _job_concept_map_build():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P3.2: 人气榜单 — 每 2 分钟拉取
+# ══════════════════════════════════════════════════════════════
+
+async def _job_popularity_rank_refresh():
+    """定时高频拉取双平台人气排行榜，更新数据库与缓存"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新人气排行榜...")
+        from services.popularity_service import PopularityService
+        svc = PopularityService()
+        await svc.get_all_rank(force_refresh=True)
+        logger.info("[定时] 人气排行榜刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 人气排行榜刷新失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  P3.3: 游资去向与龙虎榜 — 每 10 分钟拉取
+# ══════════════════════════════════════════════════════════════
+
+async def _job_hot_money_refresh():
+    """定时预热游资去向和龙虎榜数据缓存"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新游资去向与龙虎榜...")
+        from datetime import datetime
+        today = datetime.now().strftime("%Y-%m-%d")
+        
+        # 预热游资去向（调用 Router 内部共享缓存锁的方法）
+        from api.routes.fund_direction import get_hot_money_direction_stats, get_hot_money_direction_sectors
+        # 由于我们不关心 Response 模型，只关心触发缓存，直接 await 即可
+        try: await get_hot_money_direction_stats(date=today, days=10)
+        except Exception: pass
+        try: await get_hot_money_direction_sectors(date=today, days=10)
+        except Exception: pass
+
+        # 预热龙虎榜
+        from api.routes.lhb_yyb import get_hot_money_list, get_hot_money_stat_list
+        try: await get_hot_money_list(date=today, keyword=None)
+        except Exception: pass
+        try: await get_hot_money_stat_list(date=today, days=10)
+        except Exception: pass
+
+        logger.info("[定时] 游资去向与龙虎榜刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 游资去向与龙虎榜刷新失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.4: 题材梯队与热点板块资金流 — 每 5 分钟拉取
+# ══════════════════════════════════════════════════════════════
+
+async def _job_theme_and_sectors_refresh():
+    """定时触发热点板块分析及题材梯队数据缓存预热"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新题材梯队与热点板块...")
+        from datetime import datetime
+        today = datetime.now().strftime("%Y-%m-%d")
+
+        # 1. 触发热点板块全量分析 (资金流/领涨股等)
+        from services.hot_sectors_service import HotSectorsService
+        hs_svc = HotSectorsService()
+        await hs_svc.trigger_analysis()
+
+        # 2. 预热题材梯队缓存
+        from api.routes.theme_echelon import get_theme_echelon_stats, get_theme_echelon_list
+        try: await get_theme_echelon_stats(date=today)
+        except Exception: pass
+        try: await get_theme_echelon_list(date=today, page=1, pageSize=10)
+        except Exception: pass
+
+        logger.info("[定时] 题材梯队与热点板块刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 题材梯队与热点板块刷新失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P3.5: QMT 分时数据 — 每 2 分钟拉取
 # ══════════════════════════════════════════════════════════════
 
@@ -285,6 +365,25 @@ async def _job_qmt_intraday_refresh():
         logger.info("[定时] 大盘分时数据(QMT)刷新完成")
     except Exception as e:
         logger.error(f"[定时] 刷新大盘分时数据(QMT)失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  P3.6: 严重异动监控数据缓存 — 每 1 小时拉取
+# ══════════════════════════════════════════════════════════════
+
+async def _job_anomaly_monitor_refresh():
+    """定时拉取严重异动监控数据并缓存"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新严重异动监控数据...")
+        from stock_ai_system.get_anomaly_data import build_anomaly_monitor_cache
+        from stock_ai_system.db_manager_async import get_async_db
+        db = get_async_db()
+        if db:
+            await build_anomaly_monitor_cache(db)
+        logger.info("[定时] 严重异动监控数据刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 严重异动监控数据刷新失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
 #  Phase 2: 首页卡片定时入库 (高频 1 分钟)
@@ -385,7 +484,20 @@ def _register_all_jobs():
         _job_news_cycle_classify,
         IntervalTrigger(minutes=15),
         id="news_cycle_classify",
-        name="新闻周期分类",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_theme_and_sectors_refresh,
+        IntervalTrigger(minutes=5),
+        id="theme_and_sectors_refresh",
+        name="题材梯队与热点板块刷新",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_anomaly_monitor_refresh,
+        IntervalTrigger(minutes=60),
+        id="anomaly_monitor_refresh",
+        name="严重异动监控刷新",
         replace_existing=True,
     )
     scheduler.add_job(
@@ -400,6 +512,20 @@ def _register_all_jobs():
         CronTrigger(hour=9, minute=25),
         id="concept_map_build",
         name="概念映射构建",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_popularity_rank_refresh,
+        IntervalTrigger(minutes=2),
+        id="popularity_rank_refresh",
+        name="人气排行榜刷新",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_hot_money_refresh,
+        IntervalTrigger(minutes=10),
+        id="hot_money_refresh",
+        name="游资去向与龙虎榜刷新",
         replace_existing=True,
     )
     scheduler.add_job(

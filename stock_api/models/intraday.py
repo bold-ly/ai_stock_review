@@ -25,6 +25,7 @@ class IntradayDataResponse(BaseModel):
     index_name: str = Field(..., description="指数名称")
     trade_date: date = Field(..., description="交易日期")
     total_count: int = Field(..., description="数据总数")
+    pre_close: Optional[float] = Field(None, description="昨日收盘价")
 
 
 class IntradayRequest(BaseModel):

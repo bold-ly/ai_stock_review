@@ -220,6 +220,12 @@ async def get_intraday_by_code(
         # 构造响应数据，确保格式正确
         data_list = result.get('data', [])
         
+        # 尝试获取真实的 pre_close (昨收)
+        pre_close = 0.0
+        qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_mapping.get(index_code, ""), "")
+        if qmt_symbol_full:
+            pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
+
         # 计算当前价格和涨跌幅
         current_price = 0
         change = 0
@@ -230,7 +236,11 @@ async def get_intraday_by_code(
             last_item = data_list[-1]
             current_price = last_item.get('close_price', 0)
             
-            if len(data_list) > 1:
+            if pre_close > 0:
+                change = current_price - pre_close
+                change_percent = (change / pre_close) * 100
+            elif len(data_list) > 1:
+                # 降级：如果没拿到 pre_close，再用今日开盘价作为 fallback
                 open_price = data_list[0].get('open_price', 0)
                 if open_price > 0:
                     change = current_price - open_price
@@ -360,6 +370,13 @@ async def get_intraday_from_db(
         if not result or not result.get('success'):
             raise HTTPException(status_code=404, detail='数据库中未找到历史分时数据')
 
+        # 尝试获取真实的 pre_close (昨收)
+        pre_close = 0.0
+        if qmt_symbol:
+            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
+            if qmt_symbol_full:
+                pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
+
         # 构造响应数据
         data_list = result.get('data', [])
         current_price = 0
@@ -368,7 +385,11 @@ async def get_intraday_from_db(
 
         if data_list:
             current_price = data_list[-1].get('close_price', 0)
-            if len(data_list) > 1:
+            
+            if pre_close > 0:
+                change = current_price - pre_close
+                change_percent = (change / pre_close) * 100
+            elif len(data_list) > 1:
                 open_price = data_list[0].get('open_price', 0)
                 if open_price > 0:
                     change = current_price - open_price

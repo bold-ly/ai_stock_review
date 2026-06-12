@@ -8,11 +8,32 @@ from models.common import BaseResponse
 from models.fund_direction import FundDirectionRequest
 from services.fund_direction_service import FundDirectionService
 import logging
+import asyncio
+from core.cache_utils import dashboard_cache
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 fund_direction_service = FundDirectionService()
+
+_fund_tasks = {}
+
+async def _get_with_cache(key: str, func, *args):
+    """带防并发锁的异步缓存执行器"""
+    cached = dashboard_cache.get(key)
+    if cached is not None:
+        return cached
+
+    if key not in _fund_tasks or _fund_tasks[key].done():
+        _fund_tasks[key] = asyncio.create_task(asyncio.to_thread(func, *args))
+    else:
+        logger.info(f"等待共享任务: {key}")
+        
+    res = await _fund_tasks[key]
+    # 如果正常返回则缓存10分钟
+    if res is not None:
+        dashboard_cache.set(key, res, ttl_seconds=600)
+    return res
 
 
 @router.get("/hot-money-direction-stats", response_model=BaseResponse)
@@ -23,7 +44,8 @@ async def get_hot_money_direction_stats(
     """获取游资板块方向顶部卡片统计数据"""
     try:
         _validate_date(date)
-        data = fund_direction_service.get_stats(base_date=date, days=days)
+        cache_key = f"fund_dir_stats_{date}_{days}"
+        data = await _get_with_cache(cache_key, fund_direction_service.get_stats, date, days)
         return BaseResponse(
             success=True,
             message=f"获取成功",
@@ -44,7 +66,8 @@ async def get_hot_money_direction_sectors(
     """获取游资板块方向 - 板块列表"""
     try:
         _validate_date(date)
-        data = fund_direction_service.get_sectors(base_date=date, days=days)
+        cache_key = f"fund_dir_sec_{date}_{days}"
+        data = await _get_with_cache(cache_key, fund_direction_service.get_sectors, date, days)
         if not data:
             return BaseResponse(
                 success=True,
@@ -74,8 +97,10 @@ async def get_hot_money_direction_sector_detail(
         _validate_date(date)
         if not sector or not sector.strip():
             raise HTTPException(status_code=400, detail="板块名称不能为空")
-        data = fund_direction_service.get_sector_detail(
-            base_date=date, days=days, sector=sector.strip(),
+        data = await _get_with_cache(
+            f"fund_dir_sec_detail_{date}_{days}_{sector.strip()}",
+            fund_direction_service.get_sector_detail,
+            date, days, sector.strip(),
         )
         if not data or not data.get("list"):
             return BaseResponse(
@@ -107,11 +132,15 @@ async def post_hot_money_direction(request: FundDirectionRequest):
     """POST 统一入口：根据基准日和天数返回游资方向完整数据"""
     try:
         _validate_date(request.base_date)
-        stats = fund_direction_service.get_stats(
-            base_date=request.base_date, days=request.days,
+        stats = await _get_with_cache(
+            f"fund_dir_stats_{request.base_date}_{request.days}",
+            fund_direction_service.get_stats,
+            request.base_date, request.days,
         )
-        sectors = fund_direction_service.get_sectors(
-            base_date=request.base_date, days=request.days,
+        sectors = await _get_with_cache(
+            f"fund_dir_sec_{request.base_date}_{request.days}",
+            fund_direction_service.get_sectors,
+            request.base_date, request.days,
         )
         return BaseResponse(
             success=True,

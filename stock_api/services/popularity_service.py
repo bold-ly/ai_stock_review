@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 class PopularityService:
     """人气排行榜数据服务"""
 
+    def __init__(self):
+        self._fetch_task = None
+
     @property
     def db_manager(self):
         return get_async_db()
@@ -34,16 +37,21 @@ class PopularityService:
         返回:
             dict: { eastmoney, tonghuashun, updateTime, totalUp, totalDown }
         """
-        if force_refresh:
-            return await self._fetch_realtime()
+        import asyncio
 
-        # 先尝试数据库缓存
-        cached = await self._get_from_db()
-        if cached:
-            return cached
+        if not force_refresh:
+            # 先尝试数据库缓存
+            cached = await self._get_from_db()
+            if cached:
+                return cached
 
-        # 无缓存则实时抓取
-        return await self._fetch_realtime()
+        # 强制刷新或无缓存则实时抓取（使用并发锁防止雪崩）
+        if self._fetch_task is None or self._fetch_task.done():
+            self._fetch_task = asyncio.create_task(self._fetch_realtime())
+        else:
+            logger.info("已存在正在执行的人气榜拉取任务，等待共享结果...")
+            
+        return await self._fetch_task
 
     async def get_eastmoney_rank(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         """获取东方财富人气榜"""

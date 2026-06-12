@@ -516,6 +516,9 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
     `post_2d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后2日涨幅(%)',
     `post_5d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后5日涨幅(%)',
     `post_10d` DECIMAL(10, 4) DEFAULT NULL COMMENT '上榜后10日涨幅(%)',
+    `buy_seats` JSON DEFAULT NULL COMMENT '买入席位',
+    `sell_seats` JSON DEFAULT NULL COMMENT '卖出席位',
+    `max_buy_amount` DECIMAL(20, 2) DEFAULT NULL COMMENT '最大买入金额',
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '系统入库时间',
     -- 联合唯一键：防重过滤。一只股票在同一天可能因为多种原因(reason)多次上榜。
     UNIQUE KEY `uk_date_code_reason` (`trade_date`, `code`, `reason`(100)),

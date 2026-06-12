@@ -636,6 +636,16 @@ class NewsService:
             return {}
         try:
             rows = await self.db_manager.get_hot_sectors(trade_date=target_date, limit=limit) or []
+            if not rows:
+                new_rows = await self.db_manager.get_concept_board_daily(trade_date=target_date, limit=limit) or []
+                rows = [
+                    {
+                        "sector_name": item.get("sectorName"),
+                        "net_money_flow": item.get("netMoneyFlow"),
+                        "turnover": item.get("turnover")
+                    } for item in new_rows if item.get("sectorName")
+                ]
+
             result = {}
             for item in rows:
                 name = str(item.get("sector_name", "")).strip()
@@ -999,35 +1009,76 @@ class NewsService:
         )
         
         if result and result.get("groups"):
-            success = await self.db_manager.save_news_limit_stocks_cache(target_date, result["groups"])
+            success = await self.db_manager.save_news_limit_stocks_cache(target_date, {
+                "groups": result["groups"],
+                "totalCount": result.get("totalCount", 0),
+                "sectorCount": result.get("sectorCount", 0),
+                "mainNetTotal": result.get("mainNetTotal", 0)
+            })
             if success:
                 logger.info(f"封板资金缓存更新成功 (板块数: {len(result['groups'])})")
                 return True
         return False
 
+    async def _get_sector_fund_flow_rank(self) -> List[Dict[str, Any]]:
+        """获取概念资金流排名"""
+        import akshare as ak
+        import asyncio
+        loop = asyncio.get_event_loop()
+        try:
+            df = await loop.run_in_executor(None, lambda: ak.stock_sector_fund_flow_rank(indicator="今日", sector_type="概念资金流"))
+        except Exception as e:
+            logger.error(f"获取概念资金流失败: {e}")
+            return []
+
+        if df is None or df.empty:
+            return []
+        
+        result = []
+        for _, row in df.iterrows():
+            # 兼容 akshare 可能更新列名的情况
+            net_flow = float(row.get("今日主力净流入-净额", row.get("主力净流入-净额", 0)) or 0)
+            if abs(net_flow) > 1000000:
+                net_flow = net_flow / 100000000.0
+            result.append({
+                "name": str(row.get("名称", "")).strip(),
+                "netMoneyFlow": net_flow,
+            })
+        return result
+
     async def get_news_limit_stocks(
         self,
         trade_date: str = None,
-        group_limit: int = 8,
+        group_limit: int = 5,
         stock_limit: int = 50,
         refresh: bool = False,
     ) -> Dict[str, Any]:
-        """聚合新闻情报站右侧“每日新闻涨停个股”数据。"""
+        """聚合新闻情报站右侧“每日新闻涨停个股”数据。全面转向基于 akshare"""
         if not self.db_manager:
             return {"tradeDate": "", "groups": []}
 
         try:
             target_date = self._parse_optional_trade_date(trade_date)
         except ValueError:
-            logger.warning(f"无效日期格式: {trade_date}")
             return {"tradeDate": trade_date or "", "groups": []}
 
-        # 如果允许读缓存，直接从 news_limit_stocks_cache 表读取
+        # 尝试读缓存
         if not refresh:
             try:
-                cached_groups = await self.db_manager.get_news_limit_stocks_cache(target_date)
-                if cached_groups is not None:
-                    # 返回缓存中的前 group_limit 个板块
+                cached_data = await self.db_manager.get_news_limit_stocks_cache(target_date)
+                if cached_data is not None:
+                    # 兼容老的缓存结构 (list) 以及新的字典结构 (dict)
+                    if isinstance(cached_data, list):
+                        cached_groups = cached_data
+                        total_count = sum(len(item.get("stocks", [])) for item in cached_groups[:group_limit])
+                        sector_count = len(cached_groups)
+                        main_net_total = sum(item.get("netMoneyFlow", 0) for item in cached_groups[:group_limit])
+                    else:
+                        cached_groups = cached_data.get("groups", [])
+                        total_count = cached_data.get("totalCount", 0)
+                        sector_count = cached_data.get("sectorCount", 0)
+                        main_net_total = cached_data.get("mainNetTotal", 0)
+
                     limited_groups = []
                     for group in cached_groups[:group_limit]:
                         group_copy = dict(group)
@@ -1037,33 +1088,62 @@ class NewsService:
                     return {
                         "tradeDate": str(target_date),
                         "dataSource": "limit_up_stocks_cache",
-                        "totalCount": sum(len(item["stocks"]) for item in limited_groups),
+                        "totalCount": total_count,
+                        "sectorCount": sector_count,
+                        "mainNetTotal": main_net_total,
                         "groups": limited_groups,
                     }
             except Exception as e:
                 logger.warning(f"读取封板资金缓存失败: {e}")
 
-        limit_stocks = await self._get_complete_limit_up_stocks(target_date, refresh=refresh)
-        data_source = "limit_up_stocks"
-        if not limit_stocks:
-            core_data = await self.db_manager.get_core_leader(trade_date=target_date) or {}
-            limit_stocks = core_data.get("leaders", []) or []
-            data_source = "core_leader_fallback"
+        # 实时计算：1. 获取板块资金流排名
+        sector_ranks = await self._get_sector_fund_flow_rank()
+        sector_funds_map = {item["name"]: item["netMoneyFlow"] for item in sector_ranks}
+        
+        main_net_total = sum(sector_funds_map.values())
+        sector_count = len(sector_ranks)
 
-        if not limit_stocks:
+        # 2. 获取当日涨停数据
+        from stock_ai_system.get_zt_data import get_ztgc_today
+        import pandas as pd
+        try:
+            zt_df = get_ztgc_today(date=target_date.strftime("%Y%m%d"))
+        except Exception as e:
+            logger.error(f"获取涨停池失败: {e}")
+            zt_df = None
+
+        if not zt_df: # zt_df is a list
             return {
                 "tradeDate": str(target_date),
                 "dataSource": "empty",
                 "totalCount": 0,
+                "sectorCount": sector_count,
+                "mainNetTotal": main_net_total,
                 "groups": [],
             }
 
-        try:
-            news_list = await self.db_manager.get_news_list(trade_date=target_date) or []
-        except Exception as e:
-            logger.debug(f"读取新闻列表失败: {e}")
-            news_list = []
+        # 转换为字典列表
+        limit_stocks = []
+        for row in zt_df: # zt_df is already a list of dicts
+            limit_stocks.append({
+                "code": str(row.get("代码", "")).strip(),
+                "name": str(row.get("名称", "")).strip(),
+                "latest_price": float(row.get("最新价", 0) or 0),
+                "change_pct": float(row.get("涨跌幅", 0) or 0),
+                "amount": float(row.get("成交额", 0) or 0),
+                "turnover_rate": float(row.get("换手率", 0) or 0),
+                "seal_amount": float(row.get("封板资金", 0) or 0),
+                "first_limit_time": str(row.get("首次封板时间", "")),
+                "last_limit_time": str(row.get("最后封板时间", "")),
+                "open_times": int(row.get("炸板次数", 0) or 0),
+                "limit_stat": str(row.get("涨停统计", "")),
+                "board_count": int(row.get("连板数", 0) or 0),
+                "industry": str(row.get("所属行业", "")),
+            })
 
+        total_limit_count = len(limit_stocks) # 所有独立的涨停股数
+
+        # 3. 获取股票映射并分发
         try:
             from stock_ai_system.concept_map_cache import load_concept_map
             concept_map = load_concept_map()
@@ -1071,95 +1151,76 @@ class NewsService:
             logger.debug(f"读取股票概念映射失败: {e}")
             concept_map = {}
 
-        popularity_map = {
-            item.get("code"): item
-            for item in await self._get_popularity_candidates(target_date)
-            if item.get("code")
-        }
-        hot_sector_names = await self._get_hot_sector_names(target_date)
-        hot_sector_map = await self._get_hot_sector_map(target_date)
-
         grouped = {}
-        group_order = []
-        for stock in limit_stocks[:stock_limit]:
-            code = str(stock.get("code", "")).strip()
-            name = str(stock.get("name", "")).strip()
-            if not code or not name:
-                continue
-
-            popularity = popularity_map.get(code, {})
+        for stock in limit_stocks:
+            code = stock["code"]
             concepts = list(concept_map.get(code, []) or [])
-            for item in self._split_concept_text(popularity.get("concept", "")):
-                if item not in concepts:
-                    concepts.append(item)
+            if not concepts and stock.get("industry"):
+                concepts = [stock.get("industry")]
+            if not concepts:
+                concepts = ["其他"]
+                
+            for concept in concepts:
+                if concept not in grouped:
+                    grouped[concept] = []
+                
+                board_count = stock["board_count"]
+                record = f"{board_count}板" if board_count > 0 else "--"
+                open_times = stock["open_times"]
+                turnover_rate = stock["turnover_rate"]
+                turnover_text = f"{turnover_rate:.2f}%" if turnover_rate else "--"
 
-            group_name = self._select_limit_stock_group(stock, concepts, popularity, hot_sector_names)
-            if group_name not in grouped:
-                grouped[group_name] = []
-                group_order.append(group_name)
+                grouped[concept].append({
+                    "date": str(target_date),
+                    "name": stock["name"],
+                    "code": code,
+                    "firstTime": stock["first_limit_time"] or "--",
+                    "bombed": open_times > 0,
+                    "record": record,
+                    "turnover": turnover_text,
+                    "latestPrice": stock["latest_price"],
+                    "sealAmount": stock["seal_amount"],
+                    "amount": stock["amount"], # 单股成交额
+                    "limitStat": stock["limit_stat"] or record or "--",
+                    "reason": "", # 可省略，如果需要可进一步提取
+                    "industry": stock["industry"],
+                    "logic": "",
+                    "boardCount": board_count,
+                    "changePct": stock["change_pct"],
+                    "openTimes": open_times,
+                    "lastTime": stock["last_limit_time"] or "--",
+                })
 
-            turnover_rate = stock.get("turnover_rate")
-            turnover_text = "--"
-            if turnover_rate is not None:
-                turnover_text = f"{float(turnover_rate):.2f}%"
-
-            board_count = int(stock.get("board_count") or 0)
-            record = f"{board_count}板" if board_count > 0 else "--"
-            open_times = int(stock.get("open_times") or 0)
-
-            grouped[group_name].append({
-                "date": str(target_date),
-                "name": name,
-                "code": code,
-                "firstTime": str(stock.get("first_limit_time") or stock.get("seal_time") or "--"),
-                "bombed": open_times > 0,
-                "record": record,
-                "turnover": turnover_text,
-                "latestPrice": stock.get("latest_price"),
-                "sealAmount": stock.get("seal_amount"),
-                "amount": stock.get("amount"),
-                "limitStat": str(stock.get("limit_stat") or record or "--"),
-                "reason": str(stock.get("reason") or ""),
-                "industry": str(stock.get("industry") or ""),
-                "logic": self._build_limit_stock_logic(
-                    stock=stock,
-                    group_name=group_name,
-                    concepts=concepts,
-                    popularity=popularity,
-                    news_list=news_list,
-                ),
-                "boardCount": board_count,
-                "changePct": float(stock.get("change_pct") or 0),
-                "leaderType": str(stock.get("leader_type", "")),
-                "openTimes": open_times,
-                "lastTime": str(stock.get("last_limit_time") or "--"),
-            })
-
-        hot_rank = {name: index for index, name in enumerate(hot_sector_names)}
-        ordered_names = sorted(
-            group_order,
-            key=lambda name: (hot_rank.get(name, 999), -len(grouped.get(name, [])), group_order.index(name)),
+        # 4. 根据概念资金流向倒序挑选并组织返回结果
+        sorted_concepts = sorted(
+            grouped.keys(),
+            key=lambda name: sector_funds_map.get(name, -999999.0),
+            reverse=True
         )
 
         groups = []
-        for name in ordered_names[:group_limit]:
+        for name in sorted_concepts:
             stocks = sorted(
                 grouped[name],
                 key=lambda item: (-int(item.get("boardCount") or 0), item.get("firstTime") or "99:99:99"),
             )
-            sector_funds = hot_sector_map.get(name, {})
+            # 根据板块内所有涨停股的“成交额”之和来替代 turnover
+            sector_turnover = sum((float(s.get("amount") or 0) / 100000000.0) for s in stocks)
+
             groups.append({
                 "id": f"{target_date}-{name}",
                 "name": name,
-                "netMoneyFlow": sector_funds.get("netMoneyFlow", 0),
-                "turnover": sector_funds.get("turnover", 0),
-                "stocks": stocks,
+                "netMoneyFlow": sector_funds_map.get(name, 0),
+                "turnover": sector_turnover,
+                "stocks": stocks[:stock_limit],
             })
 
         return {
             "tradeDate": str(target_date),
-            "dataSource": data_source,
-            "totalCount": sum(len(item["stocks"]) for item in groups),
+            "dataSource": "akshare",
+            "totalCount": total_limit_count,
+            "sectorCount": sector_count,
+            "mainNetTotal": main_net_total,
             "groups": groups,
         }
 

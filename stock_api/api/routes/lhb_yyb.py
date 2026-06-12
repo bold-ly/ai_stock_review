@@ -7,11 +7,30 @@ from datetime import datetime
 from models.common import BaseResponse
 from services.lhb_yyb_service import LhbYybService
 import logging
+import asyncio
+from core.cache_utils import dashboard_cache
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 lhb_yyb_service = LhbYybService()
+
+_lhb_tasks = {}
+
+async def _get_with_cache(key: str, func, *args):
+    cached = dashboard_cache.get(key)
+    if cached is not None:
+        return cached
+
+    if key not in _lhb_tasks or _lhb_tasks[key].done():
+        _lhb_tasks[key] = asyncio.create_task(asyncio.to_thread(func, *args))
+    else:
+        logger.info(f"等待共享任务: {key}")
+        
+    res = await _lhb_tasks[key]
+    if res is not None:
+        dashboard_cache.set(key, res, ttl_seconds=600)
+    return res
 
 
 @router.get("/hot-money/list", response_model=BaseResponse)
@@ -26,7 +45,8 @@ async def get_hot_money_list(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
-        data = lhb_yyb_service.get_hot_money_list(date=date, keyword=keyword)
+        cache_key = f"lhb_list_{date}_{keyword or 'all'}"
+        data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_list, date, keyword)
 
         if not data:
             return BaseResponse(
@@ -61,8 +81,11 @@ async def get_hot_money_detail(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
-        data = lhb_yyb_service.get_hot_money_detail(
-            date=date, yyb_code=yybCode, page=page, page_size=pageSize,
+        cache_key = f"lhb_detail_{date}_{yybCode}_{page}_{pageSize}"
+        data = await _get_with_cache(
+            cache_key,
+            lhb_yyb_service.get_hot_money_detail,
+            date, yybCode, page, pageSize,
         )
 
         if not data or data.get("total", 0) == 0:
@@ -104,7 +127,8 @@ async def get_hot_money_stat_list(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
-        data = lhb_yyb_service.get_hot_money_stat_list(date=date, days=days)
+        cache_key = f"lhb_stat_list_{date}_{days}"
+        data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_stat_list, date, days)
 
         if not data:
             return BaseResponse(
@@ -138,7 +162,8 @@ async def get_hot_money_stat_stats(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
-        data = lhb_yyb_service.get_hot_money_stat_stats(date=date, days=days, yyb_code=yybCode)
+        cache_key = f"lhb_stat_stats_{date}_{days}_{yybCode}"
+        data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_stat_stats, date, days, yybCode)
 
         return BaseResponse(
             success=True,
@@ -165,7 +190,8 @@ async def get_hot_money_stat_detail(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
-        data = lhb_yyb_service.get_hot_money_stat_detail(date=date, days=days, yyb_code=yybCode)
+        cache_key = f"lhb_stat_detail_{date}_{days}_{yybCode}"
+        data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_stat_detail, date, days, yybCode)
 
         return BaseResponse(
             success=True,
