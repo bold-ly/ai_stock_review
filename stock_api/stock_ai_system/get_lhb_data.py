@@ -51,25 +51,22 @@ def to_date_str(val) -> str:
     if isinstance(val, (date, datetime)):
         return val.strftime("%Y-%m-%d")
     s = str(val).replace("-", "").replace("/", "").strip()
-    # 如果是纯数字，可能是一个Unix时间戳（毫秒或秒）
-    if s.isdigit():
-        val_num = int(s)
-        # 如果时间戳太长，可能是毫秒级
-        if val_num > 10000000000:
-            val_num = val_num // 1000
-        try:
-            return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
-        except Exception:
-            pass
-    # 处理带有小数点的时间戳字符串，如 "1776816000000.0"
+    # 处理带有小数点的时间戳字符串或纯数字格式（可能是YYYYMMDD或时间戳）
     if s.replace(".", "", 1).isdigit():
         try:
             val_num = int(float(s))
-            if val_num > 10000000000:
-                val_num = val_num // 1000
-            return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
+            # 区分 YYYYMMDD 和 时间戳
+            if 19000000 <= val_num <= 21000000:
+                # 这是一个 YYYYMMDD 格式的数字
+                s_val = str(val_num)
+                return f"{s_val[:4]}-{s_val[4:6]}-{s_val[6:8]}"
+            else:
+                if val_num > 10000000000:
+                    val_num = val_num // 1000
+                return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
         except Exception:
             pass
+    
     if len(s) >= 8:
         return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
     raise ValueError(f"无法识别的日期格式: {val}")
@@ -201,11 +198,11 @@ async def save_lhb_data_to_db_async(lhb_list: List[Dict[str, Any]]) -> bool:
                 for date_str, rows in grouped_records.items():
                     insert_rows = []
                     seen_keys = set()
-                    for item in rows:
+                    for idx, item in enumerate(rows):
                         normalized = {KEY_MAPPING.get(k, k): v for k, v in item.items()}
                         index_val = _safe_int(normalized.get("index"))
                         if index_val is None:
-                            continue
+                            index_val = idx + 1
                         code_val = str(normalized.get("code", "")).strip()
                         reason_raw = normalized.get("reason")
                         reason_str = str(reason_raw) if reason_raw is not None else ""

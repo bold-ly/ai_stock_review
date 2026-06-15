@@ -216,7 +216,7 @@ async function loadAllData(date, force = false) {
     // 从 limitStocksRes 准确统计包含涨停股的板块数与主力净额
     if (limitStocksRes) {
       limitUpCount.value = limitStocksRes.totalCount || 0
-      sectorCount.value = limitStocksRes.sectorCount || 0
+      sectorCount.value = (sectorsRes?.data?.length) || (limitStocksRes.sectorCount || 0)
       mainNetTotal.value = limitStocksRes.mainNetTotal || 0
     } else {
       sectorCount.value = 0
@@ -340,8 +340,8 @@ function selectTheme(name) {
 }
 
 async function refreshMockData() {
-  await loadAllData(null, true)
-  ElMessage.success('全局数据已刷新')
+  await loadAllData(null, false)
+  ElMessage.success('已从本地数据库刷新数据')
 }
 </script>
 

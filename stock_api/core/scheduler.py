@@ -225,6 +225,34 @@ async def _job_news_limit_stocks_aggregate():
     except Exception as e:
         logger.error(f"[定时] 封板资金详情数据聚合失败: {e}")
 
+# ══════════════════════════════════════════════════════════════
+#  P2.4: 游资龙虎榜聚合预热 — 交易日盘后
+# ══════════════════════════════════════════════════════════════
+
+async def _job_lhb_yyb_aggregate():
+    """盘后自动拉取游资营业部列表及全部上榜明细并入库"""
+    if _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始拉取游资龙虎榜营业部列表与明细...")
+        from services.lhb_yyb_service import LhbYybService
+        svc = LhbYybService()
+        today = datetime.now().strftime("%Y-%m-%d")
+        
+        # 拉取列表并强制存库
+        yyb_list = await svc.get_hot_money_list(date=today, force_refresh=True)
+        if yyb_list:
+            logger.info(f"[定时] 获取到 {len(yyb_list)} 个营业部，准备拉取明细...")
+            for idx, yyb in enumerate(yyb_list):
+                yyb_code = yyb.get("yybCode")
+                if yyb_code:
+                    # 强刷明细并存库
+                    await svc.get_hot_money_detail(date=today, yyb_code=yyb_code, force_refresh=True)
+                    import asyncio
+                    await asyncio.sleep(0.5)
+            logger.info(f"[定时] 游资龙虎榜营业部及明细数据全量拉取完成")
+    except Exception as e:
+        logger.error(f"[定时] 游资龙虎榜预热任务失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
 #  P2.5: 题材趋势缓存预热 — 交易日 15:30
@@ -600,6 +628,14 @@ def start_scheduler():
         trigger=CronTrigger(hour=16, minute=0),
         id='job_market_increase_aggregate',
         name='市场总涨幅数据计算与缓存',
+        replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_lhb_yyb_aggregate,
+        trigger=CronTrigger(hour=16, minute=30),
+        id='job_lhb_yyb_aggregate',
+        name='游资龙虎榜聚合预热',
         replace_existing=True
     )
 

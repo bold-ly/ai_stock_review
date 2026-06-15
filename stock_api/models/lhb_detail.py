@@ -117,8 +117,8 @@ class LHBListItem(BaseModel):
             
         return cls(
             id=item_id,
-            stockName=raw.name,
-            stockCode=raw.code,
+            stockName=raw.name or "-",
+            stockCode=raw.code or "-",
             logicTag=logic_tag,
             logicDesc=logic_desc,
             price=f"{raw.close_price:.2f}" if raw.close_price is not None else "-",

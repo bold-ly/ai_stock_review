@@ -9,9 +9,13 @@
         format="YYYY-MM-DD"
         value-format="YYYY-MM-DD"
         class="date-picker"
+        @change="refreshData"
       />
       <el-button @click="refreshData" class="refresh-btn">
         <el-icon><Refresh /></el-icon> 刷新
+      </el-button>
+      <el-button @click="forceSync" type="primary" plain class="sync-btn">
+        <el-icon><Download /></el-icon> 强制同步
       </el-button>
     </div>
 
@@ -105,7 +109,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
+import { Refresh, Download } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
 const getYesterday = () => {
@@ -191,7 +195,12 @@ const fetchList = async (isForceRefresh = false) => {
 
 const refreshData = () => {
     fetchStats()
-    fetchList(true) // 手动点击刷新按钮时，传入 true 强制要求后端去拉取 AKShare 最新数据
+    fetchList(false) // 默认从数据库读取，数据库为空时后端会自动抓取
+}
+
+const forceSync = () => {
+    fetchStats()
+    fetchList(true) // 强制调用 AKShare 拉取最新数据
 }
 
 const handleSizeChange = (val) => {
@@ -275,6 +284,10 @@ onMounted(() => {
   color: #409EFF;
   border-color: #c6e2ff;
   background-color: #ecf5ff;
+}
+
+.sync-btn {
+  margin-left: 10px;
 }
 
 .stats-row {

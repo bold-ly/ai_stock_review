@@ -54,15 +54,27 @@ class LhbYybService:
 
     # ── 营业部列表 ──────────────────────────────────────────
 
-    def get_hot_money_list(self, date: str, keyword: Optional[str] = None) -> List[Dict[str, Any]]:
-        """获取龙虎榜热门营业部列表（直接调 AkShare，不经过数据库）"""
+    async def get_hot_money_list(self, date: str, keyword: Optional[str] = None, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        """获取龙虎榜热门营业部列表"""
         ak_date = date.replace("-", "")
         logger.info("date: %s, keyword: %s", ak_date, keyword)
 
+        from stock_ai_system.get_lhb_yyb import get_yyb_list_from_db_async, save_yyb_list_to_db_async
+        import asyncio
+
+        raw_records = []
+        if not force_refresh:
+            db_records = await get_yyb_list_from_db_async(date, keyword)
+            if db_records:
+                return self._format_list(db_records)
+
         try:
-            df = ak.stock_lhb_hyyyb_em(start_date=ak_date, end_date=ak_date)
+            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=ak_date, end_date=ak_date)
         except Exception as e:
-            logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
+            if isinstance(e, TypeError) and "'NoneType' object is not subscriptable" in str(e):
+                logger.info(f"AkShare 未找到 {date} 的营业部数据 (非交易日或暂无数据)")
+            else:
+                logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
             return []
 
         if df is None or df.empty:
@@ -70,6 +82,10 @@ class LhbYybService:
             return []
 
         raw_records = df.to_dict(orient="records")
+        for r in raw_records:
+            r["trade_date"] = date
+            
+        await save_yyb_list_to_db_async(raw_records)
 
         # 关键词过滤（AkShare 返回后本地过滤，替代 DB 层 WHERE LIKE）
         if keyword:
@@ -103,32 +119,47 @@ class LhbYybService:
 
     # ── 营业部明细 ──────────────────────────────────────────
 
-    def get_hot_money_detail(
-        self, date: str, yyb_code: str, page: int = 1, page_size: int = 10
+    async def get_hot_money_detail(
+        self, date: str, yyb_code: str, page: int = 1, page_size: int = 10, force_refresh: bool = False
     ) -> Dict[str, Any]:
-        """获取指定营业部当日买卖明细（直接调 AkShare，不经过数据库）"""
+        """获取指定营业部买卖明细"""
         logger.info(f"获取营业部明细: date={date}, yyb_code={yyb_code}")
 
-        # 1. 从 AkShare 获取明细数据
-        try:
-            df = ak.stock_lhb_yyb_detail_em(symbol=yyb_code)
-        except Exception as e:
-            logger.error(f"AkShare stock_lhb_yyb_detail_em 调用失败: {e}")
+        from stock_ai_system.get_lhb_yyb import get_yyb_detail_from_db_async, save_yyb_detail_to_db_async
+        import asyncio
+
+        raw_records = []
+        if not force_refresh:
+            db_records = await get_yyb_detail_from_db_async(date, yyb_code)
+            if db_records:
+                raw_records = db_records
+
+        if not raw_records:
+            # 1. 从 AkShare 获取明细数据
+            try:
+                df = await asyncio.to_thread(ak.stock_lhb_yyb_detail_em, symbol=yyb_code)
+            except Exception as e:
+                if isinstance(e, TypeError) and "'NoneType' object is not subscriptable" in str(e):
+                    logger.info(f"AkShare 未找到营业部 [{yyb_code}] 的明细数据")
+                else:
+                    logger.error(f"AkShare stock_lhb_yyb_detail_em 调用失败: {e}")
+                df = None
+
+            if df is not None and not df.empty:
+                raw_records = df.to_dict(orient="records")
+                for r in raw_records:
+                    r["trade_date"] = date
+                    r["yyb_code"] = yyb_code
+                
+                await save_yyb_detail_to_db_async(raw_records)
+
+        if not raw_records:
+            logger.warning(f"营业部 [{yyb_code}] 无明细数据")
             return {
                 "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
                 "list": [],
                 "total": 0,
             }
-
-        if df is None or df.empty:
-            logger.warning(f"AkShare 未返回营业部 [{yyb_code}] 的明细数据")
-            return {
-                "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
-                "list": [],
-                "total": 0,
-            }
-
-        raw_records = df.to_dict(orient="records")
 
         # 2. 构建明细行（买入/卖出拆分）
         detail_rows = []
@@ -200,7 +231,10 @@ class LhbYybService:
         try:
             df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
         except Exception as e:
-            logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
+            if isinstance(e, TypeError) and "'NoneType' object is not subscriptable" in str(e):
+                logger.info(f"AkShare 未找到 {start_date}~{end_date} 的龙虎榜营业部数据")
+            else:
+                logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
             return []
 
         if df is None or df.empty:

@@ -23,7 +23,7 @@ async def _get_with_cache(key: str, func, *args):
         return cached
 
     if key not in _lhb_tasks or _lhb_tasks[key].done():
-        _lhb_tasks[key] = asyncio.create_task(asyncio.to_thread(func, *args))
+        _lhb_tasks[key] = asyncio.create_task(func(*args))
     else:
         logger.info(f"等待共享任务: {key}")
         
@@ -37,6 +37,7 @@ async def _get_with_cache(key: str, func, *args):
 async def get_hot_money_list(
     date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
     keyword: Optional[str] = Query(None, description="营业部名称关键词筛选"),
+    refresh: bool = Query(False, description="是否强制刷新"),
 ):
     """获取龙虎榜热门营业部列表"""
     try:
@@ -46,7 +47,12 @@ async def get_hot_money_list(
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
         cache_key = f"lhb_list_{date}_{keyword or 'all'}"
-        data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_list, date, keyword)
+        if refresh:
+            data = await lhb_yyb_service.get_hot_money_list(date, keyword, True)
+            if data is not None:
+                dashboard_cache.set(cache_key, data, ttl_seconds=600)
+        else:
+            data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_list, date, keyword, False)
 
         if not data:
             return BaseResponse(
@@ -70,9 +76,10 @@ async def get_hot_money_list(
 @router.get("/hot-money/detail", response_model=BaseResponse)
 async def get_hot_money_detail(
     date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
-    yybCode: str = Query(..., description="营业部代码"),
-    page: int = Query(1, ge=1, description="页码"),
-    pageSize: int = Query(10, ge=1, le=100, description="每页大小"),
+    yyb_code: str = Query(..., description="营业部代码"),
+    page: int = Query(1, description="页码", ge=1),
+    page_size: int = Query(10, description="每页数量", ge=1, le=100),
+    refresh: bool = Query(False, description="是否强制刷新"),
 ):
     """获取龙虎榜营业部明细（按营业部代码查询）"""
     try:
@@ -81,17 +88,20 @@ async def get_hot_money_detail(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
-        cache_key = f"lhb_detail_{date}_{yybCode}_{page}_{pageSize}"
-        data = await _get_with_cache(
-            cache_key,
-            lhb_yyb_service.get_hot_money_detail,
-            date, yybCode, page, pageSize,
-        )
+        cache_key = f"lhb_detail_{date}_{yyb_code}_{page}_{page_size}"
+        if refresh:
+            data = await lhb_yyb_service.get_hot_money_detail(date, yyb_code, page, page_size, True)
+            if data is not None:
+                dashboard_cache.set(cache_key, data, ttl_seconds=600)
+        else:
+            data = await _get_with_cache(
+                cache_key, lhb_yyb_service.get_hot_money_detail, date, yyb_code, page, page_size, False
+            )
 
         if not data or data.get("total", 0) == 0:
             return BaseResponse(
                 success=True,
-                message=f"暂无营业部 [{yybCode}] 在 {date} 的明细数据",
+                message=f"暂无营业部 [{yyb_code}] 在 {date} 的明细数据",
                 data={
                     "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
                     "list": [],

@@ -11,9 +11,14 @@
           class="date-picker date-picker-small"
           :clearable="false"
         />
-        <el-button @click="handleRefresh" plain class="refresh-btn">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
+        <div style="display: flex; gap: 4px;">
+          <el-button @click="handleRefresh" plain class="refresh-btn">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+          <el-button @click="forceSync" type="primary" plain class="refresh-btn">
+            <el-icon><Download /></el-icon> 强制同步
+          </el-button>
+        </div>
       </div>
       <div class="search-row">
         <el-input
@@ -53,8 +58,9 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { Refresh, Search } from '@element-plus/icons-vue'
+import { Refresh, Search, Download } from '@element-plus/icons-vue'
 import { getHotMoneyList } from '@/api/hotMoney'
+import { ElMessage } from 'element-plus'
 
 const emit = defineEmits(['select'])
 
@@ -75,10 +81,10 @@ const filteredList = computed(() => {
   return listData.value.filter(item => item.name.includes(keyword.value))
 })
 
-const fetchList = async () => {
+const fetchList = async (isForce = false) => {
   loading.value = true
   try {
-    const res = await getHotMoneyList({ date: queryDate.value })
+    const res = await getHotMoneyList({ date: queryDate.value, refresh: isForce })
     if (res.success) {
       listData.value = res.data || []
       if (listData.value.length > 0 && !activeName.value) {
@@ -101,8 +107,19 @@ const handleSelect = (item) => {
   })
 }
 
-const handleRefresh = () => {
-  fetchList()
+const handleRefresh = async () => {
+  await fetchList(false)
+  ElMessage.success('已从本地数据库刷新游资列表')
+  triggerSelect()
+}
+
+const forceSync = async () => {
+  await fetchList(true)
+  ElMessage.success('已强制从源头同步游资列表数据')
+  triggerSelect()
+}
+
+const triggerSelect = () => {
   // Trigger re-selection to refresh right side if already selected
   if (activeName.value) {
     const activeItem = listData.value.find(item => item.name === activeName.value)

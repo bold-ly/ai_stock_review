@@ -126,9 +126,8 @@ async def get_lhb_data(
     else:
         lhb_data = await get_lhb_data_from_db_async(start_date, end_date)
         if not lhb_data:
-            logger.info("数据库中无龙虎榜数据，且未开启强制刷新，返回空")
-            # 不再静默等待漫长的 AKShare 接口
-            return []
+            logger.info("数据库中无龙虎榜数据，自动尝试从源头抓取")
+            lhb_data = await force_refresh_lhb_data(start_date, end_date)
 
     # 去重处理，同一天的同一只股票只保留一行
     dedup_lhb_data = []

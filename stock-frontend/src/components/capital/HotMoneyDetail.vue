@@ -19,8 +19,18 @@
     <!-- Table Section -->
     <div class="table-section">
       <div class="table-header">
-        <span class="table-title">{{ currentName }}</span>
-        <span class="table-subtitle">点击左侧列表切换查看明细</span>
+        <div>
+          <span class="table-title">{{ currentName }}</span>
+          <span class="table-subtitle">点击左侧列表切换查看明细</span>
+        </div>
+        <div style="display: flex; gap: 4px;" v-if="currentYybCode">
+          <el-button @click="handleRefresh" plain size="small">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+          <el-button @click="forceSync" type="primary" plain size="small">
+            <el-icon><Download /></el-icon> 强制同步
+          </el-button>
+        </div>
       </div>
 
       <el-table :data="tableData" v-loading="loading" style="width: 100%; flex: 1; height: 100%;" height="100%" class="custom-table" header-row-class-name="custom-header">
@@ -68,8 +78,9 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, Refresh, Download } from '@element-plus/icons-vue'
 import { getHotMoneyDetail } from '@/api/hotMoney'
+import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   currentName: {
@@ -93,20 +104,20 @@ const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(10)
 
-const fetchDetail = async () => {
+const fetchDetail = async (isForce = false) => {
   if (!props.currentYybCode) return
   
   loading.value = true
   try {
     const res = await getHotMoneyDetail({
       date: props.currentDate,
-      yybCode: props.currentYybCode,
+      yyb_code: props.currentYybCode,
       page: currentPage.value,
-      pageSize: pageSize.value
+      page_size: pageSize.value,
+      refresh: isForce
     })
-    
     if (res.success && res.data) {
-      summary.value = res.data.summary || summary.value
+      summary.value = res.data.summary || { buy: '0.00千万', sell: '0.00千万', net: '0.00千万' }
       tableData.value = res.data.list || []
       total.value = res.data.total || 0
     }
@@ -115,6 +126,16 @@ const fetchDetail = async () => {
   } finally {
     loading.value = false
   }
+}
+
+const handleRefresh = async () => {
+  await fetchDetail(false)
+  ElMessage.success('已从本地数据库刷新明细')
+}
+
+const forceSync = async () => {
+  await fetchDetail(true)
+  ElMessage.success('已强制从源头同步明细数据')
 }
 
 watch([() => props.currentYybCode, () => props.currentDate], () => {
