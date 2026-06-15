@@ -205,6 +205,13 @@ const routes = [
         component: () => import('@/views/PopularityRank.vue'),
         meta: { title: 'A股人气排行', icon: 'User', category: '龙头' },
       },
+      // ===== 会员中心 =====
+      {
+        path: 'member-center',
+        name: 'MemberCenter',
+        component: () => import('@/views/MemberCenter.vue'),
+        meta: { title: '会员中心', icon: 'User', category: '用户' },
+      },
 
     ],
   },

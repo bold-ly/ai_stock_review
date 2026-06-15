@@ -196,19 +196,21 @@ function onMenuSelect(index) {
   transition: all 0.2s;
 }
 
-.sidebar-el-menu :deep(.el-menu-item) {
-  height: 40px;
-  line-height: 40px;
-  font-size: 13px;
-  color: #606266;
-}
-
+.sidebar-el-menu > :deep(.el-menu-item),
 .sidebar-el-menu :deep(.el-sub-menu__title) {
   height: 40px;
   line-height: 40px;
   font-size: 13px;
   color: #303133;
   font-weight: 600;
+}
+
+.sidebar-el-menu :deep(.el-sub-menu .el-menu-item) {
+  height: 40px;
+  line-height: 40px;
+  font-size: 13px;
+  color: #606266;
+  font-weight: normal;
 }
 
 .sidebar-el-menu :deep(.el-menu-item:hover),
