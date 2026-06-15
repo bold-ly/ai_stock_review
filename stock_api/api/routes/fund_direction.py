@@ -8,6 +8,7 @@ from models.common import BaseResponse
 from models.fund_direction import FundDirectionRequest
 from services.fund_direction_service import FundDirectionService
 import logging
+import inspect
 import asyncio
 from core.cache_utils import dashboard_cache
 
@@ -25,7 +26,10 @@ async def _get_with_cache(key: str, func, *args):
         return cached
 
     if key not in _fund_tasks or _fund_tasks[key].done():
-        _fund_tasks[key] = asyncio.create_task(asyncio.to_thread(func, *args))
+        if inspect.iscoroutinefunction(func):
+            _fund_tasks[key] = asyncio.create_task(func(*args))
+        else:
+            _fund_tasks[key] = asyncio.create_task(asyncio.to_thread(func, *args))
     else:
         logger.info(f"等待共享任务: {key}")
         

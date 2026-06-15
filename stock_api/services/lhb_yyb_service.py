@@ -148,13 +148,25 @@ class LhbYybService:
             if df is not None and not df.empty:
                 raw_records = df.to_dict(orient="records")
                 for r in raw_records:
-                    r["trade_date"] = date
+                    # 保留原有的交易日期，只补充营业部代码
                     r["yyb_code"] = yyb_code
                 
                 await save_yyb_detail_to_db_async(raw_records)
 
+        # 这里我们需要只过滤出选中日期（date）当天的明细返回给前端
+        # 因为无论从 DB 还是 AKShare 获取，都可能含有该营业部的其它历史交易（如果全量返回了的话）
+        # 从 DB 获取时已经是精确 WHERE trade_date = %s，但过滤一下更安全
+        filtered_records = []
+        target_date_str = date.replace("-", "")
+        for r in raw_records:
+            r_date = str(r.get("trade_date") or r.get("交易日期") or "").replace("-", "")
+            if r_date == target_date_str:
+                filtered_records.append(r)
+        
+        raw_records = filtered_records
+
         if not raw_records:
-            logger.warning(f"营业部 [{yyb_code}] 无明细数据")
+            logger.warning(f"营业部 [{yyb_code}] 在 {date} 无明细数据")
             return {
                 "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
                 "list": [],
@@ -223,13 +235,14 @@ class LhbYybService:
 
     # ── 游资统计 ────────────────────────────────────────────
 
-    def get_hot_money_stat_list(self, date: str, days: int = 1) -> List[Dict[str, Any]]:
+    async def get_hot_money_stat_list(self, date: str, days: int = 1) -> List[Dict[str, Any]]:
         """获取游资统计-营业部列表（按日期范围聚合）"""
         start_date, end_date = self._calc_date_range(date, days)
         logger.info(f"游资统计列表: {start_date} ~ {end_date}")
 
+        import asyncio
         try:
-            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=start_date, end_date=end_date)
         except Exception as e:
             if isinstance(e, TypeError) and "'NoneType' object is not subscriptable" in str(e):
                 logger.info(f"AkShare 未找到 {start_date}~{end_date} 的龙虎榜营业部数据")
@@ -289,13 +302,14 @@ class LhbYybService:
         logger.info(f"游资统计列表生成完成，共 {len(result)} 家营业部")
         return result
 
-    def get_hot_money_stat_stats(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
+    async def get_hot_money_stat_stats(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
         """获取游资统计-卡片数据"""
         start_date, end_date = self._calc_date_range(date, days)
         logger.info(f"游资统计卡片: {start_date} ~ {end_date}, yyb_code={yyb_code}")
 
+        import asyncio
         try:
-            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=start_date, end_date=end_date)
         except Exception as e:
             logger.error(f"AkShare 调用失败: {e}")
             return self._empty_stats()
@@ -330,14 +344,15 @@ class LhbYybService:
             {"title": "操作股票数", "value": str(len(all_codes)), "color": "var(--el-text-color-primary)"},
         ]
 
-    def get_hot_money_stat_detail(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
+    async def get_hot_money_stat_detail(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
         """获取游资统计-板块明细（买入/卖出按板块分组）"""
         start_date, end_date = self._calc_date_range(date, days)
         logger.info(f"游资统计明细: {start_date} ~ {end_date}, yyb_code={yyb_code}")
 
         # 1. 从 stock_lhb_yyb_detail_em 获取该营业部的买卖明细
+        import asyncio
         try:
-            df = ak.stock_lhb_yyb_detail_em(symbol=yyb_code)
+            df = await asyncio.to_thread(ak.stock_lhb_yyb_detail_em, symbol=yyb_code)
         except Exception as e:
             logger.error(f"AkShare stock_lhb_yyb_detail_em 调用失败: {e}")
             return []
@@ -350,7 +365,7 @@ class LhbYybService:
         concept_map = self._load_concept_map()
 
         # 3. 获取统计周期内该营业部涉及的股票集合（用于过滤历史数据）
-        period_stocks = self._get_period_stock_codes(start_date, end_date, yyb_code)
+        period_stocks = await self._get_period_stock_codes(start_date, end_date, yyb_code)
 
         # 4. 按 (stock_code, stock_name) 聚合买卖金额
         stock_agg: Dict[str, Dict[str, Any]] = {}
@@ -473,11 +488,12 @@ class LhbYybService:
             logger.error(f"加载板块映射失败: {e}")
         return concept_map
 
-    def _get_period_stock_codes(self, start_date: str, end_date: str, yyb_code: str) -> Set[str]:
+    async def _get_period_stock_codes(self, start_date: str, end_date: str, yyb_code: str) -> Set[str]:
         """获取统计周期内该营业部涉及的股票代码集合（用于过滤历史明细）"""
         codes: Set[str] = set()
+        import asyncio
         try:
-            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=start_date, end_date=end_date)
             if df is None or df.empty:
                 return codes
             for _, row in df.iterrows():

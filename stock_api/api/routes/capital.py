@@ -15,6 +15,7 @@ router = APIRouter()
 async def listed_stat_charts(
     date: str = Query(..., description="基准日期 (YYYY-MM-DD)"),
     days: int = Query(5, description="统计周期: 5, 10, 30"),
+    force_refresh: bool = Query(False, description="是否强制刷新"),
 ):
     """获取上榜统计-板块资金流向环形图数据"""
     try:
@@ -25,7 +26,7 @@ async def listed_stat_charts(
                 data=None,
             )
 
-        data = get_listed_stat_charts(date, days)
+        data = await get_listed_stat_charts(date, days, force_refresh)
         return BaseResponse(
             success=True,
             message="获取上榜统计图表数据成功",
@@ -40,6 +41,7 @@ async def listed_stat_charts(
 async def listed_stat_list(
     date: str = Query(..., description="基准日期 (YYYY-MM-DD)"),
     days: int = Query(5, description="统计周期: 5, 10, 30"),
+    force_refresh: bool = Query(False, description="是否强制刷新"),
 ):
     """获取上榜统计-上榜频次明细表数据"""
     try:
@@ -50,7 +52,7 @@ async def listed_stat_list(
                 data=None,
             )
 
-        data = get_listed_stat_list(date, days)
+        data = await get_listed_stat_list(date, days, force_refresh)
         return BaseResponse(
             success=True,
             message=f"获取上榜统计列表数据成功, 共 {len(data)} 条",

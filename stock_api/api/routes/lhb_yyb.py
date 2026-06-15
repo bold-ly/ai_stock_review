@@ -137,6 +137,17 @@ async def get_hot_money_stat_list(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
+        from stock_ai_system.db_manager_async import get_async_db
+        db = get_async_db()
+        if db:
+            cached_data = await db.get_hot_money_stat_cache(date, days, 'all', 'list')
+            if cached_data is not None:
+                return BaseResponse(
+                    success=True,
+                    message=f"获取成功(缓存)，共 {len(cached_data)} 家营业部",
+                    data=cached_data,
+                )
+
         cache_key = f"lhb_stat_list_{date}_{days}"
         data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_stat_list, date, days)
 
@@ -172,6 +183,17 @@ async def get_hot_money_stat_stats(
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
+        from stock_ai_system.db_manager_async import get_async_db
+        db = get_async_db()
+        if db:
+            cached_data = await db.get_hot_money_stat_cache(date, days, yybCode, 'stats')
+            if cached_data is not None:
+                return BaseResponse(
+                    success=True,
+                    message="获取成功(缓存)",
+                    data=cached_data,
+                )
+
         cache_key = f"lhb_stat_stats_{date}_{days}_{yybCode}"
         data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_stat_stats, date, days, yybCode)
 
@@ -199,6 +221,17 @@ async def get_hot_money_stat_detail(
             datetime.strptime(date, "%Y-%m-%d")
         except ValueError:
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
+
+        from stock_ai_system.db_manager_async import get_async_db
+        db = get_async_db()
+        if db:
+            cached_data = await db.get_hot_money_stat_cache(date, days, yybCode, 'detail')
+            if cached_data is not None:
+                return BaseResponse(
+                    success=True,
+                    message=f"获取成功(缓存)，共 {len(cached_data)} 个板块",
+                    data=cached_data,
+                )
 
         cache_key = f"lhb_stat_detail_{date}_{days}_{yybCode}"
         data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_stat_detail, date, days, yybCode)

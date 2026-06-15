@@ -255,6 +255,73 @@ async def _job_lhb_yyb_aggregate():
         logger.error(f"[定时] 游资龙虎榜预热任务失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
+#  P2.4.5: 游资统计缓存预热 — 每天 15:30
+# ══════════════════════════════════════════════════════════════
+
+async def _job_hot_money_stat_aggregate():
+    """盘后自动拉取游资统计页面所需数据并入库（预热前50名）"""
+    try:
+        logger.info("[定时] 开始预热游资统计缓存数据...")
+        from services.lhb_yyb_service import LhbYybService
+        from stock_ai_system.db_manager_async import get_async_db
+        import asyncio
+        
+        svc = LhbYybService()
+        db = get_async_db()
+        today = datetime.now().strftime("%Y-%m-%d")
+        
+        for days in [1, 3, 5, 10]:
+            logger.info(f"[定时] 预热游资统计 list, days={days}")
+            stat_list = await svc.get_hot_money_stat_list(date=today, days=days)
+            if stat_list:
+                await db.save_hot_money_stat_cache(today, days, 'all', 'list', stat_list)
+                
+                # 预热前50名
+                top_yybs = stat_list[:50]
+                for yyb in top_yybs:
+                    yyb_code = yyb.get("yybCode")
+                    if not yyb_code:
+                        continue
+                    
+                    stats_data = await svc.get_hot_money_stat_stats(date=today, days=days, yyb_code=yyb_code)
+                    if stats_data:
+                        await db.save_hot_money_stat_cache(today, days, yyb_code, 'stats', stats_data)
+                    
+                    await asyncio.sleep(0.3)
+                    
+                    detail_data = await svc.get_hot_money_stat_detail(date=today, days=days, yyb_code=yyb_code)
+                    if detail_data:
+                        await db.save_hot_money_stat_cache(today, days, yyb_code, 'detail', detail_data)
+                        
+                    await asyncio.sleep(0.3)
+                    
+        logger.info("[定时] 游资统计缓存数据预热完成")
+    except Exception as e:
+        logger.error(f"[定时] 游资统计预热任务失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  P2.4.6: 上榜统计缓存预热 — 每天 15:30
+# ══════════════════════════════════════════════════════════════
+
+async def _job_listed_stat_aggregate():
+    """盘后自动拉取上榜统计页面所需数据并入库缓存"""
+    try:
+        logger.info("[定时] 开始预热上榜统计缓存数据...")
+        from services.listed_stat_service import get_listed_stat_charts
+        today = datetime.now().strftime("%Y-%m-%d")
+        
+        for days in [5, 10, 30]:
+            logger.info(f"[定时] 预热上榜统计, days={days}")
+            # get_listed_stat_charts 内部会自动保存 charts 和 list 数据
+            await get_listed_stat_charts(date=today, days=days, force_refresh=True)
+            import asyncio
+            await asyncio.sleep(1)
+            
+        logger.info("[定时] 上榜统计缓存数据预热完成")
+    except Exception as e:
+        logger.error(f"[定时] 上榜统计预热任务失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
 #  P2.5: 题材趋势缓存预热 — 交易日 15:30
 # ══════════════════════════════════════════════════════════════
 
@@ -636,6 +703,22 @@ def start_scheduler():
         trigger=CronTrigger(hour=16, minute=30),
         id='job_lhb_yyb_aggregate',
         name='游资龙虎榜聚合预热',
+        replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_hot_money_stat_aggregate,
+        trigger=CronTrigger(hour=15, minute=30),
+        id='job_hot_money_stat_aggregate',
+        name='游资统计聚合预热',
+        replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_listed_stat_aggregate,
+        trigger=CronTrigger(hour=15, minute=30),
+        id='job_listed_stat_aggregate',
+        name='上榜统计聚合预热',
         replace_existing=True
     )
 

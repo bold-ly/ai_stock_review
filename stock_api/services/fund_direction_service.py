@@ -19,6 +19,8 @@ stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from stock_ai_system.db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
+import asyncmy
 
 logger = logging.getLogger(__name__)
 
@@ -155,26 +157,46 @@ class FundDirectionService:
 
     # ── 原始数据获取 ────────────────────────────────────────
 
-    def _fetch_trader_records(self, start_date: str, end_date: str) -> pd.DataFrame:
+    async def _fetch_trader_records(self, start_date: str, end_date: str) -> pd.DataFrame:
         """
-        调用 AkShare 获取指定日期范围内的营业部交易记录
+        从本地 MySQL lhb_yyb_list 中查询指定日期范围的营业部记录
         返回 DataFrame，预期列：
           营业部名称, 上榜日, 买入个股数, 卖出个股数,
           买入总金额, 卖出总金额, 总买卖净额, 买入股票
         """
-        logger.info(f"调用 ak.stock_lhb_hyyyb_em: {start_date} ~ {end_date}")
+        logger.info(f"从本地数据库读取游资记录: {start_date} ~ {end_date}")
+        query = '''
+            SELECT 
+                yyb_name AS `营业部名称`,
+                trade_date AS `上榜日`,
+                buy_stock_count AS `买入个股数`,
+                sell_stock_count AS `卖出个股数`,
+                buy_amount AS `买入总金额`,
+                sell_amount AS `卖出总金额`,
+                net_amount AS `总买卖净额`,
+                buy_stocks AS `买入股票`
+            FROM lhb_yyb_list
+            WHERE trade_date >= %s AND trade_date <= %s
+        '''
         try:
-            df = ak.stock_lhb_hyyyb_em(start_date=start_date, end_date=end_date)
+            db = get_async_db()
+            async with db.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cur:
+                    await cur.execute(query, (start_date, end_date))
+                    rows = await cur.fetchall()
+            
+            if not rows:
+                logger.warning(f"{start_date}~{end_date} 数据库无龙虎榜营业部数据")
+                return pd.DataFrame()
+                
+            df = pd.DataFrame(rows)
+            # 处理 trade_date 成 yyyy-mm-dd 字符串
+            df['上榜日'] = df['上榜日'].astype(str)
+            logger.info(f"获取到 {len(df)} 条营业部交易记录")
+            return df
         except Exception as e:
-            logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
+            logger.error(f"读取数据库游资记录失败: {e}")
             return pd.DataFrame()
-
-        if df is None or df.empty:
-            logger.warning(f"{start_date}~{end_date} 无龙虎榜营业部数据")
-            return pd.DataFrame()
-
-        logger.info(f"获取到 {len(df)} 条营业部交易记录")
-        return df
 
     # ── 区块聚合（展开到板块维度） ──────────────────────────
 
@@ -264,14 +286,14 @@ class FundDirectionService:
 
     # ── 公开方法一：顶部卡片统计 ────────────────────────────
 
-    def get_stats(self, base_date: str, days: int) -> List[Dict[str, Any]]:
+    async def get_stats(self, base_date: str, days: int) -> List[Dict[str, Any]]:
         """
         获取顶部四卡片数据
         返回：4 个元素列表，分别对应 统计天数 / 涉及模块 / 参与游资 / 总净额
         """
         start_date, end_date = self._calc_date_range(base_date, days)
 
-        records_df = self._fetch_trader_records(start_date, end_date)
+        records_df = await self._fetch_trader_records(start_date, end_date)
         concept_map = self._load_concept_map()
         whitelist = self._get_trader_whitelist()
 
@@ -300,14 +322,14 @@ class FundDirectionService:
 
     # ── 公开方法二：板块列表 ────────────────────────────────
 
-    def get_sectors(self, base_date: str, days: int) -> List[Dict[str, Any]]:
+    async def get_sectors(self, base_date: str, days: int) -> List[Dict[str, Any]]:
         """
         获取左侧板块统计列表
         按板块聚合：买卖营业部去重计数、净买入游资数、净流入占比、净额
         """
         start_date, end_date = self._calc_date_range(base_date, days)
 
-        records_df = self._fetch_trader_records(start_date, end_date)
+        records_df = await self._fetch_trader_records(start_date, end_date)
         concept_map = self._load_concept_map()
         whitelist = self._get_trader_whitelist()
 
@@ -350,15 +372,15 @@ class FundDirectionService:
 
     # ── 公开方法三：板块详情 ────────────────────────────────
 
-    def get_sector_detail(
-        self, base_date: str, days: int, sector: str
-    ) -> Dict[str, Any]:
+    async def get_sector_detail(self, base_date: str, days: int, sector: str) -> Dict[str, Any]:
         """
-        获取指定板块的右侧详情：汇总 + 游资明细列表
+        获取某个板块的右侧详情信息：
+        - 包含：统计汇总(该板块涉及多少次买卖、净额等)
+        - 相关游资列表(按净额降序)
         """
         start_date, end_date = self._calc_date_range(base_date, days)
 
-        records_df = self._fetch_trader_records(start_date, end_date)
+        records_df = await self._fetch_trader_records(start_date, end_date)
         concept_map = self._load_concept_map()
         whitelist = self._get_trader_whitelist()
 

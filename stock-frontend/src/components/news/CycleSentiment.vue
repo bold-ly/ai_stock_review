@@ -101,6 +101,11 @@ function renderRadar() {
   }))
   const values = (props.data?.radar || []).map(r => r.value)
 
+  if (!indicators || indicators.length === 0) {
+    chart.clear()
+    return
+  }
+
   chart.setOption({
     tooltip: {
       trigger: 'item',

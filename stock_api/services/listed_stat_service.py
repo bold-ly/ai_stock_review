@@ -15,27 +15,52 @@ if stock_ai_system_path not in sys.path:
     sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from stock_ai_system.get_listed_stat_data import compute_listed_stat
+from stock_ai_system.db_manager_async import get_async_db
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def get_listed_stat_charts(date: str, days: int) -> Dict[str, Any]:
+async def get_listed_stat_charts(date: str, days: int, force_refresh: bool = False) -> Dict[str, Any]:
     """获取上榜统计-板块资金流向环形图数据"""
-    logger.info(f"获取上榜统计图表数据: date={date}, days={days}")
+    logger.info(f"获取上榜统计图表数据: date={date}, days={days}, force_refresh={force_refresh}")
     try:
-        chart_data, _ = compute_listed_stat(date, days)
+        db = get_async_db()
+        if not force_refresh:
+            cached = await db.get_listed_stat_cache(date, days, 'charts')
+            if cached:
+                logger.info("命中上榜统计图表缓存")
+                return cached
+
+        chart_data, list_data = compute_listed_stat(date, days)
+        
+        # 将两份数据都存入缓存
+        await db.save_listed_stat_cache(date, days, 'charts', chart_data)
+        await db.save_listed_stat_cache(date, days, 'list', list_data)
+        
         return chart_data
     except Exception as e:
         logger.error(f"获取图表数据失败: {e}", exc_info=True)
         return _mock_chart_data()
 
 
-def get_listed_stat_list(date: str, days: int) -> List[Dict[str, Any]]:
+async def get_listed_stat_list(date: str, days: int, force_refresh: bool = False) -> List[Dict[str, Any]]:
     """获取上榜统计-上榜频次明细表数据"""
-    logger.info(f"获取上榜统计列表数据: date={date}, days={days}")
+    logger.info(f"获取上榜统计列表数据: date={date}, days={days}, force_refresh={force_refresh}")
     try:
-        _, list_data = compute_listed_stat(date, days)
+        db = get_async_db()
+        if not force_refresh:
+            cached = await db.get_listed_stat_cache(date, days, 'list')
+            if cached:
+                logger.info("命中上榜统计列表缓存")
+                return cached
+
+        chart_data, list_data = compute_listed_stat(date, days)
+        
+        # 将两份数据都存入缓存
+        await db.save_listed_stat_cache(date, days, 'charts', chart_data)
+        await db.save_listed_stat_cache(date, days, 'list', list_data)
+        
         return list_data
     except Exception as e:
         logger.error(f"获取列表数据失败: {e}", exc_info=True)

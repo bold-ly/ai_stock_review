@@ -17,6 +17,7 @@ import asyncmy
 from db_config import DB_CONFIG
 
 logger = logging.getLogger(__name__)
+logging.getLogger("asyncmy").setLevel(logging.ERROR)
 
 # 模块级引用，由 main.py 的 lifespan 初始化
 _async_db_manager: "AsyncDatabaseManager" = None
@@ -527,6 +528,29 @@ class AsyncDatabaseManager:
                 classified_json LONGTEXT NOT NULL COMMENT 'JSON数据',
                 update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 游资统计页面缓存表 ---
+            """CREATE TABLE IF NOT EXISTS hot_money_stat_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date VARCHAR(20) NOT NULL,
+                period_days INT NOT NULL,
+                yyb_code VARCHAR(20) NOT NULL,
+                data_type VARCHAR(20) NOT NULL COMMENT 'list/stats/detail',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_hot_money_stat (trade_date, period_days, yyb_code, data_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 上榜统计页面缓存表 ---
+            """CREATE TABLE IF NOT EXISTS listed_stat_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date VARCHAR(20) NOT NULL,
+                period_days INT NOT NULL,
+                data_type VARCHAR(20) NOT NULL COMMENT 'charts/list',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_listed_stat (trade_date, period_days, data_type)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
         ]
 
@@ -752,6 +776,43 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"读取新闻周期缓存失败: {e}")
             return {}
+
+
+    # ==========================================
+    #  上榜统计缓存 (Listed Stat)
+    # ==========================================
+    async def save_listed_stat_cache(self, trade_date: str, period_days: int, data_type: str, data: Any) -> bool:
+        """保存上榜统计页面缓存数据"""
+        try:
+            import json
+            data_json = json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """INSERT INTO listed_stat_cache (trade_date, period_days, data_type, data_json)
+                             VALUES (%s, %s, %s, %s)
+                             ON DUPLICATE KEY UPDATE data_json = %s"""
+                    await cursor.execute(sql, (trade_date, period_days, data_type, data_json, data_json))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存上榜统计缓存失败: {e}")
+            return False
+
+    async def get_listed_stat_cache(self, trade_date: str, period_days: int, data_type: str) -> Optional[Any]:
+        """获取上榜统计页面缓存数据"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    sql = "SELECT data_json FROM listed_stat_cache WHERE trade_date = %s AND period_days = %s AND data_type = %s"
+                    await cursor.execute(sql, (trade_date, period_days, data_type))
+                    row = await cursor.fetchone()
+                    if row and row['data_json']:
+                        import json
+                        return json.loads(row['data_json'])
+            return None
+        except Exception as e:
+            logger.error(f"读取上榜统计缓存失败: {e}")
+            return None
 
 
     # ══════════════════════════════════════════════════════════
@@ -2233,3 +2294,40 @@ class AsyncDatabaseManager:
         except Exception as e:
             return None
 
+    async def save_hot_money_stat_cache(self, trade_date: str, period_days: int, yyb_code: str, data_type: str, data: dict) -> bool:
+        """保存游资统计页面的缓存数据"""
+        import json as _json
+        try:
+            json_str = _json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO hot_money_stat_cache (trade_date, period_days, yyb_code, data_type, data_json)
+                           VALUES (%s, %s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)""",
+                        (trade_date, period_days, yyb_code, data_type, json_str)
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_hot_money_stat_cache(self, trade_date: str, period_days: int, yyb_code: str, data_type: str):
+        """读取游资统计页面的缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM hot_money_stat_cache 
+                           WHERE trade_date = %s AND period_days = %s AND yyb_code = %s AND data_type = %s""",
+                        (trade_date, period_days, yyb_code, data_type)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            return None

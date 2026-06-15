@@ -81,14 +81,16 @@ def to_date_str(val) -> str:
     raise ValueError(f"无法识别的日期格式: {val}")
 
 
-def _safe_float(val) -> Optional[float]:
+def _safe_float(val, ndigits: int = 4) -> Optional[float]:
     """安全转换为浮点数"""
     if val is None:
         return None
     try:
         f = float(val)
-        return None if math.isnan(f) or math.isinf(f) else f
-    except (ValueError, TypeError):
+        if math.isnan(f) or math.isinf(f):
+            return None
+        return round(f, ndigits)
+    except Exception:
         return None
 
 
@@ -161,9 +163,9 @@ async def save_yyb_list_to_db_async(records: List[Dict[str, Any]]) -> bool:
                             date_str, yyb_code, str(normalized.get("yyb_name", "")).strip(),
                             _safe_int(normalized.get("buy_stock_count", 0)) or 0,
                             _safe_int(normalized.get("sell_stock_count", 0)) or 0,
-                            _safe_float(normalized.get("buy_amount")),
-                            _safe_float(normalized.get("sell_amount")),
-                            _safe_float(normalized.get("net_amount")),
+                            _safe_float(normalized.get("buy_amount"), 2),
+                            _safe_float(normalized.get("sell_amount"), 2),
+                            _safe_float(normalized.get("net_amount"), 2),
                             str(buy_stocks),
                         ))
                     if insert_rows:
@@ -310,15 +312,15 @@ async def save_yyb_detail_to_db_async(records: List[Dict[str, Any]]) -> bool:
                             dedup_key = (yc, sc, reason_str[:100])
                             if dedup_key in seen_keys: continue
                             seen_keys.add(dedup_key)
-                            post_values = tuple(_safe_float(normalized.get(f"post_{i}d")) for i in _POST_DAYS)
+                            post_values = tuple(_safe_float(normalized.get(f"post_{i}d"), 4) for i in _POST_DAYS)
                             insert_rows.append((
                                 date_str, yc, str(normalized.get("yyb_name", "")).strip(),
                                 str(normalized.get("yyb_short_name", "")).strip(), sc,
                                 str(normalized.get("stock_name", "")).strip(),
-                                _safe_float(normalized.get("change_pct")),
-                                _safe_float(normalized.get("buy_amount")),
-                                _safe_float(normalized.get("sell_amount")),
-                                _safe_float(normalized.get("net_amount")),
+                                _safe_float(normalized.get("change_pct"), 4),
+                                _safe_float(normalized.get("buy_amount"), 2),
+                                _safe_float(normalized.get("sell_amount"), 2),
+                                _safe_float(normalized.get("net_amount"), 2),
                                 reason_str if reason_raw is not None else None,
                                 *post_values,
                             ))
