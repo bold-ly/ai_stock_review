@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-const PLACEHOLDER = () => import('@/views/Placeholder.vue')
 
 const routes = [
   {
@@ -53,12 +52,7 @@ const routes = [
         component: () => import('@/views/CapitalSealFund.vue'),
         meta: { title: '封板资金', icon: 'Top', category: '资金' },
       },
-      {
-        path: 'capital-daily',
-        name: 'CapitalDaily',
-        component: PLACEHOLDER,
-        meta: { title: '每日资金', icon: 'Timer', category: '资金' },
-      },
+
       {
         path: 'capital-lhb',
         name: 'CapitalLhb',
@@ -102,24 +96,7 @@ const routes = [
         component: () => import('@/views/IndexShStocks.vue'),
         meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '指数' },
       },
-      {
-        path: 'index-market',
-        name: 'IndexMarket',
-        component: PLACEHOLDER,
-        meta: { title: '大盘指数', icon: 'Odometer', category: '指数' },
-      },
-      {
-        path: 'index-sentiment',
-        name: 'IndexSentiment',
-        component: PLACEHOLDER,
-        meta: { title: '情绪指数', icon: 'Bell', category: '指数' },
-      },
-      {
-        path: 'index-sector',
-        name: 'IndexSector',
-        component: PLACEHOLDER,
-        meta: { title: '行业指数', icon: 'Grid', category: '指数' },
-      },
+
       {
         path: 'index-hot-money-increase',
         name: 'IndexHotMoneyIncrease',
@@ -164,24 +141,7 @@ const routes = [
         meta: { title: '题材搜索', icon: 'Search', category: '题材' },
       },
       // ===== 情绪 =====
-      {
-        path: 'sentiment-market',
-        name: 'SentimentMarket',
-        component: PLACEHOLDER,
-        meta: { title: '市场情绪', icon: 'DataLine', category: '情绪' },
-      },
-      {
-        path: 'sentiment-limit-up',
-        name: 'SentimentLimitUp',
-        component: PLACEHOLDER,
-        meta: { title: '涨停情绪', icon: 'Top', category: '情绪' },
-      },
-      {
-        path: 'sentiment-limit-down',
-        name: 'SentimentLimitDown',
-        component: PLACEHOLDER,
-        meta: { title: '炸板情绪', icon: 'Bottom', category: '情绪' },
-      },
+
       {
         path: 'sentiment-limit-switch',
         name: 'SentimentLimitSwitch',
@@ -201,68 +161,34 @@ const routes = [
         meta: { title: '短线交易情绪', icon: 'Histogram', category: '情绪' },
       },
       // ===== 热点 =====
-      {
-        path: 'hot-focus',
-        name: 'HotFocus',
-        component: PLACEHOLDER,
-        meta: { title: '热点聚焦', icon: 'Aim', category: '热点' },
-      },
-      {
-        path: 'hot-ranking',
-        name: 'HotRanking',
-        component: PLACEHOLDER,
-        meta: { title: '热点排行', icon: 'Rank', category: '热点' },
-      },
-      {
-        path: 'hot-evolution',
-        name: 'HotEvolution',
-        component: PLACEHOLDER,
-        meta: { title: '热点演化', icon: 'Share', category: '热点' },
-      },
+
       {
         path: 'hot-day-expectation',
         name: 'HotDayExpectation',
         component: () => import('@/views/HotDayExpectation.vue'),
         meta: { title: '当日 & 预期热点股', icon: 'Document', category: '热点' },
       },
+
       // ===== 龙头 =====
       {
-        path: 'leader-core',
-        name: 'LeaderCore',
-        component: PLACEHOLDER,
-        meta: { title: '核心龙头', icon: 'CircleCheck', category: '龙头' },
+        path: 'leader-consecutive',
+        name: 'LeaderConsecutive',
+        component: () => import('@/views/LeaderConsecutive.vue'),
+        meta: { title: '连板龙头股票', icon: 'Link', category: '龙头' },
       },
       {
-        path: 'leader-popularity',
-        name: 'LeaderPopularity',
-        component: PLACEHOLDER,
-        meta: { title: '人气龙头', icon: 'User', category: '龙头' },
+        path: 'leader-limit-up',
+        name: 'LeaderLimitUp',
+        component: () => import('@/views/LeaderLimitUp.vue'),
+        meta: { title: '涨停龙头', icon: 'Medal', category: '龙头' },
       },
       {
-        path: 'leader-streak',
-        name: 'LeaderStreak',
-        component: PLACEHOLDER,
-        meta: { title: '连板龙头', icon: 'Link', category: '龙头' },
+        path: 'leader-echelon',
+        name: 'LeaderEchelon',
+        component: () => import('@/views/LeaderEchelon.vue'),
+        meta: { title: '涨停梯队', icon: 'Histogram', category: '龙头' },
       },
-      // ===== 趋势 =====
-      {
-        path: 'trend-sector',
-        name: 'TrendSector',
-        component: PLACEHOLDER,
-        meta: { title: '行业趋势', icon: 'TrendCharts', category: '趋势' },
-      },
-      {
-        path: 'trend-cycle',
-        name: 'TrendCycle',
-        component: PLACEHOLDER,
-        meta: { title: '市场周期', icon: 'Clock', category: '趋势' },
-      },
-      {
-        path: 'trend-style',
-        name: 'TrendStyle',
-        component: PLACEHOLDER,
-        meta: { title: '风格趋势', icon: 'Brush', category: '趋势' },
-      },
+
       // ===== 异动 =====
       {
         path: 'anomaly-monitor',
@@ -270,31 +196,8 @@ const routes = [
         component: () => import('@/views/AnomalyMonitor.vue'),
         meta: { title: '严重异动监控', icon: 'Monitor', category: '异动' },
       },
-      {
-        path: 'abnormal-seal-board',
-        name: 'AbnormalSealBoard',
-        component: PLACEHOLDER,
-        meta: { title: '个股封板信息', icon: 'Top', category: '异动' },
-      },
-      // ===== 避雷 =====
-      {
-        path: 'risk-warning',
-        name: 'RiskWarning',
-        component: PLACEHOLDER,
-        meta: { title: '风险预警', icon: 'WarnTriangleFilled', category: '避雷' },
-      },
-      {
-        path: 'risk-inquiry',
-        name: 'RiskInquiry',
-        component: PLACEHOLDER,
-        meta: { title: '监管问询', icon: 'QuestionFilled', category: '避雷' },
-      },
-      {
-        path: 'risk-performance',
-        name: 'RiskPerformance',
-        component: PLACEHOLDER,
-        meta: { title: '业绩暴雷', icon: 'CircleClose', category: '避雷' },
-      },
+
+
       // ===== 保留旧路由 =====
       {
         path: 'popularity-rank',
@@ -302,12 +205,7 @@ const routes = [
         component: () => import('@/views/PopularityRank.vue'),
         meta: { title: 'A股人气排行', icon: 'User', category: '龙头' },
       },
-      {
-        path: 'custom',
-        name: 'Custom',
-        component: PLACEHOLDER,
-        meta: { title: '自定义模块', icon: 'Tools' },
-      },
+
     ],
   },
 ]

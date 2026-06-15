@@ -242,13 +242,27 @@ function onMenuSelect(index) {
 
 /* Collapsed state adjustments */
 .collapsed .sidebar-logo {
-  padding: 0 16px;
+  padding: 0;
   justify-content: center;
 }
 
 .collapsed .sidebar-el-menu :deep(.el-menu-item),
 .collapsed .sidebar-el-menu :deep(.el-sub-menu__title) {
   margin: 2px 6px;
+  padding: 0 !important;
   justify-content: center;
+}
+
+.collapsed .sidebar-el-menu :deep(.el-tooltip__trigger) {
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.collapsed .sidebar-el-menu :deep(.el-icon) {
+  margin: 0 !important;
+}
+
+.collapsed .collapse-btn .el-icon {
+  margin: 0 !important;
 }
 </style>

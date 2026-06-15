@@ -65,9 +65,6 @@ const menuConfig = [
   },
   {
     id: 'sentiment', label: '情绪', icon: 'DataLine', children: [
-      { id: 'sentiment-market', label: '市场情绪', path: '/sentiment-market', icon: 'DataLine' },
-      { id: 'sentiment-limit-up', label: '涨停情绪', path: '/sentiment-limit-up', icon: 'Top' },
-      { id: 'sentiment-limit-down', label: '炸板情绪', path: '/sentiment-limit-down', icon: 'Bottom' },
       { id: 'sentiment-limit-switch', label: '涨停情绪与切换', path: '/sentiment-limit-switch', icon: 'TrendCharts' },
       { id: 'sentiment-cycle', label: '情绪周期图', path: '/sentiment-cycle', icon: 'TrendCharts' },
       { id: 'sentiment-short-term', label: '短线交易情绪', path: '/sentiment-short-term', icon: 'Histogram' },
@@ -75,38 +72,20 @@ const menuConfig = [
   },
   {
     id: 'hot', label: '热点', icon: 'MagicStick', children: [
-      { id: 'hot-focus', label: '热点聚焦', path: '/hot-focus', icon: 'Aim' },
-      { id: 'hot-ranking', label: '热点排行', path: '/hot-ranking', icon: 'Rank' },
-      { id: 'hot-evolution', label: '热点演化', path: '/hot-evolution', icon: 'Share' },
       { id: 'popularity-rank', label: 'A股排行榜', path: '/popularity-rank', icon: 'User' },
       { id: 'hot-day-expectation', label: '当日 & 预期热点股', path: '/hot-day-expectation', icon: 'Document' },
     ],
   },
   {
     id: 'leader', label: '龙头', icon: 'Medal', children: [
-      { id: 'leader-core', label: '核心龙头', path: '/leader-core', icon: 'CircleCheck' },
-      { id: 'leader-popularity', label: '人气龙头', path: '/leader-popularity', icon: 'User' },
-      { id: 'leader-streak', label: '连板龙头', path: '/leader-streak', icon: 'Link' },
-    ],
-  },
-  {
-    id: 'trend', label: '趋势', icon: 'TrendCharts', children: [
-      { id: 'trend-sector', label: '行业趋势', path: '/trend-sector', icon: 'TrendCharts' },
-      { id: 'trend-cycle', label: '市场周期', path: '/trend-cycle', icon: 'Clock' },
-      { id: 'trend-style', label: '风格趋势', path: '/trend-style', icon: 'Brush' },
+      { id: 'leader-consecutive', label: '连板龙头股票', path: '/leader-consecutive', icon: 'Link' },
+      { id: 'leader-limit-up', label: '涨停龙头', path: '/leader-limit-up', icon: 'Top' },
+      { id: 'leader-echelon', label: '涨停梯队', path: '/leader-echelon', icon: 'Histogram' },
     ],
   },
   {
     id: 'abnormal', label: '异动', icon: 'Warning', children: [
       { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
-      { id: 'abnormal-seal-board', label: '个股封板信息', path: '/abnormal-seal-board', icon: 'Top' },
-    ],
-  },
-  {
-    id: 'risk', label: '避雷', icon: 'SwitchButton', children: [
-      { id: 'risk-warning', label: '风险预警', path: '/risk-warning', icon: 'WarnTriangleFilled' },
-      { id: 'risk-inquiry', label: '监管问询', path: '/risk-inquiry', icon: 'QuestionFilled' },
-      { id: 'risk-performance', label: '业绩暴雷', path: '/risk-performance', icon: 'CircleClose' },
     ],
   },
 ]
