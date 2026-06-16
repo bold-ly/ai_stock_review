@@ -1,0 +1,2333 @@
+"""
+异步数据库管理模块 (基于 asyncmy + 连接池)
+
+与 db_manager.py 接口完全对等，但全部方法为 async def。
+使用 async with 自动管理连接/游标生命周期，修复了同步版的连接泄漏和 rollback 缺失问题。
+
+迁移指南:
+    1. main.py 的 lifespan 中创建 AsyncDatabaseManager 实例
+    2. 通过 app.state.db_manager 注入到各 Service
+    3. Service 中所有 db_manager 调用前加 await
+"""
+import logging
+from datetime import datetime, date, timedelta
+from typing import Optional, Dict, Any, List
+
+import asyncmy
+from db_config import DB_CONFIG
+
+logger = logging.getLogger(__name__)
+logging.getLogger("asyncmy").setLevel(logging.ERROR)
+
+# 模块级引用，由 main.py 的 lifespan 初始化
+_async_db_manager: "AsyncDatabaseManager" = None
+
+
+def get_async_db() -> "AsyncDatabaseManager":
+    """获取全局异步数据库管理器"""
+    if _async_db_manager is None:
+        raise RuntimeError("AsyncDatabaseManager 尚未初始化，请确认应用已启动")
+    return _async_db_manager
+
+
+async def init_async_db(**kwargs) -> "AsyncDatabaseManager":
+    """初始化全局异步数据库管理器（由 lifespan 调用）"""
+    global _async_db_manager
+    _async_db_manager = await AsyncDatabaseManager.create(**kwargs)
+    return _async_db_manager
+
+
+async def close_async_db():
+    """关闭全局异步数据库管理器（由 lifespan 调用）"""
+    global _async_db_manager
+    if _async_db_manager:
+        await _async_db_manager.close()
+        _async_db_manager = None
+
+
+class AsyncDatabaseManager:
+    """异步数据库管理器 — 基于 asyncmy 连接池"""
+
+    def __init__(self, pool: asyncmy.Pool):
+        self.pool = pool
+        self.config = DB_CONFIG
+
+    # ── 工厂方法 ──────────────────────────────────────────
+
+    @classmethod
+    async def create(
+        cls,
+        host: str = None,
+        port: int = None,
+        user: str = None,
+        password: str = None,
+        database: str = None,
+        minsize: int = 2,
+        maxsize: int = 20,
+    ) -> "AsyncDatabaseManager":
+        """创建连接池并返回管理器实例"""
+        pool = await asyncmy.create_pool(
+            host=host or DB_CONFIG["host"],
+            port=port or DB_CONFIG["port"],
+            user=user or DB_CONFIG["user"],
+            password=password or DB_CONFIG["password"],
+            database=database or DB_CONFIG["database"],
+            charset=DB_CONFIG.get("charset", "utf8mb4"),
+            minsize=minsize,
+            maxsize=maxsize,
+            connect_timeout=10,
+            echo=False,
+        )
+        logger.info(f"异步数据库连接池已创建 (host={host or DB_CONFIG['host']}, "
+                     f"pool={minsize}-{maxsize})")
+        return cls(pool)
+
+    async def close(self):
+        """关闭连接池"""
+        if self.pool:
+            self.pool.close()
+            await self.pool.wait_closed()
+            logger.info("数据库连接池已关闭")
+
+    # ── 初始化 ──────────────────────────────────────────
+
+    async def init_database(self) -> bool:
+        """初始化数据库和表结构"""
+        try:
+            # 先创建数据库（用独立连接）
+            pool_for_init = await asyncmy.create_pool(
+                host=self.config["host"],
+                port=self.config["port"],
+                user=self.config["user"],
+                password=self.config["password"],
+                charset="utf8mb4",
+                minsize=1,
+                maxsize=1,
+                connect_timeout=10,
+            )
+            async with pool_for_init.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
+                        f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                    )
+            pool_for_init.close()
+            await pool_for_init.wait_closed()
+
+            # 创建表（用已有的连接池）
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await self._create_tables(cursor)
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"初始化数据库错误: {e}")
+            return False
+
+    async def _create_tables(self, cursor):
+        """创建所有表结构"""
+        tables_sql = [
+            # --- 分时数据表 ---
+            """CREATE TABLE IF NOT EXISTS index_intraday_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                index_name VARCHAR(50) NOT NULL,
+                trade_date DATE NOT NULL,
+                trade_time TIME NOT NULL,
+                open_price DECIMAL(10, 2), high_price DECIMAL(10, 2),
+                low_price DECIMAL(10, 2), close_price DECIMAL(10, 2),
+                volume BIGINT, amount DECIMAL(15, 2),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_index_datetime (index_name, trade_date, trade_time),
+                INDEX idx_index_date (index_name, trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- QMT 分时数据表 ---
+            """CREATE TABLE IF NOT EXISTS qmt_intraday_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                symbol VARCHAR(20) NOT NULL, index_name VARCHAR(50),
+                trade_date DATE NOT NULL, trade_time TIME NOT NULL,
+                open_price DECIMAL(12, 4), high_price DECIMAL(12, 4),
+                low_price DECIMAL(12, 4), close_price DECIMAL(12, 4),
+                volume BIGINT, amount DECIMAL(20, 2), period VARCHAR(10),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_symbol_date_time (symbol, trade_date, trade_time, period),
+                INDEX idx_symbol_date (symbol, trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- QMT 全市场指标表 ---
+            """CREATE TABLE IF NOT EXISTS qmt_market_metrics (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                total_amount DECIMAL(20, 2), up_count INT, down_count INT,
+                flat_count INT, limit_up_count INT, limit_down_count INT,
+                sentiment_score DECIMAL(5, 2), avg_limit_up_strength DECIMAL(10, 4),
+                distribution_json JSON, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 市场涨跌分布表 ---
+            """CREATE TABLE IF NOT EXISTS market_distribution (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), total_stocks INT,
+                limit_down INT, down_5_to_limit INT, down_1_to_5 INT,
+                down_0_to_1 INT, flat INT, up_0_to_1 INT, up_1_to_5 INT,
+                up_5_to_limit INT, limit_up INT, total_up INT, total_down INT,
+                total_flat INT, up_ratio DECIMAL(5, 2), down_ratio DECIMAL(5, 2),
+                flat_ratio DECIMAL(5, 2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 市场情绪表 ---
+            """CREATE TABLE IF NOT EXISTS market_sentiment (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), sentiment_score DECIMAL(5, 1),
+                yesterday_avg_change DECIMAL(10, 2), max_continuous_board INT,
+                limit_up_count INT, limit_down_count INT,
+                continuous_board_rate DECIMAL(5, 2), bomb_rate DECIMAL(5, 2),
+                yesterday_up_count INT, yesterday_down_count INT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 涨跌停分时数据表 ---
+            """CREATE TABLE IF NOT EXISTS limit_timeseries (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, time_point TIME NOT NULL,
+                limit_up_count INT, limit_down_count INT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_time (trade_date, time_point),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 涨停板统计数据表 ---
+            """CREATE TABLE IF NOT EXISTS limit_board_statistics (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), bomb_rate DECIMAL(5, 2),
+                seal_amount DECIMAL(15, 2), max_board_stock VARCHAR(50),
+                max_board_count INT, max_board_change DECIMAL(10, 2),
+                one_board INT, two_board INT, three_board INT, high_board INT,
+                one_board_rate DECIMAL(5, 2), two_board_rate DECIMAL(5, 2),
+                three_board_rate DECIMAL(5, 2), high_board_rate DECIMAL(5, 2),
+                limit_up_count INT, bomb_count INT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 每日涨停股完整明细表 ---
+            """CREATE TABLE IF NOT EXISTS limit_up_stocks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), code VARCHAR(20) NOT NULL,
+                name VARCHAR(50) NOT NULL, latest_price DECIMAL(12, 2),
+                change_pct DECIMAL(10, 2), first_limit_time VARCHAR(20),
+                last_limit_time VARCHAR(20), open_times INT DEFAULT 0,
+                board_count INT DEFAULT 1, limit_stat VARCHAR(100),
+                turnover_rate DECIMAL(10, 2), amount DECIMAL(20, 2),
+                seal_amount DECIMAL(20, 2), circulation_value DECIMAL(20, 2),
+                industry VARCHAR(100), reason VARCHAR(500), raw_json TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_limit_stock_date_code (trade_date, code),
+                INDEX idx_limit_trade_date (trade_date),
+                INDEX idx_limit_board_count (trade_date, board_count),
+                INDEX idx_limit_industry (trade_date, industry)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 打板效应数据表 ---
+            """CREATE TABLE IF NOT EXISTS limit_board_effect (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), non_yizi_count INT,
+                success_rate DECIMAL(5, 2), profit_rate DECIMAL(10, 2),
+                comprehensive_score DECIMAL(5, 1),
+                dist_down_10 INT, dist_down_8 INT, dist_down_6 INT,
+                dist_down_4 INT, dist_down_2 INT, dist_flat INT,
+                dist_up_2 INT, dist_up_4 INT, dist_up_6 INT,
+                dist_up_8 INT, dist_up_10 INT, success_count INT, total_count INT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 热点题材板块数据表 ---
+            """CREATE TABLE IF NOT EXISTS hot_sectors (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), sector_name VARCHAR(100) NOT NULL,
+                concept_code VARCHAR(20), avg_change DECIMAL(10, 2),
+                limit_up_count INT, leader_stock VARCHAR(50),
+                leader_code VARCHAR(20), leader_change DECIMAL(10, 2),
+                strength VARCHAR(20), stock_count INT, `rank` INT,
+                up_count INT, down_count INT,
+                net_money_flow DECIMAL(20, 2), turnover DECIMAL(20, 2),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_sector (trade_date, trade_time, sector_name),
+                INDEX idx_trade_date (trade_date),
+                INDEX idx_strength (strength),
+                INDEX idx_avg_change (avg_change)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 概念板块每日完整快照 ---
+            """CREATE TABLE IF NOT EXISTS concept_board_daily (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, sector_code VARCHAR(20) NOT NULL,
+                sector_name VARCHAR(100) NOT NULL, `rank` INT DEFAULT 0,
+                change_pct DECIMAL(10, 2) DEFAULT 0,
+                five_day_change DECIMAL(10, 2) DEFAULT 0,
+                ten_day_change DECIMAL(10, 2) DEFAULT 0,
+                board_index DECIMAL(15, 2) DEFAULT 0,
+                up_count INT DEFAULT 0, down_count INT DEFAULT 0,
+                limit_up_count INT DEFAULT 0,
+                leader_stock VARCHAR(50) DEFAULT '', leader_code VARCHAR(20) DEFAULT '',
+                leader_change DECIMAL(10, 2) DEFAULT 0,
+                laggard_stock VARCHAR(50) DEFAULT '', laggard_code VARCHAR(20) DEFAULT '',
+                laggard_change DECIMAL(10, 2) DEFAULT 0,
+                net_money_flow DECIMAL(20, 2) DEFAULT 0,
+                five_day_flow DECIMAL(20, 2) DEFAULT 0,
+                ten_day_flow DECIMAL(20, 2) DEFAULT 0,
+                stock_count INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_code (trade_date, sector_code),
+                INDEX idx_trade_date (trade_date),
+                INDEX idx_change (trade_date, change_pct)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 板块领涨/领跌股明细表 ---
+            """CREATE TABLE IF NOT EXISTS board_leader_stocks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, board_code VARCHAR(20) NOT NULL,
+                stock_code VARCHAR(20) NOT NULL, stock_name VARCHAR(50) NOT NULL,
+                change_pct DECIMAL(10, 2) DEFAULT 0,
+                stock_type ENUM('leader','laggard') NOT NULL,
+                sort_order TINYINT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_board_type_order (trade_date, board_code, stock_type, sort_order),
+                INDEX idx_date_board (trade_date, board_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 市场成交额和资金流向数据表 ---
+            """CREATE TABLE IF NOT EXISTS market_volume_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                data_source VARCHAR(50), sh_volume DECIMAL(15, 2),
+                sz_volume DECIMAL(15, 2), total_volume DECIMAL(15, 2),
+                yesterday_volume DECIMAL(15, 2), volume_change DECIMAL(15, 2),
+                volume_change_pct DECIMAL(10, 2), sh_connect_net DECIMAL(15, 2),
+                sz_connect_net DECIMAL(15, 2), north_net DECIMAL(15, 2),
+                main_net DECIMAL(15, 2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 成交额趋势数据表 ---
+            """CREATE TABLE IF NOT EXISTS volume_trend_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                sh_volume DECIMAL(15, 2), sz_volume DECIMAL(15, 2),
+                total_volume DECIMAL(15, 2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_date (trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 新闻概览数据表 ---
+            """CREATE TABLE IF NOT EXISTS news_overview (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, total_count INT DEFAULT 0,
+                positive_count INT DEFAULT 0, neutral_count INT DEFAULT 0,
+                negative_count INT DEFAULT 0, positive_pct DECIMAL(5,1) DEFAULT 0,
+                neutral_pct DECIMAL(5,1) DEFAULT 0, negative_pct DECIMAL(5,1) DEFAULT 0,
+                keywords_json JSON, top_negative_json JSON, trend_json JSON,
+                update_time DATETIME, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_date (trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 新闻列表数据表 ---
+            """CREATE TABLE IF NOT EXISTS news_list (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, title VARCHAR(500) NOT NULL,
+                content TEXT, source VARCHAR(100), publish_time VARCHAR(50),
+                url VARCHAR(500), sentiment VARCHAR(20) DEFAULT 'neutral',
+                sentiment_score DECIMAL(5,3) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_trade_date (trade_date), INDEX idx_sentiment (sentiment),
+                UNIQUE KEY uk_title_date (title(200), trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 北向资金净流入数据表 ---
+            """CREATE TABLE IF NOT EXISTS north_flow_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, north_net DECIMAL(15,4) DEFAULT 0,
+                sh_net DECIMAL(15,4) DEFAULT 0, sz_net DECIMAL(15,4) DEFAULT 0,
+                north_buy DECIMAL(15,4) DEFAULT 0, north_sell DECIMAL(15,4) DEFAULT 0,
+                data_source VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_date (trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 核心龙头表 ---
+            """CREATE TABLE IF NOT EXISTS core_leader (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, trade_time DATETIME NOT NULL,
+                `rank` INT DEFAULT 0, code VARCHAR(20) NOT NULL,
+                name VARCHAR(50) NOT NULL, change_pct DECIMAL(8,2) DEFAULT 0,
+                board_count INT DEFAULT 1, seal_time VARCHAR(20),
+                turnover DECIMAL(15,2), market_cap DECIMAL(15,2),
+                turnover_rate DECIMAL(8,2), title_stats VARCHAR(100),
+                industry VARCHAR(100), latest_price DECIMAL(10,2),
+                is_yizi TINYINT(1) DEFAULT 0, is_new_high TINYINT(1) DEFAULT 0,
+                score DECIMAL(5,1) DEFAULT 0, leader_type VARCHAR(20),
+                label VARCHAR(50), theme VARCHAR(20), total_limit_up INT DEFAULT 0,
+                review TEXT, data_source VARCHAR(50) DEFAULT '东方财富',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_trade_date (trade_date),
+                INDEX idx_rank (trade_date, `rank`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜数据表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_detail (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, `index` INT NOT NULL,
+                code VARCHAR(20) NOT NULL, name VARCHAR(50) NOT NULL,
+                analysis VARCHAR(500) DEFAULT NULL, close_price DECIMAL(10,2) DEFAULT NULL,
+                change_pct DECIMAL(10,4) DEFAULT NULL, net_buy_amount DECIMAL(20,2) DEFAULT NULL,
+                buy_amount DECIMAL(20,2) DEFAULT NULL, sell_amount DECIMAL(20,2) DEFAULT NULL,
+                lhb_turnover DECIMAL(20,2) DEFAULT NULL, market_turnover DECIMAL(20,2) DEFAULT NULL,
+                net_buy_ratio DECIMAL(10,4) DEFAULT NULL, turnover_ratio DECIMAL(10,4) DEFAULT NULL,
+                turnover_rate DECIMAL(10,4) DEFAULT NULL,
+                circulating_market_cap DECIMAL(25,2) DEFAULT NULL,
+                reason VARCHAR(500) DEFAULT NULL,
+                post_1d DECIMAL(10,4) DEFAULT NULL, post_2d DECIMAL(10,4) DEFAULT NULL,
+                post_5d DECIMAL(10,4) DEFAULT NULL, post_10d DECIMAL(10,4) DEFAULT NULL,
+                buy_seats JSON DEFAULT NULL, sell_seats JSON DEFAULT NULL,
+                max_buy_amount DECIMAL(20,2) DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_code_reason (trade_date, code, reason(100)),
+                INDEX idx_trade_date (trade_date), INDEX idx_code (code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜营业部列表表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_yyb_list (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, yyb_code VARCHAR(50) NOT NULL,
+                yyb_name VARCHAR(100) NOT NULL,
+                buy_stock_count INT DEFAULT 0, sell_stock_count INT DEFAULT 0,
+                buy_amount DECIMAL(20,2) DEFAULT NULL, sell_amount DECIMAL(20,2) DEFAULT NULL,
+                net_amount DECIMAL(20,2) DEFAULT NULL, buy_stocks TEXT DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_code (trade_date, yyb_code),
+                INDEX idx_trade_date (trade_date), INDEX idx_yyb_name (yyb_name)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜营业部明细表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_yyb_detail (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, yyb_code VARCHAR(50) NOT NULL,
+                yyb_name VARCHAR(100) NOT NULL, yyb_short_name VARCHAR(50) DEFAULT NULL,
+                stock_code VARCHAR(20) NOT NULL, stock_name VARCHAR(50) DEFAULT NULL,
+                change_pct DECIMAL(10,4) DEFAULT NULL,
+                buy_amount DECIMAL(20,2) DEFAULT NULL, sell_amount DECIMAL(20,2) DEFAULT NULL,
+                net_amount DECIMAL(20,2) DEFAULT NULL, reason VARCHAR(500) DEFAULT NULL,
+                post_1d DECIMAL(10,4) DEFAULT NULL, post_2d DECIMAL(10,4) DEFAULT NULL,
+                post_3d DECIMAL(10,4) DEFAULT NULL, post_5d DECIMAL(10,4) DEFAULT NULL,
+                post_10d DECIMAL(10,4) DEFAULT NULL, post_20d DECIMAL(10,4) DEFAULT NULL,
+                post_30d DECIMAL(10,4) DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_code_stock_reason (trade_date, yyb_code, stock_code, reason(100)),
+                INDEX idx_trade_date (trade_date), INDEX idx_yyb_code (yyb_code),
+                INDEX idx_stock_code (stock_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 人气排行榜表 ---
+            """CREATE TABLE IF NOT EXISTS popularity_rank (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL, platform VARCHAR(10) NOT NULL,
+                `rank` INT DEFAULT 0, code VARCHAR(20) NOT NULL,
+                name VARCHAR(50) NOT NULL, price DECIMAL(10,2) DEFAULT 0,
+                change_pct DECIMAL(8,2) DEFAULT 0, change_amount DECIMAL(8,2) DEFAULT 0,
+                hot_value VARCHAR(20), concept VARCHAR(200),
+                reason VARCHAR(500), board_status VARCHAR(50),
+                update_time DATETIME, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_pop_date (trade_date, platform),
+                INDEX idx_pop_code (code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 概念映射缓存表 ---
+            """CREATE TABLE IF NOT EXISTS stock_concept_map (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(20) NOT NULL, concept_name VARCHAR(100) NOT NULL,
+                update_date DATE NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_code_concept_date (code, concept_name, update_date),
+                INDEX idx_code (code), INDEX idx_update_date (update_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 题材趋势缓存表 ---
+            """CREATE TABLE IF NOT EXISTS theme_trend_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                period INT NOT NULL DEFAULT 20,
+                data_type VARCHAR(20) NOT NULL COMMENT 'scatter/table',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON序列化的计算结果',
+                total_count INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_period_type (trade_date, period, data_type),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 题材搜索结果缓存表 ---
+            """CREATE TABLE IF NOT EXISTS theme_search_cache (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                keyword VARCHAR(100) NOT NULL COMMENT '搜索关键词',
+                trade_date DATE NOT NULL COMMENT '交易日期',
+                result_json MEDIUMTEXT NOT NULL COMMENT '搜索结果JSON',
+                total_count INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_keyword_date (keyword, trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 封板资金详情缓存表 ---
+            """CREATE TABLE IF NOT EXISTS news_limit_stocks_cache (
+                trade_date DATE PRIMARY KEY,
+                groups_data JSON NOT NULL,
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 市场总涨幅缓存表 ---
+            """CREATE TABLE IF NOT EXISTS market_increase_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                period_days INT NOT NULL,
+                sub_tab VARCHAR(20) NOT NULL COMMENT 'details/increase',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_period_tab (trade_date, period_days, sub_tab),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 严重异动监控缓存表 ---
+            """CREATE TABLE IF NOT EXISTS anomaly_monitor_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                tab_type VARCHAR(50) NOT NULL COMMENT 'radar_rank/monitor_pool/severe_cards',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_tab (trade_date, tab_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 新闻周期数据表 ---
+            """CREATE TABLE IF NOT EXISTS news_cycle_data (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                classified_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 游资统计页面缓存表 ---
+            """CREATE TABLE IF NOT EXISTS hot_money_stat_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date VARCHAR(20) NOT NULL,
+                period_days INT NOT NULL,
+                yyb_code VARCHAR(20) NOT NULL,
+                data_type VARCHAR(20) NOT NULL COMMENT 'list/stats/detail',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_hot_money_stat (trade_date, period_days, yyb_code, data_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 上榜统计页面缓存表 ---
+            """CREATE TABLE IF NOT EXISTS listed_stat_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date VARCHAR(20) NOT NULL,
+                period_days INT NOT NULL,
+                data_type VARCHAR(20) NOT NULL COMMENT 'charts/list',
+                data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
+                update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_listed_stat (trade_date, period_days, data_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
+        ]
+
+        for sql in tables_sql:
+            await cursor.execute(sql)
+
+        # ALTER TABLE 兼容迁移（静默忽略已存在的列）
+        alter_statements = [
+            "ALTER TABLE hot_sectors ADD COLUMN concept_code VARCHAR(20) AFTER sector_name",
+            "ALTER TABLE hot_sectors ADD COLUMN `rank` INT AFTER stock_count",
+            "ALTER TABLE hot_sectors ADD COLUMN up_count INT AFTER `rank`",
+            "ALTER TABLE hot_sectors ADD COLUMN down_count INT AFTER up_count",
+            "ALTER TABLE hot_sectors ADD COLUMN net_money_flow DECIMAL(10,2) AFTER down_count",
+            "ALTER TABLE hot_sectors ADD COLUMN turnover DECIMAL(10,2) AFTER net_money_flow",
+            "ALTER TABLE hot_sectors MODIFY COLUMN net_money_flow DECIMAL(20,2)",
+            "ALTER TABLE hot_sectors MODIFY COLUMN turnover DECIMAL(20,2)",
+            "ALTER TABLE popularity_rank MODIFY reason VARCHAR(500)",
+            "ALTER TABLE stock_concept_map DROP INDEX uk_code_concept",
+            "ALTER TABLE stock_concept_map ADD UNIQUE KEY uk_code_concept_date (code, concept_name, update_date)",
+        ]
+        for stmt in alter_statements:
+            try:
+                await cursor.execute(stmt)
+            except Exception:
+                pass  # 列/索引已存在则跳过
+
+    # ══════════════════════════════════════════════════════════
+    #  分时数据
+    # ══════════════════════════════════════════════════════════
+
+    async def save_intraday_data(self, index_name: str, df) -> bool:
+        """保存分时数据（行级 → 改为 executemany 批量）"""
+        import pandas as pd
+        if df is None or df.empty:
+            return False
+        try:
+            rows = []
+            for _, row in df.iterrows():
+                trade_datetime = pd.to_datetime(row['时间'])
+                rows.append((
+                    index_name, trade_datetime.date(), trade_datetime.time(),
+                    float(row['开盘']), float(row['最高']), float(row['最低']),
+                    float(row['收盘']), int(row.get('成交量', 0)), float(row.get('成交额', 0)),
+                ))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO index_intraday_data
+                           (index_name, trade_date, trade_time, open_price, high_price,
+                            low_price, close_price, volume, amount)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           open_price=new.open_price, high_price=new.high_price,
+                           low_price=new.low_price, close_price=new.close_price,
+                           volume=new.volume, amount=new.amount""",
+                        rows,
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存分时数据错误: {e}")
+            return False
+
+    async def save_qmt_intraday_data(self, symbol: str, index_name: str, df, period: str = "1m") -> bool:
+        """保存 QMT 分时数据"""
+        import pandas as pd
+        if df is None or df.empty:
+            return False
+        try:
+            rows = []
+            for _, row in df.iterrows():
+                trade_datetime = pd.to_datetime(row['时间'])
+                rows.append((
+                    symbol, index_name, trade_datetime.date(), trade_datetime.time(),
+                    float(row['开盘']), float(row['最高']), float(row['最低']),
+                    float(row['收盘']), int(row.get('成交量', 0)), float(row.get('成交额', 0)),
+                    period,
+                ))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO qmt_intraday_data
+                           (symbol, index_name, trade_date, trade_time, open_price, high_price,
+                            low_price, close_price, volume, amount, period)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           open_price=new.open_price, high_price=new.high_price,
+                           low_price=new.low_price, close_price=new.close_price,
+                           volume=new.volume, amount=new.amount""",
+                        rows,
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存 QMT 分时数据错误: {e}")
+            return False
+
+    async def get_qmt_intraday_data(self, symbol: str, trade_date: date = None):
+        """从 qmt_intraday_data 表获取分时数据，支持按日期回溯"""
+        import pandas as pd
+        if trade_date is None:
+            trade_date = datetime.now().date()
+
+        # 先尝试指定日期，再回溯最多15天
+        from datetime import timedelta
+        for days_back in range(16):
+            check_date = trade_date - timedelta(days=days_back)
+            if check_date.weekday() >= 5:  # 跳过周末
+                continue
+            try:
+                async with self.pool.acquire() as conn:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        await cursor.execute(
+                            """SELECT trade_date, trade_time, open_price, high_price, low_price,
+                               close_price, volume, amount FROM qmt_intraday_data
+                               WHERE symbol = %s AND trade_date = %s ORDER BY trade_time""",
+                            (symbol, check_date),
+                        )
+                        rows = await cursor.fetchall()
+                if not rows:
+                    continue
+                df = pd.DataFrame(rows, columns=[
+                    'trade_date', 'trade_time', 'open_price', 'high_price',
+                    'low_price', 'close_price', 'volume', 'amount',
+                ])
+                datetime_strings = []
+                for _, row_data in df.iterrows():
+                    d_str = str(row_data['trade_date'])
+                    t = row_data['trade_time']
+                    if isinstance(t, timedelta):
+                        total_sec = int(t.total_seconds())
+                        h, m = total_sec // 3600, (total_sec % 3600) // 60
+                        s = total_sec % 60
+                        t_str = f"{h:02d}:{m:02d}:{s:02d}"
+                    else:
+                        t_str = str(t)
+                    datetime_strings.append(f"{d_str} {t_str}")
+                df['时间'] = pd.to_datetime(datetime_strings)
+                df['开盘'] = df['open_price']; df['最高'] = df['high_price']
+                df['最低'] = df['low_price']; df['收盘'] = df['close_price']
+                df['成交量'] = df['volume']; df['成交额'] = df['amount']
+                result = df[['时间', '开盘', '最高', '最低', '收盘', '成交量', '成交额']]
+                return result, check_date
+            except Exception as e:
+                logger.error(f"读取 QMT 分时数据错误 (symbol={symbol}, date={check_date}): {e}")
+                continue
+        return None, None
+
+    async def get_intraday_data(self, index_name: str, trade_date: date = None):
+        """从数据库获取分时数据"""
+        import pandas as pd
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT trade_date, trade_time, open_price, high_price, low_price,
+                           close_price, volume, amount FROM index_intraday_data
+                           WHERE index_name = %s AND trade_date = %s ORDER BY trade_time""",
+                        (index_name, trade_date),
+                    )
+                    rows = await cursor.fetchall()
+            if not rows:
+                return None
+            df = pd.DataFrame(rows, columns=[
+                'trade_date', 'trade_time', 'open_price', 'high_price',
+                'low_price', 'close_price', 'volume', 'amount',
+            ])
+            datetime_strings = []
+            for _, row_data in df.iterrows():
+                d_str = str(row_data['trade_date'])
+                t = row_data['trade_time']
+                if isinstance(t, timedelta):
+                    total_sec = int(t.total_seconds())
+                    h, m = total_sec // 3600, (total_sec % 3600) // 60
+                    s = total_sec % 60
+                    t_str = f"{h:02d}:{m:02d}:{s:02d}"
+                else:
+                    t_str = str(t)
+                datetime_strings.append(f"{d_str} {t_str}")
+            df['时间'] = pd.to_datetime(datetime_strings)
+            df['开盘'] = df['open_price']; df['最高'] = df['high_price']
+            df['最低'] = df['low_price']; df['收盘'] = df['close_price']
+            df['成交量'] = df['volume']; df['成交额'] = df['amount']
+            return df[['时间', '开盘', '最高', '最低', '收盘', '成交量', '成交额']]
+        except Exception as e:
+            logger.error(f"读取分时数据错误: {e}")
+            return None
+
+    # ==========================================
+    #  新闻周期数据缓存 (News Cycle)
+    # ==========================================
+    async def save_news_cycle_data(self, trade_date, data: dict):
+        try:
+            date_str = trade_date.strftime('%Y-%m-%d') if hasattr(trade_date, 'strftime') else str(trade_date)
+            import json
+            data_json = json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """INSERT INTO news_cycle_data (trade_date, classified_json)
+                             VALUES (%s, %s)
+                             ON DUPLICATE KEY UPDATE classified_json = %s"""
+                    await cursor.execute(sql, (date_str, data_json, data_json))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存新闻周期缓存失败: {e}")
+            return False
+
+    async def get_news_cycle_data(self, trade_date) -> dict:
+        try:
+            date_str = trade_date.strftime('%Y-%m-%d') if hasattr(trade_date, 'strftime') else str(trade_date)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    sql = "SELECT classified_json FROM news_cycle_data WHERE trade_date = %s"
+                    await cursor.execute(sql, (date_str,))
+                    row = await cursor.fetchone()
+                    if row and row['classified_json']:
+                        import json
+                        return json.loads(row['classified_json'])
+            return {}
+        except Exception as e:
+            logger.error(f"读取新闻周期缓存失败: {e}")
+            return {}
+
+
+    # ==========================================
+    #  上榜统计缓存 (Listed Stat)
+    # ==========================================
+    async def save_listed_stat_cache(self, trade_date: str, period_days: int, data_type: str, data: Any) -> bool:
+        """保存上榜统计页面缓存数据"""
+        try:
+            import json
+            data_json = json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """INSERT INTO listed_stat_cache (trade_date, period_days, data_type, data_json)
+                             VALUES (%s, %s, %s, %s)
+                             ON DUPLICATE KEY UPDATE data_json = %s"""
+                    await cursor.execute(sql, (trade_date, period_days, data_type, data_json, data_json))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存上榜统计缓存失败: {e}")
+            return False
+
+    async def get_listed_stat_cache(self, trade_date: str, period_days: int, data_type: str) -> Optional[Any]:
+        """获取上榜统计页面缓存数据"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    sql = "SELECT data_json FROM listed_stat_cache WHERE trade_date = %s AND period_days = %s AND data_type = %s"
+                    await cursor.execute(sql, (trade_date, period_days, data_type))
+                    row = await cursor.fetchone()
+                    if row and row['data_json']:
+                        import json
+                        return json.loads(row['data_json'])
+            return None
+        except Exception as e:
+            logger.error(f"读取上榜统计缓存失败: {e}")
+            return None
+
+
+    # ══════════════════════════════════════════════════════════
+    #  QMT 市场指标
+    # ══════════════════════════════════════════════════════════
+
+    async def save_qmt_market_metrics(self, data: Dict[str, Any]) -> bool:
+        import json as _json
+        try:
+            now = datetime.now()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO qmt_market_metrics
+                           (trade_date, trade_time, total_amount, up_count, down_count,
+                            flat_count, limit_up_count, limit_down_count, sentiment_score,
+                            avg_limit_up_strength, distribution_json)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           total_amount=new.total_amount, up_count=new.up_count,
+                           down_count=new.down_count, flat_count=new.flat_count,
+                           limit_up_count=new.limit_up_count, limit_down_count=new.limit_down_count,
+                           sentiment_score=new.sentiment_score,
+                           avg_limit_up_strength=new.avg_limit_up_strength,
+                           distribution_json=new.distribution_json""",
+                        (now.date(), now, data['volume']['total_amount'],
+                         data['distribution']['up_count'], data['distribution']['down_count'],
+                         data['distribution']['flat_count'], data['sentiment']['limit_up_count'],
+                         data['sentiment']['limit_down_count'], data['sentiment']['sentiment_score'],
+                         data['sentiment']['avg_limit_up_strength'],
+                         _json.dumps(data['distribution']['bins'])),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存 QMT 市场指标错误: {e}")
+            return False
+
+    # ══════════════════════════════════════════════════════════
+    #  市场涨跌分布
+    # ══════════════════════════════════════════════════════════
+
+    async def save_market_distribution(self, distribution: Dict[str, Any]) -> bool:
+        try:
+            trade_datetime = datetime.strptime(distribution['date'], '%Y-%m-%d %H:%M:%S')
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO market_distribution
+                           (trade_date, trade_time, data_source, total_stocks,
+                            limit_down, down_5_to_limit, down_1_to_5, down_0_to_1, flat,
+                            up_0_to_1, up_1_to_5, up_5_to_limit, limit_up,
+                            total_up, total_down, total_flat, up_ratio, down_ratio, flat_ratio)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_source=new.data_source, total_stocks=new.total_stocks,
+                           limit_down=new.limit_down, down_5_to_limit=new.down_5_to_limit,
+                           down_1_to_5=new.down_1_to_5, down_0_to_1=new.down_0_to_1,
+                           flat=new.flat, up_0_to_1=new.up_0_to_1,
+                           up_1_to_5=new.up_1_to_5, up_5_to_limit=new.up_5_to_limit,
+                           limit_up=new.limit_up, total_up=new.total_up,
+                           total_down=new.total_down, total_flat=new.total_flat,
+                           up_ratio=new.up_ratio, down_ratio=new.down_ratio,
+                           flat_ratio=new.flat_ratio""",
+                        (trade_datetime.date(), trade_datetime,
+                         distribution['data_source'], distribution['total_stocks'],
+                         distribution['limit_down'], distribution['down_5_to_limit'],
+                         distribution['down_1_to_5'], distribution['down_0_to_1'],
+                         distribution['flat'], distribution['up_0_to_1'],
+                         distribution['up_1_to_5'], distribution['up_5_to_limit'],
+                         distribution['limit_up'], distribution['total_up'],
+                         distribution['total_down'], distribution['total_flat'],
+                         distribution['up_ratio'], distribution['down_ratio'],
+                         distribution['flat_ratio']),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存市场分布数据错误: {e}")
+            return False
+
+    async def get_market_distribution(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM market_distribution WHERE trade_date = %s "
+                        "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
+                    result = await cursor.fetchone()
+            if result:
+                return {
+                    'limit_down': int(result.get('limit_down', 0)),
+                    'down_5_to_limit': int(result.get('down_5_to_limit', 0)),
+                    'down_1_to_5': int(result.get('down_1_to_5', 0)),
+                    'down_0_to_1': int(result.get('down_0_to_1', 0)),
+                    'flat': int(result.get('flat', 0)),
+                    'up_0_to_1': int(result.get('up_0_to_1', 0)),
+                    'up_1_to_5': int(result.get('up_1_to_5', 0)),
+                    'up_5_to_limit': int(result.get('up_5_to_limit', 0)),
+                    'limit_up': int(result.get('limit_up', 0)),
+                    'total_up': int(result.get('total_up', 0)),
+                    'total_down': int(result.get('total_down', 0)),
+                    'total_flat': int(result.get('total_flat', 0)),
+                    'up_ratio': float(result.get('up_ratio', 0)),
+                    'down_ratio': float(result.get('down_ratio', 0)),
+                    'flat_ratio': float(result.get('flat_ratio', 0)),
+                    'total_stocks': int(result.get('total_stocks', 0)),
+                    'data_source': str(result.get('data_source', '')),
+                    'date': result['trade_time'].strftime('%Y-%m-%d %H:%M:%S'),
+                    'from_database': True,
+                }
+            return None
+        except Exception as e:
+            logger.error(f"读取市场分布数据错误: {e}")
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  市场情绪
+    # ══════════════════════════════════════════════════════════
+
+    async def save_market_sentiment(self, sentiment: Dict[str, Any]) -> bool:
+        try:
+            trade_datetime = datetime.strptime(sentiment['date'], '%Y-%m-%d %H:%M:%S')
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO market_sentiment
+                           (trade_date, trade_time, data_source, sentiment_score,
+                            yesterday_avg_change, max_continuous_board, limit_up_count,
+                            limit_down_count, continuous_board_rate, bomb_rate,
+                            yesterday_up_count, yesterday_down_count)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_source=new.data_source, sentiment_score=new.sentiment_score,
+                           yesterday_avg_change=new.yesterday_avg_change,
+                           max_continuous_board=new.max_continuous_board,
+                           limit_up_count=new.limit_up_count, limit_down_count=new.limit_down_count,
+                           continuous_board_rate=new.continuous_board_rate,
+                           bomb_rate=new.bomb_rate, yesterday_up_count=new.yesterday_up_count,
+                           yesterday_down_count=new.yesterday_down_count""",
+                        (trade_datetime.date(), trade_datetime, sentiment['data_source'],
+                         sentiment['sentiment_score'], sentiment['yesterday_avg_change'],
+                         sentiment['max_continuous_board'], sentiment['limit_up_count'],
+                         sentiment['limit_down_count'], sentiment['continuous_board_rate'],
+                         sentiment['bomb_rate'], sentiment['yesterday_up_count'],
+                         sentiment['yesterday_down_count']),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存市场情绪数据错误: {e}")
+            return False
+
+    async def get_market_sentiment(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM market_sentiment WHERE trade_date = %s "
+                        "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
+                    result = await cursor.fetchone()
+            if result:
+                result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                return result
+            return None
+        except Exception as e:
+            logger.error(f"读取市场情绪数据错误: {e}")
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  涨跌停分时数据
+    # ══════════════════════════════════════════════════════════
+
+    async def save_limit_timeseries(self, timeseries_data: list, trade_date: date) -> bool:
+        if not timeseries_data:
+            return False
+        try:
+            rows = []
+            for point in timeseries_data:
+                t = datetime.strptime(point['time'], '%H:%M').time()
+                rows.append((trade_date, t, point['limit_up_count'], point['limit_down_count']))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO limit_timeseries (trade_date, time_point, limit_up_count, limit_down_count)
+                           VALUES (%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE limit_up_count=new.limit_up_count,
+                           limit_down_count=new.limit_down_count""",
+                        rows,
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存涨跌停分时数据错误: {e}")
+            return False
+
+    async def get_limit_timeseries(self, trade_date: date = None) -> list:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT time_point, limit_up_count, limit_down_count "
+                        "FROM limit_timeseries WHERE trade_date = %s ORDER BY time_point",
+                        (trade_date,))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                t = row['time_point']
+                if isinstance(t, timedelta):
+                    h, m = t.seconds // 3600, (t.seconds % 3600) // 60
+                    time_str = f"{h:02d}:{m:02d}"
+                else:
+                    time_str = t.strftime('%H:%M')
+                result.append({'time': time_str, 'limit_up_count': row['limit_up_count'],
+                               'limit_down_count': row['limit_down_count']})
+            return result
+        except Exception as e:
+            logger.error(f"读取涨跌停分时数据错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  涨停板统计
+    # ══════════════════════════════════════════════════════════
+
+    async def save_limit_board_statistics(self, statistics: Dict[str, Any]) -> bool:
+        try:
+            trade_datetime = datetime.strptime(statistics['date'], '%Y-%m-%d %H:%M:%S')
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO limit_board_statistics
+                           (trade_date, trade_time, data_source, bomb_rate, seal_amount,
+                            max_board_stock, max_board_count, max_board_change,
+                            one_board, two_board, three_board, high_board,
+                            one_board_rate, two_board_rate, three_board_rate, high_board_rate,
+                            limit_up_count, bomb_count)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_source=new.data_source, bomb_rate=new.bomb_rate,
+                           seal_amount=new.seal_amount, max_board_stock=new.max_board_stock,
+                           max_board_count=new.max_board_count, max_board_change=new.max_board_change,
+                           one_board=new.one_board, two_board=new.two_board,
+                           three_board=new.three_board, high_board=new.high_board,
+                           one_board_rate=new.one_board_rate, two_board_rate=new.two_board_rate,
+                           three_board_rate=new.three_board_rate, high_board_rate=new.high_board_rate,
+                           limit_up_count=new.limit_up_count, bomb_count=new.bomb_count""",
+                        (trade_datetime.date(), trade_datetime, statistics['data_source'],
+                         statistics['bomb_rate'], statistics['seal_amount'],
+                         statistics['max_board_stock'], statistics['max_board_count'],
+                         statistics['max_board_change'], statistics['one_board'],
+                         statistics['two_board'], statistics['three_board'], statistics['high_board'],
+                         statistics['one_board_rate'], statistics['two_board_rate'],
+                         statistics['three_board_rate'], statistics['high_board_rate'],
+                         statistics['limit_up_count'], statistics['bomb_count']),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存涨停板统计数据错误: {e}")
+            return False
+
+    async def get_limit_board_statistics(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM limit_board_statistics WHERE trade_date = %s "
+                        "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
+                    result = await cursor.fetchone()
+            if result:
+                result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                return result
+            return None
+        except Exception as e:
+            logger.error(f"读取涨停板统计数据错误: {e}")
+            return None
+
+    async def get_limit_board_statistics_history(self, limit: int = 30, end_date: str = None) -> List[Dict[str, Any]]:
+        """批量拉取最近 N 天的涨停板统计数据，按日期正序排列"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 使用子查询按日期去重取最新一条，再外层排序
+                    query = """SELECT t.* FROM limit_board_statistics t
+                           INNER JOIN (
+                               SELECT trade_date, MAX(trade_time) as max_time
+                               FROM limit_board_statistics
+                               {where_clause}
+                               GROUP BY trade_date
+                           ) max_t ON t.trade_date = max_t.trade_date AND t.trade_time = max_t.max_time
+                           ORDER BY t.trade_date DESC LIMIT %s"""
+                    where_clause = "WHERE trade_date <= %s" if end_date else ""
+                    formatted_query = query.format(where_clause=where_clause)
+                    
+                    if end_date:
+                        await cursor.execute(formatted_query, (end_date, limit))
+                    else:
+                        await cursor.execute(formatted_query, (limit,))
+                    rows = await cursor.fetchall()
+            if rows:
+                results = []
+                # 反转列表，使其按日期正序排列 (最老的在前)
+                for row in reversed(rows):
+                    row['date'] = row['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                    # Convert Decimals to float
+                    for key in row:
+                        if hasattr(row[key], 'normalize'):  # Simple decimal check
+                            row[key] = float(row[key])
+                    results.append(row)
+                return results
+            return []
+        except Exception as e:
+            logger.error(f"读取历史涨停板统计数据错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  每日涨停股明细
+    # ══════════════════════════════════════════════════════════
+
+    async def save_limit_up_stocks(self, stocks: list, trade_date: date = None, replace: bool = True) -> bool:
+        import json as _json
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            now = datetime.now()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if replace:
+                        await cursor.execute("DELETE FROM limit_up_stocks WHERE trade_date = %s", (trade_date,))
+                    for item in (stocks or []):
+                        raw = item.get("raw") if isinstance(item, dict) else None
+                        raw_json = _json.dumps(raw, ensure_ascii=False, default=str) if raw else None
+                        await cursor.execute(
+                            """INSERT INTO limit_up_stocks
+                               (trade_date, trade_time, data_source, code, name, latest_price,
+                                change_pct, first_limit_time, last_limit_time, open_times,
+                                board_count, limit_stat, turnover_rate, amount, seal_amount,
+                                circulation_value, industry, reason, raw_json)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                               ON DUPLICATE KEY UPDATE
+                               trade_time=new.trade_time, data_source=new.data_source,
+                               name=new.name, latest_price=new.latest_price,
+                               change_pct=new.change_pct, first_limit_time=new.first_limit_time,
+                               last_limit_time=new.last_limit_time, open_times=new.open_times,
+                               board_count=new.board_count, limit_stat=new.limit_stat,
+                               turnover_rate=new.turnover_rate, amount=new.amount,
+                               seal_amount=new.seal_amount, circulation_value=new.circulation_value,
+                               industry=new.industry, reason=new.reason, raw_json=new.raw_json""",
+                            (trade_date, item.get("trade_time") or now,
+                             item.get("data_source", "东方财富"), str(item.get("code", "")),
+                             str(item.get("name", "")), item.get("latest_price"),
+                             item.get("change_pct"), item.get("first_limit_time", ""),
+                             item.get("last_limit_time", ""), int(item.get("open_times", 0) or 0),
+                             int(item.get("board_count", 1) or 1), item.get("limit_stat", ""),
+                             round(float(item.get("turnover_rate", 0) or 0), 2), item.get("amount"),
+                             item.get("seal_amount"), item.get("circulation_value"),
+                             item.get("industry", ""), item.get("reason", ""), raw_json),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存每日涨停股明细错误: {e}")
+            return False
+
+    async def get_limit_up_stocks(self, trade_date: date = None) -> list:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM limit_up_stocks WHERE trade_date = %s "
+                        "ORDER BY board_count DESC, first_limit_time ASC, code ASC",
+                        (trade_date,))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                for key in ("latest_price", "change_pct", "turnover_rate", "amount", "seal_amount", "circulation_value"):
+                    if item.get(key) is not None:
+                        item[key] = float(item[key])
+                item["date"] = str(item.get("trade_date", ""))
+                result.append(item)
+            return result
+        except Exception as e:
+            logger.error(f"读取每日涨停股明细错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  打板效应
+    # ══════════════════════════════════════════════════════════
+
+    async def save_limit_board_effect(self, effect: Dict[str, Any]) -> bool:
+        try:
+            trade_datetime = datetime.strptime(effect['date'], '%Y-%m-%d %H:%M:%S')
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO limit_board_effect
+                           (trade_date, trade_time, data_source, non_yizi_count,
+                            success_rate, profit_rate, comprehensive_score,
+                            dist_down_10, dist_down_8, dist_down_6, dist_down_4, dist_down_2,
+                            dist_flat, dist_up_2, dist_up_4, dist_up_6, dist_up_8, dist_up_10,
+                            success_count, total_count)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_source=new.data_source, non_yizi_count=new.non_yizi_count,
+                           success_rate=new.success_rate, profit_rate=new.profit_rate,
+                           comprehensive_score=new.comprehensive_score,
+                           dist_down_10=new.dist_down_10, dist_down_8=new.dist_down_8,
+                           dist_down_6=new.dist_down_6, dist_down_4=new.dist_down_4,
+                           dist_down_2=new.dist_down_2, dist_flat=new.dist_flat,
+                           dist_up_2=new.dist_up_2, dist_up_4=new.dist_up_4,
+                           dist_up_6=new.dist_up_6, dist_up_8=new.dist_up_8,
+                           dist_up_10=new.dist_up_10, success_count=new.success_count,
+                           total_count=new.total_count""",
+                        (trade_datetime.date(), trade_datetime, effect['data_source'],
+                         effect['non_yizi_count'], effect['success_rate'],
+                         effect['profit_rate'], effect['comprehensive_score'],
+                         effect['dist_down_10'], effect['dist_down_8'], effect['dist_down_6'],
+                         effect['dist_down_4'], effect['dist_down_2'], effect['dist_flat'],
+                         effect['dist_up_2'], effect['dist_up_4'], effect['dist_up_6'],
+                         effect['dist_up_8'], effect['dist_up_10'],
+                         effect['success_count'], effect['total_count']),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存打板效应数据错误: {e}")
+            return False
+
+    async def get_limit_board_effect(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM limit_board_effect WHERE trade_date = %s "
+                        "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
+                    result = await cursor.fetchone()
+            if result:
+                result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                return result
+            return None
+        except Exception as e:
+            logger.error(f"读取打板效应数据错误: {e}")
+            return None
+
+    async def get_limit_board_effect_history(self, limit: int = 30, end_date: str = None) -> List[Dict[str, Any]]:
+        """批量拉取最近 N 天的打板效应数据，按日期正序排列"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 使用子查询按日期去重取最新一条，再外层排序
+                    query = """SELECT t.* FROM limit_board_effect t
+                           INNER JOIN (
+                               SELECT trade_date, MAX(trade_time) as max_time
+                               FROM limit_board_effect
+                               {where_clause}
+                               GROUP BY trade_date
+                           ) max_t ON t.trade_date = max_t.trade_date AND t.trade_time = max_t.max_time
+                           ORDER BY t.trade_date DESC LIMIT %s"""
+                    where_clause = "WHERE trade_date <= %s" if end_date else ""
+                    formatted_query = query.format(where_clause=where_clause)
+                    
+                    if end_date:
+                        await cursor.execute(formatted_query, (end_date, limit))
+                    else:
+                        await cursor.execute(formatted_query, (limit,))
+                    rows = await cursor.fetchall()
+            if rows:
+                results = []
+                for row in reversed(rows):
+                    row['date'] = row['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                    for key in row:
+                        if hasattr(row[key], 'normalize'):
+                            row[key] = float(row[key])
+                    results.append(row)
+                return results
+            return []
+        except Exception as e:
+            logger.error(f"读取历史打板效应数据错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  热点题材板块
+    # ══════════════════════════════════════════════════════════
+
+    async def save_hot_sectors(self, sectors: list) -> bool:
+        if not sectors:
+            return False
+        try:
+            trade_date = datetime.strptime(sectors[0]['date'], '%Y-%m-%d %H:%M:%S').date()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s", (trade_date,))
+                    for sector in sectors:
+                        trade_datetime = datetime.strptime(sector['date'], '%Y-%m-%d %H:%M:%S')
+                        await cursor.execute(
+                            """INSERT INTO hot_sectors
+                               (trade_date, trade_time, data_source, sector_name, concept_code,
+                                avg_change, limit_up_count, leader_stock, leader_code,
+                                leader_change, strength, stock_count, `rank`, up_count,
+                                down_count, net_money_flow, turnover)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                            (trade_date, trade_datetime, sector['data_source'],
+                             sector['sector_name'], sector.get('concept_code', ''),
+                             sector['avg_change'], sector['limit_up_count'],
+                             sector['leader_stock'], sector['leader_code'],
+                             sector['leader_change'], sector['strength'],
+                             sector['stock_count'], sector.get('rank', 0),
+                             sector.get('up_count', 0), sector.get('down_count', 0),
+                             sector.get('net_money_flow', 0), sector.get('turnover', 0)),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存热点题材数据错误: {e}")
+            return False
+
+    async def get_hot_sectors(self, trade_date: date = None, limit: int = 50) -> list:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM hot_sectors WHERE trade_date = %s "
+                        "ORDER BY avg_change DESC LIMIT %s", (trade_date, limit))
+                    results = await cursor.fetchall()
+            for r in results:
+                r['date'] = r['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                for key in ('avg_change', 'leader_change', 'net_money_flow', 'turnover'):
+                    if key in r and r[key] is not None:
+                        r[key] = float(r[key])
+            return results
+        except Exception as e:
+            logger.error(f"读取热点题材数据错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  市场成交额与资金流向
+    # ══════════════════════════════════════════════════════════
+
+    async def save_market_volume_data(self, volume_data: Dict[str, Any]) -> bool:
+        import math
+
+        def clean(v, default=0):
+            if v is None: return default
+            if isinstance(v, float) and (math.isnan(v) or math.isinf(v)): return default
+            return v
+
+        try:
+            trade_datetime = datetime.strptime(volume_data['date'], '%Y-%m-%d %H:%M:%S')
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO market_volume_data
+                           (trade_date, trade_time, data_source, sh_volume, sz_volume,
+                            total_volume, yesterday_volume, volume_change, volume_change_pct,
+                            sh_connect_net, sz_connect_net, north_net, main_net)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_source=new.data_source, sh_volume=new.sh_volume,
+                           sz_volume=new.sz_volume, total_volume=new.total_volume,
+                           yesterday_volume=new.yesterday_volume, volume_change=new.volume_change,
+                           volume_change_pct=new.volume_change_pct, sh_connect_net=new.sh_connect_net,
+                           sz_connect_net=new.sz_connect_net, north_net=new.north_net,
+                           main_net=new.main_net""",
+                        (trade_datetime.date(), trade_datetime, volume_data['data_source'],
+                         clean(volume_data.get('sh_volume')), clean(volume_data.get('sz_volume')),
+                         clean(volume_data.get('total_volume')), clean(volume_data.get('yesterday_volume')),
+                         clean(volume_data.get('volume_change')), clean(volume_data.get('volume_change_pct')),
+                         clean(volume_data.get('sh_connect_net')), clean(volume_data.get('sz_connect_net')),
+                         clean(volume_data.get('north_net')), clean(volume_data.get('main_net'))),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存市场成交额数据错误: {e}")
+            return False
+
+    async def get_market_volume_data(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM market_volume_data WHERE trade_date = %s "
+                        "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
+                    result = await cursor.fetchone()
+            if result:
+                result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
+                result['trend_data'] = await self.get_volume_trend_data(days=10)
+                return result
+            return None
+        except Exception as e:
+            logger.error(f"读取市场成交额数据错误: {e}")
+            return None
+
+    async def save_volume_trend_data(self, trend_data: list) -> bool:
+        if not trend_data:
+            return False
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    for dp in trend_data:
+                        date_str = dp.get('date', '')
+                        if not date_str:
+                            continue
+                        try:
+                            if len(date_str) == 10 and '-' in date_str:
+                                td = datetime.strptime(date_str, '%Y-%m-%d').date()
+                            elif '/' in date_str:
+                                td = datetime.strptime(f"{datetime.now().year}/{date_str}", '%Y/%m/%d').date()
+                            else:
+                                td = datetime.strptime(date_str, '%Y-%m-%d').date()
+                        except ValueError:
+                            continue
+                        await cursor.execute(
+                            """INSERT INTO volume_trend_data (trade_date, sh_volume, sz_volume, total_volume)
+                               VALUES (%s,%s,%s,%s) AS new
+                               ON DUPLICATE KEY UPDATE
+                               sh_volume=new.sh_volume, sz_volume=new.sz_volume,
+                               total_volume=new.total_volume""",
+                            (td, dp.get('sh_volume', 0), dp.get('sz_volume', 0), dp.get('total_volume', 0)),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存成交额趋势数据错误: {e}")
+            return False
+
+    async def get_volume_trend_data(self, days: int = 10) -> list:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT trade_date, sh_volume, sz_volume, total_volume "
+                        "FROM volume_trend_data ORDER BY trade_date DESC LIMIT %s", (days,))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in reversed(rows):
+                result.append({
+                    'date': row['trade_date'].strftime('%Y-%m-%d'),
+                    'sh_volume': float(row['sh_volume']) if row['sh_volume'] else 0,
+                    'sz_volume': float(row['sz_volume']) if row['sz_volume'] else 0,
+                    'total_volume': float(row['total_volume']) if row['total_volume'] else 0,
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取成交额趋势数据错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  新闻
+    # ══════════════════════════════════════════════════════════
+
+    async def save_news_overview(self, overview: Dict[str, Any], trade_date: date = None) -> bool:
+        import json as _json
+        try:
+            if trade_date is None:
+                trade_date = datetime.now().date()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO news_overview
+                           (trade_date, total_count, positive_count, neutral_count, negative_count,
+                            positive_pct, neutral_pct, negative_pct, keywords_json,
+                            top_negative_json, trend_json, update_time)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           total_count=new.total_count, positive_count=new.positive_count,
+                           neutral_count=new.neutral_count, negative_count=new.negative_count,
+                           positive_pct=new.positive_pct, neutral_pct=new.neutral_pct,
+                           negative_pct=new.negative_pct, keywords_json=new.keywords_json,
+                           top_negative_json=new.top_negative_json, trend_json=new.trend_json,
+                           update_time=new.update_time""",
+                        (trade_date, overview.get('total_count', 0),
+                         overview.get('positive_count', 0), overview.get('neutral_count', 0),
+                         overview.get('negative_count', 0), overview.get('positive_pct', 0),
+                         overview.get('neutral_pct', 0), overview.get('negative_pct', 0),
+                         _json.dumps(overview.get('keywords', []), ensure_ascii=False),
+                         _json.dumps(overview.get('top_negative', []), ensure_ascii=False),
+                         _json.dumps(overview.get('trend', []), ensure_ascii=False),
+                         datetime.now()),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存新闻概览数据错误: {e}")
+            return False
+
+    async def get_news_overview(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        import json as _json
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM news_overview WHERE trade_date = %s LIMIT 1", (trade_date,))
+                    result = await cursor.fetchone()
+            if not result:
+                return None
+            kw = result.get('keywords_json', '[]')
+            tn = result.get('top_negative_json', '[]')
+            tr = result.get('trend_json', '[]')
+            if isinstance(kw, str): kw = _json.loads(kw)
+            if isinstance(tn, str): tn = _json.loads(tn)
+            if isinstance(tr, str): tr = _json.loads(tr)
+            return {
+                'total_count': int(result.get('total_count', 0)),
+                'positive_count': int(result.get('positive_count', 0)),
+                'neutral_count': int(result.get('neutral_count', 0)),
+                'negative_count': int(result.get('negative_count', 0)),
+                'positive_pct': float(result.get('positive_pct', 0)),
+                'neutral_pct': float(result.get('neutral_pct', 0)),
+                'negative_pct': float(result.get('negative_pct', 0)),
+                'keywords': kw or [],
+                'top_negative': tn or [],
+                'trend': tr or [],
+                'update_time': str(result.get('update_time', '')),
+                'from_database': True,
+            }
+        except Exception as e:
+            logger.error(f"读取新闻概览数据错误: {e}")
+            return None
+
+    @staticmethod
+    def _parse_date_from_publish_time(publish_time: str) -> date:
+        if not publish_time:
+            return datetime.now().date()
+        pt = str(publish_time).strip()
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%Y%m%d", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d"):
+            try: return datetime.strptime(pt, fmt).date()
+            except ValueError: continue
+        try: return datetime.strptime(pt[:10], "%Y-%m-%d").date()
+        except Exception: pass
+        return datetime.now().date()
+
+    async def save_news_list(self, news_list: list) -> bool:
+        if not news_list:
+            return False
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    for item in news_list:
+                        td = self._parse_date_from_publish_time(item.get('publish_time', ''))
+                        await cursor.execute(
+                            """INSERT INTO news_list
+                               (trade_date, title, content, source, publish_time, url, sentiment, sentiment_score)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                               ON DUPLICATE KEY UPDATE
+                               content=new.content, source=new.source,
+                               publish_time=new.publish_time, url=new.url,
+                               sentiment=new.sentiment, sentiment_score=new.sentiment_score""",
+                            (td, item.get('title', '')[:500], item.get('content', ''),
+                             item.get('source', ''), item.get('publish_time', ''),
+                             item.get('url', ''), item.get('sentiment', 'neutral'),
+                             item.get('sentiment_score', 0)),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存新闻列表数据错误: {e}")
+            return False
+
+    async def get_news_list(self, trade_date: date = None, sentiment: str = None) -> list:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if sentiment:
+                        await cursor.execute(
+                            "SELECT * FROM news_list WHERE trade_date = %s AND sentiment = %s "
+                            "ORDER BY publish_time DESC", (trade_date, sentiment))
+                    else:
+                        await cursor.execute(
+                            "SELECT * FROM news_list WHERE trade_date = %s "
+                            "ORDER BY publish_time DESC", (trade_date,))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    'title': str(row.get('title', '')), 'content': str(row.get('content', '')),
+                    'source': str(row.get('source', '')), 'publish_time': str(row.get('publish_time', '')),
+                    'url': str(row.get('url', '')), 'sentiment': str(row.get('sentiment', 'neutral')),
+                    'sentiment_score': float(row.get('sentiment_score', 0)),
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取新闻列表数据错误: {e}")
+            return []
+
+    async def get_daily_sentiment_stats(self, target_date: date) -> Optional[Dict[str, Any]]:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT COUNT(*) AS total_count,
+                           SUM(CASE WHEN sentiment='positive' THEN 1 ELSE 0 END) AS positive_count,
+                           SUM(CASE WHEN sentiment='neutral' THEN 1 ELSE 0 END) AS neutral_count,
+                           SUM(CASE WHEN sentiment='negative' THEN 1 ELSE 0 END) AS negative_count
+                           FROM news_list WHERE trade_date = %s""", (target_date,))
+                    row = await cursor.fetchone()
+            if not row or int(row.get('total_count', 0)) == 0:
+                return None
+            total = int(row['total_count']); pos = int(row['positive_count'])
+            neu = int(row['neutral_count']); neg = int(row['negative_count'])
+            return {
+                'total_count': total, 'positive_count': pos, 'neutral_count': neu,
+                'negative_count': neg,
+                'positive_pct': round(pos / total * 100, 1) if total else 0,
+                'neutral_pct': round(neu / total * 100, 1) if total else 0,
+                'negative_pct': round(neg / total * 100, 1) if total else 0,
+                'avg_sentiment_score': round((pos - neg) / total, 3) if total else 0.0,
+            }
+        except Exception as e:
+            logger.error(f"获取 {target_date} 情绪统计失败: {e}")
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  北向资金
+    # ══════════════════════════════════════════════════════════
+
+    async def save_north_flow_data(self, flow_list: list) -> bool:
+        if not flow_list:
+            return False
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    dates = {item.get('trade_date', '') for item in flow_list if item.get('trade_date')}
+                    for d in dates:
+                        await cursor.execute("DELETE FROM north_flow_data WHERE trade_date = %s", (d,))
+                    for item in flow_list:
+                        d = item.get('trade_date', '')
+                        if not d: continue
+                        await cursor.execute(
+                            """INSERT INTO north_flow_data
+                               (trade_date, north_net, sh_net, sz_net, north_buy, north_sell, data_source)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                            (d, float(item.get('north_net', 0)), float(item.get('sh_net', 0)),
+                             float(item.get('sz_net', 0)), float(item.get('north_buy', 0)),
+                             float(item.get('north_sell', 0)), item.get('data_source', '')),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存北向资金数据错误: {e}")
+            return False
+
+    async def get_north_flow_data(self, days: int = 30) -> list:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM north_flow_data ORDER BY trade_date DESC LIMIT %s", (days,))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    'trade_date': str(row.get('trade_date', '')),
+                    'north_net': float(row.get('north_net', 0)), 'sh_net': float(row.get('sh_net', 0)),
+                    'sz_net': float(row.get('sz_net', 0)), 'north_buy': float(row.get('north_buy', 0)),
+                    'north_sell': float(row.get('north_sell', 0)), 'data_source': row.get('data_source', ''),
+                })
+            result.sort(key=lambda x: x['trade_date'])
+            return result
+        except Exception as e:
+            logger.error(f"读取北向资金数据错误: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  核心龙头
+    # ══════════════════════════════════════════════════════════
+
+    async def save_core_leader(self, data: Dict[str, Any]) -> bool:
+        leaders = data.get("leaders", [])
+        if not leaders:
+            return False
+        try:
+            now = datetime.now(); trade_date = now.date()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("DELETE FROM core_leader WHERE trade_date = %s", (trade_date,))
+                    for item in leaders:
+                        await cursor.execute(
+                            """INSERT INTO core_leader
+                               (trade_date, trade_time, `rank`, code, name, change_pct, board_count,
+                                seal_time, turnover, market_cap, turnover_rate, title_stats, industry,
+                                latest_price, is_yizi, is_new_high, score, leader_type, label, theme,
+                                total_limit_up, review, data_source)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                            (trade_date, now, item.get("rank", 0), item.get("code", ""),
+                             item.get("name", ""), float(item.get("change_pct", 0)),
+                             int(item.get("board_count", 1)), item.get("seal_time", ""),
+                             float(item.get("turnover", 0) or 0), float(item.get("market_cap", 0) or 0),
+                             round(float(item.get("turnover_rate", 0) or 0), 2), item.get("title_stats", ""),
+                             item.get("industry", ""), float(item.get("latest_price", 0) or 0),
+                             1 if item.get("is_yizi") else 0, 1 if item.get("is_new_high") else 0,
+                             float(item.get("score", 0)), item.get("leader_type", ""),
+                             item.get("label", ""), item.get("theme", ""),
+                             int(data.get("total_limit_up", 0)), data.get("review", ""), "东方财富"),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存核心龙头数据错误: {e}")
+            return False
+
+    async def get_core_leader(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM core_leader WHERE trade_date = %s ORDER BY `rank` ASC",
+                        (trade_date,))
+                    rows = await cursor.fetchall()
+            if not rows:
+                return None
+            leaders = []
+            for row in rows:
+                leaders.append({
+                    "rank": row["rank"], "code": row["code"], "name": row["name"],
+                    "change_pct": float(row["change_pct"]) if row["change_pct"] else 0,
+                    "board_count": row["board_count"], "seal_time": row.get("seal_time", ""),
+                    "turnover": float(row["turnover"]) if row["turnover"] else None,
+                    "market_cap": float(row["market_cap"]) if row["market_cap"] else None,
+                    "turnover_rate": float(row["turnover_rate"]) if row["turnover_rate"] else None,
+                    "title_stats": row.get("title_stats", ""), "industry": row.get("industry", ""),
+                    "latest_price": float(row["latest_price"]) if row["latest_price"] else None,
+                    "is_yizi": bool(row.get("is_yizi", 0)),
+                    "is_new_high": bool(row.get("is_new_high", 0)),
+                    "score": float(row["score"]) if row["score"] else 0,
+                    "leader_type": row.get("leader_type", ""), "label": row.get("label", ""),
+                    "theme": row.get("theme", ""),
+                })
+            return {
+                "leaders": leaders,
+                "review": rows[0].get("review", "") if rows else "",
+                "total_limit_up": rows[0].get("total_limit_up", 0) if rows else 0,
+                "update_time": rows[0].get("trade_time", "").strftime("%Y-%m-%d %H:%M:%S")
+                if rows and rows[0].get("trade_time") else "",
+            }
+        except Exception as e:
+            logger.error(f"读取核心龙头数据错误: {e}")
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  概念映射缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_stock_concept_map(self, code_concept_map: dict) -> bool:
+        try:
+            today = date.today(); cutoff = today - timedelta(days=7)
+            rows = []
+            for code, concepts in code_concept_map.items():
+                if not code or not concepts: continue
+                for c in concepts:
+                    if c and str(c).strip():
+                        rows.append((code, str(c).strip(), today))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("DELETE FROM stock_concept_map WHERE update_date < %s", (cutoff,))
+                    await cursor.execute("DELETE FROM stock_concept_map WHERE update_date = %s", (today,))
+                    if rows:
+                        await cursor.executemany(
+                            "INSERT IGNORE INTO stock_concept_map (code, concept_name, update_date) "
+                            "VALUES (%s, %s, %s)", rows)
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存概念映射错误: {e}")
+            return False
+
+    # ══════════════════════════════════════════════════════════
+    #  概念板块快照
+    # ══════════════════════════════════════════════════════════
+
+    async def save_concept_board_snapshot(self, items: list, trade_date: date = None) -> bool:
+        if not items:
+            return False
+        if trade_date is None: trade_date = datetime.now().date()
+        try:
+            now = datetime.now()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "DELETE FROM hot_sectors WHERE trade_date = %s AND data_source = %s",
+                        (trade_date, "concept_board_realtime"))
+                    for idx, item in enumerate(items):
+                        await cursor.execute(
+                            """INSERT INTO hot_sectors
+                               (trade_date, trade_time, data_source, sector_name, concept_code,
+                                avg_change, limit_up_count, leader_stock, leader_code,
+                                leader_change, strength, stock_count, `rank`, up_count,
+                                down_count, net_money_flow, turnover)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                            (trade_date, now, "concept_board_realtime",
+                             item.get("sectorName", ""), item.get("sectorCode", ""),
+                             item.get("changePct", 0), int(item.get("limitUpCount", 0)),
+                             item.get("leaderStock", ""), item.get("leaderCode", ""),
+                             item.get("leaderChange", 0), item.get("strength", "轮动"),
+                             int(item.get("stockCount", 0)), idx + 1,
+                             int(item.get("upCount", 0)), int(item.get("downCount", 0)),
+                             item.get("mainNetFlow", 0), item.get("turnover", 0)),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存概念板块实时快照失败: {e}")
+            return False
+
+    async def get_concept_board_snapshot(self, trade_date: date = None, limit: int = 500) -> list:
+        if trade_date is None: trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM hot_sectors WHERE trade_date = %s AND data_source = 'concept_board_realtime' "
+                        "ORDER BY `rank` ASC LIMIT %s", (trade_date, limit))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    "sectorCode": str(row.get("concept_code", "")),
+                    "sectorName": str(row.get("sector_name", "")),
+                    "changePct": float(row.get("avg_change", 0)),
+                    "fiveDayChange": 0, "upCount": int(row.get("up_count", 0)),
+                    "downCount": int(row.get("down_count", 0)),
+                    "stockCount": int(row.get("stock_count", 0)),
+                    "leaderStock": str(row.get("leader_stock", "")),
+                    "leaderCode": str(row.get("leader_code", "")),
+                    "leaderChange": float(row.get("leader_change", 0)),
+                    "turnover": float(row.get("turnover", 0)),
+                    "mainNetFlow": float(row.get("net_money_flow", 0)),
+                    "strength": str(row.get("strength", "轮动")),
+                    "limitUpCount": int(row.get("limit_up_count", 0)),
+                    "tradeDate": str(row.get("trade_date", "")),
+                    "rank": int(row.get("rank", 0)),
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取概念板块实时快照失败: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  概念板块每日快照（含多日）
+    # ══════════════════════════════════════════════════════════
+
+    async def save_concept_board_daily(self, items: list, trade_date: date = None) -> bool:
+        if not items: return False
+        if trade_date is None: trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("DELETE FROM concept_board_daily WHERE trade_date = %s", (trade_date,))
+                    for item in items:
+                        await cursor.execute(
+                            """INSERT INTO concept_board_daily
+                               (trade_date, sector_code, sector_name, `rank`, change_pct,
+                                five_day_change, ten_day_change, board_index, up_count,
+                                down_count, limit_up_count, leader_stock, leader_code,
+                                leader_change, laggard_stock, laggard_code, laggard_change,
+                                net_money_flow, five_day_flow, ten_day_flow, stock_count)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                            (trade_date, item.get("sectorCode", ""), item.get("sectorName", ""),
+                             item.get("rank", 0), item.get("changePct", 0),
+                             item.get("fiveDayChange", 0), item.get("tenDayChange", 0),
+                             item.get("boardIndex", 0), item.get("upCount", 0),
+                             item.get("downCount", 0), item.get("limitUpCount", 0),
+                             item.get("leaderStock", ""), item.get("leaderCode", ""),
+                             item.get("leaderChange", 0), item.get("laggardStock", ""),
+                             item.get("laggardCode", ""), item.get("laggardChange", 0),
+                             item.get("netMoneyFlow", 0), item.get("fiveDayFlow", 0),
+                             item.get("tenDayFlow", 0), item.get("stockCount", 0)),
+                        )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存概念板块每日快照失败: {e}")
+            return False
+
+    async def get_concept_board_daily(self, trade_date: date = None, window: str = "今日", limit: int = 500) -> list:
+        if trade_date is None: trade_date = datetime.now().date()
+        sort_field = {"今日": "change_pct", "5日": "five_day_change", "10日": "ten_day_change"}.get(window, "change_pct")
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT * FROM concept_board_daily WHERE trade_date = %s "
+                        f"ORDER BY {sort_field} DESC LIMIT %s", (trade_date, limit))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    "sectorCode": str(row.get("sector_code", "")),
+                    "sectorName": str(row.get("sector_name", "")),
+                    "rank": int(row.get("rank", 0)),
+                    "changePct": float(row.get("change_pct", 0)),
+                    "fiveDayChange": float(row.get("five_day_change", 0)),
+                    "tenDayChange": float(row.get("ten_day_change", 0)),
+                    "boardIndex": float(row.get("board_index", 0)),
+                    "upCount": int(row.get("up_count", 0)),
+                    "downCount": int(row.get("down_count", 0)),
+                    "limitUpCount": int(row.get("limit_up_count", 0)),
+                    "leaderStock": str(row.get("leader_stock", "")),
+                    "leaderCode": str(row.get("leader_code", "")),
+                    "leaderChange": float(row.get("leader_change", 0)),
+                    "laggardStock": str(row.get("laggard_stock", "")),
+                    "laggardCode": str(row.get("laggard_code", "")),
+                    "laggardChange": float(row.get("laggard_change", 0)),
+                    "netMoneyFlow": float(row.get("net_money_flow", 0)),
+                    "fiveDayFlow": float(row.get("five_day_flow", 0)),
+                    "tenDayFlow": float(row.get("ten_day_flow", 0)),
+                    "stockCount": int(row.get("stock_count", 0)),
+                    "tradeDate": str(row.get("trade_date", "")),
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取概念板块每日快照失败: {e}")
+            return []
+
+    async def get_concept_board_dates(self, limit: int = 60) -> list:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT DISTINCT trade_date FROM concept_board_daily ORDER BY trade_date DESC LIMIT %s",
+                        (limit,))
+                    dates = [str(row['trade_date']) for row in await cursor.fetchall()]
+            return dates
+        except Exception as e:
+            logger.error(f"获取概念板块日期列表失败: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  板块领涨/领跌股明细
+    # ══════════════════════════════════════════════════════════
+
+    async def save_board_leader_stocks(self, board_code: str, leader_stocks: list,
+                                       laggard_stocks: list, trade_date: date = None) -> bool:
+        if trade_date is None: trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "DELETE FROM board_leader_stocks WHERE trade_date = %s AND board_code = %s",
+                        (trade_date, board_code))
+                    for i, s in enumerate(leader_stocks or []):
+                        await cursor.execute(
+                            "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                            "VALUES (%s,%s,%s,%s,%s,'leader',%s)",
+                            (trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                             s.get("changePct", 0), i + 1))
+                    for i, s in enumerate(laggard_stocks or []):
+                        await cursor.execute(
+                            "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                            "VALUES (%s,%s,%s,%s,%s,'laggard',%s)",
+                            (trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                             s.get("changePct", 0), i + 1))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存板块领涨/领跌股失败 ({board_code}): {e}")
+            return False
+
+    async def save_board_leader_stocks_batch(self, data_map: dict, trade_date: date = None) -> bool:
+        if trade_date is None: trade_date = datetime.now().date()
+        if not data_map: return False
+        try:
+            rows = []
+            for board_code, stocks in data_map.items():
+                for i, s in enumerate(stocks.get("leaderStocks", []) or []):
+                    rows.append((trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                                 s.get("changePct", 0), "leader", i + 1))
+                for i, s in enumerate(stocks.get("laggardStocks", []) or []):
+                    rows.append((trade_date, board_code, s.get("code", ""), s.get("name", ""),
+                                 s.get("changePct", 0), "laggard", i + 1))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("DELETE FROM board_leader_stocks WHERE trade_date = %s", (trade_date,))
+                    if rows:
+                        await cursor.executemany(
+                            "INSERT INTO board_leader_stocks (trade_date, board_code, stock_code, stock_name, change_pct, stock_type, sort_order) "
+                            "VALUES (%s,%s,%s,%s,%s,%s,%s)", rows)
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"批量保存板块领涨/领跌股失败: {e}")
+            return False
+
+    async def get_board_leader_stocks(self, trade_date: date = None, board_code: str = None) -> dict:
+        if trade_date is None: trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if board_code:
+                        await cursor.execute(
+                            "SELECT stock_code, stock_name, change_pct, stock_type, sort_order "
+                            "FROM board_leader_stocks WHERE trade_date = %s AND board_code = %s "
+                            "ORDER BY stock_type, sort_order", (trade_date, board_code))
+                        rows = await cursor.fetchall()
+                        result = {"leaderStocks": [], "laggardStocks": []}
+                        for row in rows:
+                            item = {"code": row["stock_code"], "name": row["stock_name"],
+                                    "changePct": float(row["change_pct"]) if row["change_pct"] else 0}
+                            if row["stock_type"] == "leader":
+                                result["leaderStocks"].append(item)
+                            else:
+                                result["laggardStocks"].append(item)
+                        return result
+                    else:
+                        await cursor.execute(
+                            "SELECT board_code, stock_code, stock_name, change_pct, stock_type, sort_order "
+                            "FROM board_leader_stocks WHERE trade_date = %s "
+                            "ORDER BY board_code, stock_type, sort_order", (trade_date,))
+                        rows = await cursor.fetchall()
+                        result = {}
+                        for row in rows:
+                            bc = row["board_code"]
+                            if bc not in result:
+                                result[bc] = {"leaderStocks": [], "laggardStocks": []}
+                            item = {"code": row["stock_code"], "name": row["stock_name"],
+                                    "changePct": float(row["change_pct"]) if row["change_pct"] else 0}
+                            if row["stock_type"] == "leader":
+                                result[bc]["leaderStocks"].append(item)
+                            else:
+                                result[bc]["laggardStocks"].append(item)
+                        return result
+        except Exception as e:
+            logger.error(f"读取板块领涨/领跌股失败: {e}")
+            return {} if board_code else {}
+
+    async def get_stock_concept_map(self, code: str = None) -> dict:
+        try:
+            today = date.today()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if code:
+                        await cursor.execute(
+                            "SELECT concept_name FROM stock_concept_map WHERE code = %s AND update_date = %s",
+                            (code, today))
+                        return {str(row['concept_name']) for row in await cursor.fetchall() if row['concept_name']}
+                    else:
+                        await cursor.execute(
+                            "SELECT code, concept_name FROM stock_concept_map WHERE update_date = %s ORDER BY code",
+                            (today,))
+                        result = {}
+                        for row in await cursor.fetchall():
+                            sc, cn = str(row['code']) if row.get('code') else "", str(row['concept_name']) if row.get('concept_name') else ""
+                            if sc and cn: result.setdefault(sc, []).append(cn)
+                        return result
+        except Exception as e:
+            logger.error(f"读取概念映射错误: {e}")
+            return {} if code else {}
+
+    # ══════════════════════════════════════════════════════════
+    #  题材趋势缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_theme_trend_cache(self, trade_date: date, period: int,
+                                     data_type: str, data: list, total_count: int) -> bool:
+        """保存题材趋势计算结果缓存"""
+        import json as _json
+        try:
+            data_json = _json.dumps(data, ensure_ascii=False, default=str)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO theme_trend_cache
+                           (trade_date, period, data_type, data_json, total_count)
+                           VALUES (%s,%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           data_json=new.data_json, total_count=new.total_count""",
+                        (trade_date, period, data_type, data_json, total_count))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存题材趋势缓存失败 ({data_type}, {trade_date}): {e}")
+            return False
+
+    async def get_theme_trend_cache(self, trade_date: date, period: int,
+                                    data_type: str) -> list:
+        """读取题材趋势缓存"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT data_json, total_count FROM theme_trend_cache "
+                        "WHERE trade_date = %s AND period = %s AND data_type = %s",
+                        (trade_date, period, data_type))
+                    row = await cursor.fetchone()
+            if row:
+                data = _json.loads(row["data_json"])
+                return data
+            return []
+        except Exception as e:
+            logger.error(f"读取题材趋势缓存失败 ({data_type}, {trade_date}): {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  题材搜索结果缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_theme_search_cache(self, keyword: str, trade_date: date,
+                                      items: list, total_count: int) -> bool:
+        """保存题材搜索结果缓存"""
+        import json as _json
+        try:
+            data_json = _json.dumps(items, ensure_ascii=False, default=str)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO theme_search_cache
+                           (keyword, trade_date, result_json, total_count)
+                           VALUES (%s,%s,%s,%s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           result_json=new.result_json, total_count=new.total_count""",
+                        (keyword, trade_date, data_json, total_count))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存题材搜索缓存失败 ({keyword}): {e}")
+            return False
+
+    async def get_theme_search_cache(self, keyword: str, trade_date: date) -> list:
+        """读取题材搜索结果缓存"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT result_json FROM theme_search_cache "
+                        "WHERE keyword = %s AND trade_date = %s",
+                        (keyword, trade_date))
+                    row = await cursor.fetchone()
+            if row:
+                return _json.loads(row["result_json"])
+            return []
+        except Exception as e:
+            logger.error(f"读取题材搜索缓存失败 ({keyword}): {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  封板资金数据缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_news_limit_stocks_cache(self, trade_date, groups_data: dict) -> bool:
+        """保存封板资金缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO news_limit_stocks_cache (trade_date, groups_data)
+                           VALUES (%s, %s)
+                           ON DUPLICATE KEY UPDATE groups_data = VALUES(groups_data)""",
+                        (trade_date, _json.dumps(groups_data, ensure_ascii=False))
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_news_limit_stocks_cache(self, trade_date) -> dict:
+        """获取封板资金缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT groups_data FROM news_limit_stocks_cache WHERE trade_date = %s",
+                        (trade_date,)
+                    )
+                    row = await cursor.fetchone()
+                    if row and row['groups_data']:
+                        if isinstance(row['groups_data'], str):
+                            return _json.loads(row['groups_data'])
+                        return row['groups_data']
+                    return None
+        except Exception as e:
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  市场总涨幅缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_market_increase_cache(self, trade_date: str, period_days: int, sub_tab: str, data: dict) -> bool:
+        """保存市场总涨幅缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO market_increase_cache (trade_date, period_days, sub_tab, data_json)
+                           VALUES (%s, %s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE data_json = new.data_json""",
+                        (trade_date, period_days, sub_tab, _json.dumps(data, ensure_ascii=False))
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_market_increase_cache(self, trade_date: str, period_days: int, sub_tab: str):
+        """读取市场总涨幅缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM market_increase_cache 
+                           WHERE trade_date = %s AND period_days = %s AND sub_tab = %s""",
+                        (trade_date, period_days, sub_tab)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            return None
+
+    # ══════════════════════════════════════════════════════════
+    #  严重异动监控缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_anomaly_cache(self, trade_date: str, tab_type: str, data: dict) -> bool:
+        """保存严重异动监控缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO anomaly_monitor_cache (trade_date, tab_type, data_json)
+                           VALUES (%s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE data_json = new.data_json""",
+                        (trade_date, tab_type, _json.dumps(data, ensure_ascii=False))
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_anomaly_cache(self, trade_date: str, tab_type: str):
+        """读取严重异动监控缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM anomaly_monitor_cache 
+                           WHERE trade_date = %s AND tab_type = %s""",
+                        (trade_date, tab_type)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            return None
+
+    async def save_hot_money_stat_cache(self, trade_date: str, period_days: int, yyb_code: str, data_type: str, data: dict) -> bool:
+        """保存游资统计页面的缓存数据"""
+        import json as _json
+        try:
+            json_str = _json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO hot_money_stat_cache (trade_date, period_days, yyb_code, data_type, data_json)
+                           VALUES (%s, %s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)""",
+                        (trade_date, period_days, yyb_code, data_type, json_str)
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            return False
+
+    async def get_hot_money_stat_cache(self, trade_date: str, period_days: int, yyb_code: str, data_type: str):
+        """读取游资统计页面的缓存数据"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM hot_money_stat_cache 
+                           WHERE trade_date = %s AND period_days = %s AND yyb_code = %s AND data_type = %s""",
+                        (trade_date, period_days, yyb_code, data_type)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            return None
