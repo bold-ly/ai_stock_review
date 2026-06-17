@@ -13,13 +13,14 @@
       <!-- 用户信息与下拉 -->
       <el-dropdown trigger="click" @command="handleCommand">
         <div class="user-info">
-          <span class="phone-number">13288889999</span>
+          <span class="phone-number">{{ displayName }}</span>
           <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-          <el-avatar :size="32" class="user-avatar">某</el-avatar>
+          <el-avatar :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
         </div>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item command="logout">退出登录</el-dropdown-item>
+            <el-dropdown-item command="member">会员中心</el-dropdown-item>
+            <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -28,18 +29,45 @@
 </template>
 
 <script setup>
+import { ref, computed, onMounted } from 'vue'
 import { Bell, ArrowDown } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 const router = useRouter()
+const user = ref({ username: '', phone: '' })
+
+// 从 localStorage 读取当前用户信息
+function loadUser() {
+  try {
+    const stored = localStorage.getItem('auth_user')
+    if (stored) {
+      user.value = JSON.parse(stored)
+    }
+  } catch {
+    user.value = { username: '', phone: '' }
+  }
+}
+
+const displayName = computed(() => {
+  return user.value.phone || user.value.username || '未设置'
+})
+
+const avatarText = computed(() => {
+  const name = user.value.username || '用'
+  return name.charAt(0).toUpperCase()
+})
+
+onMounted(loadUser)
 
 const handleCommand = (command) => {
   if (command === 'logout') {
-    // 模拟退出登录逻辑
-    localStorage.removeItem('mock_token')
+    localStorage.removeItem('auth_token')
+    localStorage.removeItem('auth_user')
     ElMessage.success('已退出登录')
     router.push('/login')
+  } else if (command === 'member') {
+    router.push('/member-center')
   }
 }
 </script>

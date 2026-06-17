@@ -1,8 +1,9 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import router from '@/router'
 
-const baseURL = import.meta.env.VITE_API_BASE_URL !== undefined 
-  ? import.meta.env.VITE_API_BASE_URL 
+const baseURL = import.meta.env.VITE_API_BASE_URL !== undefined
+  ? import.meta.env.VITE_API_BASE_URL
   : '';
 
 // 创建axios实例
@@ -14,7 +15,11 @@ const service = axios.create({
 // 请求拦截器
 service.interceptors.request.use(
   config => {
-    // 在发送请求之前做些什么
+    // 从 localStorage 读取 token 并添加到请求头
+    const token = localStorage.getItem('auth_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
     return config
   },
   error => {
@@ -56,6 +61,12 @@ service.interceptors.response.use(
           break
         case 401:
           message = '未授权，请重新登录'
+          // 清除过期 token 并跳转到登录页
+          localStorage.removeItem('auth_token')
+          localStorage.removeItem('auth_user')
+          if (router.currentRoute.value.path !== '/login') {
+            router.push('/login')
+          }
           break
         case 403:
           message = '拒绝访问'

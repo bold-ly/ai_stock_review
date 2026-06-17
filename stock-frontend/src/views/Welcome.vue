@@ -224,6 +224,7 @@ import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { TrendCharts, Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { login as loginApi, register as registerApi } from '@/api/auth'
 
 const router = useRouter()
 
@@ -258,15 +259,33 @@ const loginForm = reactive({
   remember: false
 })
 
-const handleLogin = () => {
+const loginLoading = ref(false)
+
+const handleLogin = async () => {
   if (!loginForm.username || !loginForm.password) {
     ElMessage.warning('请输入账号和密码')
     return
   }
-  // Mock login success
-  localStorage.setItem('mock_token', 'token_' + Date.now())
-  ElMessage.success('登录成功！')
-  router.push('/dashboard')
+  loginLoading.value = true
+  try {
+    const res = await loginApi({
+      username: loginForm.username,
+      password: loginForm.password
+    })
+    if (res.success) {
+      localStorage.setItem('auth_token', res.data.token.access_token)
+      localStorage.setItem('auth_user', JSON.stringify(res.data.user))
+      ElMessage.success('登录成功！')
+      router.push('/dashboard')
+    } else {
+      ElMessage.error(res.message || '登录失败')
+    }
+  } catch (err) {
+    const msg = err.response?.data?.detail || '登录失败，请检查网络连接'
+    ElMessage.error(msg)
+  } finally {
+    loginLoading.value = false
+  }
 }
 
 // Register Form
@@ -278,7 +297,9 @@ const registerForm = reactive({
   inviteCode: ''
 })
 
-const handleRegister = () => {
+const registerLoading = ref(false)
+
+const handleRegister = async () => {
   if (!registerForm.phone && !registerForm.email) {
     ElMessage.warning('请输入手机号或邮箱')
     return
@@ -287,10 +308,27 @@ const handleRegister = () => {
     ElMessage.warning('两次输入密码不一致')
     return
   }
-  // Mock register success
-  localStorage.setItem('mock_token', 'token_' + Date.now())
-  ElMessage.success('注册成功！')
-  router.push('/dashboard')
+  registerLoading.value = true
+  try {
+    const res = await registerApi({
+      username: registerForm.phone || registerForm.email,
+      phone: registerForm.phone || undefined,
+      email: registerForm.email || undefined,
+      password: registerForm.password,
+      inviteCode: registerForm.inviteCode || undefined
+    })
+    if (res.success) {
+      ElMessage.success('注册成功，请登录！')
+      showLoginPanel('login')
+    } else {
+      ElMessage.error(res.message || '注册失败')
+    }
+  } catch (err) {
+    const msg = err.response?.data?.detail || '注册失败，请检查网络连接'
+    ElMessage.error(msg)
+  } finally {
+    registerLoading.value = false
+  }
 }
 
 // Preview Modal State

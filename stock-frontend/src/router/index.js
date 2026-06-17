@@ -233,7 +233,7 @@ router.beforeEach((to, from, next) => {
     document.title = `${to.meta.title} - 股市复盘系统`
   }
 
-  const token = localStorage.getItem('mock_token')
+  const token = localStorage.getItem('auth_token')
   if (to.path !== '/login' && !token) {
     next('/login')
   } else if (to.path === '/login' && token) {

@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     # QMT 远程服务器地址（为空则使用本地 xtquant）
     QMT_SERVER_URL: str = ""
 
+    # JWT 认证配置
+    SECRET_KEY: str = "stock_ai_system_jwt_secret_key_2026_change_in_production"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
+
     class Config:
         env_file = ".env"
 

@@ -1,0 +1,234 @@
+"""
+用户认证服务层
+提供用户注册、登录、信息查询等业务逻辑
+"""
+import logging
+from datetime import datetime, date
+from typing import Optional, Dict, Any
+
+from core.security import hash_password, verify_password, create_access_token
+from stock_ai_system.db_manager_async import get_async_db
+
+logger = logging.getLogger(__name__)
+
+# ── 会员等级映射 ──────────────────────────────────────────
+
+VIP_LEVEL_MAP = {
+    0: {"name": "VIP0", "user_level": "普通用户", "status": "您还不是会员"},
+    1: {"name": "VIP1", "user_level": "VIP1会员", "status": "月度会员·基础版"},
+    2: {"name": "VIP2", "user_level": "VIP2会员", "status": "季度会员·进阶版"},
+    3: {"name": "VIP3", "user_level": "VIP3会员", "status": "年度会员·专业版"},
+    4: {"name": "SVIP", "user_level": "SVIP会员", "status": "永久会员·终身权益"},
+}
+
+# ── 会员权益映射 ──────────────────────────────────────────
+
+VIP_RIGHTS_MAP = {
+    0: {"pages": "首页、新闻、数据看板", "market": "延迟15分钟"},
+    1: {"pages": "首页、新闻、数据看板、涨停复盘", "market": "延迟10分钟"},
+    2: {"pages": "首页、新闻、题材、情绪、热点、数据看板、涨停复盘", "market": "延迟5分钟"},
+    3: {"pages": "首页、新闻、题材、情绪、热点、数据看板、涨停复盘、游资龙虎榜、板块轮动", "market": "实时无延迟"},
+    4: {"pages": "全部页面无限制", "market": "极速版无延迟"},
+}
+
+# ── 会员方案 ──────────────────────────────────────────────
+
+MEMBER_PLANS = [
+    {
+        "id": "vip1", "title": "VIP 1", "price": "30", "unit": "/月",
+        "subtitle": "月度会员·基础版",
+        "features": ["可查看页面新增: 首页、新闻、数据看板、涨停复盘", "实时行情推送: 延迟10分钟", "在线客服支持: 及时处理问题"],
+        "cardFeatures": ["可查看页面：首页、新闻、数据看板、涨停复盘", "实时行情推送", "在线客服支持"],
+        "isRecommend": False, "isSuperValue": False,
+    },
+    {
+        "id": "vip2", "title": "VIP 2", "price": "78", "unit": "/季",
+        "subtitle": "季度会员·进阶版",
+        "features": ["可查看页面新增: 首页、新闻、题材、情绪、热点、数据看板、涨停复盘", "实时行情推送: 延迟5分钟", "在线客服支持: 优先处理"],
+        "cardFeatures": ["可查看页面：首页、新闻、题材、情绪、热点、数据看板、涨停复盘", "实时行情推送", "在线客服支持"],
+        "isRecommend": False, "isSuperValue": False,
+    },
+    {
+        "id": "vip3", "title": "VIP 3", "price": "288", "unit": "/年",
+        "subtitle": "年度会员·专业版",
+        "features": ["可查看页面新增: 全部页面", "实时行情推送: 实时无延迟", "在线客服支持: 专属客服1对1"],
+        "cardFeatures": ["可查看页面：全部页面", "实时行情推送", "在线客服支持"],
+        "isRecommend": True, "isSuperValue": False,
+    },
+    {
+        "id": "svip", "title": "SVIP", "price": "1188", "unit": "/月",
+        "subtitle": "永久会员·终身权益",
+        "features": ["可查看所有页面无限制", "实时行情推送: 极速版无延迟", "在线客服支持: 专家级专属服务"],
+        "cardFeatures": ["可查看页面：全部页面", "实时行情推送", "在线客服支持"],
+        "isRecommend": False, "isSuperValue": True,
+    },
+]
+
+
+class AuthService:
+    """用户认证服务"""
+
+    @property
+    def _db(self):
+        return get_async_db()
+
+    # ── 注册 ──────────────────────────────────────────────
+
+    async def register(self, username: str, password: str,
+                       phone: Optional[str] = None,
+                       email: Optional[str] = None,
+                       invite_code: Optional[str] = None) -> Dict[str, Any]:
+        """用户注册"""
+        # 1. 检查用户名是否已存在
+        existing = await self._db.get_user_by_username(username)
+        if existing:
+            return {"success": False, "message": "用户名已被注册"}
+
+        # 2. 检查手机号是否已存在
+        if phone:
+            existing_phone = await self._db.get_user_by_phone(phone)
+            if existing_phone:
+                return {"success": False, "message": "手机号已被注册"}
+
+        # 3. 密码哈希
+        password_hash = hash_password(password)
+
+        # 4. 入库
+        user_id = await self._db.create_user(
+            username=username,
+            password_hash=password_hash,
+            phone=phone or "",
+            email=email or "",
+        )
+
+        if not user_id:
+            return {"success": False, "message": "注册失败，请稍后重试"}
+
+        logger.info(f"新用户注册成功: {username} (id={user_id})")
+
+        return {
+            "success": True,
+            "message": "注册成功",
+            "user_id": user_id,
+        }
+
+    # ── 登录 ──────────────────────────────────────────────
+
+    async def login(self, username: str, password: str) -> Dict[str, Any]:
+        """用户登录，成功返回 token 和用户信息"""
+        # 1. 查找用户（支持用户名/手机号/邮箱）
+        user = await self._db.get_user_by_login(username)
+        if not user:
+            return {"success": False, "message": "用户名或密码错误"}
+
+        # 2. 验证密码
+        if not verify_password(password, user.get("password_hash", "")):
+            return {"success": False, "message": "用户名或密码错误"}
+
+        # 3. 检查是否激活
+        if not user.get("is_active", 1):
+            return {"success": False, "message": "账号已被禁用"}
+
+        # 4. 生成 JWT
+        access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
+
+        # 5. 构造用户信息
+        vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
+        user_response = {
+            "id": user["id"],
+            "username": user["username"],
+            "phone": user.get("phone", ""),
+            "email": user.get("email", ""),
+            "vip_level": user.get("vip_level", 0),
+            "vip_name": vip_info["name"],
+            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
+            "is_active": bool(user.get("is_active", 1)),
+            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+        }
+
+        logger.info(f"用户登录成功: {username}")
+
+        return {
+            "success": True,
+            "message": "登录成功",
+            "token": {"access_token": access_token, "token_type": "bearer"},
+            "user": user_response,
+        }
+
+    # ── 获取当前用户 ──────────────────────────────────────
+
+    async def get_current_user(self, username: str) -> Optional[Dict[str, Any]]:
+        """根据用户名获取用户信息"""
+        user = await self._db.get_user_by_username(username)
+        if not user:
+            return None
+        vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
+        return {
+            "id": user["id"],
+            "username": user["username"],
+            "phone": user.get("phone", ""),
+            "email": user.get("email", ""),
+            "vip_level": user.get("vip_level", 0),
+            "vip_name": vip_info["name"],
+            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
+            "is_active": bool(user.get("is_active", 1)),
+            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+        }
+
+    # ── 获取会员信息 ──────────────────────────────────────
+
+    async def get_member_info(self, username: str) -> Dict[str, Any]:
+        """获取用户会员信息（含权益）"""
+        user = await self._db.get_user_by_username(username)
+        if not user:
+            return {"success": False, "message": "用户不存在"}
+
+        vip_level = user.get("vip_level", 0)
+        vip_info = VIP_LEVEL_MAP.get(vip_level, VIP_LEVEL_MAP[0])
+        rights = VIP_RIGHTS_MAP.get(vip_level, VIP_RIGHTS_MAP[0])
+
+        # 格式化手机号（脱敏）
+        phone = user.get("phone", "") or ""
+        if len(phone) == 11:
+            phone = phone[:3] + "****" + phone[7:]
+
+        # 格式化会员有效期
+        expire_at = user.get("vip_expire_at")
+        if expire_at:
+            if isinstance(expire_at, (date, datetime)):
+                validity = expire_at.strftime("%Y-%m-%d")
+            else:
+                validity = str(expire_at)[:10]
+        else:
+            validity = "无"
+
+        # 格式化注册时间
+        created_at = user.get("created_at")
+        if created_at:
+            if isinstance(created_at, (date, datetime)):
+                register_time = created_at.strftime("%Y-%m-%d")
+            else:
+                register_time = str(created_at)[:10]
+        else:
+            register_time = ""
+
+        return {
+            "success": True,
+            "data": {
+                "phone": phone or "未绑定",
+                "vip_level": vip_level,
+                "vip_name": vip_info["name"],
+                "status_text": vip_info["status"],
+                "user_level": vip_info["user_level"],
+                "validity": validity,
+                "email": user.get("email", "") or "未绑定",
+                "register_time": register_time,
+                "current_rights": rights,
+            },
+        }
+
+    # ── 获取会员方案 ──────────────────────────────────────
+
+    async def get_member_plans(self) -> Dict[str, Any]:
+        """获取会员方案列表"""
+        return {"success": True, "data": MEMBER_PLANS}

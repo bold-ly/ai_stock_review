@@ -551,7 +551,25 @@ class AsyncDatabaseManager:
                 data_json LONGTEXT NOT NULL COMMENT 'JSON数据',
                 update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_listed_stat (trade_date, period_days, data_type)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 用户表 ---
+            """CREATE TABLE IF NOT EXISTS users (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                username VARCHAR(50) NOT NULL,
+                phone VARCHAR(20) DEFAULT '',
+                email VARCHAR(100) DEFAULT '',
+                password_hash VARCHAR(255) NOT NULL,
+                vip_level TINYINT DEFAULT 0 COMMENT '0=普通用户 1=VIP1 2=VIP2 3=VIP3 4=SVIP',
+                vip_expire_at DATETIME NULL COMMENT '会员到期时间',
+                is_active TINYINT(1) DEFAULT 1 COMMENT '1=激活 0=禁用',
+                last_login_at DATETIME NULL COMMENT '最后登录时间',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_username (username),
+                UNIQUE KEY uk_phone (phone),
+                INDEX idx_email (email)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -2319,7 +2337,7 @@ class AsyncDatabaseManager:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
-                        """SELECT data_json FROM hot_money_stat_cache 
+                        """SELECT data_json FROM hot_money_stat_cache
                            WHERE trade_date = %s AND period_days = %s AND yyb_code = %s AND data_type = %s""",
                         (trade_date, period_days, yyb_code, data_type)
                     )
@@ -2331,3 +2349,104 @@ class AsyncDatabaseManager:
             return None
         except Exception as e:
             return None
+
+    # ══════════════════════════════════════════════════════════
+    #  用户系统
+    # ══════════════════════════════════════════════════════════
+
+    async def create_user(self, username: str, password_hash: str,
+                          phone: str = "", email: str = "") -> Optional[int]:
+        """创建用户，返回新用户 ID"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO users (username, phone, email, password_hash)
+                           VALUES (%s, %s, %s, %s)""",
+                        (username, phone, email, password_hash),
+                    )
+                    user_id = cursor.lastrowid
+                await conn.commit()
+            return user_id
+        except Exception as e:
+            logger.error(f"创建用户失败: {e}")
+            return None
+
+    async def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
+        """根据用户名查询用户"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM users WHERE username = %s", (username,)
+                    )
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as e:
+            logger.error(f"查询用户失败 ({username}): {e}")
+            return None
+
+    async def get_user_by_phone(self, phone: str) -> Optional[Dict[str, Any]]:
+        """根据手机号查询用户"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM users WHERE phone = %s", (phone,)
+                    )
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as e:
+            logger.error(f"查询用户失败 (phone={phone}): {e}")
+            return None
+
+    async def get_user_by_login(self, login: str) -> Optional[Dict[str, Any]]:
+        """根据用户名/手机号/邮箱查询用户（登录用）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT * FROM users
+                           WHERE username = %s OR phone = %s OR email = %s
+                           LIMIT 1""",
+                        (login, login, login),
+                    )
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as e:
+            logger.error(f"登录查询用户失败 ({login}): {e}")
+            return None
+
+    async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
+        """更新用户信息"""
+        if not updates:
+            return False
+        try:
+            set_clause = ", ".join(f"{k} = %s" for k in updates)
+            values = list(updates.values()) + [username]
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"UPDATE users SET {set_clause} WHERE username = %s",
+                        values,
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"更新用户失败 ({username}): {e}")
+            return False
+
+    async def record_login(self, username: str) -> bool:
+        """记录最后登录时间"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "UPDATE users SET last_login_at = NOW() WHERE username = %s",
+                        (username,),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"记录登录时间失败 ({username}): {e}")
+            return False
