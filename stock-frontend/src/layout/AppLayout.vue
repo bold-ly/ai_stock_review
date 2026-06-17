@@ -5,6 +5,9 @@
 
     <!-- 右侧内容区 -->
     <div class="layout-right" :class="{ 'sidebar-collapsed': collapsed }">
+      <!-- 顶部操作栏 -->
+      <TopHeader />
+
       <!-- 顶部动态标签栏 -->
       <DynamicTabs />
 
@@ -23,6 +26,7 @@
 <script setup>
 import { computed } from 'vue'
 import SidebarMenu from './SidebarMenu.vue'
+import TopHeader from './TopHeader.vue'
 import DynamicTabs from './DynamicTabs.vue'
 import { useMenu } from '@/composables/useMenu'
 
