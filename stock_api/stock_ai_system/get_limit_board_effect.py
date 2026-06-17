@@ -1,266 +1,231 @@
 """
-获取打板效应数据并存入数据库
-包括：昨日非一字涨停股票总数、开盘收益分布、打板成功率、打板盈利率等
+获取打板效应数据（异步版）
+数据来源: AKShare(昨日涨停池) + QMT(今日实时行情)
 """
-import akshare as ak
-import tushare as ts
-import pandas as pd
-import time
-import random
+import logging
 from datetime import datetime, timedelta
-from db_manager import DatabaseManager
+from typing import Optional, Dict, Any, List
 
-# Tushare配置
-TUSHARE_TOKEN = "4c57573e64c0e10e9b86b7c3f051c96d032d2ba81282bdefa01d8640"  # 请替换为你的tushare token
-ts.set_token(TUSHARE_TOKEN)
-pro = ts.pro_api()
+import akshare as ak
+import pandas as pd
+
+from db_manager_async import get_async_db
+
+logger = logging.getLogger(__name__)
+
+# QMT symbol 转换: 6位代码 → xtdata 格式
+try:
+    from xtquant import xtdata
+except ImportError:
+    xtdata = None
 
 
-def add_anti_crawler_delay():
-    """添加反爬虫延迟"""
-    delay = random.uniform(1, 3)
-    time.sleep(delay)
+def _ak_code_to_qmt(code: str) -> str:
+    """将 AKShare 6位代码转为 QMT symbol 格式"""
+    code = str(code).zfill(6)
+    if code.startswith("8") or code.startswith("4"):
+        return f"{code}.BJ"
+    elif code.startswith("6") or code.startswith("11"):
+        return f"{code}.SH"
+    else:
+        return f"{code}.SZ"
 
 
-def get_limit_board_effect(retry_count: int = 3):
+def _is_trading_time() -> bool:
+    """判断当前是否在 A 股连续竞价时段（9:30-15:00）"""
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return False
+    minutes = now.hour * 60 + now.minute
+    return 570 <= minutes <= 900  # 9:30 ~ 15:00
+
+
+async def _fetch_yesterday_limit_up_pool(retry_count: int = 3) -> List[str]:
     """
-    获取打板效应数据
-    包括：昨日非一字涨停股票总数、开盘收益分布、打板成功率、打板盈利率
-    
-    返回:
-        dict: 包含所有打板效应数据的字典
+    获取昨日非一字涨停股票代码列表（优先读 DB，无则调 AKShare）
     """
-    print("=" * 60)
-    print("开始获取打板效应数据")
-    print("=" * 60)
-    print()
-    
+    db = get_async_db()
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y%m%d")
+
+    # 1. 尝试从 limit_up_stocks 表读取昨日涨停股（board_count=1, 非一字）
+    from dateutil.parser import parse as parse_date
+    try:
+        yesterday_date = (datetime.now() - timedelta(days=1)).date()
+        stocks = await db.get_limit_up_stocks(trade_date=yesterday_date)
+        if stocks:
+            # 过滤一字板: 首次涨停时间=09:25 且开盘即涨停 → 排除
+            codes = []
+            for s in stocks:
+                first_time = str(s.get("first_limit_time", ""))
+                if first_time != "09:25:00":
+                    codes.append(str(s.get("code", "")))
+            if codes:
+                logger.info(f"从 DB 读取昨日非一字涨停: {len(codes)} 只")
+                return codes
+    except Exception as e:
+        logger.warning(f"从 DB 读取昨日涨停股失败: {e}")
+
+    # 2. DB 无数据，调用 AKShare
+    logger.info("AKShare 拉取昨日涨停池...")
+    for attempt in range(retry_count):
+        try:
+            df = ak.stock_zt_pool_previous_em(date=yesterday)
+            if df is not None and not df.empty:
+                # 排除一字板: 首次涨停时间 == '09:25:00'
+                if "首次涨停时间" in df.columns:
+                    df = df[df["首次涨停时间"] != "09:25:00"]
+                codes = df["代码"].astype(str).tolist()
+                logger.info(f"AKShare 昨日非一字涨停: {len(codes)} 只")
+                return codes
+        except Exception as e:
+            if attempt < retry_count - 1:
+                import asyncio
+                await asyncio.sleep(2 * (attempt + 1))
+            else:
+                logger.error(f"AKShare 获取昨日涨停池失败: {e}")
+
+    return []
+
+
+async def get_limit_board_effect(retry_count: int = 3) -> Optional[Dict[str, Any]]:
+    """
+    获取打板效应数据（异步版）
+    - 昨日涨停池: AKShare（全天不变，DB 缓存优先）
+    - 今日行情: QMT xtdata.get_full_tick（本地实时）
+    - 保存: db_manager_async
+    """
+    db = get_async_db()
+
+    # ── Step 1: 盘前不拉今日行情 ──────────────────────────
+    if not _is_trading_time():
+        logger.info("非交易时段，从 DB 读取最新打板效应数据")
+        return await db.get_limit_board_effect()
+
+    # ── Step 2: 获取昨日非一字涨停股票代码 ──────────────────
+    yesterday_codes = await _fetch_yesterday_limit_up_pool(retry_count)
+    if not yesterday_codes:
+        logger.warning("未获取到昨日涨停股票列表，回退到 DB 历史数据")
+        return await db.get_limit_board_effect()
+
+    # ── Step 3: 通过 QMT 获取今日实时行情 ───────────────────
+    if xtdata is None:
+        logger.error("xtquant 不可用，回退到 DB 历史数据")
+        return await db.get_limit_board_effect()
+
+    qmt_symbols = [_ak_code_to_qmt(c) for c in yesterday_codes]
+    logger.info(f"QMT 获取 {len(qmt_symbols)} 只股票的今日行情...")
+
+    try:
+        ticks = xtdata.get_full_tick(qmt_symbols)
+    except Exception as e:
+        logger.error(f"QMT get_full_tick 失败: {e}")
+        return await db.get_limit_board_effect()
+
+    if not ticks:
+        logger.warning("QMT 返回空数据")
+        return await db.get_limit_board_effect()
+
+    # ── Step 4: 计算涨跌幅并生成分布 ────────────────────────
     today = datetime.now().strftime("%Y%m%d")
-    
-    # 1. 获取昨日涨停池数据
-    print("【1/3】获取昨日涨停池数据")
-    df_yesterday = None
-    for attempt in range(retry_count):
-        try:
-            if attempt > 0:
-                time.sleep(attempt * 2)
-            
-            print(f"  → 尝试获取昨日涨停数据 (尝试 {attempt + 1}/{retry_count})...")
-            add_anti_crawler_delay()
-            df_yesterday = ak.stock_zt_pool_em(date=yesterday)
-            
-            if df_yesterday is not None and not df_yesterday.empty:
-                print(f"  ✓ 获取成功，昨日涨停 {len(df_yesterday)} 只")
-                break
-        except Exception as e:
-            if attempt == retry_count - 1:
-                print(f"  ✗ 获取失败: {e}")
-    
-    if df_yesterday is None or df_yesterday.empty:
-        print("  → 尝试从数据库读取历史数据...")
-        db_manager = DatabaseManager()
-        return db_manager.get_limit_board_effect()
-    
-    print()
-    
-    # 2. 筛选非一字涨停股票
-    print("【2/3】筛选非一字涨停股票")
-    # 一字涨停特征：首次涨停时间在09:25（集合竞价）或开盘价等于涨停价
-    non_yizi_stocks = []
-    
-    if '首次涨停时间' in df_yesterday.columns:
-        # 排除首次涨停时间为09:25的股票（集合竞价一字板）
-        df_non_yizi = df_yesterday[df_yesterday['首次涨停时间'] != '09:25:00']
-        non_yizi_stocks = df_non_yizi['代码'].tolist()
-        print(f"  ✓ 昨日非一字涨停: {len(non_yizi_stocks)} 只")
-    else:
-        # 如果没有首次涨停时间字段，使用全部涨停股
-        non_yizi_stocks = df_yesterday['代码'].tolist()
-        print(f"  ✓ 昨日涨停股票: {len(non_yizi_stocks)} 只（无法区分一字板）")
-    
-    print()
-    
-    # 3. 获取今日行情数据
-    print("【3/3】获取今日行情数据")
-    df_today = None
-    for attempt in range(retry_count):
-        try:
-            if attempt > 0:
-                wait_time = attempt * 2
-                print(f"  等待 {wait_time} 秒后重试...")
-                time.sleep(wait_time)
-            
-            print(f"  → 使用Tushare获取今日行情 (尝试 {attempt + 1}/{retry_count})...")
-            time.sleep(0.5)  # Tushare限流
-            
-            # 使用Tushare获取今日行情
-            df_today = pro.daily(trade_date=today)
-            
-            if df_today is not None and not df_today.empty:
-                # 转换为6位代码格式
-                df_today['代码'] = df_today['ts_code'].apply(lambda x: x.split('.')[0])
-                df_today['涨跌幅'] = df_today['pct_chg']
-                print(f"  ✓ 获取成功，共 {len(df_today)} 只股票")
-                break
-        except Exception as e:
-            if attempt == retry_count - 1:
-                print(f"  ✗ Tushare获取失败: {e}")
-    
-    if df_today is None or df_today.empty:
-        print("  → 尝试从数据库读取历史数据...")
-        db_manager = DatabaseManager()
-        return db_manager.get_limit_board_effect()
-    
-    print()
-    
-    # 4. 计算打板效应数据
-    print("【计算】打板效应统计")
-    
-    # 筛选昨日非一字涨停股票的今日表现
-    df_performance = df_today[df_today['代码'].isin(non_yizi_stocks)]
-    
-    if df_performance.empty:
-        print("  ✗ 未找到昨日涨停股的今日数据")
-        db_manager = DatabaseManager()
-        return db_manager.get_limit_board_effect()
-    
-    # 昨日非一字涨停股票总数
-    non_yizi_count = len(non_yizi_stocks)
-    
-    # 开盘收益分布（按涨跌幅区间统计）
+
+    performance_list = []
+    for code in yesterday_codes:
+        symbol = _ak_code_to_qmt(code)
+        tick = ticks.get(symbol)
+        if not tick:
+            continue
+        last_price = tick.get("lastPrice", 0)
+        pre_close = tick.get("lastClose", 0)
+        if pre_close <= 0:
+            continue
+        change_pct = (last_price - pre_close) / pre_close * 100
+        performance_list.append({"code": code, "change_pct": change_pct})
+
+    if not performance_list:
+        logger.warning("QMT 数据中未找到昨日涨停股")
+        return await db.get_limit_board_effect()
+
+    df_perf = pd.DataFrame(performance_list)
+
+    # ── Step 5: 统计分析 ────────────────────────────────────
+    non_yizi_count = len(yesterday_codes)
+
+    # 分布区间
     distribution = {
-        'down_10': 0,  # -10%以下
-        'down_8': 0,   # -10%~-8%
-        'down_6': 0,   # -8%~-6%
-        'down_4': 0,   # -6%~-4%
-        'down_2': 0,   # -4%~-2%
-        'flat': 0,     # -2%~0%
-        'up_2': 0,     # 0%~2%
-        'up_4': 0,     # 2%~4%
-        'up_6': 0,     # 4%~6%
-        'up_8': 0,     # 6%~8%
-        'up_10': 0     # 8%以上
+        "down_10": 0, "down_8": 0, "down_6": 0, "down_4": 0, "down_2": 0,
+        "flat": 0,
+        "up_2": 0, "up_4": 0, "up_6": 0, "up_8": 0, "up_10": 0,
     }
-    
-    for _, row in df_performance.iterrows():
-        change = row['涨跌幅']
-        if change < -10:
-            distribution['down_10'] += 1
-        elif change < -8:
-            distribution['down_8'] += 1
-        elif change < -6:
-            distribution['down_6'] += 1
-        elif change < -4:
-            distribution['down_4'] += 1
-        elif change < -2:
-            distribution['down_2'] += 1
-        elif change < 0:
-            distribution['flat'] += 1
-        elif change < 2:
-            distribution['up_2'] += 1
-        elif change < 4:
-            distribution['up_4'] += 1
-        elif change < 6:
-            distribution['up_6'] += 1
-        elif change < 8:
-            distribution['up_8'] += 1
+
+    for _, row in df_perf.iterrows():
+        chg = row["change_pct"]
+        if chg < -10:
+            distribution["down_10"] += 1
+        elif chg < -8:
+            distribution["down_8"] += 1
+        elif chg < -6:
+            distribution["down_6"] += 1
+        elif chg < -4:
+            distribution["down_4"] += 1
+        elif chg < -2:
+            distribution["down_2"] += 1
+        elif chg < 0:
+            distribution["flat"] += 1
+        elif chg < 2:
+            distribution["up_2"] += 1
+        elif chg < 4:
+            distribution["up_4"] += 1
+        elif chg < 6:
+            distribution["up_6"] += 1
+        elif chg < 8:
+            distribution["up_8"] += 1
         else:
-            distribution['up_10'] += 1
-    
-    # 打板成功率（今日上涨的比例）
-    success_count = len(df_performance[df_performance['涨跌幅'] > 0])
-    success_rate = (success_count / len(df_performance) * 100) if len(df_performance) > 0 else 0
-    
-    # 打板盈利率（平均涨跌幅）
-    profit_rate = df_performance['涨跌幅'].mean()
-    
-    # 打板综合评分（0-100分）
-    # 公式：成功率 * 0.6 + (盈利率/10 * 100) * 0.4
+            distribution["up_10"] += 1
+
+    # 成功率（今日上涨的比例）
+    success_count = int((df_perf["change_pct"] > 0).sum())
+    total_count = len(df_perf)
+    success_rate = (success_count / total_count * 100) if total_count > 0 else 0
+
+    # 盈利率（平均涨跌幅）
+    profit_rate = float(df_perf["change_pct"].mean())
+
+    # 综合评分: 成功率 * 0.6 + (盈利率/10 * 100) * 0.4
     comprehensive_score = success_rate * 0.6 + (profit_rate / 10 * 100) * 0.4
-    comprehensive_score = max(0, min(100, comprehensive_score))
-    
-    print(f"  昨日非一字涨停: {non_yizi_count} 只")
-    print(f"  打板成功率: {success_rate:.2f}%")
-    print(f"  打板盈利率: {profit_rate:.2f}%")
-    print(f"  打板综合评分: {comprehensive_score:.1f}分")
-    print()
-    
-    print("  开盘收益分布:")
-    print(f"    -10%以下: {distribution['down_10']} 只")
-    print(f"    -10%~-8%: {distribution['down_8']} 只")
-    print(f"    -8%~-6%: {distribution['down_6']} 只")
-    print(f"    -6%~-4%: {distribution['down_4']} 只")
-    print(f"    -4%~-2%: {distribution['down_2']} 只")
-    print(f"    -2%~0%: {distribution['flat']} 只")
-    print(f"    0%~2%: {distribution['up_2']} 只")
-    print(f"    2%~4%: {distribution['up_4']} 只")
-    print(f"    4%~6%: {distribution['up_6']} 只")
-    print(f"    6%~8%: {distribution['up_8']} 只")
-    print(f"    8%以上: {distribution['up_10']} 只")
-    print()
-    
-    # 汇总结果
+    comprehensive_score = max(0.0, min(100.0, comprehensive_score))
+
+    logger.info(
+        f"打板效应: 昨日非一字涨停={non_yizi_count}, "
+        f"成功率={success_rate:.2f}%, 盈利率={profit_rate:.2f}%, 评分={comprehensive_score:.1f}"
+    )
+
+    # ── Step 6: 构造结果并异步入库 ──────────────────────────
     result = {
-        'non_yizi_count': non_yizi_count,
-        'success_rate': success_rate,
-        'profit_rate': profit_rate,
-        'comprehensive_score': comprehensive_score,
-        'dist_down_10': distribution['down_10'],
-        'dist_down_8': distribution['down_8'],
-        'dist_down_6': distribution['down_6'],
-        'dist_down_4': distribution['down_4'],
-        'dist_down_2': distribution['down_2'],
-        'dist_flat': distribution['flat'],
-        'dist_up_2': distribution['up_2'],
-        'dist_up_4': distribution['up_4'],
-        'dist_up_6': distribution['up_6'],
-        'dist_up_8': distribution['up_8'],
-        'dist_up_10': distribution['up_10'],
-        'success_count': success_count,
-        'total_count': len(df_performance),
-        'date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-        'data_source': '东方财富'
+        "non_yizi_count": non_yizi_count,
+        "success_rate": round(success_rate, 2),
+        "profit_rate": round(profit_rate, 2),
+        "comprehensive_score": round(comprehensive_score, 1),
+        "dist_down_10": distribution["down_10"],
+        "dist_down_8": distribution["down_8"],
+        "dist_down_6": distribution["down_6"],
+        "dist_down_4": distribution["down_4"],
+        "dist_down_2": distribution["down_2"],
+        "dist_flat": distribution["flat"],
+        "dist_up_2": distribution["up_2"],
+        "dist_up_4": distribution["up_4"],
+        "dist_up_6": distribution["up_6"],
+        "dist_up_8": distribution["up_8"],
+        "dist_up_10": distribution["up_10"],
+        "success_count": success_count,
+        "total_count": total_count,
+        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "data_source": "QMT+AKShare",
     }
-    
-    # 打印摘要
-    print("=" * 60)
-    print("打板效应数据摘要")
-    print("=" * 60)
-    print(f"昨日非一字涨停: {non_yizi_count} 只")
-    print(f"打板成功率: {success_rate:.2f}%")
-    print(f"打板盈利率: {profit_rate:.2f}%")
-    print(f"打板综合评分: {comprehensive_score:.1f}分")
-    print("=" * 60)
-    
-    # 保存到数据库
-    db_manager = DatabaseManager()
-    if db_manager.save_limit_board_effect(result):
-        print("\n✓ 数据已保存到数据库")
-    else:
-        print("\n✗ 数据保存到数据库失败")
-    
+
+    try:
+        await db.save_limit_board_effect(result)
+        logger.info("打板效应数据已异步保存到数据库")
+    except Exception as e:
+        logger.warning(f"保存打板效应数据失败: {e}")
+
     return result
-
-
-def main():
-    """主函数"""
-    # 初始化数据库
-    db_manager = DatabaseManager()
-    db_manager.init_database()
-    
-    print(f"开始获取打板效应数据: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print()
-    
-    effect_data = get_limit_board_effect(retry_count=3)
-    
-    if effect_data:
-        print("\n✓ 数据获取成功！")
-        return effect_data
-    else:
-        print("\n✗ 数据获取失败！")
-        return None
-
-
-if __name__ == "__main__":
-    main()

@@ -26,18 +26,19 @@ class Settings(BaseSettings):
     # QMT 远程服务器地址（为空则使用本地 xtquant）
     QMT_SERVER_URL: str = ""
 
-    # JWT 认证配置（生产环境务必通过环境变量设置 SECRET_KEY）
+    # JWT 认证配置（必须通过 .env 设置 SECRET_KEY）
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        # 开发环境：未设置 SECRET_KEY 时使用默认值（生产环境必须通过 .env 覆盖）
         if not self.SECRET_KEY:
-            import warnings
-            warnings.warn("SECRET_KEY 未设置，使用默认值。生产环境请务必通过 .env 覆盖！")
-            self.SECRET_KEY = "stock_ai_dev_default_key_change_in_production"
+            raise ValueError(
+                "SECRET_KEY 未设置！请在 stock_api/.env 中添加：\n"
+                "  SECRET_KEY=<你的随机密钥>\n"
+                "生成方式：python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
 
     class Config:
         env_file = ".env"

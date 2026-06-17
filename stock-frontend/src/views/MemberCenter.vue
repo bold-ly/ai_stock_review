@@ -118,11 +118,21 @@ onMounted(async () => {
       getMemberPlans()
     ])
     
-    if (userRes.code === 200) {
-      userInfo.value = userRes.data
+    if (userRes.success) {
+      const data = userRes.data
+      userInfo.value = {
+        phone: data.phone,
+        vipName: data.vip_name,
+        statusText: data.status_text,
+        userLevel: data.user_level,
+        validity: data.validity,
+        email: data.email,
+        registerTime: data.register_time,
+        currentRights: data.current_rights
+      }
     }
     
-    if (planRes.code === 200) {
+    if (planRes.success) {
       plans.value = planRes.data
     }
   } catch (error) {

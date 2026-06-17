@@ -443,6 +443,24 @@ async def _job_theme_and_sectors_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P3.4.5: 打板效应 — 每 5 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_limit_board_effect_refresh():
+    """定时拉取打板效应数据（昨日涨停池+今日QMT行情）并入库"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新打板效应数据...")
+        from services.limit_board_effect_service import LimitBoardEffectService
+        effect_svc = LimitBoardEffectService()
+        await effect_svc.get_limit_board_effect(force_refresh=True)
+        logger.info("[定时] 打板效应数据刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 刷新打板效应数据失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P3.5: QMT 分时数据 — 每 2 分钟拉取
 # ══════════════════════════════════════════════════════════════
 
@@ -496,19 +514,16 @@ async def _job_high_freq_refresh():
         from services.distribution_service import DistributionService
         from services.sentiment_service import SentimentService
         from services.limit_board_service import LimitBoardService
-        from services.limit_board_effect_service import LimitBoardEffectService
 
         dist_svc = DistributionService()
         sent_svc = SentimentService()
         board_svc = LimitBoardService()
-        effect_svc = LimitBoardEffectService()
 
         # 并发执行高频拉取，强制覆盖缓存并入库
         await asyncio.gather(
             dist_svc.get_market_distribution(force_refresh=True),
             sent_svc.get_market_sentiment(force_refresh=True),
             board_svc.get_limit_board_statistics(force_refresh=True),
-            effect_svc.get_limit_board_effect(force_refresh=True),
             return_exceptions=True
         )
         logger.info("[定时] 高频核心数据刷新完成")
@@ -651,6 +666,13 @@ def _register_all_jobs():
         IntervalTrigger(minutes=10),
         id="hot_money_refresh",
         name="游资去向与龙虎榜刷新",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_limit_board_effect_refresh,
+        IntervalTrigger(minutes=5),
+        id="limit_board_effect_refresh",
+        name="打板效应定时拉取",
         replace_existing=True,
     )
     scheduler.add_job(

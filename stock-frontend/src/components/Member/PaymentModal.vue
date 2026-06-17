@@ -156,7 +156,7 @@ const generateQr = async () => {
   qrLoading.value = true
   try {
     const res = await createPaymentOrder(activeTab.value, payMethod.value)
-    if (res.code === 200) {
+    if (res.success) {
       qrUrl.value = res.data.qrCodeUrl
     }
   } catch (e) {

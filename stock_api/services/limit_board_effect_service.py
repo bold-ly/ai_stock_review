@@ -13,7 +13,6 @@ from stock_ai_system.db_manager_async import get_async_db
 from datetime import datetime, date
 from typing import Optional, Dict, Any
 import logging
-import asyncio
 from core.cache_utils import dashboard_cache
 
 # 配置日志
@@ -88,8 +87,8 @@ class LimitBoardEffectService:
         # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
         try:
             logger.info("拉取实时打板效应数据(强制刷新或数据库无数据)")
-            from get_limit_board_effect import get_limit_board_effect as get_original_data
-            result = await asyncio.to_thread(get_original_data, retry_count)
+            from get_limit_board_effect import get_limit_board_effect as fetch_effect
+            result = await fetch_effect(retry_count)
             if result:
                 # 标记为实时数据
                 result['from_database'] = False
