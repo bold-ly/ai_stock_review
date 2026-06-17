@@ -84,6 +84,13 @@ const menuConfig = [
     ],
   },
   {
+    id: 'trend', label: '趋势', icon: 'DataLine', children: [
+      { id: 'trend-increase-analysis', label: '涨幅分析', path: '/trend-increase-analysis', icon: 'DataLine' },
+      { id: 'trend-concept-detail', label: '概念涨幅详情', path: '#', icon: 'Document' },
+      { id: 'trend-review', label: '复盘啦', path: '#', icon: 'Refresh' },
+    ],
+  },
+  {
     id: 'abnormal', label: '异动', icon: 'Warning', children: [
       { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
     ],

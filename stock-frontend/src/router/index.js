@@ -195,6 +195,14 @@ const routes = [
         meta: { title: '涨停梯队', icon: 'Histogram', category: '龙头' },
       },
 
+      // ===== 趋势 =====
+      {
+        path: 'trend-increase-analysis',
+        name: 'TrendIncreaseAnalysis',
+        component: () => import('@/views/TrendIncreaseAnalysis.vue'),
+        meta: { title: '涨幅分析', icon: 'DataLine', category: '趋势' },
+      },
+
       // ===== 异动 =====
       {
         path: 'anomaly-monitor',

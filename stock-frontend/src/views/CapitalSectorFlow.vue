@@ -63,8 +63,8 @@
         </div>
         <div>
           <div class="summary-label">板块净额合计（万）</div>
-          <div class="summary-value" :class="valueClass(summary.netTotal)">{{ fmtNumber(summary.netTotal) }}</div>
-          <div class="summary-note" :class="valueClass(summary.netDelta)">
+          <div class="summary-value" :class="valueClass(summary.netTotal)" :title="fmtNumber(summary.netTotal)">{{ fmtNumber(summary.netTotal) }}</div>
+          <div class="summary-note" :class="valueClass(summary.netDelta)" :title="'较上一交易日 ' + fmtSigned(summary.netDelta) + ' 万'">
             较上一交易日 {{ fmtSigned(summary.netDelta) }} 万
           </div>
         </div>
@@ -107,7 +107,7 @@
           <div class="flip-title red"><span></span>空转多</div>
           <div v-if="mockData.turnPositive.length" class="tag-grid">
             <div v-for="item in mockData.turnPositive" :key="item.name" class="flow-tag">
-              {{ item.name }} <b class="rise">{{ fmtSigned(item.value, 0) }}</b>
+              {{ item.name }} <b class="rise" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
             </div>
           </div>
           <div v-else class="empty-mini">暂无翻正板块</div>
@@ -117,7 +117,7 @@
           <div class="flip-title green"><span></span>多转空</div>
           <div v-if="mockData.turnNegative.length" class="tag-grid">
             <div v-for="item in mockData.turnNegative" :key="item.name" class="flow-tag">
-              {{ item.name }} <b class="fall">{{ fmtSigned(item.value, 0) }}</b>
+              {{ item.name }} <b class="fall" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
             </div>
           </div>
           <div v-else class="empty-mini">暂无翻负板块</div>
@@ -138,13 +138,13 @@
               <div class="bar-track left">
                 <div class="bar red-bar" :style="{ width: barWidth(item.value) }"></div>
               </div>
-              <span class="rank-num">{{ fmtNumber(item.value, 0) }}</span>
+              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
             </div>
           </div>
 
           <div class="rank-list">
             <div v-for="item in mockData.outflowTop" :key="item.name" class="rank-row out">
-              <span class="rank-num">{{ fmtNumber(item.value, 0) }}</span>
+              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
               <div class="bar-track right">
                 <div class="bar green-bar" :style="{ width: barWidth(item.value) }"></div>
               </div>
@@ -164,7 +164,7 @@
             <div v-if="mockData.acceleratingIn.length">
               <div v-for="item in mockData.acceleratingIn" :key="item.name" class="mini-row">
                 <span>{{ item.name }}</span>
-                <b class="rise">{{ fmtSigned(item.value, 0) }}</b>
+                <b class="rise" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
               </div>
             </div>
             <div v-else class="empty-mini">暂无数据</div>
@@ -174,7 +174,7 @@
             <div v-if="mockData.acceleratingOut.length">
               <div v-for="item in mockData.acceleratingOut" :key="item.name" class="mini-row">
                 <span>{{ item.name }}</span>
-                <b class="fall">{{ fmtSigned(item.value, 0) }}</b>
+                <b class="fall" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
               </div>
             </div>
             <div v-else class="empty-mini">暂无数据</div>
@@ -207,7 +207,7 @@
               <div class="window-name">{{ item.name }}</div>
               <div class="window-leader">领涨：{{ item.leader || '--' }}</div>
             </div>
-            <strong :class="valueClass(item.value)">
+            <strong :class="valueClass(item.value)" :title="fmtSigned(item.value, 0)">
               {{ fmtSigned(item.value, 0) }}
             </strong>
           </div>
@@ -266,7 +266,7 @@
               <span>{{ card.limitCount }}只涨停</span>
             </div>
 
-            <div class="limit-net" :class="valueClass(card.metricNet)">
+            <div class="limit-net" :class="valueClass(card.metricNet)" :title="formatWan(card.metricNet)">
               {{ formatWan(card.metricNet) }}
             </div>
 
@@ -582,8 +582,8 @@ const sectorRows = computed(() => {
       return sum + (row?.netMoneyFlow || 0)
     }, 0)
     const stocks = resolveSectorStocks(item)
-    const netWan = yiToWan(item.netMoneyFlow)
-    const previousNetWan = previousRow ? yiToWan(previousRow.netMoneyFlow) : null
+    const netWan = yuanToWan(item.netMoneyFlow)
+    const previousNetWan = previousRow ? yuanToWan(previousRow.netMoneyFlow) : null
     const dayDelta = previousNetWan == null ? null : netWan - previousNetWan
     const rankDelta = previousRow ? (previousRow.rank || 0) - (item.rank || 0) : null
     const streak = buildStreak(sectorName)
@@ -597,7 +597,7 @@ const sectorRows = computed(() => {
       industryPct: null,
       net: netWan,
       dayDelta,
-      fiveDaySum: yiToWan(windowSumYi),
+      fiveDaySum: yuanToWan(windowSumYi),
       streak: streak.text,
       streakType: streak.type,
       rankDelta,
@@ -606,7 +606,7 @@ const sectorRows = computed(() => {
       abnormal: dayDelta != null && Math.abs(dayDelta) >= 200,
       stocks,
       raw: item,
-      metricValue: query.metric === 'sum' ? yiToWan(windowSumYi) : netWan,
+      metricValue: query.metric === 'sum' ? yuanToWan(windowSumYi) : netWan,
     }
   })
 })
@@ -645,8 +645,8 @@ const limitSectorRows = computed(() => {
 
     return {
       name: sectorName,
-      dailyNet: yiToWan(item.netMoneyFlow),
-      windowNet: yiToWan(windowSumYi),
+      dailyNet: yuanToWan(item.netMoneyFlow),
+      windowNet: yuanToWan(windowSumYi),
     }
   })
 })
@@ -658,7 +658,7 @@ const summary = computed(() => {
   const flatCount = metricValues.length - inCount - outCount
   const netTotal = sectorRows.value.reduce((sum, row) => sum + row.net, 0)
   const previousTotal = previousTradeDate.value
-    ? (sectorCache[previousTradeDate.value] || []).reduce((sum, item) => sum + yiToWan(item.netMoneyFlow), 0)
+    ? (sectorCache[previousTradeDate.value] || []).reduce((sum, item) => sum + yuanToWan(item.netMoneyFlow), 0)
     : 0
   const positiveValues = metricValues.filter(value => value > 0).sort((a, b) => b - a)
   const positiveTotal = positiveValues.reduce((sum, value) => sum + value, 0)
@@ -722,7 +722,7 @@ const mockData = computed(() => {
     color: CHART_COLORS[index % CHART_COLORS.length],
     data: windowDatesAsc.value.map(date => {
       const daily = historyIndexByDate.value[date]?.get(row.name)
-      return daily ? yiToWan(daily.netMoneyFlow) : 0
+      return daily ? yuanToWan(daily.netMoneyFlow) : 0
     }),
   }))
 
@@ -747,7 +747,7 @@ const lineLegend = computed(() => mockData.value.lineSeries.map(({ name, color }
 const limitFlowCards = computed(() => {
   const baseCards = limitFlowGroups.value.map((group, index) => {
     const matchedSector = findLimitSectorRowByName(group.name)
-    const dailyNet = matchedSector ? matchedSector.dailyNet : yiToWan(group.netMoneyFlow)
+    const dailyNet = matchedSector ? matchedSector.dailyNet : yuanToWan(group.netMoneyFlow)
     const windowNet = matchedSector ? matchedSector.windowNet : dailyNet
     const metricNet = limitFlowMetric.value === 'window' ? windowNet : dailyNet
     const stocks = Array.isArray(group.stocks) ? group.stocks : []
@@ -839,8 +839,8 @@ function toNullableNumber(value) {
   return Number.isFinite(number) ? number : null
 }
 
-function yiToWan(value) {
-  return toNumber(value) * 10000
+function yuanToWan(value) {
+  return toNumber(value) / 10000
 }
 
 function normalizeSectorList(list) {
@@ -2580,5 +2580,32 @@ onBeforeUnmount(() => {
     gap: 24px;
     padding-left: 8px;
   }
+}
+
+/* Fix Number Overflow */
+.summary-value, .rank-num, .flow-tag b, .mini-row b, .window-card strong, .limit-net, .limit-flow-row span, .limit-stock-tag {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.flow-tag b, .mini-row b, .window-card strong, .rank-num, .limit-stock-tag {
+  display: inline-block;
+  vertical-align: bottom;
+}
+
+.limit-flow-row span {
+  display: block;
+}
+
+.summary-value, .limit-net {
+  display: block;
+}
+
+.limit-card-head h3 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>
