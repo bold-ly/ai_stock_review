@@ -1,8 +1,8 @@
 """
 用户认证 API 路由
-提供注册、登录、用户信息查询
+提供注册、登录、用户信息查询（含限流保护）
 """
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from models.common import BaseResponse
@@ -12,6 +12,7 @@ from models.user import (
 )
 from services.auth_service import AuthService
 from core.security import decode_access_token
+from core.limiter import limiter
 
 router = APIRouter()
 auth_service = AuthService()
@@ -55,8 +56,9 @@ async def _get_current_user(
 # ── 认证端点 ──────────────────────────────────────────────
 
 @router.post("/register", response_model=BaseResponse)
-async def register(req: UserRegisterRequest):
-    """用户注册"""
+@limiter.limit("3/minute")
+async def register(request: Request, req: UserRegisterRequest):
+    """用户注册（限流: 3次/分钟/每IP）"""
     result = await auth_service.register(
         username=req.username,
         password=req.password,
@@ -70,8 +72,9 @@ async def register(req: UserRegisterRequest):
 
 
 @router.post("/login", response_model=BaseResponse)
-async def login(req: UserLoginRequest):
-    """用户登录"""
+@limiter.limit("5/minute")
+async def login(request: Request, req: UserLoginRequest):
+    """用户登录（限流: 5次/分钟/每IP）"""
     result = await auth_service.login(username=req.username, password=req.password)
     if not result["success"]:
         raise HTTPException(status_code=401, detail=result["message"])

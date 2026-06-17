@@ -11,6 +11,13 @@ from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
+# ── 登录安全配置 ──────────────────────────────────────────
+
+MAX_FAILED_ATTEMPTS = 5       # 连续失败多少次后锁定
+LOCK_DURATION_MINUTES = 15    # 锁定时长（分钟）
+LONG_LOCK_ATTEMPTS = 10       # 连续失败超过此次数，延长锁定
+LONG_LOCK_DURATION_MINUTES = 60  # 延长锁定时长（分钟）
+
 # ── 会员等级映射 ──────────────────────────────────────────
 
 VIP_LEVEL_MAP = {
@@ -82,13 +89,13 @@ class AuthService:
         # 1. 检查用户名是否已存在
         existing = await self._db.get_user_by_username(username)
         if existing:
-            return {"success": False, "message": "用户名已被注册"}
+            return {"success": False, "message": "注册失败，请检查输入信息"}
 
         # 2. 检查手机号是否已存在
         if phone:
             existing_phone = await self._db.get_user_by_phone(phone)
             if existing_phone:
-                return {"success": False, "message": "手机号已被注册"}
+                return {"success": False, "message": "注册失败，请检查输入信息"}
 
         # 3. 密码哈希
         password_hash = hash_password(password)
@@ -121,18 +128,44 @@ class AuthService:
         if not user:
             return {"success": False, "message": "用户名或密码错误"}
 
-        # 2. 验证密码
+        # 2. 检查账号是否被锁定
+        locked_until = user.get("locked_until")
+        if locked_until:
+            now = datetime.utcnow()
+            if isinstance(locked_until, str):
+                locked_until = datetime.fromisoformat(locked_until)
+            if locked_until > now:
+                remaining = int((locked_until - now).total_seconds() / 60)
+                return {
+                    "success": False,
+                    "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
+                }
+
+        # 3. 验证密码
         if not verify_password(password, user.get("password_hash", "")):
+            # 密码错误 → 递增失败计数 + 判断是否需要锁定
+            attempts = user.get("failed_attempts", 0) + 1
+            await self._db.update_user(user["username"], {"failed_attempts": attempts})
+            if attempts >= LONG_LOCK_ATTEMPTS:
+                await self._db.lock_user(user["username"], LONG_LOCK_DURATION_MINUTES)
+                logger.warning(f"账号长期锁定: {username} (连续失败 {attempts} 次)")
+            elif attempts >= MAX_FAILED_ATTEMPTS:
+                await self._db.lock_user(user["username"], LOCK_DURATION_MINUTES)
+                logger.warning(f"账号临时锁定: {username} (连续失败 {attempts} 次)")
             return {"success": False, "message": "用户名或密码错误"}
 
-        # 3. 检查是否激活
+        # 4. 检查是否激活
         if not user.get("is_active", 1):
             return {"success": False, "message": "账号已被禁用"}
 
-        # 4. 生成 JWT
+        # 5. 登录成功 → 重置失败计数和锁定状态
+        await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
+        await self._db.record_login(user["username"])
+
+        # 6. 生成 JWT
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
 
-        # 5. 构造用户信息
+        # 7. 构造用户信息
         vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
         user_response = {
             "id": user["id"],

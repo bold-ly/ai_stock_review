@@ -557,12 +557,14 @@ class AsyncDatabaseManager:
             """CREATE TABLE IF NOT EXISTS users (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 username VARCHAR(50) NOT NULL,
-                phone VARCHAR(20) DEFAULT '',
+                phone VARCHAR(20) DEFAULT NULL,
                 email VARCHAR(100) DEFAULT '',
                 password_hash VARCHAR(255) NOT NULL,
                 vip_level TINYINT DEFAULT 0 COMMENT '0=普通用户 1=VIP1 2=VIP2 3=VIP3 4=SVIP',
                 vip_expire_at DATETIME NULL COMMENT '会员到期时间',
                 is_active TINYINT(1) DEFAULT 1 COMMENT '1=激活 0=禁用',
+                failed_attempts TINYINT DEFAULT 0 COMMENT '连续登录失败次数',
+                locked_until DATETIME NULL COMMENT '锁定截止时间',
                 last_login_at DATETIME NULL COMMENT '最后登录时间',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -588,6 +590,12 @@ class AsyncDatabaseManager:
             "ALTER TABLE popularity_rank MODIFY reason VARCHAR(500)",
             "ALTER TABLE stock_concept_map DROP INDEX uk_code_concept",
             "ALTER TABLE stock_concept_map ADD UNIQUE KEY uk_code_concept_date (code, concept_name, update_date)",
+            # 修复 users 表 phone 字段: 允许 NULL 以支持多个用户不填手机号
+            "ALTER TABLE users MODIFY phone VARCHAR(20) DEFAULT NULL",
+            "UPDATE users SET phone = NULL WHERE phone = ''",
+            # 安全加固：登录锁定字段
+            "ALTER TABLE users ADD COLUMN failed_attempts TINYINT DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN locked_until DATETIME NULL",
         ]
         for stmt in alter_statements:
             try:
@@ -2449,4 +2457,19 @@ class AsyncDatabaseManager:
             return True
         except Exception as e:
             logger.error(f"记录登录时间失败 ({username}): {e}")
+            return False
+
+    async def lock_user(self, username: str, duration_minutes: int) -> bool:
+        """锁定用户账号指定分钟数"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "UPDATE users SET locked_until = DATE_ADD(NOW(), INTERVAL %s MINUTE) WHERE username = %s",
+                        (duration_minutes, username),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"锁定用户失败 ({username}): {e}")
             return False
