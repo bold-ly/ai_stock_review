@@ -243,6 +243,13 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getAllPopularityRank } from '@/api/popularity'
 
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
+
 const loading = ref(false)
 const activeView = ref('dual')
 const sortBy = ref('rank')
@@ -368,6 +375,7 @@ async function silentRefresh() {
 
 // ── 生命周期 ──
 onMounted(() => {
+  if (props.isPreview) return
   refreshAll()
   // 每5分钟静默刷新
   silentTimer = setInterval(silentRefresh, 300000)

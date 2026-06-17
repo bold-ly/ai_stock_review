@@ -81,6 +81,13 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { Refresh, Calendar } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import LimitUpCard from '@/components/LeaderLimitUp/LimitUpCard.vue'
@@ -157,6 +164,7 @@ const getCardStatus = (stock) => {
 }
 
 onMounted(() => {
+  if (props.isPreview) return
   fetchData()
 })
 

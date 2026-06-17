@@ -58,6 +58,13 @@
 
 <script setup>
 import { ref, onMounted, watch } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { Refresh } from '@element-plus/icons-vue'
 import { getHotMoneyDirectionStats, getHotMoneyDirectionSectors, getHotMoneyDirectionSectorDetail } from '@/api/capital.js'
 import DirectionStatsCards from '@/components/capital/DirectionStatsCards.vue'
@@ -162,6 +169,7 @@ const refreshData = () => {
 }
 
 onMounted(() => {
+  if (props.isPreview) return
     refreshData()
 })
 

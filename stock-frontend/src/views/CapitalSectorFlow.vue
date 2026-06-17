@@ -441,6 +441,13 @@
 
 <script setup>
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { ElMessage } from 'element-plus'
 import { Aim, Connection, Money, Refresh, Setting, TrendCharts } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
@@ -1374,6 +1381,7 @@ watch(
 )
 
 onMounted(async () => {
+  if (props.isPreview) return
   await bootstrapPage()
   await nextTick()
   renderLineChart()

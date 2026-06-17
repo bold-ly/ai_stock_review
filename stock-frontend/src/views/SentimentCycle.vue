@@ -53,6 +53,13 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch, shallowRef } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { Filter, Refresh, ArrowDown } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getSentimentCycleData } from '@/api/sentiment'
@@ -392,6 +399,7 @@ const handleResize = () => {
 }
 
 onMounted(() => {
+  if (props.isPreview) return
   fetchData()
   window.addEventListener('resize', handleResize)
 })

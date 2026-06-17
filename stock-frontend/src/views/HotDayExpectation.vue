@@ -119,6 +119,13 @@ import { Filter, Refresh, MagicStick, Document } from '@element-plus/icons-vue'
 import { getExpectedHotSpots, getDailyNewsHotStocks } from '@/api/hotDayExpectation'
 import { ElMessage } from 'element-plus'
 
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
+
 const query = ref({
   date: ''
 })
@@ -202,6 +209,7 @@ const formatIncrease = (val) => {
 
 onMounted(() => {
   query.value.date = '2026-06-03' // 初始化日期
+  if (props.isPreview) return
   handleRefresh()
 })
 </script>

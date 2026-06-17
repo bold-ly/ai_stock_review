@@ -176,39 +176,20 @@
       class="preview-dialog"
       destroy-on-close
     >
-      <div class="preview-content-mock">
-        <div class="mock-header">
-          <div class="mock-title">
-            <span class="mock-icon">{{ currentPreview?.icon }}</span>
-            {{ currentPreview?.title }}
-          </div>
-        </div>
-        <div class="mock-body">
-          <div class="mock-section">
-            <div class="mock-badge">1</div>
-            <div class="mock-text">
-              <h4>核心事件</h4>
-              <p>这里是 {{ currentPreview?.title }} 的功能预览数据展示。由于暂时没有实际截图，采用模拟排版。</p>
+      <div class="preview-content-actual">
+        <div class="preview-scroll-container">
+          <!-- 当日热点特殊处理：展示两个组件 -->
+          <template v-if="currentPreview?.title === '当日热点'">
+            <div class="compound-preview">
+              <PopularityRank :is-preview="true" class="preview-scale" />
+              <div class="compound-divider"></div>
+              <HotDayExpectation :is-preview="true" class="preview-scale" />
             </div>
-          </div>
-          <div class="mock-section">
-            <div class="mock-badge">2</div>
-            <div class="mock-text">
-              <h4>数据分析</h4>
-              <p>系统自动提取关键信息，通过图表和列表直观呈现。帮助您快速了解当前市场的核心动向。</p>
-            </div>
-          </div>
-          
-          <div class="mock-cards">
-            <div class="mock-card">
-              <span class="mock-tag">宏观预测</span>
-              <p>政策/地缘: 全球资金交易逻辑的核心变量，影响市场预期。</p>
-            </div>
-            <div class="mock-card">
-              <span class="mock-tag">中观预测</span>
-              <p>板块联动效应显著: 资本流动带动相关产业链上下游波动。</p>
-            </div>
-          </div>
+          </template>
+          <!-- 其他单个组件 -->
+          <template v-else-if="currentPreviewComponent">
+            <component :is="currentPreviewComponent" :is-preview="true" class="preview-scale" />
+          </template>
         </div>
         <div class="mock-footer">
           <el-button @click="previewVisible = false">继续浏览</el-button>
@@ -220,11 +201,33 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, defineAsyncComponent, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { TrendCharts, Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { login as loginApi, register as registerApi } from '@/api/auth'
+
+const NewsAnalysis = defineAsyncComponent(() => import('./NewsAnalysis.vue'))
+const CapitalSectorFlow = defineAsyncComponent(() => import('./CapitalSectorFlow.vue'))
+const Dashboard = defineAsyncComponent(() => import('./Dashboard.vue'))
+const ThemeConcept = defineAsyncComponent(() => import('./ThemeConcept.vue'))
+const SentimentCycle = defineAsyncComponent(() => import('./SentimentCycle.vue'))
+const LeaderLimitUp = defineAsyncComponent(() => import('./LeaderLimitUp.vue'))
+const CapitalHotMoneyDirection = defineAsyncComponent(() => import('./CapitalHotMoneyDirection.vue'))
+const DragonTigerList = defineAsyncComponent(() => import('./DragonTigerList.vue'))
+const PopularityRank = defineAsyncComponent(() => import('./PopularityRank.vue'))
+const HotDayExpectation = defineAsyncComponent(() => import('./HotDayExpectation.vue'))
+
+const componentMap = {
+  'AI新闻分析': NewsAnalysis,
+  '板块资金': CapitalSectorFlow,
+  '系统总览': Dashboard,
+  '概念题材': ThemeConcept,
+  '情绪周期': SentimentCycle,
+  '涨停复盘': LeaderLimitUp,
+  '游资动向': CapitalHotMoneyDirection,
+  '龙虎榜': DragonTigerList,
+}
 
 const router = useRouter()
 
@@ -334,6 +337,11 @@ const handleRegister = async () => {
 // Preview Modal State
 const previewVisible = ref(false)
 const currentPreview = ref(null)
+
+const currentPreviewComponent = computed(() => {
+  if (!currentPreview.value) return null
+  return componentMap[currentPreview.value.title] || null
+})
 
 const openPreviewModal = (card) => {
   currentPreview.value = card
@@ -630,88 +638,37 @@ const handlePreviewRegister = () => {
   transform: translateX(40px);
 }
 
-/* Mock Preview Modal Styles */
-.preview-content-mock {
-  padding: 10px;
-  
-  .mock-header {
-    margin-bottom: 24px;
-    .mock-title {
-      font-size: 20px;
-      font-weight: 600;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      .mock-icon {
-        font-size: 24px;
-      }
-    }
-  }
+/* Preview Actual Component Styles */
+.preview-content-actual {
+  display: flex;
+  flex-direction: column;
+  height: 70vh; /* Fixed height for the modal content */
+  background: #f0f2f5;
+  border-radius: 8px;
+  overflow: hidden;
 
-  .mock-body {
-    .mock-section {
-      display: flex;
-      gap: 16px;
-      margin-bottom: 24px;
-
-      .mock-badge {
-        width: 24px;
-        height: 24px;
-        background: #e6f1fc;
-        color: #409eff;
-        border-radius: 50%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 600;
-        font-size: 14px;
-        flex-shrink: 0;
-      }
-
-      .mock-text {
-        h4 {
-          margin: 0 0 8px 0;
-          font-size: 16px;
-          color: #303133;
-        }
-        p {
-          margin: 0;
-          font-size: 14px;
-          color: #606266;
-          line-height: 1.6;
-        }
-      }
+  .preview-scroll-container {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 16px;
+    
+    /* Optional: scale down the component slightly if it's too large */
+    .preview-scale {
+      transform-origin: top center;
+      zoom: 0.9;
+      pointer-events: none; /* Disable interaction in preview mode */
     }
 
-    .mock-cards {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 16px;
-      background: #f8f9fa;
-      padding: 20px;
-      border-radius: 8px;
-
-      .mock-card {
-        background: #ffffff;
-        padding: 16px;
-        border-radius: 8px;
-        border: 1px solid #ebeef5;
-
-        .mock-tag {
-          display: inline-block;
-          padding: 2px 8px;
-          background: #f4f4f5;
-          color: #909399;
-          font-size: 12px;
-          border-radius: 4px;
-          margin-bottom: 8px;
-        }
-
-        p {
-          margin: 0;
-          font-size: 13px;
-          color: #303133;
-        }
+    .compound-preview {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      
+      .compound-divider {
+        height: 2px;
+        background: #dcdfe6;
+        margin: 10px 0;
       }
     }
   }
@@ -720,9 +677,10 @@ const handlePreviewRegister = () => {
     display: flex;
     justify-content: flex-end;
     gap: 16px;
-    margin-top: 32px;
-    padding-top: 20px;
+    padding: 16px 24px;
+    background: #ffffff;
     border-top: 1px solid #ebeef5;
+    flex-shrink: 0;
   }
 }
 
@@ -730,10 +688,12 @@ const handlePreviewRegister = () => {
   border-radius: 12px;
   overflow: hidden;
   .el-dialog__header {
-    display: none;
+    margin-right: 0;
+    padding: 20px 24px;
+    border-bottom: 1px solid #ebeef5;
   }
   .el-dialog__body {
-    padding: 30px;
+    padding: 0;
   }
 }
 </style>

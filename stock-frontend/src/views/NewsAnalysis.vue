@@ -145,6 +145,13 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { Refresh, ArrowDown, Calendar, Clock } from '@element-plus/icons-vue'
 import { getAiOverview } from '@/api/news'
 import OverviewBar from '@/components/news/OverviewBar.vue'
@@ -276,6 +283,7 @@ const onNewsRefresh = async (e) => {
 }
 
 onMounted(() => {
+  if (props.isPreview) return
   refreshAll()
   silentTimer = setInterval(silentRefresh, 300000)
   window.addEventListener('news-refresh', onNewsRefresh)

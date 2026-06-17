@@ -109,6 +109,13 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { Refresh, Download } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
@@ -258,6 +265,7 @@ const formatAmountToYiRaw = (amount) => {
 }
 
 onMounted(() => {
+  if (props.isPreview) return
     refreshData()
 })
 </script>

@@ -53,6 +53,13 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { ElMessage } from 'element-plus'
 import IndexCard from '@/components/dashboard/IndexCard.vue'
 import VolumeCard from '@/components/dashboard/VolumeCard.vue'
@@ -148,6 +155,7 @@ const onRefreshRequest = async (e) => {
 
 // 生命周期
 onMounted(() => {
+  if (props.isPreview) return
   initializeData()
   window.addEventListener('dashboard-refresh', onRefreshRequest)
 })

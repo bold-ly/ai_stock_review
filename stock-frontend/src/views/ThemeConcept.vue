@@ -208,6 +208,13 @@
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
+
+const props = defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false
+  }
+})
 import { ElMessage } from 'element-plus'
 import {
   Refresh, Top, Bottom, Minus, TrendCharts,
@@ -451,6 +458,7 @@ function valueClass(value) {
 
 // ===================== 生命周期 =====================
 onMounted(() => {
+  if (props.isPreview) return
   query.value.date = new Date().toISOString().split('T')[0]
   handleRefresh()
 })
