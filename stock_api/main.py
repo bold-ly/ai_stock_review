@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction, capital, index_hot_money, sh_index, theme_echelon, theme_trend, hot_sector_growth, theme_search, auth
+from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction, capital, index_hot_money, sh_index, theme_echelon, theme_trend, hot_sector_growth, theme_search, auth, trend_increase
 from core.config import settings
 from core.limiter import limiter
 from models.common import BaseResponse
@@ -192,6 +192,7 @@ app.include_router(theme_trend.router, prefix="/api/v1/theme-trend", tags=["题�
 app.include_router(hot_sector_growth.router, prefix="/api/v1/hot-sector-growth", tags=["热点板块涨幅"])
 app.include_router(theme_search.router, prefix="/api/v1/theme", tags=["题材搜索"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
+app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅分析"])
 
 logger.info("所有API路由已注册")
 

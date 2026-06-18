@@ -572,6 +572,33 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_phone (phone),
                 INDEX idx_email (email)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 板块涨停聚合分析表（涨幅分析页面）---
+            """CREATE TABLE IF NOT EXISTS sector_limit_up_analysis (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                sector_code VARCHAR(20) NOT NULL,
+                sector_name VARCHAR(100) NOT NULL,
+                -- 板块级别（来自 concept_board_daily）
+                change_pct DECIMAL(10,2) DEFAULT 0,
+                up_count INT DEFAULT 0,
+                down_count INT DEFAULT 0,
+                stock_count INT DEFAULT 0,
+                leader_stock VARCHAR(50) DEFAULT '',
+                leader_code VARCHAR(20) DEFAULT '',
+                leader_change DECIMAL(10,2) DEFAULT 0,
+                turnover DECIMAL(20,2) DEFAULT 0,
+                main_net_flow DECIMAL(20,2) DEFAULT 0,
+                -- 板块内涨停股聚合（交叉计算）
+                limit_up_count INT DEFAULT 0,
+                max_increase DECIMAL(10,2) DEFAULT 0,
+                min_increase DECIMAL(10,2) DEFAULT 0,
+                total_volume DECIMAL(20,2) DEFAULT 0,
+                win_rate DECIMAL(5,2) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_sector (trade_date, sector_code),
+                INDEX idx_trade_limit (trade_date, limit_up_count DESC)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -2472,4 +2499,145 @@ class AsyncDatabaseManager:
             return True
         except Exception as e:
             logger.error(f"锁定用户失败 ({username}): {e}")
+
+    # ══════════════════════════════════════════════════════════
+    #  板块涨停聚合分析（涨幅分析页面）
+    # ══════════════════════════════════════════════════════════
+
+    async def save_sector_limit_up_analysis(self, items: list, trade_date: date = None) -> bool:
+        """保存板块涨停聚合数据（全量替换当日数据）"""
+        if not items:
+            return False
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "DELETE FROM sector_limit_up_analysis WHERE trade_date = %s",
+                        (trade_date,),
+                    )
+                    for item in items:
+                        await cursor.execute(
+                            """INSERT INTO sector_limit_up_analysis
+                               (trade_date, sector_code, sector_name, change_pct,
+                                up_count, down_count, stock_count, leader_stock,
+                                leader_code, leader_change, turnover, main_net_flow,
+                                limit_up_count, max_increase, min_increase,
+                                total_volume, win_rate)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                            (
+                                trade_date,
+                                item.get("sector_code", ""),
+                                item.get("sector_name", ""),
+                                item.get("change_pct", 0),
+                                item.get("up_count", 0),
+                                item.get("down_count", 0),
+                                item.get("stock_count", 0),
+                                item.get("leader_stock", ""),
+                                item.get("leader_code", ""),
+                                item.get("leader_change", 0),
+                                item.get("turnover", 0),
+                                item.get("main_net_flow", 0),
+                                item.get("limit_up_count", 0),
+                                item.get("max_increase", 0),
+                                item.get("min_increase", 0),
+                                item.get("total_volume", 0),
+                                item.get("win_rate", 0),
+                            ),
+                        )
+                await conn.commit()
+            logger.info(f"板块涨停聚合已入库: {len(items)} 条 ({trade_date})")
+            return True
+        except Exception as e:
+            logger.error(f"保存板块涨停聚合失败: {e}")
+            return False
+
+    async def get_sector_limit_up_analysis(
+        self, trade_date: date = None, order_by: str = "limit_up_count", limit: int = 500
+    ) -> list:
+        """获取指定日期的板块涨停聚合数据"""
+        if trade_date is None:
+            trade_date = datetime.now().date()
+        sort_field = {
+            "limit_up_count": "limit_up_count DESC",
+            "change_pct": "change_pct DESC",
+        }.get(order_by, "limit_up_count DESC")
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT * FROM sector_limit_up_analysis "
+                        f"WHERE trade_date = %s ORDER BY {sort_field} LIMIT %s",
+                        (trade_date, limit),
+                    )
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    "sector_code": row["sector_code"],
+                    "sector_name": row["sector_name"],
+                    "change_pct": float(row["change_pct"]),
+                    "up_count": int(row["up_count"]),
+                    "down_count": int(row["down_count"]),
+                    "stock_count": int(row["stock_count"]),
+                    "leader_stock": row["leader_stock"],
+                    "leader_code": row["leader_code"],
+                    "leader_change": float(row["leader_change"]),
+                    "turnover": float(row["turnover"]),
+                    "main_net_flow": float(row["main_net_flow"]),
+                    "limit_up_count": int(row["limit_up_count"]),
+                    "max_increase": float(row["max_increase"]),
+                    "min_increase": float(row["min_increase"]),
+                    "total_volume": float(row["total_volume"]),
+                    "win_rate": float(row["win_rate"]),
+                    "trade_date": str(row["trade_date"]),
+                })
+            return result
+        except Exception as e:
+            logger.error(f"查询板块涨停聚合失败: {e}")
+            return []
+
+    async def get_sector_limit_up_curve_data(
+        self, start_date: date, end_date: date
+    ) -> list:
+        """获取日期范围内的板块涨停聚合数据（曲线图用）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT trade_date, sector_name, limit_up_count
+                           FROM sector_limit_up_analysis
+                           WHERE trade_date BETWEEN %s AND %s
+                           ORDER BY trade_date ASC, limit_up_count DESC""",
+                        (start_date, end_date),
+                    )
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    "trade_date": str(row["trade_date"]),
+                    "sector_name": row["sector_name"],
+                    "limit_up_count": int(row["limit_up_count"]),
+                })
+            return result
+        except Exception as e:
+            logger.error(f"查询板块涨停曲线数据失败: {e}")
+            return []
+
+    async def get_sector_limit_up_dates(self, limit: int = 60) -> list:
+        """获取有板块涨停聚合数据的日期列表"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT DISTINCT trade_date FROM sector_limit_up_analysis "
+                        "ORDER BY trade_date DESC LIMIT %s",
+                        (limit,),
+                    )
+                    dates = [str(row["trade_date"]) for row in await cursor.fetchall()]
+            return dates
+        except Exception as e:
+            logger.error(f"查询板块涨停日期列表失败: {e}")
+            return []
             return False

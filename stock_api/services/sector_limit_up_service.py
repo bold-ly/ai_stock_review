@@ -1,0 +1,361 @@
+"""
+板块涨停聚合分析服务
+提供涨幅分析页面所需的板块级涨停统计数据
+"""
+import sys
+import os
+import logging
+from datetime import datetime, date, timedelta
+from typing import Dict, List, Any, Optional
+from collections import defaultdict
+
+current_dir = os.path.dirname(__file__)
+stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
+sys.path.insert(0, os.path.abspath(stock_ai_system_path))
+
+from stock_ai_system.db_manager_async import get_async_db
+
+logger = logging.getLogger(__name__)
+
+
+class SectorLimitUpService:
+    """板块涨停聚合分析服务"""
+
+    @property
+    def db_manager(self):
+        return get_async_db()
+
+    # ================================================================
+    #  定时任务核心：聚合板块涨停数据并入库
+    # ================================================================
+
+    async def build_analysis(self, target_date: date = None) -> Dict[str, Any]:
+        """
+        聚合当日板块涨停统计数据：
+        1. 读取 concept_board_daily（板块行情）
+        2. 读取 limit_up_stocks（涨停个股）
+        3. 加载 concept_map 反转（概念→股票列表）
+        4. 交叉计算，存入 sector_limit_up_analysis
+        """
+        if target_date is None:
+            target_date = date.today()
+
+        logger.info(f"[SectorLimitUp] 开始聚合 {target_date} 板块涨停数据...")
+
+        # 1. 读板块行情
+        board_items = await self.db_manager.get_concept_board_daily(
+            trade_date=target_date, limit=500
+        )
+        if not board_items:
+            logger.warning(f"[SectorLimitUp] concept_board_daily 无 {target_date} 数据，跳过")
+            return {"success": False, "message": "板块行情数据为空"}
+
+        # 2. 读涨停个股
+        limit_up_stocks = await self.db_manager.get_limit_up_stocks(
+            trade_date=target_date
+        )
+        if not limit_up_stocks:
+            logger.warning(f"[SectorLimitUp] limit_up_stocks 无 {target_date} 数据")
+            # 没有涨停股时也继续，所有涨停聚合字段置0
+
+        # 3. 加载 concept_map 并反转
+        concept_map = self._load_concept_map()
+        reversed_map = self._reverse_concept_map(concept_map)
+        logger.info(f"[SectorLimitUp] 概念映射: {len(concept_map)} 只股票, "
+                    f"{len(reversed_map)} 个板块")
+
+        # 4. 构建涨停股 code -> record 快速查找
+        zt_lookup = {}
+        if limit_up_stocks:
+            for s in limit_up_stocks:
+                code = str(s.get("code", "")).strip()
+                if code and len(code) == 6:
+                    zt_lookup[code] = s
+
+        # 5. 对每个板块：交叉计算
+        # 注意: get_concept_board_daily 返回 camelCase 键名
+        result_items = []
+        for board in board_items:
+            sector_name = board.get("sectorName", "")
+            sector_code = board.get("sectorCode", "")
+
+            # 从反转映射取板块成分股代码
+            sector_stock_codes = reversed_map.get(sector_name, [])
+
+            # stock_count: 优先用反转映射，fallback up+down
+            stock_count = len(sector_stock_codes) if sector_stock_codes else (
+                board.get("upCount", 0) + board.get("downCount", 0)
+            )
+
+            # 找出该板块下所有涨停股
+            sector_zt_records = []
+            for code in sector_stock_codes:
+                if code in zt_lookup:
+                    sector_zt_records.append(zt_lookup[code])
+
+            limit_up_count = len(sector_zt_records)
+
+            if sector_zt_records:
+                change_pcts = [
+                    float(r.get("change_pct", 0)) for r in sector_zt_records
+                ]
+                amounts = [
+                    float(r.get("amount", 0) or 0) for r in sector_zt_records
+                ]
+                max_increase = round(max(change_pcts), 2)
+                min_increase = round(min(change_pcts), 2)
+                total_volume = round(sum(amounts) / 1e8, 2)  # 元 → 亿元
+            else:
+                max_increase = 0
+                min_increase = 0
+                total_volume = 0
+
+            # win_rate (clamp 0-100)
+            up_count = int(board.get("upCount", 0))
+            if stock_count > 0:
+                win_rate = round(up_count / stock_count * 100, 2)
+                win_rate = max(0.0, min(100.0, win_rate))
+            else:
+                win_rate = 0
+
+            result_items.append({
+                "sector_code": sector_code,
+                "sector_name": sector_name,
+                "change_pct": round(float(board.get("changePct", 0)), 2),
+                "up_count": up_count,
+                "down_count": int(board.get("downCount", 0)),
+                "stock_count": stock_count,
+                "leader_stock": board.get("leaderStock", ""),
+                "leader_code": board.get("leaderCode", ""),
+                "leader_change": round(float(board.get("leaderChange", 0)), 2),
+                "turnover": 0,  # concept_board_daily 无此字段，暂留
+                "main_net_flow": round(float(board.get("netMoneyFlow", 0)), 2),
+                "limit_up_count": limit_up_count,
+                "max_increase": max_increase,
+                "min_increase": min_increase,
+                "total_volume": total_volume,
+                "win_rate": win_rate,
+            })
+
+        # 6. 入库
+        if result_items:
+            await self.db_manager.save_sector_limit_up_analysis(
+                items=result_items, trade_date=target_date
+            )
+
+        logger.info(f"[SectorLimitUp] 聚合完成: {len(result_items)} 个板块 "
+                    f"(有涨停: {sum(1 for i in result_items if i['limit_up_count'] > 0)})")
+        return {"success": True, "count": len(result_items)}
+
+    # ================================================================
+    #  API 1: 统计表
+    # ================================================================
+
+    async def get_sector_stats(
+        self, trade_date: str = None, order_by: str = "limit_up_count"
+    ) -> Dict[str, Any]:
+        """获取板块涨停统计表数据"""
+        if trade_date:
+            try:
+                target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+            except ValueError:
+                return {"items": [], "total": 0, "tradeDate": trade_date, "source": "error"}
+        else:
+            target_date = date.today()
+
+        # 读缓存表
+        items = await self.db_manager.get_sector_limit_up_analysis(
+            trade_date=target_date, order_by=order_by, limit=200
+        )
+
+        if items:
+            source = "database"
+        else:
+            # 缓存未命中 → 实时构建
+            logger.info(f"[SectorLimitUp] {target_date} 缓存未命中，实时构建...")
+            build_result = await self.build_analysis(target_date=target_date)
+            if build_result.get("success"):
+                items = await self.db_manager.get_sector_limit_up_analysis(
+                    trade_date=target_date, order_by=order_by, limit=200
+                )
+                source = "实时计算"
+            else:
+                source = "empty"
+
+        # 只返回有涨停股的板块
+        filtered = [i for i in items if i["limit_up_count"] > 0]
+
+        return {
+            "items": filtered,
+            "total": len(filtered),
+            "tradeDate": target_date.strftime("%Y-%m-%d"),
+            "source": source,
+        }
+
+    # ================================================================
+    #  API 2: 弹窗 — 某板块下的涨停个股详情
+    # ================================================================
+
+    async def get_sector_stocks(
+        self, trade_date: str, sector_name: str
+    ) -> List[Dict[str, Any]]:
+        """获取某板块下的涨停个股详情"""
+        try:
+            target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+        except ValueError:
+            return []
+
+        # 1. 从 concept_map 反查板块→股票代码
+        concept_map = self._load_concept_map()
+        reversed_map = self._reverse_concept_map(concept_map)
+        sector_codes = reversed_map.get(sector_name, [])
+
+        if not sector_codes:
+            return []
+
+        # 2. 读涨停池
+        limit_up_stocks = await self.db_manager.get_limit_up_stocks(
+            trade_date=target_date
+        )
+        if not limit_up_stocks:
+            return []
+
+        # 3. 取交集
+        zt_set = {
+            str(s.get("code", "")).strip(): s
+            for s in limit_up_stocks
+        }
+
+        result = []
+        for code in sector_codes:
+            if code in zt_set:
+                s = zt_set[code]
+                result.append({
+                    "code": code,
+                    "name": str(s.get("name", "")),
+                    "sector": sector_name,
+                    "increase": f"{float(s.get('change_pct', 0)):+.2f}%",
+                    "maxIncrease": f"{float(s.get('change_pct', 0)):+.2f}%",
+                    "minIncrease": f"{float(s.get('change_pct', 0)):+.2f}%",
+                    "volume": f"{float(s.get('amount', 0) or 0) / 1e8:.1f}亿",
+                })
+
+        return result
+
+    # ================================================================
+    #  API 3: 曲线图
+    # ================================================================
+
+    async def get_sector_curve(
+        self, end_date: str = None, days: int = 30, keyword: str = ""
+    ) -> Dict[str, Any]:
+        """获取板块涨停数曲线图数据"""
+        if end_date:
+            try:
+                end = datetime.strptime(end_date, "%Y-%m-%d").date()
+            except ValueError:
+                end = date.today()
+        else:
+            end = date.today()
+
+        start = end - timedelta(days=days - 1)
+
+        # 读曲线数据
+        rows = await self.db_manager.get_sector_limit_up_curve_data(
+            start_date=start, end_date=end
+        )
+        if not rows:
+            # 尝试对范围内的最近一天做实时构建
+            logger.info(f"[SectorLimitUp] 曲线数据为空，尝试构建今日...")
+            await self.build_analysis(target_date=end)
+            rows = await self.db_manager.get_sector_limit_up_curve_data(
+                start_date=start, end_date=end
+            )
+
+        if not rows:
+            return {"dates": [], "series": []}
+
+        # 按日期分组，找出每天涨停数最多的板块名（label用）
+        daily_top = {}  # {date_str: top_sector_name}
+        # 累计每个板块的总涨停数
+        sector_total = defaultdict(int)
+        # 按日期→板块→涨停数
+        date_sector_data = defaultdict(lambda: defaultdict(int))
+
+        for row in rows:
+            d = row["trade_date"]
+            sn = row["sector_name"]
+            cnt = row["limit_up_count"]
+            sector_total[sn] += cnt
+            date_sector_data[d][sn] = cnt
+            # 记录当日榜首
+            if d not in daily_top:
+                daily_top[d] = (sn, cnt)
+            else:
+                _, prev_max = daily_top[d]
+                if cnt > prev_max:
+                    daily_top[d] = (sn, cnt)
+
+        # 找出累计涨停数 Top 2
+        top_sectors = sorted(sector_total.items(), key=lambda x: x[1], reverse=True)
+        top2 = [s[0] for s in top_sectors[:2]]
+
+        # 关键词匹配
+        matched_sector = ""
+        if keyword:
+            keyword_lower = keyword.strip().lower()
+            for sector_name in sector_total:
+                if keyword_lower in sector_name.lower():
+                    matched_sector = sector_name
+                    break
+
+        # 构建 series（去重）
+        series_names = top2[:]
+        if matched_sector and matched_sector not in series_names:
+            series_names.append(matched_sector)
+
+        # 收集所有有数据的日期
+        all_dates = sorted(date_sector_data.keys())
+
+        series = []
+        for sn in series_names:
+            data = []
+            for d in all_dates:
+                cnt = date_sector_data[d].get(sn, 0)
+                label = daily_top.get(d, (sn, 0))[0] if cnt > 0 else sn
+                data.append({
+                    "value": cnt,
+                    "label": label if cnt > 0 else sn,
+                })
+            series.append({
+                "name": sn,
+                "data": data,
+            })
+
+        return {
+            "dates": [d[-5:] for d in all_dates],  # "06-18" 格式
+            "series": series,
+        }
+
+    # ================================================================
+    #  工具方法
+    # ================================================================
+
+    def _load_concept_map(self) -> Dict[str, List[str]]:
+        """加载概念映射 {code -> [concept_name, ...]}"""
+        try:
+            from stock_ai_system.concept_map_cache import load_concept_map
+            return load_concept_map() or {}
+        except Exception as e:
+            logger.warning(f"加载概念映射失败: {e}")
+            return {}
+
+    def _reverse_concept_map(
+        self, concept_map: Dict[str, List[str]]
+    ) -> Dict[str, List[str]]:
+        """反转概念映射: {code -> [concepts]} → {concept -> [codes]}"""
+        reversed_map = defaultdict(list)
+        for code, concepts in concept_map.items():
+            for concept in concepts:
+                reversed_map[concept].append(code)
+        return dict(reversed_map)

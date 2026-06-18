@@ -583,6 +583,25 @@ async def _job_lhb_daily_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  Phase 3: 板块涨停聚合分析（涨幅分析页面）— 每 5 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_sector_limit_up_analysis():
+    """聚合当日板块涨停统计数据，存入 sector_limit_up_analysis 表"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始聚合板块涨停分析数据...")
+        from services.sector_limit_up_service import SectorLimitUpService
+        svc = SectorLimitUpService()
+        result = await svc.build_analysis()
+        count = result.get("count", 0)
+        logger.info(f"[定时] 板块涨停聚合完成: {count} 个板块")
+    except Exception as e:
+        logger.error(f"[定时] 板块涨停聚合失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
 
@@ -703,6 +722,15 @@ def _register_all_jobs():
         CronTrigger(hour=15, minute=5),
         id="low_freq_refresh",
         name="市场成交额收盘刷新",
+        replace_existing=True,
+    )
+
+    # Phase 3: 板块涨停聚合（涨幅分析页面）
+    scheduler.add_job(
+        _job_sector_limit_up_analysis,
+        IntervalTrigger(minutes=5),
+        id="sector_limit_up_analysis",
+        name="板块涨停聚合分析",
         replace_existing=True,
     )
 
