@@ -32,16 +32,8 @@ service.interceptors.request.use(
 // 响应拦截器
 service.interceptors.response.use(
   response => {
-    const res = response.data
-
-    // 如果返回的状态码为200，说明接口请求成功，可以正常拿到数据
-    if (response.status === 200) {
-      return res
-    } else {
-      // 否则的话抛出错误
-      ElMessage.error(res.message || '请求失败')
-      return Promise.reject(new Error(res.message || '请求失败'))
-    }
+    // Axios 只在 2xx 时进入此回调，直接返回 data 即可
+    return response.data
   },
   error => {
     console.error('Response error:', error)

@@ -6,7 +6,7 @@ const routes = [
     path: '/login',
     name: 'Login',
     component: () => import('@/views/Welcome.vue'),
-    meta: { title: '欢迎登录' }
+    meta: { title: '欢迎登录', public: true }
   },
   {
     path: '/',
@@ -229,6 +229,13 @@ const routes = [
 
     ],
   },
+  // ===== 404 兜底路由（必须放最后）=====
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFound',
+    component: () => import('@/views/NotFound.vue'),
+    meta: { title: '页面不存在', public: true }
+  }
 ]
 
 const router = createRouter({
@@ -241,13 +248,54 @@ router.beforeEach((to, from, next) => {
     document.title = `${to.meta.title} - 股市复盘系统`
   }
 
+  // public 路由（登录页、404页）无需鉴权
+  if (to.meta.public) {
+    // 已登录用户访问登录页时跳转到 dashboard
+    const token = localStorage.getItem('auth_token')
+    if (to.path === '/login' && token) {
+      next('/dashboard')
+    } else {
+      next()
+    }
+    return
+  }
+
   const token = localStorage.getItem('auth_token')
-  if (to.path !== '/login' && !token) {
+  if (!token) {
     next('/login')
-  } else if (to.path === '/login' && token) {
-    next('/dashboard')
   } else {
     next()
+  }
+})
+
+/**
+ * 路由错误处理：捕获懒加载 chunk 失败
+ * 常见场景：前端重新部署后，用户浏览器缓存了旧的 HTML，
+ * 访问新的路由时 chunk 文件名已变更，导致加载失败。
+ */
+router.onError((error, to) => {
+  const isChunkLoadError =
+    error.message.includes('Failed to fetch dynamically imported module') ||
+    error.message.includes('Importing a module script failed') ||
+    error.message.includes('Unable to preload CSS') ||
+    error.name === 'ChunkLoadError'
+
+  if (isChunkLoadError) {
+    import('element-plus').then(({ ElMessageBox }) => {
+      ElMessageBox.confirm(
+        '系统已更新，需要刷新页面以加载最新版本。',
+        '版本更新提示',
+        {
+          confirmButtonText: '立即刷新',
+          cancelButtonText: '稍后',
+          type: 'warning'
+        }
+      ).then(() => {
+        window.location.reload()
+      }).catch(() => {})
+    })
+  } else {
+    console.error('[Router Error]', error)
   }
 })
 

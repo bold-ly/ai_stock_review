@@ -20,4 +20,50 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 app.use(ElementPlus)
 app.use(router)
 
+// ── 全局异常保护网 ──────────────────────────────────────────
+
+/**
+ * 1. Vue 组件级全局错误处理器
+ * 捕获：组件渲染错误、生命周期钩子错误、侦听器错误等
+ */
+app.config.errorHandler = (err, instance, info) => {
+  console.error('[Vue Global Error]', err)
+  console.error('[Vue Error Info]', info)
+  // 动态导入避免循环依赖
+  import('element-plus').then(({ ElMessage }) => {
+    ElMessage.error(`页面出现错误，请刷新重试（${err?.message || '未知错误'}）`)
+  })
+}
+
+/**
+ * 2. 全局未捕获 Promise 拒绝处理器
+ * 捕获：组件中忘记 .catch() 的异步调用
+ * 注意：request.js 的网络错误已由 Axios 拦截器处理过，不在此重复提示
+ */
+window.addEventListener('unhandledrejection', (event) => {
+  // Axios 请求失败已由拦截器处理并展示了 ElMessage，这里仅做控制台记录
+  // 避免重复弹窗：axios 错误对象上带有 isAxiosError 标记
+  if (event.reason && event.reason.isAxiosError) {
+    return
+  }
+  console.error('[Unhandled Promise Rejection]', event.reason)
+  // 只对非 Axios 的拒绝展示提示
+  import('element-plus').then(({ ElMessage }) => {
+    const msg = event.reason?.message || String(event.reason) || '未知异步错误'
+    ElMessage.error(`发生未处理的异步错误：${msg}`)
+  })
+})
+
+/**
+ * 3. 全局 JS 运行时错误处理器
+ * 捕获：未被任何 try-catch 拦截的同步运行时错误
+ */
+window.addEventListener('error', (event) => {
+  // 过滤资源加载错误（图片/脚本/CSS 加载失败）
+  if (event.target && event.target !== window) {
+    return
+  }
+  console.error('[Global JS Error]', event.error || event.message)
+})
+
 app.mount('#app')

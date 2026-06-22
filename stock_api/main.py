@@ -4,8 +4,10 @@ Stock AI System API
 """
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
 from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction, capital, index_hot_money, sh_index, theme_echelon, theme_trend, hot_sector_growth, theme_search, auth, trend_increase
@@ -199,9 +201,59 @@ logger.info("所有API路由已注册")
 
 # ── 全局异常处理 ──────────────────────────────────────────
 
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """
+    统一 HTTPException 响应格式为 BaseResponse
+    确保前端始终收到 { success, message, data } 格式
+    而非 FastAPI 默认的 { detail } 格式
+    """
+    logger.warning(
+        f"HTTP异常: {exc.status_code} - {exc.detail} | "
+        f"路径: {request.url.path} | 方法: {request.method}"
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "success": False,
+            "message": str(exc.detail),
+            "data": None
+        }
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """
+    统一 Pydantic 参数校验错误 (422) 响应格式为 BaseResponse
+    将技术性的校验错误信息转化为用户友好的中文提示
+    """
+    errors = exc.errors()
+    # 提取每个校验错误的字段路径和错误信息
+    error_parts = []
+    for e in errors:
+        loc = " -> ".join(str(v) for v in e.get("loc", []) if v != "body")
+        msg = e.get("msg", "")
+        error_parts.append(f"{loc}: {msg}" if loc else msg)
+    detail_msg = "; ".join(error_parts) if error_parts else "参数格式不正确"
+
+    logger.warning(
+        f"参数校验失败: {detail_msg} | "
+        f"路径: {request.url.path} | 方法: {request.method}"
+    )
+    return JSONResponse(
+        status_code=422,
+        content={
+            "success": False,
+            "message": f"参数校验失败: {detail_msg}",
+            "data": None
+        }
+    )
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    """全局异常处理器"""
+    """全局兜底异常处理器 - 捕获所有未处理的异常"""
     logger.error(f"未处理的异常: {str(exc)}", exc_info=True)
     logger.error(f"请求路径: {request.url.path}")
     logger.error(f"请求方法: {request.method}")
