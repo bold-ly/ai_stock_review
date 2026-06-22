@@ -245,7 +245,7 @@ const featureCards = ref([
 ])
 
 // Auth Panel State
-const activePanel = ref(null) // null, 'login', 'register'
+const activePanel = ref('login') // null, 'login', 'register'
 
 const showLoginPanel = (type) => {
   activePanel.value = type
@@ -257,8 +257,8 @@ const closePanel = () => {
 
 // Login Form
 const loginForm = reactive({
-  username: '',
-  password: '',
+  username: '15070557429',
+  password: '123456',
   remember: false
 })
 
