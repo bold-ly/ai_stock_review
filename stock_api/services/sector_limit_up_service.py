@@ -35,7 +35,8 @@ class SectorLimitUpService:
         1. 读取 concept_board_daily（板块行情）
         2. 读取 limit_up_stocks（涨停个股）
         3. 加载 concept_map 反转（概念→股票列表）
-        4. 交叉计算，存入 sector_limit_up_analysis
+        4. 拉取全市场行情快照（changePct + amount）
+        5. 交叉计算，存入 sector_limit_up_analysis
         """
         if target_date is None:
             target_date = date.today()
@@ -56,7 +57,6 @@ class SectorLimitUpService:
         )
         if not limit_up_stocks:
             logger.warning(f"[SectorLimitUp] limit_up_stocks 无 {target_date} 数据")
-            # 没有涨停股时也继续，所有涨停聚合字段置0
 
         # 3. 加载 concept_map 并反转
         concept_map = self._load_concept_map()
@@ -64,7 +64,11 @@ class SectorLimitUpService:
         logger.info(f"[SectorLimitUp] 概念映射: {len(concept_map)} 只股票, "
                     f"{len(reversed_map)} 个板块")
 
-        # 4. 构建涨停股 code -> record 快速查找
+        # 4. 拉取全市场行情快照（获取每只股票的 changePct + amount）
+        all_stocks_snapshot = await self._fetch_all_stocks_snapshot_cached()
+        logger.info(f"[SectorLimitUp] 全市场快照: {len(all_stocks_snapshot)} 只股票")
+
+        # 5. 构建涨停股 code -> record 快速查找
         zt_lookup = {}
         if limit_up_stocks:
             for s in limit_up_stocks:
@@ -72,7 +76,7 @@ class SectorLimitUpService:
                 if code and len(code) == 6:
                     zt_lookup[code] = s
 
-        # 5. 对每个板块：交叉计算
+        # 6. 对每个板块：交叉计算
         # 注意: get_concept_board_daily 返回 camelCase 键名
         result_items = []
         for board in board_items:
@@ -87,33 +91,34 @@ class SectorLimitUpService:
                 board.get("upCount", 0) + board.get("downCount", 0)
             )
 
-            # 找出该板块下所有涨停股
-            sector_zt_records = []
+            # --- 涨停股聚合 ---
+            limit_up_count = 0
             for code in sector_stock_codes:
                 if code in zt_lookup:
-                    sector_zt_records.append(zt_lookup[code])
+                    limit_up_count += 1
 
-            limit_up_count = len(sector_zt_records)
+            # --- 全市场快照聚合（板块全部成分股） ---
+            sector_changes = []   # 全部成分股的涨跌幅
+            sector_amounts = []   # 全部成分股的成交额(元)
+            for code in sector_stock_codes:
+                snap = all_stocks_snapshot.get(code)
+                if snap:
+                    sector_changes.append(snap.get("changePct", 0))
+                    sector_amounts.append(snap.get("amount", 0))
 
-            if sector_zt_records:
-                change_pcts = [
-                    float(r.get("change_pct", 0)) for r in sector_zt_records
-                ]
-                amounts = [
-                    float(r.get("amount", 0) or 0) for r in sector_zt_records
-                ]
-                max_increase = round(max(change_pcts), 2)
-                min_increase = round(min(change_pcts), 2)
-                total_volume = round(sum(amounts) / 1e8, 2)  # 元 → 亿元
+            if sector_changes:
+                max_increase = round(max(sector_changes), 2)
+                min_increase = round(min(sector_changes), 2)
             else:
                 max_increase = 0
                 min_increase = 0
-                total_volume = 0
 
-            # win_rate (clamp 0-100)
-            up_count = int(board.get("upCount", 0))
+            total_volume = round(sum(sector_amounts) / 1e8, 2)  # 元 → 亿元
+
+            # win_rate: 全市场快照中 涨幅>0 的成分股 / 总成分股
+            up_from_snapshot = sum(1 for chg in sector_changes if chg > 0)
             if stock_count > 0:
-                win_rate = round(up_count / stock_count * 100, 2)
+                win_rate = round(up_from_snapshot / stock_count * 100, 2)
                 win_rate = max(0.0, min(100.0, win_rate))
             else:
                 win_rate = 0
@@ -122,8 +127,8 @@ class SectorLimitUpService:
                 "sector_code": sector_code,
                 "sector_name": sector_name,
                 "change_pct": round(float(board.get("changePct", 0)), 2),
-                "up_count": up_count,
-                "down_count": int(board.get("downCount", 0)),
+                "up_count": up_from_snapshot,
+                "down_count": stock_count - up_from_snapshot,
                 "stock_count": stock_count,
                 "leader_stock": board.get("leaderStock", ""),
                 "leader_code": board.get("leaderCode", ""),
@@ -199,7 +204,7 @@ class SectorLimitUpService:
     async def get_sector_stocks(
         self, trade_date: str, sector_name: str
     ) -> List[Dict[str, Any]]:
-        """获取某板块下的涨停个股详情"""
+        """获取某板块下的涨停个股详情（max/min取自板块全成分股）"""
         try:
             target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
         except ValueError:
@@ -220,7 +225,19 @@ class SectorLimitUpService:
         if not limit_up_stocks:
             return []
 
-        # 3. 取交集
+        # 3. 读板块聚合数据，取 max/min（板块全成分股范围）
+        sector_rows = await self.db_manager.get_sector_limit_up_analysis(
+            trade_date=target_date, limit=500
+        )
+        sector_stats = {}
+        for row in sector_rows:
+            if row["sector_name"] == sector_name:
+                sector_stats = row
+                break
+        sector_max = sector_stats.get("max_increase", 0)
+        sector_min = sector_stats.get("min_increase", 0)
+
+        # 4. 取交集
         zt_set = {
             str(s.get("code", "")).strip(): s
             for s in limit_up_stocks
@@ -235,8 +252,8 @@ class SectorLimitUpService:
                     "name": str(s.get("name", "")),
                     "sector": sector_name,
                     "increase": f"{float(s.get('change_pct', 0)):+.2f}%",
-                    "maxIncrease": f"{float(s.get('change_pct', 0)):+.2f}%",
-                    "minIncrease": f"{float(s.get('change_pct', 0)):+.2f}%",
+                    "maxIncrease": f"{sector_max:+.2f}%",
+                    "minIncrease": f"{sector_min:+.2f}%",
                     "volume": f"{float(s.get('amount', 0) or 0) / 1e8:.1f}亿",
                 })
 
@@ -296,9 +313,9 @@ class SectorLimitUpService:
                 if cnt > prev_max:
                     daily_top[d] = (sn, cnt)
 
-        # 找出累计涨停数 Top 2
+        # 找出累计涨停数 Top 5
         top_sectors = sorted(sector_total.items(), key=lambda x: x[1], reverse=True)
-        top2 = [s[0] for s in top_sectors[:2]]
+        top5 = [s[0] for s in top_sectors[:5]]
 
         # 关键词匹配
         matched_sector = ""
@@ -310,7 +327,7 @@ class SectorLimitUpService:
                     break
 
         # 构建 series（去重）
-        series_names = top2[:]
+        series_names = top5[:]
         if matched_sector and matched_sector not in series_names:
             series_names.append(matched_sector)
 
@@ -359,3 +376,22 @@ class SectorLimitUpService:
             for concept in concepts:
                 reversed_map[concept].append(code)
         return dict(reversed_map)
+
+    # 全市场快照缓存（单次 build_analysis 生命周期内复用）
+    _snapshot_cache: Dict[str, dict] = {}
+    _snapshot_date: Optional[date] = None
+
+    async def _fetch_all_stocks_snapshot_cached(self) -> Dict[str, dict]:
+        """拉取全市场行情快照（当日缓存，避免重复拉取）"""
+        today = date.today()
+        if self._snapshot_cache and self._snapshot_date == today:
+            return self._snapshot_cache
+
+        try:
+            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot
+            self._snapshot_cache = await fetch_all_stocks_snapshot()
+            self._snapshot_date = today
+            return self._snapshot_cache
+        except Exception as e:
+            logger.warning(f"拉取全市场快照失败: {e}")
+            return {}

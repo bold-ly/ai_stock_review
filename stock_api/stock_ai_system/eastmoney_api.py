@@ -102,7 +102,7 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
         "fltt": "2", "invt": "2",
         "fid": "f3",
         "fs": "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23",
-        "fields": "f2,f3,f8,f12,f14,f20,f21,f62",
+        "fields": "f2,f3,f6,f8,f12,f14,f20,f21,f62",
         "ut": UT,
     }
 
@@ -125,6 +125,7 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
                 "name": str(s.get("f14", "")),
                 "price": _safe_float(s.get("f2")),
                 "changePct": _safe_float(s.get("f3")),
+                "amount": _safe_float(s.get("f6")),
                 "turnoverRate": _safe_float(s.get("f8")),
                 "circulatingValue": _safe_float(s.get("f21") or s.get("f20")),
             }

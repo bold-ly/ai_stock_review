@@ -1,15 +1,19 @@
 <template>
-  <div class="leader-echelon">
-    <h2>涨停梯队</h2>
-    <!-- 页面内容即将开发 -->
+  <div class="leader-echelon-view">
+    <EchelonMatrix />
+    <DailyEchelon />
   </div>
 </template>
 
 <script setup>
+import EchelonMatrix from '@/components/leaderEchelon/EchelonMatrix.vue'
+import DailyEchelon from '@/components/leaderEchelon/DailyEchelon.vue'
 </script>
 
 <style scoped>
-.leader-echelon {
+.leader-echelon-view {
   padding: 20px;
+  background-color: #f5f7fa;
+  min-height: calc(100vh - 60px);
 }
 </style>
