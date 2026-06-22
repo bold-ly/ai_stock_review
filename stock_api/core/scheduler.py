@@ -43,7 +43,7 @@ async def _job_concept_board_realtime():
         return
     try:
         logger.info("[定时] 开始刷新题材板块行情...")
-        from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard
+        from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard, fetch_all_stocks_snapshot_cached
 
         result = await fetch_board_multi_day()
         items = result.get("items", [])
@@ -68,6 +68,22 @@ async def _job_concept_board_realtime():
                 item["laggardStock"] = item["laggardStocks"][0]["name"]
                 item["laggardCode"] = item["laggardStocks"][0]["code"]
                 item["laggardChange"] = item["laggardStocks"][0]["changePct"]
+
+        # 聚合板块成交额（成分股 f6 总和 → 亿元）
+        from stock_ai_system.concept_map_cache import load_concept_map
+        from collections import defaultdict
+        snapshots = await fetch_all_stocks_snapshot_cached()
+        concept_map = load_concept_map() or {}
+        rev = defaultdict(list)
+        for c, concepts in concept_map.items():
+            for cn in concepts:
+                rev[cn].append(c)
+        for item in items:
+            codes = rev.get(item.get("sectorName", ""), [])
+            item["turnover"] = round(sum(
+                snapshots.get(c, {}).get("amount", 0) for c in codes
+            ) / 1e8, 2)
+        logger.info(f"[定时] 板块成交额聚合完成: {len(items)} 个板块")
 
         # 强度标签
         for item in items:
@@ -98,26 +114,8 @@ async def _job_concept_board_realtime():
 
 
 # ══════════════════════════════════════════════════════════════
-#  P1: 市场涨幅 — 每 10 分钟
+#  P1: 市场涨幅 — 已合并到 _job_market_increase_aggregate（下方）
 # ══════════════════════════════════════════════════════════════
-
-async def _job_market_increase():
-    """预计算当日市场涨幅 Top100 数据"""
-    if not _is_trading_time():
-        return
-    try:
-        logger.info("[定时] 开始预计算市场涨幅数据...")
-        from stock_ai_system.index_hot_money.market_increase import fetch_market_increase_data
-
-        today = datetime.now().strftime("%Y-%m-%d")
-        for days in [5, 10, 30]:
-            for sub_tab in ["increase"]:
-                result = await fetch_market_increase_data(date=today, days=days, sub_tab=sub_tab)
-                items = result.get("items", [])
-                if items:
-                    logger.info(f"[定时] 市场涨幅预计算完成: {len(items)} 条 (days={days})")
-    except Exception as e:
-        logger.error(f"[定时] 市场涨幅预计算失败: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -186,21 +184,21 @@ async def _job_news_cycle_classify():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_market_increase_aggregate():
-    """聚合市场总涨幅的各项区间数据"""
-    logger.info("开始执行定时任务: _job_market_increase_aggregate")
+    """聚合市场总涨幅数据：5/10/30天 × increase + details，存入缓存（交易时段每10分钟）"""
+    logger.info("[定时] 开始聚合市场总涨幅数据...")
     try:
         from datetime import datetime
         db = get_async_db()
         date_str = datetime.now().strftime("%Y-%m-%d")
-        
-        # 依次聚合 5天, 10天, 30天
+
         for days in [5, 10, 30]:
-            logger.info(f"构建 {days} 天聚合缓存...")
-            await build_market_increase_cache(date_str, days, db)
-            
-        logger.info("定时任务 _job_market_increase_aggregate 执行完成")
+            for sub_tab in ["increase", "details"]:
+                logger.info(f"[定时] 构建 {days}天 {sub_tab} 缓存...")
+                await build_market_increase_cache(date_str, days, db)
+
+        logger.info("[定时] 市场总涨幅聚合完成 (5/10/30天 × increase+details)")
     except Exception as e:
-        logger.error(f"定时任务 _job_market_increase_aggregate 失败: {e}")
+        logger.error(f"[定时] 市场总涨幅聚合失败: {e}")
 
 async def _job_anomaly_monitor_aggregate():
     """严重异动监控聚合任务"""
@@ -615,13 +613,6 @@ def _register_all_jobs():
         replace_existing=True,
     )
     scheduler.add_job(
-        _job_market_increase,
-        IntervalTrigger(minutes=10),
-        id="market_increase",
-        name="市场涨幅预计算",
-        replace_existing=True,
-    )
-    scheduler.add_job(
         _job_news_fetch,
         IntervalTrigger(minutes=5),
         id="news_fetch",
@@ -742,9 +733,9 @@ def start_scheduler():
     _register_all_jobs()
     scheduler.add_job(
         _job_market_increase_aggregate,
-        trigger=CronTrigger(hour=16, minute=0),
+        trigger=IntervalTrigger(minutes=10),
         id='job_market_increase_aggregate',
-        name='市场总涨幅数据计算与缓存',
+        name='市场总涨幅数据计算与缓存(10分钟)',
         replace_existing=True
     )
 

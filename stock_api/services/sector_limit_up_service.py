@@ -377,21 +377,11 @@ class SectorLimitUpService:
                 reversed_map[concept].append(code)
         return dict(reversed_map)
 
-    # 全市场快照缓存（单次 build_analysis 生命周期内复用）
-    _snapshot_cache: Dict[str, dict] = {}
-    _snapshot_date: Optional[date] = None
-
     async def _fetch_all_stocks_snapshot_cached(self) -> Dict[str, dict]:
-        """拉取全市场行情快照（当日缓存，避免重复拉取）"""
-        today = date.today()
-        if self._snapshot_cache and self._snapshot_date == today:
-            return self._snapshot_cache
-
+        """拉取全市场行情快照（共享日缓存，多任务复用）"""
         try:
-            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot
-            self._snapshot_cache = await fetch_all_stocks_snapshot()
-            self._snapshot_date = today
-            return self._snapshot_cache
+            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
+            return await fetch_all_stocks_snapshot_cached()
         except Exception as e:
             logger.warning(f"拉取全市场快照失败: {e}")
             return {}

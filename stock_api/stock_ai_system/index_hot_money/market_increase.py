@@ -16,8 +16,7 @@ from typing import Dict, List, Any
 
 from xtquant import xtdata
 from stock_ai_system.eastmoney_api import (
-    fetch_all_stocks_snapshot,
-    
+    fetch_all_stocks_snapshot_cached,
     fetch_stocks_fund_flow_batch,
     fetch_lhb_stock_set,
     fetch_concept_board_snapshot,
@@ -124,7 +123,7 @@ async def build_market_increase_cache(date_str: str, days: int, db_manager):
     logger.info(f"开始构建市场总涨幅缓存(QMT版): date={date_str}, days={days}, 区间={date_range_str}")
 
     # 1. 获取全局快照数据
-    snapshots = await fetch_all_stocks_snapshot()
+    snapshots = await fetch_all_stocks_snapshot_cached()
     lhb_codes = await fetch_lhb_stock_set(start_date, end_date)
     concept_map = load_concept_map()
     board_snapshots = await fetch_concept_board_snapshot()
@@ -248,7 +247,8 @@ async def build_market_increase_cache(date_str: str, days: int, db_manager):
         clean_item = {k: v for k, v in item.items() if not k.startswith('_')}
         sf["stocks"].append(clean_item)
 
-    board_name_to_code = {b["name"]: b["code"] for b in board_snapshots}
+    board_items = board_snapshots.get("items", board_snapshots) if isinstance(board_snapshots, dict) else board_snapshots
+    board_name_to_code = {b["sectorName"]: b["sectorCode"] if "sectorCode" in b else b.get("code", "") for b in board_items}
     target_boards = list(sector_flows.keys())
     target_board_codes = [board_name_to_code[name] for name in target_boards if name in board_name_to_code][:80]
     
@@ -264,8 +264,8 @@ async def build_market_increase_cache(date_str: str, days: int, db_manager):
             continue
             
         b_interval = _calc_interval_metrics(board_klines[b_code])
-        b_snap = next((b for b in board_snapshots if b["name"] == s_name), None)
-        circ_val = b_snap["circulatingValue"] if b_snap else 0
+        b_snap = next((b for b in board_items if b.get("sectorName", "") == s_name), None)
+        circ_val = b_snap.get("totalValue", 0) if b_snap else 0
         
         sf["stocks"].sort(key=lambda x: float(x["increasePct"].replace("%", "").replace("+", "")), reverse=True)
         for idx, s in enumerate(sf["stocks"], 1):

@@ -73,7 +73,7 @@ async def get_sector_stocks(
 ):
     """获取板块底下的成分股明细"""
     try:
-        data = service.get_sector_constituent_stocks(sector_name, date)
+        data = await service.get_sector_constituent_stocks(sector_name, date)
         return BaseResponse(
             success=True,
             message=f"获取板块 {sector_name} 的成分股成功, 共 {len(data)} 条",

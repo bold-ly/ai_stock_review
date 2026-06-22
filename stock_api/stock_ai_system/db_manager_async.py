@@ -291,6 +291,7 @@ class AsyncDatabaseManager:
                 net_money_flow DECIMAL(20, 2) DEFAULT 0,
                 five_day_flow DECIMAL(20, 2) DEFAULT 0,
                 ten_day_flow DECIMAL(20, 2) DEFAULT 0,
+                turnover DECIMAL(20, 2) DEFAULT 0,
                 stock_count INT DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_code (trade_date, sector_code),
@@ -614,6 +615,7 @@ class AsyncDatabaseManager:
             "ALTER TABLE hot_sectors ADD COLUMN turnover DECIMAL(10,2) AFTER net_money_flow",
             "ALTER TABLE hot_sectors MODIFY COLUMN net_money_flow DECIMAL(20,2)",
             "ALTER TABLE hot_sectors MODIFY COLUMN turnover DECIMAL(20,2)",
+            "ALTER TABLE concept_board_daily ADD COLUMN turnover DECIMAL(20,2) DEFAULT 0",
             "ALTER TABLE popularity_rank MODIFY reason VARCHAR(500)",
             "ALTER TABLE stock_concept_map DROP INDEX uk_code_concept",
             "ALTER TABLE stock_concept_map ADD UNIQUE KEY uk_code_concept_date (code, concept_name, update_date)",
@@ -1944,8 +1946,8 @@ class AsyncDatabaseManager:
                                 five_day_change, ten_day_change, board_index, up_count,
                                 down_count, limit_up_count, leader_stock, leader_code,
                                 leader_change, laggard_stock, laggard_code, laggard_change,
-                                net_money_flow, five_day_flow, ten_day_flow, stock_count)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                net_money_flow, five_day_flow, ten_day_flow, turnover, stock_count)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (trade_date, item.get("sectorCode", ""), item.get("sectorName", ""),
                              item.get("rank", 0), item.get("changePct", 0),
                              item.get("fiveDayChange", 0), item.get("tenDayChange", 0),
@@ -1955,7 +1957,8 @@ class AsyncDatabaseManager:
                              item.get("leaderChange", 0), item.get("laggardStock", ""),
                              item.get("laggardCode", ""), item.get("laggardChange", 0),
                              item.get("netMoneyFlow", 0), item.get("fiveDayFlow", 0),
-                             item.get("tenDayFlow", 0), item.get("stockCount", 0)),
+                             item.get("tenDayFlow", 0), item.get("turnover", 0),
+                             item.get("stockCount", 0)),
                         )
                 await conn.commit()
             return True
@@ -1995,6 +1998,7 @@ class AsyncDatabaseManager:
                     "netMoneyFlow": float(row.get("net_money_flow", 0)),
                     "fiveDayFlow": float(row.get("five_day_flow", 0)),
                     "tenDayFlow": float(row.get("ten_day_flow", 0)),
+                    "turnover": float(row.get("turnover", 0)),
                     "stockCount": int(row.get("stock_count", 0)),
                     "tradeDate": str(row.get("trade_date", "")),
                 })

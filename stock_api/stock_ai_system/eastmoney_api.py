@@ -152,6 +152,26 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
     return result
 
 
+# 全市场快照日缓存（多个定时任务共享，避免重复拉取）
+_snapshot_cache: Optional[Dict[str, dict]] = None
+_snapshot_cache_date: Optional[str] = None
+
+
+async def fetch_all_stocks_snapshot_cached(force_refresh: bool = False) -> Dict[str, dict]:
+    """
+    拉取全A股行情快照（当日缓存，多任务共享）。
+    同一交易日只拉取一次，避免 56 页 API 重复请求。
+    """
+    global _snapshot_cache, _snapshot_cache_date
+    today = __import__('datetime').datetime.now().strftime("%Y-%m-%d")
+    if not force_refresh and _snapshot_cache is not None and _snapshot_cache_date == today:
+        logger.info(f"全A股快照命中日缓存: {len(_snapshot_cache)} 只")
+        return _snapshot_cache
+    _snapshot_cache = await fetch_all_stocks_snapshot()
+    _snapshot_cache_date = today
+    return _snapshot_cache
+
+
 # ── 个股日K线 ────────────────────────────────────────────────
 
 

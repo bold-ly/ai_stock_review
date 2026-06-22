@@ -97,32 +97,33 @@ class IndexHotMoneyService:
         return {"items": items, "dateRange": date_range_str}
 
     async def get_industry_analysis_data(self, date: str, days: int, sort_by: str) -> List[Dict[str, Any]]:
-        """获取资金行业分析的 7 日时间线卡片数据"""
+        """获取资金行业分析的 7 日时间线卡片数据（读 concept_board_daily 表）"""
         logger.info(f"获取资金行业分析数据: date={date}, days={days}, sort_by={sort_by}")
-        
-        # ── 真实数据插拔点 ───────────────────────────────────
+
         try:
             db = self.db_manager
             if db:
                 trading_dates = get_trading_days(date, count=7)
                 timeline_data = []
                 has_real_data = False
-                
+
                 for i, dt in enumerate(trading_dates):
                     is_latest = (i == len(trading_dates) - 1)
                     from datetime import datetime
-                    sectors = await db.get_hot_sectors(datetime.strptime(dt, "%Y-%m-%d").date(), limit=20)
-                    
+                    items = await db.get_concept_board_daily(
+                        trade_date=datetime.strptime(dt, "%Y-%m-%d").date(), limit=20
+                    )
+
                     sectors_list = []
-                    if sectors:
+                    if items:
                         has_real_data = True
-                        for sec in sectors:
-                            vol = (sec.get("turnover") or 0) / 1e8
-                            net = (sec.get("net_money_flow") or 0) / 1e8
-                            pct = sec.get("avg_change") or 0
-                            
+                        for sec in items:
+                            vol = sec.get("turnover", 0)  # 已为亿元
+                            net = (sec.get("netMoneyFlow", 0) or 0) / 1e8  # 元 → 亿
+                            pct = sec.get("changePct", 0)
+
                             sectors_list.append({
-                                "name": sec.get("sector_name", ""),
+                                "name": sec.get("sectorName", ""),
                                 "volume": f"{vol:.1f}亿",
                                 "volumeVal": vol,
                                 "increasePct": f"{pct:+.2f}%" if pct > 0 else f"{pct:.2f}%",
@@ -130,55 +131,98 @@ class IndexHotMoneyService:
                                 "netAmount": f"{net:+.1f}亿" if net > 0 else f"{net:.1f}亿",
                                 "netAmountVal": net
                             })
-                            
-                        # 根据排序字段重新排序
-                        if sort_by == 'turnover' or sort_by == 'volume':
+
+                        # 排序
+                        if sort_by in ('turnover', 'volume'):
                             sectors_list.sort(key=lambda x: x["volumeVal"], reverse=True)
-                        elif sort_by == 'net_inflow' or sort_by == 'net':
+                        elif sort_by in ('net_inflow', 'net'):
                             sectors_list.sort(key=lambda x: x["netAmountVal"], reverse=True)
-                        elif sort_by == 'increase' or sort_by == 'pct':
+                        elif sort_by in ('increase', 'pct'):
                             sectors_list.sort(key=lambda x: x["increaseVal"], reverse=True)
                         else:
                             sectors_list.sort(key=lambda x: x["volumeVal"], reverse=True)
-                            
-                        # 填入排名
+
                         for rank_idx, sec in enumerate(sectors_list):
                             sec["rank"] = rank_idx + 1
                             del sec["volumeVal"]
                             del sec["increaseVal"]
                             del sec["netAmountVal"]
-                            
+
                     timeline_data.append({
                         "date": dt[5:].replace('-', '/'),
                         "fullDate": dt,
                         "isLatest": is_latest,
                         "sectors": sectors_list
                     })
-                    
+
                 if has_real_data:
                     return timeline_data
         except Exception as e:
-            logger.error(f"从数据源获取资金行业分析数据失败，将回退到 Mock 数据: {e}")
-            
-        # ── Fallback 到高保真 Mock 数据 ───────────────────────
+            logger.error(f"获取资金行业分析数据失败，回退Mock: {e}")
+
         return self._get_mock_industry_analysis(date, days, sort_by)
 
-    def get_sector_constituent_stocks(self, sector_name: str, date: str) -> List[Dict[str, Any]]:
-        """获取某个板块的 constituent 股票列表"""
+    async def get_sector_constituent_stocks(self, sector_name: str, date: str) -> List[Dict[str, Any]]:
+        """获取某个板块的 constituent 股票列表（真实数据）"""
         logger.info(f"获取板块 {sector_name} 的成分股数据: date={date}")
-        
-        # ── 真实数据插拔点 ───────────────────────────────────
+
         try:
-            # TODO: 后续接入真实数据
-            # data = fetch_sector_stocks(sector_name, date)
-            # if data:
-            #     return data
-            pass
+            from stock_ai_system.concept_map_cache import load_concept_map
+            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
+            from collections import defaultdict
+
+            concept_map = load_concept_map()
+            if not concept_map:
+                return []
+
+            # 反转概念映射
+            reversed_map = defaultdict(list)
+            for code, concepts in concept_map.items():
+                for c in concepts:
+                    reversed_map[c].append(code)
+            sector_codes = reversed_map.get(sector_name, [])
+            if not sector_codes:
+                # 精确匹配失败，尝试模糊搜索
+                for name, codes in reversed_map.items():
+                    if sector_name in name or name in sector_name:
+                        sector_codes = codes
+                        logger.info(f"板块匹配(模糊): '{sector_name}' -> '{name}'")
+                        break
+            if not sector_codes:
+                logger.warning(f"板块 '{sector_name}' 在概念映射中未找到")
+                return []
+
+            # 全市场快照
+            snapshots = await fetch_all_stocks_snapshot_cached()
+            if not snapshots:
+                return []
+
+            # 匹配成分股行情
+            result = []
+            for code in sector_codes:
+                snap = snapshots.get(code)
+                if not snap:
+                    continue
+                pct = snap.get("changePct", 0)
+                amt = snap.get("amount", 0)
+                result.append({
+                    "stockCode": code,
+                    "stockName": snap.get("name", ""),
+                    "increasePct": f"{pct:+.2f}%",
+                    "mainBuy": "-",
+                    "mainSell": "-",
+                    "netAmount": "-",
+                    "turnoverRate": f"{snap.get('turnoverRate', 0):.2f}%",
+                    "circulatingValue": f"{snap.get('circulatingValue', 0) / 1e8:.1f}亿",
+                    "appearances": "-",
+                    "netInflowDays": 0,
+                })
+
+            result.sort(key=lambda x: float(x["increasePct"].replace("%", "").replace("+", "")), reverse=True)
+            return result
         except Exception as e:
-            logger.error(f"从数据源获取板块成分股数据失败，将回退到 Mock 数据: {e}")
-            
-        # ── Fallback 到高保真 Mock 数据 ───────────────────────
-        return self._get_mock_constituent_stocks(sector_name)
+            logger.error(f"获取板块成分股失败: {e}")
+            return []
 
     # ── Mock 数据生成细节 ──────────────────────────────────
 
