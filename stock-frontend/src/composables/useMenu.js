@@ -27,7 +27,7 @@ const iconMap = {
 
 const menuConfig = [
   { id: 'home', label: '首页', path: '/', icon: 'HomeFilled' },
-  { id: 'macro-data', label: '宏观数据', path: '/macro-data', icon: 'DataAnalysis' },
+  { id: 'macro-data', label: '宏观', path: '/macro-data', icon: 'DataAnalysis' },
   {
     id: 'news', label: '新闻', icon: 'DataBoard', children: [
       { id: 'news-cloud', label: '新闻词云图', path: '/news', icon: 'DataBoard' },
@@ -96,7 +96,7 @@ const menuConfig = [
       { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
     ],
   },
-  { id: 'member-center', label: '会员中心', path: '/member-center', icon: 'User' }
+  { id: 'member-center', label: '会员', path: '/member-center', icon: 'User' }
 ]
 
 const collapsed = ref(false)
