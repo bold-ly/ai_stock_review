@@ -1,0 +1,223 @@
+<template>
+  <div class="macro-dashboard-container">
+    <div class="page-header">
+      <div class="header-content">
+        <div class="title-wrap">
+          <div class="page-icon-wrap">
+            <el-icon class="page-icon"><Connection /></el-icon>
+          </div>
+          <h1 class="page-title">宏观数据看板</h1>
+        </div>
+        <div class="page-desc">洞悉全球经济动态，把握市场投资先机</div>
+        <div class="update-time">
+          <el-icon><Calendar /></el-icon> 数据更新时间: {{ updateTime }}
+        </div>
+      </div>
+      <div class="header-actions">
+        <el-button @click="refreshData"><el-icon><Refresh /></el-icon> 刷新数据</el-button>
+        <el-button type="primary"><el-icon><Download /></el-icon> 导出数据</el-button>
+      </div>
+    </div>
+
+    <el-main class="dashboard-main">
+      <el-row :gutter="20">
+        <el-col :span="24">
+          <MacroInsightsCard @show-detail="handleShowDetail" />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20">
+        <el-col :span="24">
+          <CoreIndicatorsCard @show-detail="handleShowDetail" />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20" class="macro-row">
+        <el-col :xs="24" :lg="16">
+          <GlobalIndicesCard @show-detail="handleShowDetail" />
+        </el-col>
+        <el-col :xs="24" :lg="8">
+          <CommoditiesCard @show-detail="handleShowDetail" />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20" class="macro-row">
+        <el-col :xs="24" :lg="8">
+          <ChinaEconomyCard @show-detail="handleShowDetail" />
+        </el-col>
+        <el-col :xs="24" :lg="16">
+          <ForexYieldCard @show-detail="handleShowDetail" />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20" class="macro-row">
+        <el-col :xs="24" :lg="12">
+          <CentralBankRatesCard @show-detail="handleShowDetail" />
+        </el-col>
+        <el-col :xs="24" :lg="12">
+          <FinancialCalendarCard @show-detail="handleShowDetail" />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20" class="macro-row">
+        <el-col :span="24">
+          <MonetaryPolicyRatesCard @show-detail="handleShowDetail" />
+        </el-col>
+      </el-row>
+    </el-main>
+
+    <MacroPopup v-model:visible="popupVisible" :data="popupData" />
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { Connection, Calendar, Refresh, Download } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+
+import MacroInsightsCard from '@/components/macro/MacroInsightsCard.vue'
+import CoreIndicatorsCard from '@/components/macro/CoreIndicatorsCard.vue'
+import GlobalIndicesCard from '@/components/macro/GlobalIndicesCard.vue'
+import CommoditiesCard from '@/components/macro/CommoditiesCard.vue'
+import ChinaEconomyCard from '@/components/macro/ChinaEconomyCard.vue'
+import ForexYieldCard from '@/components/macro/ForexYieldCard.vue'
+import CentralBankRatesCard from '@/components/macro/CentralBankRatesCard.vue'
+import FinancialCalendarCard from '@/components/macro/FinancialCalendarCard.vue'
+import MonetaryPolicyRatesCard from '@/components/macro/MonetaryPolicyRatesCard.vue'
+import MacroPopup from '@/components/macro/MacroPopup.vue'
+
+const updateTime = ref('2026-06-16 09:30:00')
+const popupVisible = ref(false)
+const popupData = ref({})
+
+const handleShowDetail = (data) => {
+  popupData.value = data || {}
+  popupVisible.value = true
+}
+
+const refreshData = () => {
+  const now = new Date()
+  updateTime.value = now.toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).replace(/\//g, '-')
+  ElMessage.success('数据刷新成功')
+}
+
+onMounted(() => {
+  // Initialization logic
+})
+</script>
+
+<style scoped>
+.macro-dashboard-container {
+  min-height: 100vh;
+  background-color: #f5f7fa;
+}
+
+.page-header {
+  background-color: #e6f0fa;
+  padding: 24px 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #dcdfe6;
+}
+
+.header-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.title-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.page-icon-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: #00e599; /* Green from the screenshot */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-right: 12px;
+  color: white;
+}
+
+.page-icon {
+  font-size: 18px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: bold;
+  color: #1a1a2e;
+}
+
+.page-desc {
+  font-size: 14px;
+  color: #606266;
+}
+
+.update-time {
+  font-size: 12px;
+  color: #909399;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.header-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.dashboard-main {
+  padding: 24px;
+}
+
+.macro-row {
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+.macro-row:last-child {
+  margin-bottom: 0;
+}
+.macro-row > .el-col {
+  display: flex;
+  flex-direction: column;
+}
+.macro-row > .el-col > * {
+  flex: 1;
+  height: 100%;
+}
+.macro-row > .el-col > .el-card.macro-card {
+  display: flex;
+  flex-direction: column;
+}
+.macro-row > .el-col > .el-card.macro-card > :deep(.el-card__body) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Add uniform hover effect to all cards */
+.macro-dashboard-container :deep(.el-card) {
+  transition: all 0.3s ease-in-out;
+}
+
+.macro-dashboard-container :deep(.el-card:hover) {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+  transform: translateY(-2px);
+}
+</style>

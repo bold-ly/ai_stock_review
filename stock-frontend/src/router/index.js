@@ -20,6 +20,13 @@ const routes = [
         component: () => import('@/views/Dashboard.vue'),
         meta: { title: '首页', icon: 'HomeFilled' },
       },
+      // ===== 宏观 =====
+      {
+        path: 'macro-data',
+        name: 'MacroData',
+        component: () => import('@/views/MacroData.vue'),
+        meta: { title: '宏观数据看板', icon: 'DataAnalysis', category: '宏观' },
+      },
       // ===== 新闻 =====
       {
         path: 'news',
