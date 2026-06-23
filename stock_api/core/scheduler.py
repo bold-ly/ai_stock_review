@@ -184,19 +184,41 @@ async def _job_news_cycle_classify():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_market_increase_aggregate():
-    """聚合市场总涨幅数据：5/10/30天 × increase + details，存入缓存（交易时段每10分钟）"""
+    """聚合市场总涨幅数据：今日+昨日 5/10/30天 × increase+details，兜底最近30天未缓存日期"""
     logger.info("[定时] 开始聚合市场总涨幅数据...")
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         db = get_async_db()
-        date_str = datetime.now().strftime("%Y-%m-%d")
 
-        for days in [5, 10, 30]:
-            for sub_tab in ["increase", "details"]:
-                logger.info(f"[定时] 构建 {days}天 {sub_tab} 缓存...")
-                await build_market_increase_cache(date_str, days, db)
+        # 必须构建：今日 + 昨日
+        today = datetime.now()
+        must_dates = [
+            today.strftime("%Y-%m-%d"),
+            (today - timedelta(days=1)).strftime("%Y-%m-%d"),
+        ]
 
-        logger.info("[定时] 市场总涨幅聚合完成 (5/10/30天 × increase+details)")
+        # 兜底：最近30天中未缓存的日期（静默跳过已有数据）
+        backfill_dates = []
+        for i in range(2, 31):
+            dt = (today - timedelta(days=i)).strftime("%Y-%m-%d")
+            backfill_dates.append(dt)
+
+        all_dates = must_dates + backfill_dates
+
+        for date_str in all_dates:
+            for days in [5, 10, 30]:
+                for sub_tab in ["increase", "details"]:
+                    # 已有缓存则跳过
+                    cached = await db.get_market_increase_cache(date_str, days, sub_tab)
+                    if cached:
+                        continue
+                    logger.info(f"[定时] 构建 {date_str} {days}天 {sub_tab} 缓存...")
+                    try:
+                        await build_market_increase_cache(date_str, days, db)
+                    except Exception as e:
+                        logger.warning(f"[定时] {date_str} {days}天 {sub_tab} 构建失败: {e}")
+
+        logger.info("[定时] 市场总涨幅聚合完成")
     except Exception as e:
         logger.error(f"[定时] 市场总涨幅聚合失败: {e}")
 

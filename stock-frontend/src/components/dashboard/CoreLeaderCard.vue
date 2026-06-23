@@ -18,7 +18,7 @@
             @click="fetchData"
             class="refresh-btn"
           />
-          <el-button type="primary" link size="small" class="more-btn">
+          <el-button type="primary" link size="small" class="more-btn" @click="viewDetails">
             更多龙头
             <el-icon><ArrowRight /></el-icon>
           </el-button>
@@ -235,6 +235,10 @@ onMounted(() => {
 onUnmounted(() => {
   stopAutoRefresh()
 })
+
+function viewDetails() {
+  window.open('https://data.eastmoney.com/zdt/', '_blank')
+}
 
 defineExpose({ refreshData: fetchData })
 </script>

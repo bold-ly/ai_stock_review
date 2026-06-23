@@ -260,9 +260,8 @@ const fetchData = async () => {
   )
 }
 
-// 查看详情
 const viewDetails = () => {
-  console.log('查看涨跌分布详情')
+  window.open('https://quote.eastmoney.com/center/gridlist.html#hs_a_board', '_blank')
 }
 
 const handleRefresh = async () => {

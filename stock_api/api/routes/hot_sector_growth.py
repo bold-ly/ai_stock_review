@@ -10,7 +10,7 @@ router = APIRouter()
 service = HotSectorGrowthService()
 
 
-@router.get("/", response_model=BaseResponse)
+@router.get("", response_model=BaseResponse)
 async def get_hot_sector_growth(
     date: Optional[str] = Query(None, description="查询日期 YYYY-MM-DD，默认今日"),
     page: int = Query(1, ge=1, description="页码"),

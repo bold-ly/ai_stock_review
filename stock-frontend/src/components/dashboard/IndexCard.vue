@@ -309,7 +309,18 @@ const handleRefresh = async () => {
 
 // 查看详情
 const viewDetails = () => {
-  console.log('查看详情')
+  const urlMap = {
+    '000001': 'https://quote.eastmoney.com/zs000001.html',
+    '399001': 'https://quote.eastmoney.com/sz399001.html',
+    '399006': 'https://quote.eastmoney.com/sz399006.html',
+    '000688': 'https://quote.eastmoney.com/sh000688.html'
+  }
+  const url = urlMap[selectedIndex.value]
+  if (url) {
+    window.open(url, '_blank')
+  } else {
+    console.warn('Unknown index code:', selectedIndex.value)
+  }
 }
 
 // 刷新数据（供父组件调用）

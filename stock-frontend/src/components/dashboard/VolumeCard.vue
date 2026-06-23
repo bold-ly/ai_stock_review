@@ -313,7 +313,7 @@ const fetchData = async () => {
 
 // 查看详情
 const viewDetails = () => {
-  console.log('查看资金流向详情')
+  window.open('https://data.eastmoney.com/zjlx/', '_blank')
 }
 
 const handleRefresh = async () => {

@@ -217,7 +217,7 @@ onUnmounted(() => {
 })
 
 function goToAllSectors() {
-  router.push('/sectors')
+  window.open('https://quote.eastmoney.com/center/boardlist.html#concept_board', '_blank')
 }
 
 defineExpose({ refreshData })

@@ -274,7 +274,7 @@ async function handleRefresh() {
 }
 
 function viewDetails() {
-  console.log('查看效应分析')
+  window.open('https://data.eastmoney.com/zdt/', '_blank')
 }
 
 function handleResize() {

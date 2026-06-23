@@ -384,7 +384,7 @@ async function handleRefresh() {
 }
 
 function viewDetails() {
-  console.log('查看情绪周期')
+  window.open('https://data.eastmoney.com/zdt/', '_blank')
 }
 
 // 响应式

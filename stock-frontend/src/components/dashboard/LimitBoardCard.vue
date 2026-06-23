@@ -299,7 +299,7 @@ async function handleRefresh() {
 }
 
 function viewDetails() {
-  console.log('查看历史对比')
+  window.open('https://data.eastmoney.com/zdt/', '_blank')
 }
 
 function handleResize() {
