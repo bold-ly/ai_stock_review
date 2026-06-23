@@ -9,7 +9,8 @@ export function register(data) {
     url: '/api/v1/auth/register',
     method: 'post',
     data,
-    timeout: 15000
+    timeout: 15000,
+    _silent: true  // 由调用方自行处理错误消息
   })
 }
 
@@ -22,7 +23,8 @@ export function login(data) {
     url: '/api/v1/auth/login',
     method: 'post',
     data,
-    timeout: 15000
+    timeout: 15000,
+    _silent: true  // 由调用方自行处理错误消息
   })
 }
 

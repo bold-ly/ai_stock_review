@@ -1,6 +1,6 @@
 """
 获取打板效应数据（异步版）
-数据来源: AKShare(昨日涨停池) + QMT(今日实时行情)
+数据来源: AKShare(昨日涨停池) + 东方财富全市场快照(今日行情)
 """
 import logging
 from datetime import datetime, timedelta
@@ -9,35 +9,9 @@ from typing import Optional, Dict, Any, List
 import akshare as ak
 import pandas as pd
 
-from db_manager_async import get_async_db
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
-
-# QMT symbol 转换: 6位代码 → xtdata 格式
-try:
-    from xtquant import xtdata
-except ImportError:
-    xtdata = None
-
-
-def _ak_code_to_qmt(code: str) -> str:
-    """将 AKShare 6位代码转为 QMT symbol 格式"""
-    code = str(code).zfill(6)
-    if code.startswith("8") or code.startswith("4"):
-        return f"{code}.BJ"
-    elif code.startswith("6") or code.startswith("11"):
-        return f"{code}.SH"
-    else:
-        return f"{code}.SZ"
-
-
-def _is_trading_time() -> bool:
-    """判断当前是否在 A 股连续竞价时段（9:30-15:00）"""
-    now = datetime.now()
-    if now.weekday() >= 5:
-        return False
-    minutes = now.hour * 60 + now.minute
-    return 570 <= minutes <= 900  # 9:30 ~ 15:00
 
 
 async def _fetch_yesterday_limit_up_pool(retry_count: int = 3) -> List[str]:
@@ -96,49 +70,28 @@ async def get_limit_board_effect(retry_count: int = 3) -> Optional[Dict[str, Any
     """
     db = get_async_db()
 
-    # ── Step 1: 盘前不拉今日行情 ──────────────────────────
-    if not _is_trading_time():
-        logger.info("非交易时段，从 DB 读取最新打板效应数据")
-        return await db.get_limit_board_effect()
-
-    # ── Step 2: 获取昨日非一字涨停股票代码 ──────────────────
+    # ── Step 1: 获取昨日非一字涨停股票代码 ──────────────────
     yesterday_codes = await _fetch_yesterday_limit_up_pool(retry_count)
     if not yesterday_codes:
         logger.warning("未获取到昨日涨停股票列表，回退到 DB 历史数据")
         return await db.get_limit_board_effect()
 
-    # ── Step 3: 通过 QMT 获取今日实时行情 ───────────────────
-    if xtdata is None:
-        logger.error("xtquant 不可用，回退到 DB 历史数据")
+    # ── Step 3: 通过东方财富全市场快照获取今日行情（替代 QMT）──
+    from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
+    snapshots = await fetch_all_stocks_snapshot_cached()
+    if not snapshots:
+        logger.error("全市场快照不可用，回退到 DB 历史数据")
         return await db.get_limit_board_effect()
 
-    qmt_symbols = [_ak_code_to_qmt(c) for c in yesterday_codes]
-    logger.info(f"QMT 获取 {len(qmt_symbols)} 只股票的今日行情...")
-
-    try:
-        ticks = xtdata.get_full_tick(qmt_symbols)
-    except Exception as e:
-        logger.error(f"QMT get_full_tick 失败: {e}")
-        return await db.get_limit_board_effect()
-
-    if not ticks:
-        logger.warning("QMT 返回空数据")
-        return await db.get_limit_board_effect()
+    logger.info(f"全市场快照获取 {len(yesterday_codes)} 只昨日涨停股今日行情...")
 
     # ── Step 4: 计算涨跌幅并生成分布 ────────────────────────
-    today = datetime.now().strftime("%Y%m%d")
-
     performance_list = []
     for code in yesterday_codes:
-        symbol = _ak_code_to_qmt(code)
-        tick = ticks.get(symbol)
-        if not tick:
+        snap = snapshots.get(code)
+        if not snap:
             continue
-        last_price = tick.get("lastPrice", 0)
-        pre_close = tick.get("lastClose", 0)
-        if pre_close <= 0:
-            continue
-        change_pct = (last_price - pre_close) / pre_close * 100
+        change_pct = snap.get("changePct", 0)
         performance_list.append({"code": code, "change_pct": change_pct})
 
     if not performance_list:
@@ -219,7 +172,7 @@ async def get_limit_board_effect(retry_count: int = 3) -> Optional[Dict[str, Any
         "success_count": success_count,
         "total_count": total_count,
         "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "data_source": "QMT+AKShare",
+        "data_source": "东方财富+AKShare",
     }
 
     try:

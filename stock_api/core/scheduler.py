@@ -467,9 +467,7 @@ async def _job_theme_and_sectors_refresh():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_limit_board_effect_refresh():
-    """定时拉取打板效应数据（昨日涨停池+今日QMT行情）并入库"""
-    if not _is_trading_time():
-        return
+    """定时拉取打板效应数据（akshare昨日涨停池+东方财富全市场快照）并入库"""
     try:
         logger.info("[定时] 开始刷新打板效应数据...")
         from services.limit_board_effect_service import LimitBoardEffectService

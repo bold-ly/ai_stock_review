@@ -37,29 +37,37 @@ service.interceptors.response.use(
   },
   error => {
     console.error('Response error:', error)
-    
+
+    const silent = error.config?._silent === true
     let message = '请求失败'
-    
+
     if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
       // 请求超时
       message = '请求超时，后端正在加载数据，请稍后重试'
     } else if (error.response) {
       // 请求已发出，但服务器响应的状态码不在 2xx 范围内
       const { status, data } = error.response
-      
+      // 后端异常处理器将 detail 统一转为了 message 字段
+      const backendMsg = data.message || data.detail
+
       switch (status) {
         case 400:
-          message = data.detail || '请求参数错误'
+          message = backendMsg || '请求参数错误'
           break
-        case 401:
+        case 401: {
+          const isLoginPage = router.currentRoute.value.path === '/login'
+          if (isLoginPage) {
+            // 登录页面上的 401 是业务错误（密码错误/账号锁定等），
+            // 不显示通用消息，不清除 token，不跳转 —— 交给调用方处理
+            return Promise.reject(error)
+          }
           message = '未授权，请重新登录'
           // 清除过期 token 并跳转到登录页
           localStorage.removeItem('auth_token')
           localStorage.removeItem('auth_user')
-          if (router.currentRoute.value.path !== '/login') {
-            router.push('/login')
-          }
+          router.push('/login')
           break
+        }
         case 403:
           message = '拒绝访问'
           break
@@ -67,7 +75,7 @@ service.interceptors.response.use(
           message = '请求的资源不存在'
           break
         case 500:
-          message = data.detail || '服务器内部错误，可能正在加载数据'
+          message = backendMsg || '服务器内部错误，可能正在加载数据'
           break
         case 502:
           message = '网关错误，后端服务可能正在启动'
@@ -76,7 +84,7 @@ service.interceptors.response.use(
           message = '服务暂时不可用，后端可能正在处理数据'
           break
         default:
-          message = data.detail || `请求失败 (${status})`
+          message = backendMsg || `请求失败 (${status})`
       }
     } else if (error.request) {
       // 请求已发出，但没有收到响应
@@ -89,8 +97,10 @@ service.interceptors.response.use(
       // 发送请求时出了点问题
       message = error.message || '请求配置错误'
     }
-    
-    ElMessage.error(message)
+
+    if (!silent) {
+      ElMessage.error(message)
+    }
     return Promise.reject(error)
   }
 )
