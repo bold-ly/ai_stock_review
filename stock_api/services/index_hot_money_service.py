@@ -85,7 +85,20 @@ class IndexHotMoneyService:
                     logger.info(f"真实数据返回 {len(result['items'])} 条")
                     return result
             except Exception as e:
-                logger.error(f"从数据源获取市场总涨幅数据失败，将回退到 Mock: {e}")
+                logger.error(f"从数据源获取市场总涨幅数据失败: {e}")
+
+            # 尝试回退查找最近已缓存交易日
+            db = self.db_manager
+            if db:
+                fallback_dates = get_trading_days(date, count=7)
+                for fallback_date in reversed(fallback_dates):
+                    if fallback_date == date:
+                        continue
+                    cached = await db.get_market_increase_cache(fallback_date, days, sub_tab)
+                    if cached and cached.get("items"):
+                        logger.info(f"回退到缓存日期 {fallback_date}, 返回 {len(cached['items'])} 条")
+                        return cached
+            logger.warning(f"精确日期查询及回退查找缓存均失败，将回退到 Mock (date={date})")
 
         # ── Fallback 到 Mock 数据 ───────────────────────────
         dates = get_trading_days(date, count=days)
