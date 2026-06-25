@@ -12,12 +12,13 @@
             format="YYYY-MM-DD"
             value-format="YYYY-MM-DD"
             class="w-130"
+            @change="fetchData"
           />
         </div>
         
         <div class="filter-item">
           <span class="label text-muted">交易日数量</span>
-          <el-select v-model="days" class="w-100">
+          <el-select v-model="days" class="w-100" @change="fetchData">
             <el-option label="10日" value="10" />
             <el-option label="20日" value="20" />
             <el-option label="30日" value="30" />
@@ -26,7 +27,7 @@
 
         <div class="filter-item">
           <span class="label text-muted">地叠线系数 Top N</span>
-          <el-select v-model="topN" class="w-100">
+          <el-select v-model="topN" class="w-100" @change="fetchData">
             <el-option label="TOP3" value="3" />
             <el-option label="TOP5" value="5" />
             <el-option label="TOP10" value="10" />
@@ -35,7 +36,7 @@
 
         <div class="filter-item">
           <span class="label text-muted">Top 原因统计窗口</span>
-          <el-select v-model="window" class="w-100">
+          <el-select v-model="window" class="w-100" @change="fetchData">
             <el-option label="1天" value="1" />
             <el-option label="3天" value="3" />
             <el-option label="5天" value="5" />

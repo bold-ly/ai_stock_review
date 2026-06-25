@@ -477,6 +477,22 @@ async def _job_limit_board_effect_refresh():
     except Exception as e:
         logger.error(f"[定时] 刷新打板效应数据失败: {e}")
 
+# ══════════════════════════════════════════════════════════════
+#  P3.4.6: 连板晋级与表现趋势 — 每 5 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_promotion_trend_refresh():
+    """定时拉取并计算昨涨停今均与连板晋级率并存入 limit_promotion_trend 表"""
+    try:
+        logger.info("[定时] 开始刷新连板晋级与表现趋势...")
+        from services.promotion_trend_service import PromotionTrendService
+        svc = PromotionTrendService()
+        await svc.refresh_promotion_trend()
+        logger.info("[定时] 连板晋级与表现趋势刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 刷新连板晋级与表现趋势失败: {e}")
+
+
 
 # ══════════════════════════════════════════════════════════════
 #  P3.5: QMT 分时数据 — 每 2 分钟拉取
@@ -753,6 +769,13 @@ def _register_all_jobs():
         IntervalTrigger(minutes=5),
         id="limit_board_effect_refresh",
         name="打板效应定时拉取",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_promotion_trend_refresh,
+        IntervalTrigger(minutes=5),
+        id="promotion_trend_refresh",
+        name="连板晋级趋势定时拉取",
         replace_existing=True,
     )
     scheduler.add_job(

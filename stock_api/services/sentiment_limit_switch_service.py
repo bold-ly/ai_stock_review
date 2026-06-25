@@ -137,4 +137,47 @@ class SentimentLimitSwitchService:
             "maxBoards": []
         }
 
+    async def get_promotion_data(self, end_date: str = None, days: int = 30) -> Dict[str, Any]:
+        """获取昨涨停今均与连板晋级趋势图表数据"""
+        if not end_date:
+            end_date = datetime.now().strftime("%Y-%m-%d")
+        
+        if self.db_manager is None:
+            logger.error("db_manager is None")
+            return self._empty_promotion()
+
+        try:
+            results = await self.db_manager.get_limit_promotion_trend_history(limit=days, end_date=end_date)
+            if not results:
+                return self._empty_promotion()
+
+            dates = []
+            yesterdayLimitUpAvgs = []
+            rate1To2s = []
+            rate2To3s = []
+
+            for row in results:
+                dates.append(str(row['trade_date']))
+                yesterdayLimitUpAvgs.append(float(row.get('yesterday_limit_up_avg', 0) or 0))
+                rate1To2s.append(float(row.get('rate_1_to_2', 0) or 0))
+                rate2To3s.append(float(row.get('rate_2_to_3', 0) or 0))
+
+            return {
+                "dates": dates,
+                "yesterdayLimitUpAvgs": yesterdayLimitUpAvgs,
+                "rate1To2s": rate1To2s,
+                "rate2To3s": rate2To3s
+            }
+        except Exception as e:
+            logger.error(f"查询连板晋级数据失败: {e}", exc_info=True)
+            return self._empty_promotion()
+
+    def _empty_promotion(self) -> Dict[str, Any]:
+        return {
+            "dates": [],
+            "yesterdayLimitUpAvgs": [],
+            "rate1To2s": [],
+            "rate2To3s": []
+        }
+
 sentiment_limit_switch_service = SentimentLimitSwitchService()

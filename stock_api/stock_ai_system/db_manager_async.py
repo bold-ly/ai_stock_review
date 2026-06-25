@@ -2705,3 +2705,60 @@ class AsyncDatabaseManager:
             logger.error(f"查询板块涨停日期列表失败: {e}")
             return []
             return False
+
+    # ══════════════════════════════════════════════════════════
+    #  连板晋级与表现趋势 (图表2专用)
+    # ══════════════════════════════════════════════════════════
+
+    async def save_limit_promotion_trend(self, data: dict) -> bool:
+        """保存连板晋级与表现趋势数据"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO limit_promotion_trend
+                           (trade_date, yesterday_limit_up_avg, rate_1_to_2, rate_2_to_3)
+                           VALUES (%s, %s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE
+                           yesterday_limit_up_avg=new.yesterday_limit_up_avg,
+                           rate_1_to_2=new.rate_1_to_2,
+                           rate_2_to_3=new.rate_2_to_3
+                        """,
+                        (data['trade_date'], data['yesterday_limit_up_avg'], data['rate_1_to_2'], data['rate_2_to_3'])
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            import logging
+            logging.error(f"Error saving limit promotion trend: {e}")
+            return False
+
+    async def get_limit_promotion_trend_history(self, limit: int = 30, end_date: str = None) -> list:
+        """获取历史连板晋级趋势数据"""
+        try:
+            async with self.pool.acquire() as conn:
+                import asyncmy
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if end_date:
+                        await cursor.execute(
+                            """SELECT trade_date, yesterday_limit_up_avg, rate_1_to_2, rate_2_to_3
+                               FROM limit_promotion_trend
+                               WHERE trade_date <= %s
+                               ORDER BY trade_date DESC LIMIT %s""",
+                            (end_date, limit)
+                        )
+                    else:
+                        await cursor.execute(
+                            """SELECT trade_date, yesterday_limit_up_avg, rate_1_to_2, rate_2_to_3
+                               FROM limit_promotion_trend
+                               ORDER BY trade_date DESC LIMIT %s""",
+                            (limit,)
+                        )
+                    results = await cursor.fetchall()
+            
+            # 倒序返回，让日期递增
+            return list(reversed(results))
+        except Exception as e:
+            import logging
+            logging.error(f"Error getting limit promotion trend: {e}")
+            return []
