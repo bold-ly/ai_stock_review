@@ -315,10 +315,54 @@ def get_volume_trend(retry_count: int = 3, days: int = 10):
 
 
 
+def _refresh_trend_data(db_manager, retry_count: int = 3):
+    """
+    刷新成交额趋势数据 + 北向资金趋势数据并保存到 DB。
+    用于 DB 已有今日成交量但趋势数据可能缺失的场景。
+    """
+    print("  → 刷新趋势数据...")
+    try:
+        # 1. 获取最新 10 天成交额趋势
+        trend_data = get_volume_trend(retry_count, days=10)
+        if trend_data:
+            db_manager.save_volume_trend_data(trend_data)
+            print(f"  ✓ 趋势数据已刷新: {len(trend_data)} 天")
+        else:
+            print("  ✗ 趋势数据为空，跳过")
+    except Exception as e:
+        print(f"  ✗ 刷新趋势数据失败: {e}")
+
+    try:
+        # 2. 获取最新北向资金趋势
+        north_data = get_northbound_funds(retry_count, days=10)
+        if north_data and north_data.get('north_trend'):
+            # 更新 DB 中的 north_trend_json
+            import json
+            from datetime import datetime as dt
+            try:
+                conn = db_manager.get_connection()
+                if conn:
+                    cursor = conn.cursor()
+                    cursor.execute(
+                        "UPDATE market_volume_data SET north_trend_json = %s "
+                        "WHERE trade_date = %s",
+                        (json.dumps(north_data['north_trend'], ensure_ascii=False),
+                         dt.now().date())
+                    )
+                    conn.commit()
+                    cursor.close()
+                    conn.close()
+                    print(f"  ✓ 北向趋势已刷新: {len(north_data['north_trend'])} 天")
+            except Exception as e:
+                print(f"  ✗ 保存北向趋势失败: {e}")
+    except Exception as e:
+        print(f"  ✗ 刷新北向趋势失败: {e}")
+
+
 def analyze_market_volume(retry_count: int = 3):
     """
     分析市场成交额和资金流向
-    
+
     返回:
         dict: 包含所有市场数据的字典
     """
@@ -326,18 +370,20 @@ def analyze_market_volume(retry_count: int = 3):
     print("开始获取市场成交额和资金流向数据")
     print("=" * 60)
     print()
-    
+
+    # 清除 AKShare 缓存，避免长期运行进程中的缓存数据过期
+    _AKSHARE_CACHE.clear()
+
     # 先检查数据库中是否已有今日数据
     db_manager = DatabaseManager()
     today = datetime.now().date()
-    
+
     print("【检查】检查数据库中是否已有今日数据")
     existing_data = db_manager.get_market_volume_data(trade_date=today)
     if existing_data:
-        # print(f"  ✓ 数据库中已有今日数据")
-        # user_input = input("  是否重新获取？(y/n): ").strip().lower()
-        # if user_input != 'y':
-        #     print("  → 使用数据库中的数据")
+        # DB 已有今日数据，跳过成交量拉取但刷新趋势数据（填补可能存在的缺口）
+        print("  ✓ 数据库中已有今日数据，仅刷新趋势数据")
+        _refresh_trend_data(db_manager, retry_count)
         return existing_data
     else:
         print("  ✗ 数据库中无今日数据，开始获取...")

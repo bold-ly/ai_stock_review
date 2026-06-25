@@ -21,7 +21,6 @@
             <el-option label="10日" value="10" />
             <el-option label="20日" value="20" />
             <el-option label="30日" value="30" />
-            <el-option label="60日" value="60" />
           </el-select>
         </div>
 
@@ -67,7 +66,6 @@
       <div class="chart-card mt-4">
         <div class="card-header">
           <div class="title font-bold">市场情绪与涨跌停结构</div>
-          <div class="subtitle text-red text-xs">注：该图表可通过点击图标控制是否要显示对应线条(要像这交互)，这句话不用开发</div>
         </div>
         <div class="chart-wrapper" style="height: 400px;">
           <LimitUpStructureChart :data="apiData.structure" />
@@ -80,7 +78,6 @@
           <div class="title font-bold">昨日涨停今日表现 & 连板晋级率</div>
           <div class="subtitle text-muted text-xs ml-2">系统：前一日连板>=2(不含前一首板)在当日的日K平均涨跌幅；青/橙线：昨日首板->今日二板，昨日二板->今日三板占比。区间首日无对应日。</div>
           <div class="flex-spacer"></div>
-          <div class="subtitle text-red text-xs">注：该图表可通过点击图标控制是否要显示对应线条(要像这交互)，这句话不用开发</div>
         </div>
         <div class="chart-wrapper" style="height: 350px;">
           <LimitUpPromotionChart :data="apiData.promotion" />
@@ -112,7 +109,6 @@
         <div class="card-header">
           <div class="title font-bold">龙虎榜净额与机构净额偏向 <span class="text-muted text-xs font-normal">(柱状按涨停原因归因；紫线为机构净额偏向：优先席位类型/买卖方性质等字段)</span></div>
           <div class="flex-spacer"></div>
-          <div class="subtitle text-red text-xs">注：该图表可通过点击图标控制是否要显示对应线条(要像这交互)，这句话不用开发</div>
         </div>
         <div class="chart-wrapper" style="height: 350px;">
           <DragonTigerBiasChart :data="apiData.dragonTiger" />
@@ -143,7 +139,8 @@ import LimitUpReasonRatioChart from '@/components/sentiment/LimitUpReasonRatioCh
 import DragonTigerBiasChart from '@/components/sentiment/DragonTigerBiasChart.vue'
 import SwitchingNodeList from '@/components/sentiment/SwitchingNodeList.vue'
 
-const endDate = ref('2026-05-06')
+const today = new Date()
+const endDate = ref(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`)
 const days = ref('30')
 const topN = ref('5')
 const window = ref('1')
@@ -161,12 +158,13 @@ const apiData = ref({
 const fetchData = async () => {
   loading.value = true
   try {
-    const res = await getLimitSwitchData({
+    const params = {
       endDate: endDate.value,
-      days: days.value,
-      topN: topN.value,
-      window: window.value
-    })
+      days: parseInt(days.value),
+      topN: parseInt(topN.value),
+      window: parseInt(window.value)
+    }
+    const res = await getLimitSwitchData(params)
     if (res.code === 200) {
       apiData.value = res.data
     }

@@ -118,6 +118,16 @@ class AsyncDatabaseManager:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await self._create_tables(cursor)
+                    # 迁移: 为已有表添加 north_trend_json 列
+                    try:
+                        await cursor.execute(
+                            "ALTER TABLE market_volume_data "
+                            "ADD COLUMN north_trend_json JSON NULL "
+                            "AFTER main_net"
+                        )
+                        logger.info("已添加 market_volume_data.north_trend_json 列")
+                    except Exception:
+                        pass  # 列已存在
                 await conn.commit()
             return True
         except Exception as e:
@@ -321,7 +331,8 @@ class AsyncDatabaseManager:
                 yesterday_volume DECIMAL(15, 2), volume_change DECIMAL(15, 2),
                 volume_change_pct DECIMAL(10, 2), sh_connect_net DECIMAL(15, 2),
                 sz_connect_net DECIMAL(15, 2), north_net DECIMAL(15, 2),
-                main_net DECIMAL(15, 2), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                main_net DECIMAL(15, 2), north_trend_json JSON,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_trade_datetime (trade_date, trade_time),
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
@@ -1422,12 +1433,16 @@ class AsyncDatabaseManager:
     # ══════════════════════════════════════════════════════════
 
     async def save_market_volume_data(self, volume_data: Dict[str, Any]) -> bool:
-        import math
+        import math, json
 
         def clean(v, default=0):
             if v is None: return default
             if isinstance(v, float) and (math.isnan(v) or math.isinf(v)): return default
             return v
+
+        # 序列化 north_trend
+        north_trend = volume_data.get('north_trend', [])
+        north_trend_json = json.dumps(north_trend, ensure_ascii=False) if north_trend else None
 
         try:
             trade_datetime = datetime.strptime(volume_data['date'], '%Y-%m-%d %H:%M:%S')
@@ -1437,21 +1452,22 @@ class AsyncDatabaseManager:
                         """INSERT INTO market_volume_data
                            (trade_date, trade_time, data_source, sh_volume, sz_volume,
                             total_volume, yesterday_volume, volume_change, volume_change_pct,
-                            sh_connect_net, sz_connect_net, north_net, main_net)
-                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
+                            sh_connect_net, sz_connect_net, north_net, main_net, north_trend_json)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS new
                            ON DUPLICATE KEY UPDATE
                            data_source=new.data_source, sh_volume=new.sh_volume,
                            sz_volume=new.sz_volume, total_volume=new.total_volume,
                            yesterday_volume=new.yesterday_volume, volume_change=new.volume_change,
                            volume_change_pct=new.volume_change_pct, sh_connect_net=new.sh_connect_net,
                            sz_connect_net=new.sz_connect_net, north_net=new.north_net,
-                           main_net=new.main_net""",
+                           main_net=new.main_net, north_trend_json=new.north_trend_json""",
                         (trade_datetime.date(), trade_datetime, volume_data['data_source'],
                          clean(volume_data.get('sh_volume')), clean(volume_data.get('sz_volume')),
                          clean(volume_data.get('total_volume')), clean(volume_data.get('yesterday_volume')),
                          clean(volume_data.get('volume_change')), clean(volume_data.get('volume_change_pct')),
                          clean(volume_data.get('sh_connect_net')), clean(volume_data.get('sz_connect_net')),
-                         clean(volume_data.get('north_net')), clean(volume_data.get('main_net'))),
+                         clean(volume_data.get('north_net')), clean(volume_data.get('main_net')),
+                         north_trend_json),
                     )
                 await conn.commit()
             return True
@@ -1471,12 +1487,56 @@ class AsyncDatabaseManager:
                     result = await cursor.fetchone()
             if result:
                 result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
-                result['trend_data'] = await self.get_volume_trend_data(days=10)
+
+                # 趋势数据：直接从 market_volume_data 表拉取最近10个交易日
+                result['trend_data'] = await self._get_volume_trend_from_market(days=10)
+
+                # 加载北向趋势
+                import json
+                north_trend_json = result.get('north_trend_json')
+                if north_trend_json:
+                    try:
+                        result['north_trend'] = json.loads(north_trend_json) if isinstance(north_trend_json, str) else north_trend_json
+                    except (json.JSONDecodeError, TypeError):
+                        result['north_trend'] = []
+                else:
+                    result['north_trend'] = []
+
+                # 去掉 JSON 原始字段，避免序列化问题
+                result.pop('north_trend_json', None)
+
                 return result
             return None
         except Exception as e:
             logger.error(f"读取市场成交额数据错误: {e}")
             return None
+
+    async def _get_volume_trend_from_market(self, days: int = 10) -> list:
+        """从 market_volume_data 表拉取最近 N 个交易日的成交额趋势"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT trade_date, "
+                        "MAX(sh_volume) AS sh_volume, "
+                        "MAX(sz_volume) AS sz_volume, "
+                        "MAX(total_volume) AS total_volume "
+                        "FROM market_volume_data "
+                        "GROUP BY trade_date "
+                        "ORDER BY trade_date DESC LIMIT %s", (days,))
+                    rows = await cursor.fetchall()
+            result = []
+            for row in reversed(rows):
+                result.append({
+                    'date': row['trade_date'].strftime('%Y-%m-%d'),
+                    'sh_volume': float(row['sh_volume']) if row['sh_volume'] else 0,
+                    'sz_volume': float(row['sz_volume']) if row['sz_volume'] else 0,
+                    'total_volume': float(row['total_volume']) if row['total_volume'] else 0,
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取市场成交额趋势数据错误: {e}")
+            return []
 
     async def save_volume_trend_data(self, trend_data: list) -> bool:
         if not trend_data:

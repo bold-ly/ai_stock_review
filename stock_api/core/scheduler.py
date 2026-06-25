@@ -582,6 +582,24 @@ async def _job_low_freq_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P2.6: 市场成交额盘中刷新 — 每 3 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_volume_intraday_refresh():
+    """盘中每3分钟拉取最新成交额+北向+主力资金并入库"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始盘中刷新市场成交额数据...")
+        from services.volume_service import VolumeService
+        vol_svc = VolumeService()
+        await vol_svc.analyze_market_volume(force_refresh=True)
+        logger.info("[定时] 盘中市场成交额数据刷新完成")
+    except Exception as e:
+        logger.error(f"[定时] 盘中刷新市场成交额数据失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P1: 龙虎榜数据刷新 — 交易日 16:00-20:00 每 10 分钟
 # ══════════════════════════════════════════════════════════════
 
@@ -617,6 +635,25 @@ async def _job_sector_limit_up_analysis():
         logger.info(f"[定时] 板块涨停聚合完成: {count} 个板块")
     except Exception as e:
         logger.error(f"[定时] 板块涨停聚合失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  跌停池预热 — 交易日 15:10
+# ══════════════════════════════════════════════════════════════
+
+async def _job_dt_pool_refresh():
+    """盘后拉取跌停池数据存入 dt_pool"""
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return
+    try:
+        logger.info("[定时] 开始拉取跌停池数据...")
+        from services.sh_index_service import sh_index_service
+        date_str = now.strftime("%Y-%m-%d")
+        await sh_index_service.get_dt_pool(date_str)
+        logger.info("[定时] 跌停池数据拉取完成")
+    except Exception as e:
+        logger.error(f"[定时] 跌停池拉取异常: {e}", exc_info=True)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -677,6 +714,19 @@ def _register_all_jobs():
         name="题材趋势缓存预热",
         replace_existing=True,
     )
+    # 盘中跌跌停池预热 (15:10 触发一次)
+    scheduler.add_job(
+        _job_dt_pool_refresh,
+        'cron',
+        day_of_week='0-4',
+        hour=15,
+        minute=10,
+        id='job_dt_pool_refresh',
+        replace_existing=True,
+        misfire_grace_time=300
+    )
+
+    # 每天凌晨 1:00 重建完整的题材概念映射
     scheduler.add_job(
         _job_concept_map_build,
         CronTrigger(hour=9, minute=25),
@@ -733,6 +783,15 @@ def _register_all_jobs():
         CronTrigger(hour=15, minute=5),
         id="low_freq_refresh",
         name="市场成交额收盘刷新",
+        replace_existing=True,
+    )
+
+    # Phase 2.6: 市场成交额盘中刷新
+    scheduler.add_job(
+        _job_volume_intraday_refresh,
+        IntervalTrigger(minutes=3),
+        id="volume_intraday_refresh",
+        name="市场成交额盘中刷新",
         replace_existing=True,
     )
 

@@ -10,7 +10,15 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.middleware import SlowAPIMiddleware
-from api.routes import intraday, market, sentiment, limit_board, hot_sectors, volume, distribution, qmt, qmt_market, news, north_flow, core_leader, popularity, lhb, lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction, capital, index_hot_money, sh_index, theme_echelon, theme_trend, hot_sector_growth, theme_search, auth, trend_increase
+from api.routes import (
+    market, sentiment, limit_board, hot_sectors,
+    volume, distribution, qmt, qmt_market,
+    news, north_flow, core_leader, popularity, lhb,
+    lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction,
+    capital, index_hot_money, sh_index, theme_echelon, theme_trend,
+    hot_sector_growth, theme_search, intraday, auth, trend_increase,
+    sentiment_limit_switch
+)
 from core.config import settings
 from core.limiter import limiter
 from models.common import BaseResponse
@@ -170,6 +178,7 @@ logger.info("限流中间件已配置 (登录5次/分钟, 注册3次/分钟)")
 app.include_router(intraday.router, prefix="/api/v1/intraday", tags=["分时数据"])
 app.include_router(market.router, prefix="/api/v1/market", tags=["市场数据"])
 app.include_router(sentiment.router, prefix="/api/v1/sentiment", tags=["市场情绪"])
+app.include_router(sentiment_limit_switch.router, prefix="/api/v1/sentiment-limit-switch", tags=["涨停情绪与切换"])
 app.include_router(limit_board.router, prefix="/api/v1/limit-board", tags=["涨停板"])
 app.include_router(hot_sectors.router, prefix="/api/v1/hot-sectors", tags=["热点板块"])
 app.include_router(volume.router, prefix="/api/v1/volume", tags=["成交额"])
