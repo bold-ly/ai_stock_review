@@ -61,10 +61,7 @@ async def get_limit_board_statistics(
         )
         
         if not data:
-            if trade_date:
-                raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的涨停板数据")
-            else:
-                raise HTTPException(status_code=500, detail="获取涨停板统计数据失败")
+            data = {}
         
         # 构造响应数据
         statistics_data = LimitBoardStatistics(
@@ -225,8 +222,7 @@ async def get_statistics_from_db(
         data = await limit_board_service.get_statistics_from_db(trade_date=date_obj)
         
         if not data:
-            message = f"数据库中未找到日期 {trade_date} 的涨停板数据" if trade_date else "数据库中未找到历史涨停板数据"
-            raise HTTPException(status_code=404, detail=message)
+            data = {}
         
         # 转换为前端期望的驼峰格式
         frontend_data = {
@@ -280,10 +276,7 @@ async def get_limit_board_effect(
         )
 
         if not data:
-            if trade_date:
-                raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的打板效应数据")
-            else:
-                raise HTTPException(status_code=500, detail="获取打板效应数据失败")
+            data = {}
         
         # 直接转换为前端期望的驼峰格式
         frontend_data = {
@@ -427,7 +420,7 @@ async def get_limit_board_effect_from_db(
             )
         
         if not data:
-            raise HTTPException(status_code=404, detail="数据库中未找到历史打板效应数据")
+            data = {}
         
         # 转换为前端期望的驼峰格式
         frontend_data = {

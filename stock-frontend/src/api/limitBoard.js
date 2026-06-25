@@ -10,6 +10,7 @@ export function getLimitBoardData(params = {}) {
     url: '/api/v1/limit-board/statistics',
     method: 'get',
     params,
+    _silent: true,
     timeout: 900000 // 涨停板数据可能需要更长时间
   })
 }
@@ -24,6 +25,7 @@ export function getLimitBoardDataFromDB(params = {}) {
     url: '/api/v1/limit-board/from-db',
     method: 'get',
     params,
+    _silent: true,
     timeout: 30000
   })
 }
@@ -77,6 +79,7 @@ export function getLimitBoardEffectData(params = {}) {
     url: '/api/v1/limit-board/effect',
     method: 'get',
     params,
+    _silent: true,
     timeout: 90000 // 打板效应数据可能需要更长时间
   })
 }
@@ -91,6 +94,7 @@ export function getLimitBoardEffectDataFromDB(params = {}) {
     url: '/api/v1/limit-board/effect/from-db',
     method: 'get',
     params,
+    _silent: true,
     timeout: 30000
   })
 }
@@ -142,6 +146,7 @@ export function getLimitBoardFromDB(params = {}) {
     url: '/api/v1/limit-board/from-db',
     method: 'get',
     params,
+    _silent: true,
     timeout: 30000
   })
 }

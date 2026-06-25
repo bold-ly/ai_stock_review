@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
 
 /**
  * 数据源处理混入（竞速模式）
@@ -92,6 +93,7 @@ export function useDataSource() {
     }
 
     dataSourceInfo.value = '数据获取失败'
+    ElMessage.warning('当前暂无今日数据，已为您展示最近可用的历史数据')
     throw new Error('所有数据源均无法获取数据')
   }
 

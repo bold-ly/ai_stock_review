@@ -57,10 +57,7 @@ async def get_market_sentiment(
         )
         
         if not data:
-            if trade_date:
-                raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的情绪数据")
-            else:
-                raise HTTPException(status_code=500, detail="获取市场情绪数据失败")
+            data = {}
         
         # 构造分时数据
         timeseries_items = []
@@ -268,8 +265,7 @@ async def get_sentiment_from_db(
         data = await sentiment_service.get_sentiment_from_db(trade_date=date_obj)
         
         if not data:
-            message = f"数据库中未找到日期 {trade_date} 的情绪数据" if trade_date else "数据库中未找到历史情绪数据"
-            raise HTTPException(status_code=404, detail=message)
+            data = {}
         
         # 转换为前端期望的驼峰格式
         timeseries_data = []

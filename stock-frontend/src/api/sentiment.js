@@ -10,6 +10,7 @@ export function getSentimentData(params = {}) {
     url: '/api/v1/sentiment/market',
     method: 'get',
     params,
+    _silent: true,
     timeout: 900000 // 情绪数据可能需要更长时间
   })
 }
@@ -24,6 +25,7 @@ export function getSentimentDataFromDB(params = {}) {
     url: '/api/v1/sentiment/from-db',
     method: 'get',
     params,
+    _silent: true,
     timeout: 30000
   })
 }
@@ -89,6 +91,7 @@ export function getSentimentFromDB(params = {}) {
     url: '/api/v1/sentiment/from-db',
     method: 'get',
     params,
+    _silent: true,
     timeout: 30000
   })
 }

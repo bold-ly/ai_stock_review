@@ -56,7 +56,12 @@ async def get_market_data(
             # 获取指定日期的数据（DB 查询，轻量）
             data = await volume_service.get_market_volume_by_date(trade_date)
             if not data:
-                raise HTTPException(status_code=404, detail=f"未找到日期 {trade_date} 的数据")
+                data = {
+                    'sh_volume': 0, 'sz_volume': 0, 'total_volume': 0, 'yesterday_volume': 0,
+                    'volume_change': 0, 'volume_change_pct': 0, 'trade_date': trade_date,
+                    'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0, 'main_net': 0,
+                    'north_trend': [], 'trend_data': []
+                }
         else:
             # 获取最新数据（force_refresh 时触发 ~7 次 AKShare 调用，30-60s），await service directly（service is now async）
             data = await volume_service.analyze_market_volume(force_refresh=force_refresh, days=days)
@@ -225,15 +230,27 @@ async def get_volume_from_db(
 ):
     """从数据库获取历史成交额数据"""
     try:
-        # 从数据库获取历史数据
+        # 从数据库获取历史数据（无今日时回溯最近交易日）
+        from datetime import date as date_cls, timedelta
         if trade_date:
             data = await volume_service.get_market_volume_by_date(trade_date)
         else:
-            # 获取最近的数据库数据
-            data = await volume_service.analyze_market_volume(force_refresh=False, days=days)
-        
+            data = None
+            for i in range(10):
+                check = date_cls.today() - timedelta(days=i)
+                if check.weekday() >= 5:
+                    continue
+                data = await volume_service.get_market_volume_by_date(check.strftime("%Y-%m-%d"))
+                if data:
+                    break
+
         if not data:
-            raise HTTPException(status_code=404, detail="数据库中未找到历史成交额数据")
+            data = {
+                'sh_volume': 0, 'sz_volume': 0, 'total_volume': 0, 'yesterday_volume': 0,
+                'volume_change': 0, 'volume_change_pct': 0, 'trade_date': date_cls.today().strftime("%Y-%m-%d"),
+                'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0, 'main_net': 0,
+                'north_trend': [], 'trend_data': []
+            }
         
         # 转换为前端期望的驼峰格式
         volume_data = {

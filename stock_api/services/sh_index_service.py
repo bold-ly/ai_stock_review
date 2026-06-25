@@ -426,6 +426,103 @@ class ShIndexService:
             logger.error(f"从数据库读取涨停热点数据失败: {e}")
             return []
 
+    # ── 2.5 跌停热点板块 ──────────────────────────────────────
+    async def get_dt_pool(self, date: str) -> List[Dict[str, Any]]:
+        """
+        获取跌停热点板块数据
+        先查 DB → 无则调 ak.stock_zt_pool_dtgc_em → 入库(原始格式) → 返回
+        """
+        ak_date = date.replace("-", "")
+
+        # 先查数据库
+        db_data = await self._get_dt_pool_from_db(date)
+        if db_data:
+            logger.info(f"从数据库获取到 {len(db_data)} 条跌停热点数据 ({date})")
+            return db_data
+
+        # 调用 AkShare
+        try:
+            logger.info(f"调用 ak.stock_zt_pool_dtgc_em: date={ak_date}")
+            # akshare 是同步接口，放在线程池运行
+            df = await asyncio.to_thread(ak.stock_zt_pool_dtgc_em, date=ak_date)
+        except Exception as e:
+            logger.error(f"调用 ak.stock_zt_pool_dtgc_em 失败: {e}")
+            return []
+
+        if df is None or df.empty:
+            logger.info(f"今日({date}) 无跌停数据")
+            return []
+
+        # 异步存入数据库
+        await self._save_dt_pool_to_db(df, date)
+
+        # 这里不需要特意转为前端格式，因为主业务仅统计 count，或者你可以编写一个类似的 _format_dt_pool_data
+        return df.to_dict(orient="records")
+
+    async def _save_dt_pool_to_db(self, df: pd.DataFrame, date: str):
+        """保存跌停热点原始数据到 dt_pool 表"""
+        if self.db_manager is None:
+            logger.warning("DatabaseManager 不可用，跳过跌停热点入库")
+            return
+
+        try:
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """
+                        INSERT INTO dt_pool
+                        (trade_date, `rank`, code, name, change_pct, latest_price, amount,
+                         circulating_value, total_value, turnover_rate, seal_amount,
+                         first_seal_time, last_seal_time, bomb_count, zt_stat, board_count, industry)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                        change_pct=VALUES(change_pct), latest_price=VALUES(latest_price),
+                        amount=VALUES(amount), circulating_value=VALUES(circulating_value),
+                        total_value=VALUES(total_value), turnover_rate=VALUES(turnover_rate),
+                        seal_amount=VALUES(seal_amount), first_seal_time=VALUES(first_seal_time),
+                        last_seal_time=VALUES(last_seal_time), bomb_count=VALUES(bomb_count),
+                        zt_stat=VALUES(zt_stat), board_count=VALUES(board_count),
+                        industry=VALUES(industry)
+                    """
+                    for _, row in df.iterrows():
+                        await cursor.execute(sql, (
+                            date,
+                            _safe_int(row.get("序号")),
+                            str(row.get("代码", "") or "").strip(),
+                            str(row.get("名称", "") or "").strip(),
+                            _safe_float(row.get("涨跌幅")),
+                            _safe_float(row.get("最新价")),
+                            _safe_float(row.get("成交额")),
+                            _safe_float(row.get("流通市值")),
+                            _safe_float(row.get("总市值")),
+                            _safe_float(row.get("换手率")),
+                            _safe_float(row.get("封板资金")),
+                            str(row.get("首次封板时间", "") or "").strip() if "首次封板时间" in row else "",
+                            str(row.get("最后封板时间", "") or "").strip(),
+                            _safe_int(row.get("开板次数")) if "开板次数" in row else 0,
+                            str(row.get("跌停统计", "") or "").strip() if "跌停统计" in row else "",
+                            _safe_int(row.get("连续跌停")) if "连续跌停" in row else 0,
+                            str(row.get("所属行业", "") or "").strip()
+                        ))
+                    await conn.commit()
+            logger.info(f"保存了 {len(df)} 条跌停热点到 dt_pool ({date})")
+        except Exception as e:
+            logger.error(f"跌停热点数据入库失败: {e}")
+
+    async def _get_dt_pool_from_db(self, date: str) -> List[Dict[str, Any]]:
+        """从数据库读取跌停热点数据"""
+        if self.db_manager is None:
+            return []
+        try:
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(dictionary=True) as cursor:
+                    query = "SELECT code, name FROM dt_pool WHERE trade_date = %s"
+                    await cursor.execute(query, (date,))
+                    rows = await cursor.fetchall()
+                    return rows
+        except Exception as e:
+            logger.error(f"从数据库读取跌停热点数据失败: {e}")
+            return []
+
     # ── 3. 实时行情 ─────────────────────────────────────────
 
     async def get_realtime_spot(self) -> Optional[Dict[str, Any]]:

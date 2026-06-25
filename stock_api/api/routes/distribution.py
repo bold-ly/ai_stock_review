@@ -170,7 +170,7 @@ async def get_distribution_from_db(
         data = await distribution_service.db_manager.get_market_distribution(trade_date=date_obj)
         
         if not data:
-            raise HTTPException(status_code=404, detail="数据库中未找到历史涨跌分布数据")
+            data = {}
         
         # 转换数据类型
         data = convert_decimal_to_native(data)

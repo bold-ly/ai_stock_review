@@ -368,7 +368,12 @@ async def get_intraday_from_db(
                     data_source = "数据库"
 
         if not result or not result.get('success'):
-            raise HTTPException(status_code=404, detail='数据库中未找到历史分时数据')
+            result = {
+                "success": True,
+                "message": "数据库中暂无数据",
+                "data": [],
+                "trade_date": date.today()
+            }
 
         # 尝试获取真实的 pre_close (昨收)
         pre_close = 0.0
