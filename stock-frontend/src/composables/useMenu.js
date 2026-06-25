@@ -42,10 +42,10 @@ const menuConfig = [
       { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'Top' },
       { id: 'capital-daily', label: '每日资金', path: '/capital-daily', icon: 'Timer' },
       { id: 'capital-lhb', label: '龙虎榜数据', path: '/capital-lhb', icon: 'Rank' },
-      { id: 'capital-hot-money-lhb', label: '游资龙虎榜', path: '/capital-hot-money-lhb', icon: 'Medal' },
+      // { id: 'capital-hot-money-lhb', label: '游资龙虎榜', path: '/capital-hot-money-lhb', icon: 'Medal' },
       { id: 'capital-hot-money-direction', label: '游资方向', path: '/capital-hot-money-direction', icon: 'Share' },
       { id: 'capital-listed-stat', label: '上榜统计', path: '/capital-listed-stat', icon: 'Histogram' },
-      { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'DataAnalysis' },
+      // { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'DataAnalysis' },
     ],
   },
   {

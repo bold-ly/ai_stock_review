@@ -9,8 +9,8 @@
       <div class="header-actions">
         <el-button round class="action-btn" @click="showLoginPanel('login')">登录</el-button>
         <el-button round class="action-btn" @click="showLoginPanel('register')">注册</el-button>
-        <el-button link class="text-btn">帮助中心</el-button>
-        <el-button link class="text-btn">关于我们</el-button>
+        <!-- <el-button link class="text-btn">帮助中心</el-button> -->
+        <!-- <el-button link class="text-btn">关于我们</el-button> -->
       </div>
     </header>
 
@@ -93,7 +93,7 @@
 
                 <div class="form-options">
                   <el-checkbox v-model="loginForm.remember">记住我</el-checkbox>
-                  <el-button link type="primary" class="forgot-pwd">忘记密码？</el-button>
+                  <!-- <el-button link type="primary" class="forgot-pwd">忘记密码？</el-button> -->
                 </div>
 
                 <el-button type="primary" size="large" class="submit-btn" native-type="submit">
@@ -102,7 +102,7 @@
               </el-form>
 
               <div class="auth-agreement">
-                登录即表示同意 <el-button link type="primary">《用户协议》</el-button> 和 <el-button link type="primary">《隐私政策》</el-button>
+                <!-- 登录即表示同意《用户协议》和《隐私政策》 -->
               </div>
             </div>
 
@@ -159,7 +159,7 @@
               </el-form>
 
               <div class="auth-agreement">
-                登录即表示同意 <el-button link type="primary">《用户协议》</el-button> 和 <el-button link type="primary">《隐私政策》</el-button>
+                <!-- 登录即表示同意《用户协议》和《隐私政策》 -->
               </div>
             </div>
 
