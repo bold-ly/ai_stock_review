@@ -611,6 +611,16 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_date_sector (trade_date, sector_code),
                 INDEX idx_trade_limit (trade_date, limit_up_count DESC)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜与机构净额偏向聚合趋势表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_bias_trend (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                sector_json JSON NOT NULL,
+                inst_bias_rate DECIMAL(10,2) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:

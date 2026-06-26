@@ -45,3 +45,43 @@ async def get_promotion(
     except Exception as e:
         logger.error(f"获取连板晋级数据失败: {e}")
         return BaseResponse(success=False, message=str(e), data=None)
+
+@router.get("/reason-count", response_model=BaseResponse)
+async def get_reason_count(
+    endDate: Optional[str] = Query(None, description="截止日期(YYYY-MM-DD)"),
+    days: int = Query(30, description="向前的交易日数量"),
+    window: int = Query(10, description="Top原因统计窗口")
+):
+    """获取涨停原因维度涨停家数趋势图表数据"""
+    try:
+        data = await sentiment_limit_switch_service.get_reason_count_data(end_date=endDate, days=days, window=window)
+        return BaseResponse(
+            success=True,
+            message="success",
+            data={
+                "reasonCount": data
+            }
+        )
+    except Exception as e:
+        logger.error(f"获取涨停原因维度数据失败: {e}")
+        return BaseResponse(success=False, message=str(e), data=None)
+
+@router.get("/reason-ratio", response_model=BaseResponse)
+async def get_reason_ratio(
+    endDate: Optional[str] = Query(None, description="截止日期(YYYY-MM-DD)"),
+    days: int = Query(30, description="向前的交易日数量"),
+    window: int = Query(10, description="Top原因统计窗口")
+):
+    """获取涨停原因维度涨停成交额占比趋势图表数据"""
+    try:
+        data = await sentiment_limit_switch_service.get_reason_ratio_data(end_date=endDate, days=days, window=window)
+        return BaseResponse(
+            success=True,
+            message="success",
+            data={
+                "reasonRatio": data
+            }
+        )
+    except Exception as e:
+        logger.error(f"获取涨停原因成交额占比数据失败: {e}")
+        return BaseResponse(success=False, message=str(e), data=None)

@@ -433,6 +433,23 @@ async def _job_hot_money_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P3.3.5: 龙虎榜机构净额偏向计算 — 盘后预热
+# ══════════════════════════════════════════════════════════════
+
+async def _job_lhb_bias_trend_refresh():
+    """盘后计算并预热龙虎榜机构净额偏向聚合趋势"""
+    try:
+        from datetime import datetime
+        logger.info("[定时] 开始计算并预热龙虎榜机构偏向数据...")
+        today = datetime.now().strftime("%Y-%m-%d")
+        from services.lhb_bias_service import calculate_and_save_daily_bias
+        await calculate_and_save_daily_bias(today)
+        logger.info("[定时] 龙虎榜机构偏向数据预热完成")
+    except Exception as e:
+        logger.error(f"[定时] 龙虎榜机构偏向数据预热失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P3.4: 题材梯队与热点板块资金流 — 每 5 分钟拉取
 # ══════════════════════════════════════════════════════════════
 
@@ -846,6 +863,14 @@ def start_scheduler():
         trigger=CronTrigger(hour=16, minute=30),
         id='job_lhb_yyb_aggregate',
         name='游资龙虎榜聚合预热',
+        replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_lhb_bias_trend_refresh,
+        trigger=CronTrigger(hour=16, minute=45),
+        id='job_lhb_bias_trend_refresh',
+        name='龙虎榜机构净额偏向计算与预热',
         replace_existing=True
     )
 

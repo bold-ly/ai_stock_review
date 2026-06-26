@@ -88,7 +88,7 @@
       <!-- Chart 3: 涨停原因维度涨停家数 -->
       <div class="chart-card mt-4">
         <div class="card-header">
-          <div class="title font-bold">涨停原因维度涨停家数 <span class="text-muted text-xs font-normal">（区间末 10日排名 · Top 12 · 末交易日 2026-06-02）</span></div>
+          <div class="title font-bold">涨停原因维度涨停家数 <span class="text-muted text-xs font-normal">（区间末 {{ window }}日排名 · Top 12 · 末交易日 {{ endDate }}）</span></div>
         </div>
         <div class="chart-wrapper" style="height: 350px;">
           <LimitUpReasonCountChart :data="apiData.reasonCount" />
@@ -193,6 +193,9 @@ onMounted(() => {
   padding: 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  position: sticky;
+  top: 0;
+  z-index: 999;
 
   .filter-row {
     display: flex;

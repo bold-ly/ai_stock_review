@@ -31,6 +31,7 @@ const initChart = () => {
   const series = (props.data.series || []).map(item => ({
     name: item.name,
     type: 'line',
+    smooth: true,
     stack: 'Total',
     areaStyle: {},
     emphasis: { focus: 'series' },
@@ -40,6 +41,11 @@ const initChart = () => {
   const legendData = (props.data.series || []).map(item => item.name)
 
   const option = {
+    color: [
+      '#ff4d4f', '#ff9f40', '#ffc53d', '#a0d911', '#36cfc9', 
+      '#40a9ff', '#9254de', '#f759ab', '#b3e19d', '#722ed1', 
+      '#69c0ff', '#ff9c6e', '#d3adf7', '#ffadd2', '#87e8de'
+    ],
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross', label: { backgroundColor: '#6a7985' } },

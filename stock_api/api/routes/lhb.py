@@ -137,3 +137,80 @@ async def get_lhb_list(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取龙虎榜列表数据失败: {str(e)}")
+
+@router.get("/bias-trend", response_model=BaseResponse)
+async def get_bias_trend(
+    endDate: Optional[str] = Query(None, description="截止日期(YYYY-MM-DD)"),
+    days: int = Query(30, description="向前的交易日数量")
+):
+    """获取龙虎榜净额归因与机构偏向趋势图表数据"""
+    try:
+        from stock_ai_system.db_manager_async import get_async_db
+        import json
+        db = get_async_db()
+        
+        # Determine actual end_date
+        if not endDate:
+            from datetime import datetime
+            endDate = datetime.now().strftime("%Y-%m-%d")
+            
+        async with db.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    "SELECT trade_date, sector_json, inst_bias_rate FROM lhb_bias_trend WHERE trade_date <= %s ORDER BY trade_date DESC LIMIT %s",
+                    (endDate, days)
+                )
+                records = await cursor.fetchall()
+                
+        # API requires data ordered chronologically
+        records = list(records)
+        records.reverse()
+        
+        dates = []
+        series = []
+        bias_rate = []
+        
+        # Organize series by finding all distinct sectors
+        sector_data_map = {}
+        
+        for row in records:
+            td = row[0].strftime("%Y-%m-%d") if row[0] else ""
+            dates.append(td)
+            
+            s_json = json.loads(row[1]) if row[1] else {}
+            rate = float(row[2]) if row[2] else 0.0
+            bias_rate.append(rate)
+            
+            # accumulate sectors
+            for k in s_json.keys():
+                if k not in sector_data_map:
+                    sector_data_map[k] = []
+                    
+        # Fill missing values with 0
+        for i, row in enumerate(records):
+            s_json = json.loads(row[1]) if row[1] else {}
+            for k in sector_data_map.keys():
+                sector_data_map[k].append(s_json.get(k, 0.0))
+                
+        for k, v in sector_data_map.items():
+            series.append({
+                "name": k,
+                "data": v
+            })
+            
+        data = {
+            "dates": dates,
+            "series": series,
+            "biasRate": bias_rate
+        }
+        
+        return BaseResponse(
+            success=True,
+            message="success",
+            data=data
+        )
+    except Exception as e:
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.error(f"获取龙虎榜趋势数据失败: {e}")
+        return BaseResponse(success=False, message=str(e), data=None)
