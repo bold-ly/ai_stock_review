@@ -20,48 +20,44 @@
     </div>
 
     <el-main class="dashboard-main">
-      <el-row :gutter="20">
+      <el-row :gutter="20" class="macro-row">
         <el-col :span="24">
           <MacroInsightsCard @show-detail="handleShowDetail" />
         </el-col>
       </el-row>
 
-      <el-row :gutter="20">
+      <el-row :gutter="20" class="macro-row">
         <el-col :span="24">
           <CoreIndicatorsCard @show-detail="handleShowDetail" />
         </el-col>
       </el-row>
 
       <el-row :gutter="20" class="macro-row">
-        <el-col :xs="24" :lg="16">
-          <GlobalIndicesCard @show-detail="handleShowDetail" />
+        <el-col :xs="24" :lg="12" class="col-flex">
+          <DxyCard @show-detail="handleShowDetail" />
+          <ExchangeRateCard @show-detail="handleShowDetail" />
         </el-col>
-        <el-col :xs="24" :lg="8">
+        <el-col :xs="24" :lg="12" class="col-flex">
+          <ChinaStockIndicesCard @show-detail="handleShowDetail" />
           <CommoditiesCard @show-detail="handleShowDetail" />
         </el-col>
       </el-row>
 
       <el-row :gutter="20" class="macro-row">
         <el-col :xs="24" :lg="8">
-          <ChinaEconomyCard @show-detail="handleShowDetail" />
+          <FundPositionCard @show-detail="handleShowDetail" />
         </el-col>
-        <el-col :xs="24" :lg="16">
-          <ForexYieldCard @show-detail="handleShowDetail" />
+        <el-col :xs="24" :lg="8">
+          <AveragePBCard @show-detail="handleShowDetail" />
         </el-col>
-      </el-row>
-
-      <el-row :gutter="20" class="macro-row">
-        <el-col :xs="24" :lg="12">
-          <CentralBankRatesCard @show-detail="handleShowDetail" />
-        </el-col>
-        <el-col :xs="24" :lg="12">
-          <FinancialCalendarCard @show-detail="handleShowDetail" />
+        <el-col :xs="24" :lg="8">
+          <AveragePECard @show-detail="handleShowDetail" />
         </el-col>
       </el-row>
 
       <el-row :gutter="20" class="macro-row">
         <el-col :span="24">
-          <MonetaryPolicyRatesCard @show-detail="handleShowDetail" />
+          <ChinaEconomyCard @show-detail="handleShowDetail" />
         </el-col>
       </el-row>
     </el-main>
@@ -77,13 +73,14 @@ import { ElMessage } from 'element-plus'
 
 import MacroInsightsCard from '@/components/macro/MacroInsightsCard.vue'
 import CoreIndicatorsCard from '@/components/macro/CoreIndicatorsCard.vue'
-import GlobalIndicesCard from '@/components/macro/GlobalIndicesCard.vue'
+import ChinaStockIndicesCard from '@/components/macro/ChinaStockIndicesCard.vue'
 import CommoditiesCard from '@/components/macro/CommoditiesCard.vue'
 import ChinaEconomyCard from '@/components/macro/ChinaEconomyCard.vue'
-import ForexYieldCard from '@/components/macro/ForexYieldCard.vue'
-import CentralBankRatesCard from '@/components/macro/CentralBankRatesCard.vue'
-import FinancialCalendarCard from '@/components/macro/FinancialCalendarCard.vue'
-import MonetaryPolicyRatesCard from '@/components/macro/MonetaryPolicyRatesCard.vue'
+import DxyCard from '@/components/macro/DxyCard.vue'
+import ExchangeRateCard from '@/components/macro/ExchangeRateCard.vue'
+import FundPositionCard from '@/components/macro/FundPositionCard.vue'
+import AveragePBCard from '@/components/macro/AveragePBCard.vue'
+import AveragePECard from '@/components/macro/AveragePECard.vue'
 import MacroPopup from '@/components/macro/MacroPopup.vue'
 
 const updateTime = ref('2026-06-16 09:30:00')
@@ -196,6 +193,9 @@ onMounted(() => {
 .macro-row > .el-col {
   display: flex;
   flex-direction: column;
+}
+.macro-row > .el-col.col-flex {
+  gap: 20px;
 }
 .macro-row > .el-col > * {
   flex: 1;

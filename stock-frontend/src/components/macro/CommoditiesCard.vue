@@ -1,12 +1,16 @@
 <template>
-  <el-card class="macro-card" shadow="hover">
+  <el-card class="macro-card commodities-card" shadow="hover">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon class="header-icon"><Box /></el-icon>
+          <el-icon class="header-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="3" y="3" width="12" height="14" rx="2" fill="#f56c6c"/>
+              <rect x="5" y="1" width="8" height="2" fill="#333"/>
+            </svg>
+          </el-icon>
           <span class="header-title">大宗商品</span>
         </div>
-        <span class="hover-show-detail" @click="handleHeaderClick">查看详细</span>
       </div>
     </template>
 
@@ -15,13 +19,8 @@
         v-for="(item, index) in commodities" 
         :key="index" 
         class="commodity-item"
-        @click="handleCommodityClick(item)"
       >
-        <div class="commodity-icon-wrap">
-          <el-icon class="commodity-icon" :style="{ color: item.iconColor }">
-            <component :is="item.icon" />
-          </el-icon>
-        </div>
+        <div class="commodity-icon-wrap" v-html="item.svg"></div>
         <div class="commodity-name">{{ item.name }}</div>
         <div class="commodity-value">{{ item.value }}</div>
         <div class="commodity-change" :class="item.change > 0 ? 'up' : 'down'">
@@ -35,61 +34,42 @@
 
 <script setup>
 import { ref } from 'vue'
-import { Box, Medal, WarningFilled, Promotion, CaretTop, CaretBottom } from '@element-plus/icons-vue'
+import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
-const emit = defineEmits(['show-detail'])
-
-const handleHeaderClick = () => {
-  emit('show-detail', {
-    type: 'commodity',
-    title: '大宗商品详情',
-    icon: 'Box'
-  })
-}
-
-const handleCommodityClick = (item) => {
-  // Extract pure name without unit, e.g. "黄金(美元/盎司)" -> "黄金"
-  const pureName = item.name.split('(')[0]
-  emit('show-detail', {
-    type: 'commodity',
-    title: `${pureName}详情`,
-    icon: 'Box'
-  })
-}
-
-// Since there is no specific icon for oil barrel or copper block in element-plus, 
-// using approximations or generic icons colored appropriately.
 const commodities = ref([
   {
-    name: '黄金(美元/盎司)',
-    value: '2,385',
-    change: 0.45,
-    icon: 'Medal',
-    iconColor: '#e6a23c'
-  },
-  {
-    name: '原油(美元/桶)',
+    name: '石油',
     value: '78.45',
     change: -0.32,
-    icon: 'WarningFilled', // Can use DeleteFilled or something else, but WarningFilled looks like a drop or cylinder if small... using mostly for color
-    iconColor: '#f56c6c'
+    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="6" y="4" width="12" height="16" rx="2" fill="#E63F3F"/><rect x="8" y="2" width="8" height="2" fill="#333"/></svg>`
   },
   {
-    name: '铜(美元/吨)',
+    name: '铜',
     value: '9,852',
     change: 0.18,
-    icon: 'Promotion',
-    iconColor: '#e6a23c'
+    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2L22 12L12 22L2 12L12 2Z" fill="#E6A23C"/></svg>`
+  },
+  {
+    name: '黄金',
+    value: '2,385',
+    change: 0.45,
+    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="6" fill="#F5C747"/><path d="M9 15L7 22L12 20L17 22L15 15" fill="#E6A23C"/></svg>`
+  },
+  {
+    name: 'CRB',
+    value: '285.6',
+    change: 0.25,
+    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="14" width="4" height="6" fill="#67C23A"/><rect x="10" y="10" width="4" height="10" fill="#409EFF"/><rect x="16" y="6" width="4" height="14" fill="#F56C6C"/></svg>`
   }
 ])
 </script>
 
 <style scoped>
-.macro-card {
-  margin-bottom: 20px;
+.commodities-card {
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
-  }
+  height: 100%;
+}
 
 .card-header {
   display: flex;
@@ -103,55 +83,41 @@ const commodities = ref([
   align-items: center;
 }
 
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 13px;
-  color: #409eff;
-  cursor: pointer;
-}
-
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
-}
-
 .header-icon {
   margin-right: 8px;
-  color: #e6a23c;
   font-size: 18px;
+}
+
+.header-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: #303133;
 }
 
 .commodities-container {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   flex: 1;
   align-items: stretch;
 }
 
 .commodity-item {
   flex: 1;
-  background-color: #f8f9fb;
+  background-color: #f5f7fa;
   border-radius: 8px;
-  padding: 20px 10px;
+  padding: 16px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition: transform 0.2s, box-shadow 0.2s;
-  cursor: pointer;
-}
-
-.commodity-item:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
 .commodity-icon-wrap {
-  margin-bottom: 12px;
-}
-
-.commodity-icon {
-  font-size: 32px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
 }
 
 .commodity-name {
@@ -165,6 +131,7 @@ const commodities = ref([
   font-weight: bold;
   font-family: Arial, sans-serif;
   margin-bottom: 4px;
+  color: #303133;
 }
 
 .commodity-change {

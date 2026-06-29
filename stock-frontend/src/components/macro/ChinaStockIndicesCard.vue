@@ -1,0 +1,133 @@
+<template>
+  <el-card class="macro-card stock-indices-card" shadow="hover">
+    <template #header>
+      <div class="card-header">
+        <div class="header-left">
+          <el-icon class="header-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="16" height="16" rx="4" fill="#E6F0FA" />
+              <path d="M4 12L8 8L10 10L14 5" stroke="#409eff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M4 14L8 10L10 12L14 7" stroke="#f56c6c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </el-icon>
+          <span class="header-title">中国股市指数</span>
+        </div>
+      </div>
+    </template>
+    
+    <div class="indices-container">
+      <div 
+        v-for="(item, index) in indices" 
+        :key="index" 
+        class="index-item"
+      >
+        <div class="index-logo">{{ item.logo }}</div>
+        <div class="index-name">{{ item.name }}</div>
+        <div class="index-value">{{ item.value }}</div>
+        <div class="index-change up">
+          <el-icon><CaretTop /></el-icon> +{{ item.change }}%
+        </div>
+      </div>
+    </div>
+  </el-card>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import { CaretTop } from '@element-plus/icons-vue'
+
+const indices = ref([
+  { logo: 'CN', name: '上证指数', value: '3,125', change: '0.54' },
+  { logo: 'CN', name: '深证成指', value: '9,856', change: '0.38' },
+  { logo: 'CN', name: '科创指数', value: '1,256', change: '0.65' },
+  { logo: '◆◆', name: '创业板指', value: '1,856', change: '0.72' },
+  { logo: '◆◆', name: '中证500', value: '5,256', change: '0.45' },
+  { logo: 'N', name: '中证1000', value: '5,876', change: '0.52' }
+])
+</script>
+
+<style scoped>
+.stock-indices-card {
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+  height: 100%;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  font-weight: bold;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+}
+
+.header-icon {
+  margin-right: 8px;
+  font-size: 18px;
+}
+
+.header-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: #303133;
+}
+
+.indices-container {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.index-item {
+  flex: 1;
+  background-color: #f5f7fa;
+  border-radius: 8px;
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.index-logo {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 8px;
+  font-weight: bold;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.index-name {
+  font-size: 12px;
+  color: #606266;
+  margin-bottom: 8px;
+}
+
+.index-value {
+  font-size: 18px;
+  font-weight: bold;
+  color: #303133;
+  margin-bottom: 8px;
+  font-family: Arial, sans-serif;
+}
+
+.index-change {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  font-weight: bold;
+}
+
+.index-change.up {
+  color: #f56c6c;
+}
+
+.index-change.down {
+  color: #67c23a;
+}
+</style>

@@ -3,10 +3,15 @@
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon class="header-icon"><Aim /></el-icon>
+          <el-icon class="header-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="9" cy="9" r="6.5" stroke="#E63F3F" stroke-width="3"/>
+              <circle cx="9" cy="9" r="2.5" fill="#2E67F8"/>
+            </svg>
+          </el-icon>
           <span class="header-title">核心宏观指标</span>
         </div>
-        <span class="hover-show-detail" @click="handleHeaderClick">查看详细</span>
+        <span class="hover-show-detail" @click="handleHeaderClick">查看详情 →</span>
       </div>
     </template>
 
@@ -15,7 +20,7 @@
         v-for="(item, index) in indicators" 
         :key="index" 
         class="indicator-card"
-        :style="{ borderLeftColor: item.borderColor || 'transparent' }"
+        :style="{ borderLeftColor: item.borderColor || '#409eff' }"
         @click="handleIndicatorClick(item)"
       >
         <div class="indicator-label">{{ item.label }}</div>
@@ -23,7 +28,7 @@
         <div class="indicator-desc">{{ item.desc }}</div>
         <div class="indicator-change" :class="item.trend > 0 ? 'up' : 'down'">
           <el-icon><CaretTop v-if="item.trend > 0" /><CaretBottom v-else /></el-icon>
-          {{ Math.abs(item.trend) }}{{ item.unit }}
+          {{ item.trend > 0 ? '+' : '' }}{{ item.trend }}{{ item.unit }}
         </div>
       </div>
     </div>
@@ -54,36 +59,28 @@ const handleIndicatorClick = (item) => {
 
 const indicators = ref([
   {
-    label: 'GDP同比 (2025Q1)',
-    value: '5.4%',
-    desc: '超预期增长',
-    trend: 0.2,
+    label: 'M1增速（5月）',
+    value: '4.2%',
+    desc: '同比 -0.3%',
+    trend: -0.3,
     unit: '%',
-    borderColor: '#00e599'
+    borderColor: '#409eff'
   },
   {
-    label: 'CPI同比 (5月)',
-    value: '0.2%',
-    desc: '温和通胀',
+    label: 'M2增速（5月）',
+    value: '8.5%',
+    desc: '同比 +0.1%',
     trend: 0.1,
     unit: '%',
     borderColor: '#409eff'
   },
   {
-    label: 'PPI同比 (5月)',
-    value: '-1.8%',
-    desc: '工业通缩收窄',
-    trend: 0.3,
-    unit: '%',
-    borderColor: '#f56c6c'
-  },
-  {
-    label: '制造业PMI (5月)',
-    value: '50.3',
-    desc: '连续3月扩张',
-    trend: 0.2,
-    unit: '',
-    borderColor: '#00e599'
+    label: '10年期国债利率',
+    value: '2.28%',
+    desc: '↓ -2bp',
+    trend: -2,
+    unit: 'bp',
+    borderColor: '#409eff'
   }
 ])
 </script>

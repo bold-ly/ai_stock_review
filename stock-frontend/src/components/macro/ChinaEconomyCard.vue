@@ -3,10 +3,18 @@
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon class="header-icon"><PieChart /></el-icon>
+          <el-icon class="header-icon">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="2" y="10" width="14" height="6" fill="#f5c747" />
+              <rect x="12" y="5" width="2" height="5" fill="#f5c747" />
+              <path d="M4 10L6 6L8 10" fill="#f5c747" />
+              <path d="M8 10L10 6L12 10" fill="#f5c747" />
+              <path d="M12 4C12 3 13 2 13 2C13 2 14 3 14 4H12Z" fill="#a0a5b3" />
+            </svg>
+          </el-icon>
           <span class="header-title">中国经济数据</span>
         </div>
-        <span class="hover-show-detail" @click="handleHeaderClick">查看详细</span>
+        <span class="hover-show-detail" @click="handleHeaderClick">查看详情 →</span>
       </div>
     </template>
 
