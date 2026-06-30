@@ -72,21 +72,21 @@ const chartData = ref([])
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
 
-// 颜色定义 (尽量匹配截图)
+// 颜色定义 — 按指标族拉开色相，避免红/粉/绿/青互相混淆
 const colors = {
-  upCount: '#d91b3c', // 涨停数 红
-  downCount: '#67c23a', // 跌停数 绿
-  streakCount: '#409eff', // 连板数 蓝 (柱状图)
-  heightCount: '#8a2be2', // 高度板高度 紫 (柱状图)
-  brokenCount: '#e6a23c', // 炸板数 橙黄
-  marketUpCount: '#f56c6c', // 市场上涨数 淡红
-  marketDownCount: '#95d475', // 市场下跌数 淡绿
-  sma5MarketUp: '#f04864', // SMA5 市场上涨数
-  xma5MarketDown: '#529b2e', // XMA5 市场下跌数
-  streakSuccessRate: '#00ced1', // 连板晋级率 青蓝
-  brokenRate: '#ff69b4', // 炸板率 粉红
-  marketUpRate: '#ff1493', // 市场涨幅 桃红
-  volume: '#b22222' // 成交量 深红
+  upCount: '#E63946',           // 涨停数 鲜红
+  downCount: '#2A9D8F',         // 跌停数 青绿
+  streakCount: '#264653',       // 连板数 深蓝绿 (柱状图)
+  heightCount: '#6A4C93',       // 高度板高度 紫 (柱状图)
+  brokenCount: '#F4A261',       // 炸板数 橙黄
+  marketUpCount: '#FFB4A2',     // 市场上涨数 浅珊瑚 (面积)
+  marketDownCount: '#B8E0D2',   // 市场下跌数 浅薄荷 (面积)
+  sma5MarketUp: '#D62828',      // SMA5 上涨数 深红 (线)
+  xma5MarketDown: '#006D77',    // XMA5 下跌数 深青 (线)
+  streakSuccessRate: '#FFD166', // 连板晋级率 金黄
+  brokenRate: '#EF476F',        // 炸板率 玫红
+  marketUpRate: '#7B2CBF',      // 市场涨幅 深紫
+  volume: '#8D99AE'             // 成交量 灰 (背景细柱)
 }
 
 // 获取数据
@@ -215,7 +215,7 @@ const renderChart = () => {
     grid: {
       top: 60,
       left: 50,
-      right: 50,
+      right: 130, // 右侧有3个Y轴(百分比/成交量/市场家数)，留足空间
       bottom: 60,
       containLabel: true
     },
@@ -259,6 +259,15 @@ const renderChart = () => {
         name: '成交量(千亿)',
         position: 'right',
         offset: 50, // 偏移量，避免和百分比轴重叠
+        splitLine: { show: false },
+        axisLine: { show: true, lineStyle: { color: '#ccc' } },
+        axisLabel: { color: '#666' }
+      },
+      {
+        type: 'value',
+        name: '市场家数',
+        position: 'right',
+        offset: 100, // 再偏移，给市场上涨/下跌数一个独立轴，避免挤压小数量线条
         splitLine: { show: false },
         axisLine: { show: true, lineStyle: { color: '#ccc' } },
         axisLabel: { color: '#666' }
@@ -337,31 +346,31 @@ const renderChart = () => {
         lineStyle: { width: 1.5, type: 'dashed' },
         data: chartData.value.map(item => item.marketUpRate)
       },
-      // === 市场数据 (背景/其他形态) ===
+      // === 市场数据 (独立第4轴: 市场家数) ===
       {
         name: '市场上涨数',
         type: 'line',
-        yAxisIndex: 0,
+        yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.marketUpCount },
         lineStyle: { width: 1, opacity: 0.5 },
-        areaStyle: { color: colors.marketUpCount, opacity: 0.1 },
-        data: chartData.value.map(item => item.marketUpCount / 50) // 为了放在同一个轴，做个缩放处理模拟截图效果
+        areaStyle: { color: colors.marketUpCount, opacity: 0.08 },
+        data: chartData.value.map(item => item.marketUpCount)
       },
       {
         name: '市场下跌数',
         type: 'line',
-        yAxisIndex: 0,
+        yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.marketDownCount },
         lineStyle: { width: 1, opacity: 0.5 },
-        areaStyle: { color: colors.marketDownCount, opacity: 0.1 },
-        data: chartData.value.map(item => item.marketDownCount / 50)
+        areaStyle: { color: colors.marketDownCount, opacity: 0.08 },
+        data: chartData.value.map(item => item.marketDownCount)
       },
       {
         name: 'SMA(5)市场上涨数',
         type: 'line',
-        yAxisIndex: 0,
+        yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.sma5MarketUp },
         lineStyle: { width: 1.5 },
@@ -370,7 +379,7 @@ const renderChart = () => {
       {
         name: 'XMA(5)市场下跌数',
         type: 'line',
-        yAxisIndex: 0,
+        yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.xma5MarketDown },
         lineStyle: { width: 1.5 },

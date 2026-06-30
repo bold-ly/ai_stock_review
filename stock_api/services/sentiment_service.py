@@ -385,6 +385,61 @@ class SentimentService:
                 data['timeseries_data'] = []
         return data
 
+    async def get_sentiment_cycle(self, start_date: str, end_date: str) -> list:
+        """
+        获取情绪周期图数据（区间多日）。
+        数据全部来自数据库已有三张表，不调用外部接口。
+        marketUpRate（市场涨幅%）当前无指数日线数据源，先返回 0。
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        try:
+            sd = datetime.strptime(start_date, '%Y-%m-%d').date()
+            ed = datetime.strptime(end_date, '%Y-%m-%d').date()
+        except Exception:
+            return []
+
+        rows = await self.db_manager.get_sentiment_cycle(sd, ed)
+        if not rows:
+            logger.info(f"情绪周期区间 {start_date}~{end_date} 数据库无数据")
+            return []
+
+        # 第一遍：基础字段映射
+        items = []
+        for r in rows:
+            td = r.get('trade_date')
+            date_str = td.strftime('%m-%d') if hasattr(td, 'strftime') else str(td)
+            two = int(r.get('two_board') or 0)
+            three = int(r.get('three_board') or 0)
+            high = int(r.get('high_board') or 0)
+            total_amount = float(r.get('total_amount') or 0)  # 单位：亿元
+            items.append({
+                'date': date_str,
+                'upCount': int(r.get('limit_up_count') or 0),
+                'downCount': int(r.get('limit_down_count') or 0),
+                'heightCount': int(r.get('max_continuous_board') or 0),
+                'brokenCount': int(r.get('bomb_count') or 0),
+                'streakCount': two + three + high,
+                'streakSuccessRate': float(r.get('continuous_board_rate') or 0),
+                'brokenRate': float(r.get('bomb_rate') or 0),
+                'marketUpCount': int(r.get('mkt_up') or 0),
+                'marketDownCount': int(r.get('mkt_down') or 0),
+                'volume': round(total_amount / 1000, 2),  # 亿 -> 千亿
+                'marketUpRate': round(float(r.get('change_pct') or 0), 2),  # 上证指数日涨跌幅%
+                'sma5MarketUp': 0.0,
+                'xma5MarketDown': 0.0,
+            })
+
+        # 第二遍：计算 SMA(5) / XMA(5) —— 5日简单移动平均
+        for i, it in enumerate(items):
+            window = items[max(0, i - 4): i + 1]
+            if window:
+                it['sma5MarketUp'] = round(sum(w['marketUpCount'] for w in window) / len(window), 1)
+                it['xma5MarketDown'] = round(sum(w['marketDownCount'] for w in window) / len(window), 1)
+
+        return items
+
     # ---- 分时采样器 ----
 
     def start_limit_timeseries_sampler(self):

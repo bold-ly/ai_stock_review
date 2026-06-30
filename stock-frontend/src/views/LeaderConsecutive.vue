@@ -168,13 +168,13 @@ const fetchData = async (silent = false) => {
       getLeaderConsecutiveChart({ start: dateRange.value[0], end: dateRange.value[1] }),
       getLeaderConsecutiveTable({ start: dateRange.value[0], end: dateRange.value[1] })
     ])
-    
-    if (chartRes.code === 200) {
+
+    if (chartRes && chartRes.success) {
       chartDataObj = chartRes.data
       renderChart()
     }
-    
-    if (tableRes.code === 200) {
+
+    if (tableRes && tableRes.success) {
       // 初始化展开状态
       tableData.value = tableRes.data.map(item => ({
         ...item,

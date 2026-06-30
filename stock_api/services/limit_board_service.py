@@ -410,5 +410,289 @@ class LimitBoardService:
                 }
             }
             data.append(item_data)
-            
+
         return data
+
+    # ── 连板龙头股票 ──────────────────────────────────────────
+
+    async def _ensure_limit_up_stocks(self, trade_date) -> list:
+        """
+        取某交易日的涨停股明细：优先读 DB(limit_up_stocks)，
+        若为空则调 ak.stock_zt_pool_em 拉取并入库缓存，再返回。
+        返回按 board_count DESC, first_limit_time ASC 排序的 list。
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        stocks = await self.db_manager.get_limit_up_stocks(trade_date=trade_date)
+        if stocks:
+            return stocks
+
+        # DB 无数据，走 AkShare 拉取
+        try:
+            import akshare as ak
+            import pandas as pd
+        except Exception as e:
+            logger.warning(f"AkShare 不可用，无法补拉 {trade_date} 涨停池: {e}")
+            return []
+
+        try:
+            query_date = trade_date.strftime("%Y%m%d")
+            df = await asyncio.to_thread(ak.stock_zt_pool_em, date=query_date)
+            if df is None or df.empty:
+                return []
+
+            normalized = []
+            now = datetime.now()
+            for row in df.to_dict("records"):
+                code = str(row.get("代码", "") or "").strip()
+                name = str(row.get("名称", "") or "").strip()
+                if not code or not name:
+                    continue
+                reason = str(row.get("涨停原因") or row.get("涨停原因类别") or row.get("涨停解析") or "").strip()
+                normalized.append({
+                    "trade_date": trade_date,
+                    "trade_time": now,
+                    "data_source": "东方财富涨停池",
+                    "code": code,
+                    "name": name,
+                    "latest_price": float(row.get("最新价", 0) or 0),
+                    "change_pct": float(row.get("涨跌幅", 0) or 0),
+                    "first_limit_time": str(row.get("首次涨停时间") or row.get("首次封板时间") or "").strip(),
+                    "last_limit_time": str(row.get("最后涨停时间") or row.get("最后封板时间") or "").strip(),
+                    "open_times": int(row.get("炸板次数", 0) or 0),
+                    "board_count": int(row.get("连板数", 1) or 1),
+                    "limit_stat": str(row.get("涨停统计", "") or "").strip(),
+                    "turnover_rate": float(row.get("换手率", 0) or 0),
+                    "amount": float(row.get("成交额", 0) or 0),
+                    "seal_amount": float(row.get("封单金额") or row.get("封板资金") or 0),
+                    "circulation_value": float(row.get("流通市值", 0) or 0),
+                    "industry": str(row.get("所属行业") or row.get("行业") or "").strip(),
+                    "reason": reason,
+                    "raw": row,
+                })
+
+            if normalized:
+                await self.db_manager.save_limit_up_stocks(normalized, trade_date=trade_date, replace=True)
+                logger.info(f"连板龙头: 补拉 {trade_date} 涨停池 {len(normalized)} 只并入库")
+                # 重新读库，拿到统一字段格式
+                stocks = await self.db_manager.get_limit_up_stocks(trade_date=trade_date)
+                return stocks or []
+            return []
+        except Exception as e:
+            logger.warning(f"连板龙头: 补拉 {trade_date} 涨停池失败: {e}")
+            return []
+
+    @staticmethod
+    def _is_300_or_688(code: str) -> bool:
+        return code.startswith("300") or code.startswith("301") or code.startswith("688")
+
+    async def _load_concept_map_for_date(self) -> Dict[str, list]:
+        """
+        从 stock_concept_map 表查当日全量 个股代码→概念板块名列表 映射。
+
+        表结构：stock_concept_map(code, concept_name, update_date)
+        写入时机：main.py 启动时 popularity_service.build_industry_map /
+                  build_concept_map 后台构建并调 db_manager.save_stock_concept_map 入库。
+        查询：db_manager.get_stock_concept_map(code=None) 一次性返回当日全量 dict。
+
+        失败或表为空时返回空 dict，调用方自行降级为"暂无原因"。
+        """
+        try:
+            return await self.db_manager.get_stock_concept_map() or {}
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _get_concept_reason(code: str, concept_map: Dict[str, list]) -> str:
+        """
+        从给定的概念映射中按股票代码取所属概念板块名，拼接为"涨停原因"文本
+        （最多取 3 个，用 "+" 连接，对齐东方财富涨停池的"机器人+减速器"风格）。
+
+        参数:
+            code: 6位股票代码
+            concept_map: {code: [concept_name, ...]}，由 _load_concept_map_for_date 预先查出
+
+        映射为空（表未就绪或股票无所属概念）时返回空字符串，
+        调用方自行降级为"暂无原因"。
+        """
+        if not code or not concept_map:
+            return ""
+        concepts = concept_map.get(str(code).strip(), []) or []
+        if not concepts:
+            return ""
+        return "+".join(concepts[:3])
+
+    def _build_leader_groups(self, stocks: list) -> Dict[str, list]:
+        """
+        从某日涨停股列表(按 board_count DESC 排序)中，提取三组龙头：
+        - first: 全市场最高连板数对应的股票列表
+        - second: 次高连板数对应的股票列表
+        - highest300: 300/688 股票里最高连板数对应的股票列表
+        """
+        if not stocks:
+            return {"first": [], "second": [], "highest300": []}
+
+        # 去重连板数，降序
+        distinct_boards = sorted({int(s.get("board_count", 1) or 1) for s in stocks}, reverse=True)
+
+        first_count = distinct_boards[0]
+        second_count = distinct_boards[1] if len(distinct_boards) > 1 else 0
+
+        first = [s for s in stocks if int(s.get("board_count", 1) or 1) == first_count]
+        second = [s for s in stocks if int(s.get("board_count", 1) or 1) == second_count] if second_count else []
+
+        # 300/688 最高板
+        ths_stocks = [s for s in stocks if self._is_300_or_688(str(s.get("code", "")))]
+        highest300 = []
+        if ths_stocks:
+            ths_max = max(int(s.get("board_count", 1) or 1) for s in ths_stocks)
+            highest300 = [s for s in ths_stocks if int(s.get("board_count", 1) or 1) == ths_max]
+
+        return {"first": first, "second": second, "highest300": highest300}
+
+    async def get_consecutive_leader_chart(self, start_date: str, end_date: str) -> Dict[str, Any]:
+        """连板龙头图表数据：按区间每日返回三组连板数/标签/tooltip。"""
+        import logging
+        logger = logging.getLogger(__name__)
+
+        try:
+            sd = datetime.strptime(start_date, "%Y-%m-%d").date()
+            ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+        except Exception:
+            return {"dates": [], "series": {"first": [], "second": [], "highest300": []},
+                    "labels": {"first": [], "second": [], "highest300": []}, "tooltips": {}}
+
+        # 遍历区间，只取工作日
+        from datetime import timedelta
+        dates = []
+        cur = sd
+        while cur <= ed:
+            if cur.weekday() < 5:  # 周一~周五
+                dates.append(cur)
+            cur += timedelta(days=1)
+
+        chart_dates = []
+        series_first, series_second, series_highest300 = [], [], []
+        labels_first, labels_second, labels_highest300 = [], [], []
+        tooltips = {}
+
+        for d in dates:
+            stocks = await self._ensure_limit_up_stocks(d)
+            groups = self._build_leader_groups(stocks)
+            # 每日预查一次概念映射（当日全量），传给 tooltip 闭包按 code 查
+            concept_map = await self._load_concept_map_for_date()
+
+            date_label = f"{d.month}月{d.day:02d}日"
+            chart_dates.append(date_label)
+
+            def _series_value(group):
+                if not group:
+                    return 0
+                return int(group[0].get("board_count", 1) or 1)
+
+            def _label(group):
+                if not group:
+                    return ""
+                bc = int(group[0].get("board_count", 1) or 1)
+                if len(group) == 1:
+                    return f"{group[0].get('name', '')}({bc})"
+                return f"{bc}连板({len(group)}只)"
+
+            def _tooltip_items(group):
+                items = []
+                for s in group:
+                    code = str(s.get("code", "")).strip()
+                    reason = (
+                        s.get("reason", "")
+                        or self._get_concept_reason(code, concept_map)
+                        or s.get("industry", "")
+                        or ""
+                    )
+                    items.append({
+                        "name": s.get("name", ""),
+                        "boards": int(s.get("board_count", 1) or 1),
+                        "reason": reason,
+                    })
+                return items
+
+            series_first.append(_series_value(groups["first"]))
+            series_second.append(_series_value(groups["second"]))
+            series_highest300.append(_series_value(groups["highest300"]))
+
+            labels_first.append(_label(groups["first"]))
+            labels_second.append(_label(groups["second"]))
+            labels_highest300.append(_label(groups["highest300"]))
+
+            tooltips[date_label] = {
+                "first": _tooltip_items(groups["first"]),
+                "second": _tooltip_items(groups["second"]),
+                "highest300": _tooltip_items(groups["highest300"]),
+            }
+
+        return {
+            "dates": chart_dates,
+            "series": {"first": series_first, "second": series_second, "highest300": series_highest300},
+            "labels": {"first": labels_first, "second": labels_second, "highest300": labels_highest300},
+            "tooltips": tooltips,
+        }
+
+    async def get_consecutive_leader_table(self, start_date: str, end_date: str) -> list:
+        """连板龙头表格数据：按区间每日返回三组股票卡片。"""
+        import logging
+        logger = logging.getLogger(__name__)
+
+        try:
+            sd = datetime.strptime(start_date, "%Y-%m-%d").date()
+            ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+        except Exception:
+            return []
+
+        from datetime import timedelta
+        result = []
+        cur = sd
+        while cur <= ed:
+            if cur.weekday() >= 5:
+                cur += timedelta(days=1)
+                continue
+
+            stocks = await self._ensure_limit_up_stocks(cur)
+            groups = self._build_leader_groups(stocks)
+            # 每日预查一次概念映射（当日全量），传给 _to_cards 按 code 查
+            concept_map = await self._load_concept_map_for_date()
+
+            def _to_cards(group, group_type):
+                cards = []
+                for s in group:
+                    code = str(s.get("code", "")).strip()
+                    # 涨停原因优先级：DB 的 reason（几乎总为空） → 个股所属概念板块名 → 空
+                    reason_val = (
+                        s.get("reason", "")
+                        or self._get_concept_reason(code, concept_map)
+                    )
+                    seal_amount = float(s.get("seal_amount", 0) or 0)
+                    turnover_rate = float(s.get("turnover_rate", 0) or 0)
+                    cards.append({
+                        "name": s.get("name", ""),
+                        "code": s.get("code", ""),
+                        "firstLimitTime": s.get("first_limit_time", "") or "--",
+                        "reason": reason_val,
+                        "info": s.get("industry", "") or "--",
+                        "desc": "",
+                        "sealAmount": seal_amount,
+                        "turnoverRate": turnover_rate,
+                        "boards": int(s.get("board_count", 1) or 1),
+                        "tag": "",
+                        "type": group_type,
+                    })
+                return cards
+
+            result.append({
+                "date": cur.strftime("%Y-%m-%d"),
+                "first": _to_cards(groups["first"], "first"),
+                "second": _to_cards(groups["second"], "second"),
+                "highest300": _to_cards(groups["highest300"], "highest300"),
+            })
+            cur += timedelta(days=1)
+
+        return result

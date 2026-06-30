@@ -493,3 +493,37 @@ async def get_promotion_rate(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取板数晋级率历史数据失败: {str(e)}")
+
+
+@router.get("/consecutive-leader/chart", response_model=BaseResponse)
+async def get_consecutive_leader_chart(
+    start_date: str = Query(..., description="开始日期(YYYY-MM-DD)", alias="startDate"),
+    end_date: str = Query(..., description="结束日期(YYYY-MM-DD)", alias="endDate")
+):
+    """获取连板龙头股票图表数据（按区间每日三组连板数/标签/tooltip）"""
+    try:
+        data = await limit_board_service.get_consecutive_leader_chart(start_date, end_date)
+        return BaseResponse(
+            success=True,
+            message="获取连板龙头图表数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取连板龙头图表数据失败: {str(e)}")
+
+
+@router.get("/consecutive-leader/table", response_model=BaseResponse)
+async def get_consecutive_leader_table(
+    start_date: str = Query(..., description="开始日期(YYYY-MM-DD)", alias="startDate"),
+    end_date: str = Query(..., description="结束日期(YYYY-MM-DD)", alias="endDate")
+):
+    """获取连板龙头股票表格数据（按区间每日三组股票卡片）"""
+    try:
+        data = await limit_board_service.get_consecutive_leader_table(start_date, end_date)
+        return BaseResponse(
+            success=True,
+            message="获取连板龙头表格数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取连板龙头表格数据失败: {str(e)}")

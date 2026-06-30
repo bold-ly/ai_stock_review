@@ -13,12 +13,14 @@
     <div class="card-body">
       <div class="info-grid">
         <div class="grid-header reason-header">涨停原因</div>
-        <div class="grid-header info-header">涨停信息</div>
-        <div class="grid-content reason-content">{{ stock.reason }}</div>
+        <div class="grid-header info-header">所属行业</div>
+        <div class="grid-content reason-content" :class="{ 'reason-empty': !hasReason }">
+          {{ hasReason ? stock.reason : '暂无原因' }}
+        </div>
         <div class="grid-content info-content">{{ stock.info }}</div>
       </div>
       <div class="desc-box">
-        {{ stock.desc }}
+        {{ descText }}
       </div>
     </div>
 
@@ -37,14 +39,41 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { StarFilled, Medal, Lightning } from '@element-plus/icons-vue'
 
-defineProps({
+const props = defineProps({
   stock: {
     type: Object,
     required: true,
     default: () => ({})
   }
+})
+
+const hasReason = computed(() => {
+  const r = props.stock.reason
+  return !!r && r !== '--' && r.trim() !== ''
+})
+
+// 封板资金（元）+ 换手率（%）格式化为底部摘要
+const descText = computed(() => {
+  const seal = Number(props.stock.sealAmount) || 0
+  const turnover = Number(props.stock.turnoverRate) || 0
+
+  const parts = []
+  if (seal > 0) {
+    if (seal >= 1e8) {
+      parts.push(`封板资金 ${(seal / 1e8).toFixed(2)} 亿`)
+    } else if (seal >= 1e4) {
+      parts.push(`封板资金 ${(seal / 1e4).toFixed(0)} 万`)
+    } else {
+      parts.push(`封板资金 ${seal.toFixed(0)} 元`)
+    }
+  }
+  if (turnover > 0) {
+    parts.push(`换手 ${turnover.toFixed(2)}%`)
+  }
+  return parts.length ? parts.join(' · ') : '--'
 })
 </script>
 
@@ -136,6 +165,11 @@ defineProps({
 .reason-content {
   color: #f56c6c;
   border-right: 1px solid #ebeef5;
+}
+
+.reason-content.reason-empty {
+  color: #c0c4cc;
+  font-style: italic;
 }
 
 .info-content {
