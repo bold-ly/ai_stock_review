@@ -503,6 +503,37 @@ class LimitBoardService:
         except Exception:
             return {}
 
+    # 东方财富概念板块中混入的非题材标签（指数/风格/技术信号/事件），展示"涨停原因/涨停信息"时过滤掉
+    _NOISE_CONCEPTS = {
+        "中证500", "中证1000", "中证A500", "中证100", "中证200", "中证800",
+        "深成500", "深成100", "上证380", "上证180", "上证50", "上证1500",
+        "富时罗素", "MSCI中国", "创业板综", "科创板综", "创业板50",
+        "沪股通", "深股通", "港股通", "沪深300", "中盘成长", "大盘成长",
+        "融资融券", "转债标的", "趋势股", "中盘股", "小盘股", "大盘股",
+        "超大盘股", "百元股", "低价股", "高息股", "破净股", "中字头",
+        "昨日涨停", "昨日涨停_含一字", "昨日炸板", "昨日高振幅", "昨日高换手",
+        "昨日低换手", "昨日涨停连板", "昨日强势", "昨日弱势", "昨日跌停",
+        "昨日实体涨停", "昨日一字涨停", "百日新高", "历史新高", "近期新高",
+        "近期新低", "最近多板", "最近涨停", "最近跌停", "昨日非涨停",
+        "东方财富热股", "专精特新", "QFII重仓", "基金重仓", "社保重仓",
+        "机构重仓", "券商重仓", "昨日触板",
+    }
+
+    @classmethod
+    def _filter_concepts(cls, concepts: list) -> list:
+        """过滤掉非题材的概念标签，保留真正的题材/概念板块名。"""
+        if not concepts:
+            return []
+        return [c for c in concepts if c not in cls._NOISE_CONCEPTS]
+
+    @staticmethod
+    def _get_concept_list(code: str, concept_map: Dict[str, list]) -> list:
+        """按股票代码取过滤后的概念板块名列表。"""
+        if not code or not concept_map:
+            return []
+        raw = concept_map.get(str(code).strip(), []) or []
+        return LimitBoardService._filter_concepts(raw)
+
     @staticmethod
     def _get_concept_reason(code: str, concept_map: Dict[str, list]) -> str:
         """
@@ -518,7 +549,8 @@ class LimitBoardService:
         """
         if not code or not concept_map:
             return ""
-        concepts = concept_map.get(str(code).strip(), []) or []
+        concepts = LimitBoardService._filter_concepts(
+            concept_map.get(str(code).strip(), []) or [])
         if not concepts:
             return ""
         return "+".join(concepts[:3])
@@ -638,7 +670,13 @@ class LimitBoardService:
         }
 
     async def get_consecutive_leader_table(self, start_date: str, end_date: str) -> list:
-        """连板龙头表格数据：按区间每日返回三组股票卡片。"""
+        """连板龙头表格数据：按区间每日返回三组股票卡片。
+
+        卡片字段：
+          - reason   涨停原因：首个题材概念（无概念时降级行业）
+          - info     涨停信息：全部题材概念用 "+" 拼接（无概念时降级行业）
+          - analysis 涨停分析：F10 公司简介，当前留空（后续由独立接口懒加载）
+        """
         import logging
         logger = logging.getLogger(__name__)
 
@@ -649,50 +687,306 @@ class LimitBoardService:
             return []
 
         from datetime import timedelta
-        result = []
+
+        # 1. 概念映射（当日全量，按 code 查）
+        concept_map = await self._load_concept_map_for_date()
+
+        # 2. 逐日取涨停股 → 三组龙头
+        daily_groups: list = []
         cur = sd
         while cur <= ed:
             if cur.weekday() >= 5:
                 cur += timedelta(days=1)
                 continue
-
             stocks = await self._ensure_limit_up_stocks(cur)
             groups = self._build_leader_groups(stocks)
-            # 每日预查一次概念映射（当日全量），传给 _to_cards 按 code 查
-            concept_map = await self._load_concept_map_for_date()
+            daily_groups.append((cur.strftime("%Y-%m-%d"), groups))
+            cur += timedelta(days=1)
 
-            def _to_cards(group, group_type):
-                cards = []
-                for s in group:
-                    code = str(s.get("code", "")).strip()
-                    # 涨停原因优先级：DB 的 reason（几乎总为空） → 个股所属概念板块名 → 空
-                    reason_val = (
-                        s.get("reason", "")
-                        or self._get_concept_reason(code, concept_map)
-                    )
-                    seal_amount = float(s.get("seal_amount", 0) or 0)
-                    turnover_rate = float(s.get("turnover_rate", 0) or 0)
-                    cards.append({
-                        "name": s.get("name", ""),
-                        "code": s.get("code", ""),
-                        "firstLimitTime": s.get("first_limit_time", "") or "--",
-                        "reason": reason_val,
-                        "info": s.get("industry", "") or "--",
-                        "desc": "",
-                        "sealAmount": seal_amount,
-                        "turnoverRate": turnover_rate,
-                        "boards": int(s.get("board_count", 1) or 1),
-                        "tag": "",
-                        "type": group_type,
-                    })
-                return cards
+        # 3. F10 公司简介（涨停分析）改为后台异步补全，不在表格接口同步等待
+        #    避免接口耗时 20+ 秒导致前端页面长时间空白
+        f10_map: Dict[str, dict] = {}
 
+        # 4. 第二遍：组装卡片
+        def _to_cards(group, group_type):
+            cards = []
+            for s in group:
+                code = str(s.get("code", "")).strip()
+                concepts = self._get_concept_list(code, concept_map)
+                industry = (s.get("industry", "") or "").strip()
+                # 涨停原因：DB reason → 首个题材概念 → 行业 → "暂无原因"
+                reason_val = (
+                    str(s.get("reason", "") or "").strip()
+                    or (concepts[0] if concepts else "")
+                    or industry
+                )
+                # 涨停信息：全部题材概念 "+" 拼接 → 行业 → "--"
+                if concepts:
+                    info_val = "+".join(concepts)
+                elif industry:
+                    info_val = industry
+                else:
+                    info_val = "--"
+                # 涨停分析：F10 公司简介
+                f10 = f10_map.get(code, {})
+                analysis_val = str(f10.get("mainBusiness", "") or "").strip()
+                seal_amount = float(s.get("seal_amount", 0) or 0)
+                turnover_rate = float(s.get("turnover_rate", 0) or 0)
+                cards.append({
+                    "name": s.get("name", ""),
+                    "code": s.get("code", ""),
+                    "firstLimitTime": s.get("first_limit_time", "") or "--",
+                    "reason": reason_val or "暂无原因",
+                    "info": info_val,
+                    "analysis": analysis_val,
+                    "desc": "",
+                    "sealAmount": seal_amount,
+                    "turnoverRate": turnover_rate,
+                    "boards": int(s.get("board_count", 1) or 1),
+                    "tag": "",
+                    "type": group_type,
+                })
+            return cards
+
+        result = []
+        for date_str, groups in daily_groups:
             result.append({
-                "date": cur.strftime("%Y-%m-%d"),
+                "date": date_str,
                 "first": _to_cards(groups["first"], "first"),
                 "second": _to_cards(groups["second"], "second"),
                 "highest300": _to_cards(groups["highest300"], "highest300"),
             })
-            cur += timedelta(days=1)
-
         return result
+
+    # ── 涨停梯队 ──────────────────────────────────────────────
+
+    @staticmethod
+    def _format_amount(val: float) -> str:
+        """将金额（元）格式化为中文习惯：≥1亿显示'亿'、≥1万显示'万'、否则'元'。"""
+        try:
+            val = float(val or 0)
+        except Exception:
+            val = 0.0
+        if val >= 1e8:
+            return f"{val / 1e8:.2f}亿"
+        if val >= 1e4:
+            return f"{val / 1e4:.2f}万"
+        return f"{val:.2f}元"
+
+    @staticmethod
+    def _format_days(stock: dict) -> str:
+        """格式化连板天数描述，如 '6天6板'。优先取 limit_stat，否则用 board_count 拼。"""
+        limit_stat = str(stock.get("limit_stat", "") or "").strip()
+        if limit_stat:
+            return limit_stat
+        bc = int(stock.get("board_count", 1) or 1)
+        return f"{bc}天{bc}板"
+
+    @staticmethod
+    def _sort_stocks(stocks: list, sort: str) -> list:
+        """按指定字段对股票列表排序。"""
+        if not stocks:
+            return stocks
+        if sort == "seal":
+            return sorted(stocks, key=lambda s: float(s.get("seal_amount", 0) or 0), reverse=True)
+        if sort == "seal_ratio":
+            def _ratio(s):
+                seal = float(s.get("seal_amount", 0) or 0)
+                circ = float(s.get("circulation_value", 0) or 0)
+                return seal / circ if circ > 0 else 0
+            return sorted(stocks, key=_ratio, reverse=True)
+        if sort == "time":
+            return sorted(stocks, key=lambda s: str(s.get("first_limit_time", "") or ""))
+        if sort == "days":
+            return sorted(stocks, key=lambda s: int(s.get("board_count", 1) or 1), reverse=True)
+        return stocks
+
+    async def get_echelon_matrix(self, end_date: str, days: int) -> Dict[str, Any]:
+        """
+        涨停梯队分布矩阵：按结束日期向前取 days 个交易日，
+        每日统计 1板~10板各自数量，组装成矩阵。
+
+        返回:
+            {
+                dates: ['06/05', '06/04', ...],   # 降序（最新在前）
+                rows: [
+                    { level: '1板', cells: [{ text: '1板(62)' } | null, ...] },
+                    ...
+                    { level: '10板', cells: [...] }
+                ]
+            }
+        """
+        try:
+            ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+        except Exception:
+            return {"dates": [], "rows": []}
+
+        from datetime import timedelta
+
+        # 生成交易日列表（只取周一至周五），降序排列（最新在前）
+        trade_dates = []
+        cur = ed
+        while len(trade_dates) < days:
+            if cur.weekday() < 5:
+                trade_dates.append(cur)
+            cur -= timedelta(days=1)
+
+        # 预加载概念映射（当日全量，历史日期也用当日映射近似）
+        concept_map = await self._load_concept_map_for_date()
+
+        board_levels = list(range(1, 11))
+        level_labels = [f"{i}板" for i in board_levels]
+
+        date_labels = []
+        # rows_cells[level_idx] = [cell_for_date_0, cell_for_date_1, ...]
+        rows_cells = [[] for _ in board_levels]
+
+        for d in trade_dates:
+            stocks = await self._ensure_limit_up_stocks(d)
+            date_label = f"{d.month:02d}/{d.day:02d}"
+            date_labels.append(date_label)
+
+            # 按连板数分组
+            board_groups = {}
+            for s in stocks:
+                bc = int(s.get("board_count", 1) or 1)
+                board_groups.setdefault(bc, []).append(s)
+
+            for idx, level in enumerate(board_levels):
+                group = board_groups.get(level, [])
+                if not group:
+                    rows_cells[idx].append(None)
+                    continue
+
+                count_at_level = len(group)
+                if count_at_level == 1:
+                    # 只有一只，显示 "股票名(概念简称)"
+                    s = group[0]
+                    code = str(s.get("code", "")).strip()
+                    reason = self._get_concept_reason(code, concept_map) or s.get("industry", "") or ""
+                    reason_short = reason.split("+")[0] if reason else ""
+                    text = f"{s.get('name', '')}({reason_short})" if reason_short else f"{s.get('name', '')}"
+                else:
+                    # 多只，显示 "X板(N只)"
+                    text = f"{level}板({count_at_level}只)"
+
+                rows_cells[idx].append({"text": text})
+
+        rows = []
+        for idx, label in enumerate(level_labels):
+            rows.append({"level": label, "cells": rows_cells[idx]})
+
+        return {"dates": date_labels, "rows": rows}
+
+    async def get_daily_echelon(self, end_date: str, sort: str = "seal") -> Dict[str, Any]:
+        """
+        每日涨停梯队明细：取 end_date + 前 4 个交易日（共 5 天，降序）。
+        只展示 3板及以上（与前端 mock 一致，1板/2板数量太多不适合卡片展示）。
+
+        返回:
+            {
+                columns: [{ date: '20260609(周二)', total: 52, rate: '13.0%' }, ...],
+                rows: [
+                    { level: '6板', cells: [{ total, rate, stocks: [...] }, ...] },
+                    ...
+                ]
+            }
+        """
+        try:
+            ed = datetime.strptime(end_date, "%Y-%m-%d").date()
+        except Exception:
+            return {"columns": [], "rows": []}
+
+        from datetime import timedelta
+
+        weekday_map = {0: "周一", 1: "周二", 2: "周三", 3: "周四", 4: "周五", 5: "周六", 6: "周日"}
+
+        # 取 5 个交易日（降序，最新在前）
+        trade_dates = []
+        cur = ed
+        while len(trade_dates) < 5:
+            if cur.weekday() < 5:
+                trade_dates.append(cur)
+            cur -= timedelta(days=1)
+
+        # 预加载概念映射
+        concept_map = await self._load_concept_map_for_date()
+
+        # 获取每日涨停股明细并按板数分组
+        daily_stocks = []   # daily_stocks[i] = {board_count: [stock, ...], ...}
+        daily_counts = []   # daily_counts[i] = {board_count: count, ...}
+        for d in trade_dates:
+            stocks = await self._ensure_limit_up_stocks(d)
+            groups = {}
+            counts = {}
+            for s in stocks:
+                bc = int(s.get("board_count", 1) or 1)
+                groups.setdefault(bc, []).append(s)
+                counts[bc] = counts.get(bc, 0) + 1
+            daily_stocks.append(groups)
+            daily_counts.append(counts)
+
+        # 构造 columns
+        columns = []
+        for i, d in enumerate(trade_dates):
+            total = sum(daily_counts[i].values())
+            # 整体晋级率 = 当日2板及以上总数 / 前一交易日(更早日期)1板及以上总数
+            if i + 1 < len(trade_dates):
+                prev_total = sum(daily_counts[i + 1].values())
+                curr_promoted = sum(c for bc, c in daily_counts[i].items() if bc >= 2)
+                rate_val = round(curr_promoted / prev_total * 100, 1) if prev_total > 0 else 0.0
+            else:
+                rate_val = 0.0
+            date_str = f"{d.strftime('%Y%m%d')}({weekday_map[d.weekday()]})"
+            columns.append({"date": date_str, "total": total, "rate": f"{rate_val}%"})
+
+        # 确定要展示的板级别：3板~10板中，至少一天有数据的
+        show_levels = []
+        for level in range(10, 2, -1):  # 10, 9, ..., 3
+            has_data = any(daily_counts[i].get(level, 0) > 0 for i in range(len(trade_dates)))
+            if has_data:
+                show_levels.append(level)
+
+        # 构造 rows
+        rows = []
+        for level in show_levels:
+            cells = []
+            for i in range(len(trade_dates)):
+                groups = daily_stocks[i]
+                stocks_at_level = groups.get(level, [])
+                count_at_level = len(stocks_at_level)
+
+                # 晋级率 = 当日N板数 / 前一交易日(N-1)板数 * 100
+                if i + 1 < len(trade_dates) and level > 1:
+                    prev_count = daily_counts[i + 1].get(level - 1, 0)
+                    cell_rate = round(count_at_level / prev_count * 100, 1) if prev_count > 0 else 0.0
+                else:
+                    cell_rate = 0.0
+
+                # 排序并构造股票卡片
+                sorted_stocks = self._sort_stocks(stocks_at_level, sort)
+                cards = []
+                for s in sorted_stocks:
+                    code = str(s.get("code", "")).strip()
+                    reason_val = self._get_concept_reason(code, concept_map) or s.get("industry", "") or ""
+                    cards.append({
+                        "name": s.get("name", ""),
+                        "code": s.get("code", ""),
+                        "time": s.get("first_limit_time", "") or "--",
+                        "days": self._format_days(s),
+                        "seal": self._format_amount(s.get("seal_amount", 0)),
+                        "flow": self._format_amount(s.get("circulation_value", 0)),
+                        "reason": reason_val.split("+")[0] if reason_val else "",
+                        "desc": s.get("industry", "") or "--",
+                        "type": 0,
+                    })
+
+                cells.append({
+                    "total": count_at_level,
+                    "rate": f"{cell_rate}%",
+                    "stocks": cards,
+                })
+
+            rows.append({"level": f"{level}板", "cells": cells})
+
+        return {"columns": columns, "rows": rows}

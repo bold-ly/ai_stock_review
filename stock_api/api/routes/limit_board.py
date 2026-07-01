@@ -527,3 +527,37 @@ async def get_consecutive_leader_table(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取连板龙头表格数据失败: {str(e)}")
+
+
+@router.get("/echelon/matrix", response_model=BaseResponse)
+async def get_echelon_matrix(
+    date: str = Query(..., description="结束日期(YYYY-MM-DD)"),
+    days: int = Query(30, description="查询天数(30/90/120)", ge=1, le=365)
+):
+    """获取涨停梯队分布矩阵（按结束日期向前取N个交易日，每日1板~10板数量统计）"""
+    try:
+        data = await limit_board_service.get_echelon_matrix(end_date=date, days=days)
+        return BaseResponse(
+            success=True,
+            message="获取涨停梯队矩阵数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取涨停梯队矩阵数据失败: {str(e)}")
+
+
+@router.get("/echelon/daily", response_model=BaseResponse)
+async def get_daily_echelon(
+    date: str = Query(..., description="结束日期(YYYY-MM-DD)"),
+    sort: str = Query("seal", description="排序字段(seal/seal_ratio/time/days)")
+):
+    """获取每日涨停梯队明细（结束日期+前4个交易日，3板及以上股票卡片）"""
+    try:
+        data = await limit_board_service.get_daily_echelon(end_date=date, sort=sort)
+        return BaseResponse(
+            success=True,
+            message="获取每日涨停梯队数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取每日涨停梯队数据失败: {str(e)}")
