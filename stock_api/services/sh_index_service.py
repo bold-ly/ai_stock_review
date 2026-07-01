@@ -6,6 +6,8 @@ import sys
 import os
 import math
 import logging
+
+import asyncio
 import asyncmy
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
@@ -18,7 +20,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from db_manager_async import get_async_db
+from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 

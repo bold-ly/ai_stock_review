@@ -68,3 +68,20 @@ async def get_core_leader_analysis(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取核心龙头数据失败: {str(e)}")
+
+@router.get("/history", response_model=BaseResponse)
+async def get_core_leader_history(
+    end_date: Optional[str] = Query(None, description="截止日期 (YYYY-MM-DD)"),
+    days: int = Query(8, description="天数，默认8天"),
+    force_refresh: bool = Query(False, description="是否强制刷新数据")
+):
+    """获取多日历史涨停龙头数据"""
+    try:
+        data = await core_leader_service.get_history_analysis(end_date=end_date, days=days, force_refresh=force_refresh)
+        return BaseResponse(
+            success=True,
+            message="获取历史龙头数据成功",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取历史龙头数据失败: {str(e)}")

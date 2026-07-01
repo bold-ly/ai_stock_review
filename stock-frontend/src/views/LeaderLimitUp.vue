@@ -93,7 +93,15 @@ import { ElMessage } from 'element-plus'
 import LimitUpCard from '@/components/LeaderLimitUp/LimitUpCard.vue'
 import { getLeaderLimitUpData } from '@/api/leaderLimitUp'
 
-const currentDate = ref('2026-06-04')
+const getToday = () => {
+  const d = new Date()
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const currentDate = ref(getToday())
 const stockType = ref('all')
 const autoRefresh = ref(false)
 const loading = ref(false)
@@ -110,8 +118,8 @@ const handleAutoRefresh = (val) => {
   if (val) {
     refreshTimer = setInterval(() => {
       fetchData(true)
-    }, 10000)
-    ElMessage.success('已开启自动刷新(10秒)')
+    }, 600000) // 10分钟刷新一次
+    ElMessage.success('已开启自动刷新(10分钟)')
   } else {
     if (refreshTimer) clearInterval(refreshTimer)
     ElMessage.info('已关闭自动刷新')
@@ -121,9 +129,13 @@ const handleAutoRefresh = (val) => {
 const fetchData = async (silent = false) => {
   if (!silent) loading.value = true
   try {
-    const res = await getLeaderLimitUpData({ date: currentDate.value, type: stockType.value })
-    if (res.code === 200) {
-      tableData.value = res.data
+    const res = await getLeaderLimitUpData({ 
+      date: currentDate.value, 
+      type: stockType.value,
+      force_refresh: !silent
+    })
+    if (res.code === 200 || res.success) {
+      tableData.value = res.data || []
     }
   } catch (error) {
     ElMessage.error('获取数据失败')

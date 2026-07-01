@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from stock_ai_system.get_core_leader import get_core_leaders
 from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.trading_utils import get_previous_trading_day
 import asyncio
 from core.cache_utils import dashboard_cache
 
@@ -41,6 +42,9 @@ class CoreLeaderService:
         """
         # 指定日期 → 从数据库查询
         if trade_date:
+            target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+            if target_date == datetime.now().date():
+                return await self._do_fetch(retry_count, force_refresh)
             return await self._get_by_date(trade_date)
 
         # 当日 → 实时拉取或读库
@@ -111,3 +115,124 @@ class CoreLeaderService:
         data["from_cache"] = False
         dashboard_cache.set(cache_key, data, ttl_seconds=30)
         return data
+
+    async def get_history_analysis(self, end_date: str = None, days: int = 8, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        """
+        获取历史多日的涨停龙头聚合数据（用于前端按列展示）
+        """
+        if not end_date:
+            end_date = datetime.now().strftime("%Y-%m-%d")
+            
+        target_date = datetime.strptime(end_date, "%Y-%m-%d")
+        
+        result_list = []
+        # 从最近的一天往前推
+        current_date = target_date
+        
+        # 为了提高效率，并发获取多天的数据
+        tasks = []
+        dates_to_fetch = []
+        
+        for i in range(days):
+            if i == 0:
+                dt = current_date
+                # 如果当前是周末，往前推到最近的交易日
+                if dt.weekday() >= 5:
+                    from stock_ai_system.trading_utils import get_previous_trading_day
+                    dt = get_previous_trading_day(dt, days_back=1)
+            else:
+                from stock_ai_system.trading_utils import get_previous_trading_day
+                dt = get_previous_trading_day(dates_to_fetch[-1], days_back=1)
+            dates_to_fetch.append(dt)
+            
+            dt_str = dt.strftime("%Y-%m-%d")
+            # 调用获取单日分析的方法
+            is_today = (dt.date() == datetime.now().date())
+            tasks.append(self.get_analysis(trade_date=dt_str, force_refresh=(force_refresh if is_today else False)))
+            
+        daily_results = await asyncio.gather(*tasks)
+        
+        for i, dt in enumerate(dates_to_fetch):
+            dt_str = dt.strftime("%Y-%m-%d")
+            data = daily_results[i]
+            
+            # 获取当天的龙虎榜数据以补充净额
+            lhb_net_amounts = {}
+            if self.db_manager:
+                try:
+                    from services.lhb_detail_service import get_lhb_data
+                    # get_lhb_data returns list of dicts with Chinese keys
+                    lhb_list = await get_lhb_data(start_date=dt.strftime("%Y%m%d"))
+                    if lhb_list:
+                        for lhb in lhb_list:
+                            # 数据库中金额单位通常是元
+                            code_val = str(lhb.get('代码', ''))
+                            lhb_net_amounts[code_val] = lhb.get('龙虎榜净买额', 0)
+                except Exception as e:
+                    logger.warning(f"获取龙虎榜净额失败 {dt_str}: {e}")
+            
+            week_days = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+            
+            # 构建前端所需格式
+            col = {
+                "date": dt.strftime("%m/%d"),
+                "dayOfWeek": week_days[dt.weekday()],
+                "isLatest": (i == 0),
+                "total": data.get("total_limit_up", 0) if data else 0,
+                "stocks": []
+            }
+            
+            if data and data.get("leaders"):
+                for idx, leader in enumerate(data.get("leaders", [])):
+                    code = leader.get("code")
+                    net_amount = lhb_net_amounts.get(code)
+                    
+                    if net_amount is not None and net_amount != 0:
+                        # 单位是元，转换成易读的 万 或 亿
+                        if abs(net_amount) >= 100000000:
+                            net_str = f"{net_amount / 100000000:.2f}亿"
+                        elif abs(net_amount) >= 10000:
+                            net_str = f"{net_amount / 10000:.0f}万"
+                        else:
+                            net_str = f"{net_amount:.0f}元"
+                    else:
+                        net_str = "-"
+                        
+                    # 封单金额处理
+                    seal_val = leader.get("seal_amount")
+                    if seal_val:
+                        # 假设原本是纯数字元，或者是带亿结尾的字符串
+                        if isinstance(seal_val, (int, float)):
+                            if seal_val >= 100000000:
+                                seal_str = f"{seal_val / 100000000:.2f}亿"
+                            elif seal_val >= 10000:
+                                seal_str = f"{seal_val / 10000:.0f}万"
+                            else:
+                                seal_str = str(seal_val)
+                        else:
+                            seal_str = str(seal_val)
+                    else:
+                        seal_str = "-"
+                    
+                    themes = []
+                    if leader.get("theme"):
+                        themes = leader.get("theme").split("+") if "+" in leader.get("theme") else [leader.get("theme")]
+                        
+                    col["stocks"].append({
+                        "rank": leader.get("rank", idx + 1),
+                        "name": leader.get("name"),
+                        "code": code,
+                        "limitTime": leader.get("seal_time", ""),
+                        "price": str(leader.get("latest_price", "")),
+                        "change": f"{leader.get('change_pct', 0)}%",
+                        "sealAmount": seal_str,
+                        "turnover": f"{leader.get('turnover_rate', 0)}%",
+                        "netAmount": net_str,
+                        "gene": str(leader.get("score", 0)),
+                        "sectors": themes,
+                        "tag": leader.get("title_stats", str(leader.get("board_count", 1)) + "板")
+                    })
+                    
+            result_list.append(col)
+            
+        return result_list
