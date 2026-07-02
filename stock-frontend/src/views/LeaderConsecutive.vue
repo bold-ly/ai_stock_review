@@ -50,83 +50,103 @@
         v-loading="loading" 
         class="custom-table no-border-table"
       >
-        <el-table-column prop="date" label="日期" width="120">
+        <el-table-column prop="date" label="日期" width="140" header-align="center" align="center">
           <template #default="scope">
             <span class="date-text">{{ scope.row.date }}</span>
           </template>
         </el-table-column>
         
         <!-- 连板第一名 -->
-        <el-table-column label="连板第一名" min-width="320">
+        <el-table-column label="连板第一名" min-width="280" header-align="center">
           <template #default="scope">
             <div class="stocks-container">
               <StockCard 
-                v-for="stock in getDisplayStocks(scope.row.first, scope.row.expandedFirst)" 
-                :key="stock.code" 
-                :stock="stock" 
+                v-if="scope.row.first && scope.row.first.length > 0"
+                :key="scope.row.first[0].code" 
+                :stock="scope.row.first[0]" 
               />
               <div 
                 v-if="scope.row.first && scope.row.first.length > 1" 
-                class="expand-btn"
-                @click="scope.row.expandedFirst = !scope.row.expandedFirst"
+                class="expand-link"
+                @click="openDrawer(scope.row, 'first')"
               >
-                <el-icon><ArrowDown v-if="!scope.row.expandedFirst"/><ArrowUp v-else/></el-icon>
-                {{ scope.row.expandedFirst ? '收起' : `展开显示全部 (共${scope.row.first.length}只)` }}
+                查看全部 ({{ scope.row.first.length }}只)
               </div>
+              <div v-if="!scope.row.first || scope.row.first.length === 0" class="no-data">--</div>
             </div>
           </template>
         </el-table-column>
         
         <!-- 连板第二名 -->
-        <el-table-column label="连板第二名" min-width="320">
+        <el-table-column label="连板第二名" min-width="280" header-align="center">
           <template #default="scope">
             <div class="stocks-container">
               <StockCard 
-                v-for="stock in getDisplayStocks(scope.row.second, scope.row.expandedSecond)" 
-                :key="stock.code" 
-                :stock="stock" 
+                v-if="scope.row.second && scope.row.second.length > 0"
+                :key="scope.row.second[0].code" 
+                :stock="scope.row.second[0]" 
               />
               <div 
                 v-if="scope.row.second && scope.row.second.length > 1" 
-                class="expand-btn"
-                @click="scope.row.expandedSecond = !scope.row.expandedSecond"
+                class="expand-link"
+                @click="openDrawer(scope.row, 'second')"
               >
-                <el-icon><ArrowDown v-if="!scope.row.expandedSecond"/><ArrowUp v-else/></el-icon>
-                {{ scope.row.expandedSecond ? '收起' : `展开显示全部 (共${scope.row.second.length}只)` }}
+                查看全部 ({{ scope.row.second.length }}只)
               </div>
+              <div v-if="!scope.row.second || scope.row.second.length === 0" class="no-data">--</div>
             </div>
           </template>
         </el-table-column>
 
         <!-- 300/688最高板 -->
-        <el-table-column label="300/688最高板" min-width="320">
+        <el-table-column label="300/688最高板" min-width="280" header-align="center">
           <template #default="scope">
             <div class="stocks-container">
               <StockCard 
-                v-for="stock in getDisplayStocks(scope.row.highest300, scope.row.expandedHighest)" 
-                :key="stock.code" 
-                :stock="stock" 
+                v-if="scope.row.highest300 && scope.row.highest300.length > 0"
+                :key="scope.row.highest300[0].code" 
+                :stock="scope.row.highest300[0]" 
               />
               <div 
                 v-if="scope.row.highest300 && scope.row.highest300.length > 1" 
-                class="expand-btn"
-                @click="scope.row.expandedHighest = !scope.row.expandedHighest"
+                class="expand-link"
+                @click="openDrawer(scope.row, 'highest')"
               >
-                <el-icon><ArrowDown v-if="!scope.row.expandedHighest"/><ArrowUp v-else/></el-icon>
-                {{ scope.row.expandedHighest ? '收起' : `展开显示全部 (共${scope.row.highest300.length}只)` }}
+                查看全部 ({{ scope.row.highest300.length }}只)
               </div>
+              <div v-if="!scope.row.highest300 || scope.row.highest300.length === 0" class="no-data">--</div>
             </div>
           </template>
         </el-table-column>
 
       </el-table>
     </div>
+
+    <!-- 详情抽屉 -->
+    <el-drawer
+      v-model="drawerVisible"
+      :title="drawerTitle"
+      direction="rtl"
+      size="520px"
+      destroy-on-close
+    >
+      <div class="drawer-body">
+        <div class="drawer-group">
+          <h3 class="drawer-section-title" :style="{ color: drawerColor }">{{ drawerIcon }} {{ drawerLabel }} ({{ drawerStocks.length }}只)</h3>
+          <StockCard 
+            v-for="stock in drawerStocks" 
+            :key="stock.code" 
+            :stock="stock" 
+          />
+        </div>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { Refresh, Trophy, Document, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
+import { ref, onMounted, onBeforeUnmount, nextTick, computed } from 'vue'
+import { Refresh, Trophy, Document } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import StockCard from '@/components/LeaderConsecutive/StockCard.vue'
@@ -153,10 +173,37 @@ let refreshTimer = null
 const tableData = ref([])
 let chartDataObj = null
 
-const getDisplayStocks = (stocks, isExpanded) => {
-  if (!stocks || stocks.length === 0) return []
-  if (isExpanded) return stocks
-  return [stocks[0]]
+// 抽屉状态
+const drawerVisible = ref(false)
+const drawerTitle = ref('')
+const drawerRow = ref(null)
+const drawerType = ref('')
+
+const COLORS = { first: '#f56c6c', second: '#409eff', highest: '#67c23a' }
+const LABELS = { first: '👑 连板第一名', second: '🥈 连板第二名', highest: '🚀 300/688最高板' }
+const FIELD_MAP = { first: 'first', second: 'second', highest: 'highest300' }
+
+const drawerColor = computed(() => COLORS[drawerType.value] || '#303133')
+const drawerLabel = computed(() => LABELS[drawerType.value] || '')
+const drawerIcon = computed(() => LABELS[drawerType.value]?.split(' ')[0] || '')
+const drawerStocks = computed(() => {
+  if (!drawerRow.value || !drawerType.value) return []
+  const field = FIELD_MAP[drawerType.value]
+  return drawerRow.value[field] || []
+})
+
+function openDrawer(row, type) {
+  drawerRow.value = row
+  drawerType.value = type
+  const label = LABELS[type]?.replace(/^[^\s]+\s/, '') || ''
+  drawerTitle.value = `${row.date} — ${label}`
+  drawerVisible.value = true
+}
+
+function closeDrawer() {
+  drawerVisible.value = false
+  drawerRow.value = null
+  drawerType.value = ''
 }
 
 const handleAutoRefresh = (val) => {
@@ -185,13 +232,7 @@ const fetchData = async (silent = false) => {
     }
 
     if (tableRes && tableRes.success) {
-      // 初始化展开状态
-      tableData.value = tableRes.data.map(item => ({
-        ...item,
-        expandedFirst: false,
-        expandedSecond: false,
-        expandedHighest: false
-      }))
+      tableData.value = tableRes.data || []
     }
   } catch (error) {
     ElMessage.error('获取数据失败')
@@ -217,35 +258,38 @@ const renderChart = () => {
     },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: 'rgba(50, 50, 50, 0.9)',
-      borderColor: '#333',
+      confine: true,
+      backgroundColor: 'rgba(50, 50, 50, 0.92)',
+      borderColor: '#555',
+      padding: [10, 14],
+      extraCssText: 'white-space: normal; word-break: break-all;',
       textStyle: {
         color: '#fff',
-        fontSize: 12
+        fontSize: 13
+      },
+      position: function (point, params, dom, rect, size) {
+        const tooltipHeight = size.contentSize[1];
+        const y = point[1];
+        if (y < tooltipHeight + 15) {
+          return [point[0] - size.contentSize[0] / 2, y + 15];
+        }
+        return [point[0] - size.contentSize[0] / 2, y - tooltipHeight - 10];
       },
       formatter: function (params) {
         if (!params.length) return '';
         const date = params[0].axisValue;
         const tooltips = chartDataObj.tooltips[date];
-        let html = `<div style="padding: 4px; line-height: 1.6;">`;
-        html += `<div style="font-weight: bold; margin-bottom: 8px;">📅 ${date}</div>`;
+        let html = `<div style="font-size:13px;">`;
+        html += `<div style="font-weight: bold; margin-bottom: 4px; font-size:13px;">${date}</div>`;
         
         const renderTooltipSection = (title, icon, color, list) => {
           if (!list || list.length === 0) return '';
-          let sectionHtml = `<div style="margin-bottom: 6px;">`;
-          sectionHtml += `<span style="color: ${color};">■ </span>`;
-          sectionHtml += `<span style="color: ${color}; margin-right: 4px;">${icon}</span> ${title}:<br/>`;
-          
           const names = list.map(item => `${item.name}(${item.boards})`).join(', ');
-          sectionHtml += `<div style="padding-left: 14px; margin-bottom: 2px;">${names}</div>`;
-          
-          // unique reasons
-          const reasons = [...new Set(list.map(item => item.reason))];
-          if (reasons.length > 0) {
-            sectionHtml += `<div style="padding-left: 14px; color: #aaa;">涨停原因:</div>`;
-            reasons.forEach(r => {
-              sectionHtml += `<div style="padding-left: 20px; color: #ddd;">· ${r}</div>`;
-            });
+          const reasons = [...new Set(list.map(item => item.reason).filter(Boolean))];
+          let sectionHtml = `<div style="margin-bottom: 3px; line-height:1.6;">`;
+          sectionHtml += `<span style="color:${color};">${icon} ${title}:</span> <span style="color:#ddd;">${names}</span>`;
+          if (reasons.length) {
+            sectionHtml += ` <span style="color:#aaa;font-size:12px;">(${reasons.join(' / ')})</span>`;
           }
           sectionHtml += `</div>`;
           return sectionHtml;
@@ -303,7 +347,7 @@ const renderChart = () => {
           borderWidth: 1,
           borderColor: '#f56c6c',
           borderRadius: 4,
-          fontSize: 10
+          fontSize: 11
         }
       },
       {
@@ -326,7 +370,7 @@ const renderChart = () => {
           borderWidth: 1,
           borderColor: '#409eff',
           borderRadius: 4,
-          fontSize: 10
+          fontSize: 11
         }
       },
       {
@@ -350,7 +394,7 @@ const renderChart = () => {
           borderWidth: 1,
           borderColor: '#67c23a',
           borderRadius: 4,
-          fontSize: 10
+          fontSize: 11
         }
       }
     ]
@@ -390,7 +434,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   background-color: #fff;
-  padding: 12px 20px;
+  padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
 }
@@ -406,7 +450,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   background: #f4f4f5;
-  padding: 4px 12px;
+  padding: 6px 14px;
   border-radius: 20px;
 }
 
@@ -420,19 +464,19 @@ onBeforeUnmount(() => {
 .card-header {
   display: flex;
   align-items: center;
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 17px;
+  font-weight: 700;
   margin-bottom: 20px;
   padding-bottom: 16px;
 }
 
 .card-header.border-bottom {
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 2px solid #ebeef5;
 }
 
 .header-icon {
-  font-size: 20px;
-  margin-right: 8px;
+  font-size: 22px;
+  margin-right: 10px;
 }
 
 .chart-wrapper {
@@ -441,7 +485,7 @@ onBeforeUnmount(() => {
 
 .axis-label {
   position: absolute;
-  font-size: 12px;
+  font-size: 13px;
   color: #909399;
 }
 
@@ -456,31 +500,60 @@ onBeforeUnmount(() => {
 }
 
 .date-text {
-  font-weight: bold;
+  font-weight: 700;
   color: #409eff;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .stocks-container {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
-.expand-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+.expand-link {
   color: #409eff;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  padding: 8px 0;
+  text-align: center;
+  padding: 4px 0;
   user-select: none;
+  transition: color 0.2s;
 }
 
-.expand-btn:hover {
+.expand-link:hover {
   color: #66b1ff;
+  text-decoration: underline;
+}
+
+.no-data {
+  text-align: center;
+  color: #c0c4cc;
+  font-size: 14px;
+  padding: 12px 0;
+}
+
+/* 抽屉样式 */
+.drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 0 4px;
+}
+
+.drawer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drawer-section-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #ebeef5;
 }
 
 /* 覆盖表格默认边框样式以贴合设计稿 */
@@ -491,12 +564,16 @@ onBeforeUnmount(() => {
   display: none;
 }
 :deep(.no-border-table th.el-table__cell) {
-  background-color: #fcfcfc;
-  border-bottom: 1px solid #f0f0f0;
+  background-color: #f5f7fa;
+  color: #303133;
+  font-weight: 700;
+  font-size: 14px;
+  border-bottom: 2px solid #e4e7ed;
+  padding: 14px 10px;
 }
 :deep(.no-border-table td.el-table__cell) {
-  border-bottom: 1px dashed #f0f0f0;
+  border-bottom: 1px solid #ebeef5;
   vertical-align: top;
-  padding: 16px 8px;
+  padding: 18px 10px;
 }
 </style>

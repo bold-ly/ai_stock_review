@@ -8,7 +8,6 @@
       <el-tag
         class="status-tag"
         :class="statusClass"
-        size="small"
       >{{ statusText }}</el-tag>
     </div>
 
@@ -74,7 +73,7 @@ function formatPercent(val) {
 .anomaly-card {
   background: #fff;
   border-radius: 8px;
-  padding: 16px;
+  padding: 18px;
   cursor: pointer;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
   transition: all 0.3s ease;
@@ -89,23 +88,23 @@ function formatPercent(val) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .header-left {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
 }
 
 .stock-name {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
 
 .stock-code {
-  font-size: 12px;
+  font-size: 13px;
   color: #909399;
 }
 
@@ -134,13 +133,13 @@ function formatPercent(val) {
 
 .indicator-label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: #909399;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .indicator-value {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -158,9 +157,9 @@ function formatPercent(val) {
 }
 
 .card-footer {
-  font-size: 11px;
-  color: #c0c4cc;
-  padding-top: 10px;
+  font-size: 12px;
+  color: #909399;
+  padding-top: 12px;
   border-top: 1px solid #ebeef5;
 }
 </style>

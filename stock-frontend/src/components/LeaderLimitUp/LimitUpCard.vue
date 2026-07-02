@@ -59,28 +59,28 @@ defineEmits(['click'])
 <style scoped>
 .limit-up-card {
   background: #ffffff;
-  border-radius: 6px;
-  border: 1px solid #e4e7ed;
-  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #dcdfe6;
+  padding: 14px;
   margin-bottom: 12px;
   cursor: pointer;
   transition: all 0.3s ease;
-  min-width: 180px;
 }
 
 .limit-up-card:hover {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
 }
 
 /* 状态样式 */
 .status-highlighted {
   border: 2px solid #e6a23c;
-  box-shadow: 0 2px 8px rgba(230, 162, 60, 0.2);
+  box-shadow: 0 2px 8px rgba(230, 162, 60, 0.25);
   opacity: 1;
 }
 
 .status-dimmed {
-  opacity: 0.4;
+  opacity: 0.35;
   border: 1px solid #ebeef5;
 }
 
@@ -88,41 +88,41 @@ defineEmits(['click'])
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .title-left {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .rank-circle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  border: 1px solid #e6a23c;
+  border: 2px solid #e6a23c;
   color: #e6a23c;
-  font-size: 10px;
-  font-weight: bold;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .stock-name {
-  font-size: 16px;
-  font-weight: bold;
-  color: #c97f26; /* 暗橙色/棕色 */
+  font-size: 18px;
+  font-weight: 700;
+  color: #b87333;
 }
 
 .board-tag {
-  background-color: #f3a953;
+  background-color: #e6a23c;
   color: #fff;
-  padding: 2px 6px;
+  padding: 3px 8px;
   border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .card-row {
@@ -130,7 +130,7 @@ defineEmits(['click'])
   justify-content: space-between;
   align-items: center;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .stock-code {
@@ -139,24 +139,28 @@ defineEmits(['click'])
 
 .limit-time {
   color: #e6a23c;
+  font-weight: 500;
 }
 
 .price-row {
-  font-size: 15px;
-  font-weight: bold;
+  font-size: 17px;
+  font-weight: 700;
   color: #f56c6c;
+  margin-bottom: 8px;
 }
 
 .info-row {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .val {
-  color: #606266;
+  color: #303133;
+  font-weight: 500;
 }
 
 .val-red {
   color: #f56c6c;
+  font-weight: 500;
 }
 
 .card-footer {
@@ -164,12 +168,13 @@ defineEmits(['click'])
 }
 
 .sector-tag {
-  background-color: #f3a953;
+  background-color: #e6a23c;
   color: #fff;
   text-align: center;
-  padding: 4px 0;
+  padding: 5px 0;
   border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 </style>

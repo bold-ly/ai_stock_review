@@ -52,13 +52,13 @@ defineProps({
 
 const headerCellStyle = {
   background: '#fafafa',
-  fontSize: '12px',
+  fontSize: '13px',
   color: '#909399',
   fontWeight: 600,
 }
 
 const cellStyle = {
-  fontSize: '13px',
+  fontSize: '14px',
 }
 </script>
 
@@ -71,13 +71,13 @@ const cellStyle = {
 }
 
 .panel-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: #303133;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .title-bar {
@@ -89,30 +89,30 @@ const cellStyle = {
 }
 
 .col-code {
-  font-size: 12px;
-  color: #303133;
-  font-weight: 500;
-}
-
-.col-name {
   font-size: 13px;
   color: #303133;
   font-weight: 500;
 }
 
+.col-name {
+  font-size: 14px;
+  color: #303133;
+  font-weight: 500;
+}
+
 .col-date {
-  font-size: 12px;
+  font-size: 13px;
   color: #909399;
 }
 
 .col-status {
-  font-size: 12px;
+  font-size: 13px;
   color: #f56c6c;
 }
 
 .table-footer {
-  font-size: 11px;
-  color: #c0c4cc;
-  margin-top: 10px;
+  font-size: 12px;
+  color: #909399;
+  margin-top: 12px;
 }
 </style>

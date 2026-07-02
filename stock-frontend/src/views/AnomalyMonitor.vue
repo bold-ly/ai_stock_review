@@ -155,12 +155,11 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 48px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .page-title {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   color: #303133;
   margin: 0;
@@ -169,11 +168,11 @@ onMounted(() => {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .update-time {
-  font-size: 12px;
+  font-size: 13px;
   color: #909399;
 }
 
@@ -189,8 +188,8 @@ onMounted(() => {
 .cards-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 20px;
+  margin-bottom: 28px;
 }
 
 .card-skeleton {
@@ -218,7 +217,7 @@ onMounted(() => {
 /* 免责声明 */
 .disclaimer {
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: #c0c4cc;
   line-height: 1.8;
   padding-bottom: 16px;

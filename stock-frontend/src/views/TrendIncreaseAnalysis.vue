@@ -39,23 +39,31 @@
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="涨停原因统计" name="stats">
           <div class="tab-content" v-loading="loading">
-            <div class="stats-hint" style="text-align: right; margin-bottom: 10px; color: #909399; font-size: 12px;">
+            <div class="stats-hint" style="text-align: right; margin-bottom: 10px; color: #909399; font-size: 13px;">
               统计 {{ queryParams.date }} 各概念板块涨停股数量 | 涨幅/盈利率基于板块全部成分股计算
             </div>
-            <el-table :data="statsData" border stripe style="width: 100%" :header-cell-style="{ background: '#f5f7fa', color: '#606266', fontWeight: 'bold' }">
-              <el-table-column prop="reason" label="涨停原因" min-width="150">
+            <el-table
+              :data="statsData"
+              border
+              stripe
+              style="width: 100%"
+              :header-cell-style="{ background: '#f5f7fa', color: '#303133', fontWeight: 700, fontSize: '14px' }"
+              :cell-style="{ fontSize: '14px', padding: '14px 12px' }"
+              :row-style="{ height: '80px' }"
+            >
+              <el-table-column prop="reason" label="涨停原因" min-width="150" align="center" header-align="center">
                 <template #default="{ row }">
                   <div class="reason-cell">
-                    <div class="reason-name" style="color: #409EFF; font-weight: bold; margin-bottom: 8px;">{{ row.reason }}</div>
-                    <div style="font-size: 12px; color: #909399;">{{ row.stockCount }}只股票</div>
+                    <div class="reason-name" style="color: #409EFF; font-weight: 700; font-size: 15px;">{{ row.reason }}</div>
+                    <div style="font-size: 13px; color: #909399;">{{ row.stockCount }}只股票</div>
                   </div>
                 </template>
               </el-table-column>
-              <el-table-column prop="sectorReason" label="板块原因" min-width="300">
+              <el-table-column prop="sectorReason" label="板块原因" min-width="300" header-align="center">
                 <template #default="{ row }">
-                  <div class="reason-cell">
-                    <div class="sector-reason-text" style="margin-bottom: 8px; color: #303133;">{{ row.sectorReason }}</div>
-                    <el-tag size="small" effect="plain" style="cursor: pointer;" @click="openDetailsDialog(row)">
+                  <div class="sector-reason-wrapper">
+                    <div class="sector-reason-text">{{ row.sectorReason }}</div>
+                    <el-tag class="limit-up-link-tag" effect="plain" @click="openDetailsDialog(row)">
                       {{ row.limitUpCount }}只涨停
                     </el-tag>
                   </div>
@@ -63,24 +71,24 @@
               </el-table-column>
               <el-table-column prop="avgIncrease" label="平均涨幅" align="center" width="120" sortable>
                 <template #default="{ row }">
-                  <span :style="{ color: parseFloat(row.avgIncrease) > 0 ? '#F56C6C' : parseFloat(row.avgIncrease) < 0 ? '#67C23A' : '#909399' }">
+                  <span :style="{ color: parseFloat(row.avgIncrease) > 0 ? '#F56C6C' : parseFloat(row.avgIncrease) < 0 ? '#67C23A' : '#909399', fontSize: '15px', fontWeight: '600' }">
                     {{ row.avgIncrease }}
                   </span>
                 </template>
               </el-table-column>
               <el-table-column prop="maxIncrease" label="最大涨幅" align="center" width="120" sortable>
                 <template #default="{ row }">
-                  <span style="color: #F56C6C;">{{ row.maxIncrease }}</span>
+                  <span style="color: #F56C6C; font-size: 15px; font-weight: 600;">{{ row.maxIncrease }}</span>
                 </template>
               </el-table-column>
               <el-table-column prop="minIncrease" label="最小涨幅" align="center" width="120" sortable>
                 <template #default="{ row }">
-                  <span style="color: #67C23A;">{{ row.minIncrease }}</span>
+                  <span style="color: #67C23A; font-size: 15px; font-weight: 600;">{{ row.minIncrease }}</span>
                 </template>
               </el-table-column>
               <el-table-column prop="winRate" label="盈利率" align="center" width="150" sortable>
                 <template #default="{ row }">
-                  <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%;">
+                  <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; font-size: 14px;">
                     <span>{{ row.winRate }}</span>
                     <div style="width: 80%; height: 4px; background: #E4E7ED; margin-top: 4px; border-radius: 2px; overflow: hidden;">
                       <div :style="{ width: getWinRatePercent(row.winRate) + '%', height: '100%', background: '#67C23A' }"></div>
@@ -309,4 +317,51 @@ const fetchCurveData = async () => {
 .label { font-size: 14px; margin-right: 8px; }
 .text-muted { color: #909399; }
 .hint-text { font-size: 13px; color: #909399; }
+
+/* 板块原因单元格 — 内容居中、填满空间 */
+.sector-reason-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  gap: 10px;
+  text-align: center;
+  width: 100%;
+}
+
+.sector-reason-text {
+  color: #303133;
+  font-size: 14px;
+  line-height: 1.8;
+  word-break: break-all;
+  max-width: 100%;
+}
+
+.limit-up-link-tag {
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.reason-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* 穿透 Element Plus 样式：让单元格内容撑满 */
+:deep(.el-table__body td) {
+  vertical-align: middle;
+}
+
+:deep(.el-table .cell) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+  padding: 0 !important;
+}
 </style>

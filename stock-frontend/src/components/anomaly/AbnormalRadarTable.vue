@@ -46,7 +46,7 @@
       </el-table-column>
       <el-table-column prop="abnormalCount" label="异动次数" width="100" align="center" sortable>
         <template #default="{ row }">
-          <el-tag class="abnormal-tag" size="small">{{ row.abnormalCount }}次异动</el-tag>
+          <el-tag class="abnormal-tag">{{ row.abnormalCount }}次异动</el-tag>
         </template>
       </el-table-column>
     </el-table>
@@ -69,13 +69,13 @@ function formatGain(val) {
 
 const headerCellStyle = {
   background: '#fafafa',
-  fontSize: '12px',
+  fontSize: '14px',
   color: '#909399',
   fontWeight: 600,
 }
 
 const cellStyle = {
-  fontSize: '13px',
+  fontSize: '15px',
 }
 </script>
 
@@ -88,13 +88,13 @@ const cellStyle = {
 }
 
 .panel-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: #303133;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .title-bar {
@@ -109,10 +109,10 @@ const cellStyle = {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: #909399;
   background: #e8eaed;
@@ -134,18 +134,18 @@ const cellStyle = {
 }
 
 .col-code {
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
 }
 
 .col-name {
-  font-size: 13px;
+  font-size: 15px;
   color: #303133;
   font-weight: 500;
 }
 
 .col-gain {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -158,12 +158,12 @@ const cellStyle = {
 }
 
 .col-price {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
 }
 
 .col-deviation {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 

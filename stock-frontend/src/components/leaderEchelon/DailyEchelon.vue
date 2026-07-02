@@ -237,7 +237,7 @@ onMounted(() => {
   transform: translateY(-50%);
 }
 .search-input {
-  width: 200px;
+  width: 220px;
 }
 
 .filter-row {
@@ -274,7 +274,7 @@ onMounted(() => {
 .daily-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 14px;
 }
 .daily-table th, .daily-table td {
   border: 1px solid #ebeef5;
@@ -291,19 +291,19 @@ onMounted(() => {
   left: 0;
   background-color: #fff;
   z-index: 1;
-  width: 60px;
+  width: 70px;
   vertical-align: middle !important;
   text-align: center !important;
 }
 
 .col-header-date {
-  font-size: 14px;
-  font-weight: bold;
+  font-size: 15px;
+  font-weight: 700;
   color: #303133;
   padding: 12px 0 4px;
 }
 .col-header-stats {
-  font-size: 12px;
+  font-size: 13px;
   padding-bottom: 8px;
 }
 .col-header-sub {
@@ -311,15 +311,16 @@ onMounted(() => {
   background-color: #f5f7fa;
   padding: 8px 12px;
   color: #606266;
-  font-weight: bold;
+  font-weight: 600;
+  font-size: 13px;
   border-top: 1px solid #ebeef5;
 }
-.col-header-sub span:nth-child(1) { width: 60px; text-align: left; }
+.col-header-sub span:nth-child(1) { width: 70px; text-align: left; }
 .col-header-sub span:nth-child(2) { flex: 1; text-align: left; padding-left: 8px; }
-.col-header-sub span:nth-child(3) { width: 100px; text-align: left; }
+.col-header-sub span:nth-child(3) { width: 110px; text-align: left; }
 
-.text-blue { color: #409eff; }
-.text-red { color: #f56c6c; }
+.text-blue { color: #409eff; font-weight: 600; }
+.text-red { color: #f56c6c; font-weight: 600; }
 .text-muted { color: #909399; }
 .font-bold { font-weight: bold; color: #409eff; }
 
@@ -341,10 +342,10 @@ onMounted(() => {
 .cell-stats {
   display: flex;
   justify-content: space-between;
-  padding: 6px 12px;
+  padding: 8px 12px;
   background-color: #fafafa;
   border-bottom: 1px solid #ebeef5;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .stock-list {
@@ -352,8 +353,8 @@ onMounted(() => {
 }
 .stock-card {
   display: flex;
-  padding: 8px 12px;
-  border-bottom: 1px dashed #ebeef5;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e4e7ed;
   transition: background-color 0.2s;
 }
 .stock-card:last-child {
@@ -367,16 +368,16 @@ onMounted(() => {
 }
 
 .stock-name-col {
-  width: 60px;
+  width: 70px;
   flex-shrink: 0;
 }
 .stock-name {
-  font-size: 13px;
-  font-weight: bold;
+  font-size: 15px;
+  font-weight: 700;
   color: #303133;
   margin-bottom: 4px;
-  padding: 2px 4px;
-  border-radius: 2px;
+  padding: 2px 6px;
+  border-radius: 3px;
   display: inline-block;
   white-space: nowrap;
   overflow: hidden;
@@ -385,7 +386,7 @@ onMounted(() => {
   box-sizing: border-box;
 }
 .stock-code {
-  font-size: 11px;
+  font-size: 12px;
   color: #909399;
 }
 
@@ -395,74 +396,32 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  line-height: 1.4;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .stock-reason-col {
-  width: 100px;
+  width: 110px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  line-height: 1.4;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .reason-title {
-  font-weight: bold;
+  font-weight: 600;
   color: #303133;
   margin-bottom: 4px;
 }
 .reason-desc {
-  font-size: 11px;
+  font-size: 13px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.type-1-bg { background-color: #fdf6ec; color: #e6a23c; }
-.type-0-bg { background-color: transparent; }
-
-/* ── 各板级行颜色主题 ── */
-
-/* 3板 — 橙色系 */
-.row-level-3 .level-label { background-color: #e6a23c; color: #fff; }
-.row-level-3 .level-name-tag { background-color: #faecd8; color: #cf8a15; }
-.row-level-3 .cell-stats { background-color: #fef9ef; }
-
-/* 4板 — 蓝色系 */
-.row-level-4 .level-label { background-color: #3498db; color: #fff; }
-.row-level-4 .level-name-tag { background-color: #ecf5ff; color: #2980b9; }
-.row-level-4 .cell-stats { background-color: #f7fbfe; }
-
-/* 5板 — 绿色系 */
-.row-level-5 .level-label { background-color: #2ecc71; color: #fff; }
-.row-level-5 .level-name-tag { background-color: #edfbf3; color: #27ae60; }
-.row-level-5 .cell-stats { background-color: #f7fef9; }
-
-/* 6板 — 青绿系 */
-.row-level-6 .level-label { background-color: #1abc9c; color: #fff; }
-.row-level-6 .level-name-tag { background-color: #e8f8f5; color: #16a085; }
-.row-level-6 .cell-stats { background-color: #f5fdfb; }
-
-/* 7板 — 紫色系 */
-.row-level-7 .level-label { background-color: #9b59b6; color: #fff; }
-.row-level-7 .level-name-tag { background-color: #f6effb; color: #8e44ad; }
-.row-level-7 .cell-stats { background-color: #fcf9fd; }
-
-/* 8板 — 深红系 */
-.row-level-8 .level-label { background-color: #e74c3c; color: #fff; }
-.row-level-8 .level-name-tag { background-color: #fdf0ee; color: #c0392b; }
-.row-level-8 .cell-stats { background-color: #fef8f7; }
-
-/* 9板+ — 深紫系 */
-.row-level-9 .level-label,
-.row-level-10 .level-label { background-color: #34495e; color: #fff; }
-.row-level-9 .level-name-tag,
-.row-level-10 .level-name-tag { background-color: #eef0f3; color: #2c3e50; }
-.row-level-9 .cell-stats,
-.row-level-10 .cell-stats { background-color: #fafbfc; }
-
-/* 通用 level-label 样式覆盖 */
 .level-label {
   color: #fff !important;
-  font-size: 15px;
+  font-size: 16px;
 }
 .level-label .caret-icon {
   color: rgba(255,255,255,0.7);
@@ -471,6 +430,46 @@ onMounted(() => {
   border-radius: 4px;
   padding: 2px 6px;
 }
+
+/* ── 各板级行颜色主题（与矩阵页 type-N 色严格对齐）── */
+
+/* 3板 — 橙色（矩阵 type-3: #e6a23c） */
+.row-level-3 .level-label { background-color: #e6a23c; color: #fff; }
+.row-level-3 .level-name-tag { background-color: #fdf0d9; color: #b87315; }
+.row-level-3 .cell-stats { background-color: #fef9f0; }
+
+/* 4板 — 蓝色（矩阵 type-4: #3498db） */
+.row-level-4 .level-label { background-color: #3498db; color: #fff; }
+.row-level-4 .level-name-tag { background-color: #d9ecff; color: #2176aa; }
+.row-level-4 .cell-stats { background-color: #f4f9fe; }
+
+/* 5板 — 绿色（矩阵 type-5: #2ecc71） */
+.row-level-5 .level-label { background-color: #2ecc71; color: #fff; }
+.row-level-5 .level-name-tag { background-color: #d5f5e3; color: #1e8449; }
+.row-level-5 .cell-stats { background-color: #f4fdf7; }
+
+/* 6板 — 青色（矩阵 type-6: #1abc9c） */
+.row-level-6 .level-label { background-color: #1abc9c; color: #fff; }
+.row-level-6 .level-name-tag { background-color: #d1f2eb; color: #148f77; }
+.row-level-6 .cell-stats { background-color: #f3fcf9; }
+
+/* 7板 — 深蓝色（矩阵 type-7: #1e3a5f） */
+.row-level-7 .level-label { background-color: #1e3a5f; color: #fff; }
+.row-level-7 .level-name-tag { background-color: #d9e5f0; color: #1e3a5f; }
+.row-level-7 .cell-stats { background-color: #f4f7fb; }
+
+/* 8板 — 玫红色（矩阵 type-8: #e91e63） */
+.row-level-8 .level-label { background-color: #e91e63; color: #fff; }
+.row-level-8 .level-name-tag { background-color: #fce4ec; color: #c0184c; }
+.row-level-8 .cell-stats { background-color: #fef5f8; }
+
+/* 9板+ — 深灰蓝色（矩阵 type-9: #34495e） */
+.row-level-9 .level-label,
+.row-level-10 .level-label { background-color: #34495e; color: #fff; }
+.row-level-9 .level-name-tag,
+.row-level-10 .level-name-tag { background-color: #e6e9ed; color: #2c3e50; }
+.row-level-9 .cell-stats,
+.row-level-10 .cell-stats { background-color: #f7f8fa; }
 
 /* ── 单日视图样式 ── */
 
@@ -508,12 +507,12 @@ onMounted(() => {
   gap: 2px;
 }
 .single-stat-label {
-  font-size: 12px;
+  font-size: 13px;
   color: rgba(255,255,255,0.7);
 }
 .single-stat-value {
-  font-size: 20px;
-  font-weight: bold;
+  font-size: 22px;
+  font-weight: 700;
   color: #fff !important;
 }
 .single-stat-divider {
@@ -539,40 +538,40 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 12px 16px;
 }
 .single-level-badge {
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 18px;
+  font-weight: 700;
   color: #fff;
   padding: 4px 14px;
   border-radius: 6px;
 }
 .single-level-info {
-  font-size: 13px;
+  font-size: 14px;
   color: #606266;
 }
 .single-level-info b {
   color: #303133;
 }
 
-/* 给 badge 绑定各板级颜色 */
-.row-level-3 .single-level-badge { background-color: #e6a23c; }
-.row-level-3 .single-level-bar { background-color: #fef9ef; }
-.row-level-4 .single-level-badge { background-color: #3498db; }
-.row-level-4 .single-level-bar { background-color: #f7fbfe; }
-.row-level-5 .single-level-badge { background-color: #2ecc71; }
-.row-level-5 .single-level-bar { background-color: #f7fef9; }
-.row-level-6 .single-level-badge { background-color: #1abc9c; }
-.row-level-6 .single-level-bar { background-color: #f5fdfb; }
-.row-level-7 .single-level-badge { background-color: #9b59b6; }
-.row-level-7 .single-level-bar { background-color: #fcf9fd; }
-.row-level-8 .single-level-badge { background-color: #e74c3c; }
-.row-level-8 .single-level-bar { background-color: #fef8f7; }
+/* 给 badge 绑定各板级颜色（与矩阵页 type-N 色严格对齐） */
+.row-level-3 .single-level-badge { background-color: #e6a23c; }  /* 3板→橙 */
+.row-level-3 .single-level-bar { background-color: #fef9f0; }
+.row-level-4 .single-level-badge { background-color: #3498db; }  /* 4板→蓝 */
+.row-level-4 .single-level-bar { background-color: #f4f9fe; }
+.row-level-5 .single-level-badge { background-color: #2ecc71; }  /* 5板→绿 */
+.row-level-5 .single-level-bar { background-color: #f4fdf7; }
+.row-level-6 .single-level-badge { background-color: #1abc9c; }  /* 6板→青 */
+.row-level-6 .single-level-bar { background-color: #f3fcf9; }
+.row-level-7 .single-level-badge { background-color: #1e3a5f; }  /* 7板→深蓝 */
+.row-level-7 .single-level-bar { background-color: #f4f7fb; }
+.row-level-8 .single-level-badge { background-color: #e91e63; }  /* 8板→玫红 */
+.row-level-8 .single-level-bar { background-color: #fef5f8; }
 .row-level-9 .single-level-badge,
-.row-level-10 .single-level-badge { background-color: #34495e; }
+.row-level-10 .single-level-badge { background-color: #34495e; }  /* 9+板→深灰蓝 */
 .row-level-9 .single-level-bar,
-.row-level-10 .single-level-bar { background-color: #fafbfc; }
+.row-level-10 .single-level-bar { background-color: #f7f8fa; }
 
 /* 股票卡片网格 */
 .single-stock-grid {
@@ -604,11 +603,11 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .single-card-name {
-  font-size: 14px;
-  font-weight: bold;
+  font-size: 15px;
+  font-weight: 700;
 }
 .single-card-code {
-  font-size: 12px;
+  font-size: 13px;
   color: #909399;
 }
 .single-card-days {
@@ -616,31 +615,31 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .single-card-time {
-  font-size: 11px;
+  font-size: 13px;
 }
 .single-card-amounts {
   display: flex;
   gap: 16px;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .single-card-reason {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   padding-top: 8px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px solid #e4e7ed;
 }
 .single-reason-title {
-  font-size: 13px;
-  font-weight: bold;
+  font-size: 14px;
+  font-weight: 600;
   color: #303133;
 }
 .single-reason-desc {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* 无股票 */

@@ -92,7 +92,7 @@ const descText = computed(() => {
   background: #ffffff;
   border-radius: 8px;
   border: 1px solid #ebeef5;
-  padding: 12px;
+  padding: 14px;
   margin-bottom: 12px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   transition: all 0.3s;
@@ -106,48 +106,51 @@ const descText = computed(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .stock-info {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .stock-name {
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 17px;
+  font-weight: 700;
   color: #409eff;
 }
 
 .stock-code {
-  font-size: 14px;
+  font-size: 15px;
   color: #409eff;
+  opacity: 0.8;
 }
 
 .limit-time {
-  font-size: 12px;
+  font-size: 13px;
   color: #67c23a;
+  font-weight: 500;
 }
 
 .card-body {
   border: 1px solid #ebeef5;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .info-grid {
   display: grid;
-  grid-template-columns: 80px 1fr;
+  grid-template-columns: 90px 1fr;
   grid-template-rows: auto auto;
   border-bottom: 1px dashed #ebeef5;
 }
 
 .grid-header {
-  padding: 6px 8px;
-  font-size: 12px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
   text-align: center;
   border-right: 1px solid #ebeef5;
   border-bottom: 1px solid #ebeef5;
@@ -165,8 +168,8 @@ const descText = computed(() => {
 }
 
 .grid-content {
-  padding: 8px;
-  font-size: 13px;
+  padding: 10px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -184,33 +187,29 @@ const descText = computed(() => {
 
 .info-content {
   color: #303133;
-  justify-content: flex-start;
+  justify-content: center;
+  text-align: center;
   word-break: break-all;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-align: left;
 }
 
 /* 涨停分析区块（浅米色背景，对齐原型图2） */
 .analysis-box {
-  padding: 8px 10px;
+  padding: 10px 12px;
   background-color: #fdf6ec;
   border-top: 1px dashed #ebeef5;
 }
 
 .analysis-label {
-  font-size: 12px;
-  font-weight: bold;
+  font-size: 13px;
+  font-weight: 700;
   color: #e6a23c;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .analysis-text {
-  font-size: 12px;
+  font-size: 13px;
   color: #606266;
-  line-height: 1.6;
+  line-height: 1.7;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -218,9 +217,10 @@ const descText = computed(() => {
 }
 
 .analysis-stats {
-  margin-top: 6px;
-  font-size: 12px;
+  margin-top: 8px;
+  font-size: 13px;
   color: #e6a23c;
+  font-weight: 600;
   line-height: 1.5;
 }
 
@@ -228,21 +228,21 @@ const descText = computed(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .board-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .tag-icon {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 /* 第一名标签颜色：黄/金色 */
@@ -267,7 +267,8 @@ const descText = computed(() => {
 }
 
 .tag-text {
-  font-size: 12px;
-  color: #909399;
+  font-size: 13px;
+  color: #606266;
+  font-weight: 500;
 }
 </style>
