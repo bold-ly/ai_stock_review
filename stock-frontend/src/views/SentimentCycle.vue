@@ -30,6 +30,10 @@
     <!-- 图表容器区 -->
     <div class="chart-panel">
       <div class="chart-header">
+        <div class="chart-title-area">
+          <span class="chart-title">情绪周期图</span>
+          <span class="chart-subtitle">涨停/跌停/连板/炸板/晋级率/市场涨跌 综合监控</span>
+        </div>
         <el-dropdown trigger="click" @command="handleLegendControl">
           <el-button class="control-dropdown-btn">
             显示控制 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -64,29 +68,156 @@ import { Filter, Refresh, ArrowDown } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getSentimentCycleData } from '@/api/sentiment'
 
-// 日期范围，默认截图中的 2026-05-06 到 2026-06-01
-const dateRange = ref(['2026-03-04', '2026-06-02'])
+// 日期范围，默认取最近 90 天（约 60 个交易日），结束日期=今天
+const _formatDate = (d) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+const _today = new Date()
+const _start = new Date()
+_start.setDate(_start.getDate() - 90)
+const dateRange = ref([_formatDate(_start), _formatDate(_today)])
 const loading = ref(false)
 const chartData = ref([])
 
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
+/** 渲染时写入，图例切换时复用，防止 Y 轴随可见系列重算 */
+const axisBounds = ref(null)
 
-// 颜色定义 — 按指标族拉开色相，避免红/粉/绿/青互相混淆
+// 颜色定义 — 线条尽量用深色，面积层可略浅
 const colors = {
-  upCount: '#E63946',           // 涨停数 鲜红
-  downCount: '#2A9D8F',         // 跌停数 青绿
-  streakCount: '#264653',       // 连板数 深蓝绿 (柱状图)
-  heightCount: '#6A4C93',       // 高度板高度 紫 (柱状图)
-  brokenCount: '#F4A261',       // 炸板数 橙黄
-  marketUpCount: '#FFB4A2',     // 市场上涨数 浅珊瑚 (面积)
-  marketDownCount: '#B8E0D2',   // 市场下跌数 浅薄荷 (面积)
-  sma5MarketUp: '#D62828',      // SMA5 上涨数 深红 (线)
-  xma5MarketDown: '#006D77',    // XMA5 下跌数 深青 (线)
-  streakSuccessRate: '#FFD166', // 连板晋级率 金黄
-  brokenRate: '#EF476F',        // 炸板率 玫红
-  marketUpRate: '#7B2CBF',      // 市场涨幅 深紫
-  volume: '#8D99AE'             // 成交量 灰 (背景细柱)
+  upCount: '#DC2626',           // 涨停数 红
+  downCount: '#059669',         // 跌停数 绿
+  streakCount: '#1E40AF',       // 连板数 蓝 (柱)
+  heightCount: '#7C3AED',       // 高度板高度 紫 (柱)
+  brokenCount: '#D97706',       // 炸板数 橙
+  marketUpCount: '#C2410C',     // 市场上涨数 深橙 (线+浅面积)
+  marketDownCount: '#047857',   // 市场下跌数 深绿 (线+浅面积)
+  sma5MarketUp: '#B91C1C',      // SMA5 上涨数
+  xma5MarketDown: '#0F766E',    // XMA5 下跌数
+  streakSuccessRate: '#CA8A04', // 连板晋级率 金
+  brokenRate: '#DB2777',        // 炸板率 玫红
+  marketUpRate: '#6D28D9',      // 市场涨幅 紫
+  volume: '#64748B'             // 成交量 灰 (柱)
+}
+
+// 轴刻度色（与指标族对应，便于对照读数）
+const axisColors = {
+  count: '#334155',
+  percent: '#6D28D9',
+  volume: '#475569',
+  market: '#C2410C'
+}
+
+/** 从数据数组取有效最大值 */
+function _maxOf(arrays) {
+  let m = 0
+  for (const arr of arrays) {
+    for (const v of arr) {
+      const n = Number(v)
+      if (Number.isFinite(n)) m = Math.max(m, n)
+    }
+  }
+  return m
+}
+
+/** 从数据数组取有效最小值 */
+function _minOf(arrays) {
+  let m = null
+  for (const arr of arrays) {
+    for (const v of arr) {
+      const n = Number(v)
+      if (Number.isFinite(n)) m = m === null ? n : Math.min(m, n)
+    }
+  }
+  return m ?? 0
+}
+
+/** 向上取整到「好看」的刻度 */
+function _niceCeil(val, minVal = 5) {
+  if (!val || val <= 0) return minVal
+  const exp = Math.pow(10, Math.floor(Math.log10(val)))
+  const step = val / exp <= 2 ? exp : val / exp <= 5 ? 2 * exp : 5 * exp
+  return Math.ceil(val / step) * step
+}
+
+/** 向下取整到「好看」的刻度（支持负数） */
+function _niceFloor(val) {
+  if (val >= 0) return 0
+  const abs = Math.abs(val)
+  const exp = Math.pow(10, Math.floor(Math.log10(abs)))
+  const step = abs / exp <= 2 ? exp : abs / exp <= 5 ? 2 * exp : 5 * exp
+  return -Math.ceil(abs / step) * step
+}
+
+/** 构建 4 条 Y 轴配置（固定 min/max，图例切换时不跳动） */
+function buildYAxis(bounds) {
+  if (!bounds) return []
+  const { countAxisMax, pctMin, pctMax, volMax, marketMax } = bounds
+  const pctSpan = Math.max(pctMax - pctMin, 1)
+  return [
+    {
+      type: 'value',
+      name: '数量/高度',
+      min: 0,
+      max: countAxisMax,
+      interval: countAxisMax / 5,
+      nameTextStyle: { color: axisColors.count, fontSize: 11, fontWeight: 600 },
+      position: 'left',
+      splitLine: { lineStyle: { type: 'dashed', color: '#e2e8f0' } },
+      axisLine: { show: true, lineStyle: { color: axisColors.count, width: 1.5 } },
+      axisTick: { show: true, lineStyle: { color: axisColors.count } },
+      axisLabel: { color: axisColors.count, fontSize: 11 }
+    },
+    {
+      type: 'value',
+      name: '比率(%)',
+      min: pctMin,
+      max: pctMax,
+      interval: pctSpan / 4,
+      nameTextStyle: { color: axisColors.percent, fontSize: 11, fontWeight: 600 },
+      position: 'right',
+      splitLine: { show: false },
+      axisLine: { show: true, lineStyle: { color: axisColors.percent, width: 1.5 } },
+      axisTick: { show: true, lineStyle: { color: axisColors.percent } },
+      axisLabel: { color: axisColors.percent, fontSize: 11, formatter: '{value}%' }
+    },
+    {
+      type: 'value',
+      name: '成交(千亿)',
+      min: 0,
+      max: volMax,
+      interval: volMax / 4,
+      nameTextStyle: { color: axisColors.volume, fontSize: 10, fontWeight: 600 },
+      position: 'right',
+      offset: 52,
+      splitLine: { show: false },
+      axisLine: { show: true, lineStyle: { color: axisColors.volume, width: 1 } },
+      axisTick: { show: true, lineStyle: { color: axisColors.volume } },
+      axisLabel: { color: axisColors.volume, fontSize: 10, formatter: '{value}' }
+    },
+    {
+      type: 'value',
+      name: '涨跌家数',
+      min: 0,
+      max: marketMax,
+      interval: marketMax / 4,
+      nameTextStyle: { color: axisColors.market, fontSize: 10, fontWeight: 600 },
+      position: 'right',
+      offset: 104,
+      splitLine: { show: false },
+      axisLine: { show: true, lineStyle: { color: axisColors.market, width: 1 } },
+      axisTick: { show: true, lineStyle: { color: axisColors.market } },
+      axisLabel: {
+        color: axisColors.market,
+        fontSize: 10,
+        formatter: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v))
+      }
+    }
+  ]
 }
 
 // 获取数据
@@ -147,7 +278,8 @@ const handleLegendControl = (command) => {
   }
   
   chartInstance.value.setOption({
-    legend: { selected }
+    legend: { selected },
+    yAxis: buildYAxis(axisBounds.value)
   })
 }
 
@@ -157,22 +289,55 @@ const renderChart = () => {
   
   if (!chartInstance.value) {
     chartInstance.value = echarts.init(chartRef.value)
+    chartInstance.value.on('legendselectchanged', () => {
+      if (axisBounds.value) {
+        chartInstance.value.setOption({ yAxis: buildYAxis(axisBounds.value) })
+      }
+    })
   }
   
   const xAxisData = chartData.value.map(item => item.date)
-  
+  const d = chartData.value
+
+  // 预计算各轴固定范围：图例隐藏/显示时不再重算刻度，避免线条「跳动」
+  const countAxisMax = _niceCeil(_maxOf([
+    d.map(i => i.upCount), d.map(i => i.downCount), d.map(i => i.streakCount),
+    d.map(i => i.heightCount), d.map(i => i.brokenCount)
+  ]), 10)
+
+  const pctMin = _niceFloor(_minOf([d.map(i => i.streakSuccessRate), d.map(i => i.brokenRate), d.map(i => i.marketUpRate)]))
+  const pctMax = _niceCeil(_maxOf([
+    d.map(i => i.streakSuccessRate), d.map(i => i.brokenRate), d.map(i => i.marketUpRate)
+  ]), 10)
+
+  const volMax = _niceCeil(d.map(i => i.volume), 5)
+  const marketMax = _niceCeil(_maxOf([
+    d.map(i => i.marketUpCount), d.map(i => i.marketDownCount),
+    d.map(i => i.sma5MarketUp), d.map(i => i.xma5MarketDown)
+  ]), 500)
+
+  axisBounds.value = { countAxisMax, pctMin, pctMax, volMax, marketMax }
+
   const option = {
+    title: {
+      text: '情绪周期图',
+      subtext: '涨停 · 跌停 · 连板 · 炸板 · 晋级率 · 市场涨跌 综合监控',
+      left: 'center',
+      top: 8,
+      textStyle: { fontSize: 16, fontWeight: 600, color: '#1e293b' },
+      subtextStyle: { fontSize: 11, color: '#94a3b8' }
+    },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'cross' },
-      backgroundColor: 'rgba(255, 255, 255, 0.95)',
+      axisPointer: { type: 'cross', crossStyle: { color: '#999' } },
+      backgroundColor: 'rgba(255, 255, 255, 0.98)',
       borderColor: '#e4e7ed',
       borderWidth: 1,
       padding: [10, 15],
-      textStyle: { color: '#333', fontSize: 13 },
+      textStyle: { color: '#333', fontSize: 12 },
       formatter: function (params) {
         let date = params[0].axisValue
-        let html = `<div style="font-weight:bold;margin-bottom:8px;text-align:center;border-bottom:1px solid #eee;padding-bottom:5px;">日期: ${date}</div>`
+        let html = `<div style="font-weight:bold;margin-bottom:8px;text-align:center;border-bottom:1px solid #eee;padding-bottom:5px;">📅 ${date}</div>`
         
         // 按照特定的顺序和颜色渲染 tooltip
         const labelMap = {
@@ -194,9 +359,9 @@ const renderChart = () => {
         params.forEach(param => {
           const config = labelMap[param.seriesName]
           if (config) {
-            html += `<div style="display:flex;justify-content:space-between;line-height:22px;">
+            html += `<div style="display:flex;justify-content:space-between;line-height:20px;min-width:180px;">
               <span style="color:${config.color};">${param.seriesName}:</span>
-              <span style="color:${config.color};font-weight:500;">${param.value}${config.suffix}</span>
+              <span style="color:${config.color};font-weight:600;margin-left:16px;">${param.value}${config.suffix}</span>
             </div>`
           }
         })
@@ -210,13 +375,14 @@ const renderChart = () => {
       icon: 'roundRect',
       itemWidth: 14,
       itemHeight: 8,
-      textStyle: { fontSize: 12 }
+      itemGap: 12,
+      textStyle: { fontSize: 11, color: '#64748b' }
     },
     grid: {
-      top: 60,
-      left: 50,
-      right: 130, // 右侧有3个Y轴(百分比/成交量/市场家数)，留足空间
-      bottom: 60,
+      top: 72,
+      left: 58,
+      right: 118, // 右侧 3 条刻度轴：百分比 / 成交量 / 市场家数
+      bottom: 62,
       containLabel: true
     },
     dataZoom: [
@@ -230,66 +396,31 @@ const renderChart = () => {
       type: 'category',
       data: xAxisData,
       axisLabel: {
-        rotate: 45,
-        color: '#666',
+        rotate: 35,
+        color: '#94a3b8',
         fontSize: 11
       },
-      axisLine: { lineStyle: { color: '#ddd' } },
-      axisTick: { alignWithLabel: true }
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { alignWithLabel: true, lineStyle: { color: '#e2e8f0' } }
     },
-    yAxis: [
-      {
-        type: 'value',
-        name: '数量/高度',
-        position: 'left',
-        splitLine: { lineStyle: { type: 'dashed', color: '#eee' } },
-        axisLine: { show: true, lineStyle: { color: '#ccc' } },
-        axisLabel: { color: '#666' }
-      },
-      {
-        type: 'value',
-        name: '百分比(%)',
-        position: 'right',
-        splitLine: { show: false },
-        axisLine: { show: true, lineStyle: { color: '#ccc' } },
-        axisLabel: { color: '#666', formatter: '{value}' }
-      },
-      {
-        type: 'value',
-        name: '成交量(千亿)',
-        position: 'right',
-        offset: 50, // 偏移量，避免和百分比轴重叠
-        splitLine: { show: false },
-        axisLine: { show: true, lineStyle: { color: '#ccc' } },
-        axisLabel: { color: '#666' }
-      },
-      {
-        type: 'value',
-        name: '市场家数',
-        position: 'right',
-        offset: 100, // 再偏移，给市场上涨/下跌数一个独立轴，避免挤压小数量线条
-        splitLine: { show: false },
-        axisLine: { show: true, lineStyle: { color: '#ccc' } },
-        axisLabel: { color: '#666' }
-      }
-    ],
+    yAxis: buildYAxis(axisBounds.value),
     series: [
       // === 柱状图类 ===
       {
         name: '连板数',
         type: 'bar',
         yAxisIndex: 0,
-        itemStyle: { color: colors.streakCount },
+        itemStyle: { color: colors.streakCount, borderRadius: [2, 2, 0, 0] },
         data: chartData.value.map(item => item.streakCount),
-        barMaxWidth: 15
+        barMaxWidth: 12
       },
       {
         name: '高度板高度',
         type: 'bar',
         yAxisIndex: 0,
-        itemStyle: { color: colors.heightCount },
+        itemStyle: { color: colors.heightCount, borderRadius: [2, 2, 0, 0] },
         data: chartData.value.map(item => item.heightCount),
-        barMaxWidth: 15
+        barMaxWidth: 12
       },
       // === 主轴折线图类 (左Y轴) ===
       {
@@ -297,18 +428,18 @@ const renderChart = () => {
         type: 'line',
         yAxisIndex: 0,
         symbol: 'circle',
-        symbolSize: 6,
+        symbolSize: 5,
         itemStyle: { color: colors.upCount },
-        lineStyle: { width: 2 },
+        lineStyle: { width: 2.5 },
         data: chartData.value.map(item => item.upCount),
-        label: { show: true, position: 'top', color: colors.upCount, fontSize: 10 } // 涨停数显示数值
+        label: { show: true, position: 'top', color: colors.upCount, fontSize: 10, fontWeight: 600 }
       },
       {
         name: '跌停数',
         type: 'line',
         yAxisIndex: 0,
         symbol: 'triangle',
-        symbolSize: 6,
+        symbolSize: 5,
         itemStyle: { color: colors.downCount },
         lineStyle: { width: 1.5, type: 'dashed' },
         data: chartData.value.map(item => item.downCount)
@@ -317,6 +448,8 @@ const renderChart = () => {
         name: '炸板数',
         type: 'line',
         yAxisIndex: 0,
+        symbol: 'diamond',
+        symbolSize: 4,
         itemStyle: { color: colors.brokenCount },
         lineStyle: { width: 1.5, type: 'dashed' },
         data: chartData.value.map(item => item.brokenCount)
@@ -326,36 +459,39 @@ const renderChart = () => {
         name: '连板晋级率',
         type: 'line',
         yAxisIndex: 1,
+        symbol: 'none',
         itemStyle: { color: colors.streakSuccessRate },
-        lineStyle: { width: 1.5, type: 'dotted' },
-        data: chartData.value.map(item => item.streakSuccessRate)
+        lineStyle: { width: 2, type: 'dotted', color: colors.streakSuccessRate },
+        data: d.map(item => item.streakSuccessRate)
       },
       {
         name: '炸板率',
         type: 'line',
         yAxisIndex: 1,
+        symbol: 'none',
         itemStyle: { color: colors.brokenRate },
-        lineStyle: { width: 1.5, type: 'dotted' },
-        data: chartData.value.map(item => item.brokenRate)
+        lineStyle: { width: 2, type: 'dotted', color: colors.brokenRate },
+        data: d.map(item => item.brokenRate)
       },
       {
         name: '市场涨幅',
         type: 'line',
         yAxisIndex: 1,
+        symbol: 'none',
         itemStyle: { color: colors.marketUpRate },
-        lineStyle: { width: 1.5, type: 'dashed' },
-        data: chartData.value.map(item => item.marketUpRate)
+        lineStyle: { width: 2, type: 'dashed', color: colors.marketUpRate },
+        data: d.map(item => item.marketUpRate)
       },
-      // === 市场数据 (独立第4轴: 市场家数) ===
+      // === 市场家数 (右Y轴3，固定刻度) ===
       {
         name: '市场上涨数',
         type: 'line',
         yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.marketUpCount },
-        lineStyle: { width: 1, opacity: 0.5 },
-        areaStyle: { color: colors.marketUpCount, opacity: 0.08 },
-        data: chartData.value.map(item => item.marketUpCount)
+        lineStyle: { width: 1.5, color: colors.marketUpCount },
+        areaStyle: { color: colors.marketUpCount, opacity: 0.12 },
+        data: d.map(item => item.marketUpCount)
       },
       {
         name: '市场下跌数',
@@ -363,9 +499,9 @@ const renderChart = () => {
         yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.marketDownCount },
-        lineStyle: { width: 1, opacity: 0.5 },
-        areaStyle: { color: colors.marketDownCount, opacity: 0.08 },
-        data: chartData.value.map(item => item.marketDownCount)
+        lineStyle: { width: 1.5, color: colors.marketDownCount },
+        areaStyle: { color: colors.marketDownCount, opacity: 0.12 },
+        data: d.map(item => item.marketDownCount)
       },
       {
         name: 'SMA(5)市场上涨数',
@@ -373,8 +509,8 @@ const renderChart = () => {
         yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.sma5MarketUp },
-        lineStyle: { width: 1.5 },
-        data: chartData.value.map(item => item.sma5MarketUp)
+        lineStyle: { width: 2, color: colors.sma5MarketUp },
+        data: d.map(item => item.sma5MarketUp)
       },
       {
         name: 'XMA(5)市场下跌数',
@@ -382,17 +518,17 @@ const renderChart = () => {
         yAxisIndex: 3,
         symbol: 'none',
         itemStyle: { color: colors.xma5MarketDown },
-        lineStyle: { width: 1.5 },
-        data: chartData.value.map(item => item.xma5MarketDown)
+        lineStyle: { width: 2, color: colors.xma5MarketDown },
+        data: d.map(item => item.xma5MarketDown)
       },
-      // === 成交量 (右Y轴2) ===
+      // === 成交量 (右Y轴2，固定刻度) ===
       {
         name: '成交量',
-        type: 'bar', // 截图中像是一条条很细的线，可以用极细的bar或line实现
+        type: 'bar',
         yAxisIndex: 2,
-        itemStyle: { color: colors.volume, opacity: 0.3 },
+        itemStyle: { color: colors.volume, opacity: 0.35 },
         barWidth: 2,
-        data: chartData.value.map(item => item.volume)
+        data: d.map(item => item.volume)
       }
     ]
   }
@@ -507,8 +643,26 @@ onBeforeUnmount(() => {
 
 .chart-header {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 10px;
+}
+
+.chart-title-area {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.chart-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.chart-subtitle {
+  font-size: 12px;
+  color: #94a3b8;
 }
 
 .control-dropdown-btn {
