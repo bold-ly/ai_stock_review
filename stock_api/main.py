@@ -96,12 +96,18 @@ async def lifespan(app: FastAPI):
     try:
         from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync
         start_scheduler()
-        
+
         # 5. 启动时主动预热触发一次 QMT 分时拉取
         import asyncio as _asyncio
+
+        async def _delayed_stock_kline_sync():
+            """延迟执行全市场 K 线同步，避免与首屏 API 争抢连接池与网络"""
+            await _asyncio.sleep(300)
+            await _job_stock_kline_sync()
+
         _asyncio.create_task(_job_qmt_intraday_refresh())
-        # 6. 启动时后台同步全市场个股 K 线（不阻塞启动）
-        _asyncio.create_task(_job_stock_kline_sync())
+        # 6. 启动 5 分钟后后台同步全市场个股 K 线（盘后 16:00 另有定时任务）
+        _asyncio.create_task(_delayed_stock_kline_sync())
     except Exception as e:
         logger.warning(f"启动调度器或预热失败: {e}")
 

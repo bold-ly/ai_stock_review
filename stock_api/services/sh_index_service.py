@@ -495,7 +495,7 @@ class ShIndexService:
 
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
                     query = """
                         SELECT trade_date, open_price, high_price, low_price, close_price,
@@ -647,7 +647,7 @@ class ShIndexService:
 
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
                     query = """
                         SELECT `rank`, code, name, change_pct, latest_price, amount,
@@ -774,7 +774,7 @@ class ShIndexService:
             return []
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     query = "SELECT code, name FROM dt_pool WHERE trade_date = %s"
                     await cursor.execute(query, (date,))
                     rows = await cursor.fetchall()
@@ -885,7 +885,7 @@ class ShIndexService:
 
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
                     query = """
                         SELECT code, name, latest_price, change_val, change_pct,
