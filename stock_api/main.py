@@ -94,12 +94,14 @@ async def lifespan(app: FastAPI):
 
     # 4. 启动后台定时调度器（预计算热点数据）
     try:
-        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh
+        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync
         start_scheduler()
         
         # 5. 启动时主动预热触发一次 QMT 分时拉取
         import asyncio as _asyncio
         _asyncio.create_task(_job_qmt_intraday_refresh())
+        # 6. 启动时后台同步全市场个股 K 线（不阻塞启动）
+        _asyncio.create_task(_job_stock_kline_sync())
     except Exception as e:
         logger.warning(f"启动调度器或预热失败: {e}")
 

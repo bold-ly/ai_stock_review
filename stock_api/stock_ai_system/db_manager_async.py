@@ -621,6 +621,46 @@ class AsyncDatabaseManager:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 上证指数日 K 线 ---
+            """CREATE TABLE IF NOT EXISTS sh_index_kline (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                open_price DECIMAL(12,4) DEFAULT 0,
+                high_price DECIMAL(12,4) DEFAULT 0,
+                low_price DECIMAL(12,4) DEFAULT 0,
+                close_price DECIMAL(12,4) DEFAULT 0,
+                volume BIGINT DEFAULT 0,
+                amount DECIMAL(20,2) DEFAULT 0,
+                amplitude DECIMAL(10,4) DEFAULT 0,
+                change_pct DECIMAL(10,4) DEFAULT 0,
+                change_val DECIMAL(12,4) DEFAULT 0,
+                turnover DECIMAL(10,4) DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_date (trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 个股日 K 线（全市场）---
+            """CREATE TABLE IF NOT EXISTS stock_kline_daily (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                code VARCHAR(10) NOT NULL COMMENT '6位股票代码',
+                trade_date DATE NOT NULL,
+                open_price DECIMAL(12,4) DEFAULT 0,
+                high_price DECIMAL(12,4) DEFAULT 0,
+                low_price DECIMAL(12,4) DEFAULT 0,
+                close_price DECIMAL(12,4) DEFAULT 0,
+                volume BIGINT DEFAULT 0 COMMENT '成交量',
+                amount DECIMAL(20,2) DEFAULT 0 COMMENT '成交额',
+                amplitude DECIMAL(10,4) DEFAULT 0,
+                change_pct DECIMAL(10,4) DEFAULT 0,
+                change_val DECIMAL(12,4) DEFAULT 0,
+                turnover DECIMAL(10,4) DEFAULT 0 COMMENT '换手率',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_code_date (code, trade_date),
+                INDEX idx_code (code),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -2824,3 +2864,116 @@ class AsyncDatabaseManager:
             import logging
             logging.error(f"Error getting limit promotion trend: {e}")
             return []
+
+    # ══════════════════════════════════════════════════════════
+    #  个股日 K 线
+    # ══════════════════════════════════════════════════════════
+
+    async def get_stock_kline_daily(
+        self, code: str, start_date: str, end_date: str
+    ) -> list:
+        """按代码与日期区间读取个股日 K 线"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT trade_date, open_price, high_price, low_price, close_price,
+                               volume, amount, amplitude, change_pct, change_val, turnover
+                        FROM stock_kline_daily
+                        WHERE code = %s AND trade_date >= %s AND trade_date <= %s
+                        ORDER BY trade_date ASC
+                        """,
+                        (code, start_date, end_date),
+                    )
+                    rows = await cursor.fetchall()
+            result = []
+            for row in rows:
+                result.append({
+                    "date": str(row["trade_date"]),
+                    "open": round(float(row.get("open_price") or 0), 2),
+                    "close": round(float(row.get("close_price") or 0), 2),
+                    "high": round(float(row.get("high_price") or 0), 2),
+                    "low": round(float(row.get("low_price") or 0), 2),
+                    "volume": int(row.get("volume") or 0),
+                    "amount": round(float(row.get("amount") or 0), 2),
+                    "amplitude": round(float(row.get("amplitude") or 0), 4),
+                    "changePct": round(float(row.get("change_pct") or 0), 4),
+                    "changeVal": round(float(row.get("change_val") or 0), 2),
+                    "turnover": round(float(row.get("turnover") or 0), 4),
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取个股K线失败 ({code}): {e}")
+            return []
+
+    async def get_stock_kline_latest_date(self, code: str):
+        """获取某只股票已入库的最新交易日"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT MAX(trade_date) AS max_date FROM stock_kline_daily WHERE code = %s",
+                        (code,),
+                    )
+                    row = await cursor.fetchone()
+            if row and row.get("max_date"):
+                return str(row["max_date"])
+            return None
+        except Exception as e:
+            logger.error(f"查询个股K线最新日期失败 ({code}): {e}")
+            return None
+
+    async def save_stock_kline_daily_batch(self, code: str, rows: list) -> int:
+        """批量保存个股日 K 线（存在则更新）"""
+        if not rows:
+            return 0
+        try:
+            sql = """
+                INSERT INTO stock_kline_daily
+                (code, trade_date, open_price, high_price, low_price, close_price,
+                 volume, amount, amplitude, change_pct, change_val, turnover)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON DUPLICATE KEY UPDATE
+                open_price=VALUES(open_price), high_price=VALUES(high_price),
+                low_price=VALUES(low_price), close_price=VALUES(close_price),
+                volume=VALUES(volume), amount=VALUES(amount),
+                amplitude=VALUES(amplitude), change_pct=VALUES(change_pct),
+                change_val=VALUES(change_val), turnover=VALUES(turnover)
+            """
+            params = []
+            for row in rows:
+                params.append((
+                    code,
+                    row.get("date"),
+                    row.get("open", 0),
+                    row.get("high", 0),
+                    row.get("low", 0),
+                    row.get("close", 0),
+                    row.get("volume", 0),
+                    row.get("amount", 0),
+                    row.get("amplitude", 0),
+                    row.get("changePct", 0),
+                    row.get("changeVal", 0),
+                    row.get("turnover", 0),
+                ))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(sql, params)
+                await conn.commit()
+            return len(params)
+        except Exception as e:
+            logger.error(f"保存个股K线失败 ({code}): {e}")
+            return 0
+
+    async def count_stock_kline_codes(self) -> int:
+        """统计已入库的股票数量"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("SELECT COUNT(DISTINCT code) AS cnt FROM stock_kline_daily")
+                    row = await cursor.fetchone()
+            return int(row.get("cnt") or 0) if row else 0
+        except Exception as e:
+            logger.error(f"统计个股K线数量失败: {e}")
+            return 0

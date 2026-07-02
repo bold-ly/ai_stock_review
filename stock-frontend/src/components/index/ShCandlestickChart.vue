@@ -329,6 +329,7 @@ const initFullOption = () => {
         boundaryGap: false,
         axisLine: { onZero: false },
         splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } },
+        axisLabel: { fontSize: 13 },
         min: 'dataMin',
         max: 'dataMax'
       },
@@ -349,7 +350,8 @@ const initFullOption = () => {
       {
         scale: true,
         splitArea: { show: false },
-        splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } }
+        splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } },
+        axisLabel: { fontSize: 13 }
       },
       {
         scale: true,
@@ -357,6 +359,7 @@ const initFullOption = () => {
         splitNumber: 2,
         axisLabel: { 
           show: true,
+          fontSize: 12,
           formatter: function (value) {
             if (value === 0) return '0万';
             return Math.round(value / 10000) + '万';
@@ -522,14 +525,14 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   box-shadow: 0 4px 16px rgba(0,0,0,0.15);
   border: 1px solid #ebeeef;
-  width: 200px;
-  padding: 12px;
-  pointer-events: auto; /* 允许点击内部按钮 */
+  width: 230px;
+  padding: 14px;
+  pointer-events: auto;
 }
 
 .tooltip-header {
-  font-weight: bold;
-  font-size: 14px;
+  font-weight: 600;
+  font-size: 16px;
   border-bottom: 1px solid #ebeef5;
   padding-bottom: 8px;
   margin-bottom: 8px;
@@ -538,7 +541,7 @@ onBeforeUnmount(() => {
 }
 
 .tooltip-body {
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .info-row {
@@ -571,6 +574,10 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   border-top: 1px solid #ebeef5;
   padding-top: 12px;
+
+  :deep(.el-button) {
+    font-size: 14px;
+  }
 }
 
 .btn-block {
@@ -581,7 +588,7 @@ onBeforeUnmount(() => {
 .no-hotspot-tip {
   text-align: center;
   color: #999;
-  font-size: 12px;
+  font-size: 14px;
   padding: 4px 0;
 }
 </style>

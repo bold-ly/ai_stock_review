@@ -85,3 +85,20 @@ async def get_reason_ratio(
     except Exception as e:
         logger.error(f"获取涨停原因成交额占比数据失败: {e}")
         return BaseResponse(success=False, message=str(e), data=None)
+
+@router.get("/switching-nodes", response_model=BaseResponse)
+async def get_switching_nodes(
+    endDate: Optional[str] = Query(None, description="截止日期(YYYY-MM-DD)"),
+    days: int = Query(30, description="向前的交易日数量")
+):
+    """检测切换节点：新题材放量、老主线降温、炸板率偏高、空间板回落、龙头断层"""
+    try:
+        data = await sentiment_limit_switch_service.get_switching_nodes(end_date=endDate, days=days)
+        return BaseResponse(
+            success=True,
+            message=f"检测到 {data.get('total', 0)} 个切换节点",
+            data=data
+        )
+    except Exception as e:
+        logger.error(f"获取切换节点失败: {e}")
+        return BaseResponse(success=False, message=str(e), data=None)

@@ -3,16 +3,17 @@
     <!-- 顶部操作栏 -->
     <div class="header-actions">
       <div class="left-controls" style="display: flex; align-items: center;">
-        <span style="display: flex; align-items: center; margin-right: 16px; font-weight: bold; color: var(--el-text-color-primary);">
+        <span class="page-title">
           <el-icon style="margin-right: 4px;"><TrendCharts /></el-icon>
-          上证指数蜡烛图
+          {{ chartTitle }}
         </span>
         <el-input
           v-model="searchKeyword"
           placeholder="输入代码或名称搜索，清空还原上证指数..."
           clearable
-          style="width: 300px;"
+          class="search-input"
           @change="handleSearch"
+          @clear="handleSearch"
         />
         <el-button type="primary" plain class="ml-16" @click="handleSearch">搜索</el-button>
       </div>
@@ -44,8 +45,8 @@
       <el-col :span="6">
         <el-card shadow="hover" class="stat-card" style="text-align: center;">
           <div class="stat-title">当前显示</div>
-          <div class="stat-value" style="color: #333; margin-top: 8px; font-size: 18px;">
-            {{ displayDays }}天 <span style="font-size: 14px; font-weight: normal; color: #666;">({{ displayRange }})</span>
+          <div class="stat-value stat-value-range">
+            {{ displayDays }}天 <span class="stat-range-sub">({{ displayRange }})</span>
           </div>
         </el-card>
       </el-col>
@@ -67,6 +68,7 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
+import { ElMessage } from 'element-plus'
 import { getShIndexData, getZtPoolData } from '@/api/marketIndex'
 import ShCandlestickChart from '@/components/index/ShCandlestickChart.vue'
 import { TrendCharts } from '@element-plus/icons-vue'
@@ -81,6 +83,18 @@ const summary = ref({
   changePct: 0,
   totalDays: 0
 })
+const symbolInfo = ref({
+  symbol: 'sh000001',
+  symbolName: '上证指数',
+  symbolType: 'index'
+})
+
+const chartTitle = computed(() => {
+  if (symbolInfo.value.symbolType === 'stock') {
+    return `${symbolInfo.value.symbolName}（${symbolInfo.value.symbol}）K线`
+  }
+  return '上证指数蜡烛图'
+})
 
 const displayDays = ref(0)
 const displayStartDate = ref('')
@@ -94,22 +108,39 @@ const displayRange = computed(() => {
 const fetchIndexData = async () => {
   loading.value = true
   try {
-    const res = await getShIndexData({ keyword: searchKeyword.value })
+    const params = {}
+    const kw = searchKeyword.value?.trim()
+    if (kw) {
+      params.keyword = kw
+    }
+    const res = await getShIndexData(params)
     if (res.success && res.data) {
-      // 新 API 格式: { success, message, data: { kline, spot, ztPool, summary } }
       chartData.value = res.data.kline || []
       ztPool.value = res.data.ztPool || []
       summary.value = res.data.summary || {}
-      
-      // Default info when loaded
+      symbolInfo.value = {
+        symbol: res.data.symbol || 'sh000001',
+        symbolName: res.data.symbolName || '上证指数',
+        symbolType: res.data.symbolType || 'index'
+      }
+
       if (chartData.value.length > 0) {
         displayDays.value = chartData.value.length
         displayStartDate.value = chartData.value[0].date
         displayEndDate.value = chartData.value[chartData.value.length - 1].date
+      } else {
+        displayDays.value = 0
+        displayStartDate.value = ''
+        displayEndDate.value = ''
       }
+    } else {
+      chartData.value = []
+      ztPool.value = []
+      ElMessage.warning(res.message || '未找到匹配的股票或指数')
     }
   } catch (error) {
-    console.error('获取指数数据失败:', error)
+    console.error('获取K线数据失败:', error)
+    ElMessage.error('获取K线数据失败')
   } finally {
     loading.value = false
   }
@@ -155,17 +186,53 @@ onMounted(() => {
   background-color: var(--el-bg-color-page);
 }
 
+.page-title {
+  display: flex;
+  align-items: center;
+  margin-right: 16px;
+  font-weight: 600;
+  font-size: 17px;
+  color: var(--el-text-color-primary);
+}
+
+.search-input {
+  width: 320px;
+
+  :deep(.el-input__inner) {
+    font-size: 15px;
+  }
+}
+
+.header-actions :deep(.el-button) {
+  font-size: 15px;
+}
+
 .stat-cards-wrapper {
   .stat-card {
-    border: 1px solid rgba(64, 158, 255, 0.2); // Light blue border to match UI
+    border: 1px solid rgba(64, 158, 255, 0.2);
     border-radius: 4px;
+
     .stat-title {
       color: #333;
-      font-weight: bold;
-      font-size: 15px;
+      font-weight: 600;
+      font-size: 17px;
     }
+
     .stat-value {
-      font-size: 24px;
+      font-size: 28px;
+      font-weight: 600;
+    }
+
+    .stat-value-range {
+      color: #333;
+      margin-top: 8px;
+      font-size: 22px;
+    }
+
+    .stat-range-sub {
+      font-size: 16px;
+      font-weight: normal;
+      color: #666;
     }
   }
 }

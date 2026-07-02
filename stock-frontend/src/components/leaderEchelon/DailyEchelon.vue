@@ -2,9 +2,6 @@
   <div class="daily-echelon-container">
     <div class="header">
       <h2 class="title">每日涨停梯队</h2>
-      <div class="search-wrap">
-        <el-input v-model="searchKeyword" placeholder="单击股票高亮显示" class="search-input" clearable />
-      </div>
     </div>
 
     <div class="filter-row">
@@ -43,8 +40,8 @@
               <th v-for="col in dailyData.columns" :key="col.date">
                 <div class="col-header-date">{{ col.date }}</div>
                 <div class="col-header-stats">
-                  <span class="text-blue">共{{ col.total }}只</span>
-                  <span class="text-blue ml-2">晋级率{{ col.rate }}</span>
+                  <span class="header-stat-text">共{{ col.total }}只</span>
+                  <span class="header-stat-text ml-2">晋级率{{ col.rate }}</span>
                 </div>
                 <div class="col-header-sub">
                   <span>名称</span>
@@ -64,14 +61,13 @@
               </td>
               <td v-for="(cell, cIndex) in row.cells" :key="cIndex" class="data-cell">
                 <div class="cell-stats">
-                  <span class="text-muted">共{{ cell.total }}只</span>
-                  <span class="text-muted">晋级率{{ cell.rate }}</span>
+                  <span class="cell-stat-text">共{{ cell.total }}只</span>
+                  <span class="cell-stat-text">晋级率{{ cell.rate }}</span>
                 </div>
                 <div class="stock-list">
                   <div 
                     v-for="stock in cell.stocks" :key="stock.code"
                     class="stock-card"
-                    :class="{ 'is-highlight': searchKeyword && stock.name.includes(searchKeyword) }"
                   >
                     <div class="stock-name-col">
                       <div class="stock-name level-name-tag" :title="stock.name">{{ stock.name }}</div>
@@ -79,12 +75,12 @@
                     </div>
                     <div class="stock-amount-col">
                       <div class="seal-amount text-red">封:{{ stock.seal }}</div>
-                      <div class="flow-amount text-blue">流:{{ stock.flow }}</div>
-                      <div class="stock-time text-muted">{{ stock.time }} <span class="text-blue">{{ stock.days }}</span></div>
+                      <div class="flow-amount text-muted">流:{{ stock.flow }}</div>
+                      <div class="stock-time text-muted">{{ stock.time }} <span class="days-text text-red">{{ stock.days }}</span></div>
                     </div>
                     <div class="stock-reason-col">
                       <div class="reason-title">{{ stock.reason }}</div>
-                      <div class="reason-desc text-muted" :title="stock.desc">{{ stock.desc }}</div>
+                      <div class="reason-desc" :title="stock.desc">{{ stock.desc }}</div>
                     </div>
                   </div>
                 </div>
@@ -136,23 +132,22 @@
                   v-for="stock in row.cells[0].stocks" 
                   :key="stock.code"
                   class="single-stock-card"
-                  :class="{ 'is-highlight': searchKeyword && stock.name.includes(searchKeyword) }"
                 >
                   <div class="single-card-top">
                     <span class="level-name-tag single-card-name" :title="stock.name">{{ stock.name }}</span>
                     <span class="single-card-code">{{ stock.code }}</span>
                   </div>
                   <div class="single-card-days">
-                    <span class="text-blue">{{ stock.days }}</span>
+                    <span class="days-text-single">{{ stock.days }}</span>
                     <span class="text-muted single-card-time">{{ stock.time }}</span>
                   </div>
                   <div class="single-card-amounts">
                     <span class="text-red">封单 {{ stock.seal }}</span>
-                    <span class="text-blue">流通 {{ stock.flow }}</span>
+                    <span class="text-muted single-flow-text">流通 {{ stock.flow }}</span>
                   </div>
                   <div class="single-card-reason">
                     <span class="single-reason-title">{{ stock.reason || '--' }}</span>
-                    <span class="single-reason-desc text-muted">{{ stock.desc }}</span>
+                    <span class="single-reason-desc">{{ stock.desc }}</span>
                   </div>
                 </div>
               </div>
@@ -182,7 +177,6 @@ const queryParams = reactive({
 })
 
 const viewMode = ref('multi')
-const searchKeyword = ref('')
 const loading = ref(false)
 const dailyData = ref({ columns: [], rows: [] })
 
@@ -218,10 +212,6 @@ onMounted(() => {
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
 }
 .header {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  position: relative;
   margin-bottom: 20px;
 }
 .title {
@@ -229,15 +219,6 @@ onMounted(() => {
   font-weight: bold;
   color: #303133;
   margin: 0;
-}
-.search-wrap {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.search-input {
-  width: 220px;
 }
 
 .filter-row {
@@ -282,7 +263,7 @@ onMounted(() => {
   vertical-align: top;
 }
 .daily-table th {
-  background-color: #fafafa;
+  background-color: #f5f7fa;
   font-weight: normal;
   text-align: center;
 }
@@ -297,7 +278,7 @@ onMounted(() => {
 }
 
 .col-header-date {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   color: #303133;
   padding: 12px 0 4px;
@@ -306,21 +287,25 @@ onMounted(() => {
   font-size: 13px;
   padding-bottom: 8px;
 }
+.header-stat-text {
+  color: #606266;
+  font-weight: 500;
+}
 .col-header-sub {
   display: flex;
-  background-color: #f5f7fa;
+  background-color: #ebeef5;
   padding: 8px 12px;
-  color: #606266;
-  font-weight: 600;
-  font-size: 13px;
+  color: #909399;
+  font-weight: 400;
+  font-size: 12px;
   border-top: 1px solid #ebeef5;
 }
-.col-header-sub span:nth-child(1) { width: 70px; text-align: left; }
+.col-header-sub span:nth-child(1) { width: 110px; text-align: left; }
 .col-header-sub span:nth-child(2) { flex: 1; text-align: left; padding-left: 8px; }
-.col-header-sub span:nth-child(3) { width: 110px; text-align: left; }
+.col-header-sub span:nth-child(3) { width: 90px; text-align: left; }
 
 .text-blue { color: #409eff; font-weight: 600; }
-.text-red { color: #f56c6c; font-weight: 600; }
+.text-red { color: #f56c6c; font-weight: 700; }
 .text-muted { color: #909399; }
 .font-bold { font-weight: bold; color: #409eff; }
 
@@ -347,6 +332,10 @@ onMounted(() => {
   border-bottom: 1px solid #ebeef5;
   font-size: 13px;
 }
+.cell-stat-text {
+  color: #606266;
+  font-weight: 500;
+}
 
 .stock-list {
   padding: 0;
@@ -363,12 +352,9 @@ onMounted(() => {
 .stock-card:hover {
   background-color: #f5f7fa;
 }
-.stock-card.is-highlight {
-  background-color: #ecf5ff;
-}
 
 .stock-name-col {
-  width: 70px;
+  width: 110px;
   flex-shrink: 0;
 }
 .stock-name {
@@ -386,7 +372,7 @@ onMounted(() => {
   box-sizing: border-box;
 }
 .stock-code {
-  font-size: 12px;
+  font-size: 11px;
   color: #909399;
 }
 
@@ -397,10 +383,25 @@ onMounted(() => {
   flex-direction: column;
   justify-content: space-between;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+.seal-amount {
+  font-size: 14px;
+}
+.flow-amount {
+  font-size: 13px;
+  font-weight: 400;
+}
+.stock-time {
+  font-size: 13px;
+}
+.days-text {
+  font-size: 14px;
+  font-weight: 700;
+  margin-left: 2px;
 }
 .stock-reason-col {
-  width: 110px;
+  width: 90px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -408,12 +409,13 @@ onMounted(() => {
   line-height: 1.5;
 }
 .reason-title {
-  font-weight: 600;
+  font-weight: 500;
   color: #303133;
   margin-bottom: 4px;
 }
 .reason-desc {
   font-size: 13px;
+  color: #606266;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -592,10 +594,6 @@ onMounted(() => {
   box-shadow: 0 2px 8px rgba(0,0,0,0.08);
   transform: translateY(-1px);
 }
-.single-stock-card.is-highlight {
-  background-color: #ecf5ff;
-  border-color: #409eff;
-}
 .single-card-top {
   display: flex;
   align-items: center;
@@ -607,7 +605,7 @@ onMounted(() => {
   font-weight: 700;
 }
 .single-card-code {
-  font-size: 13px;
+  font-size: 11px;
   color: #909399;
 }
 .single-card-days {
@@ -616,6 +614,11 @@ onMounted(() => {
   gap: 8px;
   margin-bottom: 8px;
   font-size: 14px;
+}
+.days-text-single {
+  color: #f56c6c;
+  font-size: 15px;
+  font-weight: 700;
 }
 .single-card-time {
   font-size: 13px;
@@ -626,6 +629,9 @@ onMounted(() => {
   margin-bottom: 8px;
   font-size: 13px;
 }
+.single-flow-text {
+  font-weight: 400;
+}
 .single-card-reason {
   display: flex;
   flex-direction: column;
@@ -635,11 +641,12 @@ onMounted(() => {
 }
 .single-reason-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: #303133;
 }
 .single-reason-desc {
   font-size: 13px;
+  color: #606266;
 }
 
 /* 无股票 */

@@ -1,7 +1,7 @@
 <template>
   <div class="sentiment-limit-switch-page custom-container">
     <!-- Top Configuration Panel -->
-    <div class="top-panel filter-card">
+    <div class="top-panel filter-card" ref="filterCardRef">
       <div class="filter-row">
         <div class="filter-item">
           <span class="label text-muted">截止交易日</span>
@@ -129,7 +129,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getLimitSwitchData } from '@/api/sentimentLimitSwitch'
 
@@ -176,8 +176,53 @@ const fetchData = async () => {
   }
 }
 
+const filterCardRef = ref(null)
+const isFilterFixed = ref(false)
+const filterTop = ref(0)
+const filterWidth = ref('auto')
+let scrollContainer = null
+
+// ── 筛选栏固顶：监听父级滚动容器的滚动 ──
+const onScroll = () => {
+  if (!filterCardRef.value || !scrollContainer) return
+  const card = filterCardRef.value
+  const containerRect = scrollContainer.getBoundingClientRect()
+  if (containerRect.top < 0) {
+    if (!isFilterFixed.value) {
+      isFilterFixed.value = true
+      filterTop.value = containerRect.top + 4 // 与容器顶部保持 4px
+      filterWidth.value = scrollContainer.clientWidth - 32 + 'px' // 减去 padding
+      // 填充占位元素，防止内容跳变
+      card.style.width = card.offsetWidth + 'px'
+    }
+    card.style.position = 'fixed'
+    card.style.top = filterTop.value + 'px'
+    card.style.width = filterWidth.value
+    card.style.zIndex = '999'
+  } else {
+    if (isFilterFixed.value) {
+      isFilterFixed.value = false
+      card.style.position = ''
+      card.style.top = ''
+      card.style.width = ''
+      card.style.zIndex = ''
+    }
+  }
+}
+
 onMounted(() => {
   fetchData()
+  // 定位到父级滚动容器 .layout-content
+  scrollContainer = filterCardRef.value?.closest('.layout-content') || null
+  if (scrollContainer) {
+    scrollContainer.addEventListener('scroll', onScroll, { passive: true })
+  }
+})
+
+onBeforeUnmount(() => {
+  if (scrollContainer) {
+    scrollContainer.removeEventListener('scroll', onScroll)
+  }
 })
 </script>
 
@@ -193,9 +238,13 @@ onMounted(() => {
   padding: 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-  position: sticky;
-  top: 0;
-  z-index: 999;
+  transition: box-shadow 0.2s;
+  border-bottom: 1px solid transparent;
+
+  &.is-fixed {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    border-bottom: 1px solid #e8eaed;
+  }
 
   .filter-row {
     display: flex;

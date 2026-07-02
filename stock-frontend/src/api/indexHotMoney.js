@@ -14,7 +14,7 @@ export function getMarketIncreaseData(params) {
 }
 
 /**
- * 获取“资金行业分析”的 7 日流动卡片数据
+ * 获取“资金行业分析”的交易日流动卡片数据（默认 5 个交易日）
  * @param {Object} params - 查询参数 (date, days, sort_by)
  * @returns {Promise}
  */

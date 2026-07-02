@@ -110,13 +110,14 @@ class IndexHotMoneyService:
         return {"items": items, "dateRange": date_range_str}
 
     async def get_industry_analysis_data(self, date: str, days: int, sort_by: str) -> List[Dict[str, Any]]:
-        """获取资金行业分析的 7 日时间线卡片数据（读 concept_board_daily 表）"""
+        """获取资金行业分析的时间线卡片数据（读 concept_board_daily 表）"""
         logger.info(f"获取资金行业分析数据: date={date}, days={days}, sort_by={sort_by}")
+        display_days = days if days and days > 0 else 5
 
         try:
             db = self.db_manager
             if db:
-                trading_dates = get_trading_days(date, count=7)
+                trading_dates = get_trading_days(date, count=display_days)
                 timeline_data = []
                 has_real_data = False
 
@@ -173,7 +174,7 @@ class IndexHotMoneyService:
         except Exception as e:
             logger.error(f"获取资金行业分析数据失败，回退Mock: {e}")
 
-        return self._get_mock_industry_analysis(date, days, sort_by)
+        return self._get_mock_industry_analysis(date, display_days, sort_by)
 
     async def get_sector_constituent_stocks(self, sector_name: str, date: str) -> List[Dict[str, Any]]:
         """获取某个板块的 constituent 股票列表（真实数据）"""
@@ -389,8 +390,9 @@ class IndexHotMoneyService:
         return result
 
     def _get_mock_industry_analysis(self, date_str: str, days: int, sort_by: str) -> List[Dict[str, Any]]:
-        """模拟“资金行业分析”的 7 日流动卡片数据（按列分布，每列代表一天，包含多个板块卡片）"""
-        trading_dates = get_trading_days(date_str, count=7)
+        """模拟资金行业分析的流动卡片数据（按列分布，每列代表一天，包含多个板块卡片）"""
+        display_days = days if days and days > 0 else 5
+        trading_dates = get_trading_days(date_str, count=display_days)
         
         # 定义一个行业和数据的模板池，用于在各交易日间流转和洗牌
         base_sectors = [

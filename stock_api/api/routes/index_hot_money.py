@@ -46,7 +46,7 @@ async def get_industry_analysis(
     days: int = Query(5, description="统计周期"),
     sort_by: str = Query("turnover", description="排序方式: turnover (按成交额), net_inflow (按主力净额), increase (按涨幅)")
 ):
-    """获取“资金行业分析”的 7 日流动数据"""
+    """获取资金行业分析的交易日流动数据（默认 5 个交易日）"""
     try:
         if sort_by not in ("turnover", "volume", "net_inflow", "net", "increase", "pct"):
             return BaseResponse(

@@ -50,7 +50,34 @@ const initChart = () => {
   const option = {
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'shadow' }
+      axisPointer: { type: 'shadow' },
+      formatter: (params) => {
+        if (!params || params.length === 0) return ''
+        const date = params[0].axisValue
+        let html = `<div style="font-weight:bold;margin-bottom:6px;">${date}</div>`
+        // 仅展示非 0 的数值
+        params.forEach(param => {
+          const val = param.value
+          if (val !== 0 && val != null && val !== undefined) {
+            let displayVal = val
+            // 机构净额偏向显示百分号
+            if (param.seriesName === '机构净额偏向') {
+              displayVal = (typeof val === 'number' ? val.toFixed(2) : val) + '%'
+            } else {
+              displayVal = (typeof val === 'number' ? val.toFixed(2) : val) + ' 亿'
+            }
+            html += `<div style="line-height:20px;">
+              <span style="display:inline-block;margin-right:5px;border-radius:50%;width:8px;height:8px;background-color:${param.color}"></span>
+              ${param.seriesName}: ${displayVal}
+            </div>`
+          }
+        })
+        // 如果全部为 0，显示一条提示
+        if (html.indexOf('line-height') === -1) {
+          html += '<div style="color:#909399;font-size:12px;">当日无显著数据</div>'
+        }
+        return html
+      }
     },
     legend: {
       data: legendData,

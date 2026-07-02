@@ -74,7 +74,7 @@
           <el-table-column type="expand">
             <template #default="props">
               <div class="nested-table-wrapper">
-                <el-table :data="props.row.stocks" size="small" border class="inner-table">
+                <el-table :data="props.row.stocks" border class="inner-table">
                   <el-table-column prop="stockCode" label="股票代码" min-width="90">
                     <template #default="scope">
                       <span class="stock-code-clickable">{{ scope.row.stockCode }}</span>
@@ -97,7 +97,7 @@
                   <el-table-column prop="circulatingValue" label="实际流通" min-width="100" />
                   <el-table-column prop="appearances" label="上榜" min-width="80">
                     <template #default="scope">
-                      <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" size="small" type="danger">
+                      <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" type="danger" class="appear-tag">
                         {{ scope.row.appearances }}
                       </el-tag>
                       <span v-else>-</span>
@@ -159,7 +159,7 @@
           <el-table-column prop="circulatingValue" label="实际流通" width="120" />
           <el-table-column prop="appearances" label="上榜" width="100" align="center">
             <template #default="scope">
-              <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" size="small" type="danger">
+              <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" type="danger" class="appear-tag">
                 {{ scope.row.appearances }}
               </el-tag>
               <span v-else>-</span>
@@ -188,7 +188,7 @@
     <div v-else class="content-panel" v-loading="loading">
       <div class="panel-sub-header">
         <div class="sort-selector-row">
-          <el-radio-group v-model="sortBy" size="small" class="sort-btn-group" @change="handleSortChange">
+          <el-radio-group v-model="sortBy" class="sort-btn-group" @change="handleSortChange">
             <el-radio-button label="turnover">按成交额</el-radio-button>
             <el-radio-button label="net_inflow">按主力净额</el-radio-button>
             <el-radio-button label="increase">按涨幅</el-radio-button>
@@ -199,13 +199,16 @@
         </div>
         <div class="panel-extra">
           <span class="tips-text">
-            显示从结束日期开始往前 7 个交易日的行业资金流向 ({{ sortTypeText }}排序)
+            显示从结束日期开始往前 {{ statDays }} 个交易日的行业资金流向 ({{ sortTypeText }}排序)
           </span>
         </div>
       </div>
 
-      <!-- 7日流动分析格栅 -->
-      <div class="industry-grid-container">
+      <!-- 5日流动分析格栅 -->
+      <div
+        class="industry-grid-container"
+        :style="{ gridTemplateColumns: `repeat(${industryColumnCount}, minmax(0, 1fr))` }"
+      >
         <div v-for="col in industryData" :key="col.date" class="date-column">
           <!-- 列头 -->
           <div class="column-header">
@@ -233,11 +236,20 @@
               >{{ index + 1 }}</div>
               <!-- 右侧详情 -->
               <div class="card-body">
-                <div class="card-title">{{ card.name }}</div>
+                <div class="card-title" :title="card.name">{{ card.name }}</div>
                 <div class="card-metrics">
-                  <span class="metric-vol">{{ card.volume }}</span>
-                  <span :class="getPriceColorClass(card.increasePct)">{{ card.increasePct }}</span>
-                  <span :class="getPriceColorClass(card.netAmount)">{{ card.netAmount }}</span>
+                  <div class="metric-item">
+                    <span class="metric-label">成交</span>
+                    <span class="metric-vol metric-value">{{ card.volume }}</span>
+                  </div>
+                  <div class="metric-item">
+                    <span class="metric-label">涨幅</span>
+                    <span class="metric-value" :class="getPriceColorClass(card.increasePct)">{{ card.increasePct }}</span>
+                  </div>
+                  <div class="metric-item">
+                    <span class="metric-label">净额</span>
+                    <span class="metric-value" :class="getPriceColorClass(card.netAmount)">{{ card.netAmount }}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -296,6 +308,12 @@ const sortTypeText = computed(() => {
     increase: '按涨幅'
   }
   return map[sortBy.value] || '按成交额'
+})
+
+// 资金行业分析列数（与交易日数量一致，默认 5 列）
+const industryColumnCount = computed(() => {
+  if (industryData.value.length > 0) return industryData.value.length
+  return statDays.value
 })
 
 // 统一数据拉取
@@ -477,17 +495,22 @@ onMounted(() => {
 }
 
 .control-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   margin-right: 8px;
 }
 
 .input-control {
-  width: 140px;
+  width: 150px;
+}
+
+.input-control :deep(.el-input__inner),
+.days-select :deep(.el-input__inner) {
+  font-size: 15px;
 }
 
 .days-select {
-  width: 90px;
+  width: 100px;
 }
 
 .ml-16 {
@@ -501,16 +524,18 @@ onMounted(() => {
 .refresh-btn {
   background-color: #409eff;
   border-color: #409eff;
+  font-size: 15px;
 }
 
 .range-display-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
 }
 
 .highlight-text {
   color: #303133;
   font-weight: 600;
+  font-size: 16px;
 }
 
 /* 主视图单选切换组样式 */
@@ -518,8 +543,8 @@ onMounted(() => {
   border: none !important;
   background-color: #f4f4f5;
   color: #606266;
-  padding: 8px 16px;
-  font-size: 13px;
+  padding: 10px 18px;
+  font-size: 15px;
   border-radius: 20px !important;
   margin: 0 4px;
   box-shadow: none !important;
@@ -554,16 +579,16 @@ onMounted(() => {
 }
 
 .sub-tabs {
-  height: 40px;
+  height: 44px;
 }
 
 .sub-tabs :deep(.el-tabs__nav-wrap::after) {
-  height: 0; /* 去除原本 Element 的底部横线 */
+  height: 0;
 }
 
 .sub-tabs :deep(.el-tabs__item) {
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 .panel-extra {
@@ -573,13 +598,13 @@ onMounted(() => {
 }
 
 .tips-text {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 
 .export-btn {
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 /* 表格布局样式定制 */
@@ -587,17 +612,33 @@ onMounted(() => {
   flex: 1;
 }
 
-:deep(.el-table th.el-table__cell) {
+.table-container :deep(.el-table) {
+  font-size: 16px;
+}
+
+.table-container :deep(.el-table th.el-table__cell) {
   background-color: #f8f9fa;
-  color: #475669;
+  color: #303133;
   font-weight: 600;
-  height: 40px;
+  font-size: 17px;
+  height: 48px;
+}
+
+.table-container :deep(.el-table td.el-table__cell) {
+  font-size: 16px;
+  padding: 12px 0;
 }
 
 .stock-code-clickable {
   color: #409eff;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.appear-tag {
+  font-size: 14px;
+  padding: 4px 10px;
 }
 
 .stock-code-clickable:hover {
@@ -606,7 +647,7 @@ onMounted(() => {
 
 /* 嵌套子表格背景样式 */
 .nested-table-wrapper {
-  padding: 6px 10px;
+  padding: 8px 12px;
   background-color: #fafbfd;
   border-radius: 8px;
 }
@@ -615,19 +656,31 @@ onMounted(() => {
   background-color: #ffffff;
 }
 
+.inner-table :deep(.el-table th.el-table__cell) {
+  font-size: 15px;
+  height: 44px;
+}
+
+.inner-table :deep(.el-table td.el-table__cell) {
+  font-size: 15px;
+}
+
 /* 颜色配色 */
 .text-red {
   color: #f56c6c;
-  font-weight: 500;
+  font-weight: 600;
+  font-size: 16px;
 }
 
 .text-green {
   color: #67c23a;
-  font-weight: 500;
+  font-weight: 600;
+  font-size: 16px;
 }
 
 .text-gray {
   color: #909399;
+  font-size: 16px;
 }
 
 /* 分页包裹器 */
@@ -639,9 +692,17 @@ onMounted(() => {
 }
 
 .total-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   margin-right: 12px;
+}
+
+.pagination-wrapper :deep(.el-pagination),
+.pagination-wrapper :deep(.el-pagination__total),
+.pagination-wrapper :deep(.el-pager li),
+.pagination-wrapper :deep(.el-pagination__sizes),
+.pagination-wrapper :deep(.el-pagination__jump) {
+  font-size: 15px;
 }
 
 /* 资金行业分析 - 排序和说明栏 */
@@ -652,29 +713,29 @@ onMounted(() => {
 }
 
 .sort-btn-group :deep(.el-radio-button__inner) {
-  font-size: 12px;
-  padding: 6px 14px;
+  font-size: 14px;
+  padding: 8px 16px;
 }
 
 .interact-tip {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   display: flex;
   align-items: center;
 }
 
-/* 7日流动分析排布列 */
+/* 5日流动分析排布列 */
 .industry-grid-container {
-  display: flex;
+  display: grid;
   gap: 12px;
-  overflow-x: auto;
   flex: 1;
-  padding-bottom: 8px;
+  width: 100%;
+  min-height: 0;
 }
 
 .date-column {
-  flex: 1;
-  min-width: 170px;
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   background: #f8f9fc;
@@ -691,26 +752,25 @@ onMounted(() => {
 
 .column-header {
   background: #ffffff;
-  padding: 10px;
+  padding: 12px;
   text-align: center;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 15px;
   color: #303133;
   border-bottom: 1px solid #eaedf3;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .latest-badge {
   background-color: #f56c6c;
   color: #ffffff;
-  font-size: 9px;
-  padding: 1px 4px;
+  font-size: 11px;
+  padding: 2px 6px;
   border-radius: 4px;
   font-weight: normal;
-  transform: scale(0.95);
 }
 
 .column-cards-container {
@@ -720,6 +780,7 @@ onMounted(() => {
   gap: 8px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
   max-height: calc(100vh - 280px);
 }
 
@@ -736,9 +797,9 @@ onMounted(() => {
 /* 行业流动板块卡片 */
 .sector-card {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px;
   background: #ffffff;
   border: 1px solid #e4e7ed;
   border-radius: 8px;
@@ -765,8 +826,8 @@ onMounted(() => {
 }
 
 .card-icon-box {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
   background: #e4e7ed;
   color: #909399;
@@ -774,7 +835,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   transition: all 0.2s;
 }
@@ -804,24 +865,57 @@ onMounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
 }
 
 .card-title {
-  font-size: 13px;
+  font-size: 15px;
   color: #303133;
-  font-weight: bold;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: break-all;
 }
 
 .card-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.metric-item {
   display: flex;
-  gap: 6px;
-  font-size: 10px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  text-align: center;
+}
+
+.metric-label {
+  font-size: 11px;
+  color: #909399;
+  line-height: 1.2;
+  margin-bottom: 2px;
+}
+
+.metric-value {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .metric-vol {
-  color: #909399;
+  color: #606266;
+}
+
+.card-metrics .text-red,
+.card-metrics .text-green,
+.card-metrics .text-gray {
+  font-size: 13px;
 }
 
 </style>
