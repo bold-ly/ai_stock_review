@@ -14,11 +14,17 @@
       <div class="info-grid">
         <div class="grid-header reason-header">涨停原因</div>
         <div class="grid-header info-header">涨停信息</div>
-        <div class="grid-content reason-content">{{ stock.reason }}</div>
-        <div class="grid-content info-content">{{ stock.info }}</div>
+        <div class="grid-content reason-content" :class="{ 'reason-empty': !hasReason }">
+          {{ hasReason ? stock.reason : '暂无原因' }}
+        </div>
+        <div class="grid-content info-content" :title="stock.info">{{ stock.info }}</div>
       </div>
-      <div class="desc-box">
-        {{ stock.desc }}
+      <div class="analysis-box">
+        <div class="analysis-label">涨停分析</div>
+        <div class="analysis-text" :title="analysisText">
+          {{ analysisText }}
+        </div>
+        <div class="analysis-stats">{{ descText }}</div>
       </div>
     </div>
 
@@ -37,14 +43,47 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { StarFilled, Medal, Lightning } from '@element-plus/icons-vue'
 
-defineProps({
+const props = defineProps({
   stock: {
     type: Object,
     required: true,
     default: () => ({})
   }
+})
+
+const hasReason = computed(() => {
+  const r = props.stock.reason
+  return !!r && r !== '--' && r !== '暂无原因' && r.trim() !== ''
+})
+
+// 涨停分析：优先使用后端 F10 公司简介，无则回退为占位文案
+const analysisText = computed(() => {
+  const a = props.stock.analysis
+  return a && a.trim() ? a.trim() : '暂无涨停分析'
+})
+
+// 封板资金（元）+ 换手率（%）格式化为底部摘要
+const descText = computed(() => {
+  const seal = Number(props.stock.sealAmount) || 0
+  const turnover = Number(props.stock.turnoverRate) || 0
+
+  const parts = []
+  if (seal > 0) {
+    if (seal >= 1e8) {
+      parts.push(`封板资金 ${(seal / 1e8).toFixed(2)} 亿`)
+    } else if (seal >= 1e4) {
+      parts.push(`封板资金 ${(seal / 1e4).toFixed(0)} 万`)
+    } else {
+      parts.push(`封板资金 ${seal.toFixed(0)} 元`)
+    }
+  }
+  if (turnover > 0) {
+    parts.push(`换手 ${turnover.toFixed(2)}%`)
+  }
+  return parts.length ? parts.join(' · ') : '--'
 })
 </script>
 
@@ -138,17 +177,51 @@ defineProps({
   border-right: 1px solid #ebeef5;
 }
 
+.reason-content.reason-empty {
+  color: #c0c4cc;
+  font-style: italic;
+}
+
 .info-content {
   color: #303133;
   justify-content: flex-start;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: left;
 }
 
-.desc-box {
-  padding: 8px;
+/* 涨停分析区块（浅米色背景，对齐原型图2） */
+.analysis-box {
+  padding: 8px 10px;
+  background-color: #fdf6ec;
+  border-top: 1px dashed #ebeef5;
+}
+
+.analysis-label {
+  font-size: 12px;
+  font-weight: bold;
+  color: #e6a23c;
+  margin-bottom: 4px;
+}
+
+.analysis-text {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.analysis-stats {
+  margin-top: 6px;
   font-size: 12px;
   color: #e6a23c;
   line-height: 1.5;
-  background-color: #fff;
 }
 
 .card-footer {

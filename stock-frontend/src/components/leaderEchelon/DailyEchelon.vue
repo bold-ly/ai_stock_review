@@ -55,8 +55,8 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in dailyData.rows" :key="row.level">
-              <td class="sticky-col font-bold">
+            <tr v-for="row in dailyData.rows" :key="row.level" :class="'row-level-' + getBoardNum(row.level)">
+              <td class="sticky-col font-bold level-label">
                 <div class="level-box">
                   {{ row.level }}
                   <el-icon class="caret-icon"><CaretBottom /></el-icon>
@@ -74,7 +74,7 @@
                     :class="{ 'is-highlight': searchKeyword && stock.name.includes(searchKeyword) }"
                   >
                     <div class="stock-name-col">
-                      <div class="stock-name" :class="'type-' + (stock.type || 0) + '-bg'">{{ stock.name }}</div>
+                      <div class="stock-name level-name-tag" :title="stock.name">{{ stock.name }}</div>
                       <div class="stock-code">{{ stock.code }}</div>
                     </div>
                     <div class="stock-amount-col">
@@ -95,8 +95,77 @@
       </div>
 
       <div v-else class="single-view">
-        <!-- 单日视图结构预留 -->
-        <el-empty description="单日视图开发中" />
+        <!-- 单日视图：只展示选中日期的数据 -->
+        <template v-if="dailyData.columns.length > 0">
+          <!-- 日期头部 -->
+          <div class="single-day-header">
+            <div class="single-day-date-wrap">
+              <span class="single-day-date">{{ dailyData.columns[0].date }}</span>
+            </div>
+            <div class="single-day-stats">
+              <div class="single-stat-item">
+                <span class="single-stat-label">涨停总数</span>
+                <span class="single-stat-value text-red">{{ dailyData.columns[0].total }}</span>
+              </div>
+              <div class="single-stat-divider"></div>
+              <div class="single-stat-item">
+                <span class="single-stat-label">整体晋级率</span>
+                <span class="single-stat-value text-blue">{{ dailyData.columns[0].rate }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 各板级分组 -->
+          <div class="single-level-list">
+            <div 
+              v-for="row in dailyData.rows" 
+              :key="row.level"
+              :class="'single-level-section row-level-' + getBoardNum(row.level)"
+            >
+              <!-- 板级标题栏 -->
+              <div class="single-level-bar">
+                <span class="single-level-badge">{{ row.level }}</span>
+                <span class="single-level-info">
+                  共 <b>{{ row.cells[0]?.total || 0 }}</b> 只 · 晋级率 <b>{{ row.cells[0]?.rate || '0%' }}</b>
+                </span>
+              </div>
+
+              <!-- 股票卡片网格 -->
+              <div class="single-stock-grid" v-if="row.cells[0]?.stocks?.length > 0">
+                <div 
+                  v-for="stock in row.cells[0].stocks" 
+                  :key="stock.code"
+                  class="single-stock-card"
+                  :class="{ 'is-highlight': searchKeyword && stock.name.includes(searchKeyword) }"
+                >
+                  <div class="single-card-top">
+                    <span class="level-name-tag single-card-name" :title="stock.name">{{ stock.name }}</span>
+                    <span class="single-card-code">{{ stock.code }}</span>
+                  </div>
+                  <div class="single-card-days">
+                    <span class="text-blue">{{ stock.days }}</span>
+                    <span class="text-muted single-card-time">{{ stock.time }}</span>
+                  </div>
+                  <div class="single-card-amounts">
+                    <span class="text-red">封单 {{ stock.seal }}</span>
+                    <span class="text-blue">流通 {{ stock.flow }}</span>
+                  </div>
+                  <div class="single-card-reason">
+                    <span class="single-reason-title">{{ stock.reason || '--' }}</span>
+                    <span class="single-reason-desc text-muted">{{ stock.desc }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 无股票 -->
+              <div v-else class="single-level-empty">
+                <span class="text-muted">暂无股票</span>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <el-empty v-else description="暂无数据" />
       </div>
     </div>
   </div>
@@ -108,7 +177,7 @@ import { Filter, CaretBottom } from '@element-plus/icons-vue'
 import { getDailyEchelon } from '@/api/leaderEchelon'
 
 const queryParams = reactive({
-  date: '2026-06-04',
+  date: new Date().toISOString().slice(0, 10),
   sort: 'seal'
 })
 
@@ -116,6 +185,11 @@ const viewMode = ref('multi')
 const searchKeyword = ref('')
 const loading = ref(false)
 const dailyData = ref({ columns: [], rows: [] })
+
+const getBoardNum = (level) => {
+  const match = String(level).match(/(\d+)/)
+  return match ? parseInt(match[1]) : 0
+}
 
 const fetchData = async () => {
   loading.value = true
@@ -344,4 +418,235 @@ onMounted(() => {
 
 .type-1-bg { background-color: #fdf6ec; color: #e6a23c; }
 .type-0-bg { background-color: transparent; }
+
+/* ── 各板级行颜色主题 ── */
+
+/* 3板 — 橙色系 */
+.row-level-3 .level-label { background-color: #e6a23c; color: #fff; }
+.row-level-3 .level-name-tag { background-color: #faecd8; color: #cf8a15; }
+.row-level-3 .cell-stats { background-color: #fef9ef; }
+
+/* 4板 — 蓝色系 */
+.row-level-4 .level-label { background-color: #3498db; color: #fff; }
+.row-level-4 .level-name-tag { background-color: #ecf5ff; color: #2980b9; }
+.row-level-4 .cell-stats { background-color: #f7fbfe; }
+
+/* 5板 — 绿色系 */
+.row-level-5 .level-label { background-color: #2ecc71; color: #fff; }
+.row-level-5 .level-name-tag { background-color: #edfbf3; color: #27ae60; }
+.row-level-5 .cell-stats { background-color: #f7fef9; }
+
+/* 6板 — 青绿系 */
+.row-level-6 .level-label { background-color: #1abc9c; color: #fff; }
+.row-level-6 .level-name-tag { background-color: #e8f8f5; color: #16a085; }
+.row-level-6 .cell-stats { background-color: #f5fdfb; }
+
+/* 7板 — 紫色系 */
+.row-level-7 .level-label { background-color: #9b59b6; color: #fff; }
+.row-level-7 .level-name-tag { background-color: #f6effb; color: #8e44ad; }
+.row-level-7 .cell-stats { background-color: #fcf9fd; }
+
+/* 8板 — 深红系 */
+.row-level-8 .level-label { background-color: #e74c3c; color: #fff; }
+.row-level-8 .level-name-tag { background-color: #fdf0ee; color: #c0392b; }
+.row-level-8 .cell-stats { background-color: #fef8f7; }
+
+/* 9板+ — 深紫系 */
+.row-level-9 .level-label,
+.row-level-10 .level-label { background-color: #34495e; color: #fff; }
+.row-level-9 .level-name-tag,
+.row-level-10 .level-name-tag { background-color: #eef0f3; color: #2c3e50; }
+.row-level-9 .cell-stats,
+.row-level-10 .cell-stats { background-color: #fafbfc; }
+
+/* 通用 level-label 样式覆盖 */
+.level-label {
+  color: #fff !important;
+  font-size: 15px;
+}
+.level-label .caret-icon {
+  color: rgba(255,255,255,0.7);
+}
+.level-name-tag {
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+/* ── 单日视图样式 ── */
+
+.single-view {
+  min-height: 200px;
+}
+
+/* 日期头部 */
+.single-day-header {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 8px;
+  margin-bottom: 20px;
+  color: #fff;
+}
+.single-day-date-wrap {
+  flex-shrink: 0;
+}
+.single-day-date {
+  font-size: 22px;
+  font-weight: bold;
+  color: #fff;
+}
+.single-day-stats {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.single-stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.single-stat-label {
+  font-size: 12px;
+  color: rgba(255,255,255,0.7);
+}
+.single-stat-value {
+  font-size: 20px;
+  font-weight: bold;
+  color: #fff !important;
+}
+.single-stat-divider {
+  width: 1px;
+  height: 30px;
+  background: rgba(255,255,255,0.3);
+}
+
+/* 板级分组 */
+.single-level-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.single-level-section {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #ebeef5;
+}
+
+/* 板级标题栏 */
+.single-level-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+.single-level-badge {
+  font-size: 16px;
+  font-weight: bold;
+  color: #fff;
+  padding: 4px 14px;
+  border-radius: 6px;
+}
+.single-level-info {
+  font-size: 13px;
+  color: #606266;
+}
+.single-level-info b {
+  color: #303133;
+}
+
+/* 给 badge 绑定各板级颜色 */
+.row-level-3 .single-level-badge { background-color: #e6a23c; }
+.row-level-3 .single-level-bar { background-color: #fef9ef; }
+.row-level-4 .single-level-badge { background-color: #3498db; }
+.row-level-4 .single-level-bar { background-color: #f7fbfe; }
+.row-level-5 .single-level-badge { background-color: #2ecc71; }
+.row-level-5 .single-level-bar { background-color: #f7fef9; }
+.row-level-6 .single-level-badge { background-color: #1abc9c; }
+.row-level-6 .single-level-bar { background-color: #f5fdfb; }
+.row-level-7 .single-level-badge { background-color: #9b59b6; }
+.row-level-7 .single-level-bar { background-color: #fcf9fd; }
+.row-level-8 .single-level-badge { background-color: #e74c3c; }
+.row-level-8 .single-level-bar { background-color: #fef8f7; }
+.row-level-9 .single-level-badge,
+.row-level-10 .single-level-badge { background-color: #34495e; }
+.row-level-9 .single-level-bar,
+.row-level-10 .single-level-bar { background-color: #fafbfc; }
+
+/* 股票卡片网格 */
+.single-stock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  padding: 14px 16px;
+  background: #fff;
+}
+.single-stock-card {
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  padding: 12px;
+  transition: all 0.2s;
+  background: #fff;
+}
+.single-stock-card:hover {
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  transform: translateY(-1px);
+}
+.single-stock-card.is-highlight {
+  background-color: #ecf5ff;
+  border-color: #409eff;
+}
+.single-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.single-card-name {
+  font-size: 14px;
+  font-weight: bold;
+}
+.single-card-code {
+  font-size: 12px;
+  color: #909399;
+}
+.single-card-days {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.single-card-time {
+  font-size: 11px;
+}
+.single-card-amounts {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.single-card-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px dashed #ebeef5;
+}
+.single-reason-title {
+  font-size: 13px;
+  font-weight: bold;
+  color: #303133;
+}
+.single-reason-desc {
+  font-size: 11px;
+}
+
+/* 无股票 */
+.single-level-empty {
+  padding: 20px;
+  text-align: center;
+  background: #fff;
+}
 </style>

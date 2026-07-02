@@ -132,7 +132,17 @@ import * as echarts from 'echarts'
 import StockCard from '@/components/LeaderConsecutive/StockCard.vue'
 import { getLeaderConsecutiveChart, getLeaderConsecutiveTable } from '@/api/leaderConsecutive'
 
-const dateRange = ref(['2026-05-06', '2026-06-01'])
+// 默认时间范围：结束日期=今天，开始日期=今天往前推 30 天
+const _formatDate = (d) => {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+const _today = new Date()
+const _start = new Date()
+_start.setDate(_start.getDate() - 30)
+const dateRange = ref([_formatDate(_start), _formatDate(_today)])
 const autoRefresh = ref(false)
 const loading = ref(false)
 
@@ -168,13 +178,13 @@ const fetchData = async (silent = false) => {
       getLeaderConsecutiveChart({ start: dateRange.value[0], end: dateRange.value[1] }),
       getLeaderConsecutiveTable({ start: dateRange.value[0], end: dateRange.value[1] })
     ])
-    
-    if (chartRes.code === 200) {
+
+    if (chartRes && chartRes.success) {
       chartDataObj = chartRes.data
       renderChart()
     }
-    
-    if (tableRes.code === 200) {
+
+    if (tableRes && tableRes.success) {
       // 初始化展开状态
       tableData.value = tableRes.data.map(item => ({
         ...item,
@@ -276,6 +286,7 @@ const renderChart = () => {
       {
         name: '连板第一名',
         type: 'line',
+        smooth: true,
         data: chartDataObj.series.first,
         symbol: 'circle',
         symbolSize: 8,
@@ -298,6 +309,7 @@ const renderChart = () => {
       {
         name: '连板第二名',
         type: 'line',
+        smooth: true,
         data: chartDataObj.series.second,
         symbol: 'circle',
         symbolSize: 8,
@@ -320,6 +332,7 @@ const renderChart = () => {
       {
         name: '300/688最高板',
         type: 'line',
+        smooth: true,
         data: chartDataObj.series.highest300,
         symbol: 'circle',
         symbolSize: 8,

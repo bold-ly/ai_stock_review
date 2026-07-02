@@ -326,10 +326,28 @@ async def health_check():
 if __name__ == "__main__":
     import uvicorn
     logger.info("使用uvicorn启动服务器")
+    # 只监视源码目录，排除 logs/cache 等运行时输出目录，
+    # 否则应用自己写日志/缓存会反复触发 reload，导致服务永远启动不完
+    reload_kwargs = {}
+    if settings.DEBUG:
+        reload_kwargs = {
+            "reload_dirs": ["api", "core", "services", "models", "stock_ai_system"],
+            # 注意：watchfiles 的 glob 匹配需要覆盖嵌套目录，
+            # __pycache__/* 只能匹配根级，匹配不到 services/__pycache__/ 这类子目录，
+            # 会导致 .pyc 不断生成 → 不断触发 reload → 服务永远启动不完
+            "reload_excludes": [
+                "logs", "cache",
+                "*.log", "*.pyc",
+                "**/__pycache__", "__pycache__",
+                "**/__pycache__/**", "__pycache__/**",
+                "*.json",
+            ],
+        }
     uvicorn.run(
         "main:app",
         host=settings.HOST,
         port=settings.PORT,
         reload=settings.DEBUG,
-        log_level="info"
+        log_level="info",
+        **reload_kwargs,
     )

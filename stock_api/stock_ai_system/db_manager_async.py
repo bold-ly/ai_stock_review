@@ -1062,6 +1062,58 @@ class AsyncDatabaseManager:
             logger.error(f"读取市场情绪数据错误: {e}")
             return None
 
+    async def get_sentiment_cycle(self, start_date: date, end_date: date) -> list:
+        """
+        获取区间内每个交易日的情绪周期数据（用于情绪周期图）。
+        以 market_sentiment 为主表，LEFT JOIN limit_board_statistics 和 qmt_market_metrics，
+        每个表取该交易日最新一条记录。返回按 trade_date 升序的 dict 列表。
+        """
+        try:
+            sql = """
+                SELECT
+                    ms.trade_date,
+                    ms.limit_up_count, ms.limit_down_count,
+                    ms.max_continuous_board, ms.continuous_board_rate, ms.bomb_rate,
+                    lbs.bomb_count, lbs.two_board, lbs.three_board, lbs.high_board,
+                    qmm.total_amount, qmm.up_count AS mkt_up, qmm.down_count AS mkt_down,
+                    sik.change_pct
+                FROM (
+                    SELECT trade_date, MAX(trade_time) AS mt
+                    FROM market_sentiment
+                    WHERE trade_date BETWEEN %s AND %s
+                    GROUP BY trade_date
+                ) m
+                JOIN market_sentiment ms ON ms.trade_date = m.trade_date AND ms.trade_time = m.mt
+                LEFT JOIN (
+                    SELECT trade_date, MAX(trade_time) AS mt
+                    FROM limit_board_statistics
+                    WHERE trade_date BETWEEN %s AND %s
+                    GROUP BY trade_date
+                ) l ON l.trade_date = ms.trade_date
+                LEFT JOIN limit_board_statistics lbs
+                    ON lbs.trade_date = l.trade_date AND lbs.trade_time = l.mt
+                LEFT JOIN (
+                    SELECT trade_date, MAX(trade_time) AS mt
+                    FROM qmt_market_metrics
+                    WHERE trade_date BETWEEN %s AND %s
+                    GROUP BY trade_date
+                ) q ON q.trade_date = ms.trade_date
+                LEFT JOIN qmt_market_metrics qmm
+                    ON qmm.trade_date = q.trade_date AND qmm.trade_time = q.mt
+                LEFT JOIN sh_index_kline sik ON sik.trade_date = ms.trade_date
+                ORDER BY ms.trade_date ASC
+            """
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(sql, (start_date, end_date,
+                                               start_date, end_date,
+                                               start_date, end_date))
+                    rows = await cursor.fetchall()
+            return rows or []
+        except Exception as e:
+            logger.error(f"读取情绪周期区间数据错误: {e}")
+            return []
+
     # ══════════════════════════════════════════════════════════
     #  涨跌停分时数据
     # ══════════════════════════════════════════════════════════

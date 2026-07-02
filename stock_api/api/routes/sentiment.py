@@ -213,6 +213,23 @@ async def get_limit_down_data(
         raise HTTPException(status_code=500, detail=f"获取跌停板数据失败: {str(e)}")
 
 
+@router.get("/cycle", response_model=BaseResponse)
+async def get_sentiment_cycle(
+    start_date: str = Query(..., description="开始日期(YYYY-MM-DD)", alias="startDate"),
+    end_date: str = Query(..., description="结束日期(YYYY-MM-DD)", alias="endDate")
+):
+    """获取情绪周期图数据（区间多日，来自数据库）"""
+    try:
+        data = await sentiment_service.get_sentiment_cycle(start_date, end_date)
+        return BaseResponse(
+            success=True,
+            message=f"获取情绪周期数据成功，共{len(data)}个交易日",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取情绪周期数据失败: {str(e)}")
+
+
 @router.get("/timeseries", response_model=BaseResponse)
 async def get_limit_timeseries(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5)

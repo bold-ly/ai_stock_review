@@ -31,7 +31,7 @@
           @click="toggleType(i)"
         >
           <div class="color-box" :class="'type-' + i"></div>
-          <span>反包{{ i }}板</span>
+          <span>{{ i }}板</span>
         </div>
         <span class="legend-tip">注：该表可通过点击图标控制是否显示对应颜色（要做交互），被点击关闭的要由原来的颜色变白底黑字</span>
       </div>
@@ -51,9 +51,10 @@
             <tr v-for="(row, rIndex) in matrixData.rows" :key="rIndex">
               <td class="sticky-col font-bold">{{ row.level }}</td>
               <td v-for="(cell, cIndex) in row.cells" :key="cIndex">
-                <div v-if="cell" class="cell-box" :class="getCellClass(cell)">
+                <div v-if="cell && isTypeActive(rIndex + 1)" class="cell-box" :class="getCellClass(cell, rIndex + 1)" :title="cell.text">
                   {{ cell.text }}
                 </div>
+                <div v-else-if="cell && !isTypeActive(rIndex + 1)" class="cell-hidden"></div>
                 <div v-else class="cell-empty">-</div>
               </td>
             </tr>
@@ -70,7 +71,7 @@ import { Filter } from '@element-plus/icons-vue'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 
 const queryParams = reactive({
-  date: '2026-06-04',
+  date: new Date().toISOString().slice(0, 10),
   days: '30'
 })
 
@@ -87,10 +88,15 @@ const toggleType = (type) => {
   }
 }
 
-const getCellClass = (cell) => {
-  if (!cell.type) return 'default-cell'
-  if (!activeTypes.value.includes(cell.type)) return 'disabled-cell'
-  return `type-${cell.type}-bg`
+const getCellClass = (cell, boardLevel) => {
+  // 根据行板级确定颜色类型：1~6板各自对应 type-1~type-6，7板以上用 type-6
+  const type = Math.min(boardLevel, 6)
+  return `type-${type}-bg`
+}
+
+const isTypeActive = (boardLevel) => {
+  const type = Math.min(boardLevel, 6)
+  return activeTypes.value.includes(type)
 }
 
 const fetchData = async () => {
@@ -185,8 +191,8 @@ onMounted(() => {
 .type-2, .type-2-bg { background-color: #8e44ad; color: #fff; }
 .type-3, .type-3-bg { background-color: #e6a23c; color: #fff; }
 .type-4, .type-4-bg { background-color: #3498db; color: #fff; }
-.type-5, .type-5-bg { background-color: #a2d9ce; color: #fff; }
-.type-6, .type-6-bg { background-color: #76d7c4; color: #fff; }
+.type-5, .type-5-bg { background-color: #2ecc71; color: #fff; }
+.type-6, .type-6-bg { background-color: #1abc9c; color: #fff; }
 
 .legend-item.is-disabled .color-box {
   background-color: #f0f2f5 !important;
@@ -243,6 +249,9 @@ onMounted(() => {
 }
 .cell-box:hover {
   opacity: 0.8;
+}
+.cell-hidden {
+  min-height: 20px;
 }
 .default-cell {
   background-color: transparent;

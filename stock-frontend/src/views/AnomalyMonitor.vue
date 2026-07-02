@@ -83,8 +83,6 @@ import MonitorPoolTable from '@/components/anomaly/MonitorPoolTable.vue'
 import AbnormalRadarTable from '@/components/anomaly/AbnormalRadarTable.vue'
 import { getSevereMonitor, getMonitorPool, getRadarRank } from '@/api/anomaly'
 
-const useMock = ref(false)
-
 const loading = ref(false)
 const updateTime = ref('')
 const cards = ref([])
@@ -92,53 +90,10 @@ const monitorPoolList = ref([])
 const monitorPoolTotal = ref(0)
 const radarRankList = ref([])
 
-// === 模拟数据 ===
-const mockData = {
-  updateTime: '2026-05-25 09:30:00',
-  cards: [
-    { name: '立方数科', code: '300044', status: '临界', todayChange: 3.45, rangeDeviation: -46.70, window: '7日周期', abnormalGain: 10.13, threshold: '收盘涨幅偏离值达5.50%' },
-    { name: '法尔胜', code: '000890', status: '临界', todayChange: -2.18, rangeDeviation: 23.50, window: '5日周期', abnormalGain: -5.67, threshold: '区间偏离超20%' },
-    { name: '津药药业', code: '600488', status: '临界', todayChange: 1.23, rangeDeviation: -15.80, window: '10日周期', abnormalGain: 8.92, threshold: '收盘涨幅偏离值达7.00%' },
-    { name: '中毅达', code: '600610', status: '临界', todayChange: 5.67, rangeDeviation: 12.30, window: '7日周期', abnormalGain: 3.45, threshold: '异动频率达3次' },
-    { name: '河化股份', code: '000953', status: '临界', todayChange: -0.89, rangeDeviation: -32.10, window: '5日周期', abnormalGain: 15.20, threshold: '区间偏离超30%' },
-    { name: '华钰矿业', code: '601020', status: '临界', todayChange: -3.21, rangeDeviation: 18.60, window: '10日周期', abnormalGain: -7.89, threshold: '异动频率达5次' },
-    { name: '大西洋', code: '600558', status: '已触发', todayChange: 8.90, rangeDeviation: -52.40, window: '7日周期', abnormalGain: 21.30, threshold: '收盘涨幅偏离值达5.50%' },
-    { name: '金牛化工', code: '600722', status: '临界', todayChange: 2.56, rangeDeviation: -8.90, window: '5日周期', abnormalGain: 4.78, threshold: '区间偏离超15%' },
-  ],
-  monitorPool: {
-    total: 5,
-    list: [
-      { code: '000890', name: '法尔胜', startDate: '2026-04-08', endDate: '2026-04-21', status: '动态发布' },
-      { code: '600302', name: '标准股份', startDate: '2026-04-10', endDate: '2026-04-23', status: '动态发布' },
-      { code: '600468', name: '百利电气', startDate: '2026-04-12', endDate: '2026-04-25', status: '动态发布' },
-      { code: '603789', name: '星光农机', startDate: '2026-04-15', endDate: '2026-04-28', status: '动态发布' },
-      { code: '603949', name: '雪龙集团', startDate: '2026-04-18', endDate: '2026-05-01', status: '动态发布' },
-    ],
-  },
-  radarRank: {
-    list: [
-      { rank: 1, code: '600488', name: '津药药业', gain: 9.32, price: 6.42, maxDeviation: 0.00, abnormalCount: 3 },
-      { rank: 2, code: '600329', name: '天药股份', gain: 7.85, price: 5.18, maxDeviation: 0.00, abnormalCount: 2 },
-      { rank: 3, code: '002099', name: '海翔药业', gain: 6.54, price: 8.93, maxDeviation: 0.00, abnormalCount: 2 },
-      { rank: 4, code: '002817', name: '康惠制药', gain: 5.21, price: 12.67, maxDeviation: 0.00, abnormalCount: 1 },
-      { rank: 5, code: '300254', name: '仟源医药', gain: -3.18, price: 9.35, maxDeviation: 0.00, abnormalCount: 1 },
-    ],
-  },
-}
-
 function formatNow() {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-}
-
-async function loadMockData() {
-  await new Promise((resolve) => setTimeout(resolve, 400))
-  cards.value = mockData.cards
-  updateTime.value = mockData.updateTime
-  monitorPoolList.value = mockData.monitorPool.list.slice(0, 5)
-  monitorPoolTotal.value = mockData.monitorPool.total
-  radarRankList.value = mockData.radarRank.list.slice(0, 5)
 }
 
 async function loadApiData() {
@@ -164,11 +119,7 @@ async function loadApiData() {
 async function loadAllData() {
   loading.value = true
   try {
-    if (useMock.value) {
-      await loadMockData()
-    } else {
-      await loadApiData()
-    }
+    await loadApiData()
   } catch (err) {
     console.error('加载严重异动监控数据失败:', err)
     ElMessage.warning('部分数据加载失败')
