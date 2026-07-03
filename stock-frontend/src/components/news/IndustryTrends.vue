@@ -50,41 +50,49 @@ defineProps({
 .industry-trends {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  gap: 0;
 }
 
 .trend-card {
-  background: var(--card-bg-color);
-  border-radius: 10px;
-  padding: 18px 20px 0;
-  border: 1px solid var(--border-color-light);
   position: relative;
+  background: var(--dash-box-bg);
+  border-radius: 0;
+  padding: 18px 20px 0;
+  border: none;
   overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
+.trend-card:not(:nth-child(3n))::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: 0;
+  bottom: 12px;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
 .trend-card:hover {
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
-  transform: translateY(-3px);
+  background: var(--dash-box-hover);
 }
 
 /* 生命周期颜色 */
 .card-growth {
   border-top: 3px solid #409EFF;
-  background: var(--dash-box-bg);
 }
 
 .card-mature {
-  border-top: 3px solid #909399;
-  background: var(--dash-box-bg);
+  border-top: 3px solid var(--dash-grid-border-accent);
 }
 
 .card-sentiment {
   border-top: 3px solid #F56C6C;
-  background: var(--dash-box-bg);
 }
 
 /* 卡片头部 */
@@ -106,13 +114,13 @@ defineProps({
 }
 
 .card-name {
-  font-size: 17px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
   color: var(--text-color-primary);
 }
 
 .lifecycle-tag {
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
@@ -126,8 +134,8 @@ defineProps({
 }
 
 .lc-mature {
-  background: rgba(144, 147, 153, 0.1);
-  color: var(--text-color-regular);
+  background: rgba(64, 158, 255, 0.08);
+  color: var(--dash-text-sub);
 }
 
 .lc-sentiment {
@@ -142,12 +150,12 @@ defineProps({
 }
 
 .card-tag {
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
   padding: 2px 8px;
   border-radius: 4px;
   background: var(--dash-box-hover);
-  color: var(--text-color-regular);
-  border: 1px solid var(--border-color-light);
+  color: var(--dash-text-label);
+  border: 1px solid var(--dash-grid-border);
 }
 
 /* 卡片主体 */
@@ -169,14 +177,13 @@ defineProps({
 }
 
 .feature-label {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  text-transform: uppercase;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
   letter-spacing: 0.5px;
 }
 
 .feature-text {
-  font-size: 14px;
+  font-size: var(--dash-content);
   color: var(--text-color-primary);
   font-weight: 500;
   line-height: 1.5;
@@ -189,22 +196,21 @@ defineProps({
 }
 
 .insight-label {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  text-transform: uppercase;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
   letter-spacing: 0.5px;
 }
 
 .insight-text {
-  font-size: 14px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
   line-height: 1.7;
   margin: 0;
 }
 
 .card-bottom-bar {
   height: 3px;
-  border-radius: 0 0 10px 10px;
+  border-radius: 0;
   margin: 0 -20px;
   opacity: 0.5;
 }
@@ -212,8 +218,8 @@ defineProps({
 .no-data {
   grid-column: 1 / -1;
   text-align: center;
-  color: var(--text-color-placeholder);
-  font-size: 14px;
+  color: var(--dash-text-sub);
+  font-size: var(--dash-content);
   padding: 40px;
 }
 
@@ -222,11 +228,39 @@ defineProps({
   .industry-trends {
     grid-template-columns: repeat(2, 1fr);
   }
+  .trend-card:nth-child(3n)::after {
+    display: block;
+  }
+  .trend-card:nth-child(2n)::after {
+    display: none;
+  }
+  .trend-card:nth-child(-n + 2)::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .trend-card:nth-child(n + 3)::before {
+    display: none;
+  }
 }
 
 @media (max-width: 768px) {
   .industry-trends {
     grid-template-columns: 1fr;
+  }
+  .trend-card::after,
+  .trend-card::before {
+    display: none !important;
+  }
+  .trend-card:not(:last-child) {
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-grid-h-line) 1;
   }
 }
 </style>

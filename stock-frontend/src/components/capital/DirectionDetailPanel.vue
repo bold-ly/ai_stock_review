@@ -1,13 +1,11 @@
 <template>
   <div class="detail-panel">
     <div class="panel-header">
-      <div class="panel-title">{{ sectorName }} · 板块详情</div>
+      <span class="panel-title">{{ sectorName }} · 板块详情</span>
     </div>
-    
+
     <div class="panel-body">
-      <!-- 汇总卡片 -->
       <div class="summary-cards">
-        <!-- 参与游资与股票信息 -->
         <div class="summary-row">
           <div class="summary-item">
             <div class="summary-label">参与游资</div>
@@ -26,9 +24,8 @@
             <div class="summary-value text-green">{{ formatMoney(detail.totalSell) }}万</div>
           </div>
         </div>
-        
-        <!-- 净额与占比 -->
-        <div class="summary-row mt-16">
+
+        <div class="summary-row summary-row-divider">
           <div class="summary-item">
             <div class="summary-label">净额</div>
             <div class="summary-value" :class="detail.netAmount > 0 ? 'text-red' : 'text-green'">
@@ -46,25 +43,28 @@
         </div>
       </div>
 
-      <!-- 搜索区 -->
       <div class="search-bar">
         <el-input
           v-model="searchQuery"
           placeholder="搜索游资名称..."
           prefix-icon="Search"
           clearable
-          @input="handleSearch"
           class="search-input"
+          @input="handleSearch"
         />
-        <el-button type="primary" plain @click="handleSearch">搜索</el-button>
+        <button class="search-btn" @click="handleSearch">搜索</button>
       </div>
 
-      <!-- 表格区 -->
       <div class="list-container">
-        <el-table :data="filteredList" style="width: 100%; flex: 1; height: 100%;" height="100%" v-loading="loading">
+        <el-table
+          :data="filteredList"
+          style="width: 100%"
+          :height="tableHeight"
+          v-loading="loading"
+        >
           <el-table-column prop="hotMoneyName" label="游资名称" min-width="150">
             <template #default="scope">
-              <el-link type="primary" :underline="false">{{ scope.row.hotMoneyName }}</el-link>
+              <span class="hot-money-name">{{ scope.row.hotMoneyName }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="buyAmount" label="买入金额(万)" width="120">
@@ -90,8 +90,9 @@
             </template>
           </el-table-column>
         </el-table>
-        <!-- 分页 -->
-         <div class="pagination-wrapper">
+
+        <div class="pagination-wrapper">
+          <span class="total-text">共{{ totalFiltered }}条</span>
           <el-pagination
             v-model:current-page="currentPage"
             v-model:page-size="pageSize"
@@ -135,11 +136,16 @@ const props = defineProps({
 const searchQuery = ref('')
 const currentPage = ref(1)
 const pageSize = ref(10)
+const tableHeight = 280
 
-watch(() => props.detail, () => {
+watch(
+  () => props.detail,
+  () => {
     currentPage.value = 1
     searchQuery.value = ''
-}, { deep: true })
+  },
+  { deep: true }
+)
 
 const handleSearch = () => {
   currentPage.value = 1
@@ -165,30 +171,33 @@ const formatMoney = (val) => {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .detail-panel {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 12px;
-  box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 100%;
+  background: transparent;
 }
 
 .panel-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border-color-lighter);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 56px;
+  padding: 14px 20px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .panel-title {
-  font-size: 18px;
-  font-weight: bold;
+  font-size: var(--dash-card-title);
+  font-weight: 600;
   color: var(--text-color-primary);
 }
 
 .panel-body {
-  padding: 20px;
+  padding: 16px 20px 20px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -197,10 +206,11 @@ const formatMoney = (val) => {
 
 .summary-cards {
   background-color: var(--dash-box-bg);
-  border: 1px solid var(--border-color-lighter);
+  border: 1px solid var(--dash-grid-border);
   border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 20px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  flex-shrink: 0;
 }
 
 .summary-row {
@@ -208,28 +218,31 @@ const formatMoney = (val) => {
   justify-content: space-around;
   align-items: center;
   text-align: center;
+  gap: 8px;
 }
 
-.mt-16 {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px dashed var(--border-color-lighter);
+.summary-row-divider {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dash-grid-border);
 }
 
 .summary-item {
   flex: 1;
+  min-width: 0;
 }
 
 .summary-label {
-  font-size: 15px;
-  color: var(--text-color-secondary);
-  margin-bottom: 8px;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
+  margin-bottom: 6px;
 }
 
 .summary-value {
-  font-size: 24px;
-  font-weight: bold;
+  font-size: var(--dash-content);
+  font-weight: 700;
   color: var(--dash-number);
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .text-red {
@@ -242,13 +255,41 @@ const formatMoney = (val) => {
 
 .search-bar {
   display: flex;
-  margin-bottom: 16px;
-  gap: 12px;
+  margin-bottom: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .search-input {
   flex: 1;
   max-width: 300px;
+}
+
+.search-input :deep(.el-input__wrapper) {
+  background-color: var(--dash-box-bg);
+  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+}
+
+.search-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-link);
+  background: transparent;
+  color: var(--dash-link);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.search-btn:hover {
+  background: var(--dash-box-hover);
+}
+
+.hot-money-name {
+  color: var(--dash-link);
+  font-weight: 600;
+  font-size: var(--dash-content-sm);
 }
 
 .list-container {
@@ -259,17 +300,38 @@ const formatMoney = (val) => {
 }
 
 .pagination-wrapper {
-  margin-top: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dash-grid-border);
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.total-text {
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  margin-right: 14px;
 }
 
 :deep(.el-table th.el-table__cell) {
   background-color: var(--dash-box-bg);
-  color: var(--text-color-regular);
-  font-weight: 500;
+  color: var(--dash-text-label);
+  font-weight: 700;
+  font-size: var(--dash-content-sm);
 }
+
+:deep(.el-table td.el-table__cell) {
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+}
+
 :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
   background-color: var(--dash-box-hover);
+}
+
+:deep(.el-pagination.is-background .el-pager li.is-active) {
+  background: var(--dash-link);
 }
 </style>

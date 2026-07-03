@@ -97,7 +97,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Refresh, HelpFilled, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
+import { getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -227,29 +227,29 @@ function initChart() {
       borderColor: t.axisLineColor,
       borderWidth: 1,
       padding: [12, 16],
-      textStyle: { color: t.textColor, fontSize: 15 },
+      textStyle: { color: t.textColor, fontSize: getChartFontSize('tooltip') },
       axisPointer: { type: 'line', lineStyle: { color: t.axisLineColor, type: 'dashed' } },
       formatter: (params) => {
         if (!params || !params.length) return ''
         let timeLabel = params[0].axisValue
         if (timeLabel === '11:30') timeLabel = '11:30/13:00'
         
-        let html = `<div style="font-size:17px;color:${t.textColor};opacity:0.7;margin-bottom:10px;">${timeLabel}</div>`
+        let html = `<div style="font-size:${getChartFontSize('tooltip') + 1}px;color:${t.textColor};opacity:0.7;margin-bottom:10px;">${timeLabel}</div>`
         params.forEach(p => {
           if (p.value === null) return
           const color = p.seriesIndex === 0 ? '#E11B1B' : '#00805A'
           html += `<div style="display:flex;align-items:center;justify-content:space-between;min-width:120px;margin-bottom:6px;">
             <div style="display:flex;align-items:center;">
               <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:8px;"></span>
-              <span style="color:${t.textColor};font-size:16px;">${p.seriesName}</span>
+              <span style="color:${t.textColor};font-size:${getChartFontSize('tooltip')}px;">${p.seriesName}</span>
             </div>
-            <span style="font-weight:bold;font-size:18px;color:${t.textColor};">${p.value}</span>
+            <span style="font-weight:bold;font-size:${getChartFontSize('tooltip') + 2}px;color:${t.textColor};">${p.value}</span>
           </div>`
         })
         return html
       }
     },
-    grid: { left: '2%', right: '2%', bottom: '5%', top: '10%', containLabel: true },
+    grid: chartGrid('compact'),
     xAxis: {
       type: 'category',
       data: [],
@@ -258,7 +258,7 @@ function initChart() {
       axisTick: { show: false },
       axisLabel: { 
         color: t.textColor, 
-        fontSize: 14,
+        fontSize: getChartFontSize('axis'),
         showMinLabel: true,
         showMaxLabel: true,
         alignMinLabel: 'left',
@@ -340,6 +340,7 @@ function updateChart(data) {
     xAxis: { data: fullTimes },
     series: [{ data: ups }, { data: downs }]
   })
+  requestAnimationFrame(() => chartInstance?.resize())
 }
 
 // 数据获取
@@ -425,8 +426,8 @@ defineExpose({ refreshData: fetchData })
 
 <style scoped>
 .sentiment-card {
-  min-height: 400px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   border: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
@@ -451,7 +452,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .card-title {
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
   color: var(--text-color-primary);
 }
@@ -472,11 +473,13 @@ defineExpose({ refreshData: fetchData })
 }
 
 .cycle-btn {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: var(--dash-link);
 }
 
 .card-content {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -485,18 +488,19 @@ defineExpose({ refreshData: fetchData })
 .temperature-section {
   display: flex;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
 }
 
 .temp-label {
-  font-size: 17px;
+  font-size: var(--dash-label);
   font-weight: 600;
   color: var(--text-color-primary);
   margin-right: 12px;
 }
 
 .temp-phase-tag {
-  font-size: 14px;
+  font-size: var(--dash-content);
   padding: 4px 12px;
   border-radius: 14px;
   margin-right: 20px;
@@ -539,20 +543,21 @@ defineExpose({ refreshData: fetchData })
 }
 
 .temp-value {
-  font-size: 36px;
+  font-size: var(--dash-number-hero);
   font-weight: bold;
 }
 
 .temp-unit {
-  font-size: 16px;
+  font-size: var(--dash-number-unit);
   margin-left: 2px;
 }
 
 /* 指标卡片区域 */
 .metrics-row {
   display: flex;
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 12px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
 }
 
 .metric-card {
@@ -560,8 +565,12 @@ defineExpose({ refreshData: fetchData })
   background: var(--dash-metric-bg);
   border: 1px solid var(--dash-metric-border);
   border-radius: 8px;
-  padding: 16px;
+  padding: 14px 16px;
   transition: all 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 96px;
 }
 
 .metric-card:hover {
@@ -569,7 +578,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .metric-label {
-  font-size: 15px;
+  font-size: var(--dash-label);
   color: var(--text-color-regular);
   margin-bottom: 16px;
 }
@@ -581,18 +590,18 @@ defineExpose({ refreshData: fetchData })
 }
 
 .metric-value {
-  font-size: 28px;
+  font-size: var(--dash-number-metric);
   font-weight: bold;
   line-height: 1;
 }
 
 .metric-unit {
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   margin-left: 4px;
 }
 
 .metric-sub {
-  font-size: 14px;
+  font-size: var(--dash-content);
   color: var(--text-color-secondary);
 }
 
@@ -601,7 +610,7 @@ defineExpose({ refreshData: fetchData })
 .neutral { color: #606266; }
 
 .limit-split {
-  font-size: 26px;
+  font-size: var(--dash-number-metric);
 }
 
 .up-num { color: #E11B1B; }
@@ -610,9 +619,11 @@ defineExpose({ refreshData: fetchData })
 
 /* 图表区域 */
 .chart-container {
-  height: 220px;
+  flex: 1;
+  min-height: 240px;
   width: 100%;
   margin-bottom: 16px;
+  overflow: visible;
 }
 
 .sentiment-chart {
@@ -629,16 +640,18 @@ defineExpose({ refreshData: fetchData })
   align-items: flex-start;
   gap: 8px;
   border: 1px solid var(--border-color-lighter);
+  margin-top: auto;
+  flex-shrink: 0;
 }
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   color: var(--text-color-primary);
 }
 
 .ai-text {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: var(--dash-ai-text);
   line-height: 1.5;
 }

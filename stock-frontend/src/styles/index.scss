@@ -4,6 +4,7 @@
 @use "./themes/tech.scss";
 @use "./themes/tech-surfaces.scss";
 @use "./dashboard-theme.scss";
+@use "./typography.scss";
 
 // 全局重置样式
 * {
@@ -194,7 +195,7 @@ html, body {
   }
   
   .error-text {
-    font-size: 14px;
+    font-size: var(--font-size-base);
   }
 }
 
@@ -214,6 +215,6 @@ html, body {
   }
   
   .empty-text {
-    font-size: 14px;
+    font-size: var(--font-size-base);
   }
 }

@@ -64,7 +64,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { chartTooltip, chartXAxis, chartYAxis, getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
+import { chartTooltip, chartXAxis, chartYAxis, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -143,22 +143,18 @@ const initChart = () => {
                 <div>价格: <span style="font-weight:bold;">${val}</span></div>`
       }
     },
-    grid: {
-      left: '1%',
-      right: '6%',
-      bottom: '5%',
-      top: '10%',
-      containLabel: true
-    },
+    grid: chartGrid('intraday'),
     xAxis: {
       ...chartXAxis(),
       data: [],
       boundaryGap: false,
       axisLabel: {
         color: getChartTheme().textColor,
-        fontSize: 13,
+        fontSize: getChartFontSize('axis'),
         showMinLabel: true,
         showMaxLabel: true,
+        alignMinLabel: 'left',
+        alignMaxLabel: 'right',
         interval: (index, value) => ['09:30', '11:30', '15:00'].includes(value)
       }
     },
@@ -168,8 +164,9 @@ const initChart = () => {
       position: 'right',
       axisLabel: {
         color: getChartTheme().textColor,
-        fontSize: 13,
-        padding: [0, 0, 0, 8]
+        fontSize: getChartFontSize('axis'),
+        padding: [0, 4, 0, 4],
+        align: 'left'
       }
     },
     series: [{
@@ -242,13 +239,13 @@ const updateChart = (data, current, change) => {
         data: [{
           yAxis: currentPrice,
           label: {
-            position: 'end',
+            position: 'insideEndTop',
             formatter: (params) => params.value.toFixed(2),
             backgroundColor: labelColor,
             color: 'white',
             padding: [2, 4],
             borderRadius: 2,
-            fontSize: 12
+            fontSize: getChartFontSize('label')
           },
           lineStyle: {
             color: labelColor,
@@ -260,6 +257,7 @@ const updateChart = (data, current, change) => {
       }
     }]
   })
+  requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
 // 获取数据
@@ -357,8 +355,8 @@ defineExpose({
 
 <style scoped>
 .index-card {
-  min-height: 400px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   transition: all 0.3s ease;
   border: none;
@@ -383,7 +381,7 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
   color: var(--text-color-primary);
 }
@@ -399,7 +397,7 @@ defineExpose({
 }
 
 .detail-link {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: var(--dash-link);
 }
 
@@ -413,8 +411,8 @@ defineExpose({
 }
 
 .card-content {
-  min-height: 320px;
-  height: auto;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -424,7 +422,8 @@ defineExpose({
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
 }
 
 /* 左侧：数值与涨跌 */
@@ -434,13 +433,13 @@ defineExpose({
 }
 
 .index-value {
-  font-size: 36px;
+  font-size: var(--dash-number-hero);
   font-weight: bold;
   line-height: 1.1;
 }
 
 .index-change {
-  font-size: 16px;
+  font-size: var(--dash-content);
   font-weight: 600;
   display: flex;
   gap: 12px;
@@ -474,7 +473,7 @@ defineExpose({
   border-radius: 4px;
   background-color: var(--dash-tab-bg);
   color: var(--text-color-regular);
-  font-size: 15px;
+  font-size: var(--dash-content);
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -491,14 +490,16 @@ defineExpose({
 
 /* 图表区 */
 .chart-container {
-  min-height: 250px;
-  height: 300px;
+  flex: 1;
+  min-height: 260px;
   width: 100%;
+  overflow: visible;
 }
 
 .intraday-chart {
   width: 100%;
   height: 100%;
+  margin: 0 auto;
 }
 
 /* 响应式适配 */

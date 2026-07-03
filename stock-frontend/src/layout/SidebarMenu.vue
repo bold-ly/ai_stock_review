@@ -33,7 +33,7 @@
         <template v-for="item in menuConfig" :key="item.id">
           <!-- 叶子菜单 -->
           <el-menu-item v-if="!item.children" :index="item.path">
-            <el-icon :size="18">
+            <el-icon :size="20">
               <component :is="getIcon(item.icon)" />
             </el-icon>
             <template #title>{{ item.label }}</template>
@@ -42,7 +42,7 @@
           <!-- 分组菜单 -->
           <el-sub-menu v-else :index="item.id">
             <template #title>
-              <el-icon :size="18">
+              <el-icon :size="20">
                 <component :is="getIcon(item.icon)" />
               </el-icon>
               <span>{{ item.label }}</span>
@@ -52,7 +52,7 @@
               :key="child.id"
               :index="child.path"
             >
-              <el-icon v-if="child.icon" :size="16">
+              <el-icon v-if="child.icon" :size="18">
                 <component :is="getIcon(child.icon)" />
               </el-icon>
               <template #title>{{ child.label }}</template>
@@ -94,7 +94,7 @@ function onMenuSelect(index) {
 
 <style scoped>
 .sidebar-menu {
-  width: 220px;
+  width: 236px;
   height: 100vh;
   background: var(--sidebar-bg-color);
   display: flex;
@@ -116,7 +116,7 @@ function onMenuSelect(index) {
 .sidebar-logo {
   display: flex;
   align-items: center;
-  height: 56px;
+  height: 60px;
   padding: 0 16px;
   cursor: pointer;
   border-bottom: 1px solid var(--sidebar-divider-color);
@@ -143,7 +143,7 @@ function onMenuSelect(index) {
 }
 
 .logo-title {
-  font-size: 15px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--logo-title-color);
   letter-spacing: 0.5px;
@@ -203,19 +203,34 @@ function onMenuSelect(index) {
 
 .sidebar-el-menu > :deep(.el-menu-item),
 .sidebar-el-menu :deep(.el-sub-menu__title) {
-  height: 40px;
-  line-height: 40px;
-  font-size: 13px;
+  height: 46px;
+  line-height: 46px;
+  font-size: 17px;
   color: var(--sidebar-text-color);
   font-weight: 600;
 }
 
 .sidebar-el-menu :deep(.el-sub-menu .el-menu-item) {
-  height: 40px;
-  line-height: 40px;
-  font-size: 13px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 16px;
   color: var(--sidebar-text-sub-color);
-  font-weight: normal;
+  font-weight: 500;
+}
+
+.sidebar-el-menu :deep(.el-menu-item .el-icon),
+.sidebar-el-menu :deep(.el-sub-menu__title .el-icon) {
+  color: inherit;
+  font-size: 20px;
+  margin-right: 10px;
+}
+
+.sidebar-el-menu :deep(.el-sub-menu .el-menu-item .el-icon) {
+  font-size: 18px;
+}
+
+.sidebar-el-menu :deep(.el-sub-menu__icon-arrow) {
+  font-size: 14px;
 }
 
 .sidebar-el-menu :deep(.el-menu-item:hover),
@@ -227,17 +242,12 @@ function onMenuSelect(index) {
 .sidebar-el-menu :deep(.el-menu-item.is-active) {
   background: var(--sidebar-active-bg);
   color: var(--sidebar-active-color);
-  font-weight: 600;
-}
-
-.sidebar-el-menu :deep(.el-menu-item .el-icon),
-.sidebar-el-menu :deep(.el-sub-menu__title .el-icon) {
-  color: inherit;
+  font-weight: 700;
 }
 
 /* Footer */
 .sidebar-footer {
-  padding: 12px 16px;
+  padding: 14px 16px 16px;
   border-top: 1px solid var(--sidebar-divider-color);
   flex-shrink: 0;
 }

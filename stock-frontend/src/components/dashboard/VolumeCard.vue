@@ -68,7 +68,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Histogram, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { chartTooltip, chartXAxis, chartYAxis, chartLegend, getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
+import { chartTooltip, chartXAxis, chartYAxis, chartLegend, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -144,20 +144,14 @@ const initChart = () => {
         return result
       }
     },
-    legend: chartLegend(['成交额', '北向净流入'], { top: 0, itemGap: 30, icon: 'roundRect' }),
-    grid: {
-      left: '2%',
-      right: '2%',
-      bottom: '5%',
-      top: '15%',
-      containLabel: true
-    },
+    legend: chartLegend(['成交额', '北向净流入'], { top: 4, itemGap: 24, icon: 'roundRect' }),
+    grid: chartGrid('legend'),
     xAxis: {
       ...chartXAxis(),
       data: [],
       axisLabel: {
         color: getChartTheme().textColor,
-        fontSize: 13,
+        fontSize: getChartFontSize('axis'),
         formatter: (value) => {
           if (!value || typeof value !== 'string') return value || ''
           const parts = value.split('-')
@@ -173,20 +167,20 @@ const initChart = () => {
         type: 'value',
         name: '成交额 (亿)',
         position: 'left',
-        nameTextStyle: { color: getChartTheme().textColor, fontSize: 13, padding: [0, 25, 0, 0] },
+        nameTextStyle: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis'), padding: [0, 25, 0, 0] },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: getChartTheme().textColor, fontSize: 13 },
+        axisLabel: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis') },
         splitLine: { lineStyle: { color: getChartTheme().splitLineColor } }
       },
       {
         type: 'value',
         name: '北向资金 (亿)',
         position: 'right',
-        nameTextStyle: { color: getChartTheme().textColor, fontSize: 13, padding: [0, 0, 0, 25] },
+        nameTextStyle: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis'), padding: [0, 0, 0, 25] },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: getChartTheme().textColor, fontSize: 13 },
+        axisLabel: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis') },
         splitLine: { show: false }
       }
     ],
@@ -258,6 +252,7 @@ const updateChart = (trendInfo, northTrendInfo) => {
       { data: alignedNorth }
     ]
   })
+  requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
 // 获取数据
@@ -360,8 +355,8 @@ defineExpose({
 
 <style scoped>
 .volume-card {
-  min-height: 400px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   transition: all 0.3s ease;
   border: none;
@@ -392,13 +387,13 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
   color: var(--text-color-primary);
 }
 
 .detail-link {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: var(--dash-link);
 }
 
@@ -412,8 +407,8 @@ defineExpose({
 }
 
 .card-content {
-  min-height: 320px;
-  height: auto;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -423,7 +418,8 @@ defineExpose({
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
 }
 
 /* 左侧：总成交额 */
@@ -440,14 +436,14 @@ defineExpose({
 }
 
 .total-number {
-  font-size: 36px;
+  font-size: var(--dash-number-hero);
   font-weight: bold;
   color: var(--dash-number);
   line-height: 1;
 }
 
 .total-unit {
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   color: var(--dash-number);
   font-weight: bold;
 }
@@ -456,7 +452,7 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 15px;
+  font-size: var(--dash-content);
 }
 
 .change-text {
@@ -496,12 +492,12 @@ defineExpose({
 }
 
 .fund-label {
-  font-size: 14px;
+  font-size: var(--dash-label);
   color: var(--text-color-secondary);
 }
 
 .fund-val {
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   font-weight: bold;
 }
 
@@ -515,9 +511,10 @@ defineExpose({
 
 /* 图表区 */
 .chart-container {
-  min-height: 250px;
-  height: 300px;
+  flex: 1;
+  min-height: 260px;
   width: 100%;
+  overflow: visible;
 }
 
 .volume-chart {

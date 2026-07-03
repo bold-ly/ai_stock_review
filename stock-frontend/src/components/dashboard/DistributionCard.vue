@@ -63,7 +63,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Sort, Opportunity, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { chartTooltip, getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
+import { chartTooltip, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -144,29 +144,23 @@ const initChart = () => {
                 <div>数量: <span style="font-weight:bold;">${point.value}家</span></div>`
       }
     },
-    grid: {
-      left: '2%',
-      right: '2%',
-      bottom: '12%',
-      top: '15%',
-      containLabel: true
-    },
+    grid: chartGrid('category'),
     xAxis: {
       type: 'category',
       data: ['涨停', '涨停-5%', '5%-1%', '1%-0%', '平盘', '0%-1%', '1%-5%', '5%-跌停', '跌停'],
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
-        fontSize: 14,
+        fontSize: getChartFontSize('axis'),
         interval: 0,
         formatter: (value, index) => {
           const style = index < 4 ? 'up' : (index === 4 ? 'flat' : 'down')
           return `{${style}|${value}}`
         },
         rich: {
-          up: { borderTopColor: '#E11B1B', borderTopWidth: 2, padding: [6, 8, 0, 8], color: t.textColor },
-          flat: { borderTopColor: '#909399', borderTopWidth: 2, padding: [6, 8, 0, 8], color: t.textColor },
-          down: { borderTopColor: '#00805A', borderTopWidth: 2, padding: [6, 8, 0, 8], color: t.textColor }
+          up: { borderTopColor: '#E11B1B', borderTopWidth: 2, padding: [4, 6, 2, 6], color: t.textColor, fontSize: getChartFontSize('axis') },
+          flat: { borderTopColor: '#909399', borderTopWidth: 2, padding: [4, 6, 2, 6], color: t.textColor, fontSize: getChartFontSize('axis') },
+          down: { borderTopColor: '#00805A', borderTopWidth: 2, padding: [4, 6, 2, 6], color: t.textColor, fontSize: getChartFontSize('axis') }
         }
       }
     },
@@ -194,7 +188,7 @@ const initChart = () => {
         show: true,
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
-        fontSize: 16,
+        fontSize: getChartFontSize('label'),
         color: t.textColor
       }
     }]
@@ -223,6 +217,7 @@ const updateChart = (data) => {
   chartInstance.value.setOption({
     series: [{ data: chartData }]
   })
+  requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
 // 刷新状态控制，确保至少转圈 500ms 让用户感知
@@ -332,8 +327,8 @@ defineExpose({
 
 <style scoped>
 .distribution-card {
-  min-height: 400px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   transition: all 0.3s ease;
   border: none;
@@ -358,7 +353,7 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
   color: var(--text-color-primary);
 }
@@ -383,20 +378,24 @@ defineExpose({
 }
 
 .detail-link {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: var(--dash-link);
 }
 
 .card-content {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
 /* 图表区 */
 .chart-container {
-  height: 240px;
+  flex: 1;
+  min-height: 260px;
   width: 100%;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  overflow: visible;
 }
 
 .distribution-chart {
@@ -408,38 +407,41 @@ defineExpose({
 .summary-stats-container {
   display: flex;
   justify-content: space-around;
-  align-items: center;
-  margin-bottom: 24px;
+  align-items: stretch;
+  margin-bottom: 16px;
+  flex-shrink: 0;
 }
 
 .stat-item {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   flex: 1;
+  padding: 8px 0;
 }
 
 .stat-divider {
-  width: 1px;
-  height: 40px;
-  background-color: var(--border-color-lighter);
+  width: 2px;
+  align-self: stretch;
+  background-color: var(--dash-grid-divider, var(--border-color-lighter));
 }
 
 .stat-label {
-  font-size: 15px;
+  font-size: var(--dash-label);
   color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: var(--dash-number-stat);
   font-weight: bold;
   line-height: 1.1;
   margin-bottom: 4px;
 }
 
 .stat-percent {
-  font-size: 14px;
+  font-size: var(--dash-content);
   color: var(--text-color-placeholder);
 }
 
@@ -464,16 +466,18 @@ defineExpose({
   align-items: flex-start;
   gap: 8px;
   border: 1px solid var(--border-color-lighter);
+  margin-top: auto;
+  flex-shrink: 0;
 }
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   color: var(--text-color-primary);
 }
 
 .ai-text {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: var(--dash-ai-text);
   line-height: 1.5;
 }

@@ -116,7 +116,7 @@ const handleCommand = (command) => {
 }
 
 .phone-number {
-  font-size: 14px;
+  font-size: var(--font-size-base);
   margin-right: 4px;
 }
 
@@ -124,7 +124,7 @@ const handleCommand = (command) => {
   background-color: var(--el-color-primary);
   color: #fff;
   margin-left: 12px;
-  font-size: 16px;
+  font-size: var(--font-size-md);
   font-weight: 500;
 }
 

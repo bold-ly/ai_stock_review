@@ -80,6 +80,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Promotion, Refresh, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { getChartTheme, getChartFontSize, chartGrid } from '@/utils/chartTheme'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -158,32 +159,33 @@ function initChart() {
   if (!chartRef.value) return
   chartInstance = echarts.init(chartRef.value)
 
+  const t = getChartTheme()
   const option = {
     tooltip: {
       trigger: 'axis',
-      backgroundColor: '#FFFFFF',
-      borderColor: '#EBEEF5',
-      textStyle: { color: '#303133', fontSize: 15 },
+      backgroundColor: t.backgroundColor,
+      borderColor: t.axisLineColor,
+      textStyle: { color: t.textColor, fontSize: getChartFontSize('tooltip') },
       axisPointer: { type: 'shadow' },
       formatter: (params) => {
         if (!params || !params.length) return ''
         return `${params[0].axisValue}: <span style="font-weight:bold;color:#E11B1B">${params[0].value}</span> 只`
       }
     },
-    grid: { left: '1%', right: '1%', bottom: '5%', top: '15%', containLabel: true },
+    grid: { ...chartGrid('category'), bottom: '28%' },
     xAxis: {
       type: 'category',
       data: ['-10%', '-8%', '-6%', '-4%', '-2%', '0%', '+2%', '+4%', '+6%', '+8%', '+10%'],
-      axisLine: { lineStyle: { color: '#EBEEF5' } },
+      axisLine: { lineStyle: { color: t.axisLineColor } },
       axisTick: { show: false },
-      axisLabel: { color: '#909399', fontSize: 13, interval: 0, rotate: 45 }
+      axisLabel: { color: t.textColor, fontSize: getChartFontSize('axis'), interval: 0, rotate: 40 }
     },
     yAxis: {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#909399', fontSize: 14 },
-      splitLine: { lineStyle: { color: '#EBEEF5', type: 'dashed' } }
+      axisLabel: { color: t.textColor, fontSize: getChartFontSize('axis') },
+      splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } }
     },
     series: [{
       type: 'bar',
@@ -193,9 +195,9 @@ function initChart() {
         borderRadius: [2, 2, 0, 0],
         color: (params) => {
           const colors = [
-            '#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6', // -10 to -2
-            '#909399', // 0
-            '#FBC4C4', '#F56C6C', '#F56C6C', '#E6A23C', '#E11B1B'  // +2 to +10
+            '#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6',
+            '#909399',
+            '#FBC4C4', '#F56C6C', '#F56C6C', '#E6A23C', '#E11B1B'
           ]
           return colors[params.dataIndex] || '#409eff'
         }
@@ -204,8 +206,8 @@ function initChart() {
         show: true,
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
-        fontSize: 14,
-        color: '#606266',
+        fontSize: getChartFontSize('label'),
+        color: t.textColor,
         fontWeight: 'bold',
         distance: 5
       }
@@ -223,6 +225,7 @@ function updateChart(distribution) {
     distribution.up2 || 0, distribution.up4 || 0, distribution.up6 || 0, distribution.up8 || 0, distribution.up10 || 0
   ]
   chartInstance.setOption({ series: [{ data: chartData }] })
+  requestAnimationFrame(() => chartInstance?.resize())
 }
 
 async function fetchData() {
@@ -297,17 +300,17 @@ defineExpose({ refreshData: fetchData })
 
 <style scoped>
 .effect-card {
-  min-height: 400px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   border: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
+  box-shadow: none;
+  transition: none;
 }
 
 .effect-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+  transform: none;
+  box-shadow: none;
 }
 
 .card-header {
@@ -323,7 +326,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .card-title {
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
   color: var(--text-color-primary);
 }
@@ -351,11 +354,13 @@ defineExpose({ refreshData: fetchData })
 }
 
 .detail-link {
-  font-size: 15px;
+  font-size: var(--dash-content);
   color: #3B71FF;
 }
 
 .card-content {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -382,7 +387,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .m-val {
-  font-size: 28px;
+  font-size: var(--dash-number-metric);
   font-weight: bold;
   font-family: 'DIN', sans-serif;
   margin-bottom: 10px;
@@ -392,8 +397,8 @@ defineExpose({ refreshData: fetchData })
 .m-val.blue { color: #3B71FF; }
 
 .m-label {
-  font-size: 15px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
   margin-bottom: 16px;
 }
 
@@ -426,7 +431,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .level-tag {
-  font-size: 15px;
+  font-size: var(--dash-content);
   padding: 6px 14px;
   border-radius: 4px;
   font-weight: 500;
@@ -449,27 +454,33 @@ defineExpose({ refreshData: fetchData })
 }
 
 .yizi-text {
-  font-size: 15px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
 }
 
 /* ============ 下部：柱状图 ============ */
 .chart-box {
+  flex: 1;
+  min-height: 200px;
   width: 100%;
-  height: 180px;
   margin-bottom: 12px;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
 }
 
 .chart-title {
-  font-size: 15px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
+  font-weight: 600;
   text-align: center;
   margin-bottom: 8px;
 }
 
 .echart-container {
+  flex: 1;
   width: 100%;
-  height: 100%;
+  min-height: 180px;
 }
 
 /* ============ 底部：AI 分析 ============ */
@@ -480,18 +491,20 @@ defineExpose({ refreshData: fetchData })
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 24px;
+  margin-top: auto;
+  flex-shrink: 0;
+  border-top: 3px solid var(--dash-grid-divider);
 }
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   color: var(--text-color-primary);
 }
 
 .ai-text {
-  font-size: 15px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
   line-height: 1.5;
 }
 

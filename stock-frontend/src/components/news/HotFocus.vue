@@ -87,24 +87,38 @@ defineProps({
 
 <style scoped>
 .hot-focus {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
 }
 
 .focus-section {
-  flex: 1;
-  min-width: 200px;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 12px 16px;
+  min-width: 0;
+}
+
+.focus-section:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 0;
+  bottom: 8px;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .section-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
+  font-size: var(--dash-label);
   font-weight: 600;
   color: var(--text-color-primary);
 }
@@ -133,7 +147,7 @@ defineProps({
   gap: 5px;
   padding: 6px 14px;
   border-radius: 16px;
-  font-size: 14px;
+  font-size: var(--dash-content-sm);
   font-weight: 500;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -202,27 +216,58 @@ defineProps({
 }
 
 .tag-heat {
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: var(--dash-content-sm);
+  opacity: 0.85;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--dash-text-code);
 }
 
 .tag-perf {
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   font-weight: 600;
 }
 .perf-up { color: #e8422d; }
 .perf-down { color: #2E9E44; }
 
 .no-data {
-  font-size: 14px;
-  color: var(--text-color-placeholder);
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
 }
 
 @media (max-width: 1100px) {
   .hot-focus {
-    flex-direction: column;
-    gap: 14px;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .focus-section:nth-child(2n)::after {
+    display: none;
+  }
+  .focus-section:nth-child(-n + 2)::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .focus-section:nth-child(n + 3)::before {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .hot-focus {
+    grid-template-columns: 1fr;
+  }
+  .focus-section::after,
+  .focus-section::before {
+    display: none !important;
+  }
+  .focus-section:not(:last-child) {
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-grid-h-line) 1;
   }
 }
 </style>

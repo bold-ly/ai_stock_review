@@ -2,13 +2,13 @@
   <div class="theme-switcher" :class="{ compact }">
     <template v-if="compact">
       <el-tooltip content="切换界面风格" placement="right">
-        <el-popover placement="right-end" :width="180" trigger="click">
+        <el-popover placement="right-end" :width="200" trigger="click">
           <template #reference>
             <button class="theme-trigger" aria-label="切换界面风格">
-              <el-icon :size="18"><Brush /></el-icon>
+              <el-icon :size="20"><Brush /></el-icon>
             </button>
           </template>
-          <div class="theme-options">
+          <div class="theme-options theme-options-popover">
             <button
               v-for="theme in themes"
               :key="theme.id"
@@ -16,7 +16,7 @@
               :class="{ active: currentTheme === theme.id }"
               @click="setTheme(theme.id)"
             >
-              <el-icon :size="15"><component :is="getIcon(theme.icon)" /></el-icon>
+              <el-icon :size="18"><component :is="getIcon(theme.icon)" /></el-icon>
               <span>{{ theme.label }}</span>
             </button>
           </div>
@@ -26,7 +26,7 @@
 
     <template v-else>
       <div class="theme-header">
-        <el-icon :size="14"><Brush /></el-icon>
+        <el-icon :size="17"><Brush /></el-icon>
         <span>界面风格</span>
       </div>
       <div class="theme-options">
@@ -37,7 +37,7 @@
           :class="{ active: currentTheme === theme.id }"
           @click="setTheme(theme.id)"
         >
-          <el-icon :size="15"><component :is="getIcon(theme.icon)" /></el-icon>
+          <el-icon :size="18"><component :is="getIcon(theme.icon)" /></el-icon>
           <span class="option-label">{{ theme.label }}</span>
         </button>
       </div>
@@ -73,57 +73,81 @@ function getIcon(name) {
 .theme-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--text-color-secondary);
-  margin-bottom: 8px;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sidebar-text-bright, var(--sidebar-text-color));
+  margin-bottom: 10px;
+  letter-spacing: 0.3px;
+}
+
+.theme-header .el-icon {
+  color: var(--sidebar-active-color, var(--el-color-primary));
 }
 
 .theme-options {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .theme-option {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 6px;
-  background: var(--surface-bg-color);
-  color: var(--text-color-regular);
-  font-size: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--sidebar-theme-option-border, var(--border-color-lighter));
+  border-radius: 8px;
+  background: var(--sidebar-theme-option-bg, var(--surface-bg-color));
+  color: var(--sidebar-theme-option-color, var(--sidebar-text-color));
+  font-size: 17px;
+  font-weight: 500;
   cursor: pointer;
   transition: all 0.2s;
+  line-height: 1.3;
+}
+
+.theme-option .el-icon {
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.theme-option .option-label,
+.theme-option span {
+  font-size: 17px;
+  color: inherit;
 }
 
 .theme-option:hover {
   border-color: var(--el-color-primary);
-  color: var(--el-color-primary);
+  color: var(--sidebar-active-color, var(--el-color-primary));
   background: var(--sidebar-hover-bg);
 }
 
 .theme-option.active {
   border-color: var(--el-color-primary);
   background: var(--sidebar-active-bg);
-  color: var(--sidebar-active-color);
-  font-weight: 600;
+  color: var(--sidebar-active-color, var(--el-color-primary));
+  font-weight: 700;
+  box-shadow: 0 0 0 1px rgba(88, 166, 255, 0.25);
+}
+
+.theme-option.active .el-icon {
+  color: var(--sidebar-active-color, var(--el-color-primary));
 }
 
 .theme-trigger {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   margin: 0 auto;
-  border: 1px solid var(--border-color-lighter);
+  border: 1px solid var(--sidebar-theme-option-border, var(--border-color-lighter));
   border-radius: 8px;
-  background: var(--surface-bg-color);
-  color: var(--text-color-secondary);
+  background: var(--sidebar-theme-option-bg, var(--surface-bg-color));
+  color: var(--sidebar-theme-option-color, var(--sidebar-text-color));
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -134,13 +158,21 @@ function getIcon(name) {
 }
 
 .theme-footer {
-  margin-top: 10px;
-  padding-top: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--sidebar-divider-color);
 }
 
 .footer-version {
-  font-size: 11px;
-  color: var(--text-color-placeholder);
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+.theme-options-popover .theme-option {
+  font-size: 16px;
+}
+
+.theme-options-popover .theme-option span {
+  font-size: 16px;
 }
 </style>

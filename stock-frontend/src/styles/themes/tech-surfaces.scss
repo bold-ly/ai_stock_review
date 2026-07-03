@@ -9,6 +9,10 @@ html.dark[data-theme='tech'] {
   .news-intel-page,
   .news-analysis-page,
   .seal-fund-page,
+  .capital-daily-page,
+  .dragon-tiger-page,
+  .hot-money-direction-page,
+  .listed-stat-page,
   .sector-flow-page,
   .theme-search-page,
   .theme-hot-sector-growth-page,
@@ -27,7 +31,7 @@ html.dark[data-theme='tech'] {
     color: var(--text-color-primary);
   }
 
-  // ── 常见内容区块 ──
+  // ── 常见内容区块（保留背景适配；栅格大面板边框由 dashboard-theme 统一处理）──
   .table-container,
   .chart-panel,
   .chart-card,
@@ -36,8 +40,6 @@ html.dark[data-theme='tech'] {
   .filter-bar,
   .control-bar,
   .filter-row,
-  .page-header,
-  .page-head,
   .card-header,
   .section-card,
   .detail-container,
@@ -50,10 +52,8 @@ html.dark[data-theme='tech'] {
   .table-card,
   .summary-card,
   .data-panel,
-  .content-panel,
   .left-panel,
   .right-panel,
-  .main-panel,
   .side-panel,
   .overview-bar,
   .sentiment-bar,
@@ -70,7 +70,6 @@ html.dark[data-theme='tech'] {
   .macro-popup,
   .sidebar-container,
   .hot-money-sidebar,
-  .detail-panel,
   .stats-row,
   .toolbar,
   .search-section,

@@ -175,26 +175,40 @@ onUnmounted(() => {
 
 <style scoped>
 .cycle-sentiment {
-  display: flex;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 0;
 }
 
 /* ====== Left ====== */
 .cycle-left {
-  width: 300px;
+  position: relative;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-right: 20px;
+}
+
+.cycle-left::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .section-subtitle {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--dash-label);
   font-weight: 600;
-  color: var(--text-color-regular);
+  color: var(--text-color-primary);
 }
 
 .subtitle-dot {
@@ -216,7 +230,7 @@ onUnmounted(() => {
 
 .phase-badge {
   display: inline-block;
-  font-size: 20px;
+  font-size: var(--dash-card-title);
   font-weight: 800;
   color: #409EFF;
   padding: 6px 20px;
@@ -226,8 +240,8 @@ onUnmounted(() => {
 }
 
 .phase-desc {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
 }
 
 /* 动能条 */
@@ -250,18 +264,18 @@ onUnmounted(() => {
 }
 
 .metric-label {
-  font-size: 14px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
 }
 
 .metric-value {
-  font-size: 18px;
+  font-size: var(--dash-content);
   font-weight: 800;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .val-high { color: #67C23A; }
-.val-low  { color: #909399; }
+.val-low  { color: var(--dash-text-sub); }
 .val-mid  { color: #409EFF; }
 .val-warn { color: #F56C6C; }
 
@@ -304,12 +318,12 @@ onUnmounted(() => {
 }
 
 .behavior-label {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
 }
 
 .behavior-value {
-  font-size: 15px;
+  font-size: var(--dash-content);
   font-weight: 700;
   color: var(--text-color-primary);
 }
@@ -321,6 +335,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  padding-left: 20px;
 }
 
 .radar-chart {
@@ -332,10 +347,23 @@ onUnmounted(() => {
 /* ====== Responsive ====== */
 @media (max-width: 1100px) {
   .cycle-sentiment {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
   .cycle-left {
-    width: 100%;
+    padding-right: 0;
+    padding-bottom: 16px;
+  }
+  .cycle-left::after {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    width: auto;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+  }
+  .cycle-right {
+    padding-left: 0;
   }
   .behavior-grid {
     grid-template-columns: repeat(4, 1fr);

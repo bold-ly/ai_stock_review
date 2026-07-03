@@ -2,49 +2,42 @@
   <div class="dashboard-container">
     <!-- 主要内容区域 -->
     <el-main class="dashboard-main">
-      <el-row :gutter="20" class="main-grid">
-        <!-- 左上：大盘指数 -->
-        <el-col :xs="24" :lg="12" class="grid-item">
+      <div class="main-grid-panel dashboard-grid-panel">
+        <div class="grid-cell">
           <IndexCard ref="indexCardRef" />
-        </el-col>
-
-        <!-- 右上：市场成交额与资金流向 -->
-        <el-col :xs="24" :lg="12" class="grid-item">
+        </div>
+        <div class="grid-cell">
           <VolumeCard ref="volumeCardRef" />
-        </el-col>
-
-        <!-- 左下：市场涨跌分布 -->
-        <el-col :xs="24" :lg="12" class="grid-item">
+        </div>
+        <div class="grid-cell">
           <DistributionCard ref="distributionCardRef" />
-        </el-col>
-
-        <!-- 右下：市场情绪 -->
-        <el-col :xs="24" :lg="12" class="grid-item">
+        </div>
+        <div class="grid-cell">
           <SentimentCard ref="sentimentCardRef" />
-        </el-col>
-      </el-row>
+        </div>
+      </div>
 
       <!-- 扩展模块（可折叠） -->
       <el-collapse v-model="expandedPanels" class="expand-section">
         <el-collapse-item title="涨停强度分析" name="limit-board">
-          <el-row :gutter="20">
-            <el-col :xs="24" :lg="12">
+          <div class="expand-grid-panel dashboard-grid-panel">
+            <div class="grid-cell">
               <LimitBoardCard ref="limitBoardCardRef" />
-            </el-col>
-            <el-col :xs="24" :lg="12">
+            </div>
+            <div class="grid-cell">
               <LimitBoardEffectCard ref="limitBoardEffectCardRef" />
-            </el-col>
-          </el-row>
+            </div>
+          </div>
         </el-collapse-item>
         <el-collapse-item title="热点题材看板" name="hot-sectors">
-          <el-row :gutter="20">
-            <el-col :xs="24" :lg="12">
+          <div class="expand-grid-panel dashboard-grid-panel">
+            <div class="grid-cell">
               <HotSectorsCard ref="hotSectorsCardRef" />
-            </el-col>
-            <el-col :xs="24" :lg="12">
+            </div>
+            <div class="grid-cell">
               <CoreLeaderCard ref="coreLeaderCardRef" />
-            </el-col>
-          </el-row>
+            </div>
+          </div>
         </el-collapse-item>
       </el-collapse>
     </el-main>
@@ -176,13 +169,133 @@ onUnmounted(() => {
   background-color: var(--page-bg-color);
 }
 
-.main-grid {
+/* 通用网格面板：彩色渐变横竖分隔线 */
+.dashboard-grid-panel {
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+}
+
+.main-grid-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto;
   margin-bottom: 24px;
 }
 
-.grid-item {
-  margin-bottom: 20px;
-  min-height: auto;
+.expand-grid-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+}
+
+.expand-grid-panel .grid-cell {
+  min-height: 520px;
+}
+
+.dashboard-grid-panel .grid-cell {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  border: none;
+  min-height: 480px;
+}
+
+/* 竖向渐变分隔线（左列右侧） */
+.dashboard-grid-panel .grid-cell:nth-child(odd)::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: 0;
+  bottom: 16px;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.dashboard-grid-panel .grid-cell:nth-child(even)::after {
+  display: none;
+}
+
+/* 横向渐变分隔线（首行底部） */
+.main-grid-panel .grid-cell:nth-child(-n + 2)::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 3px;
+  background: var(--dash-grid-h-line);
+  border-radius: 2px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* 卡片填满格子 */
+.dashboard-grid-panel .grid-cell :deep(.el-card) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: none;
+  border-radius: 0;
+  box-shadow: none !important;
+  transform: none !important;
+  min-height: 0;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.el-card:hover) {
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.el-card__header) {
+  border-bottom: 2px solid var(--dash-grid-border);
+  flex-shrink: 0;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.el-card__body) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: visible;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.card-content) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.main-grid-panel .grid-cell {
+  min-height: 500px;
+}
+
+.main-grid-panel .grid-cell :deep(.chart-container) {
+  flex: 1;
+  min-height: 260px;
+  height: auto !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.ai-analysis-box),
+.dashboard-grid-panel .grid-cell :deep(.summary-stats-container),
+.dashboard-grid-panel .grid-cell :deep(.ai-summary),
+.dashboard-grid-panel .grid-cell :deep(.review-section) {
+  flex-shrink: 0;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.ai-analysis-box),
+.dashboard-grid-panel .grid-cell :deep(.ai-summary),
+.dashboard-grid-panel .grid-cell :deep(.review-section) {
+  margin-top: auto;
 }
 
 .expand-section {
@@ -196,15 +309,28 @@ onUnmounted(() => {
 }
 
 .expand-section :deep(.el-collapse-item) {
-  background: transparent;
+  margin-bottom: 20px;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+}
+
+.expand-section :deep(.el-collapse-item:last-child) {
+  margin-bottom: 0;
 }
 
 .expand-section :deep(.el-collapse-item__header) {
   background-color: var(--card-bg-color);
-  border-radius: 8px 8px 0 0;
-  padding: 0 16px;
-  font-weight: 500;
-  border-bottom: 1px solid var(--border-color-light);
+  border-radius: 0;
+  padding: 0 20px;
+  height: 52px;
+  line-height: 52px;
+  font-weight: 600;
+  font-size: var(--dash-card-title);
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
   color: var(--text-color-primary);
 }
 
@@ -214,8 +340,8 @@ onUnmounted(() => {
 
 .expand-section :deep(.el-collapse-item__content) {
   background-color: var(--card-bg-color);
-  border-radius: 0 0 8px 8px;
-  padding: 20px;
+  border-radius: 0;
+  padding: 0;
   color: var(--text-color-primary);
 }
 
@@ -224,9 +350,36 @@ onUnmounted(() => {
   .dashboard-main {
     padding: 16px;
   }
-  
-  .main-grid {
+
+  .main-grid-panel,
+  .expand-grid-panel {
+    grid-template-columns: 1fr;
     margin-bottom: 16px;
+  }
+
+  .dashboard-grid-panel .grid-cell {
+    min-height: auto;
+  }
+
+  .dashboard-grid-panel .grid-cell::after {
+    display: none !important;
+  }
+
+  .main-grid-panel .grid-cell::before {
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+  }
+
+  .main-grid-panel .grid-cell:last-child::before,
+  .expand-grid-panel .grid-cell::before {
+    display: none;
+  }
+
+  .expand-grid-panel .grid-cell:not(:last-child) {
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-grid-h-line) 1;
   }
 }
 </style>

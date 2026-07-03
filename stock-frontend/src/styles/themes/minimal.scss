@@ -36,6 +36,10 @@
 
   --sidebar-text-color: #303133;
   --sidebar-text-sub-color: #606266;
+  --sidebar-text-bright: #1a1a2e;
+  --sidebar-theme-option-color: #303133;
+  --sidebar-theme-option-bg: #f8f9fb;
+  --sidebar-theme-option-border: #dcdfe6;
   --sidebar-hover-bg: rgba(64, 158, 255, 0.06);
   --sidebar-active-bg: rgba(64, 158, 255, 0.08);
   --sidebar-active-color: #409eff;
@@ -45,8 +49,23 @@
 
   --tab-bg-color: #ffffff;
   --tab-border-color: #e8eaed;
+  --tab-inactive-color: #303133;
+  --tab-pinned-color: #303133;
+  --tab-hover-color: #409eff;
+  --tab-hover-border: #a0cfff;
+  --tab-hover-bg: #f5f7fa;
   --tab-active-bg: #409eff;
   --tab-active-color: #ffffff;
+  --tab-active-border: #409eff;
+  --tab-bar-border: #e8eaed;
+  --tab-font-size: 16px;
+  --tab-drag-hint-color: #909399;
+  --tab-action-color: #606266;
+  --tab-bar-bg: #f5f7fa;
+  --tab-bar-divider: #dcdfe6;
+  --tab-bar-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+  --content-top-border: #e4e7ed;
+  --content-top-highlight: rgba(255, 255, 255, 0.8);
 
   --scrollbar-track: #f1f1f1;
   --scrollbar-thumb: #c1c1c1;
