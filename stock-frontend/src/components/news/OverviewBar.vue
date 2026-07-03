@@ -185,14 +185,14 @@ onMounted(() => {
 }
 
 .date-label, .count-label {
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .date-value {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   color: #1a1a2e;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
@@ -205,7 +205,7 @@ onMounted(() => {
 }
 
 .count-num {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: 800;
   color: #1a1a2e;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
@@ -213,12 +213,12 @@ onMounted(() => {
 }
 
 .count-unit {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
 }
 
 .count-change {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1;
 }
@@ -258,12 +258,12 @@ onMounted(() => {
 }
 
 .sentiment-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 
 .sentiment-level {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 4px;
@@ -285,7 +285,7 @@ onMounted(() => {
 }
 
 .trend-tag {
-  font-size: 11px;
+  font-size: 13px;
   padding: 2px 6px;
   border-radius: 4px;
   display: inline-flex;
@@ -309,7 +309,7 @@ onMounted(() => {
 }
 
 .trend-arrow {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .sentiment-progress-wrap {
@@ -342,7 +342,7 @@ onMounted(() => {
 }
 
 .progress-score {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 800;
   color: #1a1a2e;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
@@ -353,7 +353,7 @@ onMounted(() => {
 .sentiment-breakdown {
   display: flex;
   gap: 16px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .break-pos { color: #e8422d; }
@@ -405,20 +405,20 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 800;
   color: #fff;
   letter-spacing: -0.5px;
 }
 
 .ai-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: #fff;
 }
 
 .ai-text {
-  font-size: 12px;
+  font-size: 14px;
   color: rgba(255,255,255,0.9);
   line-height: 1.6;
   margin: 0;
@@ -442,17 +442,17 @@ onMounted(() => {
 }
 
 .risk-icon {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .risk-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: #e8422d;
 }
 
 .risk-text {
-  font-size: 11px;
+  font-size: 13px;
   color: #606266;
   line-height: 1.6;
   margin: 0;

@@ -236,7 +236,7 @@ const handleCurrentChange = (val) => {
 
 .module-title {
   color: #1f64ff;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: bold;
   margin-bottom: 30px;
   margin-top: 0;
@@ -244,15 +244,20 @@ const handleCurrentChange = (val) => {
 
 /* 搜索框通用样式 */
 .search-box {
-  width: 600px;
+  width: 640px;
   max-width: 100%;
 }
 
 .custom-search-input :deep(.el-input__wrapper) {
   border-radius: 20px;
-  padding: 0 20px;
-  height: 40px;
+  padding: 0 24px;
+  height: 44px;
   box-shadow: 0 0 0 1px #dcdfe6 inset;
+  font-size: 16px;
+}
+
+.custom-search-input :deep(.el-input__inner) {
+  font-size: 16px;
 }
 
 .custom-search-input :deep(.el-input__wrapper.is-focus) {
@@ -260,7 +265,7 @@ const handleCurrentChange = (val) => {
 }
 
 .search-icon {
-  font-size: 18px;
+  font-size: 20px;
   color: #1f64ff;
   cursor: pointer;
 }
@@ -277,16 +282,17 @@ const handleCurrentChange = (val) => {
 
 .search-btn {
   border-radius: 0 20px 20px 0;
-  height: 40px;
-  padding: 0 25px;
+  height: 44px;
+  padding: 0 28px;
   background-color: #1f64ff;
   border-color: #1f64ff;
+  font-size: 16px;
 }
 
 .search-hint {
   margin-top: 16px;
   color: #909399;
-  font-size: 13px;
+  font-size: 15px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -304,7 +310,7 @@ const handleCurrentChange = (val) => {
   display: flex;
   justify-content: space-between;
   margin-bottom: 16px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .result-count {
@@ -312,6 +318,7 @@ const handleCurrentChange = (val) => {
   display: flex;
   align-items: center;
   gap: 4px;
+  font-weight: 500;
 }
 
 .result-tip {
@@ -337,10 +344,10 @@ const handleCurrentChange = (val) => {
 }
 
 .result-table th, .result-table td {
-  padding: 12px 10px;
+  padding: 14px 12px;
   border-bottom: 1px solid #ebeef5;
   border-right: 1px solid #ebeef5;
-  font-size: 13px;
+  font-size: 15px;
   text-align: left;
   vertical-align: middle;
 }
@@ -349,6 +356,7 @@ const handleCurrentChange = (val) => {
   background-color: #f5f7fa;
   color: #606266;
   font-weight: bold;
+  font-size: 15px;
 }
 
 .result-table tbody tr:hover {
@@ -359,6 +367,7 @@ const handleCurrentChange = (val) => {
   text-align: center;
   padding: 40px 0;
   color: #909399;
+  font-size: 15px;
 }
 
 /* 列宽和固定列 */
@@ -374,29 +383,30 @@ const handleCurrentChange = (val) => {
 }
 
 /* 第一列 */
-.col-time { left: 0; width: 110px; }
+.col-time { left: 0; width: 120px; }
 /* 第二列 */
-.col-code { left: 110px; width: 80px; }
+.col-code { left: 120px; width: 88px; }
 /* 第三列 */
-.col-name { left: 190px; width: 90px; }
+.col-name { left: 208px; width: 96px; }
 
 /* 必须给前三列加右边框阴影，制造悬浮感 */
 .col-name {
   border-right: 2px solid #e4e7ed !important;
 }
 
-.col-biz { width: 180px; }
-.col-theme { width: 180px; }
-.col-limitinfo { width: 100px; }
-.col-limitreason { width: 100px; }
-.col-limitexp { width: 180px; }
-.col-sectorreason { width: 180px; }
-.col-limitanalysis { width: 180px; }
+.col-biz { width: 190px; }
+.col-theme { width: 190px; }
+.col-limitinfo { width: 108px; }
+.col-limitreason { width: 108px; }
+.col-limitexp { width: 190px; }
+.col-sectorreason { width: 190px; }
+.col-limitanalysis { width: 190px; }
 
 .sort-icon {
   color: #c0c4cc;
   cursor: pointer;
   vertical-align: middle;
+  font-size: 14px;
 }
 
 /* 单元格内容样式 */
@@ -415,17 +425,17 @@ const handleCurrentChange = (val) => {
 
 .limit-info-badge {
   display: inline-block;
-  padding: 2px 6px;
+  padding: 3px 8px;
   border-radius: 4px;
   border: 1px solid #e6a23c;
   color: #e6a23c;
-  font-size: 12px;
+  font-size: 13px;
   background-color: #fdf6ec;
 }
 
-.reason-text { color: #f56c6c; }
+.reason-text { color: #f56c6c; font-size: 15px; }
 
-.sector-reason-text { color: #409eff; }
+.sector-reason-text { color: #409eff; font-size: 15px; }
 
 /* 分页 */
 .table-pagination {
@@ -438,6 +448,6 @@ const handleCurrentChange = (val) => {
 
 .total-text {
   color: #606266;
-  font-size: 13px;
+  font-size: 15px;
 }
 </style>

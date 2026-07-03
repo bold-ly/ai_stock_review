@@ -140,7 +140,7 @@ const handleCurrentChange = (val) => {
 }
 
 .panel-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: bold;
   color: #606266;
 }

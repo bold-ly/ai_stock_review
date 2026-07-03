@@ -364,13 +364,13 @@ onMounted(() => {
 }
 
 .stat-title {
-  font-size: 14px;
+  font-size: 15px;
   color: #606266;
   margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 600;
   color: #303133;
 }
@@ -397,7 +397,7 @@ onMounted(() => {
 }
 .stock-code {
   color: #909399;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .logic-analysis {
@@ -415,7 +415,7 @@ onMounted(() => {
 }
 .logic-desc {
   color: #606266;
-  font-size: 13px;
+  font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -452,7 +452,7 @@ onMounted(() => {
 .board-count {
     padding: 2px 8px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: bold;
     display: inline-block;
 }
@@ -478,7 +478,7 @@ onMounted(() => {
 }
 .total-text {
     color: #606266;
-    font-size: 14px;
+    font-size: 15px;
     margin-right: 16px;
 }
 

@@ -163,7 +163,7 @@ function initChart() {
       trigger: 'axis',
       backgroundColor: '#FFFFFF',
       borderColor: '#EBEEF5',
-      textStyle: { color: '#303133', fontSize: 13 },
+      textStyle: { color: '#303133', fontSize: 15 },
       axisPointer: { type: 'shadow' },
       formatter: (params) => {
         if (!params || !params.length) return ''
@@ -176,13 +176,13 @@ function initChart() {
       data: ['-10%', '-8%', '-6%', '-4%', '-2%', '0%', '+2%', '+4%', '+6%', '+8%', '+10%'],
       axisLine: { lineStyle: { color: '#EBEEF5' } },
       axisTick: { show: false },
-      axisLabel: { color: '#909399', fontSize: 11, interval: 0, rotate: 45 }
+      axisLabel: { color: '#909399', fontSize: 13, interval: 0, rotate: 45 }
     },
     yAxis: {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#909399', fontSize: 12 },
+      axisLabel: { color: '#909399', fontSize: 14 },
       splitLine: { lineStyle: { color: '#EBEEF5', type: 'dashed' } }
     },
     series: [{
@@ -204,7 +204,7 @@ function initChart() {
         show: true,
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
-        fontSize: 12,
+        fontSize: 14,
         color: '#606266',
         fontWeight: 'bold',
         distance: 5
@@ -323,7 +323,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
@@ -351,7 +351,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .detail-link {
-  font-size: 13px;
+  font-size: 15px;
   color: #3B71FF;
 }
 
@@ -382,7 +382,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .m-val {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: bold;
   font-family: 'DIN', sans-serif;
   margin-bottom: 10px;
@@ -392,7 +392,7 @@ defineExpose({ refreshData: fetchData })
 .m-val.blue { color: #3B71FF; }
 
 .m-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   margin-bottom: 16px;
 }
@@ -426,7 +426,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .level-tag {
-  font-size: 13px;
+  font-size: 15px;
   padding: 6px 14px;
   border-radius: 4px;
   font-weight: 500;
@@ -449,7 +449,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .yizi-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
 }
 
@@ -461,7 +461,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .chart-title {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   text-align: center;
   margin-bottom: 8px;
@@ -485,12 +485,12 @@ defineExpose({ refreshData: fetchData })
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 16px;
+  font-size: 18px;
   color: #303133;
 }
 
 .ai-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   line-height: 1.5;
 }

@@ -84,7 +84,7 @@ const rates = ref([
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -96,7 +96,7 @@ const rates = ref([
 .header-icon {
   margin-right: 8px;
   color: #409eff;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .rates-list {
@@ -136,34 +136,34 @@ const rates = ref([
 }
 
 .country-badge {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   font-weight: bold;
   margin-right: 8px;
 }
 
 .bank-name {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   font-weight: bold;
 }
 
 .rate-val {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: bold;
   font-family: Arial, sans-serif;
   color: #303133;
 }
 
 .rate-next {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 
 .status-badge {
   padding: 4px 10px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
 }
 

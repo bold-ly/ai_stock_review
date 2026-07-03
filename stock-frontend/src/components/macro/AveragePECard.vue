@@ -64,11 +64,11 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
 .header-icon {
   margin-right: 8px;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #303133;
 }
@@ -95,18 +95,18 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 }
 
 .stat-name {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
 }
 
 .stat-icon {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
   color: #909399;
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 28px;
   font-weight: bold;
   color: #303133;
   margin-bottom: 8px;
@@ -114,7 +114,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 }
 
 .stat-change {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   font-weight: bold;

@@ -111,13 +111,13 @@ defineProps({
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: #1a1a2e;
 }
 
 .col-title-icon {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .timeline {
@@ -176,14 +176,14 @@ defineProps({
 }
 
 .node-time {
-  font-size: 10px;
+  font-size: 12px;
   color: #909399;
   font-family: 'Consolas', 'Courier New', monospace;
   margin-bottom: 2px;
 }
 
 .node-title {
-  font-size: 12px;
+  font-size: 14px;
   color: #303133;
   line-height: 1.5;
 }
@@ -226,7 +226,7 @@ defineProps({
 
 .card-level-tag {
   display: inline-block;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 4px;
@@ -238,13 +238,13 @@ defineProps({
 .tag-micro { background: rgba(230,162,60,0.1); color: #b8821e; }
 
 .card-subtitle {
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
   margin-bottom: 8px;
 }
 
 .card-content {
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
   line-height: 1.7;
   margin: 0 0 10px 0;
@@ -260,12 +260,12 @@ defineProps({
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .ind-label { color: #909399; min-width: 48px; }
 .ind-value { color: #303133; font-weight: 600; }
-.ind-trend { font-size: 10px; }
+.ind-trend { font-size: 12px; }
 .trend-up { color: #e8422d; }
 .trend-down { color: #2E9E44; }
 .trend-stable { color: #909399; }
@@ -307,7 +307,7 @@ defineProps({
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: #fff;
 }
@@ -316,7 +316,7 @@ defineProps({
 .alloc-red .alloc-icon { background: #F56C6C; }
 
 .alloc-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: #1a1a2e;
 }
@@ -328,7 +328,7 @@ defineProps({
 }
 
 .alloc-tag {
-  font-size: 11px;
+  font-size: 13px;
   padding: 3px 10px;
   border-radius: 12px;
   font-weight: 500;
@@ -345,7 +345,7 @@ defineProps({
 }
 
 .no-data {
-  font-size: 12px;
+  font-size: 14px;
   color: #c0c4cc;
   padding: 20px;
   text-align: center;

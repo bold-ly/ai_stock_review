@@ -85,11 +85,11 @@ const commodities = ref([
 
 .header-icon {
   margin-right: 8px;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #303133;
 }
@@ -121,13 +121,13 @@ const commodities = ref([
 }
 
 .commodity-name {
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
   margin-bottom: 8px;
 }
 
 .commodity-value {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: bold;
   font-family: Arial, sans-serif;
   margin-bottom: 4px;
@@ -135,7 +135,7 @@ const commodities = ref([
 }
 
 .commodity-change {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   font-weight: bold;

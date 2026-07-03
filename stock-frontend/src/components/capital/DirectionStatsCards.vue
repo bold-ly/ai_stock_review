@@ -97,20 +97,20 @@ const localStats = computed(() => {
 }
 
 .stat-title {
-  font-size: 14px;
+  font-size: 16px;
   color: #606266;
   margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 28px;
   font-weight: bold;
   color: #303133;
   margin-bottom: 8px;
 }
 
 .stat-desc {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 

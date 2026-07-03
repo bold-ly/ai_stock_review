@@ -344,31 +344,31 @@ onMounted(() => {
 }
 
 .stat-title {
-  font-size: 16px;
+  font-size: 18px;
   color: #606266;
   margin-bottom: 10px;
   font-weight: bold;
 }
 
 .stat-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
 }
 
 .text-red { color: #F56C6C !important; }
 .text-blue { color: #409EFF !important; }
 .text-yellow { color: #E6A23C !important; }
-.text-muted { color: #909399; font-size: 13px; }
+.text-muted { color: #909399; font-size: 14px; }
 
 /* 梯队图例 */
 .echelon-legend {
   display: flex;
   align-items: center;
   background: #fff;
-  padding: 12px 20px;
+  padding: 14px 20px;
   border-radius: 8px 8px 0 0;
   border-bottom: 1px solid #ebeef5;
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
 }
 
@@ -383,8 +383,8 @@ onMounted(() => {
 }
 
 .color-block {
-  width: 4px;
-  height: 14px;
+  width: 5px;
+  height: 16px;
   margin-right: 6px;
   border-radius: 2px;
 }
@@ -400,13 +400,13 @@ onMounted(() => {
   display: flex;
   background-color: #fafafa;
   color: #909399;
-  font-size: 13px;
-  padding: 12px 0;
+  font-size: 15px;
+  padding: 14px 0;
   border-bottom: 1px solid #ebeef5;
 }
 
 .header-col-left {
-  width: 200px;
+  width: 220px;
   padding-left: 30px;
   flex-shrink: 0;
   border-right: 1px solid #ebeef5;
@@ -415,7 +415,7 @@ onMounted(() => {
 
 .header-col-right {
   flex: 1;
-  padding-left: 20px;
+  padding-left: 24px;
   box-sizing: border-box;
 }
 
@@ -435,40 +435,40 @@ onMounted(() => {
 
 .sector-info {
   display: flex;
-  width: 200px;
+  width: 220px;
   flex-shrink: 0;
   padding-left: 20px;
-  padding-top: 16px;
-  padding-bottom: 16px;
+  padding-top: 18px;
+  padding-bottom: 18px;
   align-items: center;
   border-right: 1px solid #ebeef5;
   box-sizing: border-box;
 }
 
 .sector-rank {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   background-color: #409EFF;
   color: #fff;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
-  margin-right: 12px;
+  margin-right: 14px;
   flex-shrink: 0;
 }
 
 .sector-name {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: bold;
   color: #303133;
   margin-bottom: 4px;
 }
 
 .sector-counts {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   white-space: nowrap;
 }
@@ -500,17 +500,17 @@ onMounted(() => {
 .stock-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   flex-shrink: 0;
-  width: 250px;
-  padding: 16px 20px;
+  width: 270px;
+  padding: 18px 22px;
   border-right: 1px solid #ebeef5;
   justify-content: center;
   box-sizing: border-box;
 }
 
 .stock-card-empty {
-  height: 64px;
+  height: 72px;
   width: 100%;
   box-sizing: border-box;
   pointer-events: none;
@@ -519,7 +519,7 @@ onMounted(() => {
 .stock-card {
   width: 100%;
   box-sizing: border-box;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border-radius: 8px;
   border-left: 4px solid;
   flex-shrink: 0;
@@ -527,7 +527,7 @@ onMounted(() => {
   flex-direction: row;
   justify-content: space-between;
   align-items: center;
-  height: 64px;
+  height: 72px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   background-color: #ffffff;
   transition: all 0.2s ease-in-out;
@@ -549,7 +549,7 @@ onMounted(() => {
 }
 
 .stock-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: #1e293b;
   overflow: hidden;
@@ -561,7 +561,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 13px;
   color: #64748b;
   white-space: nowrap;
 }
@@ -581,9 +581,9 @@ onMounted(() => {
 }
 
 .stock-badge {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 12px;
   background-color: #feecef;
   color: #f56c6c;
@@ -603,7 +603,7 @@ onMounted(() => {
 }
 
 .sort-rule {
-  font-size: 13px;
+  font-size: 15px;
   color: #5b87c7;
 }
 

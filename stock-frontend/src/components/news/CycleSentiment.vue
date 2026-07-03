@@ -117,7 +117,7 @@ function renderRadar() {
       indicator: indicators,
       axisName: {
         color: '#606266',
-        fontSize: 11,
+        fontSize: 13,
         fontWeight: 600,
         borderRadius: 3,
         padding: [2, 4],
@@ -186,7 +186,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: #606266;
 }
@@ -210,7 +210,7 @@ onUnmounted(() => {
 
 .phase-badge {
   display: inline-block;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
   color: #409EFF;
   padding: 6px 20px;
@@ -220,7 +220,7 @@ onUnmounted(() => {
 }
 
 .phase-desc {
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
 }
 
@@ -244,12 +244,12 @@ onUnmounted(() => {
 }
 
 .metric-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
 }
 
 .metric-value {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 800;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
@@ -298,12 +298,12 @@ onUnmounted(() => {
 }
 
 .behavior-label {
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
 }
 
 .behavior-value {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: #1a1a2e;
 }

@@ -130,7 +130,7 @@ const initChart = () => {
       backgroundColor: 'rgba(255, 255, 255, 0.9)',
       borderColor: '#ebeef5',
       borderWidth: 1,
-      textStyle: { color: '#303133', fontSize: 12 },
+      textStyle: { color: '#303133', fontSize: 14 },
       axisPointer: { type: 'shadow' },
       formatter: (params) => {
         if (!params || params.length === 0) return ''
@@ -148,7 +148,7 @@ const initChart = () => {
       data: ['成交额', '北向净流入'],
       top: 0,
       itemGap: 30,
-      textStyle: { color: '#909399', fontSize: 12 },
+      textStyle: { color: '#909399', fontSize: 14 },
       icon: 'roundRect'
     },
     grid: {
@@ -165,7 +165,7 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 11,
+        fontSize: 13,
         formatter: (value) => {
           if (!value || typeof value !== 'string') return value || ''
           const parts = value.split('-')
@@ -181,20 +181,20 @@ const initChart = () => {
         type: 'value',
         name: '成交额 (亿)',
         position: 'left',
-        nameTextStyle: { color: '#909399', fontSize: 11, padding: [0, 25, 0, 0] },
+        nameTextStyle: { color: '#909399', fontSize: 13, padding: [0, 25, 0, 0] },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#909399', fontSize: 11 },
+        axisLabel: { color: '#909399', fontSize: 13 },
         splitLine: { lineStyle: { color: '#f0f2f5' } }
       },
       {
         type: 'value',
         name: '北向资金 (亿)',
         position: 'right',
-        nameTextStyle: { color: '#909399', fontSize: 11, padding: [0, 0, 0, 25] },
+        nameTextStyle: { color: '#909399', fontSize: 13, padding: [0, 0, 0, 25] },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#909399', fontSize: 11 },
+        axisLabel: { color: '#909399', fontSize: 13 },
         splitLine: { show: false }
       }
     ],
@@ -390,13 +390,13 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
 
 .detail-link {
-  font-size: 13px;
+  font-size: 15px;
   color: #3B71FF;
 }
 
@@ -438,14 +438,14 @@ defineExpose({
 }
 
 .total-number {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
   color: #1A1A1A;
   line-height: 1;
 }
 
 .total-unit {
-  font-size: 16px;
+  font-size: 18px;
   color: #1A1A1A;
   font-weight: bold;
 }
@@ -454,7 +454,7 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .change-text {
@@ -493,12 +493,12 @@ defineExpose({
 }
 
 .fund-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 
 .fund-val {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
 }
 

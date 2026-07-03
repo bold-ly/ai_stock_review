@@ -1244,7 +1244,7 @@ function renderLineChart() {
   if (!lineChartRef.value) return
   lineChart = lineChart || echarts.init(lineChartRef.value)
   lineChart.setOption({
-    grid: { left: 44, right: 22, top: 22, bottom: 28 },
+    grid: { left: 48, right: 22, top: 22, bottom: 28 },
     tooltip: {
       trigger: 'axis',
       valueFormatter: value => `${fmtNumber(value)} 万`,
@@ -1255,11 +1255,11 @@ function renderLineChart() {
       data: mockData.value.lineDates,
       axisLine: { lineStyle: { color: '#dfe5ef' } },
       axisTick: { show: false },
-      axisLabel: { color: '#8a97ad', fontSize: 11 },
+      axisLabel: { color: '#8a97ad', fontSize: 13 },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: '#8a97ad', fontSize: 11 },
+      axisLabel: { color: '#8a97ad', fontSize: 13 },
       splitLine: { lineStyle: { color: '#eef2f7' } },
     },
     series: mockData.value.lineSeries.map(item => ({
@@ -1468,7 +1468,7 @@ onBeforeUnmount(() => {
 .summary-label,
 .summary-note {
   color: #8090b3;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .window-switch {
@@ -1603,7 +1603,7 @@ onBeforeUnmount(() => {
 .summary-value {
   margin: 12px 0 8px;
   color: #111827;
-  font-size: 24px;
+  font-size: 28px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0;
@@ -1649,7 +1649,7 @@ onBeforeUnmount(() => {
 .date-range,
 .rank-base {
   color: #7282a7;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .flip-panel {
@@ -1666,7 +1666,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   margin-bottom: 12px;
 }
@@ -1702,12 +1702,12 @@ onBeforeUnmount(() => {
 }
 
 .flow-tag {
-  min-height: 26px;
-  padding: 6px 10px;
+  min-height: 30px;
+  padding: 8px 12px;
   border-radius: 14px;
   background: #f8fafc;
   color: #263244;
-  font-size: 12px;
+  font-size: 14px;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -1747,15 +1747,15 @@ onBeforeUnmount(() => {
 
 .rank-row {
   display: grid;
-  grid-template-columns: 86px 1fr 54px;
+  grid-template-columns: 92px 1fr 60px;
   align-items: center;
   gap: 8px;
-  min-height: 14px;
-  font-size: 11px;
+  min-height: 16px;
+  font-size: 13px;
 }
 
 .rank-row.out {
-  grid-template-columns: 54px 1fr 96px;
+  grid-template-columns: 60px 1fr 102px;
 }
 
 .rank-name {
@@ -1767,7 +1767,7 @@ onBeforeUnmount(() => {
 
 .rank-num {
   color: #667596;
-  font-size: 10px;
+  font-size: 12px;
   text-align: right;
 }
 
@@ -1822,7 +1822,7 @@ onBeforeUnmount(() => {
 .panel h3 {
   margin: 0 0 16px;
   color: #0f172a;
-  font-size: 15px;
+  font-size: 17px;
   line-height: 1.2;
 }
 
@@ -1838,11 +1838,11 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 14px;
-  min-height: 23px;
-  padding: 4px 0;
+  min-height: 26px;
+  padding: 5px 0;
   border-bottom: 1px solid #eef2f7;
   color: #172033;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .compact {
@@ -1853,7 +1853,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .legend-list span {
@@ -1903,14 +1903,14 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 0;
   top: 0;
-  height: 18px;
-  min-width: 22px;
+  height: 20px;
+  min-width: 24px;
   border-radius: 6px;
   background: #ef4a61;
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
-  line-height: 18px;
+  line-height: 20px;
   text-align: center;
 }
 
@@ -1928,14 +1928,14 @@ onBeforeUnmount(() => {
 
 .window-name {
   color: #172033;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
 }
 
 .window-leader {
   margin-top: 4px;
   color: #8391aa;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .detail-panel {
@@ -1960,7 +1960,7 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   color: #0f172a;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -2002,6 +2002,7 @@ onBeforeUnmount(() => {
   border-radius: 17px;
   background: transparent;
   color: #2d3748;
+  font-size: 14px;
   font-weight: 800;
   cursor: pointer;
 }
@@ -2020,12 +2021,12 @@ onBeforeUnmount(() => {
   border-radius: 19px;
   background: #f2f5fa;
   color: #172033;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .threshold-note {
   color: #8090b3;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .setting-btn {
@@ -2072,7 +2073,7 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   color: #1f2937;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -2089,7 +2090,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 0 12px;
   color: #7b879a;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .limit-date-picker :deep(.el-date-editor.el-input) {
@@ -2169,25 +2170,25 @@ onBeforeUnmount(() => {
 .limit-card-head h3 {
   margin: 0;
   color: #111827;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 900;
 }
 
 .limit-card-head span {
-  min-width: 64px;
-  height: 18px;
+  min-width: 68px;
+  height: 20px;
   padding: 0 10px;
   border: 1px solid #108cff;
   border-radius: 5px;
   color: #108cff;
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 13px;
+  line-height: 19px;
   text-align: center;
 }
 
 .limit-net {
   margin: 14px 0 6px 8px;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 900;
 }
 
@@ -2216,7 +2217,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   margin: 0 0 14px;
   color: #6b7891;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .limit-stock-section + .limit-stock-section {
@@ -2226,13 +2227,13 @@ onBeforeUnmount(() => {
 .limit-stock-title {
   margin-bottom: 8px;
   color: #111827;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .limit-stock-title::before {
   display: inline-block;
   margin-right: 6px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 900;
 }
 
@@ -2253,12 +2254,12 @@ onBeforeUnmount(() => {
 }
 
 .limit-stock-tag {
-  height: 20px;
-  padding: 0 7px;
+  height: 22px;
+  padding: 0 8px;
   overflow: hidden;
   border-radius: 4px;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2276,7 +2277,7 @@ onBeforeUnmount(() => {
 .limit-empty,
 .limit-card-empty {
   color: #98a4b7;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .limit-card-empty {
@@ -2293,7 +2294,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   margin-top: 36px;
   color: #111827;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .limit-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
@@ -2311,7 +2312,7 @@ onBeforeUnmount(() => {
   gap: 16px;
   margin-top: 18px;
   color: #111827;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .detail-pagination :deep(.el-pagination.is-background .el-pager li.is-active) {
@@ -2330,18 +2331,18 @@ onBeforeUnmount(() => {
 }
 
 .detail-table th {
-  height: 48px;
+  height: 50px;
   color: #68758f;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   text-align: left;
 }
 
 .detail-table td {
-  height: 45px;
+  height: 48px;
   border-bottom: 1px solid #edf1f6;
   color: #182235;
-  font-size: 12px;
+  font-size: 14px;
   vertical-align: middle;
 }
 
@@ -2373,11 +2374,11 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  height: 18px;
-  padding: 0 6px;
+  min-width: 40px;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -2403,33 +2404,33 @@ onBeforeUnmount(() => {
 }
 
 .sector-cell strong {
-  font-size: 12px;
+  font-size: 14px;
   color: #172033;
 }
 
 .sector-cell small {
   color: #7f8aa1;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .sector-cell em {
-  height: 18px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 8px;
   border-radius: 9px;
   background: #fff0f2;
   color: #d91b3c;
-  font-size: 10px;
+  font-size: 12px;
   font-style: normal;
-  line-height: 18px;
+  line-height: 20px;
 }
 
 .streak-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  height: 20px;
-  padding: 0 10px;
+  min-width: 50px;
+  height: 22px;
+  padding: 0 12px;
   border-radius: 3px;
   color: #ffffff;
   font-weight: 800;
@@ -2470,18 +2471,18 @@ onBeforeUnmount(() => {
 }
 
 .stock-detail-table th {
-  height: 34px;
+  height: 36px;
   color: #68758f;
-  font-size: 12px;
+  font-size: 14px;
   text-align: left;
   background: transparent;
 }
 
 .stock-detail-table td {
-  height: 36px;
+  height: 38px;
   padding: 0 8px;
   border-bottom: 1px solid #edf1f6;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .stock-name {
@@ -2492,16 +2493,16 @@ onBeforeUnmount(() => {
 
 .stock-name span {
   color: #7f8aa1;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .time-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 64px;
-  height: 22px;
-  border-radius: 11px;
+  min-width: 68px;
+  height: 24px;
+  border-radius: 12px;
   background: #eef2f8;
   color: #4c5c72;
 }
@@ -2517,7 +2518,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   color: #94a0b3;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .stock-empty {

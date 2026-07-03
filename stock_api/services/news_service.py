@@ -6,6 +6,7 @@ import sys
 import os
 import jieba
 import logging
+import asyncmy
 from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any, List
 from collections import Counter
@@ -438,7 +439,7 @@ class NewsService:
             return []
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
                         """
                         SELECT platform, `rank`, code, name, price, change_pct, concept, reason, board_status

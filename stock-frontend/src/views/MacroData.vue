@@ -149,23 +149,23 @@ onMounted(() => {
 }
 
 .page-icon {
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 26px;
   font-weight: bold;
   color: #1a1a2e;
 }
 
 .page-desc {
-  font-size: 14px;
+  font-size: 16px;
   color: #606266;
 }
 
 .update-time {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   display: flex;
   align-items: center;

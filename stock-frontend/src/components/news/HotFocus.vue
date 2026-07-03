@@ -104,7 +104,7 @@ defineProps({
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: #303133;
 }
@@ -131,9 +131,9 @@ defineProps({
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 12px;
+  padding: 6px 14px;
   border-radius: 16px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -170,7 +170,7 @@ defineProps({
   background: rgba(118, 75, 162, 0.12);
 }
 .tag-arrow-up {
-  font-size: 9px;
+  font-size: 11px;
   color: #e8422d;
 }
 
@@ -202,20 +202,20 @@ defineProps({
 }
 
 .tag-heat {
-  font-size: 10px;
+  font-size: 12px;
   opacity: 0.7;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .tag-perf {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
 }
 .perf-up { color: #e8422d; }
 .perf-down { color: #2E9E44; }
 
 .no-data {
-  font-size: 12px;
+  font-size: 14px;
   color: #c0c4cc;
 }
 

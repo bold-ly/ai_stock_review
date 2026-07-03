@@ -430,12 +430,12 @@ async function refreshMockData() {
 .stat-content span {
   display: block;
   margin-bottom: 14px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 800;
 }
 
 .stat-content strong {
-  font-size: 36px;
+  font-size: 40px;
   line-height: 1;
   letter-spacing: 0;
 }
@@ -461,6 +461,7 @@ async function refreshMockData() {
 
 .date-title {
   font-weight: 800;
+  font-size: 15px;
 }
 
 .date-picker {
@@ -486,7 +487,7 @@ async function refreshMockData() {
 }
 
 .date-card :deep(.el-input__inner) {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .hot-panel {
@@ -506,14 +507,14 @@ async function refreshMockData() {
 .rotation-head h2 {
   margin: 0;
   color: #0f172a;
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 900;
 }
 
 .panel-head span,
 .rotation-head p {
   color: #6f82a8;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .sector-block {
@@ -537,23 +538,23 @@ async function refreshMockData() {
 }
 
 .sector-name-line strong {
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .sector-name-line span {
-  height: 22px;
+  height: 24px;
   padding: 0 18px;
   border-radius: 12px;
   background: #eef4ff;
   color: #58749b;
-  font-size: 12px;
-  line-height: 22px;
+  font-size: 14px;
+  line-height: 24px;
 }
 
 .sector-info p {
   margin: 10px 0 0;
   color: #6c82aa;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .sector-metrics {
@@ -575,12 +576,12 @@ async function refreshMockData() {
 
 .sector-metrics span {
   color: #7f93b7;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .sector-metrics strong {
   color: #164272;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .fold-arrow {
@@ -603,19 +604,19 @@ async function refreshMockData() {
 }
 
 .stock-detail th {
-  height: 42px;
+  height: 44px;
   background: #f8fbfe;
   color: #7586a0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
 }
 
 .stock-detail td {
-  height: 44px;
+  height: 46px;
   border-top: 1px solid #e8eef5;
   color: #1b2a3a;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .stock-detail th,
@@ -631,26 +632,29 @@ async function refreshMockData() {
 
 .stock-name strong {
   font-weight: 900;
+  font-size: 15px;
 }
 
 .time-badge {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 12px;
+  height: 26px;
+  padding: 0 14px;
   border-radius: 8px;
   background: #eaf2ff;
   color: #2e70c6;
+  font-size: 13px;
 }
 
 .limit-badge {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 14px;
+  height: 26px;
+  padding: 0 16px;
   border-radius: 5px;
   background: #ff741d;
   color: #fff;
+  font-size: 13px;
   font-weight: 900;
 }
 
@@ -701,25 +705,25 @@ async function refreshMockData() {
 }
 
 .day-meta strong {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 500;
 }
 
 .day-meta span {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .day-meta em {
   flex: 0 0 auto;
-  min-width: 48px;
-  height: 20px;
+  min-width: 52px;
+  height: 22px;
   padding: 0 12px;
   border-radius: 4px;
   background: #e00022;
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
-  line-height: 20px;
+  line-height: 22px;
 }
 
 .rotation-tags {
@@ -729,8 +733,8 @@ async function refreshMockData() {
 }
 
 .rotation-tag {
-  min-width: 162px;
-  height: 36px;
+  min-width: 172px;
+  height: 38px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: #f0f5fb;
@@ -742,10 +746,11 @@ async function refreshMockData() {
 .rotation-tag .tag-name {
   margin-right: 14px;
   font-weight: 900;
+  font-size: 14px;
 }
 
 .rotation-tag .tag-money {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .rotation-tag.inflow .tag-money {
@@ -770,7 +775,7 @@ async function refreshMockData() {
 
 .day-total {
   color: #58749b;
-  font-size: 12px;
+  font-size: 14px;
   text-align: right;
 }
 

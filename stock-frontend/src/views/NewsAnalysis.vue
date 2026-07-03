@@ -317,7 +317,7 @@ onUnmounted(() => {
 }
 
 .page-title {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 800;
   color: #1a1a2e;
   letter-spacing: 0.5px;
@@ -325,7 +325,7 @@ onUnmounted(() => {
 }
 
 .page-subtitle {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
   padding-left: 12px;
   border-left: 2px solid #e8eaed;
@@ -335,7 +335,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
   background: #fff;
   padding: 3px 10px;
@@ -380,7 +380,7 @@ onUnmounted(() => {
   height: 30px;
   padding: 0 10px;
   border-left: 1px solid #e8eaed;
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
   white-space: nowrap;
 }
@@ -441,24 +441,24 @@ onUnmounted(() => {
 }
 
 .module-icon {
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .module-name {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   color: #1a1a2e;
 }
 
 .module-desc {
-  font-size: 12px;
+  font-size: 14px;
   color: #c0c4cc;
   padding-left: 10px;
   border-left: 1px solid #e8eaed;
 }
 
 .toggle-icon {
-  font-size: 16px;
+  font-size: 18px;
   color: #909399;
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }

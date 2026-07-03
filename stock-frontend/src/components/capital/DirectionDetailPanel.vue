@@ -181,7 +181,7 @@ const formatMoney = (val) => {
 }
 
 .panel-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #303133;
 }
@@ -219,13 +219,13 @@ const formatMoney = (val) => {
 }
 
 .summary-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
   margin-bottom: 8px;
 }
 
 .summary-value {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: bold;
   color: #303133;
 }

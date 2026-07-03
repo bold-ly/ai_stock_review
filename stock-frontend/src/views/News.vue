@@ -267,7 +267,7 @@ function renderWordcloud(keywords) {
       top: 'center',
       width: '90%',
       height: '90%',
-      sizeRange: [14, 60],
+      sizeRange: [16, 64],
       rotationRange: [-45, 45],
       rotationStep: 15,
       gridSize: 8,
@@ -487,7 +487,7 @@ onUnmounted(() => {
 }
 
 .filter-label {
-  font-size: 14px;
+  font-size: 16px;
   color: #606266;
   font-weight: 500;
   white-space: nowrap;
@@ -561,14 +561,14 @@ onUnmounted(() => {
 }
 
 .stat-value {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: 700;
   line-height: 1.2;
   color: #303133;
 }
 
 .stat-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
   margin-top: 4px;
 }
@@ -599,7 +599,7 @@ onUnmounted(() => {
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
@@ -681,15 +681,15 @@ onUnmounted(() => {
 }
 
 .negative-index {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: #F56C6C;
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   margin-right: 12px;
   flex-shrink: 0;
@@ -702,7 +702,7 @@ onUnmounted(() => {
 }
 
 .negative-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   color: #303133;
   display: flex;
@@ -728,7 +728,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 16px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 

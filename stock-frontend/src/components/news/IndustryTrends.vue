@@ -101,18 +101,18 @@ defineProps({
 }
 
 .card-icon {
-  font-size: 16px;
+  font-size: 18px;
   flex-shrink: 0;
 }
 
 .card-name {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   color: #1a1a2e;
 }
 
 .lifecycle-tag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
@@ -142,7 +142,7 @@ defineProps({
 }
 
 .card-tag {
-  font-size: 11px;
+  font-size: 13px;
   padding: 2px 8px;
   border-radius: 4px;
   background: #f5f7fa;
@@ -168,14 +168,14 @@ defineProps({
 }
 
 .feature-label {
-  font-size: 10px;
+  font-size: 12px;
   color: #909399;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .feature-text {
-  font-size: 12px;
+  font-size: 14px;
   color: #303133;
   font-weight: 500;
   line-height: 1.5;
@@ -188,14 +188,14 @@ defineProps({
 }
 
 .insight-label {
-  font-size: 10px;
+  font-size: 12px;
   color: #909399;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .insight-text {
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
   line-height: 1.7;
   margin: 0;
@@ -212,7 +212,7 @@ defineProps({
   grid-column: 1 / -1;
   text-align: center;
   color: #c0c4cc;
-  font-size: 12px;
+  font-size: 14px;
   padding: 40px;
 }
 

@@ -260,12 +260,12 @@ defineExpose({ refreshData })
 }
 
 .header-icon {
-  font-size: 18px;
+  font-size: 20px;
   filter: drop-shadow(0 2px 4px rgba(64, 158, 255, 0.3));
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   color: #1a1a2e;
   letter-spacing: 0.5px;
@@ -275,7 +275,7 @@ defineExpose({ refreshData })
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
   background: #f5f7fa;
   padding: 2px 8px;
@@ -311,7 +311,7 @@ defineExpose({ refreshData })
 }
 
 .all-link {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -331,7 +331,7 @@ defineExpose({ refreshData })
   background: #fafbfc;
   border-radius: 6px;
   margin-bottom: 4px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: #909399;
   text-transform: uppercase;
@@ -415,7 +415,7 @@ defineExpose({ refreshData })
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 800;
   flex-shrink: 0;
   color: #fff;
@@ -443,7 +443,7 @@ defineExpose({ refreshData })
 }
 
 .sector-name-text {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: #1a1a2e;
   overflow: hidden;
@@ -475,7 +475,7 @@ defineExpose({ refreshData })
 }
 
 .change-value {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -499,13 +499,13 @@ defineExpose({ refreshData })
 }
 
 .limit-num {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   color: #e8422d;
 }
 
 .limit-unit {
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
 }
 
@@ -521,7 +521,7 @@ defineExpose({ refreshData })
 }
 
 .leader-name {
-  font-size: 13px;
+  font-size: 15px;
   color: #303133;
   font-weight: 500;
   overflow: hidden;
@@ -531,7 +531,7 @@ defineExpose({ refreshData })
 }
 
 .leader-code {
-  font-size: 12px;
+  font-size: 14px;
   color: #a8abb2;
 }
 
@@ -543,7 +543,7 @@ defineExpose({ refreshData })
 }
 
 .strength-tag {
-  font-size: 12px;
+  font-size: 14px;
   padding: 4px 12px;
   border-radius: 12px;
   white-space: nowrap;
@@ -613,17 +613,17 @@ defineExpose({ refreshData })
 }
 
 .summary-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
   line-height: 1.4;
 }
 
 /* ============ Responsive ============ */
 @media (min-width: 1600px) {
-  .sector-name-text { font-size: 14px; }
-  .change-value { font-size: 14px; }
-  .limit-num { font-size: 15px; }
-  .leader-name { font-size: 14px; }
+  .sector-name-text { font-size: 16px; }
+  .change-value { font-size: 16px; }
+  .limit-num { font-size: 17px; }
+  .leader-name { font-size: 16px; }
   .sector-row { padding: 11px 14px; }
 }
 

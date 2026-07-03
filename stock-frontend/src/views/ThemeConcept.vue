@@ -684,7 +684,7 @@ onMounted(() => {
 
 .concept-table {
   width: 100%;
-  min-width: 1520px;
+  min-width: 1680px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -694,20 +694,20 @@ onMounted(() => {
 }
 
 .concept-table th {
-  height: 48px;
-  padding: 0 10px;
+  height: 52px;
+  padding: 0 12px;
   color: #68758f;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
 }
 
 .concept-table td {
-  height: 52px;
-  padding: 8px 10px;
+  height: 56px;
+  padding: 10px 12px;
   border-bottom: 1px solid #edf1f6;
-  font-size: 13px;
+  font-size: 15px;
   vertical-align: middle;
 }
 
@@ -717,45 +717,45 @@ onMounted(() => {
 
 .sort-icon {
   margin-left: 2px;
-  font-size: 12px;
+  font-size: 14px;
   color: #c0c4cc;
   cursor: pointer;
 }
 
 .col-rank {
-  width: 60px;
+  width: 64px;
 }
 
 .col-name {
-  width: 120px;
+  width: 140px;
 }
 
 .col-change {
-  width: 100px;
+  width: 110px;
 }
 
 .col-5change {
-  width: 100px;
+  width: 110px;
 }
 
 .col-updown {
-  width: 100px;
+  width: 110px;
 }
 
 .col-limit {
-  width: 80px;
+  width: 90px;
 }
 
 .col-leader {
-  width: 380px;
+  width: 400px;
 }
 
 .col-laggard {
-  width: 380px;
+  width: 400px;
 }
 
 .col-fund {
-  width: 100px;
+  width: 110px;
 }
 
 .cell-rank {
@@ -777,14 +777,14 @@ onMounted(() => {
 
 .arrow-icon {
   margin-right: 2px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .cell-updown {
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .updown-num {
@@ -805,10 +805,10 @@ onMounted(() => {
 .stock-tag {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 6px;
+  height: 26px;
+  padding: 0 8px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }

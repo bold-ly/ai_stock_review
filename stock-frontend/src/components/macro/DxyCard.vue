@@ -45,7 +45,7 @@
 }
 
 .icon-us {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
   font-style: italic;
   margin-right: 8px;
@@ -55,7 +55,7 @@
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
 }
 
@@ -64,19 +64,19 @@
   color: #e6a23c;
   padding: 2px 8px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
 }
 
 .dxy-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
   margin-bottom: 12px;
   font-family: Arial, sans-serif;
 }
 
 .dxy-desc {
-  font-size: 13px;
+  font-size: 15px;
   color: #a0a5b3;
   display: flex;
   align-items: center;

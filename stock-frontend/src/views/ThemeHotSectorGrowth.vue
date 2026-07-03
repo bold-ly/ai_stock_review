@@ -282,7 +282,7 @@ onMounted(() => {
 
 .table-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #0f172a;
 }
@@ -290,12 +290,12 @@ onMounted(() => {
 .total-count {
   font-weight: normal;
   color: #8792a8;
-  font-size: 14px;
+  font-size: 15px;
   margin-left: 4px;
 }
 
 .cache-time {
-  font-size: 12px;
+  font-size: 13px;
   color: #a0aab4;
   margin-left: 16px;
 }
@@ -306,7 +306,7 @@ onMounted(() => {
 
 .data-table {
   width: 100%;
-  min-width: 1200px;
+  min-width: 1320px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -318,20 +318,20 @@ onMounted(() => {
 }
 
 .data-table th {
-  height: 44px;
-  padding: 0 12px;
+  height: 48px;
+  padding: 0 14px;
   color: #475569;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
 }
 
 .data-table td {
-  height: 52px;
-  padding: 8px 12px;
+  height: 56px;
+  padding: 10px 14px;
   border-bottom: 1px solid #f1f5f9;
-  font-size: 13px;
+  font-size: 15px;
   vertical-align: middle;
   color: #334155;
 }
@@ -342,24 +342,24 @@ onMounted(() => {
 
 .sort-icon {
   margin-left: 2px;
-  font-size: 12px;
+  font-size: 14px;
   color: #cbd5e1;
   cursor: pointer;
   vertical-align: middle;
 }
 
 /* 列宽配置 */
-.col-code { width: 80px; }
-.col-name { width: 140px; }
-.col-sector { width: 160px; }
-.col-explanation { width: 300px; }
-.col-price { width: 80px; text-align: right; }
-.col-change { width: 80px; text-align: right; }
-.col-days { width: 90px; text-align: center; }
-.col-consecutive { width: 70px; text-align: center; }
-.col-marketcap { width: 110px; text-align: right; }
-.col-firstseal { width: 90px; text-align: center; }
-.col-turnover { width: 80px; text-align: right; }
+.col-code { width: 88px; }
+.col-name { width: 150px; }
+.col-sector { width: 175px; }
+.col-explanation { width: 320px; }
+.col-price { width: 90px; text-align: right; }
+.col-change { width: 88px; text-align: right; }
+.col-days { width: 96px; text-align: center; }
+.col-consecutive { width: 76px; text-align: center; }
+.col-marketcap { width: 120px; text-align: right; }
+.col-firstseal { width: 96px; text-align: center; }
+.col-turnover { width: 88px; text-align: right; }
 
 .cell-code {
   color: #475569;
@@ -376,31 +376,32 @@ onMounted(() => {
 
 .stock-code-sub {
   color: #94a3b8;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .cell-price {
   text-align: right;
   font-family: monospace;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .cell-change {
   text-align: right;
   font-weight: 600;
   font-family: monospace;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .cell-days, .cell-consecutive, .cell-firstseal {
   text-align: center;
   color: #64748b;
+  font-size: 15px;
 }
 
 .cell-marketcap, .cell-turnover {
   text-align: right;
   font-family: monospace;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .text-truncate {
@@ -417,6 +418,7 @@ onMounted(() => {
 .empty-text {
   text-align: center !important;
   color: #94a3b8;
+  font-size: 15px;
   padding: 40px 0 !important;
 }
 
@@ -431,7 +433,7 @@ onMounted(() => {
 
 .total-text {
   color: #64748b;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {

@@ -119,6 +119,35 @@ const renderChart = () => {
   }
 
   chartInstance.setOption(option)
+
+  // 图例切换时自适应 Y 轴刻度
+  chartInstance.off('legendselectchanged')
+  chartInstance.on('legendselectchanged', () => {
+    const option = chartInstance.getOption()
+    const visibleSeries = option.series.filter(s => {
+      const name = typeof s.name === 'string' ? s.name : ''
+      const legend = option.legend[0]
+      const selected = legend && legend.selected ? legend.selected[name] : true
+      return selected !== false && s.data && s.data.length > 0
+    })
+    if (visibleSeries.length === 0) return
+
+    let minVal = Infinity, maxVal = -Infinity
+    visibleSeries.forEach(s => {
+      const vals = s.data.filter(v => v != null && !isNaN(Number(v))).map(Number)
+      if (vals.length > 0) {
+        minVal = Math.min(minVal, ...vals)
+        maxVal = Math.max(maxVal, ...vals)
+      }
+    })
+    if (!isFinite(minVal) || !isFinite(maxVal)) return
+
+    const range = maxVal - minVal || 1
+    const padding = range * 0.08
+    chartInstance.setOption({
+      yAxis: { min: minVal - padding, max: maxVal + padding }
+    })
+  })
 }
 
 watch(() => props.data, () => {

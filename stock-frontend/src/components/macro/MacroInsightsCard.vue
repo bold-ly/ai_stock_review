@@ -100,7 +100,7 @@ const handleClick = (item) => {
 .header-icon {
   margin-right: 8px;
   color: #409eff;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .insights-container {
@@ -123,7 +123,7 @@ const handleClick = (item) => {
 }
 
 .insight-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   margin-bottom: 8px;
 }
@@ -135,18 +135,18 @@ const handleClick = (item) => {
 }
 
 .insight-icon {
-  font-size: 20px;
+  font-size: 22px;
   margin-right: 8px;
 }
 
 .insight-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #303133;
 }
 
 .insight-desc {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   line-height: 1.5;
 }

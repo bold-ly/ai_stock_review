@@ -133,7 +133,7 @@ const initChart = () => {
       trigger: 'axis',
       backgroundColor: 'rgba(255, 255, 255, 0.95)',
       borderColor: '#ebeef5',
-      textStyle: { color: '#303133', fontSize: 12 },
+      textStyle: { color: '#303133', fontSize: 14 },
       axisPointer: { type: 'shadow' },
       formatter: (params) => {
         if (!params || params.length === 0) return ''
@@ -155,7 +155,7 @@ const initChart = () => {
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
-        fontSize: 12,
+        fontSize: 14,
         interval: 0,
         formatter: (value, index) => {
           const style = index < 4 ? 'up' : (index === 4 ? 'flat' : 'down')
@@ -192,7 +192,7 @@ const initChart = () => {
         show: true,
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
-        fontSize: 14,
+        fontSize: 16,
         color: '#303133'
       }
     }]
@@ -345,7 +345,7 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
@@ -370,7 +370,7 @@ defineExpose({
 }
 
 .detail-link {
-  font-size: 13px;
+  font-size: 15px;
   color: #3B71FF;
 }
 
@@ -413,20 +413,20 @@ defineExpose({
 }
 
 .stat-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
   margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: bold;
   line-height: 1.1;
   margin-bottom: 4px;
 }
 
 .stat-percent {
-  font-size: 12px;
+  font-size: 14px;
   color: #C0C4CC;
 }
 
@@ -454,12 +454,12 @@ defineExpose({
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 16px;
+  font-size: 18px;
   color: #303133;
 }
 
 .ai-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   line-height: 1.5;
 }

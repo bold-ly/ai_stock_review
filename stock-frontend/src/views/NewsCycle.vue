@@ -454,7 +454,7 @@ onMounted(() => {
       padding: 6px 18px;
       border-radius: 22px;
       box-shadow: 0 2px 12px rgba(0,0,0,0.06);
-      font-size: 13px;
+      font-size: 15px;
       color: #606266;
       border: 1px solid #e4e7ed;
       transition: all 0.3s ease;
@@ -468,7 +468,7 @@ onMounted(() => {
         margin-right: 8px;
         color: #909399;
         white-space: nowrap;
-        font-size: 13px;
+        font-size: 15px;
       }
       
       .custom-date-picker {
@@ -484,7 +484,7 @@ onMounted(() => {
         :deep(.el-input__inner) {
           font-weight: 600;
           color: #303133;
-          font-size: 13px;
+          font-size: 15px;
           cursor: pointer;
           height: 28px;
           line-height: 28px;
@@ -550,7 +550,7 @@ onMounted(() => {
       height: 100%;
       
       .summary-title {
-        font-size: 14px;
+        font-size: 16px;
         color: #606266;
       }
       
@@ -560,18 +560,18 @@ onMounted(() => {
         margin-bottom: 16px;
         
         .num {
-          font-size: 40px;
+          font-size: 44px;
           font-weight: bold;
         }
         
         .unit {
-          font-size: 14px;
+          font-size: 16px;
           margin-left: 4px;
         }
       }
       
       .summary-desc {
-        font-size: 13px;
+        font-size: 15px;
         display: flex;
         align-items: center;
         
@@ -605,7 +605,7 @@ onMounted(() => {
           margin-right: 16px;
           
           .title-text {
-            font-size: 18px;
+            font-size: 20px;
             font-weight: bold;
             color: #303133;
           }
@@ -615,7 +615,7 @@ onMounted(() => {
           background-color: #f4f4f5;
           border-color: #e9e9eb;
           color: #909399;
-          font-size: 12px;
+          font-size: 14px;
         }
       }
       
@@ -710,7 +710,7 @@ onMounted(() => {
               margin-bottom: 12px;
               
               .item-title {
-                font-size: 16px;
+                font-size: 18px;
                 font-weight: bold;
                 color: #303133;
                 margin-right: 16px;
@@ -734,7 +734,7 @@ onMounted(() => {
             }
             
             .item-reason {
-              font-size: 13px;
+              font-size: 15px;
               color: #909399;
             }
           }
@@ -746,7 +746,7 @@ onMounted(() => {
         
         .detail-container {
           .detail-header {
-            font-size: 16px;
+            font-size: 18px;
             font-weight: bold;
             color: #303133;
             margin-bottom: 24px;
@@ -758,7 +758,7 @@ onMounted(() => {
             .section-title {
               display: flex;
               align-items: center;
-              font-size: 14px;
+              font-size: 16px;
               color: #606266;
               margin-bottom: 16px;
             }
@@ -771,7 +771,7 @@ onMounted(() => {
                 justify-content: space-between;
                 padding: 16px 0;
                 border-bottom: 1px solid #ebeef5;
-                font-size: 14px;
+                font-size: 16px;
                 
                 .info-label {
                   color: #909399;
@@ -796,13 +796,13 @@ onMounted(() => {
               .rating-title {
                 color: #e6a23c;
                 font-weight: bold;
-                font-size: 15px;
+                font-size: 17px;
                 margin-bottom: 12px;
               }
               
               .rating-desc {
                 color: #606266;
-                font-size: 13px;
+                font-size: 15px;
                 line-height: 1.6;
               }
             }
@@ -814,7 +814,7 @@ onMounted(() => {
   
   .disclaimer {
     margin-top: 24px;
-    font-size: 12px;
+    font-size: 14px;
     color: #999;
     line-height: 1.8;
   }
@@ -841,7 +841,7 @@ onMounted(() => {
     }
     
     .drawer-tip {
-      font-size: 13px;
+      font-size: 15px;
       color: #909399;
       margin-bottom: 16px;
     }
@@ -865,13 +865,13 @@ onMounted(() => {
         padding: 16px;
         
         .card-label {
-          font-size: 13px;
+          font-size: 15px;
           color: #909399;
           margin-bottom: 8px;
         }
         
         .card-content {
-          font-size: 16px;
+          font-size: 18px;
           font-weight: bold;
           color: #303133;
         }
@@ -885,7 +885,7 @@ onMounted(() => {
     
     .stock-code {
       color: #909399;
-      font-size: 12px;
+      font-size: 14px;
     }
     
     .consecutive-tag {

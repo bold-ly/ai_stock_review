@@ -86,7 +86,7 @@ const dataList = ref([
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -98,7 +98,7 @@ const dataList = ref([
 .header-icon {
   margin-right: 8px;
   color: #409eff;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .data-list {
@@ -129,13 +129,13 @@ const dataList = ref([
 
 .data-name {
   flex: 2;
-  font-size: 13px;
+  font-size: 15px;
   color: #303133;
 }
 
 .data-value {
   flex: 1;
-  font-size: 13px;
+  font-size: 15px;
   font-family: Arial, sans-serif;
   text-align: right;
   padding-right: 20px;
@@ -143,7 +143,7 @@ const dataList = ref([
 
 .data-desc {
   flex: 1;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: bold;
   text-align: right;
 }

@@ -159,7 +159,7 @@ onUnmounted(() => {
 }
 
 .panel-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #303133;
   display: flex;
@@ -192,7 +192,7 @@ onUnmounted(() => {
 }
 
 .chart-section-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: bold;
   color: #303133;
   margin: 0 0 10px 0;
@@ -219,7 +219,7 @@ onUnmounted(() => {
 }
 
 .overlay-text {
-  font-size: 13px;
+  font-size: 14px;
   color: #606266;
 }
 </style>

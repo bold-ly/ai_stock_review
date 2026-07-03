@@ -209,7 +209,7 @@ onMounted(() => {
 }
 
 .control-label {
-  font-size: 14px;
+  font-size: 15px;
   color: #606266;
   margin-right: 12px;
 }

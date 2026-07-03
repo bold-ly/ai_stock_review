@@ -330,10 +330,11 @@ const renderScatterChart = (data) => {
       type: 'value',
       min: xMin,
       max: xMax,
+      nameTextStyle: { fontSize: 14 },
       axisLabel: {
         formatter: '{value}%',
         color: '#666',
-        fontSize: 14
+        fontSize: 16
       },
       splitLine: {
         lineStyle: {
@@ -348,10 +349,11 @@ const renderScatterChart = (data) => {
       type: 'value',
       min: 0,
       max: yMax,
+      nameTextStyle: { fontSize: 14 },
       axisLabel: {
         formatter: '{value}%',
         color: '#666',
-        fontSize: 14
+        fontSize: 16
       },
       splitLine: {
         lineStyle: {
@@ -365,7 +367,7 @@ const renderScatterChart = (data) => {
     series: [
       {
         type: 'scatter',
-        symbolSize: 12,
+        symbolSize: 14,
         data: seriesData,
         label: {
           show: true,
@@ -378,7 +380,7 @@ const renderScatterChart = (data) => {
           },
           position: 'top',
           color: '#666',
-          fontSize: 11
+          fontSize: 13
         }
       }
     ]
@@ -431,8 +433,9 @@ const renderLineChart = () => {
       data: sectors,
       bottom: 0,
       icon: 'rect',
-      itemWidth: 12,
-      itemHeight: 12
+      itemWidth: 14,
+      itemHeight: 14,
+      textStyle: { fontSize: 14 }
     },
     grid: {
       left: '3%',
@@ -447,6 +450,7 @@ const renderLineChart = () => {
       data: dates,
       axisLabel: {
         color: '#999',
+        fontSize: 14,
         formatter: (value) => value.substring(5)
       },
       axisLine: {
@@ -464,7 +468,7 @@ const renderLineChart = () => {
       type: 'value',
       min: yMin,
       max: yMax,
-      axisLabel: { color: '#999' },
+      axisLabel: { color: '#999', fontSize: 14 },
       splitLine: {
         lineStyle: {
           type: 'dashed',
@@ -476,6 +480,33 @@ const renderLineChart = () => {
   }
 
   lineChart.setOption(option, true)
+
+  // 图例切换时自适应 Y 轴刻度
+  lineChart.off('legendselectchanged')
+  lineChart.on('legendselectchanged', () => {
+    const opt = lineChart.getOption()
+    const visibleSeries = (opt.series || []).filter(s => {
+      const name = s.name
+      const legend = opt.legend && opt.legend[0]
+      const selected = legend && legend.selected ? legend.selected[name] : true
+      return selected !== false && s.data && s.data.length > 0
+    })
+    if (visibleSeries.length === 0) return
+
+    let minVal = Infinity, maxVal = -Infinity
+    visibleSeries.forEach(s => {
+      const vals = (s.data || []).filter(v => v != null && !isNaN(Number(v))).map(Number)
+      if (vals.length > 0) {
+        minVal = Math.min(minVal, ...vals)
+        maxVal = Math.max(maxVal, ...vals)
+      }
+    })
+    if (!isFinite(minVal) || !isFinite(maxVal)) return
+
+    const range = maxVal - minVal || 1
+    const padding = range * 0.08
+    lineChart.setOption({ yAxis: { min: minVal - padding, max: maxVal + padding } })
+  })
 }
 
 onMounted(() => {
@@ -523,8 +554,9 @@ const handleResize = () => {
     gap: 12px;
 
     .label {
-      font-size: 14px;
+      font-size: 16px;
       color: #606266;
+      font-weight: 500;
     }
 
     .date-picker {
@@ -537,7 +569,7 @@ const handleResize = () => {
     }
 
     .query-date {
-      font-size: 13px;
+      font-size: 15px;
       margin-left: 16px;
     }
   }
@@ -547,7 +579,7 @@ const handleResize = () => {
   display: flex;
   gap: 16px;
   margin-bottom: 16px;
-  height: 400px;
+  height: 420px;
 
   .chart-card {
     background: #fff;
@@ -561,8 +593,8 @@ const handleResize = () => {
     width: 0;
 
     .card-header {
-      font-size: 15px;
-      font-weight: 500;
+      font-size: 18px;
+      font-weight: 600;
       color: #333;
       margin-bottom: 16px;
       display: flex;
@@ -574,9 +606,10 @@ const handleResize = () => {
       }
 
       .info-icon {
-        margin-left: 4px;
+        margin-left: 6px;
         color: #909399;
         cursor: pointer;
+        font-size: 16px;
       }
     }
 
@@ -602,17 +635,17 @@ const handleResize = () => {
         left: 50%;
         transform: translate(-50%, -50%);
         color: #909399;
-        font-size: 14px;
+        font-size: 16px;
       }
     }
 
     .axis-label {
       position: absolute;
-      font-size: 12px;
+      font-size: 14px;
       color: #909399;
       
       &.y-axis {
-        top: 50px;
+        top: 52px;
         left: 20px;
       }
       
@@ -643,7 +676,7 @@ const handleResize = () => {
 
     .table-count {
       margin-left: 12px;
-      font-size: 14px;
+      font-size: 16px;
     }
   }
 
@@ -653,6 +686,19 @@ const handleResize = () => {
   
   .font-bold {
     font-weight: bold;
+  }
+
+  :deep(.el-table) {
+    font-size: 15px;
+  }
+
+  :deep(.el-table th.el-table__cell) {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  :deep(.el-table--border .el-table__cell) {
+    padding: 14px 0;
   }
 
   .sub-table-container {

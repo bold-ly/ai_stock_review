@@ -218,7 +218,7 @@ function initGaugeChart() {
         axisLabel: {
           distance: -28,
           color: '#909399',
-          fontSize: 12,
+          fontSize: 14,
           formatter: function (value) {
             if (value === 60 || value === 85 || value === 95 || value === 100) return value
             return ''
@@ -229,7 +229,7 @@ function initGaugeChart() {
           valueAnimation: true,
           formatter: '{value}%',
           color: '#303133',
-          fontSize: 32,
+          fontSize: 36,
           fontWeight: 'bold',
           offsetCenter: [0, '25%']
         },
@@ -347,7 +347,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
@@ -368,7 +368,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .detail-link {
-  font-size: 13px;
+  font-size: 15px;
   color: #3B71FF;
 }
 
@@ -415,7 +415,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .g-value {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: bold;
   font-family: 'DIN', sans-serif;
   line-height: 1.2;
@@ -425,7 +425,7 @@ defineExpose({ refreshData: fetchData })
 .g-value.black { color: #1A1A1A; }
 
 .g-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #909399;
   margin-top: 4px;
 }
@@ -455,7 +455,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .max-board-title {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: bold;
   color: #303133;
 }
@@ -469,17 +469,17 @@ defineExpose({ refreshData: fetchData })
 .max-board-count {
   color: #E11B1B;
   font-weight: bold;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .max-board-name {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #1A1A1A;
 }
 
 .high-tag {
-  font-size: 11px;
+  font-size: 13px;
   color: #E11B1B;
   background-color: #FEF0F0;
   padding: 2px 8px;
@@ -502,13 +502,13 @@ defineExpose({ refreshData: fetchData })
 }
 
 .perf-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   margin-bottom: 8px;
 }
 
 .perf-value {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: bold;
   font-family: 'DIN', sans-serif;
 }
@@ -537,7 +537,7 @@ defineExpose({ refreshData: fetchData })
   text-align: center;
   padding: 10px 0;
   border-right: 1px solid #F0F2F5;
-  font-size: 13px;
+  font-size: 15px;
   color: #333;
 }
 .l-cell:last-child {
@@ -550,7 +550,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .l-counts .l-cell {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   background-color: #FFFFFF;
 }
@@ -572,12 +572,12 @@ defineExpose({ refreshData: fetchData })
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 16px;
+  font-size: 18px;
   color: #E11B1B;
 }
 
 .ai-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #E11B1B;
   line-height: 1.5;
 }

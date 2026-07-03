@@ -221,7 +221,7 @@ function initChart() {
       borderColor: '#EBEEF5',
       borderWidth: 1,
       padding: [12, 16],
-      textStyle: { color: '#303133', fontSize: 13 },
+      textStyle: { color: '#303133', fontSize: 15 },
       axisPointer: { type: 'line', lineStyle: { color: '#C0C4CC', type: 'dashed' } },
       formatter: (params) => {
         if (!params || !params.length) return ''
@@ -229,16 +229,16 @@ function initChart() {
         // 如果是中间节点，还原为标准显示
         if (timeLabel === '11:30') timeLabel = '11:30/13:00'
         
-        let html = `<div style="font-size:15px;color:#909399;margin-bottom:10px;">${timeLabel}</div>`
+        let html = `<div style="font-size:17px;color:#909399;margin-bottom:10px;">${timeLabel}</div>`
         params.forEach(p => {
           if (p.value === null) return
           const color = p.seriesIndex === 0 ? '#E11B1B' : '#00805A'
           html += `<div style="display:flex;align-items:center;justify-content:space-between;min-width:120px;margin-bottom:6px;">
             <div style="display:flex;align-items:center;">
               <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:8px;"></span>
-              <span style="color:#606266;font-size:14px;">${p.seriesName}</span>
+              <span style="color:#606266;font-size:16px;">${p.seriesName}</span>
             </div>
-            <span style="font-weight:bold;font-size:16px;">${p.value}</span>
+            <span style="font-weight:bold;font-size:18px;">${p.value}</span>
           </div>`
         })
         return html
@@ -253,7 +253,7 @@ function initChart() {
       axisTick: { show: false },
       axisLabel: { 
         color: '#606266', 
-        fontSize: 12,
+        fontSize: 14,
         showMinLabel: true,
         showMaxLabel: true,
         alignMinLabel: 'left',
@@ -435,7 +435,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
@@ -456,7 +456,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .cycle-btn {
-  font-size: 13px;
+  font-size: 15px;
   color: #3B71FF;
 }
 
@@ -473,14 +473,14 @@ defineExpose({ refreshData: fetchData })
 }
 
 .temp-label {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   color: #303133;
   margin-right: 12px;
 }
 
 .temp-phase-tag {
-  font-size: 12px;
+  font-size: 14px;
   padding: 4px 12px;
   border-radius: 14px;
   margin-right: 20px;
@@ -523,12 +523,12 @@ defineExpose({ refreshData: fetchData })
 }
 
 .temp-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
 }
 
 .temp-unit {
-  font-size: 14px;
+  font-size: 16px;
   margin-left: 2px;
 }
 
@@ -554,7 +554,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .metric-label {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   margin-bottom: 16px;
 }
@@ -566,18 +566,18 @@ defineExpose({ refreshData: fetchData })
 }
 
 .metric-value {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: bold;
   line-height: 1;
 }
 
 .metric-unit {
-  font-size: 16px;
+  font-size: 18px;
   margin-left: 4px;
 }
 
 .metric-sub {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
 }
 
@@ -586,7 +586,7 @@ defineExpose({ refreshData: fetchData })
 .neutral { color: #606266; }
 
 .limit-split {
-  font-size: 24px;
+  font-size: 26px;
 }
 
 .up-num { color: #E11B1B; }
@@ -617,12 +617,12 @@ defineExpose({ refreshData: fetchData })
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 16px;
+  font-size: 18px;
   color: #303133;
 }
 
 .ai-text {
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
   line-height: 1.5;
 }

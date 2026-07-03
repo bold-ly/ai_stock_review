@@ -279,12 +279,12 @@ defineExpose({ refreshData: fetchData })
 }
 
 .flame-icon {
-  font-size: 18px;
+  font-size: 20px;
   filter: drop-shadow(0 2px 4px rgba(255, 107, 0, 0.3));
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   color: #1a1a2e;
   letter-spacing: 0.5px;
@@ -294,7 +294,7 @@ defineExpose({ refreshData: fetchData })
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 13px;
   color: #909399;
   background: #f5f7fa;
   padding: 2px 8px;
@@ -315,7 +315,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .more-btn {
-  font-size: 12px;
+  font-size: 14px;
   color: #409EFF;
   transition: color 0.2s;
 }
@@ -339,19 +339,19 @@ defineExpose({ refreshData: fetchData })
 }
 
 .empty-icon {
-  font-size: 36px;
+  font-size: 40px;
   margin-bottom: 12px;
   opacity: 0.6;
 }
 
 .empty-state p {
   margin: 0 0 6px;
-  font-size: 14px;
+  font-size: 16px;
   color: #606266;
 }
 
 .empty-hint {
-  font-size: 12px;
+  font-size: 14px;
   color: #c0c4cc;
 }
 
@@ -399,7 +399,7 @@ defineExpose({ refreshData: fetchData })
   justify-content: center;
   flex-shrink: 0;
   font-weight: 800;
-  font-size: 13px;
+  font-size: 15px;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -446,14 +446,14 @@ defineExpose({ refreshData: fetchData })
 }
 
 .stock-name {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: #1a1a2e;
   white-space: nowrap;
 }
 
 .stock-code {
-  font-size: 11px;
+  font-size: 13px;
   color: #c0c4cc;
   font-family: 'Consolas', 'Courier New', monospace;
 }
@@ -466,7 +466,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .leader-label {
-  font-size: 10px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 10px;
   font-weight: 500;
@@ -502,7 +502,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .stat-badge {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   background: #f0f2f5;
@@ -511,7 +511,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .new-high-badge {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   background: linear-gradient(135deg, #fff1f0, #fff2f0);
@@ -541,7 +541,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .metric-value {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: #303133;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
@@ -551,11 +551,11 @@ defineExpose({ refreshData: fetchData })
 .board-count .metric-value {
   color: #e8422d;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .metric-label {
-  font-size: 10px;
+  font-size: 12px;
   color: #c0c4cc;
   margin-top: 1px;
 }
@@ -570,7 +570,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .change-pct {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   transition: all 0.3s ease;
@@ -590,7 +590,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .seal-time {
-  font-size: 10px;
+  font-size: 12px;
   color: #909399;
   margin-top: 2px;
 }
@@ -622,7 +622,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .review-text {
-  font-size: 12px;
+  font-size: 14px;
   color: #5a3e1b;
   line-height: 1.6;
   letter-spacing: 0.2px;
@@ -630,9 +630,9 @@ defineExpose({ refreshData: fetchData })
 
 /* Responsive - large screens */
 @media (min-width: 1600px) {
-  .stock-name { font-size: 15px; }
-  .change-pct { font-size: 16px; }
-  .metric-value { font-size: 13px; }
+  .stock-name { font-size: 17px; }
+  .change-pct { font-size: 18px; }
+  .metric-value { font-size: 15px; }
   .leader-item { padding: 12px 10px; }
 }
 </style>

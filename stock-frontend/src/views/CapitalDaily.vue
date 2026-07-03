@@ -282,7 +282,7 @@ onMounted(() => {
   margin-bottom: 20px;
 }
 .panel-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
   display: flex;
@@ -294,7 +294,7 @@ onMounted(() => {
   margin-left: 4px;
 }
 .panel-extra {
-  font-size: 13px;
+  font-size: 14px;
   color: #909399;
 }
 
@@ -311,7 +311,7 @@ onMounted(() => {
   gap: 12px;
 }
 .date-label {
-  font-size: 14px;
+  font-size: 15px;
   color: #606266;
 }
 .date-picker-daily {
@@ -398,13 +398,13 @@ onMounted(() => {
   color: #fff;
 }
 .tag-name {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
 }
 .tag-count {
   background: #f0f2f5;
   color: #909399;
-  font-size: 12px;
+  font-size: 14px;
   border-radius: 10px;
   padding: 1px 8px;
   transition: all 0.2s;
@@ -456,18 +456,18 @@ onMounted(() => {
 }
 .stock-code-sm {
   color: #909399;
-  font-size: 13px;
+  font-size: 14px;
   transition: color 0.3s;
 }
 .stock-time {
   color: #909399;
-  font-size: 12px;
+  font-size: 14px;
   padding: 2px 8px;
   border-radius: 4px;
   transition: all 0.3s;
 }
 .stock-name-lg {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: bold;
   color: #303133;
   margin-bottom: 12px;
@@ -484,10 +484,10 @@ onMounted(() => {
 }
 .info-label {
   color: #606266;
-  font-size: 13px;
+  font-size: 14px;
 }
 .info-val {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
 }
 .price-red { color: #f56c6c; }
@@ -516,7 +516,7 @@ onMounted(() => {
 }
 .stock-code {
   color: #909399;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .logic-analysis {
@@ -534,7 +534,7 @@ onMounted(() => {
 }
 .logic-desc {
   color: #606266;
-  font-size: 13px;
+  font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -555,7 +555,7 @@ onMounted(() => {
 .board-count {
     padding: 2px 8px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: bold;
     display: inline-block;
 }
@@ -581,7 +581,7 @@ onMounted(() => {
 }
 .total-text {
     color: #606266;
-    font-size: 14px;
+    font-size: 15px;
     margin-right: 16px;
 }
 

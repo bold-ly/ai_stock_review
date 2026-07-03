@@ -416,7 +416,7 @@ onMounted(() => {
     width: 100%;
     
     .text-lg {
-      font-size: 18px;
+      font-size: 22px;
     }
     .text-blue {
       color: #1890ff;
@@ -442,7 +442,7 @@ onMounted(() => {
   }
 
   .filter-desc {
-    font-size: 13px;
+    font-size: 15px;
     display: flex;
     align-items: center;
   }
@@ -456,24 +456,24 @@ onMounted(() => {
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
 
   .card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
 
-    .title {
-      font-size: 16px;
-    }
-    
-    .type-select {
-      width: 120px;
-    }
+      .title {
+        font-size: 18px;
+      }
+      
+      .type-select {
+        width: 120px;
+      }
   }
 
   .chart-info {
     display: flex;
     justify-content: space-between;
-    font-size: 12px;
+    font-size: 14px;
     margin-bottom: 10px;
     padding: 0 10px;
   }
@@ -502,8 +502,9 @@ onMounted(() => {
     }
 
     .card-header {
-      padding-bottom: 12px;
-      margin-bottom: 16px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      font-size: 17px;
       
       &.border-bottom {
         border-bottom: 1px solid #ebeef5;
@@ -523,8 +524,9 @@ onMounted(() => {
     box-shadow: 0 1px 4px rgba(0,0,0,0.05);
 
     .card-header {
-      padding-bottom: 12px;
-      margin-bottom: 16px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      font-size: 17px;
       
       &.border-bottom {
         border-bottom: 1px solid #ebeef5;
@@ -542,7 +544,7 @@ onMounted(() => {
 .leading-stocks-flex {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   flex: 1;
 
   .stock-item {
@@ -551,7 +553,7 @@ onMounted(() => {
     background-color: #fafafa;
     border: 1px solid #ebeef5;
     border-radius: 6px;
-    padding: 16px 24px;
+    padding: 18px 24px;
     transition: all 0.3s;
 
     &:hover {
@@ -560,10 +562,10 @@ onMounted(() => {
     }
 
     .stock-rank {
-      font-size: 16px;
+      font-size: 18px;
       font-weight: bold;
       color: #606266;
-      width: 60px;
+      width: 64px;
       flex-shrink: 0;
     }
 
@@ -571,7 +573,7 @@ onMounted(() => {
       display: flex;
       justify-content: space-between;
       flex: 1;
-      font-size: 16px;
+      font-size: 18px;
 
       .stock-name {
         font-weight: bold;
@@ -581,12 +583,19 @@ onMounted(() => {
 }
 
 .custom-table {
+  font-size: 15px;
+
   :deep(.el-table__row) {
     cursor: pointer;
   }
   
   :deep(.el-table__cell) {
-    padding: 12px 0;
+    padding: 14px 0;
+  }
+
+  :deep(.el-table__header th) {
+    font-size: 15px;
+    font-weight: 600;
   }
 }
 
@@ -612,31 +621,36 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  font-size: 15px;
 }
 
 .stock-name-cell {
   display: flex;
   justify-content: center;
   align-items: center;
+  font-size: 15px;
 }
 
 .font-bold {
   font-weight: bold;
+  font-size: 16px;
 }
 .text-red {
   color: #f56c6c;
+  font-size: 15px;
 }
 .text-blue {
   color: #1890ff;
+  font-size: 15px;
 }
 .text-muted {
   color: #909399;
 }
 .text-sm {
-  font-size: 14px;
+  font-size: 16px;
 }
 .text-xs {
-  font-size: 12px;
+  font-size: 14px;
 }
 .ml-1 {
   margin-left: 4px;

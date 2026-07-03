@@ -94,13 +94,13 @@ const getAdjustClass = (amount) => {
 .header-icon {
   margin-right: 8px;
   color: #67c23a;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -113,12 +113,12 @@ const getAdjustClass = (amount) => {
   background-color: #f8f9fb;
   color: #909399;
   font-weight: normal;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .policy-table :deep(.el-table .el-table__cell) {
   padding: 12px 0;
-  font-size: 13px;
+  font-size: 15px;
   color: #606266;
 }
 

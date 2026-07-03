@@ -107,13 +107,13 @@ const indicators = ref([
 .header-icon {
   margin-right: 8px;
   color: #f56c6c;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -144,13 +144,13 @@ const indicators = ref([
 }
 
 .indicator-label {
-  font-size: 12px;
+  font-size: 14px;
   color: #909399;
   margin-bottom: 8px;
 }
 
 .indicator-value {
-  font-size: 24px;
+  font-size: 28px;
   font-weight: bold;
   color: #303133;
   margin-bottom: 8px;
@@ -158,13 +158,13 @@ const indicators = ref([
 }
 
 .indicator-desc {
-  font-size: 12px;
+  font-size: 14px;
   color: #606266;
   margin-bottom: 8px;
 }
 
 .indicator-change {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   font-weight: bold;

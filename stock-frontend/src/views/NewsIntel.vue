@@ -514,7 +514,7 @@ onMounted(() => {
 .page-head h1 {
   margin: 0;
   color: #243247;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 900;
 }
 
@@ -582,7 +582,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   color: #8a97ad;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .empty-band {
@@ -612,7 +612,7 @@ onMounted(() => {
   justify-content: space-between;
   margin-bottom: 12px;
   color: #334155;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .stealth-meta strong {
@@ -637,7 +637,7 @@ onMounted(() => {
   min-height: 48px;
   margin: 0 0 8px;
   color: #111827;
-  font-size: 16px;
+  font-size: 18px;
   line-height: 1.5;
 }
 
@@ -647,7 +647,7 @@ onMounted(() => {
   gap: 4px;
   margin-bottom: 4px;
   color: #90a0b7;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .lead-line .dot {
@@ -664,13 +664,13 @@ onMounted(() => {
 }
 
 .stock-chip {
-  height: 58px;
+  height: 60px;
   display: grid;
   place-items: center;
   border-radius: 4px;
   background: #ffffff;
   color: #0c7de8;
-  font-size: 12px;
+  font-size: 14px;
   box-shadow: 0 6px 16px rgba(16, 24, 40, 0.03);
 }
 
@@ -710,13 +710,13 @@ onMounted(() => {
 .panel-title h2 {
   margin: 0;
   color: #1f2a3d;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 900;
 }
 
 .title-hint {
   color: #9aa6b7;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .panel-refresh {
@@ -766,13 +766,13 @@ onMounted(() => {
 
 .news-row-head strong {
   color: #111827;
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .news-row-head time {
   flex: 0 0 auto;
   color: #98a2b3;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .tag-line {
@@ -783,19 +783,19 @@ onMounted(() => {
 }
 
 .tag-line span {
-  height: 20px;
+  height: 22px;
   padding: 0 8px;
   border-radius: 3px;
   background: #edf2f7;
   color: #8d98a8;
-  font-size: 11px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 22px;
 }
 
 .news-main p {
   margin: 0;
   color: #64748b;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.7;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -843,13 +843,13 @@ onMounted(() => {
 }
 
 .group-head span {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 900;
 }
 
 .group-head small {
   color: #44658e;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -876,7 +876,7 @@ onMounted(() => {
   padding: 10px 12px;
   border-top: 1px solid #edf1f5;
   color: #4e5f75;
-  font-size: 12px;
+  font-size: 14px;
   text-align: left;
   vertical-align: middle;
 }
@@ -919,7 +919,7 @@ onMounted(() => {
 
 .limit-table th:nth-child(7),
 .limit-table td:nth-child(7) {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -938,7 +938,7 @@ onMounted(() => {
 
 .stock-name-cell strong {
   color: #1f2d3d;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 900;
   line-height: 1;
   white-space: nowrap;
@@ -947,7 +947,7 @@ onMounted(() => {
 
 .stock-name-cell small {
   color: #9aa7b7;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
   white-space: nowrap;
   transition: color 0.16s ease;
@@ -997,7 +997,7 @@ onMounted(() => {
   border: none;
   background: transparent;
   color: #43556f;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.55;
   text-align: left;
   white-space: normal;
@@ -1045,7 +1045,7 @@ onMounted(() => {
 .modal-head h2 {
   margin: 0;
   color: #232d3d;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 900;
 }
 
@@ -1099,7 +1099,7 @@ onMounted(() => {
 .logic-modal-heading p {
   margin: 0;
   color: #8a96a8;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .logic-modal-body {

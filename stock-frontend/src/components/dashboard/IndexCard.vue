@@ -129,7 +129,7 @@ const initChart = () => {
       backgroundColor: 'rgba(255, 255, 255, 0.9)',
       borderColor: '#ebeef5',
       borderWidth: 1,
-      textStyle: { color: '#303133', fontSize: 12 },
+      textStyle: { color: '#303133', fontSize: 14 },
       axisPointer: {
         type: 'cross',
         label: {
@@ -161,7 +161,7 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 11,
+        fontSize: 13,
         showMinLabel: true,
         showMaxLabel: true,
         interval: (index, value) => {
@@ -177,7 +177,7 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: '#909399',
-        fontSize: 11,
+        fontSize: 13,
         padding: [0, 0, 0, 8]
       },
       splitLine: {
@@ -260,7 +260,7 @@ const updateChart = (data, current, change) => {
             color: 'white',
             padding: [2, 4],
             borderRadius: 2,
-            fontSize: 10
+            fontSize: 12
           },
           lineStyle: {
             color: labelColor,
@@ -384,7 +384,7 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   color: #303133;
 }
@@ -400,7 +400,7 @@ defineExpose({
 }
 
 .detail-link {
-  font-size: 13px;
+  font-size: 15px;
   color: #3B71FF;
 }
 
@@ -435,13 +435,13 @@ defineExpose({
 }
 
 .index-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
   line-height: 1.1;
 }
 
 .index-change {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   display: flex;
   gap: 12px;
@@ -475,7 +475,7 @@ defineExpose({
   border-radius: 4px;
   background-color: #F5F7FA;
   color: #606266;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
