@@ -8,8 +8,7 @@
     <el-table
       :data="list"
       stripe
-      :header-cell-style="headerCellStyle"
-      :cell-style="cellStyle"
+      class="radar-table"
       style="width: 100%"
     >
       <el-table-column prop="rank" label="排名" width="60" align="center">
@@ -46,7 +45,7 @@
       </el-table-column>
       <el-table-column prop="abnormalCount" label="异动次数" width="100" align="center" sortable>
         <template #default="{ row }">
-          <el-tag class="abnormal-tag" size="small">{{ row.abnormalCount }}次异动</el-tag>
+          <el-tag class="abnormal-tag">{{ row.abnormalCount }}次异动</el-tag>
         </template>
       </el-table-column>
     </el-table>
@@ -66,35 +65,25 @@ function formatGain(val) {
   const fixed = val.toFixed(2)
   return val > 0 ? `+${fixed}%` : `${fixed}%`
 }
-
-const headerCellStyle = {
-  background: '#fafafa',
-  fontSize: '12px',
-  color: '#909399',
-  fontWeight: 600,
-}
-
-const cellStyle = {
-  fontSize: '13px',
-}
 </script>
 
 <style scoped>
 .radar-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 16px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
 }
 
 .panel-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .title-bar {
@@ -105,47 +94,78 @@ const cellStyle = {
   border-radius: 2px;
 }
 
+.radar-table {
+  --el-table-bg-color: var(--capital-surface-bg);
+  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-header-bg-color: var(--dash-box-bg);
+  --el-table-row-hover-bg-color: var(--dash-box-hover);
+  --el-table-border-color: var(--border-color-lighter);
+  --el-table-text-color: var(--text-color-regular);
+  --el-table-header-text-color: var(--text-color-primary);
+}
+
+.radar-table :deep(.el-table__header th) {
+  background-color: var(--dash-box-bg) !important;
+  color: var(--text-color-primary) !important;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.radar-table :deep(.el-table__body td) {
+  font-size: 15px;
+  background-color: var(--capital-surface-bg);
+  color: var(--text-color-regular);
+}
+
+.radar-table :deep(.el-table__body tr:hover > td) {
+  background-color: var(--dash-box-hover) !important;
+}
+
 .rank-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  color: #909399;
-  background: #e8eaed;
+  color: var(--text-color-secondary);
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .rank-badge.rank-1 {
   background: linear-gradient(135deg, #ffd700, #ffaa00);
   color: #fff;
+  border: none;
 }
 
 .rank-badge.rank-2 {
   background: linear-gradient(135deg, #c0c0c0, #a0a0a0);
   color: #fff;
+  border: none;
 }
 
 .rank-badge.rank-3 {
   background: linear-gradient(135deg, #cd7f32, #b87333);
   color: #fff;
+  border: none;
 }
 
 .col-code {
-  font-size: 12px;
-  color: #606266;
+  font-size: 14px;
+  color: var(--text-color-primary);
 }
 
 .col-name {
-  font-size: 13px;
-  color: #303133;
+  font-size: 15px;
+  color: var(--text-color-primary);
   font-weight: 500;
 }
 
 .col-gain {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -158,18 +178,18 @@ const cellStyle = {
 }
 
 .col-price {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
 }
 
 .col-deviation {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
 }
 
 .abnormal-tag {
-  --el-tag-bg-color: #f0f9ff;
-  --el-tag-border-color: #d9ecff;
+  --el-tag-bg-color: rgba(64, 158, 255, 0.12);
+  --el-tag-border-color: rgba(64, 158, 255, 0.3);
   --el-tag-text-color: #409eff;
 }
 </style>

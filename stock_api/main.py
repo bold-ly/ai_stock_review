@@ -94,12 +94,20 @@ async def lifespan(app: FastAPI):
 
     # 4. 启动后台定时调度器（预计算热点数据）
     try:
-        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh
+        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync
         start_scheduler()
-        
+
         # 5. 启动时主动预热触发一次 QMT 分时拉取
         import asyncio as _asyncio
+
+        async def _delayed_stock_kline_sync():
+            """延迟执行全市场 K 线同步，避免与首屏 API 争抢连接池与网络"""
+            await _asyncio.sleep(300)
+            await _job_stock_kline_sync()
+
         _asyncio.create_task(_job_qmt_intraday_refresh())
+        # 6. 启动 5 分钟后后台同步全市场个股 K 线（盘后 16:00 另有定时任务）
+        _asyncio.create_task(_delayed_stock_kline_sync())
     except Exception as e:
         logger.warning(f"启动调度器或预热失败: {e}")
 
@@ -329,15 +337,14 @@ if __name__ == "__main__":
     # 只监视源码目录，排除 logs/cache 等运行时输出目录，
     # 否则应用自己写日志/缓存会反复触发 reload，导致服务永远启动不完
     reload_kwargs = {}
-    if settings.DEBUG:
+    if settings.UVICORN_RELOAD:
         reload_kwargs = {
             "reload_dirs": ["api", "core", "services", "models", "stock_ai_system"],
-            # 注意：watchfiles 的 glob 匹配需要覆盖嵌套目录，
-            # __pycache__/* 只能匹配根级，匹配不到 services/__pycache__/ 这类子目录，
-            # 会导致 .pyc 不断生成 → 不断触发 reload → 服务永远启动不完
+            "reload_includes": ["**/*.py"],
+            "reload_delay": 2.0,
             "reload_excludes": [
                 "logs", "cache",
-                "*.log", "*.pyc",
+                "*.log", "**/*.pyc", "*.pyc",
                 "**/__pycache__", "__pycache__",
                 "**/__pycache__/**", "__pycache__/**",
                 "*.json",
@@ -347,7 +354,7 @@ if __name__ == "__main__":
         "main:app",
         host=settings.HOST,
         port=settings.PORT,
-        reload=settings.DEBUG,
+        reload=settings.UVICORN_RELOAD,
         log_level="info",
         **reload_kwargs,
     )

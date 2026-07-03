@@ -6,6 +6,7 @@ import sys
 import os
 import math
 import logging
+import re
 
 import asyncio
 import asyncmy
@@ -51,8 +52,13 @@ def _safe_int(val, default: int = 0) -> int:
 class ShIndexService:
     """上证指数服务"""
 
+    INDEX_ALIASES = frozenset({
+        "上证指数", "上证", "大盘", "sh000001", "SH000001",
+    })
+
     def __init__(self):
-        pass
+        self._stock_name_to_code: Optional[Dict[str, str]] = None
+        self._stock_code_to_name: Optional[Dict[str, str]] = None
 
     @property
     def db_manager(self):
@@ -105,6 +111,258 @@ class ShIndexService:
 
         # 转换为前端格式
         return self._format_kline_data(df)
+
+    def _load_stock_maps(self) -> None:
+        """加载 A 股名称↔代码映射（内存缓存）"""
+        if self._stock_name_to_code is not None:
+            return
+        name_to_code: Dict[str, str] = {}
+        code_to_name: Dict[str, str] = {}
+        try:
+            df = ak.stock_info_a_code_name()
+            if df is not None and not df.empty:
+                for _, row in df.iterrows():
+                    code = str(row.get("code", "") or "").strip()
+                    name = str(row.get("name", "") or "").strip()
+                    if code and name:
+                        name_to_code[name] = code
+                        code_to_name[code] = name
+                logger.info(f"股票名称映射加载完成，共 {len(name_to_code)} 支")
+        except Exception as e:
+            logger.error(f"加载股票名称映射失败: {e}")
+        self._stock_name_to_code = name_to_code
+        self._stock_code_to_name = code_to_name
+
+    def _resolve_keyword(self, keyword: Optional[str]) -> Optional[Dict[str, Any]]:
+        """
+        解析搜索关键词 → 指数或个股
+        返回: { type, code, name, use_index_api } 或 None（未匹配）
+        """
+        kw = (keyword or "").strip()
+        if not kw:
+            return {
+                "type": "index",
+                "code": "sh000001",
+                "name": "上证指数",
+                "use_index_api": True,
+            }
+
+        if kw in self.INDEX_ALIASES or kw.lower() == "sh000001":
+            return {
+                "type": "index",
+                "code": "sh000001",
+                "name": "上证指数",
+                "use_index_api": True,
+            }
+
+        if re.fullmatch(r"\d{6}", kw):
+            self._load_stock_maps()
+            name = (self._stock_code_to_name or {}).get(kw, kw)
+            return {
+                "type": "stock",
+                "code": kw,
+                "name": name,
+                "use_index_api": False,
+            }
+
+        self._load_stock_maps()
+        name_map = self._stock_name_to_code or {}
+
+        if kw in name_map:
+            code = name_map[kw]
+            return {
+                "type": "stock",
+                "code": code,
+                "name": kw,
+                "use_index_api": False,
+            }
+
+        # 模糊匹配名称
+        matches = [(name, code) for name, code in name_map.items() if kw in name]
+        if len(matches) == 1:
+            name, code = matches[0]
+            return {
+                "type": "stock",
+                "code": code,
+                "name": name,
+                "use_index_api": False,
+            }
+        if len(matches) > 1:
+            # 优先完全包含且最短的名称
+            matches.sort(key=lambda x: (len(x[0]), x[0]))
+            name, code = matches[0]
+            return {
+                "type": "stock",
+                "code": code,
+                "name": name,
+                "use_index_api": False,
+            }
+
+        return None
+
+    @staticmethod
+    def _code_to_tx_symbol(code: str) -> str:
+        """6 位 A 股代码 → 腾讯行情代码（如 sz000001）"""
+        raw = (code or "").strip().lower()
+        if raw.startswith(("sh", "sz", "bj")):
+            return raw
+        if raw.startswith("6"):
+            return f"sh{raw}"
+        if raw.startswith(("0", "3")):
+            return f"sz{raw}"
+        if raw.startswith(("4", "8")):
+            return f"bj{raw}"
+        return f"sz{raw}"
+
+    async def _call_ak(self, func, *args, **kwargs):
+        """在线程池中调用同步 AkShare 接口，避免阻塞事件循环"""
+        return await asyncio.to_thread(func, *args, **kwargs)
+
+    async def get_stock_kline_history(
+        self, symbol: str, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """获取个股日 K 线（前复权）：数据库优先，外部接口回退并入库"""
+        start_norm = start_date.replace("/", "-")[:10]
+        end_norm = end_date.replace("/", "-")[:10]
+
+        if self.db_manager is not None:
+            db_data = await self.db_manager.get_stock_kline_daily(
+                symbol, start_norm, end_norm
+            )
+            if db_data:
+                logger.info(f"从数据库获取个股 {symbol} K线 {len(db_data)} 条")
+                return db_data
+
+        rows = await self._fetch_stock_kline_external(symbol, start_norm, end_norm)
+        if rows and self.db_manager is not None:
+            await self.db_manager.save_stock_kline_daily_batch(symbol, rows)
+        return rows
+
+    async def _fetch_stock_kline_external(
+        self, symbol: str, start_date: str, end_date: str
+    ) -> List[Dict[str, Any]]:
+        """从外部数据源拉取个股日 K 线（腾讯 → 东财 → 新浪）"""
+        start = start_date.replace("-", "")
+        end = end_date.replace("-", "")
+        tx_symbol = self._code_to_tx_symbol(symbol)
+
+        # 1. 腾讯（与上证指数 K 线同源，网络更稳定）
+        try:
+            logger.info(f"调用 ak.stock_zh_a_hist_tx: symbol={tx_symbol}, {start} ~ {end}")
+            df = await self._call_ak(
+                ak.stock_zh_a_hist_tx,
+                symbol=tx_symbol,
+                start_date=start,
+                end_date=end,
+                adjust="qfq",
+            )
+            if df is not None and not df.empty:
+                logger.info(f"Tencent 获取到 {len(df)} 条个股 {symbol} K 线")
+                return self._format_kline_data(df)
+        except Exception as e:
+            logger.warning(f"Tencent stock_zh_a_hist_tx 失败: {e}")
+
+        # 2. 东方财富
+        try:
+            logger.info(f"调用 ak.stock_zh_a_hist: symbol={symbol}, {start} ~ {end}")
+            df = await self._call_ak(
+                ak.stock_zh_a_hist,
+                symbol=symbol,
+                period="daily",
+                start_date=start,
+                end_date=end,
+                adjust="qfq",
+            )
+            if df is not None and not df.empty:
+                logger.info(f"EM 获取到 {len(df)} 条个股 {symbol} K 线")
+                return self._format_stock_kline_data(df)
+        except Exception as e:
+            logger.warning(f"EM stock_zh_a_hist 失败: {e}")
+
+        # 3. 新浪
+        try:
+            logger.info(f"调用 ak.stock_zh_a_daily: symbol={tx_symbol}, {start} ~ {end}")
+            df = await self._call_ak(
+                ak.stock_zh_a_daily,
+                symbol=tx_symbol,
+                start_date=start,
+                end_date=end,
+                adjust="qfq",
+            )
+            if df is not None and not df.empty:
+                logger.info(f"Sina 获取到 {len(df)} 条个股 {symbol} K 线")
+                return self._format_sina_daily_data(df)
+        except Exception as e:
+            logger.error(f"所有个股 K 线数据源均失败 ({symbol}): {e}")
+
+        return []
+
+    def _format_sina_daily_data(self, df: pd.DataFrame) -> List[Dict[str, Any]]:
+        """将 stock_zh_a_daily DataFrame 转为前端 K 线格式"""
+        result = []
+        prev_close = None
+        for _, row in df.iterrows():
+            trade_date = row.get("date")
+            if hasattr(trade_date, "strftime"):
+                trade_date = trade_date.strftime("%Y-%m-%d")
+            else:
+                trade_date = str(trade_date or "").replace("/", "-")
+
+            open_price = _safe_float(row.get("open"))
+            close_price = _safe_float(row.get("close"))
+            high_price = _safe_float(row.get("high"))
+            low_price = _safe_float(row.get("low"))
+            volume = _safe_int(row.get("volume"))
+
+            if prev_close and prev_close > 0:
+                change_val = round(close_price - prev_close, 2)
+                change_pct = round((close_price - prev_close) / prev_close * 100, 4)
+                amplitude = round((high_price - low_price) / prev_close * 100, 4)
+            else:
+                change_val = 0.0
+                change_pct = 0.0
+                amplitude = 0.0
+            prev_close = close_price
+
+            result.append({
+                "date": trade_date,
+                "open": round(open_price, 2),
+                "close": round(close_price, 2),
+                "high": round(high_price, 2),
+                "low": round(low_price, 2),
+                "volume": volume,
+                "amount": round(_safe_float(row.get("amount")), 2),
+                "amplitude": amplitude,
+                "changePct": change_pct,
+                "changeVal": change_val,
+                "turnover": round(_safe_float(row.get("turnover")), 4),
+            })
+        return result
+
+    def _format_stock_kline_data(self, df: pd.DataFrame) -> List[Dict[str, Any]]:
+        """将 stock_zh_a_hist DataFrame 转为前端 K 线格式"""
+        result = []
+        for _, row in df.iterrows():
+            trade_date = row.get("日期")
+            if hasattr(trade_date, "strftime"):
+                trade_date = trade_date.strftime("%Y-%m-%d")
+            else:
+                trade_date = str(trade_date or "").replace("/", "-")
+
+            result.append({
+                "date": trade_date,
+                "open": round(_safe_float(row.get("开盘")), 2),
+                "close": round(_safe_float(row.get("收盘")), 2),
+                "high": round(_safe_float(row.get("最高")), 2),
+                "low": round(_safe_float(row.get("最低")), 2),
+                "volume": _safe_int(row.get("成交量")),
+                "amount": round(_safe_float(row.get("成交额")), 2),
+                "amplitude": round(_safe_float(row.get("振幅")), 4),
+                "changePct": round(_safe_float(row.get("涨跌幅")), 4),
+                "changeVal": round(_safe_float(row.get("涨跌额")), 2),
+                "turnover": round(_safe_float(row.get("换手率")), 4),
+            })
+        return result
 
     def _format_kline_data(self, df: pd.DataFrame) -> List[Dict[str, Any]]:
         """将 AkShare DataFrame 转换为前端 K 线格式
@@ -237,7 +495,7 @@ class ShIndexService:
 
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
                     query = """
                         SELECT trade_date, open_price, high_price, low_price, close_price,
@@ -389,7 +647,7 @@ class ShIndexService:
 
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
                     query = """
                         SELECT `rank`, code, name, change_pct, latest_price, amount,
@@ -516,7 +774,7 @@ class ShIndexService:
             return []
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     query = "SELECT code, name FROM dt_pool WHERE trade_date = %s"
                     await cursor.execute(query, (date,))
                     rows = await cursor.fetchall()
@@ -627,7 +885,7 @@ class ShIndexService:
 
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(dictionary=True) as cursor:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
 
                     query = """
                         SELECT code, name, latest_price, change_val, change_pct,
@@ -662,26 +920,53 @@ class ShIndexService:
     # ── 4. 组合数据 ─────────────────────────────────────────
 
     async def get_full_data(
-        self, start_date: str, end_date: str, zt_date: Optional[str] = None
+        self,
+        start_date: str,
+        end_date: str,
+        zt_date: Optional[str] = None,
+        keyword: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        获取完整的上证指数页面数据：
-        - K 线历史数据
-        - 实时行情
-        - 涨停热点板块
+        获取 K 线页面完整数据（默认上证指数，支持 keyword 搜索个股）
 
         返回:
             {
                 "kline": [...],
                 "spot": {...},
                 "ztPool": [...],
-                "summary": {...}
+                "summary": {...},
+                "symbol": str,
+                "symbolName": str,
+                "symbolType": "index" | "stock",
             }
         """
-        kline_data = await self.get_kline_history(start_date, end_date)
-        spot_data = await self.get_realtime_spot()
+        resolved = self._resolve_keyword(keyword)
+        if resolved is None:
+            return {
+                "kline": [],
+                "spot": None,
+                "ztPool": [],
+                "summary": {
+                    "latestClose": 0,
+                    "changeVal": 0,
+                    "changePct": 0,
+                    "totalDays": 0,
+                },
+                "symbol": None,
+                "symbolName": (keyword or "").strip(),
+                "symbolType": None,
+            }
 
-        # 涨停热点默认用最新 K 线日期
+        if resolved["use_index_api"]:
+            kline_data = await self.get_kline_history(start_date, end_date)
+            spot_data = await self.get_realtime_spot()
+        else:
+            kline_data = await self.get_stock_kline_history(
+                resolved["code"], start_date, end_date
+            )
+            spot_data = None
+
+        # 涨停热点默认用最新 K 线日期（市场维度，与个股无关）
         if zt_date is None:
             if kline_data:
                 zt_date = kline_data[-1]["date"]
@@ -689,7 +974,6 @@ class ShIndexService:
                 zt_date = datetime.now().strftime("%Y-%m-%d")
         zt_pool = await self.get_zt_pool(zt_date)
 
-        # 构建 summary
         summary = self._build_summary(kline_data, spot_data)
 
         return {
@@ -697,6 +981,9 @@ class ShIndexService:
             "spot": spot_data,
             "ztPool": zt_pool,
             "summary": summary,
+            "symbol": resolved["code"],
+            "symbolName": resolved["name"],
+            "symbolType": resolved["type"],
         }
 
     def _build_summary(
@@ -727,3 +1014,6 @@ class ShIndexService:
             "changePct": change_pct,
             "totalDays": total_days,
         }
+
+
+sh_index_service = ShIndexService()

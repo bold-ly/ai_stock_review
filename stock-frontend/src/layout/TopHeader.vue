@@ -75,14 +75,14 @@ const handleCommand = (command) => {
 <style scoped>
 .top-header {
   height: 60px;
-  background-color: #fff;
+  background-color: var(--header-bg-color);
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
   box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
   z-index: 10;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--border-color-light);
 }
 
 .header-right {
@@ -99,32 +99,32 @@ const handleCommand = (command) => {
 }
 
 .action-icon {
-  color: #606266;
+  color: var(--text-color-regular);
   transition: color 0.3s;
 }
 
 .action-icon:hover {
-  color: #409EFF;
+  color: var(--el-color-primary);
 }
 
 .user-info {
   display: flex;
   align-items: center;
   cursor: pointer;
-  color: #333;
+  color: var(--text-color-primary);
   outline: none;
 }
 
 .phone-number {
-  font-size: 14px;
+  font-size: var(--font-size-base);
   margin-right: 4px;
 }
 
 .user-avatar {
-  background-color: #409EFF;
+  background-color: var(--el-color-primary);
   color: #fff;
   margin-left: 12px;
-  font-size: 16px;
+  font-size: var(--font-size-md);
   font-weight: 500;
 }
 

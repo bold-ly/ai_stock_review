@@ -27,28 +27,29 @@
     </template>
 
     <!-- Loading -->
-    <div v-if="loading" class="loading-state">
+    <div v-if="loading" class="card-content loading-state">
       <el-skeleton animated :rows="5" />
     </div>
 
     <!-- Empty -->
-    <div v-else-if="!leaders.length" class="empty-state">
+    <div v-else-if="!leaders.length" class="card-content empty-state">
       <div class="empty-icon">📊</div>
       <p>暂无核心龙头数据</p>
       <span class="empty-hint">等待下一交易日数据更新</span>
     </div>
 
     <!-- Leader List -->
-    <div v-else class="leader-list">
-      <div
-        class="leader-item"
-        v-for="item in leaders.slice(0, 5)"
-        :key="item.code"
-        :class="[
-          `rank-tier-${getRankTier(item.rank)}`,
-          { 'is-yizi': item.isYizi }
-        ]"
-      >
+    <div v-else class="card-content">
+      <div class="leader-list">
+        <div
+          class="leader-item"
+          v-for="item in leaders.slice(0, 5)"
+          :key="item.code"
+          :class="[
+            `rank-tier-${getRankTier(item.rank)}`,
+            { 'is-yizi': item.isYizi }
+          ]"
+        >
         <!-- Rank -->
         <div class="rank-col" :class="`rank-color-${getRankTier(item.rank)}`">
           <span class="rank-num">{{ item.rank }}</span>
@@ -99,13 +100,14 @@
             一字板
           </span>
         </div>
+        </div>
       </div>
-    </div>
 
-    <!-- Review -->
-    <div class="review-section" v-if="review">
-      <div class="review-dot"></div>
-      <div class="review-text">{{ review }}</div>
+      <!-- Review -->
+      <div class="review-section" v-if="review">
+        <div class="review-dot"></div>
+        <div class="review-text">{{ review }}</div>
+      </div>
     </div>
   </el-card>
 </template>
@@ -245,24 +247,36 @@ defineExpose({ refreshData: fetchData })
 
 <style scoped>
 .core-leader-card {
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
-  border: 1px solid #e8eaed;
-  background: #ffffff;
-  min-height: 420px;
+  border: none;
+  background: var(--card-bg-color);
   transition: box-shadow 0.3s ease;
 }
 
 .core-leader-card:hover {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  box-shadow: none;
 }
 
 .core-leader-card :deep(.el-card__header) {
   padding: 16px 20px 12px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 2px solid var(--dash-grid-border);
 }
 
 .core-leader-card :deep(.el-card__body) {
   padding: 8px 16px 12px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.card-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* Header */
@@ -279,14 +293,14 @@ defineExpose({ refreshData: fetchData })
 }
 
 .flame-icon {
-  font-size: 18px;
+  font-size: 20px;
   filter: drop-shadow(0 2px 4px rgba(255, 107, 0, 0.3));
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
 }
 
@@ -294,9 +308,9 @@ defineExpose({ refreshData: fetchData })
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
-  color: #909399;
-  background: #f5f7fa;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
+  background: var(--dash-tab-bg);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -315,7 +329,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .more-btn {
-  font-size: 12px;
+  font-size: var(--dash-content);
   color: #409EFF;
   transition: color 0.2s;
 }
@@ -335,38 +349,41 @@ defineExpose({ refreshData: fetchData })
   align-items: center;
   justify-content: center;
   padding: 60px 0;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .empty-icon {
-  font-size: 36px;
+  font-size: 40px;
   margin-bottom: 12px;
   opacity: 0.6;
 }
 
 .empty-state p {
   margin: 0 0 6px;
-  font-size: 14px;
-  color: #606266;
+  font-size: var(--dash-content);
+  color: var(--text-color-regular);
 }
 
 .empty-hint {
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: var(--dash-content-sm);
+  color: var(--text-color-placeholder);
 }
 
 /* Leader List */
 .leader-list {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .leader-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 8px;
-  border-bottom: 1px solid #f7f8fa;
+  min-height: 52px;
+  padding: 8px 8px;
+  border-bottom: 2px solid var(--dash-grid-border);
   transition: all 0.25s ease;
   cursor: pointer;
   position: relative;
@@ -377,12 +394,12 @@ defineExpose({ refreshData: fetchData })
 }
 
 .leader-item:hover {
-  background: linear-gradient(90deg, #f8f9ff 0%, #fafbfe 100%);
+  background: var(--dash-row-hover);
   transform: translateX(2px);
 }
 
 .leader-item.rank-tier-1:hover {
-  background: linear-gradient(90deg, #fff7f0 0%, #fffbf8 100%);
+  background: var(--surface-muted-bg);
 }
 
 .leader-item.is-yizi {
@@ -399,7 +416,7 @@ defineExpose({ refreshData: fetchData })
   justify-content: center;
   flex-shrink: 0;
   font-weight: 800;
-  font-size: 13px;
+  font-size: var(--dash-content);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -423,7 +440,7 @@ defineExpose({ refreshData: fetchData })
 
 .rank-color-4 {
   background: #e8eaed;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .rank-num {
@@ -446,15 +463,15 @@ defineExpose({ refreshData: fetchData })
 }
 
 .stock-name {
-  font-size: 14px;
+  font-size: var(--dash-content);
   font-weight: 600;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   white-space: nowrap;
 }
 
 .stock-code {
-  font-size: 11px;
-  color: #c0c4cc;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-code);
   font-family: 'Consolas', 'Courier New', monospace;
 }
 
@@ -466,7 +483,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .leader-label {
-  font-size: 10px;
+  font-size: var(--dash-content-sm);
   padding: 2px 8px;
   border-radius: 10px;
   font-weight: 500;
@@ -496,22 +513,22 @@ defineExpose({ refreshData: fetchData })
 }
 
 .label-normal {
-  background: #f5f7fa;
-  color: #606266;
+  background: var(--dash-tab-bg);
+  color: var(--text-color-regular);
   border: 1px solid #e8eaed;
 }
 
 .stat-badge {
-  font-size: 10px;
+  font-size: var(--dash-content-sm);
   padding: 1px 6px;
   border-radius: 4px;
-  background: #f0f2f5;
-  color: #909399;
+  background: var(--dash-box-hover);
+  color: var(--dash-text-sub);
   white-space: nowrap;
 }
 
 .new-high-badge {
-  font-size: 10px;
+  font-size: var(--dash-content-sm);
   padding: 1px 6px;
   border-radius: 4px;
   background: linear-gradient(135deg, #fff1f0, #fff2f0);
@@ -541,9 +558,9 @@ defineExpose({ refreshData: fetchData })
 }
 
 .metric-value {
-  font-size: 12px;
+  font-size: var(--dash-content);
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   white-space: nowrap;
 }
@@ -551,12 +568,12 @@ defineExpose({ refreshData: fetchData })
 .board-count .metric-value {
   color: #e8422d;
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--dash-content);
 }
 
 .metric-label {
-  font-size: 10px;
-  color: #c0c4cc;
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
   margin-top: 1px;
 }
 
@@ -570,7 +587,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .change-pct {
-  font-size: 15px;
+  font-size: var(--dash-number-unit);
   font-weight: 700;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   transition: all 0.3s ease;
@@ -586,12 +603,12 @@ defineExpose({ refreshData: fetchData })
 }
 
 .change-pct.flat {
-  color: #909399;
+  color: var(--dash-text-sub);
 }
 
 .seal-time {
-  font-size: 10px;
-  color: #909399;
+  font-size: 12px;
+  color: var(--dash-text-sub);
   margin-top: 2px;
 }
 
@@ -605,11 +622,13 @@ defineExpose({ refreshData: fetchData })
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 8px;
-  padding: 10px 14px;
+  margin-top: auto;
+  flex-shrink: 0;
+  padding: 12px 14px;
   background: linear-gradient(135deg, #fdf6ec, #fef9f0);
   border-radius: 8px;
-  border-left: 3px solid #e8422d;
+  border-left: 4px solid #e8422d;
+  border-top: 3px solid var(--dash-grid-divider);
 }
 
 .review-dot {
@@ -622,17 +641,17 @@ defineExpose({ refreshData: fetchData })
 }
 
 .review-text {
-  font-size: 12px;
-  color: #5a3e1b;
+  font-size: 14px;
+  color: var(--dash-text-sub);
   line-height: 1.6;
   letter-spacing: 0.2px;
 }
 
 /* Responsive - large screens */
 @media (min-width: 1600px) {
-  .stock-name { font-size: 15px; }
-  .change-pct { font-size: 16px; }
-  .metric-value { font-size: 13px; }
+  .stock-name { font-size: 17px; }
+  .change-pct { font-size: 18px; }
+  .metric-value { font-size: 15px; }
   .leader-item { padding: 12px 10px; }
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <div class="sentiment-limit-switch-page custom-container">
     <!-- Top Configuration Panel -->
-    <div class="top-panel filter-card">
+    <div class="top-panel filter-card" ref="filterCardRef">
       <div class="filter-row">
         <div class="filter-item">
           <span class="label text-muted">截止交易日</span>
@@ -49,13 +49,11 @@
       </div>
 
       <div class="info-alert mt-4">
-        <el-alert type="info" :closable="false" class="custom-alert">
-          <template #title>
-            <div class="text-sm">
-              <span class="text-muted">(K=当前区间未尾连续K个交易日，用于排名 Top N 涨停原因；与地叠线默认一致，未开启随末日平移)</span><br/>
-              区间内两日创出新高日 90日；地叠 Top 取未 10日排名前 12 个涨停原因。昨日涨停今均不含前一首板(仅前一日连板>=2的涨停榜当日涨跌幅)；一进二/二进三：昨日首板->今日二板，昨日二板->今日三板(按连板字殿) 占昨日对应梯度比例。非投资建议。
-            </div>
-          </template>
+        <el-alert type="info" :closable="false" :show-icon="false" class="custom-alert">
+          <div class="text-sm alert-body">
+            <span class="text-muted">(K=当前区间未尾连续K个交易日，用于排名 Top N 涨停原因；与地叠线默认一致，未开启随末日平移)</span><br/>
+            区间内两日创出新高日 90日；地叠 Top 取未 10日排名前 12 个涨停原因。昨日涨停今均不含前一首板(仅前一日连板>=2的涨停榜当日涨跌幅)；一进二/二进三：昨日首板->今日二板，昨日二板->今日三板(按连板字殿) 占昨日对应梯度比例。非投资建议。
+          </div>
         </el-alert>
       </div>
     </div>
@@ -129,7 +127,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getLimitSwitchData } from '@/api/sentimentLimitSwitch'
 
@@ -176,43 +174,95 @@ const fetchData = async () => {
   }
 }
 
+const filterCardRef = ref(null)
+const isFilterFixed = ref(false)
+const filterTop = ref(0)
+const filterWidth = ref('auto')
+let scrollContainer = null
+
+// ── 筛选栏固顶：监听父级滚动容器的滚动 ──
+const onScroll = () => {
+  if (!filterCardRef.value || !scrollContainer) return
+  const card = filterCardRef.value
+  const containerRect = scrollContainer.getBoundingClientRect()
+  if (containerRect.top < 0) {
+    if (!isFilterFixed.value) {
+      isFilterFixed.value = true
+      filterTop.value = containerRect.top + 4 // 与容器顶部保持 4px
+      filterWidth.value = scrollContainer.clientWidth - 32 + 'px' // 减去 padding
+      // 填充占位元素，防止内容跳变
+      card.style.width = card.offsetWidth + 'px'
+    }
+    card.style.position = 'fixed'
+    card.style.top = filterTop.value + 'px'
+    card.style.width = filterWidth.value
+    card.style.zIndex = '999'
+  } else {
+    if (isFilterFixed.value) {
+      isFilterFixed.value = false
+      card.style.position = ''
+      card.style.top = ''
+      card.style.width = ''
+      card.style.zIndex = ''
+    }
+  }
+}
+
 onMounted(() => {
   fetchData()
+  // 定位到父级滚动容器 .layout-content
+  scrollContainer = filterCardRef.value?.closest('.layout-content') || null
+  if (scrollContainer) {
+    scrollContainer.addEventListener('scroll', onScroll, { passive: true })
+  }
+})
+
+onBeforeUnmount(() => {
+  if (scrollContainer) {
+    scrollContainer.removeEventListener('scroll', onScroll)
+  }
 })
 </script>
 
 <style scoped lang="scss">
 .sentiment-limit-switch-page {
   padding: 16px;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
   min-height: 100vh;
 }
 
 .filter-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-  position: sticky;
-  top: 0;
-  z-index: 999;
+  transition: box-shadow 0.2s;
+
+  &.is-fixed {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    border-bottom: 1px solid var(--border-color-lighter);
+  }
 
   .filter-row {
     display: flex;
     align-items: center;
     gap: 16px;
+    flex-wrap: wrap;
   }
 
   .filter-item {
     display: flex;
     align-items: center;
-    background-color: #f5f7fa;
+    background-color: var(--dash-tab-bg);
+    border: 1px solid var(--border-color-lighter);
     padding: 4px 12px;
     border-radius: 4px;
 
     .label {
       margin-right: 8px;
       font-size: 14px;
+      color: var(--text-color-regular);
     }
   }
 
@@ -222,7 +272,8 @@ onMounted(() => {
 }
 
 .chart-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
@@ -231,21 +282,38 @@ onMounted(() => {
     display: flex;
     align-items: baseline;
     margin-bottom: 12px;
+    flex-wrap: wrap;
+    gap: 4px;
     
     &.border-bottom {
-      border-bottom: 1px solid #ebeef5;
+      border-bottom: 1px solid var(--border-color-lighter);
     }
 
     .title {
       font-size: 16px;
+      color: var(--text-color-primary);
     }
+  }
+
+  .chart-wrapper {
+    width: 100%;
+    min-height: 300px;
   }
 }
 
 .custom-alert {
-  background-color: #f0f9ff;
-  border: 1px solid #cce5ff;
-  color: #31708f;
+  background-color: var(--dash-box-bg) !important;
+  border: 1px solid var(--border-color-lighter) !important;
+}
+
+.custom-alert :deep(.el-alert__content) {
+  color: var(--text-color-regular);
+  padding: 0;
+}
+
+.alert-body {
+  color: var(--text-color-regular);
+  line-height: 1.6;
 }
 
 .w-130 { width: 130px; }
@@ -256,11 +324,11 @@ onMounted(() => {
 .pb-2 { padding-bottom: 8px; }
 .mr-1 { margin-right: 4px; }
 .ml-2 { margin-left: 8px; }
-.text-muted { color: #909399; }
+.text-muted { color: var(--text-color-secondary); }
 .text-red { color: #f56c6c; }
-.text-sm { font-size: 13px; line-height: 1.5; }
+.text-sm { font-size: 13px; line-height: 1.5; color: var(--text-color-regular); }
 .text-xs { font-size: 12px; }
-.font-bold { font-weight: bold; }
+.font-bold { font-weight: bold; color: var(--text-color-primary); }
 .font-normal { font-weight: normal; }
 .flex-spacer { flex: 1; }
 </style>

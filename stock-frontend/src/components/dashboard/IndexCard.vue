@@ -64,6 +64,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { chartTooltip, chartXAxis, chartYAxis, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -121,20 +122,18 @@ const selectIndex = (code) => {
 const initChart = () => {
   if (!chartRef.value) return
 
+  if (chartInstance.value) {
+    chartInstance.value.dispose()
+    chartInstance.value = null
+  }
   chartInstance.value = echarts.init(chartRef.value)
   
   const option = {
     tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      borderColor: '#ebeef5',
-      borderWidth: 1,
-      textStyle: { color: '#303133', fontSize: 12 },
+      ...chartTooltip(),
       axisPointer: {
         type: 'cross',
-        label: {
-          backgroundColor: '#6a7985'
-        }
+        label: { backgroundColor: getChartTheme().axisLineColor }
       },
       formatter: (params) => {
         if (!params || params.length === 0) return ''
@@ -144,44 +143,30 @@ const initChart = () => {
                 <div>价格: <span style="font-weight:bold;">${val}</span></div>`
       }
     },
-    grid: {
-      left: '1%',
-      right: '6%',
-      bottom: '5%',
-      top: '10%',
-      containLabel: true
-    },
+    grid: chartGrid('intraday'),
     xAxis: {
-      type: 'category',
+      ...chartXAxis(),
       data: [],
       boundaryGap: false,
-      axisLine: {
-        lineStyle: { color: '#e4e7ed' }
-      },
-      axisTick: { show: false },
       axisLabel: {
-        color: '#909399',
-        fontSize: 11,
+        color: getChartTheme().textColor,
+        fontSize: getChartFontSize('axis'),
         showMinLabel: true,
         showMaxLabel: true,
-        interval: (index, value) => {
-          return ['09:30', '11:30', '15:00'].includes(value)
-        }
+        alignMinLabel: 'left',
+        alignMaxLabel: 'right',
+        interval: (index, value) => ['09:30', '11:30', '15:00'].includes(value)
       }
     },
     yAxis: {
-      type: 'value',
+      ...chartYAxis(),
       scale: true,
       position: 'right',
-      axisLine: { show: false },
-      axisTick: { show: false },
       axisLabel: {
-        color: '#909399',
-        fontSize: 11,
-        padding: [0, 0, 0, 8]
-      },
-      splitLine: {
-        lineStyle: { color: '#f0f2f5', type: 'dashed' }
+        color: getChartTheme().textColor,
+        fontSize: getChartFontSize('axis'),
+        padding: [0, 4, 0, 4],
+        align: 'left'
       }
     },
     series: [{
@@ -254,13 +239,13 @@ const updateChart = (data, current, change) => {
         data: [{
           yAxis: currentPrice,
           label: {
-            position: 'end',
+            position: 'insideEndTop',
             formatter: (params) => params.value.toFixed(2),
             backgroundColor: labelColor,
             color: 'white',
             padding: [2, 4],
             borderRadius: 2,
-            fontSize: 10
+            fontSize: getChartFontSize('label')
           },
           lineStyle: {
             color: labelColor,
@@ -272,6 +257,7 @@ const updateChart = (data, current, change) => {
       }
     }]
   })
+  requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
 // 获取数据
@@ -335,15 +321,26 @@ const handleResize = () => {
   }
 }
 
+const handleThemeChange = () => {
+  initChart()
+  const d = indexData.value
+  if (d.intradayData?.length) {
+    updateChart(d.intradayData, d.current, d.change)
+  }
+}
+
+let removeThemeListener = null
+
 // 生命周期
 onMounted(async () => {
   await nextTick()
   initChart()
-  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
+  removeThemeListener?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
@@ -358,8 +355,8 @@ defineExpose({
 
 <style scoped>
 .index-card {
-  min-height: 400px;
-  height: auto;
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   transition: all 0.3s ease;
   border: none;
@@ -384,9 +381,9 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .data-source-tag {
@@ -400,22 +397,22 @@ defineExpose({
 }
 
 .detail-link {
-  font-size: 13px;
-  color: #3B71FF;
+  font-size: var(--dash-content);
+  color: var(--dash-link);
 }
 
 .refresh-btn {
   border: none;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .refresh-btn:hover {
   background-color: transparent;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .card-content {
-  min-height: 320px;
-  height: auto;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -425,7 +422,8 @@ defineExpose({
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
 }
 
 /* 左侧：数值与涨跌 */
@@ -435,13 +433,13 @@ defineExpose({
 }
 
 .index-value {
-  font-size: 32px;
+  font-size: var(--dash-number-hero);
   font-weight: bold;
   line-height: 1.1;
 }
 
 .index-change {
-  font-size: 14px;
+  font-size: var(--dash-content);
   font-weight: 600;
   display: flex;
   gap: 12px;
@@ -473,16 +471,16 @@ defineExpose({
 .index-tab-item {
   padding: 6px 16px;
   border-radius: 4px;
-  background-color: #F5F7FA;
-  color: #606266;
-  font-size: 13px;
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-regular);
+  font-size: var(--dash-content);
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .index-tab-item:hover {
-  background-color: #E4E7ED;
+  background-color: var(--dash-tab-hover);
 }
 
 .index-tab-item.active {
@@ -492,14 +490,16 @@ defineExpose({
 
 /* 图表区 */
 .chart-container {
-  min-height: 250px;
-  height: 300px;
+  flex: 1;
+  min-height: 260px;
   width: 100%;
+  overflow: visible;
 }
 
 .intraday-chart {
   width: 100%;
   height: 100%;
+  margin: 0 auto;
 }
 
 /* 响应式适配 */

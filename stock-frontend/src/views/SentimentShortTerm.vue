@@ -1,6 +1,6 @@
 <template>
   <div class="sentiment-short-term-page">
-    <!-- 顶部控制栏 -->
+    <!-- 顶部控制栏（两个板块共用） -->
     <div class="control-bar">
       <div class="control-left">
         <div class="control-pill date-pill">
@@ -17,11 +17,16 @@
             style="width: 140px"
           />
           <el-icon class="muted"><Calendar /></el-icon>
-          <span class="muted ml-4">日期范围</span>
-          <el-select v-model="dateRangeType" class="custom-select" style="width: 100px; margin-left: 8px;">
-            <el-option label="最近7天" value="7" />
-            <el-option label="最近30天" value="30" />
-          </el-select>
+          <span class="muted ml-4">天数</span>
+          <el-input-number
+            v-model="days"
+            :min="3"
+            :max="180"
+            :step="1"
+            class="days-input"
+            controls-position="right"
+            style="width: 110px; margin-left: 8px;"
+          />
         </div>
 
         <el-switch
@@ -37,7 +42,7 @@
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
         
-        <span class="data-hint">基准日期: {{ currentDate }} 往前 {{ dateRangeType }} 天</span>
+        <span class="data-hint">基准日期: {{ currentDate }} 往前 {{ days }} 天</span>
       </div>
     </div>
 
@@ -61,24 +66,6 @@
       </div>
     </div>
 
-    <!-- 底部控制栏 -->
-    <div class="control-bar mt-2">
-      <div class="control-left">
-        <div class="control-pill date-pill">
-          <el-icon class="muted"><Filter /></el-icon>
-          <span class="muted ml-2">日期范围</span>
-          <el-select v-model="dateRangeTypeBottom" class="custom-select" style="width: 100px; margin-left: 8px;">
-            <el-option label="7天" value="7" />
-            <el-option label="30天" value="30" />
-          </el-select>
-        </div>
-
-        <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
-      </div>
-    </div>
-
     <!-- 板数晋级率分析图表 -->
     <div class="chart-panel">
       <div class="card-header">
@@ -92,7 +79,7 @@
       </div>
       
       <div class="chart-title-center font-bold text-center mt-2 mb-2 text-muted">
-        连板晋级率趋势图 (最大值: 110%)
+        连板晋级率趋势图
       </div>
       <div v-loading="loading" class="chart-wrapper" style="height: 420px;">
         <PromotionRateChart :data="promotionData" />
@@ -117,10 +104,9 @@ const getTodayDate = () => {
 }
 
 const currentDate = ref(getTodayDate())
+const days = ref(30)
 
 const loading = ref(false)
-const dateRangeType = ref('7')
-const dateRangeTypeBottom = ref('7')
 const isAutoRefresh = ref(true)
 
 const sentimentData = ref([])
@@ -129,17 +115,14 @@ const promotionData = ref([])
 const fetchData = async () => {
   loading.value = true
   try {
-    const params1 = {
-      days: parseInt(dateRangeType.value),
-      end_date: currentDate.value
-    }
-    const params2 = {
-      days: parseInt(dateRangeTypeBottom.value),
+    // 两个板块共用相同的 days 参数
+    const params = {
+      days: days.value,
       end_date: currentDate.value
     }
     const [sentimentRes, promotionRes] = await Promise.all([
-      getShortTermSentimentData(params1),
-      getPromotionRateData(params2)
+      getShortTermSentimentData(params),
+      getPromotionRateData(params)
     ])
     
     if (sentimentRes.success) {
@@ -165,7 +148,7 @@ const handleAutoRefreshChange = (val) => {
   }
 }
 
-watch([currentDate, dateRangeType, dateRangeTypeBottom], () => {
+watch([currentDate, days], () => {
   fetchData()
 })
 
@@ -189,7 +172,7 @@ onMounted(() => {
 <style scoped>
 .sentiment-short-term-page {
   padding: 18px;
-  background: #f2f5fa;
+  background: var(--page-bg-color);
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -201,7 +184,8 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
@@ -211,6 +195,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .control-pill {
@@ -220,13 +205,26 @@ onMounted(() => {
   height: 36px;
   padding: 0 16px;
   border-radius: 18px;
-  background: #f8fafc;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .muted {
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.custom-date-picker :deep(.el-input__inner),
+.custom-date-picker :deep(.el-range-input) {
+  font-weight: 600;
+  color: var(--text-color-primary);
+}
+
+.custom-date-picker :deep(.el-input__wrapper) {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 
 .font-bold {
@@ -248,7 +246,19 @@ onMounted(() => {
 
 .custom-select :deep(.el-input__inner) {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-color-primary);
+}
+
+.days-input :deep(.el-input__wrapper) {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.days-input :deep(.el-input__inner) {
+  font-weight: 600;
+  color: var(--text-color-primary);
+  text-align: center;
 }
 
 .action-btn {
@@ -284,13 +294,14 @@ onMounted(() => {
 }
 
 .data-hint {
-  color: #94a3b8;
+  color: var(--text-color-secondary);
   font-size: 13px;
   margin-left: 10px;
 }
 
 .chart-panel {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
@@ -305,6 +316,7 @@ onMounted(() => {
 
 .title-main {
   font-size: 16px;
+  color: var(--text-color-primary);
 }
 
 .subtitle-text {
@@ -312,7 +324,7 @@ onMounted(() => {
 }
 
 .text-muted {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .text-sm {
@@ -321,6 +333,7 @@ onMounted(() => {
 
 .chart-wrapper {
   width: 100%;
+  min-height: 420px;
 }
 
 .chart-title-center {

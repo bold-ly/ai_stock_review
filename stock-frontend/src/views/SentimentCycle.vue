@@ -67,6 +67,7 @@ const props = defineProps({
 import { Filter, Refresh, ArrowDown } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getSentimentCycleData } from '@/api/sentiment'
+import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 
 // 日期范围，默认取最近 90 天（约 60 个交易日），结束日期=今天
 const _formatDate = (d) => {
@@ -156,6 +157,7 @@ function _niceFloor(val) {
 /** 构建 4 条 Y 轴配置（固定 min/max，图例切换时不跳动） */
 function buildYAxis(bounds) {
   if (!bounds) return []
+  const t = getChartTheme()
   const { countAxisMax, pctMin, pctMax, volMax, marketMax } = bounds
   const pctSpan = Math.max(pctMax - pctMin, 1)
   return [
@@ -167,7 +169,7 @@ function buildYAxis(bounds) {
       interval: countAxisMax / 5,
       nameTextStyle: { color: axisColors.count, fontSize: 11, fontWeight: 600 },
       position: 'left',
-      splitLine: { lineStyle: { type: 'dashed', color: '#e2e8f0' } },
+      splitLine: { lineStyle: { type: 'dashed', color: t.splitLineColor } },
       axisLine: { show: true, lineStyle: { color: axisColors.count, width: 1.5 } },
       axisTick: { show: true, lineStyle: { color: axisColors.count } },
       axisLabel: { color: axisColors.count, fontSize: 11 }
@@ -318,26 +320,28 @@ const renderChart = () => {
 
   axisBounds.value = { countAxisMax, pctMin, pctMax, volMax, marketMax }
 
+  const t = getChartTheme()
+
   const option = {
     title: {
       text: '情绪周期图',
       subtext: '涨停 · 跌停 · 连板 · 炸板 · 晋级率 · 市场涨跌 综合监控',
       left: 'center',
       top: 8,
-      textStyle: { fontSize: 16, fontWeight: 600, color: '#1e293b' },
-      subtextStyle: { fontSize: 11, color: '#94a3b8' }
+      textStyle: { fontSize: 16, fontWeight: 600, color: t.textColor },
+      subtextStyle: { fontSize: 11, color: t.subTextColor }
     },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'cross', crossStyle: { color: '#999' } },
-      backgroundColor: 'rgba(255, 255, 255, 0.98)',
-      borderColor: '#e4e7ed',
+      axisPointer: { type: 'cross', crossStyle: { color: t.axisLineColor } },
+      backgroundColor: t.backgroundColor,
+      borderColor: t.axisLineColor,
       borderWidth: 1,
       padding: [10, 15],
-      textStyle: { color: '#333', fontSize: 12 },
+      textStyle: { color: t.textColor, fontSize: 12 },
       formatter: function (params) {
         let date = params[0].axisValue
-        let html = `<div style="font-weight:bold;margin-bottom:8px;text-align:center;border-bottom:1px solid #eee;padding-bottom:5px;">📅 ${date}</div>`
+        let html = `<div style="font-weight:bold;margin-bottom:8px;text-align:center;border-bottom:1px solid ${t.axisLineColor};padding-bottom:5px;">📅 ${date}</div>`
         
         // 按照特定的顺序和颜色渲染 tooltip
         const labelMap = {
@@ -376,7 +380,7 @@ const renderChart = () => {
       itemWidth: 14,
       itemHeight: 8,
       itemGap: 12,
-      textStyle: { fontSize: 11, color: '#64748b' }
+      textStyle: { fontSize: 11, color: t.textColor }
     },
     grid: {
       top: 72,
@@ -397,11 +401,11 @@ const renderChart = () => {
       data: xAxisData,
       axisLabel: {
         rotate: 35,
-        color: '#94a3b8',
+        color: t.textColor,
         fontSize: 11
       },
-      axisLine: { lineStyle: { color: '#e2e8f0' } },
-      axisTick: { alignWithLabel: true, lineStyle: { color: '#e2e8f0' } }
+      axisLine: { lineStyle: { color: t.axisLineColor } },
+      axisTick: { alignWithLabel: true, lineStyle: { color: t.axisLineColor } }
     },
     yAxis: buildYAxis(axisBounds.value),
     series: [
@@ -543,14 +547,20 @@ const handleResize = () => {
   }
 }
 
+let removeThemeListener = null
+
 onMounted(() => {
   if (props.isPreview) return
   fetchData()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(() => {
+    if (chartData.value.length) renderChart()
+  })
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
+  if (removeThemeListener) removeThemeListener()
   if (chartInstance.value) {
     chartInstance.value.dispose()
     chartInstance.value = null
@@ -561,7 +571,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .sentiment-cycle-page {
   padding: 18px;
-  background: #f2f5fa;
+  background: var(--page-bg-color);
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -574,7 +584,8 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
@@ -584,6 +595,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .control-pill {
@@ -593,11 +605,12 @@ onBeforeUnmount(() => {
   height: 36px;
   padding: 0 16px;
   border-radius: 18px;
-  background: #f8fafc;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .muted {
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -608,7 +621,7 @@ onBeforeUnmount(() => {
 
 .custom-date-picker :deep(.el-range-input) {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-color-primary);
 }
 
 .custom-date-picker :deep(.el-input__wrapper) {
@@ -625,14 +638,15 @@ onBeforeUnmount(() => {
 }
 
 .data-hint {
-  color: #94a3b8;
+  color: var(--text-color-secondary);
   font-size: 13px;
   margin-left: 10px;
 }
 
 /* ===== 图表容器 ===== */
 .chart-panel {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
@@ -652,23 +666,24 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .chart-title {
   font-size: 16px;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--text-color-primary);
 }
 
 .chart-subtitle {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--text-color-secondary);
 }
 
 .control-dropdown-btn {
   color: #409eff;
-  border-color: #c6e2ff;
-  background-color: #ecf5ff;
+  border-color: var(--border-color-lighter);
+  background-color: var(--dash-tab-bg);
   border-radius: 4px;
 }
 
@@ -681,5 +696,6 @@ onBeforeUnmount(() => {
 .echarts-container {
   width: 100%;
   height: 100%;
+  min-height: 600px;
 }
 </style>

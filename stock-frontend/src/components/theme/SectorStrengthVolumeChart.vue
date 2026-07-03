@@ -1,9 +1,9 @@
 <template>
-  <div class="chart-container" ref="chartRef" style="width: 100%; height: 100%;"></div>
+  <div class="chart-container" ref="chartRef"></div>
 </template>
 
 <script setup>
-import { ref, onMounted, watch, onBeforeUnmount } from 'vue'
+import { ref, onMounted, watch, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
 
 const props = defineProps({
@@ -19,8 +19,18 @@ const props = defineProps({
 
 const chartRef = ref(null)
 let chartInstance = null
+let resizeObserver = null
 
-const renderChart = () => {
+const resizeChart = () => {
+  if (!chartInstance || !chartRef.value) return
+  const { clientWidth, clientHeight } = chartRef.value
+  if (clientWidth > 0 && clientHeight > 0) {
+    chartInstance.resize({ width: clientWidth, height: clientHeight })
+  }
+}
+
+const renderChart = async () => {
+  await nextTick()
   if (!chartRef.value) return
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value)
@@ -173,28 +183,36 @@ const renderChart = () => {
     ]
   }
 
-  chartInstance.setOption(option)
+  chartInstance.setOption(option, true)
+  requestAnimationFrame(() => {
+    resizeChart()
+    requestAnimationFrame(resizeChart)
+  })
 }
 
-watch([() => props.data, () => props.isSingleDay], () => {
-  renderChart()
-}, { deep: true })
-
-const handleResize = () => {
-  if (chartInstance) {
-    chartInstance.resize()
-  }
-}
+watch([() => props.data, () => props.isSingleDay], renderChart, { deep: true })
 
 onMounted(() => {
   renderChart()
-  window.addEventListener('resize', handleResize)
+  window.addEventListener('resize', resizeChart)
+  resizeObserver = new ResizeObserver(resizeChart)
+  if (chartRef.value) resizeObserver.observe(chartRef.value)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', resizeChart)
   if (chartInstance) {
     chartInstance.dispose()
+    chartInstance = null
   }
 })
 </script>
+
+<style scoped>
+.chart-container {
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+}
+</style>

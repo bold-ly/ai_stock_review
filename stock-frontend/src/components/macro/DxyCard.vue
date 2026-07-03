@@ -37,8 +37,8 @@ const handleHeaderClick = () => {
 
 <style scoped>
 .dxy-card {
-  background-color: #121e32;
-  color: #ffffff;
+  background-color: var(--macro-dxy-bg);
+  color: var(--macro-dxy-text);
   border: none;
   border-radius: 8px;
   height: 100%;
@@ -57,7 +57,7 @@ const handleHeaderClick = () => {
 }
 
 .icon-us {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
   font-style: italic;
   margin-right: 8px;
@@ -67,7 +67,7 @@ const handleHeaderClick = () => {
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
 }
 
@@ -82,7 +82,7 @@ const handleHeaderClick = () => {
   color: #e6a23c;
   padding: 2px 8px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
 }
 
@@ -99,15 +99,15 @@ const handleHeaderClick = () => {
 }
 
 .dxy-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
   margin-bottom: 12px;
   font-family: Arial, sans-serif;
 }
 
 .dxy-desc {
-  font-size: 13px;
-  color: #a0a5b3;
+  font-size: 15px;
+  color: var(--macro-dxy-subtext);
   display: flex;
   align-items: center;
 }

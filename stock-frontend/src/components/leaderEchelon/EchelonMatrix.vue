@@ -1,5 +1,11 @@
 <template>
   <div class="echelon-matrix-container">
+    <!-- 标题区 -->
+    <div class="matrix-title-row">
+      <h2 class="matrix-title">涨停梯队分布矩阵</h2>
+      <span class="matrix-subtitle">固定显示1-15板，颜色区分1-10板（11板及以上沿用10板色），点击单元格查看个股详情</span>
+    </div>
+
     <div class="matrix-header">
       <div class="filter-group">
         <span class="filter-label"><el-icon><Filter /></el-icon> 选择日期</span>
@@ -18,14 +24,14 @@
           <el-radio-button label="120">120日</el-radio-button>
         </el-radio-group>
         <el-button type="primary" @click="fetchData" class="ml-4">查询</el-button>
-        <span class="header-tip ml-4">表格显示以 {{ queryParams.date || '当前选择' }} 为结束日期的前{{ queryParams.days }}天的涨停梯队分布，固定显示1-15板，点击单元格查看个股详情</span>
+        <span class="header-tip ml-4">表格显示以 {{ queryParams.date || '当前选择' }} 为结束日期的前{{ queryParams.days }}天的涨停梯队分布</span>
       </div>
     </div>
 
     <div class="legend-bar">
       <div class="legends">
         <div 
-          v-for="i in 6" :key="i"
+          v-for="i in 10" :key="i"
           class="legend-item"
           :class="{ 'is-disabled': !activeTypes.includes(i) }"
           @click="toggleType(i)"
@@ -33,7 +39,6 @@
           <div class="color-box" :class="'type-' + i"></div>
           <span>{{ i }}板</span>
         </div>
-        <span class="legend-tip">注：该表可通过点击图标控制是否显示对应颜色（要做交互），被点击关闭的要由原来的颜色变白底黑字</span>
       </div>
       <div class="legend-action">点击查看股票详情</div>
     </div>
@@ -48,13 +53,24 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(row, rIndex) in matrixData.rows" :key="rIndex">
-              <td class="sticky-col font-bold">{{ row.level }}</td>
+            <tr
+              v-for="(row, rIndex) in matrixData.rows"
+              :key="rIndex"
+              :class="{ 'collapsed-row': !isTypeActive(rIndex + 1) }"
+            >
+              <td class="sticky-col font-bold">
+                <template v-if="!isTypeActive(rIndex + 1)">
+                  <span class="collapsed-label">{{ row.level }} 已折叠</span>
+                </template>
+                <template v-else>
+                  {{ row.level }}
+                </template>
+              </td>
               <td v-for="(cell, cIndex) in row.cells" :key="cIndex">
-                <div v-if="cell && isTypeActive(rIndex + 1)" class="cell-box" :class="getCellClass(cell, rIndex + 1)" :title="cell.text">
+                <div v-if="!isTypeActive(rIndex + 1)" class="cell-dashed">—</div>
+                <div v-else-if="cell" class="cell-box" :class="getCellClass(cell, rIndex + 1)" :title="cell.text">
                   {{ cell.text }}
                 </div>
-                <div v-else-if="cell && !isTypeActive(rIndex + 1)" class="cell-hidden"></div>
                 <div v-else class="cell-empty">-</div>
               </td>
             </tr>
@@ -77,7 +93,7 @@ const queryParams = reactive({
 
 const loading = ref(false)
 const matrixData = ref({ dates: [], rows: [] })
-const activeTypes = ref([1, 2, 3, 4, 5, 6])
+const activeTypes = ref([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
 
 const toggleType = (type) => {
   const index = activeTypes.value.indexOf(type)
@@ -89,13 +105,13 @@ const toggleType = (type) => {
 }
 
 const getCellClass = (cell, boardLevel) => {
-  // 根据行板级确定颜色类型：1~6板各自对应 type-1~type-6，7板以上用 type-6
-  const type = Math.min(boardLevel, 6)
+  // 1~10板各自对应独立颜色，11板及以上沿用10板颜色
+  const type = Math.min(boardLevel, 10)
   return `type-${type}-bg`
 }
 
 const isTypeActive = (boardLevel) => {
-  const type = Math.min(boardLevel, 6)
+  const type = Math.min(boardLevel, 10)
   return activeTypes.value.includes(type)
 }
 
@@ -120,11 +136,34 @@ onMounted(() => {
 
 <style scoped>
 .echelon-matrix-container {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 16px;
   margin-bottom: 20px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+}
+
+/* 标题区 */
+.matrix-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--border-color-lighter);
+}
+
+.matrix-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-color-primary);
+  margin: 0;
+}
+
+.matrix-subtitle {
+  font-size: 13px;
+  color: var(--text-color-secondary);
 }
 .matrix-header {
   margin-bottom: 16px;
@@ -135,7 +174,7 @@ onMounted(() => {
 }
 .filter-label {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-right: 8px;
   display: flex;
   align-items: center;
@@ -146,7 +185,7 @@ onMounted(() => {
 .days-group { margin-left: 8px; }
 .header-tip {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .legend-bar {
@@ -154,14 +193,15 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 0;
-  border-top: 1px solid #ebeef5;
-  border-bottom: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-color-lighter);
+  border-bottom: 1px solid var(--border-color-lighter);
   margin-bottom: 16px;
 }
 .legends {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .legend-item {
   display: flex;
@@ -170,20 +210,16 @@ onMounted(() => {
   font-size: 13px;
   cursor: pointer;
   user-select: none;
+  color: var(--text-color-regular);
 }
 .color-box {
   width: 16px;
   height: 16px;
   border-radius: 2px;
 }
-.legend-tip {
-  font-size: 12px;
-  color: #f56c6c;
-  margin-left: 16px;
-}
 .legend-action {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 /* Color definitions */
@@ -193,16 +229,21 @@ onMounted(() => {
 .type-4, .type-4-bg { background-color: #3498db; color: #fff; }
 .type-5, .type-5-bg { background-color: #2ecc71; color: #fff; }
 .type-6, .type-6-bg { background-color: #1abc9c; color: #fff; }
+.type-7, .type-7-bg { background-color: #1e3a5f; color: #fff; }
+.type-8, .type-8-bg { background-color: #e91e63; color: #fff; }
+.type-9, .type-9-bg { background-color: #34495e; color: #fff; }
+.type-10, .type-10-bg { background-color: #e67e22; color: #fff; }
 
 .legend-item.is-disabled .color-box {
-  background-color: #f0f2f5 !important;
-  border: 1px solid #dcdfe6;
+  background-color: var(--dash-tab-bg) !important;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .matrix-table-wrapper {
   width: 100%;
   overflow-x: auto;
 }
+
 .matrix-table {
   width: 100%;
   border-collapse: collapse;
@@ -212,25 +253,27 @@ onMounted(() => {
 }
 .matrix-table th {
   padding: 12px 8px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-weight: normal;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
+  background-color: var(--dash-box-bg);
 }
 .matrix-table td {
   padding: 8px;
-  border-bottom: 1px solid #f5f7fa;
+  border-bottom: 1px solid var(--border-color-lighter);
   min-width: 80px;
   vertical-align: middle;
+  background-color: var(--capital-surface-bg);
 }
 .sticky-col {
   position: sticky;
   left: 0;
-  background-color: #fff;
+  background-color: var(--dash-box-bg);
   z-index: 1;
   text-align: left;
   padding-left: 16px !important;
   width: 60px;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 .font-bold {
   font-weight: bold;
@@ -250,20 +293,31 @@ onMounted(() => {
 .cell-box:hover {
   opacity: 0.8;
 }
-.cell-hidden {
-  min-height: 20px;
+
+/* 折叠行样式 */
+.collapsed-row td {
+  padding: 5px 8px !important;
+  border-bottom: 2px dashed #dcdfe6;
 }
-.default-cell {
-  background-color: transparent;
-  color: #303133;
-  font-weight: bold;
+
+.collapsed-row .sticky-col {
+  background-color: var(--dash-box-bg);
 }
-.disabled-cell {
-  background-color: #fff;
-  color: #303133;
-  border: 1px solid #dcdfe6;
+
+.collapsed-label {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  font-weight: normal;
+  font-style: italic;
 }
+
+.cell-dashed {
+  color: var(--border-color-lighter);
+  font-size: 12px;
+  text-align: center;
+}
+
 .cell-empty {
-  color: #c0c4cc;
+  color: var(--text-color-secondary);
 }
 </style>

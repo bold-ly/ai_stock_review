@@ -14,13 +14,14 @@ import zhCn from 'element-plus/dist/locale/zh-cn.mjs'
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: #2c3e50;
+  color: var(--text-color-primary);
   min-height: 100vh;
+  background-color: var(--bg-color);
 }
 
 body {
   margin: 0;
   padding: 0;
-  background-color: #f0f2f5;
+  background-color: var(--bg-color);
 }
 </style>

@@ -26,8 +26,9 @@ def _validate_date(date_str: str):
 async def get_sh_index_kline(
     start_date: Optional[str] = Query(None, description="开始日期 (YYYY-MM-DD)，默认近 500 个交易日"),
     end_date: Optional[str] = Query(None, description="结束日期 (YYYY-MM-DD)，默认今天"),
+    keyword: Optional[str] = Query(None, description="股票代码或名称；为空则显示上证指数"),
 ):
-    """获取上证指数 K 线数据、实时行情和涨停热点板块"""
+    """获取 K 线数据、实时行情和涨停热点（默认上证指数，支持搜索个股）"""
     try:
         # 默认日期范围：近 500 个交易日
         if end_date is None:
@@ -46,29 +47,41 @@ async def get_sh_index_kline(
         start_str = start_dt.strftime("%Y%m%d")
         end_str = end_dt.strftime("%Y%m%d")
 
-        logger.info(f"获取上证指数 K 线数据: {start_str} ~ {end_str}")
+        logger.info(f"获取 K 线数据: {start_str} ~ {end_str}, keyword={keyword or '上证指数'}")
 
         # 获取完整数据（K线 + 实时行情 + 涨停热点）
         data = await sh_index_service.get_full_data(
             start_date=start_dt.strftime("%Y-%m-%d"),
             end_date=end_dt.strftime("%Y-%m-%d"),
+            keyword=keyword,
         )
+
+        symbol_name = data.get("symbolName") or "上证指数"
+        symbol_type = data.get("symbolType")
+
+        if symbol_type is None and keyword:
+            return BaseResponse(
+                success=False,
+                message=f"未找到与「{keyword.strip()}」匹配的股票或指数",
+                data=data,
+            )
 
         if not data.get("kline"):
             return BaseResponse(
                 success=True,
-                message=f"{start_dt.strftime('%Y-%m-%d')} ~ {end_dt.strftime('%Y-%m-%d')} 暂无 K 线数据",
+                message=f"{symbol_name}：{start_dt.strftime('%Y-%m-%d')} ~ {end_dt.strftime('%Y-%m-%d')} 暂无 K 线数据",
                 data={
+                    **data,
                     "kline": [],
-                    "spot": None,
-                    "ztPool": [],
-                    "summary": {"latestClose": 0, "changeVal": 0, "changePct": 0, "totalDays": 0},
+                    "summary": data.get("summary") or {
+                        "latestClose": 0, "changeVal": 0, "changePct": 0, "totalDays": 0
+                    },
                 },
             )
 
         return BaseResponse(
             success=True,
-            message=f"获取成功，K 线 {len(data['kline'])} 条，涨停热点 {len(data.get('ztPool', []))} 条",
+            message=f"获取 {symbol_name} 成功，K 线 {len(data['kline'])} 条，涨停热点 {len(data.get('ztPool', []))} 条",
             data=data,
         )
     except HTTPException:

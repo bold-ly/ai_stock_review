@@ -1,0 +1,242 @@
+// 科技风：覆盖各页面 scoped 样式中的硬编码白/浅灰背景
+html.dark[data-theme='tech'] {
+  // ── 页面根容器 ──
+  .custom-container,
+  .dashboard-container,
+  .macro-dashboard-container,
+  .news-container,
+  .news-cycle-container,
+  .news-intel-page,
+  .news-analysis-page,
+  .seal-fund-page,
+  .capital-daily-page,
+  .dragon-tiger-page,
+  .hot-money-direction-page,
+  .listed-stat-page,
+  .index-sh-stocks-page,
+  .index-hot-money-page,
+  .sector-flow-page,
+  .theme-search-page,
+  .theme-hot-sector-growth-page,
+  .theme-trend-page,
+  .theme-rotation-page,
+  .popularity-page,
+  .sentiment-page,
+  .anomaly-page,
+  .member-center-page,
+  .welcome-page,
+  .not-found-page,
+  .placeholder-page,
+  [class$='-page'],
+  [class$='-container'] {
+    background-color: var(--page-bg-color) !important;
+    color: var(--text-color-primary);
+  }
+
+  // ── 常见内容区块（保留背景适配；栅格大面板边框由 dashboard-theme 统一处理）──
+  .table-container,
+  .chart-panel,
+  .chart-card,
+  .stat-card,
+  .info-box,
+  .filter-bar,
+  .control-bar,
+  .filter-row,
+  .card-header,
+  .section-card,
+  .detail-container,
+  .modules-container,
+  .echelon-container,
+  .multi-select-container,
+  .sub-table-container,
+  .pagination-wrapper,
+  .sidebar-wrapper,
+  .table-card,
+  .summary-card,
+  .data-panel,
+  .left-panel,
+  .right-panel,
+  .side-panel,
+  .overview-bar,
+  .sentiment-bar,
+  .industry-card,
+  .event-card,
+  .hot-card,
+  .stock-card,
+  .limit-card,
+  .sector-card,
+  .concept-card,
+  .plan-card,
+  .payment-modal,
+  .kpl-dialog,
+  .macro-popup,
+  .sidebar-container,
+  .hot-money-sidebar,
+  .stats-row,
+  .toolbar,
+  .search-section,
+  .header-section,
+  .footer-section,
+  .list-panel,
+  .matrix-container,
+  .daily-echelon,
+  .monitor-card,
+  .radar-table,
+  .pool-table,
+  .listed-stat-table,
+  .listed-stat-charts,
+  .direction-panel,
+  .direction-table,
+  .hot-sector-card,
+  .core-leader-card,
+  .index-card,
+  .volume-card,
+  .distribution-card,
+  .sentiment-card,
+  .limit-board-card,
+  .effect-card,
+  .macro-card,
+  .economy-card,
+  .commodities-card,
+  .forex-card,
+  .calendar-card,
+  .indicators-card,
+  .stock-list-panel {
+    background-color: var(--surface-bg-color) !important;
+    border-color: var(--border-color-lighter) !important;
+    color: var(--text-color-primary);
+  }
+
+  // ── 浅灰次级区块 → 深色次级面 ──
+  .stat-icon-wrapper,
+  .tag-item,
+  .chip,
+  .badge-item,
+  .row-alt,
+  .cell-muted,
+  .muted-box,
+  .empty-box,
+  .skeleton-box,
+  [class*='muted'],
+  [class*='secondary-bg'] {
+    &:not([class*='rise']):not([class*='fall']):not([class*='red']):not([class*='green']) {
+      background-color: var(--surface-muted-bg) !important;
+    }
+  }
+
+  // ── Element Plus 主内容区 ──
+  .el-main,
+  .dashboard-main,
+  .layout-content {
+    background-color: var(--page-bg-color) !important;
+    color: var(--text-color-primary);
+  }
+
+  // ── 表格行斑马纹 / 悬停 ──
+  .el-table {
+    --el-table-bg-color: var(--card-bg-color);
+    --el-table-tr-bg-color: var(--card-bg-color);
+    --el-table-header-bg-color: var(--surface-muted-bg);
+    --el-table-row-hover-bg-color: var(--surface-muted-bg);
+    --el-table-border-color: var(--border-color-lighter);
+    --el-table-text-color: var(--text-color-primary);
+    --el-table-header-text-color: var(--text-color-regular);
+  }
+
+  // ── 折叠面板（Dashboard 等 :deep 写了 white）──
+  .el-collapse-item__header,
+  .el-collapse-item__wrap,
+  .el-collapse-item__content {
+    background-color: var(--card-bg-color) !important;
+    border-color: var(--border-color-lighter) !important;
+    color: var(--text-color-primary) !important;
+  }
+
+  // ── 输入 / 选择器 ──
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    background-color: var(--surface-muted-bg) !important;
+    box-shadow: 0 0 0 1px var(--border-color-base) inset !important;
+  }
+
+  // ── 分页 ──
+  .el-pagination {
+    --el-pagination-bg-color: var(--card-bg-color);
+    --el-pagination-button-bg-color: var(--surface-muted-bg);
+    --el-pagination-hover-color: var(--el-color-primary);
+  }
+
+  // ── 描述列表 / 空状态 ──
+  .el-descriptions__body,
+  .el-empty__description {
+    background-color: transparent;
+    color: var(--text-color-secondary);
+  }
+
+  // ── 文字颜色修正（scoped 里写死的深色文字）──
+  h1, h2, h3, h4, h5, h6,
+  .page-title,
+  .page-subtitle,
+  .page-desc,
+  .card-title,
+  .section-title,
+  .stat-label,
+  .stat-value,
+  .label-text {
+    color: var(--text-color-primary);
+  }
+
+  .sub-text,
+  .desc-text,
+  .hint-text,
+  .meta-text {
+    color: var(--text-color-secondary) !important;
+  }
+
+  // ── 列表行 / 数据行（Dashboard 等内部浅灰块）──
+  .leader-item,
+  .sector-item,
+  .sector-row,
+  .heat-item,
+  .metric-item,
+  .metric-row,
+  .data-row,
+  .info-row,
+  .index-row,
+  .limit-row,
+  .effect-row,
+  .chart-footer,
+  .card-footer,
+  .rank-col:not([class*='rank-color']),
+  .update-badge,
+  .chart-area,
+  .stat-box,
+  .summary-item,
+  .flow-item,
+  .echelon-item,
+  .stock-item,
+  .concept-item,
+  .news-item,
+  .timeline-item,
+  .info-panel,
+  .detail-box,
+  .summary-box,
+  .chart-box,
+  .legend-box {
+    background-color: var(--surface-muted-bg) !important;
+    border-color: var(--border-color-lighter) !important;
+    color: var(--text-color-primary);
+  }
+
+  .leader-item:hover,
+  .sector-item:hover,
+  .stock-item:hover {
+    background-color: var(--border-color-extra-light) !important;
+  }
+
+  // ── 卡片根节点通配（scoped 写了 #fff 的 *-card）──
+  [class$='-card']:not([class*='stat-card']):not(.tab-item) {
+    background-color: var(--surface-bg-color) !important;
+  }
+}

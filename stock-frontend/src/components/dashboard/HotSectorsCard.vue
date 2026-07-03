@@ -224,26 +224,41 @@ defineExpose({ refreshData })
 </script>
 
 <style scoped>
+.card-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* ============ Card ============ */
 .hot-sectors-card {
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
-  border: 1px solid #e8eaed;
-  background: #ffffff;
+  border: none;
+  background: var(--card-bg-color);
   transition: box-shadow 0.3s ease;
-  min-height: 460px;
+  /* 表格列：题材 | 涨跌幅 | 涨停家数 | 龙头股 | 强度 */
+  --sector-cols: minmax(0, 1.4fr) 96px 96px minmax(0, 1.1fr) 80px;
+  --sector-col-gap: 16px;
 }
 
 .hot-sectors-card:hover {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  box-shadow: none;
 }
 
 .hot-sectors-card :deep(.el-card__header) {
   padding: 16px 20px 12px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 2px solid var(--dash-grid-border);
 }
 
 .hot-sectors-card :deep(.el-card__body) {
   padding: 8px 16px 12px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 /* ============ Header ============ */
@@ -260,14 +275,14 @@ defineExpose({ refreshData })
 }
 
 .header-icon {
-  font-size: 18px;
+  font-size: 20px;
   filter: drop-shadow(0 2px 4px rgba(64, 158, 255, 0.3));
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
 }
 
@@ -275,9 +290,9 @@ defineExpose({ refreshData })
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
-  color: #909399;
-  background: #f5f7fa;
+  font-size: var(--dash-content-sm);
+  color: var(--text-color-secondary);
+  background: var(--dash-tab-bg);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -311,7 +326,7 @@ defineExpose({ refreshData })
 }
 
 .all-link {
-  font-size: 12px;
+  font-size: var(--dash-content);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -325,32 +340,33 @@ defineExpose({ refreshData })
 
 /* ============ Table header ============ */
 .table-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--sector-cols);
+  column-gap: var(--sector-col-gap);
   align-items: center;
-  padding: 8px 12px;
-  background: #fafbfc;
+  padding: 10px 12px;
+  background: var(--dash-box-bg);
   border-radius: 6px;
-  margin-bottom: 4px;
-  font-size: 11px;
+  border: 1px solid var(--dash-grid-border);
+  border-bottom: 2px solid var(--dash-grid-divider);
+  margin-bottom: 0;
+  font-size: var(--dash-label);
   font-weight: 600;
-  color: #909399;
-  text-transform: uppercase;
+  color: var(--dash-text-label);
   letter-spacing: 0.3px;
+  flex-shrink: 0;
 }
 
-.th { text-align: center; }
-.th-name { flex: 1.6; text-align: left; padding-left: 4px; }
-.th-change { width: 70px; }
-.th-limit { width: 52px; }
-.th-leader { flex: 1.2; }
-.th-strength { width: 56px; }
+.th { text-align: center; white-space: nowrap; }
+.th-name { text-align: left; }
 
 /* ============ Scroll container ============ */
 .sectors-scroll {
-  max-height: 440px;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #e8eaed transparent;
+  scrollbar-color: var(--dash-grid-divider) transparent;
 }
 
 .sectors-scroll::-webkit-scrollbar {
@@ -369,11 +385,13 @@ defineExpose({ refreshData })
 }
 
 .sector-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--sector-cols);
+  column-gap: var(--sector-col-gap);
   align-items: center;
-  padding: 9px 12px;
-  border-radius: 6px;
-  border-bottom: 1px solid #f7f8fa;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-bottom: 2px solid var(--dash-grid-border);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
   position: relative;
@@ -384,24 +402,23 @@ defineExpose({ refreshData })
 }
 
 .sector-row:hover {
-  background: linear-gradient(90deg, #f8faff 0%, #fafbfe 100%);
+  background: var(--dash-row-hover);
   transform: translateX(3px);
   box-shadow: inset 3px 0 0 #409EFF;
 }
 
 /* Hot sector glow */
 .sector-row.is-hot {
-  background: linear-gradient(90deg, #fffbf5 0%, #fffefa 100%);
+  background: var(--surface-muted-bg);
 }
 
 .sector-row.is-hot:hover {
-  background: linear-gradient(90deg, #fff8f0 0%, #fffbf5 100%);
+  background: var(--dash-box-hover);
   box-shadow: inset 3px 0 0 #e8422d;
 }
 
 /* ============ Rank ============ */
 .td-name {
-  flex: 1.6;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -415,7 +432,7 @@ defineExpose({ refreshData })
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--dash-content);
   font-weight: 800;
   flex-shrink: 0;
   color: #fff;
@@ -439,13 +456,13 @@ defineExpose({ refreshData })
 
 .rank-color-4 {
   background: #dcdfe3;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .sector-name-text {
-  font-size: 13px;
+  font-size: var(--dash-content);
   font-weight: 600;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -468,14 +485,14 @@ defineExpose({ refreshData })
 
 /* ============ Change % ============ */
 .td-change {
-  width: 70px;
   display: flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
 }
 
 .change-value {
-  font-size: 13px;
+  font-size: var(--dash-content);
   font-weight: 500;
 }
 
@@ -491,38 +508,38 @@ defineExpose({ refreshData })
 
 /* ============ Limit-up count ============ */
 .td-limit {
-  width: 52px;
   display: flex;
   align-items: baseline;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
+  text-align: center;
 }
 
 .limit-num {
-  font-size: 13px;
+  font-size: var(--dash-content);
   font-weight: 500;
   color: #e8422d;
 }
 
 .limit-unit {
-  font-size: 11px;
-  color: #909399;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
 }
 
 /* ============ Leader stock ============ */
 .td-leader {
-  flex: 1.2;
   display: flex;
   flex-direction: row;
   align-items: baseline;
   justify-content: center;
   gap: 6px;
   min-width: 0;
+  text-align: center;
 }
 
 .leader-name {
-  font-size: 13px;
-  color: #303133;
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -531,19 +548,18 @@ defineExpose({ refreshData })
 }
 
 .leader-code {
-  font-size: 12px;
-  color: #a8abb2;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-code);
 }
 
 /* ============ Strength tags ============ */
 .td-strength {
-  width: 56px;
   display: flex;
   justify-content: center;
 }
 
 .strength-tag {
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   padding: 4px 12px;
   border-radius: 12px;
   white-space: nowrap;
@@ -576,7 +592,7 @@ defineExpose({ refreshData })
 /* 轮动 - gray */
 .tag-rotate {
   background: #f4f4f5;
-  color: #909399;
+  color: var(--dash-text-sub);
 }
 
 /* ============ Transition ============ */
@@ -607,28 +623,34 @@ defineExpose({ refreshData })
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 0 0 4px;
-  margin-top: 10px;
-  border-top: 1px dashed #ebeef5;
+  padding: 12px 12px 4px;
+  margin-top: auto;
+  flex-shrink: 0;
+  border-top: 3px solid var(--dash-grid-divider);
 }
 
 .summary-text {
-  font-size: 13px;
-  color: #909399;
+  font-size: 15px;
+  color: var(--dash-text-sub);
   line-height: 1.4;
 }
 
 /* ============ Responsive ============ */
 @media (min-width: 1600px) {
-  .sector-name-text { font-size: 14px; }
-  .change-value { font-size: 14px; }
-  .limit-num { font-size: 15px; }
-  .leader-name { font-size: 14px; }
+  .sector-name-text { font-size: 16px; }
+  .change-value { font-size: 16px; }
+  .limit-num { font-size: 17px; }
+  .leader-name { font-size: 16px; }
   .sector-row { padding: 11px 14px; }
 }
 
 @media (max-width: 1200px) {
-  .th-leader { display: none; }
-  .td-leader { display: none; }
+  .hot-sectors-card {
+    --sector-cols: minmax(0, 1.5fr) 88px 88px 80px;
+  }
+  .th-leader,
+  .td-leader {
+    display: none;
+  }
 }
 </style>

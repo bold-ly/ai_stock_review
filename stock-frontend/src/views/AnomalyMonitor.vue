@@ -147,64 +147,70 @@ onMounted(() => {
 .anomaly-monitor {
   padding: 20px;
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
 }
 
+.page-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-color-primary);
+  margin: 0;
+}
+
+.update-time {
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+.refresh-btn {
+  border: 1px solid var(--border-color-lighter);
+  background: var(--dash-tab-bg);
+  transition: color 0.3s;
+}
+
+.card-skeleton {
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+}
+
+.disclaimer {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  line-height: 1.8;
+  padding-bottom: 16px;
+}
 /* 页面头部 */
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 48px;
-  margin-bottom: 16px;
-}
-
-.page-title {
-  font-size: 18px;
-  font-weight: 600;
-  color: #303133;
-  margin: 0;
+  margin-bottom: 20px;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
-}
-
-.update-time {
-  font-size: 12px;
-  color: #909399;
-}
-
-.refresh-btn {
-  transition: color 0.3s;
+  gap: 14px;
 }
 
 .refresh-btn:hover {
   color: #409eff;
 }
 
-/* 卡片网格 */
 .cards-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 24px;
+  gap: 20px;
+  margin-bottom: 28px;
 }
 
-.card-skeleton {
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-}
-
-/* 空状态 */
 .empty-state {
   margin-bottom: 24px;
 }
 
-/* 双栏表格区 */
 .tables-section {
   margin-bottom: 24px;
 }
@@ -214,17 +220,6 @@ onMounted(() => {
   grid-template-columns: 1fr 1fr;
   gap: 16px;
 }
-
-/* 免责声明 */
-.disclaimer {
-  text-align: center;
-  font-size: 11px;
-  color: #c0c4cc;
-  line-height: 1.8;
-  padding-bottom: 16px;
-}
-
-/* 响应式 */
 @media (max-width: 1200px) {
   .cards-grid {
     grid-template-columns: repeat(2, 1fr);

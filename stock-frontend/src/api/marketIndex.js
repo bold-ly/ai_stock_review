@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 
 /**
- * 获取上证指数 K 线数据、实时行情和涨停热点板块
+ * 获取 K 线数据、实时行情和涨停热点（keyword 可选，默认上证指数）
  * @param {Object} params - 查询参数 (start_date, end_date, keyword)
  * @returns {Promise}
  */

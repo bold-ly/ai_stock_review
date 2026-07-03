@@ -1,0 +1,230 @@
+// 首页 Dashboard 卡片 — 科技风 & 简约风通用变量映射
+// 各 dashboard 组件 scoped 样式应优先使用这些变量
+
+:root,
+[data-theme='minimal'] {
+  --dash-tab-bg: #f5f7fa;
+  --dash-tab-hover: #e4e7ed;
+  --dash-box-bg: #f8f9fb;
+  --dash-box-hover: #f0f2f5;
+  --dash-metric-bg: #ffffff;
+  --dash-metric-border: #ebeef5;
+  --dash-ai-bg: #f8f9fb;
+  --dash-table-bg: #fafafa;
+  --dash-table-cell-bg: #ffffff;
+  --dash-table-border: #f0f2f5;
+  --dash-row-hover: linear-gradient(90deg, #f8faff 0%, #fafbfe 100%);
+  --dash-link: #3b71ff;
+  --dash-number: #1a1a1a;
+  --dash-text-label: #303133;
+  --dash-text-sub: #4a5568;
+  --dash-text-code: #5c6370;
+  --dash-ai-text: #4a5568;
+  --dash-grid-border: #b8c9f0;
+  --dash-grid-divider: #3b71ff;
+  --dash-grid-border-accent: #3b71ff;
+  --dash-grid-v-line: linear-gradient(180deg, rgba(59, 113, 255, 0.12) 0%, #3b71ff 18%, #5b8cff 50%, #3b71ff 82%, rgba(59, 113, 255, 0.12) 100%);
+  --dash-grid-h-line: linear-gradient(90deg, rgba(59, 113, 255, 0.12) 0%, #3b71ff 18%, #5b8cff 50%, #3b71ff 82%, rgba(59, 113, 255, 0.12) 100%);
+  --dash-section-header-line: linear-gradient(90deg, #3b71ff 0%, #5b8cff 50%, #3b71ff 100%);
+  --macro-header-bg: #e6f0fa;
+  --macro-dxy-bg: #121e32;
+  --macro-dxy-text: #ffffff;
+  --macro-dxy-subtext: #a0a5b3;
+  --news-filter-bg: #ffffff;
+  --news-negative-bg: #fef0f0;
+  --news-negative-hover: #fde2e2;
+  --news-risk-bg: linear-gradient(135deg, #fff5f5, #fffbf5);
+  --news-alloc-green-bg: linear-gradient(135deg, #f6ffed, #f0fff4);
+  --news-alloc-red-bg: linear-gradient(135deg, #fff7f0, #fff1f0);
+  --news-cycle-phase-bg: linear-gradient(135deg, #f0f5ff, #f5f8ff);
+  --news-intel-page-bg: #f3f6fb;
+  --news-intel-panel-bg: #ffffff;
+  --news-intel-card-bg: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  --news-intel-chip-bg: #ffffff;
+  --news-intel-row-hover: #f8fbff;
+  --news-intel-table-head: #f7f9fc;
+  --capital-surface-bg: #ffffff;
+  --capital-muted-bg: #f8fafc;
+  --capital-toolbar-bg: #f1f4fa;
+  --capital-text-strong: #0f172a;
+  --capital-text-muted: #7282a7;
+}
+
+html.dark[data-theme='tech'] {
+  --dash-tab-bg: #1c2128;
+  --dash-tab-hover: #30363d;
+  --dash-box-bg: #1c2128;
+  --dash-box-hover: #21262d;
+  --dash-metric-bg: #161b22;
+  --dash-metric-border: #30363d;
+  --dash-ai-bg: #1c2128;
+  --dash-ai-text: #c9d1d9;
+  --dash-text-label: #e6edf3;
+  --dash-text-sub: #c9d1d9;
+  --dash-text-code: #9ecbff;
+  --dash-table-bg: #161b22;
+  --dash-table-cell-bg: #1c2128;
+  --dash-table-border: #21262d;
+  --dash-row-hover: linear-gradient(90deg, #1c2128 0%, #161b22 100%);
+  --dash-link: #58a6ff;
+  --dash-number: #e6edf3;
+  --dash-grid-border: #30363d;
+  --dash-grid-divider: #58a6ff;
+  --dash-grid-border-accent: #1f6feb;
+  --dash-grid-v-line: linear-gradient(180deg, rgba(31, 111, 235, 0.35) 0%, #1f6feb 15%, #58a6ff 50%, #1f6feb 85%, rgba(31, 111, 235, 0.35) 100%);
+  --dash-grid-h-line: linear-gradient(90deg, rgba(31, 111, 235, 0.35) 0%, #1f6feb 15%, #58a6ff 50%, #1f6feb 85%, rgba(31, 111, 235, 0.35) 100%);
+  --dash-section-header-line: linear-gradient(90deg, #1f6feb 0%, #58a6ff 50%, #79b8ff 100%);
+  --macro-header-bg: #161b22;
+  --macro-dxy-bg: #121e32;
+  --macro-dxy-text: #e6edf3;
+  --macro-dxy-subtext: #8b949e;
+  --news-filter-bg: #161b22;
+  --news-negative-bg: rgba(245, 108, 108, 0.12);
+  --news-negative-hover: rgba(245, 108, 108, 0.2);
+  --news-risk-bg: linear-gradient(135deg, rgba(245, 108, 108, 0.18), rgba(230, 162, 60, 0.1));
+  --news-alloc-green-bg: linear-gradient(135deg, rgba(103, 194, 58, 0.18), rgba(103, 194, 58, 0.08));
+  --news-alloc-red-bg: linear-gradient(135deg, rgba(245, 108, 108, 0.18), rgba(245, 108, 108, 0.08));
+  --news-cycle-phase-bg: linear-gradient(135deg, rgba(64, 158, 255, 0.15), rgba(64, 158, 255, 0.06));
+  --news-intel-page-bg: #0d1117;
+  --news-intel-panel-bg: #161b22;
+  --news-intel-card-bg: linear-gradient(180deg, #1c2128 0%, #161b22 100%);
+  --news-intel-chip-bg: #1c2128;
+  --news-intel-row-hover: #1c2128;
+  --news-intel-table-head: #1c2128;
+  --capital-surface-bg: #161b22;
+  --capital-muted-bg: #1c2128;
+  --capital-toolbar-bg: #1c2128;
+  --capital-text-strong: #e6edf3;
+  --capital-text-muted: #8b949e;
+}
+
+// 首页 & 宏观看板 & 新闻模块 el-card 统一暗色适配
+html.dark[data-theme='tech'] {
+  .dashboard-container,
+  .macro-dashboard-container,
+  .news-container,
+  .news-analysis-page,
+  .news-cycle-container,
+  .news-intel-page,
+  .sector-flow-page,
+  .seal-fund-page,
+  .capital-daily-page,
+  .dragon-tiger-page,
+  .hot-money-direction-page,
+  .listed-stat-page,
+  .index-sh-stocks-page,
+  .index-hot-money-page,
+  .custom-container,
+  .hot-money-lhb-page {
+    .el-card {
+      background-color: var(--card-bg-color) !important;
+      border-color: var(--border-color-lighter) !important;
+      color: var(--text-color-primary);
+    }
+
+    .el-card.dxy-card {
+      background-color: var(--macro-dxy-bg) !important;
+      color: var(--macro-dxy-text);
+      border-color: transparent !important;
+    }
+
+    .el-card__header {
+      border-bottom-color: var(--border-color-lighter) !important;
+      color: var(--text-color-primary);
+    }
+
+    // 热点题材强度标签 — 暗色可读
+    .tag-extreme,
+    .tag-strong {
+      background: rgba(248, 81, 73, 0.18);
+      color: #ff7b72;
+    }
+
+    .tag-warm,
+    .tag-watch {
+      background: rgba(88, 166, 255, 0.15);
+      color: #79b8ff;
+    }
+
+    .tag-rotate {
+      background: rgba(139, 148, 158, 0.15);
+      color: #c9d1d9;
+    }
+
+    // 核心龙头复盘区暗色适配
+    .review-section {
+      background: linear-gradient(135deg, rgba(230, 162, 60, 0.12), rgba(232, 66, 45, 0.08));
+    }
+  }
+
+  // 科技风：栅格化页面大面板蓝色外框 & 渐变分割线（覆盖 tech-surfaces 灰边）
+  .seal-fund-page,
+  .sector-flow-page,
+  .capital-daily-page,
+  .dragon-tiger-page,
+  .hot-money-direction-page,
+  .listed-stat-page,
+  .index-sh-stocks-page,
+  .index-hot-money-page,
+  .news-intel-page,
+  .news-cycle-container,
+  .news-analysis-page,
+  .news-container {
+    .page-header,
+    .overview-panel,
+    .content-panel,
+    .analysis-panel,
+    .detail-panel,
+    .main-panel,
+    .main-panel,
+    .intel-layout-panel,
+    .modules-stack,
+    .news-grid-panel {
+      border: 3px solid var(--dash-grid-border-accent) !important;
+      background-color: var(--card-bg-color) !important;
+      box-shadow:
+        0 0 0 1px rgba(31, 111, 235, 0.3),
+        0 2px 16px rgba(31, 111, 235, 0.2) !important;
+    }
+
+    .panel-header,
+    .analysis-toolbar,
+    .detail-tabs,
+    .main-header {
+      border-bottom: 3px solid transparent !important;
+      border-image: var(--dash-section-header-line) 1 !important;
+    }
+
+    .sector-block:not(:last-child),
+    .sector-block.expanded .sector-summary,
+    .stock-detail,
+    .day-row:not(:last-child),
+    .concept-section {
+      border-bottom: 3px solid transparent !important;
+      border-image: var(--dash-grid-h-line) 1 !important;
+    }
+
+    .sector-flow-page .main-grid {
+      border-bottom: 3px solid transparent !important;
+      border-image: var(--dash-grid-h-line) 1 !important;
+    }
+
+    .concept-section {
+      border-top: 3px solid transparent !important;
+      border-bottom: none !important;
+      border-image: var(--dash-grid-h-line) 1 !important;
+    }
+
+    .summary-cell:not(:last-child)::after,
+    .flip-panel::after,
+    .bottom-grid .grid-cell:not(:last-child)::after,
+    .date-column:not(:last-child)::after,
+    .intel-left-col::after,
+    .sector-col::after,
+    .list-col::after,
+    .day-meta::after {
+      background: var(--dash-grid-v-line) !important;
+      opacity: 1 !important;
+    }
+  }
+}

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="popularity-page">
     <!-- ======== 顶部标题栏 ======== -->
     <div class="page-header">
@@ -15,6 +15,7 @@
           <span class="stat-num">{{ totalUp }}</span>
           <span class="stat-label">上涨</span>
         </div>
+        <div class="stat-divider"></div>
         <div class="stat-item stat-down">
           <span class="stat-arrow">&#9660;</span>
           <span class="stat-num">{{ totalDown }}</span>
@@ -23,217 +24,122 @@
         <div class="stat-divider"></div>
         <div class="stat-item stat-time">
           <span class="pulse-dot" :class="{ active: !loading }"></span>
-          <span class="stat-label">{{ updateTime || '加载中...' }}</span>
+          <span class="stat-label">{{ updateTime || '加载中..' }}</span>
         </div>
       </div>
 
       <div class="header-actions">
-        <el-button-group class="view-toggle">
-          <el-button
-            :type="activeView === 'dual' ? 'primary' : ''"
-            size="small"
-            @click="activeView = 'dual'"
-          >双栏</el-button>
-          <el-button
-            :type="activeView === 'ths' ? 'primary' : ''"
-            size="small"
-            @click="activeView = 'ths'"
-          >同花顺</el-button>
-          <el-button
-            :type="activeView === 'em' ? 'primary' : ''"
-            size="small"
-            @click="activeView = 'em'"
-          >东方财富</el-button>
-        </el-button-group>
-
+        <el-radio-group v-model="activeView" size="small" class="view-toggle">
+          <el-radio-button value="dual">双栏</el-radio-button>
+          <el-radio-button value="ths">同花顺</el-radio-button>
+          <el-radio-button value="em">东方财富</el-radio-button>
+        </el-radio-group>
         <el-select v-model="sortBy" size="small" class="sort-select" @change="applySort">
           <el-option label="按排名" value="rank" />
-          <el-option label="涨幅↓" value="change_desc" />
-          <el-option label="跌幅↑" value="change_asc" />
+          <el-option label="涨幅降" value="change_desc" />
+          <el-option label="跌幅升" value="change_asc" />
         </el-select>
-
-        <el-button
-          :icon="Refresh"
-          circle
-          size="small"
-          :loading="loading"
-          @click="() => refreshAll(true)"
-          class="refresh-btn"
-        />
+        <el-button size="small" class="refresh-btn" :loading="loading" @click="refreshAll(true)">
+          <el-icon><Refresh /></el-icon>
+          <span style="margin-left:4px">刷新</span>
+        </el-button>
       </div>
     </div>
 
     <!-- ======== 双栏主内容 ======== -->
     <div class="rank-columns" :class="`view-${activeView}`">
-      <!-- 左栏: 同花顺人气榜 -->
-      <div class="rank-panel" v-show="activeView === 'dual' || activeView === 'ths'">
-        <div class="panel-header panel-ths">
-          <div class="panel-title-row">
-            <span class="panel-icon">&#127991;</span>
-            <span class="panel-title">同花顺人气榜</span>
-            <el-tag size="small" class="panel-badge" effect="dark" round>Top 100</el-tag>
-          </div>
-          <div class="panel-subtitle">
-            <span>共 <b>{{ thsDisplay.length }}</b> 只</span>
-            <span class="sub-sep">|</span>
-            <span class="sub-up">涨 <b>{{ thsUpCount }}</b></span>
-            <span class="sub-sep">|</span>
-            <span class="sub-down">跌 <b>{{ thsDownCount }}</b></span>
-          </div>
-        </div>
-
-        <div class="stock-scroll" ref="thsScrollRef">
-          <div v-if="thsDisplay.length === 0 && !loading" class="empty-hint">
-            <el-empty description="暂无同花顺人气数据" :image-size="60" />
-            <p class="empty-tip">请点击右上角刷新按钮获取实时数据</p>
-          </div>
-          <TransitionGroup name="stock-list" tag="div" class="stock-list">
-            <div
-              class="stock-row"
-              v-for="item in thsDisplay"
-              :key="`ths-${item.code}`"
-              :class="{
-                'row-selected': selectedCode === item.code,
-                'row-up': item.changePct > 0,
-                'row-down': item.changePct < 0,
-              }"
-              @click="selectedCode = selectedCode === item.code ? '' : item.code"
-            >
-              <!-- Rank -->
-              <div class="col-rank">
-                <span class="rank-badge" :class="rankColorClass(item.rank)">
-                  {{ item.rank }}
-                </span>
-              </div>
-
-              <!-- Name & Code -->
-              <div class="col-info">
-                <div class="stock-name">
-                  {{ item.name }}
-                  <span v-if="item.status" class="board-tag" :class="boardTagClass(item.status)">
-                    {{ item.status }}
-                  </span>
-                </div>
-                <div class="stock-code">{{ item.code }}</div>
-              </div>
-
-              <!-- Concepts -->
-              <div class="col-concepts">
-                <span
-                  v-for="tag in splitTags(item.concept).slice(0, 3)"
-                  :key="tag"
-                  class="concept-tag"
-                >{{ tag }}</span>
-              </div>
-
-              <!-- Price -->
-              <div class="col-price">
-                <span class="price-val">{{ fmtPrice(item.price) }}</span>
-              </div>
-
-              <!-- Change% -->
-              <div class="col-change">
-                <div class="change-row" :class="item.changePct >= 0 ? 'rise' : 'fall'">
-                  <span class="change-arrow">{{ item.changePct >= 0 ? '▲' : '▼' }}</span>
-                  <span class="change-val">{{ fmtChange(item.changePct) }}</span>
-                </div>
-                <div class="mini-bar-bg">
-                  <div
-                    class="mini-bar-fill"
-                    :class="item.changePct >= 0 ? 'bar-up' : 'bar-down'"
-                    :style="{ width: barWidth(item.changePct) }"
-                  ></div>
-                </div>
-              </div>
+      <!-- ======== 双栏模式：同花顺 vs 东方财富 ======== -->
+      <template v-if="activeView === 'dual'">
+        <div class="rank-panel">
+          <div class="panel-header panel-ths">
+            <div class="panel-title-row">
+              <span class="panel-icon">&#127991;</span>
+              <span class="panel-title">同花顺人气榜</span>
+              <el-tag size="small" class="panel-badge" effect="dark" round>Top 100</el-tag>
+              <span class="panel-subtitle-inline">
+                <span>共 <b>{{ thsDisplay.length }}</b> 只</span>
+                <span class="sub-sep">|</span>
+                <span class="sub-up">涨 <b>{{ thsUpCount }}</b></span>
+                <span class="sub-sep">|</span>
+                <span class="sub-down">跌 <b>{{ thsDownCount }}</b></span>
+              </span>
             </div>
-          </TransitionGroup>
+          </div>
+          <StockListPanel :items="thsDisplay" :selectedCode="selectedCode" :emptyMsg="'暂无同花顺人气数据'" :loading="loading" :prefix="'ths'" @select="onSelect" />
         </div>
-      </div>
-
-      <!-- 右栏: 东方财富人气榜 -->
-      <div class="rank-panel" v-show="activeView === 'dual' || activeView === 'em'">
-        <div class="panel-header panel-em">
-          <div class="panel-title-row">
-            <span class="panel-icon">&#127760;</span>
-            <span class="panel-title">东方财富人气榜</span>
-            <el-tag size="small" class="panel-badge em-badge" effect="dark" round>Top 100</el-tag>
-          </div>
-          <div class="panel-subtitle">
-            <span>共 <b>{{ emDisplay.length }}</b> 只</span>
-            <span class="sub-sep">|</span>
-            <span class="sub-up">涨 <b>{{ emUpCount }}</b></span>
-            <span class="sub-sep">|</span>
-            <span class="sub-down">跌 <b>{{ emDownCount }}</b></span>
-          </div>
-        </div>
-
-        <div class="stock-scroll" ref="emScrollRef">
-          <div v-if="emDisplay.length === 0 && !loading" class="empty-hint">
-            <el-empty description="暂无东方财富人气数据" :image-size="60" />
-            <p class="empty-tip">请点击右上角刷新按钮获取实时数据</p>
-          </div>
-          <TransitionGroup name="stock-list" tag="div" class="stock-list">
-            <div
-              class="stock-row"
-              v-for="item in emDisplay"
-              :key="`em-${item.code}`"
-              :class="{
-                'row-selected': selectedCode === item.code,
-                'row-up': item.changePct > 0,
-                'row-down': item.changePct < 0,
-              }"
-              @click="selectedCode = selectedCode === item.code ? '' : item.code"
-            >
-              <!-- Rank -->
-              <div class="col-rank">
-                <span class="rank-badge" :class="rankColorClass(item.rank)">
-                  {{ item.rank }}
-                </span>
-              </div>
-
-              <!-- Name & Code -->
-              <div class="col-info">
-                <div class="stock-name">
-                  {{ item.name }}
-                  <span v-if="item.status" class="board-tag" :class="boardTagClass(item.status)">
-                    {{ item.status }}
-                  </span>
-                </div>
-                <div class="stock-code">{{ item.code }}</div>
-              </div>
-
-              <!-- Concepts -->
-              <div class="col-concepts">
-                <span
-                  v-for="tag in splitTags(item.concept).slice(0, 3)"
-                  :key="tag"
-                  class="concept-tag"
-                >{{ tag }}</span>
-              </div>
-
-              <!-- Price -->
-              <div class="col-price">
-                <span class="price-val">{{ fmtPrice(item.price) }}</span>
-              </div>
-
-              <!-- Change% -->
-              <div class="col-change">
-                <div class="change-row" :class="item.changePct >= 0 ? 'rise' : 'fall'">
-                  <span class="change-arrow">{{ item.changePct >= 0 ? '▲' : '▼' }}</span>
-                  <span class="change-val">{{ fmtChange(item.changePct) }}</span>
-                </div>
-                <div class="mini-bar-bg">
-                  <div
-                    class="mini-bar-fill"
-                    :class="item.changePct >= 0 ? 'bar-up' : 'bar-down'"
-                    :style="{ width: barWidth(item.changePct) }"
-                  ></div>
-                </div>
-              </div>
+        <div class="rank-panel">
+          <div class="panel-header panel-em">
+            <div class="panel-title-row">
+              <span class="panel-icon">&#127760;</span>
+              <span class="panel-title">东方财富人气榜</span>
+              <el-tag size="small" class="panel-badge em-badge" effect="dark" round>Top 100</el-tag>
+              <span class="panel-subtitle-inline">
+                <span>共 <b>{{ emDisplay.length }}</b> 只</span>
+                <span class="sub-sep">|</span>
+                <span class="sub-up">涨 <b>{{ emUpCount }}</b></span>
+                <span class="sub-sep">|</span>
+                <span class="sub-down">跌 <b>{{ emDownCount }}</b></span>
+              </span>
             </div>
-          </TransitionGroup>
+          </div>
+          <StockListPanel :items="emDisplay" :selectedCode="selectedCode" :emptyMsg="'暂无东方财富人气数据'" :loading="loading" :prefix="'em'" @select="onSelect" />
         </div>
-      </div>
+      </template>
+
+      <!-- ======== 单栏模式：涨跌分栏 ======== -->
+      <template v-if="activeView === 'ths'">
+        <div class="rank-panel">
+          <div class="panel-header panel-ths">
+            <div class="panel-title-row">
+              <span class="panel-icon">&#128200;</span>
+              <span class="panel-title">同花顺 · 上涨</span>
+              <span class="panel-subtitle-inline">
+                <span class="sub-up">共 <b>{{ thsUpCount }}</b> 只</span>
+              </span>
+            </div>
+          </div>
+          <StockListPanel :items="thsRise" :selectedCode="selectedCode" :emptyMsg="'暂无上涨股票'" :loading="loading" :prefix="'ths-r'" @select="onSelect" />
+        </div>
+        <div class="rank-panel">
+          <div class="panel-header panel-em">
+            <div class="panel-title-row">
+              <span class="panel-icon">&#128201;</span>
+              <span class="panel-title">同花顺 · 下跌</span>
+              <span class="panel-subtitle-inline">
+                <span class="sub-down">共 <b>{{ thsDownCount }}</b> 只</span>
+              </span>
+            </div>
+          </div>
+          <StockListPanel :items="thsFall" :selectedCode="selectedCode" :emptyMsg="'暂无下跌股票'" :loading="loading" :prefix="'ths-f'" @select="onSelect" />
+        </div>
+      </template>
+
+      <template v-if="activeView === 'em'">
+        <div class="rank-panel">
+          <div class="panel-header panel-ths">
+            <div class="panel-title-row">
+              <span class="panel-icon">&#128200;</span>
+              <span class="panel-title">东方财富 · 上涨</span>
+              <span class="panel-subtitle-inline">
+                <span class="sub-up">共 <b>{{ emUpCount }}</b> 只</span>
+              </span>
+            </div>
+          </div>
+          <StockListPanel :items="emRise" :selectedCode="selectedCode" :emptyMsg="'暂无上涨股票'" :loading="loading" :prefix="'em-r'" @select="onSelect" />
+        </div>
+        <div class="rank-panel">
+          <div class="panel-header panel-em">
+            <div class="panel-title-row">
+              <span class="panel-icon">&#128201;</span>
+              <span class="panel-title">东方财富 · 下跌</span>
+              <span class="panel-subtitle-inline">
+                <span class="sub-down">共 <b>{{ emDownCount }}</b> 只</span>
+              </span>
+            </div>
+          </div>
+          <StockListPanel :items="emFall" :selectedCode="selectedCode" :emptyMsg="'暂无下跌股票'" :loading="loading" :prefix="'em-f'" @select="onSelect" />
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -242,13 +148,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getAllPopularityRank } from '@/api/popularity'
-
-const props = defineProps({
-  isPreview: {
-    type: Boolean,
-    default: false
-  }
-})
+import StockListPanel from '@/components/PopularityRank/StockListPanel.vue'
 
 const loading = ref(false)
 const activeView = ref('dual')
@@ -269,6 +169,12 @@ let silentTimer = null
 const thsDisplay = computed(() => sortData(thsRaw.value))
 const emDisplay = computed(() => sortData(emRaw.value))
 
+// ── 涨跌分割列表 ──
+const thsRise = computed(() => thsDisplay.value.filter(s => s.changePct > 0))
+const thsFall = computed(() => thsDisplay.value.filter(s => s.changePct < 0))
+const emRise = computed(() => emDisplay.value.filter(s => s.changePct > 0))
+const emFall = computed(() => emDisplay.value.filter(s => s.changePct < 0))
+
 const thsUpCount = computed(() => thsRaw.value.filter(s => s.changePct > 0).length)
 const thsDownCount = computed(() => thsRaw.value.filter(s => s.changePct < 0).length)
 const emUpCount = computed(() => emRaw.value.filter(s => s.changePct > 0).length)
@@ -288,6 +194,10 @@ function sortData(data) {
 }
 
 function applySort() {}
+
+function onSelect(code) {
+  selectedCode.value = code
+}
 
 // ── 格式化 ──
 function fmtPrice(val) {
@@ -373,12 +283,10 @@ async function silentRefresh() {
   } catch {}
 }
 
-// ── 生命周期 ──
 onMounted(() => {
-  if (props.isPreview) return
   refreshAll()
-  // 每5分钟静默刷新
-  silentTimer = setInterval(silentRefresh, 300000)
+  // 5 分钟静默刷新
+  silentTimer = setInterval(silentRefresh, 5 * 60 * 1000)
 })
 
 onUnmounted(() => {
@@ -392,7 +300,7 @@ onUnmounted(() => {
    ================================================================ */
 .popularity-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: var(--page-bg-color);
   padding: 20px 24px 40px;
   font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
 }
@@ -404,11 +312,11 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #fff;
+  background: var(--capital-surface-bg);
   border-radius: 10px;
   padding: 16px 24px;
   margin-bottom: 16px;
-  border: 1px solid #e8eaed;
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 1px 4px rgba(0,0,0,0.04);
   flex-wrap: wrap;
   gap: 12px;
@@ -433,9 +341,9 @@ onUnmounted(() => {
 }
 
 .page-title {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 800;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
   margin: 0;
   white-space: nowrap;
@@ -444,12 +352,12 @@ onUnmounted(() => {
 .header-divider {
   width: 1px;
   height: 20px;
-  background: #dcdfe6;
+  background: var(--border-color-lighter);
 }
 
 .header-sub {
-  font-size: 13px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
   font-weight: 500;
 }
 
@@ -467,30 +375,30 @@ onUnmounted(() => {
 }
 
 .stat-arrow {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .stat-num {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .stat-up .stat-num,
-.stat-up .stat-arrow { color: #e8422d; }
+.stat-up .stat-arrow { color: #f56c6c; }
 
 .stat-down .stat-num,
-.stat-down .stat-arrow { color: #2E9E44; }
+.stat-down .stat-arrow { color: #67c23a; }
 
 .stat-label {
-  font-size: 11px;
-  color: #909399;
+  font-size: 12px;
+  color: var(--text-color-secondary);
 }
 
 .stat-divider {
   width: 1px;
   height: 18px;
-  background: #dcdfe6;
+  background: var(--border-color-lighter);
 }
 
 .stat-time {
@@ -523,8 +431,8 @@ onUnmounted(() => {
 }
 
 .view-toggle .el-button {
-  font-size: 12px;
-  padding: 5px 12px;
+  font-size: 13px;
+  padding: 6px 14px;
 }
 
 .sort-select {
@@ -532,7 +440,9 @@ onUnmounted(() => {
 }
 
 .refresh-btn {
-  border: 1px solid #e8eaed;
+  border: 1px solid var(--border-color-lighter);
+  background: var(--dash-tab-bg);
+  color: var(--text-color-regular);
   transition: transform 0.3s;
 }
 
@@ -554,18 +464,16 @@ onUnmounted(() => {
 
 .rank-columns.view-ths,
 .rank-columns.view-em {
-  grid-template-columns: 1fr;
-  max-width: 900px;
-  margin: 0 auto;
+  grid-template-columns: 1fr 1fr;
 }
 
 /* ================================================================
    PANEL
    ================================================================ */
 .rank-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
   border-radius: 10px;
-  border: 1px solid #e8eaed;
+  border: 1px solid var(--border-color-lighter);
   overflow: hidden;
   box-shadow: 0 1px 6px rgba(0,0,0,0.03);
   transition: box-shadow 0.3s;
@@ -581,42 +489,41 @@ onUnmounted(() => {
 /* panel header */
 .panel-header {
   padding: 14px 20px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--border-color-lighter);
   flex-shrink: 0;
 }
 
 .panel-ths {
-  background: linear-gradient(135deg, #fffbf5 0%, #fffaef 100%);
+  background: var(--dash-box-bg);
 }
 
 .panel-em {
-  background: linear-gradient(135deg, #f5f8ff 0%, #fafbfe 100%);
+  background: var(--dash-box-bg);
 }
 
 .panel-title-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
 }
 
 .panel-icon {
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .panel-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 .panel-badge {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.3px;
 }
 
 .panel-ths .panel-badge {
-  background: linear-gradient(135deg, #e8422d, #ff6b6b);
+  background: linear-gradient(135deg, #f56c6c, #ff8989);
   border-color: transparent;
 }
 
@@ -625,353 +532,35 @@ onUnmounted(() => {
   border-color: transparent;
 }
 
-.panel-subtitle {
-  font-size: 11px;
-  color: #909399;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.panel-subtitle b {
-  color: #606266;
-  font-weight: 700;
-}
-
-.sub-sep { color: #dcdfe6; }
-.sub-up { color: #e8422d; }
-.sub-down { color: #2E9E44; }
-
-/* ================================================================
-   SCROLL CONTAINER
-   ================================================================ */
-.stock-scroll {
-  flex: 1;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #e8eaed transparent;
-}
-
-.stock-scroll::-webkit-scrollbar {
-  width: 4px;
-}
-
-.stock-scroll::-webkit-scrollbar-thumb {
-  background: #e8eaed;
-  border-radius: 2px;
-}
-
-.stock-list {
-  padding: 4px 0;
-}
-
-/* ================================================================
-   STOCK ROW
-   ================================================================ */
-.stock-row {
-  display: flex;
-  align-items: center;
-  padding: 10px 16px;
-  border-bottom: 1px solid #f7f8fa;
-  cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  gap: 6px;
-}
-
-.stock-row:hover {
-  background: linear-gradient(90deg, #f8faff 0%, #f5f6fa 100%);
-  transform: translateX(3px);
-  box-shadow: inset 3px 0 0 #409EFF;
-}
-
-.stock-row.row-selected {
-  background: linear-gradient(90deg, #e6f0ff 0%, #f0f5ff 100%);
-  box-shadow: inset 3px 0 0 #409EFF;
-}
-
-.stock-row.row-up {
-  border-left: 2px solid transparent;
-}
-
-.stock-row.row-up:hover {
-  border-left-color: rgba(232,66,45,0.3);
-}
-
-.stock-row.row-down {
-  border-left: 2px solid transparent;
-}
-
-.stock-row.row-down:hover {
-  border-left-color: rgba(46,158,68,0.3);
-}
-
-/* ================================================================
-   COLUMN: RANK
-   ================================================================ */
-.col-rank {
-  width: 38px;
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
-}
-
-.rank-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: 800;
-  color: #fff;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
-  flex-shrink: 0;
-}
-
-.rank-1 {
-  background: linear-gradient(135deg, #ff4444, #ff6b6b);
-  box-shadow: 0 2px 8px rgba(255,68,68,0.25);
-  font-size: 13px;
-}
-
-.rank-2 {
-  background: linear-gradient(135deg, #ff8c00, #ffa940);
-  box-shadow: 0 2px 6px rgba(255,140,0,0.2);
-}
-
-.rank-3 {
-  background: linear-gradient(135deg, #409EFF, #69b1ff);
-  box-shadow: 0 2px 6px rgba(64,158,255,0.2);
-}
-
-.rank-normal {
-  background: #dcdfe3;
-  color: #909399;
-  font-size: 11px;
-}
-
-/* ================================================================
-   COLUMN: INFO
-   ================================================================ */
-.col-info {
-  flex: 1.4;
-  min-width: 0;
-}
-
-.stock-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1a1a2e;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.stock-code {
-  font-size: 10px;
-  color: #c0c4cc;
-  font-family: 'Consolas', 'Courier New', monospace;
-  margin-top: 1px;
-}
-
-/* board status tag */
-.board-tag {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 3px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.tag-zt {
-  background: #fff1f0;
-  color: #e8422d;
-  border: 1px solid rgba(232,66,45,0.2);
-}
-
-.tag-dt {
-  background: #f0fff4;
-  color: #2E9E44;
-  border: 1px solid rgba(46,158,68,0.2);
-}
-
-.tag-lb {
-  background: #fff7e6;
-  color: #d46b08;
-  border: 1px solid rgba(212,107,8,0.2);
-  animation: lbGlow 2s ease-in-out infinite;
-}
-
-@keyframes lbGlow {
-  0%, 100% { box-shadow: 0 0 4px rgba(212,107,8,0.1); }
-  50% { box-shadow: 0 0 8px rgba(212,107,8,0.25); }
-}
-
-.tag-other {
-  background: #e6f7ff;
-  color: #096dd9;
-  border: 1px solid rgba(9,109,217,0.15);
-}
-
-/* ================================================================
-   COLUMN: CONCEPTS
-   ================================================================ */
-.col-concepts {
-  flex: 1.2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  min-width: 0;
-}
-
-.concept-tag {
-  font-size: 10px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  background: #f5f7fa;
-  color: #606266;
-  white-space: nowrap;
-  font-weight: 500;
-  border: 1px solid #e8eaed;
-  transition: all 0.2s;
-}
-
-.concept-tag:hover {
-  background: #e6f0ff;
-  color: #409EFF;
-  border-color: rgba(64,158,255,0.3);
-}
-
-/* ================================================================
-   COLUMN: PRICE
-   ================================================================ */
-.col-price {
-  width: 68px;
-  text-align: right;
-  flex-shrink: 0;
-}
-
-.price-val {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1a1a2e;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
-}
-
-/* ================================================================
-   COLUMN: CHANGE%
-   ================================================================ */
-.col-change {
-  width: 82px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.change-row {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 13px;
-  font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
-}
-
-.change-row.rise {
-  color: #e8422d;
-}
-
-.change-row.fall {
-  color: #2E9E44;
-}
-
-.change-arrow {
-  font-size: 10px;
-}
-
-.mini-bar-bg {
-  width: 54px;
-  height: 3px;
-  background: #f0f2f5;
-  border-radius: 1.5px;
-  overflow: hidden;
-}
-
-.mini-bar-fill {
-  height: 100%;
-  border-radius: 1.5px;
-  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.bar-up {
-  background: linear-gradient(90deg, #ffa39e, #e8422d);
-}
-
-.bar-down {
-  background: linear-gradient(90deg, #a7e8b8, #2E9E44);
+.panel-subtitle-inline {
   margin-left: auto;
+  font-size: 14px;
+  color: var(--text-color-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-/* ================================================================
-   EMPTY
-   ================================================================ */
-.empty-hint {
-  padding: 60px 20px;
-  text-align: center;
+.panel-subtitle-inline b {
+  color: var(--text-color-primary);
+  font-weight: 700;
 }
 
-.empty-tip {
-  font-size: 12px;
-  color: #c0c4cc;
-  margin-top: 8px;
-}
+.sub-sep { color: var(--border-color-lighter); }
+.sub-up { color: #f56c6c; }
+.sub-down { color: #67c23a; }
 
-/* ================================================================
-   TRANSITIONS
-   ================================================================ */
-.stock-list-enter-active {
-  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.stock-list-leave-active {
-  transition: all 0.3s ease;
-}
-
-.stock-list-enter-from {
-  opacity: 0;
-  transform: translateX(-20px);
-}
-
-.stock-list-leave-to {
-  opacity: 0;
-  transform: translateX(20px);
-}
-
-.stock-list-move {
-  transition: transform 0.4s ease;
-}
+/* ── stock-row / column / rank styles → now in StockListPanel.vue ── */
 
 /* ================================================================
    RESPONSIVE
    ================================================================ */
 @media (min-width: 1800px) {
-  .stock-name { font-size: 14px; }
-  .change-row { font-size: 14px; }
-  .price-val { font-size: 14px; }
-  .stock-row { padding: 12px 20px; }
-  .rank-badge { width: 30px; height: 30px; font-size: 13px; }
+  /* Large screen styles moved to StockListPanel.vue */
 }
 
 @media (max-width: 1400px) {
-  .col-concepts { display: none; }
+  /* Responsive styles moved to StockListPanel.vue */
 }
 
 @media (max-width: 1100px) {
@@ -989,8 +578,5 @@ onUnmounted(() => {
   .page-header { padding: 12px 16px; }
   .header-stats { order: 3; }
   .header-actions { order: 2; }
-  .stock-row { padding: 8px 12px; }
-  .col-price { width: 56px; }
-  .col-change { width: 68px; }
 }
 </style>

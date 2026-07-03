@@ -1,65 +1,37 @@
 <template>
-  <div class="custom-container">
-    <!-- 顶部操作栏 -->
-    <div class="header-actions">
-      <div class="right-controls">
-        <span class="control-label">基准日</span>
-        <el-date-picker
-          v-model="currentDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          class="date-picker input-control"
-          :clearable="false"
-          @change="refreshData"
-        />
-        
-        <el-select v-model="periodMode" class="period-select input-control ml-16" @change="refreshData">
-          <el-option label="近5日" value="5" />
-          <el-option label="近10日" value="10" />
-          <el-option label="近一月" value="30" />
-        </el-select>
-
-        <el-button type="danger" @click="refreshData" class="refresh-btn ml-16" :loading="loadingData">
-          <el-icon v-if="!loadingData"><Refresh /></el-icon> 刷新数据
-        </el-button>
+  <div class="listed-stat-page">
+    <section class="main-panel">
+      <div class="main-grid">
+        <div class="grid-col charts-col">
+          <ListedStatCharts
+            :data="chartData"
+            :loading="loadingData"
+            :period-text="periodDisplay"
+          />
+        </div>
+        <div class="grid-col table-col">
+          <ListedStatTable
+            v-model:current-date="currentDate"
+            v-model:period-mode="periodMode"
+            :data="listData"
+            :loading="loadingData"
+            :period-text="periodDisplay"
+            @refresh="refreshData"
+          />
+        </div>
       </div>
-    </div>
-
-    <!-- 骨架分栏布局 -->
-    <div class="main-split-layout">
-      <!-- 左侧：环形图表分析 -->
-      <div class="left-panel">
-        <ListedStatCharts 
-          :data="chartData" 
-          :loading="loadingData" 
-          :period-text="periodDisplay" 
-        />
-      </div>
-
-      <!-- 右侧：上榜频次明细表 -->
-      <div class="right-panel">
-        <ListedStatTable 
-          :data="listData" 
-          :loading="loadingData" 
-          :period-text="periodDisplay" 
-        />
-      </div>
-    </div>
+    </section>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
 import { getListedStatCharts, getListedStatList } from '@/api/capital.js'
 import ListedStatCharts from '@/components/capital/ListedStatCharts.vue'
 import ListedStatTable from '@/components/capital/ListedStatTable.vue'
 
 const currentDate = ref(new Date().toISOString().slice(0, 10))
 const periodMode = ref('5')
-
 const loadingData = ref(false)
 
 const chartData = ref({
@@ -84,7 +56,6 @@ const fetchData = async () => {
       days: Number(periodMode.value)
     }
 
-    // 并发请求
     const [chartRes, listRes] = await Promise.all([
       getListedStatCharts(params),
       getListedStatList(params)
@@ -96,7 +67,6 @@ const fetchData = async () => {
     if (listRes) {
       listData.value = listRes
     }
-
   } catch (error) {
     console.error(error)
   } finally {
@@ -111,76 +81,96 @@ const refreshData = () => {
 onMounted(() => {
   fetchData()
 })
-
 </script>
 
-<style scoped>
-.custom-container {
-  padding: 20px;
-  background-color: #f5f7f9;
-  min-height: calc(100vh - 60px);
+<style scoped lang="scss">
+.listed-stat-page {
+  --listed-panel-min-height: 680px;
+
+  flex-shrink: 0;
+  width: 100%;
+  min-height: auto;
+  padding: 24px;
+  padding-bottom: 32px;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
 }
 
-.header-actions {
+.main-panel {
+  flex-shrink: 0;
+  min-height: var(--listed-panel-min-height);
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.3fr);
+  gap: 0;
+  min-height: var(--listed-panel-min-height);
+  align-items: stretch;
+}
+
+.grid-col {
   display: flex;
-  justify-content: flex-end; /* 右对齐 */
-  align-items: center;
-  margin-bottom: 20px;
-  background: #fff;
-  padding: 16px 20px;
-  border-radius: 12px;
-  box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
-}
-
-.right-controls {
-  display: flex;
-  align-items: center;
-}
-
-.control-label {
-  font-size: 14px;
-  color: #606266;
-  margin-right: 12px;
-}
-
-.ml-16 {
-  margin-left: 16px;
-}
-
-.input-control {
-  width: 140px;
-}
-
-.period-select {
-  width: 110px;
-}
-
-.refresh-btn {
-  background-color: #f56c6c;
-  border-color: #f56c6c;
-  color: #fff;
-}
-
-.main-split-layout {
-  display: flex;
-  gap: 20px;
-  flex: 1;
-  min-height: 600px;
-}
-
-.left-panel {
-  flex: 4;
+  flex-direction: column;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  min-height: var(--listed-panel-min-height);
 }
 
-.right-panel {
-  flex: 6;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.charts-col {
+  position: relative;
+}
+
+.charts-col::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@media (max-width: 1200px) {
+  .listed-stat-page {
+    --listed-panel-min-height: 560px;
+  }
+
+  .main-grid {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .grid-col {
+    min-height: auto;
+  }
+
+  .charts-col::after {
+    display: none;
+  }
+
+  .charts-col {
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-grid-h-line) 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .listed-stat-page {
+    padding: 12px;
+    padding-bottom: 24px;
+  }
 }
 </style>

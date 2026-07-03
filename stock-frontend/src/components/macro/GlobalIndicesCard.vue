@@ -92,7 +92,7 @@ const getChangeClass = (change) => {
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -104,7 +104,7 @@ const getChangeClass = (change) => {
 .header-icon {
   margin-right: 8px;
   color: #409eff;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .indices-grid {
@@ -114,7 +114,7 @@ const getChangeClass = (change) => {
 }
 
 .index-item {
-  background-color: #f8f9fb;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px 8px;
   display: flex;
@@ -131,27 +131,28 @@ const getChangeClass = (change) => {
 }
 
 .index-country {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
   font-weight: bold;
 }
 
 .index-name {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
   margin-bottom: 8px;
   font-weight: bold;
 }
 
 .index-val {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   font-family: Arial, sans-serif;
   margin-bottom: 4px;
+  color: var(--dash-number);
 }
 
 .index-change {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   font-weight: bold;

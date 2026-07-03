@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="hot-day-expectation-page">
     <!-- 顶部控制栏 -->
     <div class="control-bar">
@@ -31,19 +31,39 @@
           <el-icon class="title-icon text-orange"><MagicStick /></el-icon>
           预期热点
         </h3>
+        <span class="total-count">共 {{ expectedTotal }} 条</span>
       </div>
       
       <div class="table-wrap">
         <el-table
-          :data="expectedList"
+          :data="paginatedExpectedList"
           style="width: 100%"
           v-loading="loadingExpected"
           class="custom-table"
+          :cell-class-name="summaryCellClassName"
         >
-          <el-table-column prop="summary" label="摘要" min-width="500" />
+          <el-table-column prop="summary" label="摘要" min-width="500">
+            <template #default="scope">
+              <div class="summary-cell">{{ scope.row.summary }}</div>
+            </template>
+          </el-table-column>
           <el-table-column prop="eventDate" label="事件时间" width="200" align="center" />
           <el-table-column prop="relatedTheme" label="关联题材" width="200" align="center" />
         </el-table>
+      </div>
+
+      <!-- 分页区 -->
+      <div class="table-pagination">
+        <el-pagination
+          v-model:current-page="expectedCurrentPage"
+          v-model:page-size="expectedPageSize"
+          :page-sizes="[10, 20, 50]"
+          :total="expectedTotal"
+          layout="prev, pager, next, jumper, sizes"
+          background
+          @size-change="handleExpectedSizeChange"
+          @current-change="handleExpectedCurrentChange"
+        />
       </div>
     </section>
 
@@ -77,7 +97,7 @@
           <el-table-column prop="stockCode" label="股票代码" width="100" align="center" />
           <el-table-column prop="stockName" label="股票名称" min-width="150" align="center">
             <template #default="scope">
-              <span class="text-blue">{{ scope.row.stockName }}</span> <span class="text-muted">({{ scope.row.stockCode }})</span>
+              <span class="text-blue">{{ scope.row.stockName }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="increasePct" label="涨幅" width="120" align="center">
@@ -114,7 +134,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { Filter, Refresh, MagicStick, Document } from '@element-plus/icons-vue'
 import { getExpectedHotSpots, getDailyNewsHotStocks } from '@/api/hotDayExpectation'
 import { ElMessage } from 'element-plus'
@@ -137,6 +157,17 @@ const loading = ref(false)
 const expectedList = ref([])
 const dailyList = ref([])
 
+// ── 预期热点分页 ──
+const expectedRaw = ref([])
+const expectedCurrentPage = ref(1)
+const expectedPageSize = ref(10)
+const expectedTotal = computed(() => expectedRaw.value.length)
+const paginatedExpectedList = computed(() => {
+  const start = (expectedCurrentPage.value - 1) * expectedPageSize.value
+  return expectedRaw.value.slice(start, start + expectedPageSize.value)
+})
+
+// ── 每日新闻热点个股分页 ──
 const currentPage = ref(1)
 const pageSize = ref(10)
 const totalCount = ref(0)
@@ -146,7 +177,8 @@ const fetchExpectedData = async () => {
   try {
     const res = await getExpectedHotSpots({ date: query.value.date })
     if (res && res.success) {
-      expectedList.value = res.data || []
+      expectedRaw.value = res.data || []
+      expectedCurrentPage.value = 1
     }
   } catch (error) {
     console.error('获取预期热点失败:', error)
@@ -193,6 +225,22 @@ const handleCurrentChange = (val) => {
   fetchDailyData()
 }
 
+// ── 预期热点分页处理器 ──
+const handleExpectedSizeChange = (val) => {
+  expectedPageSize.value = val
+  expectedCurrentPage.value = 1
+}
+
+const handleExpectedCurrentChange = (val) => {
+  expectedCurrentPage.value = val
+}
+
+// ── 摘要列 cell 样式：Element Plus 默认 .cell 会截断，通过 class 覆盖 ──
+const summaryCellClassName = ({ column }) => {
+  if (column.property === 'summary') return 'col-summary'
+  return ''
+}
+
 const getPriceColorClass = (val) => {
   if (val == null) return 'text-gray'
   const num = Number(val)
@@ -207,8 +255,14 @@ const formatIncrease = (val) => {
   return `${num > 0 ? '+' : ''}${num.toFixed(2)}%`
 }
 
+// 获取今天的日期字符串 YYYY-MM-DD
+const todayStr = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 onMounted(() => {
-  query.value.date = '2026-06-03' // 初始化日期
+  query.value.date = todayStr()
   if (props.isPreview) return
   handleRefresh()
 })
@@ -217,9 +271,9 @@ onMounted(() => {
 <style scoped>
 .hot-day-expectation-page {
   min-height: 100%;
-  padding: 18px;
-  background: #f5f7f9;
-  color: #0f172a;
+  padding: 20px;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -235,22 +289,24 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .control-pill {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  background: #ffffff;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 19px;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 2px 8px rgba(42, 56, 89, 0.04);
 }
 
 .muted {
-  color: #8090b3;
-  font-size: 13px;
+  color: var(--text-color-secondary);
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -265,22 +321,24 @@ onMounted(() => {
 }
 
 .base-date-picker :deep(.el-input__inner) {
-  color: #0f172a;
+  color: var(--text-color-primary);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .action-btn {
-  height: 36px;
-  border-radius: 18px;
+  height: 38px;
+  border-radius: 19px;
   font-weight: 600;
-  padding: 0 20px;
+  font-size: 14px;
+  padding: 0 22px;
 }
 
 /* ===== 表格面板 ===== */
 .module-card {
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 20px;
   box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
 }
@@ -298,24 +356,24 @@ onMounted(() => {
 
 .table-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: #0f172a;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
 .title-icon {
-  font-size: 20px;
+  font-size: 22px;
 }
 
 .text-orange {
-  color: #ff9800;
+  color: #e6a23c;
 }
 
 .text-blue {
-  color: #1890ff;
+  color: #409eff;
 }
 
 .text-red {
@@ -323,26 +381,27 @@ onMounted(() => {
 }
 
 .text-green {
-  color: #52c41a;
+  color: #67c23a;
 }
 
 .text-gray {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .text-muted {
-  color: #94a3b8;
-  font-size: 12px;
+  color: var(--text-color-secondary);
+  font-size: 14px;
 }
 
 .font-semibold {
   font-weight: 600;
+  color: var(--text-color-regular);
 }
 
 .total-count {
-  font-weight: normal;
-  color: #8792a8;
-  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  font-size: 15px;
 }
 
 .table-wrap {
@@ -350,35 +409,61 @@ onMounted(() => {
 }
 
 /* Custom Table Overrides */
+.custom-table :deep(.el-table) {
+  --el-table-bg-color: var(--capital-surface-bg);
+  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-header-bg-color: var(--dash-box-bg);
+  --el-table-row-hover-bg-color: var(--dash-box-hover);
+  --el-table-border-color: var(--border-color-lighter);
+  --el-table-text-color: var(--text-color-regular);
+  --el-table-header-text-color: var(--text-color-primary);
+}
+
 .custom-table :deep(.el-table__header th) {
-  background-color: #fcfcfd;
-  color: #334155;
-  font-weight: 600;
-  height: 48px;
+  background-color: var(--dash-box-bg) !important;
+  color: var(--text-color-primary) !important;
+  font-weight: 700;
+  font-size: 15px;
+  height: 54px;
+}
+
+.custom-table :deep(.el-table__body td) {
+  background-color: var(--capital-surface-bg);
+}
+
+.custom-table :deep(.el-table__body tr:hover > td) {
+  background-color: var(--dash-box-hover) !important;
 }
 
 .custom-table :deep(.el-table__cell) {
-  padding: 12px 0;
+  padding: 16px 0;
+  font-size: 15px;
+  color: var(--text-color-regular) !important;
+}
+
+.summary-cell {
+  color: var(--text-color-regular);
+  line-height: 1.8;
 }
 
 /* Ranking Badge */
 .rank-badge {
   display: inline-block;
-  min-width: 40px;
-  padding: 4px 12px;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  min-width: 48px;
+  padding: 6px 16px;
+  background-color: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 4px;
-  color: #64748b;
-  font-size: 12px;
+  color: var(--text-color-regular);
+  font-size: 14px;
   font-weight: 600;
   text-align: center;
 }
 
 .rank-first {
-  background-color: #f1f5f9;
-  border: none;
-  color: #475569;
+  background-color: rgba(230, 162, 60, 0.15);
+  border: 1px solid rgba(230, 162, 60, 0.45);
+  color: #e6a23c;
 }
 
 /* ===== 分页 ===== */
@@ -389,14 +474,43 @@ onMounted(() => {
   margin-top: 20px;
 }
 
-:deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
-  background-color: #f1f5f9;
-  color: #334155;
-  border: 1px solid #e2e8f0;
+.table-pagination :deep(.el-pagination) {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-button-bg-color: var(--dash-tab-bg);
+  --el-pagination-hover-color: var(--el-color-primary);
+  --el-pagination-text-color: var(--text-color-regular);
 }
 
-:deep(.el-pagination.is-background .el-pager li) {
+.table-pagination :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-primary);
+  border: 1px solid var(--border-color-lighter);
+}
+
+.table-pagination :deep(.el-pagination.is-background .el-pager li) {
   background-color: transparent;
   border: 1px solid transparent;
+  color: var(--text-color-regular);
+}
+
+.table-pagination :deep(.el-pagination__total),
+.table-pagination :deep(.el-pagination__jump),
+.table-pagination :deep(.el-select .el-input__inner) {
+  color: var(--text-color-regular);
+}
+</style>
+
+<style>
+/* 摘要列：覆盖 Element Plus .cell 的 nowrap / ellipsis 截断 */
+td.col-summary .cell,
+.el-table td.col-summary .cell,
+.el-table__body td.col-summary .cell {
+  white-space: normal !important;
+  word-break: break-word;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  line-height: 1.8;
+  height: auto !important;
+  display: block !important;
 }
 </style>

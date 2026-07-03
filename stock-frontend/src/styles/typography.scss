@@ -1,0 +1,251 @@
+// 全站字号体系（相对原默认值整体 +2px）
+:root,
+[data-theme='minimal'],
+html.dark[data-theme='tech'] {
+  // 业务字号阶梯
+  --font-size-xs: 13px;
+  --font-size-sm: 15px;
+  --font-size-base: 16px;
+  --font-size-md: 18px;
+  --font-size-lg: 20px;
+  --font-size-xl: 22px;
+  --font-size-2xl: 26px;
+  --font-size-3xl: 30px;
+  --font-size-4xl: 38px;
+
+  // 首页 Dashboard 专用（标题/说明 +4px，正文 +2px）
+  --dash-card-title: 24px;
+  --dash-label: 19px;
+  --dash-content: 17px;
+  --dash-content-sm: 15px;
+  --dash-number-hero: 40px;
+  --dash-number-stat: 32px;
+  --dash-number-metric: 28px;
+  --dash-number-md: 30px;
+  --dash-number-unit: 20px;
+
+  // Element Plus 字号同步上调
+  --el-font-size-extra-small: 14px;
+  --el-font-size-small: 15px;
+  --el-font-size-base: 16px;
+  --el-font-size-medium: 18px;
+  --el-font-size-large: 20px;
+  --el-font-size-extra-large: 22px;
+  --el-font-line-height-primary: 26px;
+}
+
+html {
+  font-size: var(--font-size-base);
+}
+
+body {
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+}
+
+// Element Plus 全局组件
+.el-button:not(.is-link) {
+  font-size: var(--el-font-size-base);
+}
+
+.el-button--small:not(.is-link) {
+  font-size: var(--el-font-size-small);
+}
+
+.el-button--large:not(.is-link) {
+  font-size: var(--el-font-size-medium);
+}
+
+.el-tag {
+  font-size: var(--font-size-sm);
+}
+
+.el-tag--small {
+  font-size: var(--font-size-xs);
+}
+
+.el-tag--large {
+  font-size: var(--font-size-base);
+}
+
+.el-table {
+  font-size: var(--font-size-base);
+
+  th.el-table__cell {
+    font-size: var(--font-size-sm);
+  }
+
+  td.el-table__cell {
+    font-size: var(--font-size-base);
+  }
+}
+
+.el-table--small {
+  font-size: var(--font-size-sm);
+
+  th.el-table__cell,
+  td.el-table__cell {
+    font-size: var(--font-size-sm);
+  }
+}
+
+.el-form-item__label {
+  font-size: var(--font-size-base);
+}
+
+.el-input__inner,
+.el-textarea__inner,
+.el-select__wrapper {
+  font-size: var(--font-size-base);
+}
+
+.el-radio-button__inner,
+.el-checkbox__label,
+.el-radio__label {
+  font-size: var(--font-size-base);
+}
+
+.el-menu-item,
+.el-sub-menu__title {
+  font-size: var(--font-size-sm);
+}
+
+.el-dropdown-menu__item {
+  font-size: var(--font-size-base);
+}
+
+.el-collapse-item__header {
+  font-size: var(--font-size-md);
+}
+
+.el-card__header {
+  font-size: var(--font-size-md);
+}
+
+.el-pagination {
+  font-size: var(--font-size-sm);
+}
+
+.el-dialog__title {
+  font-size: var(--font-size-lg);
+}
+
+.el-message,
+.el-notification {
+  font-size: var(--font-size-base);
+}
+
+// 首页 Dashboard 通用 class（scoped 内同名 class 通过 !important 覆盖）
+.dashboard-container {
+  // ── 模块标题（大盘指数、市场成交额等）+4px ──
+  .card-title {
+    font-size: var(--dash-card-title) !important;
+    font-weight: 600;
+  }
+
+  .expand-section .el-collapse-item__header {
+    font-size: var(--dash-card-title) !important;
+    font-weight: 600;
+  }
+
+  // ── 说明/标签（北向净流入、上涨家数、短线情绪等）+4px ──
+  .metric-label,
+  .stat-label,
+  .fund-label,
+  .g-label,
+  .perf-label,
+  .m-label,
+  .temp-label,
+  .chart-title,
+  .max-board-title,
+  .table-header,
+  .leader-label,
+  .col-header,
+  .th {
+    font-size: var(--dash-label) !important;
+  }
+
+  // ── 正文/链接/辅助 +2px ──
+  .detail-link,
+  .cycle-btn,
+  .more-btn,
+  .all-link,
+  .index-tab-item,
+  .ai-text,
+  .ai-summary,
+  .breadth-text,
+  .yizi-text,
+  .change-text,
+  .metric-sub,
+  .stat-percent,
+  .index-change,
+  .volume-change-block,
+  .update-badge,
+  .empty-hint,
+  .empty-state p,
+  .temp-phase-tag,
+  .sector-name-text,
+  .leader-name,
+  .leader-code,
+  .reason-text {
+    font-size: var(--dash-content) !important;
+  }
+
+  .fund-val,
+  .total-unit,
+  .temp-unit,
+  .change-value,
+  .limit-num,
+  .metric-unit {
+    font-size: var(--dash-number-unit) !important;
+  }
+
+  // ── 核心数字 +2px ──
+  .index-value,
+  .total-number,
+  .temp-value {
+    font-size: var(--dash-number-hero) !important;
+  }
+
+  .stat-value {
+    font-size: var(--dash-number-stat) !important;
+  }
+
+  .temp-number {
+    font-size: var(--dash-number-md) !important;
+  }
+
+  .metric-card .metric-value,
+  .g-value,
+  .perf-value,
+  .m-value,
+  .m-val,
+  .limit-split {
+    font-size: var(--dash-number-metric) !important;
+  }
+
+  .metrics-col .metric-value,
+  .stock-name,
+  .stock-code,
+  .change-pct {
+    font-size: var(--dash-content) !important;
+  }
+
+  .change-pct {
+    font-size: var(--dash-number-unit) !important;
+  }
+
+  .max-board-name {
+    font-size: var(--dash-number-unit) !important;
+  }
+
+  // 图表区：字号放大后增加高度，避免坐标轴/柱顶标签被裁切
+  .chart-container {
+    overflow: visible;
+    min-height: 280px;
+  }
+
+  .el-card__body {
+    overflow: visible;
+  }
+}

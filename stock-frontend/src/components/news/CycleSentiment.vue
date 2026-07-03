@@ -69,6 +69,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import * as echarts from 'echarts'
+import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 
 const props = defineProps({
   data: { type: Object, default: null },
@@ -100,6 +101,7 @@ function renderRadar() {
     max: r.max || 100,
   }))
   const values = (props.data?.radar || []).map(r => r.value)
+  const t = getChartTheme()
 
   if (!indicators || indicators.length === 0) {
     chart.clear()
@@ -109,6 +111,9 @@ function renderRadar() {
   chart.setOption({
     tooltip: {
       trigger: 'item',
+      backgroundColor: t.backgroundColor,
+      borderColor: t.axisLineColor,
+      textStyle: { color: t.textColor },
       formatter: (p) => `${p.name}: <b>${p.value}</b>`,
     },
     radar: {
@@ -116,16 +121,16 @@ function renderRadar() {
       radius: '68%',
       indicator: indicators,
       axisName: {
-        color: '#606266',
-        fontSize: 11,
+        color: t.textColor,
+        fontSize: 13,
         fontWeight: 600,
         borderRadius: 3,
         padding: [2, 4],
       },
-      axisLine: { lineStyle: { color: '#e8eaed' } },
-      splitLine: { lineStyle: { color: '#f0f2f5' } },
+      axisLine: { lineStyle: { color: t.axisLineColor } },
+      splitLine: { lineStyle: { color: t.splitLineColor } },
       splitArea: {
-        areaStyle: { color: ['#fafbfc', '#fff'] },
+        areaStyle: { color: [t.splitLineColor, t.backgroundColor] },
       },
     },
     series: [{
@@ -140,7 +145,7 @@ function renderRadar() {
           ]),
         },
         lineStyle: { color: '#409EFF', width: 2 },
-        itemStyle: { color: '#409EFF', borderColor: '#fff', borderWidth: 2 },
+        itemStyle: { color: '#409EFF', borderColor: t.backgroundColor, borderWidth: 2 },
         symbol: 'circle',
         symbolSize: 6,
       }],
@@ -159,6 +164,7 @@ watch(() => props.data, () => {
 onMounted(() => {
   nextTick(renderRadar)
   window.addEventListener('resize', handleResize)
+  onChartThemeChange(renderRadar)
 })
 
 onUnmounted(() => {
@@ -169,26 +175,40 @@ onUnmounted(() => {
 
 <style scoped>
 .cycle-sentiment {
-  display: flex;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 0;
 }
 
 /* ====== Left ====== */
 .cycle-left {
-  width: 300px;
+  position: relative;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-right: 20px;
+}
+
+.cycle-left::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .section-subtitle {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--dash-label);
   font-weight: 600;
-  color: #606266;
+  color: var(--text-color-primary);
 }
 
 .subtitle-dot {
@@ -201,7 +221,7 @@ onUnmounted(() => {
 .dot-radar { background: #764ba2; }
 
 .cycle-phase-card {
-  background: linear-gradient(135deg, #f0f5ff, #f5f8ff);
+  background: var(--news-cycle-phase-bg);
   border: 1px solid rgba(64, 158, 255, 0.15);
   border-radius: 8px;
   padding: 16px;
@@ -210,7 +230,7 @@ onUnmounted(() => {
 
 .phase-badge {
   display: inline-block;
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 800;
   color: #409EFF;
   padding: 6px 20px;
@@ -220,8 +240,8 @@ onUnmounted(() => {
 }
 
 .phase-desc {
-  font-size: 11px;
-  color: #909399;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
 }
 
 /* 动能条 */
@@ -244,24 +264,24 @@ onUnmounted(() => {
 }
 
 .metric-label {
-  font-size: 12px;
-  color: #606266;
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
 }
 
 .metric-value {
-  font-size: 16px;
+  font-size: var(--dash-content);
   font-weight: 800;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .val-high { color: #67C23A; }
-.val-low  { color: #909399; }
+.val-low  { color: var(--dash-text-sub); }
 .val-mid  { color: #409EFF; }
 .val-warn { color: #F56C6C; }
 
 .metric-bar {
   height: 6px;
-  background: #f0f2f5;
+  background: var(--dash-box-bg);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -291,21 +311,21 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: #fafbfc;
+  background: var(--dash-box-bg);
   border-radius: 6px;
   padding: 10px 12px;
-  border: 1px solid #f0f2f5;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .behavior-label {
-  font-size: 11px;
-  color: #909399;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
 }
 
 .behavior-value {
-  font-size: 13px;
+  font-size: var(--dash-content);
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 /* ====== Right: Radar ====== */
@@ -315,6 +335,7 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  padding-left: 20px;
 }
 
 .radar-chart {
@@ -326,10 +347,23 @@ onUnmounted(() => {
 /* ====== Responsive ====== */
 @media (max-width: 1100px) {
   .cycle-sentiment {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
   .cycle-left {
-    width: 100%;
+    padding-right: 0;
+    padding-bottom: 16px;
+  }
+  .cycle-left::after {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    width: auto;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+  }
+  .cycle-right {
+    padding-left: 0;
   }
   .behavior-grid {
     grid-template-columns: repeat(4, 1fr);

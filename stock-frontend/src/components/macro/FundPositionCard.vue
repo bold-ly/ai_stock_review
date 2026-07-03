@@ -77,13 +77,13 @@ const handleClick = () => {
 
 .header-icon {
   margin-right: 8px;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .hover-show-detail {
@@ -105,7 +105,7 @@ const handleClick = () => {
 
 .stat-item {
   flex: 1;
-  background-color: #f9fafc;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
   display: flex;
@@ -126,24 +126,24 @@ const handleClick = () => {
 }
 
 .stat-name {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
 }
 
 .stat-icon {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .stat-value {
-  font-size: 24px;
+  font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }
 
 .stat-change {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   font-weight: bold;

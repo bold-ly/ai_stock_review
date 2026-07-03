@@ -11,60 +11,43 @@
       <el-table-column type="expand">
         <template #default="props">
           <div v-if="props.row.details" class="expanded-details-wrapper">
-            <!-- Details for '炸板率偏高且空间板高度回落' rule -->
-            <div class="detail-section">
+            <!-- 炸板率 / 空间板 -->
+            <div v-if="props.row.details.boomRate" class="detail-section">
               <div class="detail-header">
-                <el-tag type="warning" effect="light" class="mr-2 font-bold">炸板率偏高且空间板高度回落</el-tag>
-                <span class="text-muted text-sm">炸板率>40%且最高连板低于前一日</span>
+                <el-tag type="warning" effect="light" class="mr-2 font-bold">炸板率偏高 / 空间板回落</el-tag>
               </div>
               <div class="detail-content border-table">
                 <div class="row">
-                  <div class="cell header-cell w-20">炸板率</div>
-                  <div class="cell content-cell w-30">{{ props.row.details.boomRate.current }}</div>
-                  <div class="cell header-cell w-20">空间板</div>
-                  <div class="cell content-cell w-30">{{ props.row.details.boomRate.spaceBoard }}</div>
+                  <div class="cell header-cell w-25">炸板率</div>
+                  <div class="cell content-cell w-25">{{ props.row.details.boomRate.current }}</div>
+                  <div class="cell header-cell w-25">空间板</div>
+                  <div class="cell content-cell w-25">{{ props.row.details.boomRate.spaceBoard || '--' }}</div>
                 </div>
-                <div class="row">
-                  <div class="cell header-cell w-20">当日涨停家数</div>
-                  <div class="cell content-cell w-30">{{ props.row.details.boomRate.limitUpCount }}</div>
-                  <div class="cell header-cell w-20">炸板池家数</div>
-                  <div class="cell content-cell w-30">{{ props.row.details.boomRate.boomPoolCount }}</div>
+                <div class="row" v-if="props.row.details.boomRate.limitUpCount">
+                  <div class="cell header-cell w-25">当日涨停家数</div>
+                  <div class="cell content-cell w-75">{{ props.row.details.boomRate.limitUpCount }}</div>
                 </div>
               </div>
             </div>
 
-            <!-- Details for '老主线连续两日换手且新线启动' rule -->
-            <div class="detail-section mt-4">
-              <div class="detail-header">
-                <el-tag type="primary" effect="plain" class="mr-2 font-bold" style="color: #409eff; border-color: #d9ecff;">老主线连续两日换手且新线启动</el-tag>
-                <span class="text-muted text-sm">某题材T-2>=5家且T-1、T连续较前一日换手>30%，且当日另有题材由<=1增至>=5</span>
-              </div>
-              <div class="detail-content border-table">
-                <div class="row">
-                  <div class="cell header-cell w-20">衰退主线 (涨停原因)</div>
-                  <div class="cell content-cell w-80 font-bold">{{ props.row.details.mainLine.declining }}</div>
-                </div>
-                <div class="row">
-                  <div class="cell header-cell w-20">当日新晋 (涨停原因)</div>
-                  <div class="cell content-cell w-80 font-bold">{{ props.row.details.mainLine.new }}</div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Details for '题材龙头高度断层' rule -->
-            <div class="detail-section mt-4">
+            <!-- 龙头断层 -->
+            <div v-if="props.row.details.leaderFaults && props.row.details.leaderFaults.length" class="detail-section mt-4">
               <div class="detail-header">
                 <el-tag type="danger" effect="plain" class="mr-2 font-bold" style="color: #f56c6c; border-color: #fde2e2;">题材龙头高度断层</el-tag>
-                <span class="text-muted text-sm">昨日该涨停原因内最高连板为龙头；今日该原因内最高连板低于昨日龙头高度，视为高度断层 (偏弱正偏参考，非投资建议)</span>
+                <span class="text-muted text-sm">昨龙头板块今最高连板 < 2</span>
               </div>
-              <div class="detail-content border-table bg-gray">
+              <div class="detail-content border-table">
                 <div class="row">
-                  <div class="cell header-cell w-20">断层明细 (涨停原因 / 昨龙头 -> 今板块最高板)</div>
-                  <div class="cell content-cell w-80">
-                    <div v-for="(fault, index) in props.row.details.leaderFault" :key="index" class="font-bold mb-1">
-                      {{ fault }}
-                    </div>
-                  </div>
+                  <div class="cell header-cell w-25">板块</div>
+                  <div class="cell header-cell w-25">昨最高板</div>
+                  <div class="cell header-cell w-25">今最高板</div>
+                  <div class="cell header-cell w-25">状态</div>
+                </div>
+                <div class="row" v-for="(fault, idx) in props.row.details.leaderFaults" :key="idx">
+                  <div class="cell content-cell w-25 font-bold">{{ fault.sector }}</div>
+                  <div class="cell content-cell w-25">{{ fault.prevMaxBoard }}板</div>
+                  <div class="cell content-cell w-25">{{ fault.nowMaxBoard }}板</div>
+                  <div class="cell content-cell w-25 text-red">断层</div>
                 </div>
               </div>
             </div>
@@ -81,29 +64,27 @@
             <el-tag 
               v-for="(rule, index) in scope.row.rules" 
               :key="index" 
-              size="small" 
-              class="mb-1 d-block w-full text-center"
-              style="white-space: normal; height: auto;"
+              class="rule-tag mb-1 d-block w-full text-center"
             >
               {{ rule }}
             </el-tag>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="summary" label="题材/数据概要 (涨停原因维度)" show-overflow-tooltip>
+      <el-table-column prop="summary" label="题材/数据概要 (涨停原因维度)">
         <template #default="scope">
           <div class="summary-text">{{ scope.row.summary }}</div>
         </template>
       </el-table-column>
     </el-table>
     
-    <!-- Pagination placeholder -->
+    <!-- Pagination -->
     <div class="pagination-container mt-4 text-right">
       <el-pagination
         layout="total, sizes, prev, pager, next, jumper"
-        :total="1234"
+        :total="data.length"
         :page-sizes="[10, 20, 50, 100]"
-        :page-size="10"
+        :page-size="20"
       />
     </div>
   </div>
@@ -135,9 +116,9 @@ const handleExpandChange = (row, expandedRows) => {
 
 <style scoped lang="scss">
 .switching-node-list {
-  background: #fff;
+  background: transparent;
   border-radius: 8px;
-  padding: 20px;
+  padding: 0;
 }
 
 .rules-container {
@@ -151,73 +132,139 @@ const handleExpandChange = (row, expandedRows) => {
 .text-center { text-align: center; }
 .text-right { text-align: right; }
 .font-bold { font-weight: bold; }
-.text-muted { color: #909399; }
-.text-sm { font-size: 13px; }
+.text-muted { color: var(--text-color-secondary); }
+.text-red { color: #f56c6c; }
+.text-sm { font-size: 15px; }
 .mb-1 { margin-bottom: 4px; }
 .mr-2 { margin-right: 8px; }
 .mt-4 { margin-top: 16px; }
 .p-4 { padding: 16px; }
 .w-20 { width: 20%; }
+.w-25 { width: 25%; }
 .w-30 { width: 30%; }
+.w-75 { width: 75%; }
 .w-80 { width: 80%; }
 
 .expanded-details-wrapper {
   padding: 16px 24px;
-  background-color: #fafafa;
+  background-color: var(--dash-box-bg);
   border-radius: 4px;
 }
 
 .detail-section {
-  background-color: #fff;
+  background-color: var(--capital-surface-bg);
   padding: 16px;
   border-radius: 4px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .detail-header {
   margin-bottom: 12px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .border-table {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   border-bottom: none;
   border-right: none;
-  
+  font-size: 16px;
+
   .row {
     display: flex;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--border-color-lighter);
   }
-  
+
   .cell {
-    padding: 12px 16px;
-    border-right: 1px solid #ebeef5;
+    padding: 14px 16px;
+    border-right: 1px solid var(--border-color-lighter);
     display: flex;
     align-items: center;
   }
-  
+
   .header-cell {
-    background-color: #f5f7fa;
-    color: #606266;
+    background-color: var(--dash-box-bg);
+    color: var(--text-color-regular);
     justify-content: center;
+    font-size: 15px;
+    font-weight: 600;
   }
-  
+
   .content-cell {
-    color: #303133;
+    color: var(--text-color-primary);
+    font-size: 16px;
   }
 }
 
 .bg-gray {
   .header-cell {
-    background-color: #fafafa;
+    background-color: var(--dash-box-bg);
   }
 }
 
+.summary-text {
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--text-color-regular);
+}
+
+.rule-tag {
+  white-space: normal;
+  height: auto;
+  font-size: 15px;
+  padding: 6px 12px;
+}
+
+.detail-header :deep(.el-tag) {
+  font-size: 15px;
+  padding: 6px 12px;
+}
+
 .custom-table {
+  font-size: 16px;
+
+  :deep(.el-table__header th) {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text-color-primary);
+    background-color: var(--dash-box-bg) !important;
+  }
+
+  :deep(.el-table__body td) {
+    font-size: 16px;
+    padding: 14px 0;
+    color: var(--text-color-regular);
+    background-color: var(--capital-surface-bg);
+  }
+
+  :deep(.el-table__body tr:hover > td) {
+    background-color: var(--dash-box-hover) !important;
+  }
+
   :deep(.el-table__expanded-cell) {
     padding: 20px;
-    background-color: #f5f7fa;
+    background-color: var(--dash-box-bg) !important;
+    font-size: 16px;
+  }
+
+  :deep(.el-table__row) {
+    background-color: var(--capital-surface-bg);
+  }
+}
+
+.pagination-container {
+  :deep(.el-pagination) {
+    font-size: 15px;
+  }
+
+  :deep(.el-pagination__total),
+  :deep(.el-pagination__sizes),
+  :deep(.el-pager li),
+  :deep(.el-pagination__jump) {
+    font-size: 15px;
+    color: var(--text-color-regular);
   }
 }
 </style>

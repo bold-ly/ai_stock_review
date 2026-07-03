@@ -84,7 +84,7 @@ const rates = ref([
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -96,7 +96,7 @@ const rates = ref([
 .header-icon {
   margin-right: 8px;
   color: #409eff;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .rates-list {
@@ -109,7 +109,7 @@ const rates = ref([
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f8f9fb;
+  background: var(--dash-box-bg);
   padding: 16px 20px;
   border-radius: 8px;
   transition: background-color 0.2s;
@@ -120,7 +120,7 @@ const rates = ref([
 }
 
 .rate-item.clickable-row:hover {
-  background-color: #f0f2f5;
+  background-color: var(--dash-box-hover);
 }
 
 .rate-left {
@@ -136,34 +136,34 @@ const rates = ref([
 }
 
 .country-badge {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
   font-weight: bold;
   margin-right: 8px;
 }
 
 .bank-name {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
   font-weight: bold;
 }
 
 .rate-val {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: bold;
   font-family: Arial, sans-serif;
-  color: #303133;
+  color: var(--dash-number);
 }
 
 .rate-next {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
 }
 
 .status-badge {
   padding: 4px 10px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
 }
 

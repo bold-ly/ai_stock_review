@@ -13,7 +13,7 @@ import DailyEchelon from '@/components/leaderEchelon/DailyEchelon.vue'
 <style scoped>
 .leader-echelon-view {
   padding: 20px;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
   min-height: calc(100vh - 60px);
 }
 </style>

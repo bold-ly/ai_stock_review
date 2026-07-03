@@ -1,26 +1,9 @@
 <template>
   <div class="news-cycle-container">
-    <!-- 右上角分析日期 -->
-    <div class="date-filter-wrap">
-      <div class="date-picker-box">
-        <span class="label">分析日期</span>
-        <el-date-picker
-          v-model="analysisDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          :clearable="false"
-          :prefix-icon="Calendar"
-          class="custom-date-picker"
-        />
-      </div>
-    </div>
-
-    <!-- 顶部汇总卡片 -->
-    <el-row :gutter="30" class="summary-row">
-      <el-col :span="8">
-        <el-card class="summary-card" shadow="never">
+    <!-- 顶部汇总看板 -->
+    <div class="overview-panel">
+      <div class="summary-grid">
+        <div class="summary-cell">
           <div class="card-decor bg-pink"></div>
           <div class="summary-content">
             <div class="summary-title">监测题材总数</div>
@@ -30,10 +13,8 @@
             </div>
             <div class="summary-desc text-danger">{{ summaryData.totalDesc || '--' }}</div>
           </div>
-        </el-card>
-      </el-col>
-      <el-col :span="8">
-        <el-card class="summary-card" shadow="never">
+        </div>
+        <div class="summary-cell">
           <div class="card-decor bg-blue"></div>
           <div class="summary-content">
             <div class="summary-title">近5日新增题材</div>
@@ -46,10 +27,8 @@
               {{ summaryData.newDesc || '--' }}
             </div>
           </div>
-        </el-card>
-      </el-col>
-      <el-col :span="8">
-        <el-card class="summary-card" shadow="never">
+        </div>
+        <div class="summary-cell">
           <div class="card-decor bg-orange"></div>
           <div class="summary-content">
             <div class="summary-title">持续热点</div>
@@ -59,20 +38,33 @@
             </div>
             <div class="summary-desc text-warning">{{ summaryData.durationDesc || '--' }}</div>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+        </div>
+      </div>
+    </div>
 
     <!-- 主体分析区域 -->
-    <el-card class="main-card" shadow="never">
-      <!-- 头部：标题与筛选 -->
+    <div class="main-panel">
       <div class="main-header">
         <div class="header-left">
           <div class="title-with-icon">
-            <el-icon color="#409EFC" size="24" class="mr-2"><Collection /></el-icon>
+            <el-icon color="var(--dash-link)" :size="22" class="mr-2"><Collection /></el-icon>
             <span class="title-text">题材周期分析</span>
           </div>
-          <el-tag type="info" class="header-tip" effect="plain" round>点击左侧题材查看详情</el-tag>
+          <div class="header-date-group">
+            <span class="date-label">分析日期</span>
+            <el-date-picker
+              v-model="analysisDate"
+              type="date"
+              placeholder="选择日期"
+              format="YYYY-MM-DD"
+              value-format="YYYY-MM-DD"
+              size="small"
+              :clearable="false"
+              :prefix-icon="Calendar"
+              class="cycle-date-picker"
+            />
+          </div>
+          <span class="header-tip">点击左侧题材查看详情</span>
         </div>
         <div class="header-right">
           <el-radio-group v-model="filterType" class="custom-radio-group">
@@ -83,22 +75,21 @@
         </div>
       </div>
 
-      <!-- 内容区：左侧列表 + 右侧详情 -->
-      <el-row :gutter="30" class="content-row">
+      <div class="content-grid">
         <!-- 左侧列表 -->
-        <el-col :span="10" class="list-col">
+        <div class="list-col">
           <div class="search-box">
             <el-input
               v-model="searchQuery"
               placeholder="搜索题材名称..."
-              prefix-icon="Search"
+              :prefix-icon="Search"
               clearable
             />
           </div>
-          
+
           <div class="topic-list" v-loading="loadingList">
-            <div 
-              v-for="item in filteredList" 
+            <div
+              v-for="item in filteredList"
               :key="item.id"
               class="topic-item"
               :class="{ 'is-active': activeTopicId === item.id }"
@@ -107,8 +98,8 @@
               <div class="item-header">
                 <span class="item-title">{{ item.title }}</span>
                 <div class="item-tags">
-                  <el-tag 
-                    v-for="(tag, index) in item.tags" 
+                  <el-tag
+                    v-for="(tag, index) in item.tags"
                     :key="index"
                     :type="tag.type"
                     size="small"
@@ -124,15 +115,14 @@
             </div>
             <el-empty v-if="filteredList.length === 0" description="暂无符合条件的题材数据" />
           </div>
-        </el-col>
+        </div>
 
         <!-- 右侧详情 -->
-        <el-col :span="14" class="detail-col">
+        <div class="detail-col">
           <div class="detail-container" v-loading="loadingDetail">
             <template v-if="activeTopicId && detailData">
               <div class="detail-header">题材详情</div>
-              
-              <!-- 周期信息 -->
+
               <div class="detail-section">
                 <div class="section-title">
                   <el-icon color="#E6A23C" class="mr-1"><Timer /></el-icon>
@@ -161,8 +151,7 @@
                   </div>
                 </div>
               </div>
-              
-              <!-- 热度评级 -->
+
               <div class="detail-section mt-6">
                 <div class="section-title">
                   <el-icon color="#E6A23C" class="mr-1"><StarFilled /></el-icon>
@@ -178,11 +167,10 @@
               <el-empty description="请点击左侧题材查看详情分析" />
             </template>
           </div>
-        </el-col>
-      </el-row>
-    </el-card>
+        </div>
+      </div>
+    </div>
 
-    <!-- 底部免责声明 -->
     <div class="disclaimer text-center">
       本报告由 AI 辅助生成，数据来源于公开资讯整理。内容仅供参考，不构成任何投资建议。<br/>
       市场有风险，投资需谨慎。请独立判断并自行承担风险。
@@ -431,466 +419,547 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .news-cycle-container {
-  padding: 0;
-  
+  padding: 24px;
+  min-height: 100%;
+  background: var(--page-bg-color);
+
   .text-danger { color: #f56c6c; }
   .text-warning { color: #e6a23c; }
-  .font-bold { font-weight: bold; }
+  .font-bold { font-weight: 700; }
   .mr-1 { margin-right: 4px; }
   .mr-2 { margin-right: 8px; }
-  .mt-6 { margin-top: 24px; }
+  .mt-6 { margin-top: 20px; }
   .text-center { text-align: center; }
 
-  /* 日期筛选框 */
-  .date-filter-wrap {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 12px;
-    
-    .date-picker-box {
-      display: inline-flex;
-      align-items: center;
-      background-color: #fff;
-      padding: 6px 18px;
-      border-radius: 22px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.06);
-      font-size: 13px;
-      color: #606266;
-      border: 1px solid #e4e7ed;
-      transition: all 0.3s ease;
-      
-      &:hover {
-        border-color: #c0c4cc;
-        box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-      }
-      
-      .label {
-        margin-right: 8px;
-        color: #909399;
-        white-space: nowrap;
-        font-size: 13px;
-      }
-      
-      .custom-date-picker {
-        width: 140px;
-        
-        :deep(.el-input__wrapper) {
-          box-shadow: none !important;
-          background: transparent;
-          padding: 0 0 0 4px;
-          height: 28px;
-        }
-        
-        :deep(.el-input__inner) {
-          font-weight: 600;
-          color: #303133;
-          font-size: 13px;
-          cursor: pointer;
-          height: 28px;
-          line-height: 28px;
-        }
-        
-        :deep(.el-input__prefix) {
-          display: none;
-        }
-        
-        :deep(.el-input__suffix) {
-          .el-input__suffix-inner {
-            .el-icon {
-              color: #909399;
-              font-size: 15px;
-              transition: color 0.2s;
-            }
-          }
-        }
-        
-        &:hover :deep(.el-input__suffix .el-icon) {
-          color: #606266;
-        }
-      }
-    }
-  }
-
-  /* 顶部汇总卡片 */
-  .summary-row {
-    margin-bottom: 24px;
-  }
-  
-  .summary-card {
-    position: relative;
-    border-radius: 12px;
+  /* 顶部汇总看板 */
+  .overview-panel {
+    margin-bottom: 20px;
+    border: 3px solid var(--dash-grid-border-accent);
+    border-radius: 8px;
     overflow: hidden;
-    height: 160px;
-    border: none;
-    box-shadow: 0 4px 16px rgba(0,0,0, 0.04);
-    
-    .card-decor {
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 170px;
-      height: 40px;
-      clip-path: polygon(0 0, 100% 0, 100% 100%, 30px 100%);
-      
-      &.bg-pink { background: linear-gradient(90deg, #F08080 0%, #EA5455 100%); }
-      &.bg-blue { background: linear-gradient(90deg, #74C0FC 0%, #409EFF 100%); }
-      &.bg-orange { background: linear-gradient(90deg, #FFD07F 0%, #FFA940 100%); }
-    }
-    
-    :deep(.el-card__body) {
-      height: 100%;
-      padding: 24px 30px;
-      box-sizing: border-box;
-    }
-    
-    .summary-content {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      height: 100%;
-      
-      .summary-title {
-        font-size: 14px;
-        color: #606266;
-      }
-      
-      .summary-value {
-        color: #303133;
-        margin-top: 16px;
-        margin-bottom: 16px;
-        
-        .num {
-          font-size: 40px;
-          font-weight: bold;
-        }
-        
-        .unit {
-          font-size: 14px;
-          margin-left: 4px;
-        }
-      }
-      
-      .summary-desc {
-        font-size: 13px;
-        display: flex;
-        align-items: center;
-        
-        .trend-icon {
-          margin-right: 4px;
-        }
-      }
-    }
+    background: var(--card-bg-color);
+    box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
   }
 
-  /* 主体分析区域 */
-  .main-card {
-    border-radius: 12px;
-    min-height: 600px;
-    
-    .main-header {
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .summary-cell {
+    position: relative;
+    min-height: 148px;
+    padding: 20px 24px;
+    overflow: hidden;
+  }
+
+  .summary-cell:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 12px;
+    right: 0;
+    bottom: 12px;
+    width: 3px;
+    background: var(--dash-grid-v-line);
+    border-radius: 2px;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .card-decor {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 150px;
+    height: 36px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 28px 100%);
+
+    &.bg-pink { background: linear-gradient(90deg, #F08080 0%, #EA5455 100%); }
+    &.bg-blue { background: linear-gradient(90deg, #74C0FC 0%, #409EFF 100%); }
+    &.bg-orange { background: linear-gradient(90deg, #FFD07F 0%, #FFA940 100%); }
+  }
+
+  .summary-content {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    position: relative;
+    z-index: 1;
+
+    .summary-title {
+      font-size: var(--dash-label);
+      color: var(--dash-text-label);
+    }
+
+    .summary-value {
+      color: var(--dash-number);
+      margin: 12px 0;
+
+      .num {
+        font-size: var(--dash-number-stat);
+        font-weight: 800;
+        font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+      }
+
+      .unit {
+        font-size: var(--dash-content);
+        margin-left: 4px;
+        color: var(--dash-text-sub);
+      }
+    }
+
+    .summary-desc {
+      font-size: var(--dash-content-sm);
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      padding-bottom: 20px;
-      border-bottom: 1px solid #ebeef5;
-      margin-bottom: 24px;
-      
-      .header-left {
-        display: flex;
-        align-items: center;
-        
-        .title-with-icon {
-          display: flex;
-          align-items: center;
-          margin-right: 16px;
-          
-          .title-text {
-            font-size: 18px;
-            font-weight: bold;
-            color: #303133;
-          }
-        }
-        
-        .header-tip {
-          background-color: #f4f4f5;
-          border-color: #e9e9eb;
-          color: #909399;
-          font-size: 12px;
-        }
-      }
-      
-      .header-right {
-        .custom-radio-group {
-          :deep(.el-radio-button__inner) {
-            border-radius: 16px;
-            border: none;
-            background: #f4f4f5;
-            color: #606266;
-            margin-left: 10px;
-            padding: 8px 20px;
-            box-shadow: none !important;
-          }
-          :deep(.el-radio-button:first-child .el-radio-button__inner) {
-            border-left: none;
-          }
-          :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
-            background-color: #f56c6c;
-            color: #fff;
-          }
-        }
+
+      .trend-icon {
+        margin-right: 4px;
       }
     }
+  }
 
-    .content-row {
-      .list-col {
-        border-right: 1px solid #ebeef5;
-        padding-right: 20px;
-        
-        .search-box {
-          margin-bottom: 20px;
-          :deep(.el-input__wrapper) {
-            border-radius: 20px;
-            background-color: #f5f7fa;
-            box-shadow: 0 0 0 1px #e4e7ed inset;
-          }
-          :deep(.el-input__wrapper.is-focus) {
-            box-shadow: 0 0 0 1px #f56c6c inset;
-          }
+  /* 主体分析面板 */
+  .main-panel {
+    border: 3px solid var(--dash-grid-border-accent);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--card-bg-color);
+    box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+    min-height: 600px;
+  }
+
+  .main-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-section-header-line) 1;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .title-with-icon {
+    display: flex;
+    align-items: center;
+
+    .title-text {
+      font-size: var(--dash-card-title);
+      font-weight: 600;
+      color: var(--text-color-primary);
+    }
+  }
+
+  .header-date-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+    border-left: 2px solid var(--dash-grid-border);
+  }
+
+  .date-label {
+    font-size: var(--dash-content-sm);
+    color: var(--dash-text-label);
+    white-space: nowrap;
+  }
+
+  .cycle-date-picker {
+    width: 168px;
+  }
+
+  .cycle-date-picker :deep(.el-input__wrapper) {
+    background-color: var(--dash-box-bg);
+    box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+  }
+
+  .cycle-date-picker :deep(.el-input__inner),
+  .cycle-date-picker :deep(input) {
+    color: var(--dash-text-label) !important;
+    font-size: var(--dash-content);
+    font-weight: 600;
+  }
+
+  .cycle-date-picker :deep(.el-input__prefix),
+  .cycle-date-picker :deep(.el-input__suffix) {
+    color: var(--dash-link);
+  }
+
+  .header-tip {
+    font-size: var(--dash-content-sm);
+    color: var(--dash-text-sub);
+    padding: 4px 12px;
+    border-radius: 14px;
+    background: var(--dash-box-bg);
+    border: 1px solid var(--dash-grid-border);
+  }
+
+  .header-right {
+    flex-shrink: 0;
+
+    .custom-radio-group {
+      :deep(.el-radio-button__inner) {
+        border-radius: 16px;
+        border: 1px solid var(--dash-grid-border);
+        background: var(--dash-box-bg);
+        color: var(--dash-text-label);
+        margin-left: 8px;
+        padding: 6px 16px;
+        font-size: var(--dash-content-sm);
+        box-shadow: none !important;
+      }
+
+      :deep(.el-radio-button:first-child .el-radio-button__inner) {
+        border-left: 1px solid var(--dash-grid-border);
+        margin-left: 0;
+      }
+
+      :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+        background-color: #f56c6c;
+        border-color: #f56c6c;
+        color: #fff;
+      }
+    }
+  }
+
+  .content-grid {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 0;
+    min-height: 520px;
+  }
+
+  .list-col {
+    position: relative;
+    padding: 16px 20px 20px;
+    min-width: 0;
+  }
+
+  .list-col::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--dash-grid-v-line);
+    border-radius: 2px;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .search-box {
+    margin-bottom: 14px;
+
+    :deep(.el-input__wrapper) {
+      border-radius: 8px;
+      background-color: var(--dash-box-bg);
+      box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+    }
+
+    :deep(.el-input__inner) {
+      font-size: var(--dash-content);
+      color: var(--dash-text-label);
+    }
+
+    :deep(.el-input__wrapper.is-focus) {
+      box-shadow: 0 0 0 1px var(--dash-link) inset;
+    }
+  }
+
+  .topic-list {
+    height: 500px;
+    overflow-y: auto;
+    padding-right: 6px;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background-color: var(--dash-grid-border);
+      border-radius: 3px;
+    }
+
+    .topic-item {
+      border: 1px solid var(--dash-grid-border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      background: var(--dash-box-bg);
+
+      &::before {
+        content: '';
+        position: absolute;
+        left: -1px;
+        top: -1px;
+        bottom: -1px;
+        width: 4px;
+        background-color: transparent;
+        border-top-left-radius: 8px;
+        border-bottom-left-radius: 8px;
+        transition: background-color 0.2s;
+      }
+
+      &:hover,
+      &.is-active {
+        border-color: #f56c6c;
+        box-shadow: 0 2px 10px rgba(245, 108, 108, 0.12);
+
+        &::before {
+          background-color: #f56c6c;
         }
-        
-        .topic-list {
-          height: 500px;
-          overflow-y: auto;
-          padding-right: 10px;
-          
-          /* 自定义滚动条 */
-          &::-webkit-scrollbar {
-            width: 6px;
+      }
+
+      .item-header {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 8px;
+
+        .item-title {
+          font-size: var(--dash-label);
+          font-weight: 600;
+          color: var(--text-color-primary);
+        }
+
+        .item-tags .custom-tag {
+          margin-right: 6px;
+        }
+      }
+
+      .item-reason {
+        font-size: var(--dash-content);
+        color: var(--dash-text-sub);
+        line-height: 1.5;
+      }
+    }
+  }
+
+  .detail-col {
+    padding: 16px 20px 20px;
+    min-width: 0;
+  }
+
+  .detail-container {
+    .detail-header {
+      font-size: var(--dash-card-title);
+      font-weight: 600;
+      color: var(--text-color-primary);
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 3px solid transparent;
+      border-image: var(--dash-section-header-line) 1;
+    }
+
+    .detail-section {
+      .section-title {
+        display: flex;
+        align-items: center;
+        font-size: var(--dash-label);
+        color: var(--text-color-primary);
+        font-weight: 600;
+        margin-bottom: 12px;
+      }
+
+      .info-list {
+        border-top: 3px solid transparent;
+        border-image: var(--dash-grid-h-line) 1;
+
+        .info-row {
+          display: flex;
+          justify-content: space-between;
+          gap: 16px;
+          padding: 12px 0;
+          border-bottom: 1px solid var(--dash-grid-border);
+          font-size: var(--dash-content);
+
+          .info-label {
+            color: var(--dash-text-label);
+            flex-shrink: 0;
           }
-          &::-webkit-scrollbar-thumb {
-            background-color: #dcdfe6;
-            border-radius: 3px;
+
+          .info-value {
+            color: var(--text-color-primary);
+            text-align: right;
           }
-          
-          .topic-item {
-            border: 1px solid #ebeef5;
-            border-radius: 8px;
-            padding: 16px;
-            margin-bottom: 12px;
-            cursor: pointer;
-            transition: all 0.3s;
-            position: relative;
-            background: #fff;
-            
-            &::before {
-              content: '';
-              position: absolute;
-              left: -1px;
-              top: -1px;
-              bottom: -1px;
-              width: 6px;
-              background-color: transparent;
-              border-top-left-radius: 8px;
-              border-bottom-left-radius: 8px;
-              transition: background-color 0.3s;
-            }
-            
-            &:hover, &.is-active {
-              border-color: #f56c6c;
-              box-shadow: 0 4px 12px 0 rgba(245, 108, 108, 0.1);
-              
-              &::before {
-                background-color: #f56c6c;
-              }
-            }
-            
-            .item-header {
-              display: flex;
-              align-items: center;
-              margin-bottom: 12px;
-              
-              .item-title {
-                font-size: 16px;
-                font-weight: bold;
-                color: #303133;
-                margin-right: 16px;
-              }
-              
-              .item-tags {
-                .custom-tag {
-                  margin-right: 8px;
-                  &.el-tag--danger {
-                    background-color: #fef0f0;
-                    border-color: #fde2e2;
-                    color: #f56c6c;
-                  }
-                  &.el-tag--warning {
-                    background-color: #fdf6ec;
-                    border-color: #faecd8;
-                    color: #e6a23c;
-                  }
-                }
-              }
-            }
-            
-            .item-reason {
-              font-size: 13px;
-              color: #909399;
-            }
+
+          .info-value.clickable-value {
+            color: #f56c6c;
+            text-decoration: none;
           }
         }
       }
-      
-      .detail-col {
-        padding-left: 20px;
-        
-        .detail-container {
-          .detail-header {
-            font-size: 16px;
-            font-weight: bold;
-            color: #303133;
-            margin-bottom: 24px;
-            padding-bottom: 16px;
-            border-bottom: 1px solid #ebeef5;
-          }
-          
-          .detail-section {
-            .section-title {
-              display: flex;
-              align-items: center;
-              font-size: 14px;
-              color: #606266;
-              margin-bottom: 16px;
-            }
-            
-            .info-list {
-              border-top: 1px solid #ebeef5;
-              
-              .info-row {
-                display: flex;
-                justify-content: space-between;
-                padding: 16px 0;
-                border-bottom: 1px solid #ebeef5;
-                font-size: 14px;
-                
-                .info-label {
-                  color: #909399;
-                }
-                
-                .info-value {
-                  color: #303133;
-                }
-              }
-              /* 覆盖年内新增（.clickable-value）的默认灰色样式，保证为红色且无下划线 */
-              .info-row .info-value.clickable-value {
-                color: #f56c6c;
-                text-decoration: none;
-              }
-            }
-            
-            .rating-card {
-              background-color: #f8f9fa;
-              border-radius: 8px;
-              padding: 20px;
-              
-              .rating-title {
-                color: #e6a23c;
-                font-weight: bold;
-                font-size: 15px;
-                margin-bottom: 12px;
-              }
-              
-              .rating-desc {
-                color: #606266;
-                font-size: 13px;
-                line-height: 1.6;
-              }
-            }
-          }
+
+      .rating-card {
+        background-color: var(--dash-box-bg);
+        border-radius: 8px;
+        padding: 16px;
+        border: 1px solid var(--dash-grid-border);
+
+        .rating-title {
+          color: #e6a23c;
+          font-weight: 600;
+          font-size: var(--dash-label);
+          margin-bottom: 8px;
+        }
+
+        .rating-desc {
+          color: var(--dash-text-sub);
+          font-size: var(--dash-content);
+          line-height: 1.6;
         }
       }
     }
   }
-  
+
   .disclaimer {
-    margin-top: 24px;
-    font-size: 12px;
-    color: #999;
+    margin-top: 20px;
+    font-size: var(--dash-content-sm);
+    color: var(--dash-text-sub);
     line-height: 1.8;
   }
 
   .clickable-value {
     cursor: pointer;
-    text-decoration: none; /* 去掉下划线 */
-    color: #f56c6c; /* 保持红色 */
-    transition: opacity 0.3s;
+    text-decoration: none;
+    color: #f56c6c;
+    transition: opacity 0.2s;
+
     &:hover {
       opacity: 0.9;
       text-decoration: none;
     }
   }
 
-  /* 抽屉样式 */
   :deep(.news-cycle-drawer) {
     .el-drawer__header {
-      margin-bottom: 20px;
-      padding-bottom: 20px;
-      border-bottom: 1px solid #ebeef5;
-      font-weight: bold;
-      color: #303133;
-    }
-    
-    .drawer-tip {
-      font-size: 13px;
-      color: #909399;
       margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 3px solid transparent;
+      border-image: var(--dash-section-header-line) 1;
+      font-weight: 600;
+      font-size: var(--dash-card-title);
+      color: var(--text-color-primary);
     }
-    
+
+    .drawer-tip {
+      font-size: var(--dash-content);
+      color: var(--dash-text-sub);
+      margin-bottom: 12px;
+    }
+
     .clickable-table {
       cursor: pointer;
-      :deep(.el-table__body-wrapper .el-table__row:hover) {
-        td {
-          background-color: #f5f7fa;
-        }
+
+      :deep(.el-table__body-wrapper .el-table__row:hover) td {
+        background-color: var(--dash-box-hover);
       }
     }
-    
+
     .stock-view-header {
-      margin-bottom: 20px;
-      
+      margin-bottom: 16px;
+
       .current-news-card {
-        margin-top: 16px;
-        background-color: #f8f9fa;
+        margin-top: 12px;
+        background-color: var(--dash-box-bg);
         border-radius: 8px;
-        padding: 16px;
-        
+        padding: 14px;
+        border: 1px solid var(--dash-grid-border);
+
         .card-label {
-          font-size: 13px;
-          color: #909399;
-          margin-bottom: 8px;
+          font-size: var(--dash-content-sm);
+          color: var(--dash-text-label);
+          margin-bottom: 6px;
         }
-        
+
         .card-content {
-          font-size: 16px;
-          font-weight: bold;
-          color: #303133;
+          font-size: var(--dash-label);
+          font-weight: 600;
+          color: var(--text-color-primary);
         }
       }
     }
-    
+
     .stock-name {
-      color: #409EFF;
+      color: var(--dash-link);
       margin-right: 8px;
     }
-    
+
     .stock-code {
-      color: #909399;
-      font-size: 12px;
+      color: var(--dash-text-code);
+      font-size: var(--dash-content-sm);
     }
-    
+
     .consecutive-tag {
       color: #e6a23c;
-      font-weight: bold;
+      font-weight: 600;
+    }
+  }
+}
+
+@media (max-width: 1200px) {
+  .news-cycle-container {
+    .summary-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .summary-cell:not(:last-child)::after {
+      top: auto;
+      left: 12px;
+      right: 12px;
+      bottom: 0;
+      width: auto;
+      height: 3px;
+      background: var(--dash-grid-h-line);
+    }
+
+    .content-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .list-col::after {
+      top: auto;
+      left: 16px;
+      right: 16px;
+      bottom: 0;
+      width: auto;
+      height: 3px;
+      background: var(--dash-grid-h-line);
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .news-cycle-container {
+    padding: 16px;
+
+    .main-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .header-date-group {
+      border-left: none;
+      padding-left: 0;
+    }
+
+    .topic-list {
+      height: 360px;
     }
   }
 }

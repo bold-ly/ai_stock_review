@@ -91,7 +91,7 @@ const calendarEvents = ref([
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -103,12 +103,12 @@ const calendarEvents = ref([
 .header-icon {
   margin-right: 8px;
   color: #f56c6c;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .country-code {
   color: #909399;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .up-text {
@@ -131,12 +131,12 @@ const calendarEvents = ref([
 }
 
 :deep(.clickable-row:hover) {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-hover);
 }
 
 :deep(.el-table__row > td) {
   padding: 12px 0;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--border-color-lighter);
 }
 
 :deep(.el-table__row:last-child > td) {

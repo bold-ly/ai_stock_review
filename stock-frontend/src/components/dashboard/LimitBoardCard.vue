@@ -218,7 +218,7 @@ function initGaugeChart() {
         axisLabel: {
           distance: -28,
           color: '#909399',
-          fontSize: 12,
+          fontSize: 14,
           formatter: function (value) {
             if (value === 60 || value === 85 || value === 95 || value === 100) return value
             return ''
@@ -229,7 +229,7 @@ function initGaugeChart() {
           valueAnimation: true,
           formatter: '{value}%',
           color: '#303133',
-          fontSize: 32,
+          fontSize: 36,
           fontWeight: 'bold',
           offsetCenter: [0, '25%']
         },
@@ -322,16 +322,17 @@ defineExpose({ refreshData: fetchData })
 
 <style scoped>
 .limit-board-card {
+  height: 100%;
+  min-height: 0;
   border-radius: 8px;
   border: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-  transition: all 0.3s ease;
-  min-height: 400px;
+  box-shadow: none;
+  transition: none;
 }
 
 .limit-board-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+  transform: none;
+  box-shadow: none;
 }
 
 .card-header {
@@ -347,9 +348,9 @@ defineExpose({ refreshData: fetchData })
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: var(--dash-card-title);
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .header-right {
@@ -368,12 +369,14 @@ defineExpose({ refreshData: fetchData })
 }
 
 .detail-link {
-  font-size: 13px;
+  font-size: var(--dash-content);
   color: #3B71FF;
 }
 
 /* 总体布局 */
 .card-content {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -381,6 +384,8 @@ defineExpose({ refreshData: fetchData })
 .layout-wrapper {
   display: flex;
   gap: 32px;
+  flex: 1;
+  min-height: 0;
 }
 
 /* ============ 左侧列：仪表盘与关键指标 ============ */
@@ -394,7 +399,8 @@ defineExpose({ refreshData: fetchData })
 
 .gauge-container {
   width: 100%;
-  height: 180px;
+  height: 200px;
+  min-height: 200px;
   margin-top: 10px;
 }
 
@@ -415,18 +421,18 @@ defineExpose({ refreshData: fetchData })
 }
 
 .g-value {
-  font-size: 22px;
+  font-size: var(--dash-number-metric);
   font-weight: bold;
   font-family: 'DIN', sans-serif;
   line-height: 1.2;
 }
 
 .g-value.green { color: #00805A; }
-.g-value.black { color: #1A1A1A; }
+.g-value.black { color: var(--dash-number); }
 
 .g-label {
-  font-size: 13px;
-  color: #909399;
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
   margin-top: 4px;
 }
 
@@ -444,7 +450,7 @@ defineExpose({ refreshData: fetchData })
   gap: 16px;
   margin-bottom: 20px;
   padding-bottom: 16px;
-  border-bottom: 1px dashed #EBEEF5;
+  border-bottom: 2px solid var(--dash-grid-border);
   margin-top: 10px;
 }
 
@@ -455,9 +461,9 @@ defineExpose({ refreshData: fetchData })
 }
 
 .max-board-title {
-  font-size: 15px;
+  font-size: var(--dash-label);
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .max-board-detail {
@@ -469,17 +475,17 @@ defineExpose({ refreshData: fetchData })
 .max-board-count {
   color: #E11B1B;
   font-weight: bold;
-  font-size: 14px;
+  font-size: var(--dash-content);
 }
 
 .max-board-name {
-  font-size: 16px;
+  font-size: var(--dash-number-unit);
   font-weight: bold;
-  color: #1A1A1A;
+  color: var(--dash-number);
 }
 
 .high-tag {
-  font-size: 11px;
+  font-size: var(--dash-content-sm);
   color: #E11B1B;
   background-color: #FEF0F0;
   padding: 2px 8px;
@@ -495,20 +501,21 @@ defineExpose({ refreshData: fetchData })
 
 .perf-card {
   flex: 1;
-  background-color: #F8F9FB;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 14px 0;
   text-align: center;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .perf-label {
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
   margin-bottom: 8px;
 }
 
 .perf-value {
-  font-size: 18px;
+  font-size: var(--dash-number-unit);
   font-weight: bold;
   font-family: 'DIN', sans-serif;
 }
@@ -519,14 +526,14 @@ defineExpose({ refreshData: fetchData })
 .ladder-table-box {
   display: flex;
   flex-direction: column;
-  background-color: #FAFAFA;
+  background-color: var(--dash-table-bg);
   border-radius: 8px;
-  border: 1px solid #F0F2F5;
+  border: 2px solid var(--dash-grid-border);
 }
 
 .l-row {
   display: flex;
-  border-bottom: 1px solid #F0F2F5;
+  border-bottom: 2px solid var(--dash-grid-border);
 }
 .l-row:last-child {
   border-bottom: none;
@@ -536,27 +543,28 @@ defineExpose({ refreshData: fetchData })
   flex: 1;
   text-align: center;
   padding: 10px 0;
-  border-right: 1px solid #F0F2F5;
-  font-size: 13px;
-  color: #333;
+  border-right: 2px solid var(--dash-grid-border);
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
 }
 .l-cell:last-child {
   border-right: none;
 }
 
 .l-header .l-cell {
-  color: #909399;
-  font-weight: 500;
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .l-counts .l-cell {
-  font-size: 15px;
+  font-size: var(--dash-content);
   font-weight: 600;
-  background-color: #FFFFFF;
+  background-color: var(--dash-table-cell-bg);
 }
 
 .l-rates .rate-label {
-  color: #909399;
+  color: var(--dash-text-label);
+  font-weight: 500;
 }
 
 /* ============ AI 分析框 ============ */
@@ -567,17 +575,19 @@ defineExpose({ refreshData: fetchData })
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 24px;
+  margin-top: auto;
+  flex-shrink: 0;
+  border-top: 3px solid var(--dash-grid-divider);
 }
 
 .ai-icon {
   margin-top: 2px;
-  font-size: 16px;
+  font-size: var(--dash-number-unit);
   color: #E11B1B;
 }
 
 .ai-text {
-  font-size: 13px;
+  font-size: var(--dash-content);
   color: #E11B1B;
   line-height: 1.5;
 }

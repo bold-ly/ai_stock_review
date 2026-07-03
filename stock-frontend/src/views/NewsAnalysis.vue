@@ -2,12 +2,10 @@
   <div class="news-analysis-page">
     <!-- 页面头部 -->
     <div class="page-header">
+      <div class="page-header-inner">
       <div class="header-left">
         <h1 class="page-title">AI 新闻分析</h1>
         <span class="page-subtitle">市场复盘与智能投研平台</span>
-        <span v-if="updateTime" class="header-time">
-          <span class="pulse-dot"></span>{{ updateTime }}
-        </span>
       </div>
       <div class="header-right">
         <el-button-group class="date-shortcuts">
@@ -38,9 +36,7 @@
           class="analysis-date-picker"
           @change="handleDateChange"
         />
-        <span v-if="analysisStamp" class="analysis-stamp">
-          <el-icon><Clock /></el-icon>{{ analysisStamp }}
-        </span>
+        <span v-if="analysisStamp" class="analysis-stamp">{{ analysisStamp }}</span>
         <el-button
           :icon="Refresh"
           circle
@@ -50,94 +46,96 @@
           class="refresh-btn"
         />
       </div>
+      </div>
     </div>
 
-    <!-- 数据总览栏（始终显示） -->
-    <OverviewBar
-      v-if="aiData"
-      :market-profile="aiData.marketProfile"
-      :sentiment-index="aiData.sentimentIndex"
-    />
-
-    <!-- 主内容区域：纵向模块化布局 -->
-    <div v-loading="loading" class="modules-container">
-      <!-- 模块1：热点聚焦 -->
-      <el-card class="module-card" shadow="never">
-        <template #header>
-          <div class="module-header" @click="toggleModule('hotFocus')">
-            <div class="module-title">
-              <span class="module-icon">&#128293;</span>
-              <span class="module-name">热点聚焦</span>
-              <span class="module-desc">行业热度 · 概念主题 · 风格板块</span>
-            </div>
-            <el-icon :class="{ rotated: !expandedModules.hotFocus }" class="toggle-icon">
-              <ArrowDown />
-            </el-icon>
+    <!-- 主内容：统一面板 + 模块分隔 -->
+    <div v-loading="loading" class="modules-stack">
+      <div class="module-block">
+        <div class="module-header" @click="toggleModule('overview')">
+          <div class="module-title">
+            <span class="module-icon">&#128202;</span>
+            <span class="module-name">市场数据概览</span>
+            <span class="module-desc">新闻数量 · 情绪指数 · AI研判 · 风险提示</span>
           </div>
-        </template>
+          <el-icon :class="{ rotated: !expandedModules.overview }" class="toggle-icon">
+            <ArrowDown />
+          </el-icon>
+        </div>
+        <div v-show="expandedModules.overview" class="module-body overview-module-body">
+          <OverviewBar
+            v-if="aiData"
+            :market-profile="aiData.marketProfile"
+            :sentiment-index="aiData.sentimentIndex"
+          />
+          <div v-else class="overview-empty">暂无概览数据</div>
+        </div>
+      </div>
+
+      <div class="module-block">
+        <div class="module-header" @click="toggleModule('hotFocus')">
+          <div class="module-title">
+            <span class="module-icon">&#128293;</span>
+            <span class="module-name">热点聚焦</span>
+            <span class="module-desc">行业热度 · 概念主题 · 风格板块</span>
+          </div>
+          <el-icon :class="{ rotated: !expandedModules.hotFocus }" class="toggle-icon">
+            <ArrowDown />
+          </el-icon>
+        </div>
         <div v-show="expandedModules.hotFocus" class="module-body">
           <HotFocus :data="aiData?.hotFocus" />
         </div>
-      </el-card>
+      </div>
 
-      <!-- 模块2：核心事件与逻辑推演 -->
-      <el-card class="module-card" shadow="never">
-        <template #header>
-          <div class="module-header" @click="toggleModule('eventChain')">
-            <div class="module-title">
-              <span class="module-icon">⚡</span>
-              <span class="module-name">核心事件与逻辑推演</span>
-              <span class="module-desc">宏观事件 · 产业链传导 · 资产定价</span>
-            </div>
-            <el-icon :class="{ rotated: !expandedModules.eventChain }" class="toggle-icon">
-              <ArrowDown />
-            </el-icon>
+      <div class="module-block">
+        <div class="module-header" @click="toggleModule('eventChain')">
+          <div class="module-title">
+            <span class="module-icon">⚡</span>
+            <span class="module-name">核心事件与逻辑推演</span>
+            <span class="module-desc">宏观事件 · 产业链传导 · 资产定价</span>
           </div>
-        </template>
+          <el-icon :class="{ rotated: !expandedModules.eventChain }" class="toggle-icon">
+            <ArrowDown />
+          </el-icon>
+        </div>
         <div v-show="expandedModules.eventChain" class="module-body">
           <EventChain :data="aiData?.eventChain" />
         </div>
-      </el-card>
+      </div>
 
-      <!-- 模块3：周期定位与情绪监控 -->
-      <el-card class="module-card" shadow="never">
-        <template #header>
-          <div class="module-header" @click="toggleModule('cycleSentiment')">
-            <div class="module-title">
-              <span class="module-icon">&#128200;</span>
-              <span class="module-name">周期定位与情绪监控</span>
-              <span class="module-desc">经济周期 · 情绪雷达图 · 行为特征</span>
-            </div>
-            <el-icon :class="{ rotated: !expandedModules.cycleSentiment }" class="toggle-icon">
-              <ArrowDown />
-            </el-icon>
+      <div class="module-block">
+        <div class="module-header" @click="toggleModule('cycleSentiment')">
+          <div class="module-title">
+            <span class="module-icon">&#128200;</span>
+            <span class="module-name">周期定位与情绪监控</span>
+            <span class="module-desc">经济周期 · 情绪雷达图 · 行为特征</span>
           </div>
-        </template>
+          <el-icon :class="{ rotated: !expandedModules.cycleSentiment }" class="toggle-icon">
+            <ArrowDown />
+          </el-icon>
+        </div>
         <div v-show="expandedModules.cycleSentiment" class="module-body">
           <CycleSentiment :data="aiData?.cycleSentiment" />
         </div>
-      </el-card>
+      </div>
 
-      <!-- 模块4：产业趋势 -->
-      <el-card class="module-card" shadow="never">
-        <template #header>
-          <div class="module-header" @click="toggleModule('industryTrends')">
-            <div class="module-title">
-              <span class="module-icon">&#127891;</span>
-              <span class="module-name">产业趋势</span>
-              <span class="module-desc">行业主题 · 生命周期 · 核心洞察</span>
-            </div>
-            <el-icon :class="{ rotated: !expandedModules.industryTrends }" class="toggle-icon">
-              <ArrowDown />
-            </el-icon>
+      <div class="module-block">
+        <div class="module-header" @click="toggleModule('industryTrends')">
+          <div class="module-title">
+            <span class="module-icon">&#127891;</span>
+            <span class="module-name">产业趋势</span>
+            <span class="module-desc">行业主题 · 生命周期 · 核心洞察</span>
           </div>
-        </template>
+          <el-icon :class="{ rotated: !expandedModules.industryTrends }" class="toggle-icon">
+            <ArrowDown />
+          </el-icon>
+        </div>
         <div v-show="expandedModules.industryTrends" class="module-body">
           <IndustryTrends :data="aiData?.industryTrends" />
         </div>
-      </el-card>
+      </div>
 
-      <!-- 空状态 -->
       <el-empty v-if="!aiData && !loading" description="暂无AI分析数据，请点击刷新" :image-size="80" />
     </div>
   </div>
@@ -152,7 +150,7 @@ const props = defineProps({
     default: false
   }
 })
-import { Refresh, ArrowDown, Calendar, Clock } from '@element-plus/icons-vue'
+import { Refresh, ArrowDown, Calendar } from '@element-plus/icons-vue'
 import { getAiOverview } from '@/api/news'
 import OverviewBar from '@/components/news/OverviewBar.vue'
 import HotFocus from '@/components/news/HotFocus.vue'
@@ -166,6 +164,7 @@ const updateTime = ref('')
 const selectedDate = ref(formatDate(new Date()))
 
 const expandedModules = reactive({
+  overview: true,
   hotFocus: true,
   eventChain: true,
   cycleSentiment: true,
@@ -181,14 +180,11 @@ const dateShortcut = computed(() => {
 })
 
 const analysisStamp = computed(() => {
-  const stamp = formatDateTime(aiData.value?.updateTime || updateTime.value)
-  if (!stamp) return ''
-
   const change = aiData.value?.marketProfile?.newsCountChange
-  if (change == null) return stamp
-  if (change > 0) return `${stamp}(${change}篇新增)`
-  if (change < 0) return `${stamp}(较昨日减少${Math.abs(change)}篇)`
-  return `${stamp}(较昨日持平)`
+  if (change == null) return ''
+  if (change > 0) return `较昨日 +${change}篇`
+  if (change < 0) return `较昨日减少${Math.abs(change)}篇`
+  return '较昨日 持平'
 })
 
 function toggleModule(key) {
@@ -211,22 +207,6 @@ function getRelativeDate(offset) {
 function fmtTime() {
   return new Date().toLocaleString('zh-CN', {
     hour: '2-digit', minute: '2-digit', second: '2-digit',
-  })
-}
-
-function formatDateTime(value) {
-  if (!value) return ''
-  const normalized = String(value).replace('T', ' ').replace(/-/g, '/')
-  const date = new Date(normalized)
-  if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
   })
 }
 
@@ -297,9 +277,9 @@ onUnmounted(() => {
 
 <style scoped>
 .news-analysis-page {
-  padding: 20px 24px;
+  padding: 24px;
   min-height: 100vh;
-  background-color: #f0f2f5;
+  background-color: var(--page-bg-color);
 }
 
 /* ====== 页面头部 ====== */
@@ -307,159 +287,167 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
+  padding: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  background: var(--card-bg-color);
+  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+  overflow: hidden;
+}
+
+.page-header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 16px 20px;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .page-title {
-  font-size: 22px;
-  font-weight: 800;
-  color: #1a1a2e;
+  font-size: var(--dash-card-title);
+  font-weight: 700;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
   margin: 0;
 }
 
 .page-subtitle {
-  font-size: 13px;
-  color: #909399;
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
   padding-left: 12px;
-  border-left: 2px solid #e8eaed;
-}
-
-.header-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: #909399;
-  background: #fff;
-  padding: 3px 10px;
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-}
-
-.pulse-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #67C23A;
-  animation: dotPulse 2s infinite;
-}
-
-@keyframes dotPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(1.4); }
+  border-left: 2px solid var(--dash-grid-divider);
 }
 
 .header-right {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .date-shortcuts :deep(.el-button) {
-  min-width: 48px;
+  min-width: 52px;
+  font-size: var(--dash-content-sm);
   font-weight: 600;
 }
 
 .analysis-date-picker {
-  width: 148px;
+  width: 168px;
+}
+
+.analysis-date-picker :deep(.el-input__wrapper) {
+  background-color: var(--dash-box-bg);
+  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+}
+
+.analysis-date-picker :deep(.el-input__inner),
+.analysis-date-picker :deep(input) {
+  color: var(--dash-text-label) !important;
+  font-size: var(--dash-content);
+  font-weight: 600;
+}
+
+.analysis-date-picker :deep(.el-input__prefix),
+.analysis-date-picker :deep(.el-input__suffix) {
+  color: var(--dash-link);
 }
 
 .analysis-stamp {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-left: 1px solid #e8eaed;
-  font-size: 12px;
-  color: #606266;
+  height: 32px;
+  padding: 0 12px;
+  border-left: 2px solid var(--dash-grid-border);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
   white-space: nowrap;
 }
 
-.analysis-stamp :deep(.el-icon) {
-  color: #909399;
-}
-
 .refresh-btn {
-  border: 1px solid #e8eaed;
+  border: 1px solid var(--dash-grid-border);
   transition: transform 0.3s;
+  color: var(--dash-text-label);
 }
 
 .refresh-btn:active {
   transform: rotate(180deg);
 }
 
-/* ====== 模块容器 ====== */
-.modules-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+/* ====== 模块统一面板 ====== */
+.modules-stack {
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
 }
 
-/* ====== 模块卡片 ====== */
-.module-card {
-  border-radius: 10px;
-  border: 1px solid #e8eaed;
-  background: #fff;
-  transition: box-shadow 0.3s;
+.module-block {
+  position: relative;
 }
 
-.module-card:hover {
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-}
-
-.module-card :deep(.el-card__header) {
-  padding: 14px 20px;
-  border-bottom: 1px solid #f0f2f5;
-  cursor: pointer;
-  user-select: none;
-}
-
-.module-card :deep(.el-card__body) {
-  padding: 16px 20px;
+.module-block:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 3px;
+  background: var(--dash-grid-h-line);
+  border-radius: 2px;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .module-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding: 14px 20px;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .module-title {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .module-icon {
-  font-size: 18px;
+  font-size: 22px;
 }
 
 .module-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: #1a1a2e;
+  font-size: var(--dash-card-title);
+  font-weight: 600;
+  color: var(--text-color-primary);
 }
 
 .module-desc {
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
   padding-left: 10px;
-  border-left: 1px solid #e8eaed;
+  border-left: 2px solid var(--dash-grid-border);
 }
 
 .toggle-icon {
-  font-size: 16px;
-  color: #909399;
+  font-size: 20px;
+  color: var(--dash-link);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -468,7 +456,19 @@ onUnmounted(() => {
 }
 
 .module-body {
+  padding: 16px 20px 20px;
   animation: fadeSlideIn 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.overview-module-body {
+  padding: 0;
+}
+
+.overview-empty {
+  padding: 24px 20px;
+  text-align: center;
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
 }
 
 @keyframes fadeSlideIn {
@@ -485,12 +485,11 @@ onUnmounted(() => {
 /* ====== Responsive ====== */
 @media (max-width: 768px) {
   .news-analysis-page {
-    padding: 12px;
+    padding: 16px;
   }
-  .page-header {
+  .page-header-inner {
     flex-direction: column;
     align-items: flex-start;
-    gap: 10px;
   }
   .header-right {
     width: 100%;
@@ -507,6 +506,12 @@ onUnmounted(() => {
   .page-subtitle {
     border-left: none;
     padding-left: 0;
+  }
+  .module-desc {
+    width: 100%;
+    border-left: none;
+    padding-left: 0;
+    margin-top: 4px;
   }
 }
 </style>

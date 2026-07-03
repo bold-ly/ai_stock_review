@@ -1,32 +1,10 @@
 // 全局样式文件
 @use "./variables.scss" as *;
-
-// 金融场景配色规范
-:root {
-  // 涨跌颜色
-  --color-rise: #f56c6c;      // 红色 - 上涨
-  --color-fall: #67c23a;      // 绿色 - 下跌
-  --color-neutral: #909399;   // 灰色 - 平盘
-  
-  // Element Plus 主题色
-  --el-color-primary: #409eff;
-  
-  // 背景色
-  --bg-color: #f5f7fa;
-  --card-bg-color: #ffffff;
-  
-  // 文字颜色
-  --text-color-primary: #303133;
-  --text-color-regular: #606266;
-  --text-color-secondary: #909399;
-  --text-color-placeholder: #c0c4cc;
-  
-  // 边框颜色
-  --border-color-base: #dcdfe6;
-  --border-color-light: #e4e7ed;
-  --border-color-lighter: #ebeef5;
-  --border-color-extra-light: #f2f6fc;
-}
+@use "./themes/minimal.scss";
+@use "./themes/tech.scss";
+@use "./themes/tech-surfaces.scss";
+@use "./dashboard-theme.scss";
+@use "./typography.scss";
 
 // 全局重置样式
 * {
@@ -40,6 +18,15 @@ html, body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  background-color: var(--bg-color);
+  color: var(--text-color-primary);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html, body {
+    transition: none;
+  }
 }
 
 // 滚动条样式
@@ -49,17 +36,17 @@ html, body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--scrollbar-track);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+  background: var(--scrollbar-thumb-hover);
 }
 
 // 卡片通用样式
@@ -70,7 +57,7 @@ html, body {
   
   &:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--card-shadow-hover);
   }
 }
 
@@ -103,6 +90,8 @@ html, body {
 // Element Plus 组件样式覆盖
 .el-card {
   border-radius: 8px;
+  background-color: var(--card-bg-color);
+  color: var(--text-color-primary);
   
   .el-card__header {
     padding: 16px 20px;
@@ -206,7 +195,7 @@ html, body {
   }
   
   .error-text {
-    font-size: 14px;
+    font-size: var(--font-size-base);
   }
 }
 
@@ -226,6 +215,6 @@ html, body {
   }
   
   .empty-text {
-    font-size: 14px;
+    font-size: var(--font-size-base);
   }
 }

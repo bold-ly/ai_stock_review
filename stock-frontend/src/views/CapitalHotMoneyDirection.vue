@@ -1,63 +1,71 @@
 <template>
-  <div class="custom-container">
-    <!-- Header with controls -->
-    <div class="header-actions">
-      <div class="left-controls">
-        <span class="control-label">基准日</span>
-        <el-date-picker
-          v-model="currentDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          class="date-picker input-control"
-          :clearable="false"
-        />
-        <span class="control-label ml-16">统计天数</span>
-        <el-input-number 
-          v-model="statDays" 
-          :min="1" 
-          :max="60"
-          controls-position="right"
-          class="days-input input-control"
-        />
+  <div class="hot-money-direction-page">
+    <div class="overview-panel">
+      <div class="overview-toolbar">
+        <div class="toolbar-left">
+          <span class="ctrl-label">基准日</span>
+          <el-date-picker
+            v-model="currentDate"
+            type="date"
+            placeholder="选择日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            :clearable="false"
+            class="direction-date-picker"
+          />
+          <span class="ctrl-label">统计天数</span>
+          <el-input-number
+            v-model="statDays"
+            :min="1"
+            :max="60"
+            controls-position="right"
+            class="direction-days-input"
+          />
+        </div>
+        <div class="toolbar-right">
+          <button
+            class="header-action-btn danger"
+            :disabled="loadingSectors"
+            @click="refreshData"
+          >
+            <el-icon><Refresh /></el-icon>
+            刷新数据
+          </button>
+          <button
+            class="header-action-btn"
+            :disabled="loadingSectors"
+            @click="setLatest"
+          >
+            最新
+          </button>
+        </div>
       </div>
-      <div class="right-controls">
-        <el-button type="danger" @click="refreshData" class="refresh-btn">
-          <el-icon><Refresh /></el-icon> 刷新数据
-        </el-button>
-        <el-button plain @click="setLatest">最新</el-button>
-      </div>
+      <DirectionStatsCards :stats="statsData" />
     </div>
 
-    <!-- Stats Cards -->
-    <DirectionStatsCards :stats="statsData" />
-
-    <!-- Main Content Area: Sector Table and Detail Panel -->
-    <div class="main-content-row">
-      <!-- Left: Sector Table -->
-      <div class="left-column">
-        <DirectionSectorTable 
-          :data="sectorData" 
-          :loading="loadingSectors"
-          @select-sector="handleSectorSelect"
-        />
+    <section class="main-panel">
+      <div class="main-grid">
+        <div class="grid-col list-col">
+          <DirectionSectorTable
+            :data="sectorData"
+            :loading="loadingSectors"
+            @select-sector="handleSectorSelect"
+          />
+        </div>
+        <div class="grid-col detail-col">
+          <DirectionDetailPanel
+            :sector-name="activeSectorName"
+            :detail="sectorDetail"
+            :loading="loadingDetail"
+          />
+        </div>
       </div>
-      
-      <!-- Right: Detail Panel -->
-      <div class="right-column">
-        <DirectionDetailPanel 
-          :sector-name="activeSectorName" 
-          :detail="sectorDetail"
-          :loading="loadingDetail"
-        />
-      </div>
-    </div>
+    </section>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, onMounted } from 'vue'
 
 const props = defineProps({
   isPreview: {
@@ -66,11 +74,14 @@ const props = defineProps({
   }
 })
 import { Refresh } from '@element-plus/icons-vue'
-import { getHotMoneyDirectionStats, getHotMoneyDirectionSectors, getHotMoneyDirectionSectorDetail } from '@/api/capital.js'
+import {
+  getHotMoneyDirectionStats,
+  getHotMoneyDirectionSectors,
+  getHotMoneyDirectionSectorDetail
+} from '@/api/capital.js'
 import DirectionStatsCards from '@/components/capital/DirectionStatsCards.vue'
 import DirectionSectorTable from '@/components/capital/DirectionSectorTable.vue'
 import DirectionDetailPanel from '@/components/capital/DirectionDetailPanel.vue'
-import { ElMessage } from 'element-plus'
 
 const getTodayDate = () => {
   const now = new Date()
@@ -97,155 +108,294 @@ const setLatest = () => {
 }
 
 const fetchStats = async () => {
-    try {
-        const res = await getHotMoneyDirectionStats({ date: currentDate.value, days: statDays.value })
-        if (res && Array.isArray(res) && res.length === 4) {
-            statsData.value = res
-        }
-    } catch (e) {
-        console.error(e)
+  try {
+    const res = await getHotMoneyDirectionStats({ date: currentDate.value, days: statDays.value })
+    if (res && Array.isArray(res) && res.length === 4) {
+      statsData.value = res
     }
+  } catch (e) {
+    console.error(e)
+  }
 }
 
 const fetchSectors = async () => {
-    loadingSectors.value = true
-    try {
-        const res = await getHotMoneyDirectionSectors({ date: currentDate.value, days: statDays.value })
-        if (Array.isArray(res) && res.length > 0) {
-            sectorData.value = res
-        } else {
-            sectorData.value = []
-        }
-        if (sectorData.value.length > 0) {
-            handleSectorSelect(sectorData.value[0])
-        }
-    } catch (e) {
-        console.error(e)
-        sectorData.value = []
-    } finally {
-        loadingSectors.value = false
+  loadingSectors.value = true
+  try {
+    const res = await getHotMoneyDirectionSectors({ date: currentDate.value, days: statDays.value })
+    if (Array.isArray(res) && res.length > 0) {
+      sectorData.value = res
+      handleSectorSelect(res[0])
+    } else {
+      sectorData.value = []
+      activeSectorName.value = '暂无数据'
+      sectorDetail.value = {
+        hotMoneyCount: 0,
+        stockCount: 0,
+        totalBuy: 0,
+        totalSell: 0,
+        netAmount: 0,
+        buyRatio: '0.0%',
+        sellRatio: '0.0%',
+        list: []
+      }
     }
+  } catch (e) {
+    console.error(e)
+    sectorData.value = []
+  } finally {
+    loadingSectors.value = false
+  }
 }
 
 const fetchSectorDetail = async (sectorName) => {
-    loadingDetail.value = true
-    try {
-        const res = await getHotMoneyDirectionSectorDetail({ date: currentDate.value, days: statDays.value, sector: sectorName })
-        // 后端返回 {summary: {...}, list: [...]}，展平 summary 字段以匹配 DirectionDetailPanel 的 props
-        if (res && res.summary) {
-            sectorDetail.value = {
-                ...res.summary,
-                list: res.list || []
-            }
-        } else {
-            sectorDetail.value = {
-                hotMoneyCount: 0, stockCount: 0,
-                totalBuy: 0, totalSell: 0, netAmount: 0,
-                buyRatio: '0.0%', sellRatio: '0.0%',
-                list: []
-            }
-        }
-    } catch (e) {
-        console.error(e)
-        sectorDetail.value = {
-            hotMoneyCount: 0, stockCount: 0,
-            totalBuy: 0, totalSell: 0, netAmount: 0,
-            buyRatio: '0.0%', sellRatio: '0.0%',
-            list: []
-        }
-    } finally {
-        loadingDetail.value = false
+  loadingDetail.value = true
+  try {
+    const res = await getHotMoneyDirectionSectorDetail({
+      date: currentDate.value,
+      days: statDays.value,
+      sector: sectorName
+    })
+    if (res && res.summary) {
+      sectorDetail.value = {
+        ...res.summary,
+        list: res.list || []
+      }
+    } else {
+      sectorDetail.value = {
+        hotMoneyCount: 0,
+        stockCount: 0,
+        totalBuy: 0,
+        totalSell: 0,
+        netAmount: 0,
+        buyRatio: '0.0%',
+        sellRatio: '0.0%',
+        list: []
+      }
     }
+  } catch (e) {
+    console.error(e)
+    sectorDetail.value = {
+      hotMoneyCount: 0,
+      stockCount: 0,
+      totalBuy: 0,
+      totalSell: 0,
+      netAmount: 0,
+      buyRatio: '0.0%',
+      sellRatio: '0.0%',
+      list: []
+    }
+  } finally {
+    loadingDetail.value = false
+  }
 }
 
 const handleSectorSelect = (row) => {
-    activeSectorName.value = row.sectorName
-    fetchSectorDetail(row.sectorName)
+  activeSectorName.value = row.sectorName
+  fetchSectorDetail(row.sectorName)
 }
 
 const refreshData = () => {
-    fetchStats()
-    fetchSectors()
+  fetchStats()
+  fetchSectors()
 }
 
 onMounted(() => {
   if (props.isPreview) return
-    refreshData()
+  refreshData()
 })
-
 </script>
 
-<style scoped>
-.custom-container {
-  padding: 20px;
-  background-color: #f5f7f9;
-  min-height: 0;
-  height: 100%;
-  box-sizing: border-box;
+<style scoped lang="scss">
+.hot-money-direction-page {
+  --direction-panel-min-height: 620px;
+
+  flex-shrink: 0;
+  width: 100%;
+  min-height: auto;
+  padding: 24px;
+  padding-bottom: 32px;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   display: flex;
   flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
 }
 
-.header-actions {
+.overview-panel,
+.main-panel {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
+.overview-toolbar {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  background: #fff;
-  padding: 16px 20px;
-  border-radius: 12px;
-  box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px 20px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
-.left-controls {
+.toolbar-left,
+.toolbar-right {
   display: flex;
   align-items: center;
-}
-
-.right-controls {
-  display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
-.control-label {
-  font-size: 14px;
-  color: #606266;
-  margin-right: 12px;
+.toolbar-right {
+  margin-left: auto;
 }
 
-.ml-16 {
-  margin-left: 16px;
+.ctrl-label {
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  white-space: nowrap;
 }
 
-.input-control {
-  width: 160px;
+.direction-date-picker {
+  width: 168px;
 }
 
-.refresh-btn {
-  background-color: #f56c6c;
+.direction-days-input {
+  width: 140px;
+}
+
+.direction-date-picker :deep(.el-input__wrapper),
+.direction-days-input :deep(.el-input__wrapper) {
+  background-color: var(--dash-box-bg);
+  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+}
+
+.direction-date-picker :deep(.el-input__inner),
+.direction-date-picker :deep(input),
+.direction-days-input :deep(.el-input__inner) {
+  color: var(--dash-text-label) !important;
+  font-size: var(--dash-content);
+  font-weight: 600;
+}
+
+.header-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-grid-border);
+  background: var(--dash-box-bg);
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.header-action-btn:hover:not(:disabled) {
+  border-color: var(--dash-link);
+  background: var(--dash-box-hover);
+}
+
+.header-action-btn.danger {
   border-color: #f56c6c;
+  background: #f56c6c;
   color: #fff;
 }
 
-.main-content-row {
-  display: flex;
-  gap: 20px;
-  flex: 1;
-  min-height: 0;
+.header-action-btn.danger:hover:not(:disabled) {
+  opacity: 0.9;
 }
 
-.left-column {
-  flex: 6;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.header-action-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
-.right-column {
-  flex: 5;
-  min-width: 0;
+.main-panel {
+  min-height: var(--direction-panel-min-height);
+}
+
+.main-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 0;
+  min-height: var(--direction-panel-min-height);
+  align-items: stretch;
+}
+
+.grid-col {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: var(--direction-panel-min-height);
+}
+
+.list-col {
+  position: relative;
+}
+
+.list-col::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@media (max-width: 1200px) {
+  .hot-money-direction-page {
+    --direction-panel-min-height: 520px;
+  }
+
+  .main-grid {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .grid-col {
+    min-height: auto;
+  }
+
+  .list-col::after {
+    display: none;
+  }
+
+  .list-col {
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-grid-h-line) 1;
+  }
+}
+
+@media (max-width: 768px) {
+  .hot-money-direction-page {
+    padding: 12px;
+    padding-bottom: 24px;
+  }
+
+  .overview-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .toolbar-right {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 </style>

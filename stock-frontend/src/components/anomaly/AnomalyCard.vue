@@ -8,7 +8,6 @@
       <el-tag
         class="status-tag"
         :class="statusClass"
-        size="small"
       >{{ statusText }}</el-tag>
     </div>
 
@@ -72,9 +71,10 @@ function formatPercent(val) {
 
 <style scoped>
 .anomaly-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
-  padding: 16px;
+  padding: 18px;
   cursor: pointer;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
   transition: all 0.3s ease;
@@ -89,35 +89,35 @@ function formatPercent(val) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .header-left {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
 }
 
 .stock-name {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .stock-code {
-  font-size: 12px;
-  color: #909399;
+  font-size: 13px;
+  color: var(--text-color-secondary);
 }
 
 .status-tag.status-warning {
-  --el-tag-bg-color: #ecf5ff;
-  --el-tag-border-color: #d9ecff;
+  --el-tag-bg-color: rgba(64, 158, 255, 0.12);
+  --el-tag-border-color: rgba(64, 158, 255, 0.3);
   --el-tag-text-color: #409eff;
 }
 
 .status-tag.status-triggered {
-  --el-tag-bg-color: #fef0f0;
-  --el-tag-border-color: #fde2e2;
+  --el-tag-bg-color: rgba(245, 108, 108, 0.12);
+  --el-tag-border-color: rgba(245, 108, 108, 0.3);
   --el-tag-text-color: #f56c6c;
 }
 
@@ -134,18 +134,18 @@ function formatPercent(val) {
 
 .indicator-label {
   display: block;
-  font-size: 11px;
-  color: #909399;
-  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  margin-bottom: 6px;
 }
 
 .indicator-value {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .window-text {
-  color: #606266;
+  color: var(--text-color-regular);
   font-weight: 400;
 }
 
@@ -158,9 +158,9 @@ function formatPercent(val) {
 }
 
 .card-footer {
-  font-size: 11px;
-  color: #c0c4cc;
-  padding-top: 10px;
-  border-top: 1px solid #ebeef5;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color-lighter);
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
-  <div class="candlestick-wrapper" style="position: relative; width: 100%; height: 600px;">
+  <div class="candlestick-wrapper">
     <!-- ECharts 图表容器 -->
-    <div ref="chartRef" style="width: 100%; height: 100%;"></div>
+    <div ref="chartRef" class="chart-canvas"></div>
 
     <!-- 自定义浮层 Tooltip -->
     <div 
@@ -75,8 +75,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch, shallowRef } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch, shallowRef, computed } from 'vue'
 import * as echarts from 'echarts'
+import { getChartTheme, getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 
 const props = defineProps({
   data: {
@@ -93,7 +94,6 @@ const props = defineProps({
 const emit = defineEmits(['range-change', 'date-click'])
 
 // 按行业分组统计涨停股数量，取 Top 2
-import { computed } from 'vue'
 const topHotspots = computed(() => {
   if (!props.ztPool || props.ztPool.length === 0) return []
   const industryMap = {}
@@ -110,6 +110,136 @@ const topHotspots = computed(() => {
 
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
+let removeThemeListener = null
+
+const buildDataZoomSlider = (startRatio) => {
+  const isTech = document.documentElement.getAttribute('data-theme') === 'tech'
+  const t = getChartTheme()
+
+  if (isTech) {
+    return {
+      show: true,
+      xAxisIndex: [0, 1],
+      type: 'slider',
+      brushSelect: false,
+      bottom: '4%',
+      height: 28,
+      start: startRatio,
+      end: 100,
+      backgroundColor: 'rgba(13, 17, 23, 0.92)',
+      borderColor: 'rgba(88, 166, 255, 0.35)',
+      borderWidth: 1,
+      fillerColor: {
+        type: 'linear',
+        x: 0,
+        y: 0,
+        x2: 1,
+        y2: 0,
+        colorStops: [
+          { offset: 0, color: 'rgba(163, 113, 247, 0.42)' },
+          { offset: 0.45, color: 'rgba(88, 166, 255, 0.55)' },
+          { offset: 1, color: 'rgba(63, 185, 80, 0.38)' }
+        ]
+      },
+      handleIcon: 'path://M10.7,0C10.7,0,10.7,1,10.7,1C11.5,1,12,1.5,12,2.3L12,16.7C12,17.5,11.5,18,10.7,18C10.7,18,10.7,19,10.7,19L1.3,19C1.3,19,1.3,18,1.3,18C0.5,18,0,17.5,0,16.7L0,2.3C0,1.5,0.5,1,1.3,1C1.3,1,1.3,0,1.3,0L10.7,0z M9.3,2L2.7,2L2.7,17L9.3,17L9.3,2z',
+      handleSize: '90%',
+      handleStyle: {
+        color: {
+          type: 'linear',
+          x: 0,
+          y: 0,
+          x2: 0,
+          y2: 1,
+          colorStops: [
+            { offset: 0, color: '#79b8ff' },
+            { offset: 1, color: '#1f6feb' }
+          ]
+        },
+        borderColor: '#58a6ff',
+        borderWidth: 1,
+        shadowBlur: 10,
+        shadowColor: 'rgba(88, 166, 255, 0.65)'
+      },
+      moveHandleStyle: {
+        color: '#a371f7',
+        borderColor: '#bc8cff',
+        borderWidth: 1
+      },
+      emphasis: {
+        handleStyle: {
+          shadowBlur: 14,
+          shadowColor: 'rgba(163, 113, 247, 0.75)'
+        }
+      },
+      dataBackground: {
+        lineStyle: { color: 'rgba(88, 166, 255, 0.28)', width: 1 },
+        areaStyle: { color: 'rgba(88, 166, 255, 0.06)' }
+      },
+      selectedDataBackground: {
+        lineStyle: { color: 'rgba(163, 113, 247, 0.55)', width: 1.2 },
+        areaStyle: { color: 'rgba(163, 113, 247, 0.12)' }
+      },
+      textStyle: { color: t.textColor, fontSize: getChartFontSize('label') }
+    }
+  }
+
+  return {
+    show: true,
+    xAxisIndex: [0, 1],
+    type: 'slider',
+    brushSelect: false,
+    bottom: '4%',
+    height: 28,
+    start: startRatio,
+    end: 100,
+    backgroundColor: 'rgba(30, 41, 59, 0.08)',
+    borderColor: 'rgba(59, 113, 255, 0.35)',
+    fillerColor: {
+      type: 'linear',
+      x: 0,
+      y: 0,
+      x2: 1,
+      y2: 0,
+      colorStops: [
+        { offset: 0, color: 'rgba(128, 106, 245, 0.35)' },
+        { offset: 0.5, color: 'rgba(59, 113, 255, 0.45)' },
+        { offset: 1, color: 'rgba(16, 185, 129, 0.32)' }
+      ]
+    },
+    handleIcon: 'path://M10.7,0C10.7,0,10.7,1,10.7,1C11.5,1,12,1.5,12,2.3L12,16.7C12,17.5,11.5,18,10.7,18C10.7,18,10.7,19,10.7,19L1.3,19C1.3,19,1.3,18,1.3,18C0.5,18,0,17.5,0,16.7L0,2.3C0,1.5,0.5,1,1.3,1C1.3,1,1.3,0,1.3,0L10.7,0z M9.3,2L2.7,2L2.7,17L9.3,17L9.3,2z',
+    handleSize: '90%',
+    handleStyle: {
+      color: {
+        type: 'linear',
+        x: 0,
+        y: 0,
+        x2: 0,
+        y2: 1,
+        colorStops: [
+          { offset: 0, color: '#5b8cff' },
+          { offset: 1, color: '#3b71ff' }
+        ]
+      },
+      borderColor: '#3b71ff',
+      borderWidth: 1,
+      shadowBlur: 8,
+      shadowColor: 'rgba(59, 113, 255, 0.45)'
+    },
+    moveHandleStyle: {
+      color: '#806af5',
+      borderColor: '#9b87f5'
+    },
+    dataBackground: {
+      lineStyle: { color: 'rgba(59, 113, 255, 0.22)' },
+      areaStyle: { color: 'rgba(59, 113, 255, 0.05)' }
+    },
+    selectedDataBackground: {
+      lineStyle: { color: 'rgba(128, 106, 245, 0.45)' },
+      areaStyle: { color: 'rgba(128, 106, 245, 0.1)' }
+    },
+    textStyle: { color: t.textColor, fontSize: getChartFontSize('label') }
+  }
+}
 
 const tooltipInfo = ref({
   visible: false,
@@ -268,15 +398,24 @@ const renderChart = () => {
 
 const initFullOption = () => {
   const { categoryData, values, volumes, ma5, ma10, ma20 } = splitData(props.data)
-  
+  const t = getChartTheme()
+  const axisFont = getChartFontSize('axis')
+  const labelFont = getChartFontSize('label')
+
   const candlestickData = values.map(val => ({ value: val }))
   const startRatio = props.data.length > 50 ? (1 - 50 / props.data.length) * 100 : 0
 
   const option = {
-    tooltip: { show: false }, // 关闭原生 tooltip
+    backgroundColor: 'transparent',
+    tooltip: { show: false },
     axisPointer: {
       link: { xAxisIndex: 'all' },
-      label: { backgroundColor: '#777' }
+      label: {
+        backgroundColor: t.backgroundColor,
+        color: t.textColor,
+        borderColor: t.axisLineColor,
+        fontSize: labelFont
+      }
     },
     dataZoom: [
       {
@@ -285,28 +424,7 @@ const initFullOption = () => {
         start: startRatio,
         end: 100
       },
-      {
-        show: true,
-        xAxisIndex: [0, 1],
-        type: 'slider',
-        brushSelect: false,
-        bottom: '5%',
-        height: '24px',
-        start: startRatio,
-        end: 100,
-        backgroundColor: '#e6f2ff', // 浅蓝条背景
-        fillerColor: 'rgba(64,158,255,0.4)', // 蓝条主色
-        borderColor: '#90bbed',
-        handleIcon: 'path://M10.7,0C10.7,0,10.7,1,10.7,1C11.5,1,12,1.5,12,2.3L12,16.7C12,17.5,11.5,18,10.7,18C10.7,18,10.7,19,10.7,19L1.3,19C1.3,19,1.3,18,1.3,18C0.5,18,0,17.5,0,16.7L0,2.3C0,1.5,0.5,1,1.3,1C1.3,1,1.3,0,1.3,0L10.7,0z M9.3,2L2.7,2L2.7,17L9.3,17L9.3,2z',
-        handleSize: '80%',
-        handleStyle: {
-          color: '#409EFF',
-          shadowBlur: 3,
-          shadowColor: 'rgba(0, 0, 0, 0.6)',
-          shadowOffsetX: 2,
-          shadowOffsetY: 2
-        }
-      }
+      buildDataZoomSlider(startRatio)
     ],
     grid: [
       {
@@ -319,7 +437,7 @@ const initFullOption = () => {
         left: '5%',
         right: '5%',
         top: '65%',
-        height: '20%'
+        height: '18%'
       }
     ],
     xAxis: [
@@ -327,8 +445,9 @@ const initFullOption = () => {
         type: 'category',
         data: categoryData,
         boundaryGap: false,
-        axisLine: { onZero: false },
-        splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } },
+        axisLine: { onZero: false, lineStyle: { color: t.axisLineColor } },
+        splitLine: { show: true, lineStyle: { type: 'dashed', color: t.splitLineColor } },
+        axisLabel: { color: t.textColor, fontSize: axisFont },
         min: 'dataMin',
         max: 'dataMax'
       },
@@ -337,9 +456,9 @@ const initFullOption = () => {
         gridIndex: 1,
         data: categoryData,
         boundaryGap: false,
-        axisLine: { onZero: false },
+        axisLine: { onZero: false, lineStyle: { color: t.axisLineColor } },
         axisTick: { show: false },
-        splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } },
+        splitLine: { show: true, lineStyle: { type: 'dashed', color: t.splitLineColor } },
         axisLabel: { show: false },
         min: 'dataMin',
         max: 'dataMax'
@@ -349,22 +468,25 @@ const initFullOption = () => {
       {
         scale: true,
         splitArea: { show: false },
-        splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } }
+        splitLine: { show: true, lineStyle: { type: 'dashed', color: t.splitLineColor } },
+        axisLabel: { color: t.textColor, fontSize: axisFont }
       },
       {
         scale: true,
         gridIndex: 1,
         splitNumber: 2,
-        axisLabel: { 
+        axisLabel: {
           show: true,
-          formatter: function (value) {
-            if (value === 0) return '0万';
-            return Math.round(value / 10000) + '万';
+          color: t.textColor,
+          fontSize: labelFont,
+          formatter(value) {
+            if (value === 0) return '0万'
+            return `${Math.round(value / 10000)}万`
           }
         },
         axisLine: { show: false },
         axisTick: { show: false },
-        splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } }
+        splitLine: { show: true, lineStyle: { type: 'dashed', color: t.splitLineColor } }
       }
     ],
     series: [
@@ -503,9 +625,17 @@ onMounted(() => {
     renderChart()
   }
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(() => {
+    if (chartInstance.value && props.data?.length) {
+      initFullOption()
+      updateChartStyle()
+    }
+  })
 })
 
 onBeforeUnmount(() => {
+  removeThemeListener?.()
+  removeThemeListener = null
   if (chartInstance.value) {
     chartInstance.value.dispose()
     chartInstance.value = null
@@ -514,31 +644,37 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+.chart-canvas {
+  width: 100%;
+  height: 100%;
+}
+
 .custom-tooltip {
   position: absolute;
   z-index: 999;
-  background: white;
-  border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
-  border: 1px solid #ebeeef;
-  width: 200px;
-  padding: 12px;
-  pointer-events: auto; /* 允许点击内部按钮 */
+  background: var(--card-bg-color);
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 1px rgba(88, 166, 255, 0.25),
+    0 8px 24px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--dash-grid-border);
+  width: 240px;
+  padding: 14px 16px;
+  pointer-events: auto;
 }
 
 .tooltip-header {
-  font-weight: bold;
-  font-size: 14px;
-  border-bottom: 1px solid #ebeef5;
+  font-weight: 700;
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
+  border-bottom: 1px solid var(--dash-grid-border);
   padding-bottom: 8px;
   margin-bottom: 8px;
-  display: flex;
-  justify-content: space-between;
 }
 
 .tooltip-body {
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
 }
 
 .info-row {
@@ -548,29 +684,34 @@ onBeforeUnmount(() => {
 }
 
 .info-row .label {
-  color: #666;
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .info-row .value {
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .default-color {
-  color: #333;
+  color: var(--text-color-primary);
 }
 
 .text-danger {
-  color: #ec0000;
+  color: #f56c6c;
 }
 
 .text-success {
-  color: #00da3c;
+  color: #67c23a;
 }
 
 .tooltip-footer {
   margin-top: 12px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--dash-grid-border);
   padding-top: 12px;
+
+  :deep(.el-button) {
+    font-size: var(--dash-content-sm);
+  }
 }
 
 .btn-block {
@@ -580,8 +721,8 @@ onBeforeUnmount(() => {
 
 .no-hotspot-tip {
   text-align: center;
-  color: #999;
-  font-size: 12px;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
   padding: 4px 0;
 }
 </style>

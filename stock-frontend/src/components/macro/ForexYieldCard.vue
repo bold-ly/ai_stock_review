@@ -179,13 +179,13 @@ const handleYieldClick = (country, val) => {
   background-color: rgba(255,255,255,0.1);
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
   margin-right: 8px;
 }
 
 .dxy-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
 }
 
@@ -195,24 +195,24 @@ const handleYieldClick = (country, val) => {
   color: #e6a23c;
   padding: 2px 8px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .dxy-value {
-  font-size: 32px;
+  font-size: 36px;
   font-weight: bold;
   font-family: Arial, sans-serif;
   margin-bottom: 8px;
 }
 
 .dxy-desc {
-  font-size: 12px;
+  font-size: 14px;
   color: rgba(255,255,255,0.6);
   margin-bottom: auto;
 }
 
 .dxy-footer {
-  font-size: 12px;
+  font-size: 14px;
   color: rgba(255,255,255,0.6);
 }
 
@@ -229,8 +229,8 @@ const handleYieldClick = (country, val) => {
   justify-content: space-between;
   align-items: center;
   font-weight: bold;
-  font-size: 14px;
-  color: #303133;
+  font-size: 16px;
+  color: var(--text-color-primary);
 }
 
 .header-left {
@@ -239,11 +239,11 @@ const handleYieldClick = (country, val) => {
 }
 
 .cn-badge {
-  background-color: #f0f2f5;
-  color: #909399;
+  background-color: var(--dash-box-hover);
+  color: var(--text-color-secondary);
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
   margin-right: 8px;
 }
@@ -251,7 +251,7 @@ const handleYieldClick = (country, val) => {
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 13px;
+  font-size: 15px;
   color: #409eff;
   cursor: pointer;
 }
@@ -264,7 +264,7 @@ const handleYieldClick = (country, val) => {
 .header-icon {
   margin-right: 8px;
   color: #67c23a;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .rmb-grid {
@@ -275,7 +275,7 @@ const handleYieldClick = (country, val) => {
 }
 
 .rmb-item {
-  background-color: #f8f9fb;
+  background-color: var(--dash-box-bg);
   border-radius: 6px;
   padding: 16px;
   display: flex;
@@ -289,25 +289,25 @@ const handleYieldClick = (country, val) => {
 }
 
 .rmb-label {
-  font-size: 13px;
-  color: #909399;
+  font-size: 15px;
+  color: var(--text-color-secondary);
 }
 
 .rmb-market {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .rmb-value {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 4px;
 }
 
 .rmb-change {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
   display: flex;
   align-items: center;
@@ -327,7 +327,7 @@ const handleYieldClick = (country, val) => {
 
 .yield-box {
   flex: 1;
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
   display: flex;
@@ -341,25 +341,25 @@ const handleYieldClick = (country, val) => {
 }
 
 .yield-country {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
 }
 
 .yield-market {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .yield-val {
-  font-size: 28px;
+  font-size: 32px;
   font-weight: bold;
-  color: #1f2d3d;
+  color: var(--dash-number);
   margin-bottom: 4px;
 }
 
 .yield-change {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: bold;
   display: flex;
   align-items: center;
@@ -367,7 +367,8 @@ const handleYieldClick = (country, val) => {
 }
 
 .yield-spread-box {
-  background-color: #ffffff;
+  background-color: var(--dash-metric-bg);
+  border: 1px solid var(--dash-metric-border);
   border-radius: 4px;
   padding: 8px 12px;
   display: flex;
@@ -377,12 +378,12 @@ const handleYieldClick = (country, val) => {
 }
 
 .spread-label {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
 }
 
 .spread-val {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: bold;
 }
 

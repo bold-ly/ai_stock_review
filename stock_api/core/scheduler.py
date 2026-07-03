@@ -690,6 +690,27 @@ async def _job_dt_pool_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  全市场个股日 K 线同步 — 启动时 + 盘后定时
+# ══════════════════════════════════════════════════════════════
+
+async def _job_stock_kline_sync():
+    """同步全市场个股日 K 线到 stock_kline_daily 表"""
+    try:
+        from services.stock_kline_sync_service import stock_kline_sync_service
+        logger.info("[定时] 开始全市场个股K线同步...")
+        stats = await stock_kline_sync_service.sync_all_stocks()
+        if stats.get("skipped"):
+            logger.info("[定时] 个股K线同步跳过（已有任务在运行）")
+        else:
+            logger.info(
+                f"[定时] 个股K线同步结束: 成功 {stats.get('success', 0)}, "
+                f"失败 {stats.get('failed', 0)}, 写入 {stats.get('saved_rows', 0)} 条"
+            )
+    except Exception as e:
+        logger.error(f"[定时] 个股K线同步失败: {e}", exc_info=True)
+
+
+# ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
 
@@ -896,6 +917,15 @@ def start_scheduler():
         id='job_anomaly_monitor_aggregate',
         name='严重异动监控数据计算与缓存',
         replace_existing=True
+    )
+
+    # 盘后同步全市场个股 K 线（工作日 16:00）
+    scheduler.add_job(
+        _job_stock_kline_sync,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=0),
+        id='job_stock_kline_sync',
+        name='全市场个股K线入库',
+        replace_existing=True,
     )
 
     scheduler.start()

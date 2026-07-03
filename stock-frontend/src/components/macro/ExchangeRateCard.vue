@@ -76,13 +76,13 @@ const handleHeaderClick = () => {
 
 .header-icon {
   margin-right: 8px;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .header-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .hover-show-detail {
@@ -104,7 +104,7 @@ const handleHeaderClick = () => {
 
 .rate-item {
   flex: 1;
-  background-color: #f9fafc;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
 }
@@ -117,26 +117,26 @@ const handleHeaderClick = () => {
 }
 
 .currency-pair {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
 }
 
 .market-tag {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
   font-weight: bold;
 }
 
 .rate-value {
-  font-size: 24px;
+  font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }
 
 .rate-change {
-  font-size: 12px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   font-weight: bold;

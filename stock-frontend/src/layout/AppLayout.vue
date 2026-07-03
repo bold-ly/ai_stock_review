@@ -38,11 +38,11 @@ const { collapsed } = useMenu()
   display: flex;
   height: 100vh;
   overflow: hidden;
-  background: #f0f2f5;
+  background: var(--bg-color);
 }
 
 .layout-right {
-  margin-left: 220px;
+  margin-left: 236px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -59,5 +59,8 @@ const { collapsed } = useMenu()
   overflow: auto;
   display: flex;
   flex-direction: column;
+  background: var(--page-bg-color);
+  border-top: 2px solid var(--content-top-border, transparent);
+  box-shadow: inset 0 3px 6px var(--content-top-highlight, transparent);
 }
 </style>

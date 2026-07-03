@@ -1,12 +1,6 @@
 <template>
-  <div class="overview-bar">
-    <!-- 左侧：日期 + 新闻数 -->
-    <div class="overview-left">
-      <div class="date-block">
-        <div class="date-label">分析日期</div>
-        <div class="date-value">{{ marketProfile?.analysisDate || '-' }}</div>
-      </div>
-      <div class="divider-v"></div>
+  <div class="overview-content">
+    <div class="overview-grid">
       <div class="count-block">
         <div class="count-label">新闻数量</div>
         <div class="count-value">
@@ -15,8 +9,7 @@
         </div>
         <div class="count-change" :class="changeClass">{{ changeLabel }}</div>
       </div>
-      <div class="divider-v"></div>
-      <!-- 情绪综合指数 -->
+
       <div class="sentiment-block">
         <div class="sentiment-header">
           <span class="sentiment-label">市场情绪指数</span>
@@ -40,10 +33,7 @@
           <span class="break-neg">消极 {{ sentimentIndex?.negativePct ?? 0 }}%</span>
         </div>
       </div>
-    </div>
 
-    <!-- 右侧：AI 研判 + 风险 -->
-    <div class="overview-right">
       <div class="ai-conclusion-card">
         <div class="ai-card-header">
           <span class="ai-icon">AI</span>
@@ -51,6 +41,7 @@
         </div>
         <p class="ai-text">{{ marketProfile?.conclusion || '暂无分析结论' }}</p>
       </div>
+
       <div class="risk-card">
         <div class="risk-header">
           <span class="risk-icon">⚡</span>
@@ -157,45 +148,48 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.overview-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 16px;
-  background: #fff;
-  border-radius: 10px;
-  padding: 20px 24px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.04);
-  margin-bottom: 16px;
+.overview-content {
+  width: 100%;
 }
 
-/* ====== 左侧 ====== */
-.overview-left {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 24px;
+.overview-grid {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(180px, 1.1fr) 170px;
+  align-items: stretch;
+}
+
+.overview-grid > * {
+  position: relative;
+  padding: 18px 20px;
   min-width: 0;
 }
 
-.date-block, .count-block {
+.overview-grid > *:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: 0;
+  bottom: 12px;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 新闻数量 */
+.count-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
   flex-shrink: 0;
+  justify-content: center;
 }
 
-.date-label, .count-label {
-  font-size: 11px;
-  color: #909399;
-  text-transform: uppercase;
+.count-label {
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
   letter-spacing: 0.5px;
-}
-
-.date-value {
-  font-size: 15px;
-  font-weight: 700;
-  color: #1a1a2e;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .count-value {
@@ -205,65 +199,50 @@ onMounted(() => {
 }
 
 .count-num {
-  font-size: 32px;
+  font-size: var(--dash-number-stat);
   font-weight: 800;
-  color: #1a1a2e;
+  color: var(--dash-number);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   line-height: 1;
 }
 
 .count-unit {
-  font-size: 13px;
-  color: #909399;
+  font-size: var(--dash-content);
+  color: var(--dash-text-sub);
 }
 
 .count-change {
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   font-weight: 600;
   line-height: 1;
 }
 
-.change-up {
-  color: #18a058;
-}
-
-.change-down {
-  color: #d93026;
-}
-
-.change-flat {
-  color: #909399;
-}
-
-.divider-v {
-  width: 1px;
-  height: 48px;
-  background: #e8eaed;
-  flex-shrink: 0;
-}
+.change-up { color: #18a058; }
+.change-down { color: #d93026; }
+.change-flat { color: var(--dash-text-sub); }
 
 /* 情绪指数 */
 .sentiment-block {
-  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 0;
+  justify-content: center;
 }
 
 .sentiment-header {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .sentiment-label {
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--dash-label);
+  color: var(--dash-text-label);
 }
 
 .sentiment-level {
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 4px;
@@ -275,8 +254,8 @@ onMounted(() => {
 }
 
 .level-neutral {
-  background: rgba(144, 147, 153, 0.12);
-  color: #909399;
+  background: rgba(64, 158, 255, 0.1);
+  color: var(--dash-text-sub);
 }
 
 .level-cautious {
@@ -285,7 +264,7 @@ onMounted(() => {
 }
 
 .trend-tag {
-  font-size: 11px;
+  font-size: var(--dash-content-sm);
   padding: 2px 6px;
   border-radius: 4px;
   display: inline-flex;
@@ -304,12 +283,12 @@ onMounted(() => {
 }
 
 .trend-flat {
-  background: rgba(144, 147, 153, 0.1);
-  color: #909399;
+  background: rgba(64, 158, 255, 0.08);
+  color: var(--dash-text-sub);
 }
 
 .trend-arrow {
-  font-size: 10px;
+  font-size: var(--dash-content-sm);
 }
 
 .sentiment-progress-wrap {
@@ -321,7 +300,7 @@ onMounted(() => {
 .sentiment-progress {
   flex: 1;
   height: 8px;
-  background: #f0f2f5;
+  background: var(--dash-box-bg);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -342,9 +321,9 @@ onMounted(() => {
 }
 
 .progress-score {
-  font-size: 22px;
+  font-size: var(--dash-number-stat);
   font-weight: 800;
-  color: #1a1a2e;
+  color: var(--dash-number);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   min-width: 36px;
   text-align: right;
@@ -353,29 +332,21 @@ onMounted(() => {
 .sentiment-breakdown {
   display: flex;
   gap: 16px;
-  font-size: 11px;
+  font-size: var(--dash-content-sm);
 }
 
 .break-pos { color: #e8422d; }
-.break-neu { color: #909399; }
+.break-neu { color: var(--dash-text-sub); }
 .break-neg { color: #2E9E44; }
 
-/* ====== 右侧 ====== */
-.overview-right {
-  display: flex;
-  gap: 12px;
-  flex-shrink: 0;
-  width: 440px;
-}
-
+/* AI 研判 */
 .ai-conclusion-card {
-  flex: 1;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border-radius: 8px;
-  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 0;
   position: relative;
   overflow: hidden;
 }
@@ -405,34 +376,32 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   font-weight: 800;
   color: #fff;
   letter-spacing: -0.5px;
 }
 
 .ai-title {
-  font-size: 13px;
+  font-size: var(--dash-label);
   font-weight: 700;
   color: #fff;
 }
 
 .ai-text {
-  font-size: 12px;
+  font-size: var(--dash-content);
   color: rgba(255,255,255,0.9);
   line-height: 1.6;
   margin: 0;
 }
 
+/* 风险提示 */
 .risk-card {
-  width: 170px;
-  background: linear-gradient(135deg, #fff5f5, #fffbf5);
-  border: 1px solid rgba(245, 108, 108, 0.15);
-  border-radius: 8px;
-  padding: 14px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  justify-content: center;
+  background: var(--news-risk-bg);
 }
 
 .risk-header {
@@ -442,44 +411,96 @@ onMounted(() => {
 }
 
 .risk-icon {
-  font-size: 14px;
+  font-size: var(--dash-content);
 }
 
 .risk-title {
-  font-size: 13px;
+  font-size: var(--dash-label);
   font-weight: 700;
   color: #e8422d;
 }
 
 .risk-text {
-  font-size: 11px;
-  color: #606266;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-sub);
   line-height: 1.6;
   margin: 0;
 }
 
 /* ====== Responsive ====== */
 @media (max-width: 1400px) {
-  .overview-bar {
-    flex-direction: column;
-    gap: 12px;
+  .overview-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
-  .overview-right {
-    width: 100%;
+  .sentiment-block {
+    grid-column: span 1;
+  }
+  .ai-conclusion-card {
+    grid-column: span 1;
+  }
+  .count-block::after,
+  .sentiment-block::after {
+    display: block;
+  }
+  .sentiment-block:nth-child(2n)::after {
+    display: none;
+  }
+  .count-block:nth-child(-n + 2)::before,
+  .sentiment-block:nth-child(-n + 2)::before {
+    content: '';
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  .ai-conclusion-card::before,
+  .risk-card::before {
+    display: none;
   }
 }
 
-@media (max-width: 768px) {
-  .overview-left {
-    flex-wrap: wrap;
-    gap: 12px;
+@media (max-width: 900px) {
+  .overview-grid {
+    grid-template-columns: 1fr 1fr;
   }
-  .divider-v { display: none; }
-  .overview-right {
-    flex-direction: column;
+  .sentiment-block {
+    grid-column: 1 / -1;
   }
-  .risk-card {
-    width: 100%;
+  .sentiment-block::after {
+    display: block;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 0;
+    width: auto;
+    height: 3px;
+    background: var(--dash-grid-h-line);
+  }
+}
+
+@media (max-width: 600px) {
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .overview-grid > *::after {
+    top: auto !important;
+    left: 12px !important;
+    right: 12px !important;
+    bottom: 0 !important;
+    width: auto !important;
+    height: 3px !important;
+    background: var(--dash-grid-h-line) !important;
+  }
+  .overview-grid > *:last-child::after {
+    display: none;
+  }
+  .sentiment-block,
+  .ai-conclusion-card {
+    grid-column: 1;
   }
 }
 </style>

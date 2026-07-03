@@ -59,10 +59,10 @@ defineEmits(['buy'])
 <style scoped>
 .plan-card {
   position: relative;
-  background: #fff;
+  background: var(--capital-surface-bg);
   border-radius: 12px;
   padding: 30px 20px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   transition: all 0.3s ease;
   display: flex;
   flex-direction: column;
@@ -108,7 +108,7 @@ defineEmits(['buy'])
 }
 
 .tag-super {
-  background: #fdf6ec;
+  background: rgba(230, 162, 60, 0.15);
   color: #e6a23c;
 }
 
@@ -132,13 +132,12 @@ defineEmits(['buy'])
   margin-bottom: 20px;
 }
 
-/* SVIP 特殊徽章颜色 */
 .vip-badge.svip {
   background: linear-gradient(135deg, #6b52ae, #483382);
 }
 
 .price-box {
-  color: #303133;
+  color: var(--text-color-primary);
   margin-bottom: 10px;
 }
 
@@ -154,12 +153,12 @@ defineEmits(['buy'])
 
 .unit {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .subtitle {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .features-list {
@@ -173,7 +172,7 @@ defineEmits(['buy'])
   gap: 10px;
   margin-bottom: 16px;
   font-size: 13px;
-  color: #606266;
+  color: var(--text-color-regular);
   line-height: 1.5;
 }
 
@@ -198,13 +197,14 @@ defineEmits(['buy'])
 }
 
 .btn-normal {
-  background: #fdf6ec;
+  background: rgba(230, 162, 60, 0.15);
   color: #e6a23c;
+  border: 1px solid rgba(230, 162, 60, 0.35);
 }
 
 .btn-normal:hover {
-  background: #f5dab1;
-  color: #d38f2a;
+  background: rgba(230, 162, 60, 0.25);
+  color: #e6a23c;
 }
 
 .btn-recommend {

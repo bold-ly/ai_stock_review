@@ -100,7 +100,7 @@ const handleClick = (item) => {
 .header-icon {
   margin-right: 8px;
   color: #409eff;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .insights-container {
@@ -110,7 +110,7 @@ const handleClick = (item) => {
 
 .insight-item {
   flex: 1;
-  background-color: #f8f9fb;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
   transition: transform 0.2s, box-shadow 0.2s;
@@ -120,11 +120,12 @@ const handleClick = (item) => {
 .insight-item:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  background-color: var(--dash-box-hover);
 }
 
 .insight-label {
-  font-size: 12px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
@@ -135,19 +136,19 @@ const handleClick = (item) => {
 }
 
 .insight-icon {
-  font-size: 20px;
+  font-size: 22px;
   margin-right: 8px;
 }
 
 .insight-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .insight-desc {
-  font-size: 13px;
-  color: #606266;
+  font-size: 15px;
+  color: var(--text-color-regular);
   line-height: 1.5;
 }
 </style>

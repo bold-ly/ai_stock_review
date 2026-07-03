@@ -30,7 +30,7 @@
         </div>
 
         <span class="hint-text">
-          显示从选择日期开始的8个交易日涨停龙头数据 点击股票代码跳转K线
+          显示从选择日期开始的5个交易日涨停龙头数据 点击股票代码跳转K线
         </span>
       </div>
     </div>
@@ -49,7 +49,7 @@
         <div class="columns-wrapper">
           <div 
             class="day-column" 
-            v-for="(col, index) in tableData" 
+            v-for="(col, index) in sortedTableData" 
             :key="col.date"
           >
             <!-- 列头 -->
@@ -80,7 +80,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
 const props = defineProps({
   isPreview: {
@@ -132,6 +132,7 @@ const fetchData = async (silent = false) => {
     const res = await getLeaderLimitUpData({ 
       date: currentDate.value, 
       type: stockType.value,
+      days: 5,
       force_refresh: !silent
     })
     if (res.code === 200 || res.success) {
@@ -146,7 +147,6 @@ const fetchData = async (silent = false) => {
 }
 
 const handleCardClick = (stock) => {
-  // 如果再次点击已选中的股票，则取消选中
   if (selectedStockCode.value === stock.code) {
     selectedStockCode.value = ''
     selectedSectors.value = []
@@ -155,6 +155,26 @@ const handleCardClick = (stock) => {
     selectedSectors.value = stock.sectors || []
   }
 }
+
+// 排序：点击某只股票后，同板块的股票在各列中排到最前面
+const sortedTableData = computed(() => {
+  if (!selectedStockCode.value || !selectedSectors.value.length) {
+    return tableData.value
+  }
+  return tableData.value.map(col => {
+    const matched = []
+    const unmatched = []
+    for (const stock of col.stocks) {
+      const hasCommon = stock.sectors && stock.sectors.some(s => selectedSectors.value.includes(s))
+      if (hasCommon || stock.code === selectedStockCode.value) {
+        matched.push(stock)
+      } else {
+        unmatched.push(stock)
+      }
+    }
+    return { ...col, stocks: [...matched, ...unmatched] }
+  })
+})
 
 const handleHighlightModeChange = () => {
   // 切换模式时可以清空选中状态，或者保留当前状态重新计算高亮
@@ -190,13 +210,15 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background-color: #f5f7fa;
-  min-height: 100%;
+  background-color: var(--page-bg-color);
+  min-height: 100vh;
+  padding-bottom: 20px;
 }
 
 .header-actions {
-  background-color: #fff;
-  padding: 12px 20px;
+  background-color: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
+  padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
 }
@@ -204,110 +226,111 @@ onBeforeUnmount(() => {
 .action-left {
   display: flex;
   align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .date-picker-single {
   width: 150px;
-  margin-left: 8px;
 }
 
 .auto-refresh-wrapper {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f4f4f5;
-  padding: 4px 12px;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
+  padding: 6px 14px;
   border-radius: 20px;
 }
 
 .hint-text {
-  margin-left: 16px;
-  font-size: 13px;
-  color: #909399;
+  font-size: 14px;
+  color: var(--text-color-secondary);
+}
+
+.text-muted {
+  color: var(--text-color-secondary);
 }
 
 .data-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  /* 面板铺满剩余高度 */
-  flex: 1; 
 }
 
 .panel-toolbar {
-  padding: 12px 20px;
-  border-bottom: 1px solid #ebeef5;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-color-lighter);
+  color: var(--text-color-regular);
 }
 
 .scroll-container {
   overflow-x: auto;
-  overflow-y: hidden;
   padding: 16px 20px;
-  flex: 1;
 }
 
 .columns-wrapper {
   display: flex;
-  gap: 16px;
-  min-width: max-content;
+  gap: 20px;
+  width: 100%;
 }
 
 .day-column {
-  width: 220px;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 200px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #ebeef5;
-  border-radius: 6px;
-  background: #fafafa;
+  border: 1px solid var(--border-color-lighter);
+  border-radius: 8px;
+  background: var(--dash-box-bg);
 }
 
 .column-header {
-  padding: 12px;
+  padding: 16px 14px;
   text-align: center;
-  border-bottom: 1px solid #ebeef5;
-  background: #fff;
-  border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid var(--border-color-lighter);
+  background: var(--capital-surface-bg);
+  border-radius: 8px 8px 0 0;
 }
 
 .date-info {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .calendar-icon {
   color: #409eff;
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .date-text {
-  font-size: 15px;
-  font-weight: bold;
+  font-size: 16px;
+  font-weight: 700;
   color: #409eff;
 }
 
 .latest-tag {
   background-color: #f56c6c;
   color: #fff;
-  font-size: 10px;
-  padding: 2px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
   border-radius: 4px;
 }
 
 .total-text {
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: 13px;
+  color: var(--text-color-secondary);
 }
 
 .cards-list {
-  padding: 12px;
-  overflow-y: auto;
-  max-height: calc(100vh - 280px); /* 预估高度以便内部滚动 */
+  padding: 14px;
 }
 </style>

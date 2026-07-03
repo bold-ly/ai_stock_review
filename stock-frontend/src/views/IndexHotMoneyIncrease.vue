@@ -1,64 +1,62 @@
 <template>
-  <div class="custom-container">
-    <!-- 顶部操作栏 -->
-    <div class="header-actions">
-      <div class="left-controls">
-        <span class="control-label">结束日期</span>
-        <el-date-picker
-          v-model="currentDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          class="date-picker input-control"
-          :clearable="false"
-          @change="handleFilterChange"
-        />
-        <span class="control-label ml-16">分析天数</span>
-        <el-select
-          v-model="statDays"
-          class="days-select input-control"
-          @change="handleFilterChange"
-        >
-          <el-option label="5天" :value="5" />
-          <el-option label="10天" :value="10" />
-          <el-option label="30天" :value="30" />
-        </el-select>
-
-        <el-button
-          type="primary"
-          @click="refreshData"
-          class="refresh-btn ml-16"
-          :loading="loading"
-        >
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
-        
-        <span class="range-display-text ml-16" v-if="dateRangeText">
-          查询周期: <span class="highlight-text">{{ statDays }}天</span>, 分析日期: <span class="highlight-text">{{ dateRangeText }}</span>
-        </span>
+  <div class="index-hot-money-page">
+    <header class="page-header">
+      <div class="page-header-inner">
+        <div class="header-left">
+          <h1 class="page-title">市场总涨幅</h1>
+          <span class="page-subtitle">区间涨幅 · 板块明细 · 行业资金</span>
+        </div>
+        <div class="header-right">
+          <el-radio-group v-model="activeView" class="view-radio-group" @change="handleViewChange">
+            <el-radio-button label="market">市场总涨幅分析</el-radio-button>
+            <el-radio-button label="industry">资金行业分析</el-radio-button>
+          </el-radio-group>
+        </div>
       </div>
-      <div class="right-controls">
-        <!-- 切换主模块视图 -->
-        <el-radio-group v-model="activeView" class="view-radio-group" @change="handleViewChange">
-          <el-radio-button label="market">市场总涨幅分析</el-radio-button>
-          <el-radio-button label="industry">资金行业分析</el-radio-button>
-        </el-radio-group>
+      <div class="page-toolbar">
+        <div class="toolbar-left">
+          <span class="ctrl-label">结束日期</span>
+          <el-date-picker
+            v-model="currentDate"
+            type="date"
+            placeholder="选择日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            class="filter-date-picker"
+            :clearable="false"
+            @change="handleFilterChange"
+          />
+          <span class="ctrl-label">分析天数</span>
+          <el-select
+            v-model="statDays"
+            class="days-select"
+            @change="handleFilterChange"
+          >
+            <el-option label="5天" :value="5" />
+            <el-option label="10天" :value="10" />
+            <el-option label="30天" :value="30" />
+          </el-select>
+          <button class="header-action-btn primary" :disabled="loading" @click="refreshData">
+            <el-icon v-if="!loading"><Refresh /></el-icon>
+            刷新
+          </button>
+        </div>
       </div>
-    </div>
+    </header>
 
-    <!-- 视图1: 市场总涨幅分析 -->
-    <div v-if="activeView === 'market'" class="content-panel" v-loading="loading">
-      <div class="panel-sub-header">
+    <!-- 市场总涨幅分析 -->
+    <section v-if="activeView === 'market'" class="content-panel" v-loading="loading">
+      <div class="panel-header">
         <el-tabs v-model="activeSubTab" class="sub-tabs" @tab-change="handleSubTabChange">
           <el-tab-pane label="市场详情" name="details" />
           <el-tab-pane label="市场涨幅" name="increase" />
         </el-tabs>
         <div class="panel-extra">
-          <span class="tips-text" v-if="activeSubTab === 'increase'">显示市场总涨幅前 50 名个股</span>
-          <el-button class="export-btn" plain type="primary" @click="handleExport">
-            <el-icon class="mr-4"><Download /></el-icon>导出
-          </el-button>
+          <span class="panel-hint" v-if="activeSubTab === 'increase'">显示市场总涨幅前 50 名个股</span>
+          <button class="header-action-btn" @click="handleExport">
+            <el-icon><Download /></el-icon>
+            导出
+          </button>
         </div>
       </div>
 
@@ -74,7 +72,7 @@
           <el-table-column type="expand">
             <template #default="props">
               <div class="nested-table-wrapper">
-                <el-table :data="props.row.stocks" size="small" border class="inner-table">
+                <el-table :data="props.row.stocks" border class="inner-table">
                   <el-table-column prop="stockCode" label="股票代码" min-width="90">
                     <template #default="scope">
                       <span class="stock-code-clickable">{{ scope.row.stockCode }}</span>
@@ -97,7 +95,7 @@
                   <el-table-column prop="circulatingValue" label="实际流通" min-width="100" />
                   <el-table-column prop="appearances" label="上榜" min-width="80">
                     <template #default="scope">
-                      <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" size="small" type="danger">
+                      <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" type="danger" class="appear-tag">
                         {{ scope.row.appearances }}
                       </el-tag>
                       <span v-else>-</span>
@@ -159,7 +157,7 @@
           <el-table-column prop="circulatingValue" label="实际流通" width="120" />
           <el-table-column prop="appearances" label="上榜" width="100" align="center">
             <template #default="scope">
-              <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" size="small" type="danger">
+              <el-tag v-if="scope.row.appearances && scope.row.appearances !== '-'" type="danger" class="appear-tag">
                 {{ scope.row.appearances }}
               </el-tag>
               <span v-else>-</span>
@@ -169,7 +167,6 @@
         </el-table>
       </div>
 
-      <!-- 分页组件 -->
       <div class="pagination-wrapper">
         <span class="total-text">共 {{ total }} 条</span>
         <el-pagination
@@ -182,75 +179,80 @@
           @current-change="handleCurrentChange"
         />
       </div>
-    </div>
+    </section>
 
-    <!-- 视图2: 资金行业分析 -->
-    <div v-else class="content-panel" v-loading="loading">
-      <div class="panel-sub-header">
+    <!-- 资金行业分析 -->
+    <section v-else class="content-panel industry-panel" v-loading="loading">
+      <div class="panel-header industry-header">
         <div class="sort-selector-row">
-          <el-radio-group v-model="sortBy" size="small" class="sort-btn-group" @change="handleSortChange">
+          <el-radio-group v-model="sortBy" class="sort-btn-group" @change="handleSortChange">
             <el-radio-button label="turnover">按成交额</el-radio-button>
             <el-radio-button label="net_inflow">按主力净额</el-radio-button>
             <el-radio-button label="increase">按涨幅</el-radio-button>
           </el-radio-group>
-          <span class="interact-tip ml-16">
-            <el-icon class="mr-4"><InfoFilled /></el-icon> 单击高亮同板块
-          </span>
-        </div>
-        <div class="panel-extra">
-          <span class="tips-text">
-            显示从结束日期开始往前 7 个交易日的行业资金流向 ({{ sortTypeText }}排序)
+          <span class="interact-tip" :class="{ active: highlightedSectorName }">
+            <el-icon><InfoFilled /></el-icon>
+            单击高亮同板块
+            <em v-if="highlightedSectorName">· {{ highlightedSectorName }}</em>
           </span>
         </div>
       </div>
 
-      <!-- 7日流动分析格栅 -->
-      <div class="industry-grid-container">
+      <div
+        class="industry-grid-container"
+        :class="{ 'is-highlight-active': !!highlightedSectorName }"
+        :style="{ gridTemplateColumns: `repeat(${industryColumnCount}, minmax(0, 1fr))` }"
+      >
         <div v-for="col in industryData" :key="col.date" class="date-column">
-          <!-- 列头 -->
           <div class="column-header">
             <span>{{ col.date }}</span>
             <span v-if="col.isLatest" class="latest-badge">最新</span>
           </div>
-          
-          <!-- 列卡片容器 -->
+
           <div class="column-cards-container">
             <div
-              v-for="(card, index) in col.sectors"
-              :key="card.name"
+              v-for="card in getSortedSectors(col.sectors)"
+              :key="`${col.date}-${card.name}`"
               class="sector-card"
               :class="{ 'is-highlighted': highlightedSectorName === card.name }"
               @click="handleCardClick(card)"
             >
-              <!-- 排名数字 -->
               <div
                 class="card-icon-box"
                 :class="{
-                  'rank-gold': index === 0,
-                  'rank-silver': index === 1,
-                  'rank-bronze': index === 2
+                  'rank-gold': card.originalRank === 0,
+                  'rank-silver': card.originalRank === 1,
+                  'rank-bronze': card.originalRank === 2,
+                  'rank-highlight': highlightedSectorName === card.name
                 }"
-              >{{ index + 1 }}</div>
-              <!-- 右侧详情 -->
+              >{{ card.originalRank + 1 }}</div>
               <div class="card-body">
-                <div class="card-title">{{ card.name }}</div>
+                <div class="card-title" :title="card.name">{{ card.name }}</div>
                 <div class="card-metrics">
-                  <span class="metric-vol">{{ card.volume }}</span>
-                  <span :class="getPriceColorClass(card.increasePct)">{{ card.increasePct }}</span>
-                  <span :class="getPriceColorClass(card.netAmount)">{{ card.netAmount }}</span>
+                  <div class="metric-item">
+                    <span class="metric-label">成交</span>
+                    <span class="metric-vol metric-value">{{ card.volume }}</span>
+                  </div>
+                  <div class="metric-item">
+                    <span class="metric-label">涨幅</span>
+                    <span class="metric-value" :class="getPriceColorClass(card.increasePct)">{{ card.increasePct }}</span>
+                  </div>
+                  <div class="metric-item">
+                    <span class="metric-label">净额</span>
+                    <span class="metric-value" :class="getPriceColorClass(card.netAmount)">{{ card.netAmount }}</span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-
+    </section>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Download, InfoFilled } from '@element-plus/icons-vue'
 import {
@@ -288,15 +290,30 @@ const pagedTableData = computed(() => {
   return fullTableData.value.slice(start, end)
 })
 
-// 排序中文描述
-const sortTypeText = computed(() => {
-  const map = {
-    turnover: '按成交额',
-    net_inflow: '按主力净额',
-    increase: '按涨幅'
-  }
-  return map[sortBy.value] || '按成交额'
+// 资金行业分析列数（与交易日数量一致，默认 5 列）
+const industryColumnCount = computed(() => {
+  if (industryData.value.length > 0) return industryData.value.length
+  return statDays.value
 })
+
+const getSortedSectors = (sectors = []) => {
+  const withRank = sectors.map((card, idx) => ({
+    ...card,
+    originalRank: idx
+  }))
+
+  if (!highlightedSectorName.value) {
+    return withRank
+  }
+
+  return [...withRank].sort((a, b) => {
+    const aMatch = a.name === highlightedSectorName.value
+    const bMatch = b.name === highlightedSectorName.value
+    if (aMatch && !bMatch) return -1
+    if (!aMatch && bMatch) return 1
+    return a.originalRank - b.originalRank
+  })
+}
 
 // 统一数据拉取
 const fetchData = async () => {
@@ -449,354 +466,496 @@ onMounted(() => {
 })
 </script>
 
-<style scoped>
-.custom-container {
-  padding: 20px;
-  background-color: #f5f7f9;
-  min-height: calc(100vh - 60px);
+<style scoped lang="scss">
+.index-hot-money-page {
+  flex-shrink: 0;
+  width: 100%;
+  min-height: auto;
+  padding: 24px;
+  padding-bottom: 32px;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   box-sizing: border-box;
 }
 
-/* 顶部操作栏 */
-.header-actions {
+.page-header,
+.content-panel {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
+.page-header-inner {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
-  background: #ffffff;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 64px;
   padding: 14px 20px;
-  border-radius: 12px;
-  box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
-.left-controls {
+.page-toolbar {
+  padding: 12px 20px 14px;
+}
+
+.header-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
-.control-label {
-  font-size: 13px;
-  color: #606266;
-  margin-right: 8px;
+.page-title {
+  margin: 0;
+  font-size: var(--dash-card-title);
+  font-weight: 700;
+  color: var(--text-color-primary);
 }
 
-.input-control {
-  width: 140px;
+.page-subtitle {
+  font-size: calc(var(--dash-content) + 1px);
+  color: var(--dash-link);
+  padding-left: 12px;
+  border-left: 2px solid var(--dash-grid-divider);
+}
+
+.header-right,
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.header-right {
+  margin-left: auto;
+}
+
+.ctrl-label {
+  font-size: var(--dash-content);
+  font-weight: 600;
+  color: var(--text-color-primary);
+  white-space: nowrap;
+}
+
+.filter-date-picker {
+  width: 148px;
 }
 
 .days-select {
-  width: 90px;
+  width: 108px;
 }
 
-.ml-16 {
-  margin-left: 16px;
+.filter-date-picker :deep(.el-input__wrapper),
+.days-select :deep(.el-input__wrapper) {
+  background-color: var(--dash-box-bg);
+  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
 }
 
-.mr-4 {
-  margin-right: 4px;
-}
-
-.refresh-btn {
-  background-color: #409eff;
-  border-color: #409eff;
-}
-
-.range-display-text {
-  font-size: 13px;
-  color: #909399;
-}
-
-.highlight-text {
-  color: #303133;
+.filter-date-picker :deep(.el-input__inner),
+.filter-date-picker :deep(input),
+.days-select :deep(.el-input__inner) {
+  color: var(--text-color-primary) !important;
+  font-size: var(--dash-content);
   font-weight: 600;
 }
 
-/* 主视图单选切换组样式 */
-.view-radio-group :deep(.el-radio-button__inner) {
-  border: none !important;
-  background-color: #f4f4f5;
-  color: #606266;
-  padding: 8px 16px;
-  font-size: 13px;
-  border-radius: 20px !important;
-  margin: 0 4px;
-  box-shadow: none !important;
-  transition: all 0.2s;
-}
-
-.view-radio-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
-  background-color: #409eff;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.3) !important;
-}
-
-/* 内容主背板 */
-.content-panel {
-  background: #ffffff;
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-/* 选项卡栏头部布局 */
-.panel-sub-header {
-  display: flex;
-  justify-content: space-between;
+.header-action-btn {
+  display: inline-flex;
   align-items: center;
-  border-bottom: 1px solid #f0f2f5;
-  margin-bottom: 16px;
-  padding-bottom: 2px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-grid-border);
+  background: var(--dash-box-bg);
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.sub-tabs {
-  height: 40px;
+.header-action-btn.primary {
+  border-color: var(--dash-link);
+  background: var(--dash-link);
+  color: #fff;
 }
 
-.sub-tabs :deep(.el-tabs__nav-wrap::after) {
-  height: 0; /* 去除原本 Element 的底部横线 */
+.header-action-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
-.sub-tabs :deep(.el-tabs__item) {
-  font-size: 15px;
-  font-weight: 500;
+.view-radio-group {
+  :deep(.el-radio-button__inner) {
+    border-radius: 16px !important;
+    border: 1px solid var(--dash-grid-border) !important;
+    background: var(--dash-box-bg) !important;
+    color: var(--text-color-primary) !important;
+    margin-left: 8px;
+    padding: 8px 18px;
+    font-size: var(--dash-content);
+    font-weight: 600;
+    box-shadow: none !important;
+  }
+
+  :deep(.el-radio-button:first-child .el-radio-button__inner) {
+    margin-left: 0;
+  }
+
+  :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+    background-color: var(--dash-link) !important;
+    border-color: var(--dash-link) !important;
+    color: #fff !important;
+  }
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 20px 0;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+}
+
+.industry-header {
+  padding: 14px 20px;
+  align-items: center;
 }
 
 .panel-extra {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
+  margin-left: auto;
 }
 
-.tips-text {
-  font-size: 12px;
-  color: #909399;
-}
-
-.export-btn {
-  border-radius: 6px;
-  font-size: 13px;
-}
-
-/* 表格布局样式定制 */
-.table-container {
-  flex: 1;
-}
-
-:deep(.el-table th.el-table__cell) {
-  background-color: #f8f9fa;
-  color: #475669;
+.panel-hint {
+  font-size: var(--dash-content);
   font-weight: 600;
-  height: 40px;
+  color: var(--dash-link);
+}
+
+.sub-tabs {
+  :deep(.el-tabs__header) {
+    margin-bottom: 0;
+  }
+
+  :deep(.el-tabs__nav-wrap::after) {
+    height: 0;
+  }
+
+  :deep(.el-tabs__item) {
+    font-size: calc(var(--dash-content) + 1px);
+    font-weight: 600;
+    color: var(--text-color-primary);
+  }
+
+  :deep(.el-tabs__item.is-active) {
+    color: var(--dash-link);
+  }
+
+  :deep(.el-tabs__active-bar) {
+    background-color: var(--dash-link);
+  }
+}
+
+.table-container {
+  padding: 12px 20px 0;
+}
+
+.table-container :deep(.el-table th.el-table__cell) {
+  background-color: var(--dash-box-bg);
+  color: var(--text-color-primary);
+  font-weight: 700;
+  font-size: var(--dash-content);
+}
+
+.table-container :deep(.el-table td.el-table__cell) {
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+}
+
+.table-container :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
+  background-color: var(--dash-box-hover);
 }
 
 .stock-code-clickable {
-  color: #409eff;
+  color: var(--dash-link);
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 700;
+  font-size: var(--dash-content);
 }
 
-.stock-code-clickable:hover {
-  text-decoration: underline;
+.appear-tag {
+  font-size: var(--dash-content-sm);
 }
 
-/* 嵌套子表格背景样式 */
 .nested-table-wrapper {
-  padding: 6px 10px;
-  background-color: #fafbfd;
+  padding: 8px 12px;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
+  border: 1px solid var(--dash-grid-border);
 }
 
-.inner-table {
-  background-color: #ffffff;
+.inner-table :deep(.el-table th.el-table__cell) {
+  font-size: var(--dash-content);
+  background-color: var(--dash-box-hover);
+  color: var(--text-color-primary);
+  font-weight: 700;
 }
 
-/* 颜色配色 */
+.inner-table :deep(.el-table td.el-table__cell) {
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
+}
+
 .text-red {
   color: #f56c6c;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .text-green {
   color: #67c23a;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .text-gray {
-  color: #909399;
+  color: var(--text-color-primary);
+  opacity: 0.85;
 }
 
-/* 分页包裹器 */
 .pagination-wrapper {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  margin-top: 16px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--dash-grid-border);
 }
 
 .total-text {
-  font-size: 13px;
-  color: #606266;
-  margin-right: 12px;
+  font-size: var(--dash-content);
+  font-weight: 600;
+  color: var(--text-color-primary);
+  margin-right: 14px;
 }
 
-/* 资金行业分析 - 排序和说明栏 */
+:deep(.el-pagination.is-background .el-pager li.is-active) {
+  background: var(--dash-link);
+}
+
 .sort-selector-row {
   display: flex;
   align-items: center;
-  height: 40px;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
 }
 
-.sort-btn-group :deep(.el-radio-button__inner) {
-  font-size: 12px;
-  padding: 6px 14px;
+.sort-btn-group {
+  :deep(.el-radio-button__inner) {
+    font-size: var(--dash-content);
+    font-weight: 600;
+    padding: 8px 16px;
+    background-color: var(--dash-box-bg);
+    color: var(--text-color-primary);
+    border-color: var(--dash-grid-border) !important;
+  }
+
+  :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+    background-color: var(--dash-link);
+    color: #fff;
+    border-color: var(--dash-link) !important;
+  }
 }
 
 .interact-tip {
-  font-size: 12px;
-  color: #909399;
-  display: flex;
+  font-size: var(--dash-content);
+  font-weight: 600;
+  color: var(--text-color-primary);
+  display: inline-flex;
   align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 71, 87, 0.35);
+  background: rgba(255, 71, 87, 0.08);
+  transition: all 0.2s;
+
+  em {
+    font-style: normal;
+    color: #ff4757;
+    font-weight: 700;
+  }
+
+  &.active {
+    border-color: #ff4757;
+    background: linear-gradient(90deg, rgba(255, 71, 87, 0.2), rgba(255, 165, 2, 0.14));
+    color: #ff4757;
+    box-shadow: 0 2px 10px rgba(255, 71, 87, 0.2);
+  }
 }
 
-/* 7日流动分析排布列 */
 .industry-grid-container {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  flex: 1;
-  padding-bottom: 8px;
+  display: grid;
+  gap: 0;
+  width: 100%;
+  padding: 0;
 }
 
 .date-column {
-  flex: 1;
-  min-width: 170px;
+  position: relative;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  background: #f8f9fc;
-  border: 1px solid #eaedf3;
-  border-radius: 10px;
-  overflow: hidden;
-  transition: all 0.2s;
+  background: transparent;
+  min-height: 420px;
 }
 
-.date-column:hover {
-  border-color: #dcdfe6;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
+.date-column:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .column-header {
-  background: #ffffff;
-  padding: 10px;
+  padding: 14px 12px;
   text-align: center;
-  font-weight: 600;
-  font-size: 13px;
-  color: #303133;
-  border-bottom: 1px solid #eaedf3;
+  font-weight: 700;
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-grid-h-line) 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .latest-badge {
   background-color: #f56c6c;
-  color: #ffffff;
-  font-size: 9px;
-  padding: 1px 4px;
+  color: #fff;
+  font-size: 11px;
+  padding: 2px 6px;
   border-radius: 4px;
-  font-weight: normal;
-  transform: scale(0.95);
+  font-weight: 600;
 }
 
 .column-cards-container {
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  overflow-y: auto;
+  gap: 10px;
   flex: 1;
-  max-height: calc(100vh - 280px);
 }
 
-/* 自定义卡片滚动条细化 */
-.column-cards-container::-webkit-scrollbar {
-  width: 4px;
-}
-
-.column-cards-container::-webkit-scrollbar-thumb {
-  background-color: #e2e5ec;
-  border-radius: 2px;
-}
-
-/* 行业流动板块卡片 */
 .sector-card {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  background: #ffffff;
-  border: 1px solid #e4e7ed;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s, opacity 0.2s, transform 0.2s;
   user-select: none;
 }
 
-.sector-card:hover {
-  border-color: #409eff;
-  box-shadow: 0 4px 10px rgba(64, 158, 255, 0.08);
-  transform: translateY(-1px);
+.industry-grid-container.is-highlight-active .sector-card:not(.is-highlighted) {
+  opacity: 0.42;
+  filter: saturate(0.55);
 }
 
-/* 板块高亮样式 */
+.industry-grid-container.is-highlight-active .sector-card.is-highlighted {
+  opacity: 1;
+  filter: none;
+}
+
+.sector-card:hover {
+  border-color: var(--dash-link);
+  background: var(--dash-box-hover);
+}
+
 .sector-card.is-highlighted {
-  border-color: #409eff;
-  background-color: #ecf5ff;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.16);
+  border: 2px solid #ff4757;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 71, 87, 0.28) 0%,
+    rgba(255, 165, 2, 0.22) 50%,
+    rgba(255, 107, 129, 0.16) 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(255, 71, 87, 0.55),
+    0 4px 18px rgba(255, 71, 87, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transform: scale(1.02);
+  position: relative;
+  z-index: 1;
 }
 
 .sector-card.is-highlighted .card-title {
-  color: #409eff;
+  color: #ff4757;
+  font-weight: 800;
 }
 
 .card-icon-box {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 6px;
-  background: #e4e7ed;
-  color: #909399;
+  background: var(--dash-box-hover);
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--dash-content);
   font-weight: 700;
-  transition: all 0.2s;
 }
 
 .card-icon-box.rank-gold {
-  background: #fff7d6;
+  background: rgba(230, 162, 60, 0.2);
   color: #e6a23c;
 }
 
 .card-icon-box.rank-silver {
-  background: #dce6f5;
+  background: rgba(92, 122, 173, 0.2);
   color: #5c7aad;
 }
 
 .card-icon-box.rank-bronze {
-  background: #fef0e6;
+  background: rgba(230, 162, 60, 0.15);
   color: #e6a23c;
 }
 
+.card-icon-box.rank-highlight,
 .sector-card.is-highlighted .card-icon-box {
-  background: #409eff;
-  color: #ffffff;
+  background: linear-gradient(135deg, #ff4757, #ffa502);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(255, 71, 87, 0.55);
 }
 
 .card-body {
@@ -804,24 +963,88 @@ onMounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
 }
 
 .card-title {
-  font-size: 13px;
-  color: #303133;
-  font-weight: bold;
-}
-
-.card-metrics {
-  display: flex;
-  gap: 6px;
-  font-size: 10px;
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.metric-vol {
-  color: #909399;
+.card-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 4px;
 }
 
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.metric-label {
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
+  color: var(--dash-link);
+  margin-bottom: 2px;
+}
+
+.metric-value {
+  font-size: var(--dash-content);
+  font-weight: 700;
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.metric-vol {
+  color: var(--text-color-primary);
+}
+
+@media (max-width: 768px) {
+  .index-hot-money-page {
+    padding: 12px;
+    padding-bottom: 24px;
+  }
+
+  .page-header-inner,
+  .panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header-right,
+  .panel-extra {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .page-subtitle {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .industry-grid-container {
+    grid-template-columns: 1fr !important;
+  }
+
+  .date-column::after {
+    display: none;
+  }
+
+  .date-column:not(:last-child) {
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-grid-h-line) 1;
+  }
+}
 </style>
