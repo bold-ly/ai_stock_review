@@ -112,6 +112,8 @@ html.dark[data-theme='tech'] {
   .dragon-tiger-page,
   .hot-money-direction-page,
   .listed-stat-page,
+  .index-sh-stocks-page,
+  .index-hot-money-page,
   .custom-container,
   .hot-money-lhb-page {
     .el-card {
@@ -162,6 +164,8 @@ html.dark[data-theme='tech'] {
   .dragon-tiger-page,
   .hot-money-direction-page,
   .listed-stat-page,
+  .index-sh-stocks-page,
+  .index-hot-money-page,
   .news-intel-page,
   .news-cycle-container,
   .news-analysis-page,
@@ -214,6 +218,7 @@ html.dark[data-theme='tech'] {
     .summary-cell:not(:last-child)::after,
     .flip-panel::after,
     .bottom-grid .grid-cell:not(:last-child)::after,
+    .date-column:not(:last-child)::after,
     .intel-left-col::after,
     .sector-col::after,
     .list-col::after,
