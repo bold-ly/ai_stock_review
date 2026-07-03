@@ -11,7 +11,7 @@
           </el-icon>
           <span class="header-title">核心宏观指标</span>
         </div>
-        <span class="hover-show-detail" @click="handleHeaderClick">查看详情 →</span>
+        <span class="hover-show-detail" @click="handleHeaderClick">查看详情</span>
       </div>
     </template>
 
@@ -139,7 +139,7 @@ const indicators = ref([
   cursor: pointer;
 }
 
-.indicator-item:hover {
+.indicator-card:hover {
   box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 

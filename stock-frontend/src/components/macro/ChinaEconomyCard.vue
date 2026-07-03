@@ -14,7 +14,7 @@
           </el-icon>
           <span class="header-title">中国经济数据</span>
         </div>
-        <span class="hover-show-detail" @click="handleHeaderClick">查看详情 →</span>
+        <span class="hover-show-detail" @click="handleHeaderClick">查看详情</span>
       </div>
     </template>
 

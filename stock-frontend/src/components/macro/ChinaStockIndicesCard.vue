@@ -12,6 +12,7 @@
           </el-icon>
           <span class="header-title">中国股市指数</span>
         </div>
+        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
       </div>
     </template>
     
@@ -20,6 +21,7 @@
         v-for="(item, index) in indices" 
         :key="index" 
         class="index-item"
+        @click.stop="handleIndicatorClick(item)"
       >
         <div class="index-logo">{{ item.logo }}</div>
         <div class="index-name">{{ item.name }}</div>
@@ -35,6 +37,25 @@
 <script setup>
 import { ref } from 'vue'
 import { CaretTop } from '@element-plus/icons-vue'
+
+const emit = defineEmits(['show-detail'])
+
+const handleHeaderClick = () => {
+  emit('show-detail', {
+    type: 'index-cn',
+    title: '中国主要指数详情',
+    icon: 'TrendCharts'
+  })
+}
+
+const handleIndicatorClick = (item) => {
+  emit('show-detail', {
+    type: 'index-cn',
+    title: item.name + '详情',
+    icon: 'TrendCharts',
+    activeItem: item.name
+  })
+}
 
 const indices = ref([
   { logo: 'CN', name: '上证指数', value: '3,125', change: '0.54' },
@@ -55,6 +76,7 @@ const indices = ref([
 
 .card-header {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   font-weight: bold;
 }
@@ -75,6 +97,18 @@ const indices = ref([
   color: #303133;
 }
 
+.hover-show-detail {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  font-size: 12px;
+  color: #409eff;
+  cursor: pointer;
+}
+
+.macro-card:hover .hover-show-detail {
+  opacity: 1;
+}
+
 .indices-container {
   display: flex;
   justify-content: space-between;
@@ -89,6 +123,12 @@ const indices = ref([
   display: flex;
   flex-direction: column;
   align-items: center;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.index-item:hover {
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
 .index-logo {

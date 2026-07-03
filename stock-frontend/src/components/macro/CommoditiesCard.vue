@@ -11,6 +11,7 @@
           </el-icon>
           <span class="header-title">大宗商品</span>
         </div>
+        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
       </div>
     </template>
 
@@ -19,6 +20,7 @@
         v-for="(item, index) in commodities" 
         :key="index" 
         class="commodity-item"
+        @click.stop="handleIndicatorClick(item)"
       >
         <div class="commodity-icon-wrap" v-html="item.svg"></div>
         <div class="commodity-name">{{ item.name }}</div>
@@ -35,6 +37,24 @@
 <script setup>
 import { ref } from 'vue'
 import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
+
+const emit = defineEmits(['show-detail'])
+
+const handleHeaderClick = () => {
+  emit('show-detail', {
+    type: 'commodity-detail',
+    title: '大宗商品详情',
+    icon: 'TrendCharts'
+  })
+}
+
+const handleIndicatorClick = (item) => {
+  emit('show-detail', {
+    type: 'commodity-detail',
+    title: item.name + '详情',
+    icon: 'TrendCharts'
+  })
+}
 
 const commodities = ref([
   {
@@ -94,6 +114,18 @@ const commodities = ref([
   color: #303133;
 }
 
+.hover-show-detail {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  font-size: 12px;
+  color: #409eff;
+  cursor: pointer;
+}
+
+.macro-card:hover .hover-show-detail {
+  opacity: 1;
+}
+
 .commodities-container {
   display: flex;
   gap: 12px;
@@ -110,6 +142,12 @@ const commodities = ref([
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.commodity-item:hover {
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
 .commodity-icon-wrap {

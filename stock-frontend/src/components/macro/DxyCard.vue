@@ -5,7 +5,10 @@
         <span class="icon-us">us</span>
         <span class="header-title">美元指数 DXY</span>
       </div>
-      <div class="header-tag">黄池</div>
+      <div class="header-right">
+        <span class="header-tag">震荡</span>
+        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
+      </div>
     </div>
     <div class="dxy-body">
       <div class="dxy-value">99.65</div>
@@ -21,6 +24,15 @@
 </template>
 
 <script setup>
+const emit = defineEmits(['show-detail'])
+
+const handleHeaderClick = () => {
+  emit('show-detail', {
+    type: 'forex',
+    title: '美元指数详情',
+    icon: 'Money'
+  })
+}
 </script>
 
 <style scoped>
@@ -59,6 +71,12 @@
   font-weight: bold;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .header-tag {
   background-color: rgba(230, 162, 60, 0.2);
   color: #e6a23c;
@@ -66,6 +84,18 @@
   border-radius: 12px;
   font-size: 12px;
   font-weight: bold;
+}
+
+.hover-show-detail {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  font-size: 12px;
+  color: #409eff;
+  cursor: pointer;
+}
+
+.macro-card:hover .hover-show-detail {
+  opacity: 1;
 }
 
 .dxy-value {

@@ -11,6 +11,7 @@
           </el-icon>
           <span class="header-title">人民币汇率</span>
         </div>
+        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
       </div>
     </template>
     
@@ -42,6 +43,16 @@
 
 <script setup>
 import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
+
+const emit = defineEmits(['show-detail'])
+
+const handleHeaderClick = () => {
+  emit('show-detail', {
+    type: 'forex',
+    title: '美元指数详情',
+    icon: 'Money'
+  })
+}
 </script>
 
 <style scoped>
@@ -53,6 +64,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
 .card-header {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   font-weight: bold;
 }
@@ -71,6 +83,18 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
   font-size: 16px;
   font-weight: bold;
   color: #303133;
+}
+
+.hover-show-detail {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  font-size: 12px;
+  color: #409eff;
+  cursor: pointer;
+}
+
+.macro-card:hover .hover-show-detail {
+  opacity: 1;
 }
 
 .exchange-body {

@@ -100,7 +100,7 @@
     <!-- 4. 核心宏观指标内容 -->
     <div v-else-if="popupData.type === 'core'" class="popup-content">
       <div class="section">
-        <div class="section-title">指标概览</div>
+        <div class="section-title">核心指标概览</div>
         <div class="grid-boxes">
           <div class="info-box grid-box" v-for="(item, i) in (popupData.indicators || defaultIndicators)" :key="i">
             <div class="box-label">{{ item.name }}</div>
@@ -109,8 +109,12 @@
         </div>
       </div>
       <div class="section">
+        <div class="section-title">M1/M2走势</div>
+        <div class="chart-container" ref="coreChartRef"></div>
+      </div>
+      <div class="section">
         <div class="section-title">综合分析</div>
-        <div class="advice-text">{{ popupData.advice || '当前宏观经济呈现温和复苏特征。GDP增速超预期，PMI连续扩张显示制造业回暖；CPI微增显示需求端有复苏迹象。综合判断经济基本面持续改善。' }}</div>
+        <div class="advice-text">{{ popupData.advice || 'M2增速维持8.5%，流动性环境相对宽松；M1增速回落至4.2%，显示企业现金流改善但仍需关注。10年期国债利率下行至2.28%，为市场提供较低融资成本。美元指数震荡盘整，对人民币影响中性。' }}</div>
       </div>
     </div>
 
@@ -285,6 +289,124 @@
       </div>
     </div>
 
+    <!-- 中国主要指数详情内容 -->
+    <div v-else-if="popupData.type === 'index-cn'" class="popup-content">
+      <div class="section">
+        <div class="section-title">中国主要指数概览</div>
+        <el-table :data="popupData.indices || defaultCnIndices" style="width: 100%" :show-header="false" :row-class-name="tableRowClassName">
+          <el-table-column prop="name" />
+          <el-table-column prop="value" align="right" width="100">
+            <template #default="scope">
+              <span style="color: #409eff">{{ scope.row.value }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="change" align="right" width="100">
+            <template #default="scope">
+              <span :class="scope.row.change.startsWith('-') ? 'down-text' : 'up-text'">{{ scope.row.change }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div class="section">
+        <div class="section-title">市场解读</div>
+        <div class="advice-text">{{ popupData.advice || 'A股三大指数集体上涨，创业板指领涨，显示市场对科技成长板块偏心增强。整体市场情绪回暖，成交温和放大，建议关注高景气度板块。' }}</div>
+      </div>
+    </div>
+
+    <!-- 大宗商品详情内容 (新版) -->
+    <div v-else-if="popupData.type === 'commodity-detail'" class="popup-content">
+      <div class="section">
+        <div class="section-title">大宗商品概览</div>
+        <div class="grid-boxes">
+          <div class="info-box grid-box" v-for="(item, i) in (popupData.commodities || defaultCommodityDetail)" :key="i">
+            <div class="box-label">{{ item.name }}</div>
+            <div class="box-value">{{ item.value }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">CRB指数走势</div>
+        <div class="chart-container" ref="crbChartRef"></div>
+      </div>
+      <div class="section">
+        <div class="section-title">市场解读</div>
+        <div class="advice-text">{{ popupData.advice || '大宗商品价格整体震荡整理。石油价格承压，全球需求预期偏弱；铜价企稳回升，反映工业需求边际改善。黄金价格维持高位，避险需求支撑。CRB指数温和上涨至285.6，通胀预期总体稳定。' }}</div>
+      </div>
+    </div>
+
+    <!-- 公募基金整体仓位详情内容 -->
+    <div v-else-if="popupData.type === 'fund-position'" class="popup-content">
+      <div class="section">
+        <div class="section-title">基金仓位概览</div>
+        <div class="grid-boxes">
+          <div class="info-box grid-box" v-for="(item, i) in (popupData.funds || defaultFundPositions)" :key="i">
+            <div class="box-label">{{ item.name }}</div>
+            <div class="box-value">{{ item.value }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">仓位变化趋势</div>
+        <div class="chart-container" ref="fundChartRef"></div>
+      </div>
+      <div class="section">
+        <div class="section-title">市场解读</div>
+        <div class="advice-text">{{ popupData.advice || '公募基金仓位近期持续上升，显示机构投资者对后市信心增强。股票型基金平均仓位接近88%，处于历史较高水平。' }}</div>
+      </div>
+    </div>
+
+    <!-- 加权平均市净率 (PB) 详情 -->
+    <div v-else-if="popupData.type === 'valuation-pb'" class="popup-content">
+      <div class="section">
+        <div class="section-title">交易所估值指标</div>
+        <div class="grid-boxes">
+          <div class="info-box grid-box" v-for="(item, i) in (popupData.valuation || defaultValuationData)" :key="i">
+            <div class="box-label">{{ item.name }}</div>
+            <div class="box-value">{{ item.value }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">历史分位数</div>
+        <div class="grid-boxes">
+          <div class="info-box grid-box" v-for="(item, i) in (popupData.percentile || defaultValuationPercentile)" :key="i">
+            <div class="box-label">{{ item.name }}</div>
+            <div class="box-value" :class="item.class">{{ item.value }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">投资建议</div>
+        <div class="advice-text">{{ popupData.advice || '当前A股整体估值处于历史低位，PE和PB分位数均在30%左右，具有较高的安全边际。建议关注低估值蓝筹股。' }}</div>
+      </div>
+    </div>
+
+    <!-- 加权平均市盈率 (PE) 详情 -->
+    <div v-else-if="popupData.type === 'valuation-pe'" class="popup-content">
+      <div class="section">
+        <div class="section-title">交易所估值指标</div>
+        <div class="grid-boxes">
+          <div class="info-box grid-box" v-for="(item, i) in (popupData.valuation || defaultValuationData)" :key="i">
+            <div class="box-label">{{ item.name }}</div>
+            <div class="box-value">{{ item.value }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">历史分位数</div>
+        <div class="grid-boxes">
+          <div class="info-box grid-box" v-for="(item, i) in (popupData.percentile || defaultValuationPercentile)" :key="i">
+            <div class="box-label">{{ item.name }}</div>
+            <div class="box-value" :class="item.class">{{ item.value }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">投资建议</div>
+        <div class="advice-text">{{ popupData.advice || '当前A股整体估值处于历史低位，PE和PB分位数均在30%左右，具有较高的安全边际。建议关注低估值蓝筹股。' }}</div>
+      </div>
+    </div>
+
     <div v-else class="popup-content placeholder-content">
       <el-empty description="暂无详细数据，等待配置" />
     </div>
@@ -313,7 +435,17 @@ const popupData = ref(props.data)
 const chartRef = ref(null)
 const exchangeChartRef = ref(null)
 const forexChartRef = ref(null)
+const coreChartRef = ref(null)
+const crbChartRef = ref(null)
+const fundChartRef = ref(null)
 let chartInstance = null
+
+const tableRowClassName = ({ row, rowIndex }) => {
+  if (popupData.value.activeItem && row.name.includes(popupData.value.activeItem)) {
+    return 'active-row';
+  }
+  return '';
+}
 
 // Mock Data
 const defaultRates = [
@@ -323,10 +455,46 @@ const defaultRates = [
 ]
 
 const defaultIndicators = [
-  { name: 'GDP同比', value: '5.4%' },
-  { name: 'CPI同比', value: '0.2%' },
-  { name: 'PPI同比', value: '-1.8%' },
-  { name: '制造业PMI', value: '50.3' }
+  { name: 'M1增速 (5月)', value: '4.2%' },
+  { name: 'M2增速 (5月)', value: '8.5%' },
+  { name: '10年期国债利空', value: '2.28%' },
+  { name: '美元指数', value: '99.65' }
+]
+
+const defaultCnIndices = [
+  { name: 'CN 上证指数', value: '3,125', change: '+0.54%' },
+  { name: 'CN 深证成指', value: '9,856', change: '+0.38%' },
+  { name: 'CN 创业板指', value: '1,856', change: '+0.72%' },
+  { name: 'CN 中证500', value: '5,256', change: '+0.45%' },
+  { name: 'CN 中证1000', value: '5,876', change: '+0.52%' }
+]
+
+const defaultCommodityDetail = [
+  { name: '石油', value: '78.45美元/桶' },
+  { name: '铜', value: '9,852美元/吨' },
+  { name: '黄金', value: '2,385美元/盎司' },
+  { name: 'CRB指数', value: '285.6' }
+]
+
+const defaultFundPositions = [
+  { name: '股票型基金', value: '87.5%' },
+  { name: '混合型基金', value: '72.3%' },
+  { name: '债券型基金', value: '45.2%' },
+  { name: 'QDII基金', value: '68.5%' }
+]
+
+const defaultValuationData = [
+  { name: '上交所PB', value: '1.52' },
+  { name: '深交所PB', value: '2.13' },
+  { name: '上交所PE', value: '13.6' },
+  { name: '深交所PE', value: '23.8' }
+]
+
+const defaultValuationPercentile = [
+  { name: '上交所PB分位数', value: '25%', class: 'down-text' },
+  { name: '深交所PB分位数', value: '30%', class: 'down-text' },
+  { name: '上交所PE分位数', value: '28%', class: 'down-text' },
+  { name: '深交所PE分位数', value: '35%', class: 'down-text' }
 ]
 
 const defaultIndices = [
@@ -407,7 +575,64 @@ const onOpened = () => {
     initExchangeChart()
   } else if (popupData.value.type === 'forex' && forexChartRef.value) {
     initForexChart()
+  } else if (popupData.value.type === 'core' && coreChartRef.value) {
+    initCoreChart()
+  } else if (popupData.value.type === 'commodity-detail' && crbChartRef.value) {
+    initCrbChart()
+  } else if (popupData.value.type === 'fund-position' && fundChartRef.value) {
+    initFundChart()
   }
+}
+
+const initCoreChart = () => {
+  if (!coreChartRef.value) return
+  if (chartInstance) chartInstance.dispose()
+  chartInstance = echarts.init(coreChartRef.value)
+
+  const option = {
+    backgroundColor: '#0a0f18',
+    title: { text: 'M1/M2增速对比 (近6个月)', textStyle: { color: '#fff', fontSize: 12, fontWeight: 'normal' }, top: 10, left: 10 },
+    grid: { left: '3%', right: '4%', bottom: '10%', top: '40px', containLabel: true },
+    xAxis: { type: 'category', show: false },
+    yAxis: { type: 'value', show: false, min: 'dataMin', max: 'dataMax' },
+    series: [
+      { data: [4.8, 4.6, 4.5, 4.4, 4.3, 4.2], type: 'line', smooth: true, showSymbol: false, lineStyle: { color: '#e6a23c', width: 2 } },
+      { data: [8.8, 8.7, 8.6, 8.5, 8.5, 8.5], type: 'line', smooth: true, showSymbol: false, lineStyle: { color: '#00e599', width: 2 } }
+    ]
+  }
+  chartInstance.setOption(option)
+}
+
+const initCrbChart = () => {
+  if (!crbChartRef.value) return
+  if (chartInstance) chartInstance.dispose()
+  chartInstance = echarts.init(crbChartRef.value)
+
+  const option = {
+    backgroundColor: '#0a0f18',
+    title: { text: 'CRB指数走势 (近30天)', textStyle: { color: '#fff', fontSize: 12, fontWeight: 'normal' }, top: 10, left: 10 },
+    grid: { left: '3%', right: '4%', bottom: '10%', top: '40px', containLabel: true },
+    xAxis: { type: 'category', show: false },
+    yAxis: { type: 'value', show: false, min: 'dataMin', max: 'dataMax' },
+    series: [{ data: [275, 276, 278, 280, 281, 282, 281, 283, 284, 285.6], type: 'line', smooth: true, showSymbol: false, lineStyle: { color: '#e6a23c', width: 2 }, markPoint: { data: [{ type: 'max', symbol: 'circle', symbolSize: 6, itemStyle: { color: '#e6a23c' } }] } }]
+  }
+  chartInstance.setOption(option)
+}
+
+const initFundChart = () => {
+  if (!fundChartRef.value) return
+  if (chartInstance) chartInstance.dispose()
+  chartInstance = echarts.init(fundChartRef.value)
+
+  const option = {
+    backgroundColor: '#0a0f18',
+    title: { text: '基金仓位走势 (近30天)', textStyle: { color: '#fff', fontSize: 12, fontWeight: 'normal' }, top: 10, left: 10 },
+    grid: { left: '3%', right: '4%', bottom: '10%', top: '40px', containLabel: true },
+    xAxis: { type: 'category', show: false },
+    yAxis: { type: 'value', show: false, min: 'dataMin', max: 'dataMax' },
+    series: [{ data: [85.5, 85.8, 86.0, 86.2, 86.5, 86.8, 87.0, 87.2, 87.4, 87.5], type: 'line', smooth: true, showSymbol: false, lineStyle: { color: '#00e599', width: 2 }, markPoint: { data: [{ type: 'max', symbol: 'circle', symbolSize: 6, itemStyle: { color: '#00e599' } }] } }]
+  }
+  chartInstance.setOption(option)
 }
 
 const initChart = () => {
@@ -496,4 +721,5 @@ const initForexChart = () => {
 .up-text { color: #f56c6c; }
 .down-text { color: #67c23a; }
 .placeholder-content { padding: 40px 0; }
+:deep(.el-table .active-row) { background-color: #f0f9eb; }
 </style>
