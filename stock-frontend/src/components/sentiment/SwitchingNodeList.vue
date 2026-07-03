@@ -116,9 +116,9 @@ const handleExpandChange = (row, expandedRows) => {
 
 <style scoped lang="scss">
 .switching-node-list {
-  background: #fff;
+  background: transparent;
   border-radius: 8px;
-  padding: 20px;
+  padding: 0;
 }
 
 .rules-container {
@@ -132,7 +132,7 @@ const handleExpandChange = (row, expandedRows) => {
 .text-center { text-align: center; }
 .text-right { text-align: right; }
 .font-bold { font-weight: bold; }
-.text-muted { color: #909399; }
+.text-muted { color: var(--text-color-secondary); }
 .text-red { color: #f56c6c; }
 .text-sm { font-size: 15px; }
 .mb-1 { margin-bottom: 4px; }
@@ -147,65 +147,67 @@ const handleExpandChange = (row, expandedRows) => {
 
 .expanded-details-wrapper {
   padding: 16px 24px;
-  background-color: #fafafa;
+  background-color: var(--dash-box-bg);
   border-radius: 4px;
 }
 
 .detail-section {
-  background-color: #fff;
+  background-color: var(--capital-surface-bg);
   padding: 16px;
   border-radius: 4px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .detail-header {
   margin-bottom: 12px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .border-table {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   border-bottom: none;
   border-right: none;
   font-size: 16px;
 
   .row {
     display: flex;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--border-color-lighter);
   }
 
   .cell {
     padding: 14px 16px;
-    border-right: 1px solid #ebeef5;
+    border-right: 1px solid var(--border-color-lighter);
     display: flex;
     align-items: center;
   }
 
   .header-cell {
-    background-color: #f5f7fa;
-    color: #606266;
+    background-color: var(--dash-box-bg);
+    color: var(--text-color-regular);
     justify-content: center;
     font-size: 15px;
     font-weight: 600;
   }
 
   .content-cell {
-    color: #303133;
+    color: var(--text-color-primary);
     font-size: 16px;
   }
 }
 
 .bg-gray {
   .header-cell {
-    background-color: #fafafa;
+    background-color: var(--dash-box-bg);
   }
 }
 
 .summary-text {
   font-size: 16px;
   line-height: 1.7;
-  color: #303133;
+  color: var(--text-color-regular);
 }
 
 .rule-tag {
@@ -226,18 +228,29 @@ const handleExpandChange = (row, expandedRows) => {
   :deep(.el-table__header th) {
     font-size: 17px;
     font-weight: 600;
-    color: #303133;
+    color: var(--text-color-primary);
+    background-color: var(--dash-box-bg) !important;
   }
 
   :deep(.el-table__body td) {
     font-size: 16px;
     padding: 14px 0;
+    color: var(--text-color-regular);
+    background-color: var(--capital-surface-bg);
+  }
+
+  :deep(.el-table__body tr:hover > td) {
+    background-color: var(--dash-box-hover) !important;
   }
 
   :deep(.el-table__expanded-cell) {
     padding: 20px;
-    background-color: #f5f7fa;
+    background-color: var(--dash-box-bg) !important;
     font-size: 16px;
+  }
+
+  :deep(.el-table__row) {
+    background-color: var(--capital-surface-bg);
   }
 }
 
@@ -251,6 +264,7 @@ const handleExpandChange = (row, expandedRows) => {
   :deep(.el-pager li),
   :deep(.el-pagination__jump) {
     font-size: 15px;
+    color: var(--text-color-regular);
   }
 }
 </style>

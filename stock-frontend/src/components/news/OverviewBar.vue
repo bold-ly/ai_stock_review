@@ -161,11 +161,12 @@ onMounted(() => {
   display: flex;
   align-items: stretch;
   gap: 16px;
-  background: #fff;
+  background: var(--card-bg-color);
   border-radius: 10px;
   padding: 20px 24px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.04);
   margin-bottom: 16px;
+  border: 1px solid var(--border-color-lighter);
 }
 
 /* ====== 左侧 ====== */
@@ -186,7 +187,7 @@ onMounted(() => {
 
 .date-label, .count-label {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -194,7 +195,7 @@ onMounted(() => {
 .date-value {
   font-size: 17px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -207,14 +208,14 @@ onMounted(() => {
 .count-num {
   font-size: 36px;
   font-weight: 800;
-  color: #1a1a2e;
+  color: var(--dash-number);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   line-height: 1;
 }
 
 .count-unit {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .count-change {
@@ -238,7 +239,7 @@ onMounted(() => {
 .divider-v {
   width: 1px;
   height: 48px;
-  background: #e8eaed;
+  background: var(--border-color-light);
   flex-shrink: 0;
 }
 
@@ -259,7 +260,7 @@ onMounted(() => {
 
 .sentiment-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .sentiment-level {
@@ -321,7 +322,7 @@ onMounted(() => {
 .sentiment-progress {
   flex: 1;
   height: 8px;
-  background: #f0f2f5;
+  background: var(--dash-box-bg);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -344,7 +345,7 @@ onMounted(() => {
 .progress-score {
   font-size: 26px;
   font-weight: 800;
-  color: #1a1a2e;
+  color: var(--dash-number);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   min-width: 36px;
   text-align: right;
@@ -426,7 +427,7 @@ onMounted(() => {
 
 .risk-card {
   width: 170px;
-  background: linear-gradient(135deg, #fff5f5, #fffbf5);
+  background: var(--news-risk-bg);
   border: 1px solid rgba(245, 108, 108, 0.15);
   border-radius: 8px;
   padding: 14px 14px;
@@ -453,7 +454,7 @@ onMounted(() => {
 
 .risk-text {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-color-regular);
   line-height: 1.6;
   margin: 0;
 }

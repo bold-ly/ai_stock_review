@@ -175,6 +175,7 @@ import { Document, TrendCharts, Minus, Bottom, Refresh, Search } from '@element-
 import { getNewsOverview, getNewsKeywords } from '@/api/news'
 import * as echarts from 'echarts'
 import 'echarts-wordcloud'
+import { getChartTheme, chartLegend, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
 
 // 数据
 const overview = ref({})
@@ -353,14 +354,8 @@ function renderTrend(trend) {
   const negativeData = trend.map(t => t.negativeCount)
 
   const option = {
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' },
-    },
-    legend: {
-      data: ['积极', '中性', '消极'],
-      top: 0,
-    },
+    tooltip: chartTooltip({ trigger: 'axis', axisPointer: { type: 'cross' } }),
+    legend: chartLegend(['积极', '中性', '消极'], { top: 0 }),
     grid: {
       left: '3%',
       right: '4%',
@@ -368,21 +363,18 @@ function renderTrend(trend) {
       top: '36px',
       containLabel: true,
     },
-    xAxis: {
+    xAxis: chartXAxis({
       type: 'category',
       data: dates,
       boundaryGap: false,
       axisLabel: {
         formatter: (val) => val.slice(5),
       },
-    },
-    yAxis: {
+    }),
+    yAxis: chartYAxis({
       type: 'value',
       minInterval: 1,
-      splitLine: {
-        lineStyle: { type: 'dashed', color: '#e8e8e8' },
-      },
-    },
+    }),
     series: [
       {
         name: '积极',
@@ -445,6 +437,12 @@ function handleResize() {
   trendChart?.resize()
 }
 
+function refreshTrendChart() {
+  if (overview.value?.trend) {
+    renderTrend(overview.value.trend)
+  }
+}
+
 // 监听顶部栏刷新事件（全局刷新时清除日期筛选）
 const onNewsRefresh = async (e) => {
   selectedDate.value = null
@@ -457,6 +455,7 @@ onMounted(() => {
   fetchData()
   window.addEventListener('resize', handleResize)
   window.addEventListener('news-refresh', onNewsRefresh)
+  onChartThemeChange(refreshTrendChart)
 })
 
 onUnmounted(() => {
@@ -471,7 +470,7 @@ onUnmounted(() => {
 .news-container {
   padding: 20px;
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
 }
 
 /* 日期筛选栏 */
@@ -481,14 +480,15 @@ onUnmounted(() => {
   gap: 12px;
   margin-bottom: 16px;
   padding: 12px 20px;
-  background: #fff;
+  background: var(--news-filter-bg);
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .filter-label {
   font-size: 16px;
-  color: #606266;
+  color: var(--text-color-regular);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -564,12 +564,12 @@ onUnmounted(() => {
   font-size: 32px;
   font-weight: 700;
   line-height: 1.2;
-  color: #303133;
+  color: var(--dash-number);
 }
 
 .stat-label {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-top: 4px;
 }
 
@@ -601,7 +601,7 @@ onUnmounted(() => {
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .header-left {
@@ -670,14 +670,14 @@ onUnmounted(() => {
   display: flex;
   align-items: flex-start;
   padding: 8px 12px;
-  background: #fef0f0;
+  background: var(--news-negative-bg);
   border-radius: 6px;
   border-left: 3px solid #F56C6C;
   transition: background 0.2s;
 }
 
 .negative-item:hover {
-  background: #fde2e2;
+  background: var(--news-negative-hover);
 }
 
 .negative-index {
@@ -704,7 +704,7 @@ onUnmounted(() => {
 .negative-title {
   font-size: 16px;
   font-weight: 500;
-  color: #303133;
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -729,7 +729,7 @@ onUnmounted(() => {
   gap: 16px;
   margin-top: 6px;
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .meta-source {

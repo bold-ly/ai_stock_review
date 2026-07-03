@@ -273,7 +273,7 @@ onMounted(() => {
 <style scoped>
 .custom-container {
   padding: 20px;
-  background-color: #f5f7f9;
+  background-color: var(--page-bg-color);
   min-height: calc(100vh - 60px);
 }
 
@@ -309,12 +309,13 @@ onMounted(() => {
   display: flex;
   align-items: center;
   padding: 24px 20px;
-  background: #fff;
+  background: var(--card-bg-color);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   position: relative;
   overflow: hidden;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
-  min-width: 0; /* Prevents flex items from overflowing container */
+  min-width: 0;
 }
 
 /* Card Icons Background and color variations based on screenshot */
@@ -365,14 +366,14 @@ onMounted(() => {
 
 .stat-title {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .stat-value {
   font-size: 32px;
   font-weight: 600;
-  color: #303133;
+  color: var(--dash-number);
 }
 .stat-value.is-negative {
     color: #f56c6c;
@@ -380,7 +381,8 @@ onMounted(() => {
 
 /* Table styles */
 .table-container {
-  background: #fff;
+  background: var(--card-bg-color);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
@@ -414,7 +416,7 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .logic-desc {
-  color: #606266;
+  color: var(--text-color-regular);
   font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
@@ -440,9 +442,9 @@ onMounted(() => {
 }
 
 .seat-tag {
-  background-color: #f4f4f5;
-  border-color: #e9e9eb;
-  color: #909399;
+  background-color: var(--dash-box-bg);
+  border-color: var(--border-color-lighter);
+  color: var(--text-color-secondary);
   border-radius: 4px;
   padding: 0 8px;
   height: 24px;
@@ -461,8 +463,8 @@ onMounted(() => {
     color: white;
 }
 .gray-bg {
-    background-color: #f4f4f5;
-    color: #909399;
+    background-color: var(--dash-box-bg);
+    color: var(--text-color-secondary);
 }
 .open-board-count {
     color: #f56c6c;
@@ -477,17 +479,17 @@ onMounted(() => {
     margin-top: 20px;
 }
 .total-text {
-    color: #606266;
+    color: var(--text-color-regular);
     font-size: 15px;
     margin-right: 16px;
 }
 
 :deep(.el-table th.el-table__cell) {
-    background-color: #f8f9fa;
-    color: #606266;
+    background-color: var(--dash-box-bg);
+    color: var(--text-color-regular);
     font-weight: 500;
 }
 :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
-    background-color: #f5f7fa;
+    background-color: var(--dash-box-hover);
 }
 </style>

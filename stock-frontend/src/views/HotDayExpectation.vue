@@ -272,8 +272,8 @@ onMounted(() => {
 .hot-day-expectation-page {
   min-height: 100%;
   padding: 20px;
-  background: #f5f7fa;
-  color: #303133;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -289,6 +289,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .control-pill {
@@ -298,12 +299,13 @@ onMounted(() => {
   height: 38px;
   padding: 0 18px;
   border-radius: 19px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 2px 8px rgba(42, 56, 89, 0.04);
 }
 
 .muted {
-  color: #606266;
+  color: var(--text-color-secondary);
   font-size: 14px;
   white-space: nowrap;
 }
@@ -319,7 +321,7 @@ onMounted(() => {
 }
 
 .base-date-picker :deep(.el-input__inner) {
-  color: #0f172a;
+  color: var(--text-color-primary);
   font-weight: 600;
   font-size: 14px;
 }
@@ -335,7 +337,8 @@ onMounted(() => {
 /* ===== 表格面板 ===== */
 .module-card {
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 20px;
   box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
 }
@@ -355,7 +358,7 @@ onMounted(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #303133;
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -382,21 +385,22 @@ onMounted(() => {
 }
 
 .text-gray {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .text-muted {
-  color: #909399;
+  color: var(--text-color-secondary);
   font-size: 14px;
 }
 
 .font-semibold {
   font-weight: 600;
+  color: var(--text-color-regular);
 }
 
 .total-count {
   font-weight: 500;
-  color: #606266;
+  color: var(--text-color-secondary);
   font-size: 15px;
 }
 
@@ -405,18 +409,41 @@ onMounted(() => {
 }
 
 /* Custom Table Overrides */
+.custom-table :deep(.el-table) {
+  --el-table-bg-color: var(--capital-surface-bg);
+  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-header-bg-color: var(--dash-box-bg);
+  --el-table-row-hover-bg-color: var(--dash-box-hover);
+  --el-table-border-color: var(--border-color-lighter);
+  --el-table-text-color: var(--text-color-regular);
+  --el-table-header-text-color: var(--text-color-primary);
+}
+
 .custom-table :deep(.el-table__header th) {
-  background-color: #f5f7fa;
-  color: #303133;
+  background-color: var(--dash-box-bg) !important;
+  color: var(--text-color-primary) !important;
   font-weight: 700;
   font-size: 15px;
   height: 54px;
 }
 
+.custom-table :deep(.el-table__body td) {
+  background-color: var(--capital-surface-bg);
+}
+
+.custom-table :deep(.el-table__body tr:hover > td) {
+  background-color: var(--dash-box-hover) !important;
+}
+
 .custom-table :deep(.el-table__cell) {
   padding: 16px 0;
   font-size: 15px;
-  color: #303133;
+  color: var(--text-color-regular) !important;
+}
+
+.summary-cell {
+  color: var(--text-color-regular);
+  line-height: 1.8;
 }
 
 /* Ranking Badge */
@@ -424,19 +451,19 @@ onMounted(() => {
   display: inline-block;
   min-width: 48px;
   padding: 6px 16px;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background-color: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 4px;
-  color: #606266;
+  color: var(--text-color-regular);
   font-size: 14px;
   font-weight: 600;
   text-align: center;
 }
 
 .rank-first {
-  background-color: #fff7e6;
-  border: 1px solid #ffd591;
-  color: #d46b08;
+  background-color: rgba(230, 162, 60, 0.15);
+  border: 1px solid rgba(230, 162, 60, 0.45);
+  color: #e6a23c;
 }
 
 /* ===== 分页 ===== */
@@ -447,15 +474,29 @@ onMounted(() => {
   margin-top: 20px;
 }
 
-:deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
-  background-color: #f1f5f9;
-  color: #334155;
-  border: 1px solid #e2e8f0;
+.table-pagination :deep(.el-pagination) {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-button-bg-color: var(--dash-tab-bg);
+  --el-pagination-hover-color: var(--el-color-primary);
+  --el-pagination-text-color: var(--text-color-regular);
 }
 
-:deep(.el-pagination.is-background .el-pager li) {
+.table-pagination :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-primary);
+  border: 1px solid var(--border-color-lighter);
+}
+
+.table-pagination :deep(.el-pagination.is-background .el-pager li) {
   background-color: transparent;
   border: 1px solid transparent;
+  color: var(--text-color-regular);
+}
+
+.table-pagination :deep(.el-pagination__total),
+.table-pagination :deep(.el-pagination__jump),
+.table-pagination :deep(.el-select .el-input__inner) {
+  color: var(--text-color-regular);
 }
 </style>
 

@@ -70,7 +70,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 .header-title {
   font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .stat-container {
@@ -80,7 +80,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
 .stat-item {
   flex: 1;
-  background-color: #f9fafc;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
   display: flex;
@@ -96,19 +96,19 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
 .stat-name {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .stat-icon {
   font-size: 14px;
   font-weight: bold;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .stat-value {
   font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }

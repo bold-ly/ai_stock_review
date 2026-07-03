@@ -26,7 +26,7 @@
         @click="handleRowClick(item)"
       >
         <div class="data-name">{{ item.name }}</div>
-        <div class="data-value" :style="{ color: item.valueColor || '#409eff' }">{{ item.value }}</div>
+        <div class="data-value">{{ item.value }}</div>
         <div class="data-desc" :class="item.trend === 'up' ? 'up' : (item.trend === 'down' ? 'down' : '')">{{ item.desc }}</div>
       </div>
     </div>
@@ -56,12 +56,12 @@ const handleRowClick = (row) => {
 }
 
 const dataList = ref([
-  { name: '社会融资规模增量(5月)', value: '2.07万亿', valueColor: '#409eff', desc: '同比多增', trend: 'up' },
-  { name: 'M2货币供应(5月)', value: '8.5%', valueColor: '#409eff', desc: '同比+0.1%', trend: 'up' },
-  { name: '出口同比(5月)', value: '+7.6%', valueColor: '#409eff', desc: '超预期', trend: 'up' },
-  { name: '进口同比(5月)', value: '+3.2%', valueColor: '#409eff', desc: '好于预期', trend: 'up' },
-  { name: '工业增加值', value: '4.1%', valueColor: '#409eff', desc: '同比-0.2%', trend: 'down' },
-  { name: '固定资产投资', value: '-1.6%', valueColor: '#409eff', desc: '降幅收窄', trend: 'up' }
+  { name: '社会融资规模增量(5月)', value: '2.07万亿', valueColor: '', desc: '同比多增', trend: 'up' },
+  { name: 'M2货币供应(5月)', value: '8.5%', valueColor: '', desc: '同比+0.1%', trend: 'up' },
+  { name: '出口同比(5月)', value: '+7.6%', valueColor: '', desc: '超预期', trend: 'up' },
+  { name: '进口同比(5月)', value: '+3.2%', valueColor: '', desc: '好于预期', trend: 'up' },
+  { name: '工业增加值', value: '4.1%', valueColor: '', desc: '同比-0.2%', trend: 'down' },
+  { name: '固定资产投资', value: '-1.6%', valueColor: '', desc: '降幅收窄', trend: 'up' }
 ])
 </script>
 
@@ -111,7 +111,7 @@ const dataList = ref([
   justify-content: space-between;
   align-items: center;
   padding: 12px 10px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
   transition: background-color 0.2s;
 }
 
@@ -120,7 +120,7 @@ const dataList = ref([
 }
 
 .data-item.clickable-row:hover {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-hover);
 }
 
 .data-item:last-child {
@@ -130,7 +130,7 @@ const dataList = ref([
 .data-name {
   flex: 2;
   font-size: 15px;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .data-value {
@@ -139,6 +139,7 @@ const dataList = ref([
   font-family: Arial, sans-serif;
   text-align: right;
   padding-right: 20px;
+  color: var(--dash-link);
 }
 
 .data-desc {

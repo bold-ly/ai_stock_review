@@ -215,7 +215,7 @@ const handleCurrentChange = (val) => {
 <style scoped>
 .theme-search-page {
   padding: 18px;
-  background: #f2f5fa;
+  background: var(--page-bg-color);
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -225,7 +225,8 @@ const handleCurrentChange = (val) => {
 
 /* 模块通用样式 */
 .search-module {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 40px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
@@ -235,7 +236,7 @@ const handleCurrentChange = (val) => {
 }
 
 .module-title {
-  color: #1f64ff;
+  color: #409eff;
   font-size: 20px;
   font-weight: bold;
   margin-bottom: 30px;
@@ -291,7 +292,7 @@ const handleCurrentChange = (val) => {
 
 .search-hint {
   margin-top: 16px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-size: 15px;
   display: flex;
   align-items: center;
@@ -302,7 +303,7 @@ const handleCurrentChange = (val) => {
 .search-result-area {
   width: 100%;
   margin-top: 40px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-color-lighter);
   padding-top: 20px;
 }
 
@@ -332,7 +333,7 @@ const handleCurrentChange = (val) => {
 .table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   border-right: none;
 }
 
@@ -345,28 +346,29 @@ const handleCurrentChange = (val) => {
 
 .result-table th, .result-table td {
   padding: 14px 12px;
-  border-bottom: 1px solid #ebeef5;
-  border-right: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
+  border-right: 1px solid var(--border-color-lighter);
   font-size: 15px;
   text-align: left;
   vertical-align: middle;
+  color: var(--text-color-primary);
 }
 
 .result-table th {
-  background-color: #f5f7fa;
-  color: #606266;
+  background-color: var(--dash-box-bg);
+  color: var(--text-color-regular);
   font-weight: bold;
   font-size: 15px;
 }
 
 .result-table tbody tr:hover {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-hover);
 }
 
 .empty-row td {
   text-align: center;
   padding: 40px 0;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-size: 15px;
 }
 
@@ -378,7 +380,7 @@ const handleCurrentChange = (val) => {
 }
 
 .result-table th.col-fixed {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-bg);
   z-index: 2;
 }
 
@@ -391,7 +393,7 @@ const handleCurrentChange = (val) => {
 
 /* 必须给前三列加右边框阴影，制造悬浮感 */
 .col-name {
-  border-right: 2px solid #e4e7ed !important;
+  border-right: 2px solid var(--border-color-lighter) !important;
 }
 
 .col-biz { width: 190px; }
@@ -411,7 +413,7 @@ const handleCurrentChange = (val) => {
 
 /* 单元格内容样式 */
 .time-text { color: #409eff; font-weight: bold; }
-.code-text { color: #333; font-weight: bold; }
+.code-text { color: var(--text-color-primary); font-weight: bold; }
 .stock-link { color: #409eff; cursor: pointer; }
 .stock-link:hover { text-decoration: underline; }
 
@@ -430,7 +432,7 @@ const handleCurrentChange = (val) => {
   border: 1px solid #e6a23c;
   color: #e6a23c;
   font-size: 13px;
-  background-color: #fdf6ec;
+  background-color: rgba(230, 162, 60, 0.12);
 }
 
 .reason-text { color: #f56c6c; font-size: 15px; }
@@ -447,7 +449,7 @@ const handleCurrentChange = (val) => {
 }
 
 .total-text {
-  color: #606266;
+  color: var(--text-color-regular);
   font-size: 15px;
 }
 </style>

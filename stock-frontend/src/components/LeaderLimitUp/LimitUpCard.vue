@@ -58,9 +58,9 @@ defineEmits(['click'])
 
 <style scoped>
 .limit-up-card {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
   border-radius: 8px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--border-color-lighter);
   padding: 14px;
   margin-bottom: 12px;
   cursor: pointer;
@@ -81,7 +81,7 @@ defineEmits(['click'])
 
 .status-dimmed {
   opacity: 0.35;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .card-header {
@@ -134,7 +134,11 @@ defineEmits(['click'])
 }
 
 .stock-code {
-  color: #909399;
+  color: var(--text-color-secondary);
+}
+
+.text-muted {
+  color: var(--text-color-secondary);
 }
 
 .limit-time {
@@ -154,7 +158,7 @@ defineEmits(['click'])
 }
 
 .val {
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 500;
 }
 

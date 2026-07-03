@@ -72,7 +72,7 @@ const indices = ref([
 .header-title {
   font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .indices-container {
@@ -83,7 +83,7 @@ const indices = ref([
 
 .index-item {
   flex: 1;
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px 8px;
   display: flex;
@@ -93,7 +93,7 @@ const indices = ref([
 
 .index-logo {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
   font-weight: bold;
   height: 16px;
@@ -104,14 +104,14 @@ const indices = ref([
 
 .index-name {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-bottom: 8px;
 }
 
 .index-value {
   font-size: 20px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }

@@ -470,7 +470,7 @@ onMounted(() => {
 <style scoped>
 .custom-container {
   padding: 20px;
-  background-color: #f5f7f9;
+  background-color: var(--page-bg-color);
   min-height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
@@ -483,7 +483,8 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 14px 20px;
   border-radius: 12px;
   box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
@@ -496,7 +497,7 @@ onMounted(() => {
 
 .control-label {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-right: 8px;
 }
 
@@ -529,11 +530,11 @@ onMounted(() => {
 
 .range-display-text {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .highlight-text {
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 600;
   font-size: 16px;
 }
@@ -541,8 +542,8 @@ onMounted(() => {
 /* 主视图单选切换组样式 */
 .view-radio-group :deep(.el-radio-button__inner) {
   border: none !important;
-  background-color: #f4f4f5;
-  color: #606266;
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-regular);
   padding: 10px 18px;
   font-size: 15px;
   border-radius: 20px !important;
@@ -559,7 +560,8 @@ onMounted(() => {
 
 /* 内容主背板 */
 .content-panel {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   padding: 20px;
   box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
@@ -573,7 +575,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--border-color-lighter);
   margin-bottom: 16px;
   padding-bottom: 2px;
 }
@@ -589,6 +591,15 @@ onMounted(() => {
 .sub-tabs :deep(.el-tabs__item) {
   font-size: 17px;
   font-weight: 600;
+  color: var(--text-color-regular);
+}
+
+.sub-tabs :deep(.el-tabs__item.is-active) {
+  color: #409eff;
+}
+
+.sub-tabs :deep(.el-tabs__active-bar) {
+  background-color: #409eff;
 }
 
 .panel-extra {
@@ -599,7 +610,7 @@ onMounted(() => {
 
 .tips-text {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .export-btn {
@@ -617,8 +628,8 @@ onMounted(() => {
 }
 
 .table-container :deep(.el-table th.el-table__cell) {
-  background-color: #f8f9fa;
-  color: #303133;
+  background-color: var(--dash-box-bg);
+  color: var(--text-color-regular);
   font-weight: 600;
   font-size: 17px;
   height: 48px;
@@ -627,6 +638,11 @@ onMounted(() => {
 .table-container :deep(.el-table td.el-table__cell) {
   font-size: 16px;
   padding: 12px 0;
+  color: var(--text-color-primary);
+}
+
+.table-container :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
+  background-color: var(--dash-box-hover);
 }
 
 .stock-code-clickable {
@@ -648,21 +664,28 @@ onMounted(() => {
 /* 嵌套子表格背景样式 */
 .nested-table-wrapper {
   padding: 8px 12px;
-  background-color: #fafbfd;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
 }
 
 .inner-table {
-  background-color: #ffffff;
+  background-color: var(--capital-surface-bg);
 }
 
 .inner-table :deep(.el-table th.el-table__cell) {
   font-size: 15px;
   height: 44px;
+  background-color: var(--dash-box-hover);
+  color: var(--text-color-regular);
 }
 
 .inner-table :deep(.el-table td.el-table__cell) {
   font-size: 15px;
+  color: var(--text-color-primary);
+}
+
+.inner-table :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
+  background-color: var(--dash-box-hover);
 }
 
 /* 颜色配色 */
@@ -679,7 +702,7 @@ onMounted(() => {
 }
 
 .text-gray {
-  color: #909399;
+  color: var(--text-color-secondary);
   font-size: 16px;
 }
 
@@ -693,7 +716,7 @@ onMounted(() => {
 
 .total-text {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-right: 12px;
 }
 
@@ -715,11 +738,20 @@ onMounted(() => {
 .sort-btn-group :deep(.el-radio-button__inner) {
   font-size: 14px;
   padding: 8px 16px;
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-regular);
+  border-color: var(--border-color-lighter) !important;
+}
+
+.sort-btn-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
+  background-color: #409eff;
+  color: #ffffff;
+  border-color: #409eff !important;
 }
 
 .interact-tip {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   display: flex;
   align-items: center;
 }
@@ -738,26 +770,26 @@ onMounted(() => {
   width: 100%;
   display: flex;
   flex-direction: column;
-  background: #f8f9fc;
-  border: 1px solid #eaedf3;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 10px;
   overflow: hidden;
   transition: all 0.2s;
 }
 
 .date-column:hover {
-  border-color: #dcdfe6;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
+  border-color: var(--border-color);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
 .column-header {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
   padding: 12px;
   text-align: center;
   font-weight: 600;
   font-size: 15px;
-  color: #303133;
-  border-bottom: 1px solid #eaedf3;
+  color: var(--text-color-primary);
+  border-bottom: 1px solid var(--border-color-lighter);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -790,7 +822,7 @@ onMounted(() => {
 }
 
 .column-cards-container::-webkit-scrollbar-thumb {
-  background-color: #e2e5ec;
+  background-color: var(--border-color-lighter);
   border-radius: 2px;
 }
 
@@ -800,8 +832,8 @@ onMounted(() => {
   align-items: flex-start;
   gap: 10px;
   padding: 12px 10px;
-  background: #ffffff;
-  border: 1px solid #e4e7ed;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -817,7 +849,7 @@ onMounted(() => {
 /* 板块高亮样式 */
 .sector-card.is-highlighted {
   border-color: #409eff;
-  background-color: #ecf5ff;
+  background-color: rgba(64, 158, 255, 0.12);
   box-shadow: 0 4px 12px rgba(64, 158, 255, 0.16);
 }
 
@@ -829,8 +861,8 @@ onMounted(() => {
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: #e4e7ed;
-  color: #909399;
+  background: var(--dash-box-hover);
+  color: var(--text-color-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -841,17 +873,17 @@ onMounted(() => {
 }
 
 .card-icon-box.rank-gold {
-  background: #fff7d6;
+  background: rgba(230, 162, 60, 0.2);
   color: #e6a23c;
 }
 
 .card-icon-box.rank-silver {
-  background: #dce6f5;
+  background: rgba(92, 122, 173, 0.2);
   color: #5c7aad;
 }
 
 .card-icon-box.rank-bronze {
-  background: #fef0e6;
+  background: rgba(230, 162, 60, 0.15);
   color: #e6a23c;
 }
 
@@ -870,7 +902,7 @@ onMounted(() => {
 
 .card-title {
   font-size: 15px;
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 600;
   line-height: 1.4;
   word-break: break-all;
@@ -893,7 +925,7 @@ onMounted(() => {
 
 .metric-label {
   font-size: 11px;
-  color: #909399;
+  color: var(--text-color-secondary);
   line-height: 1.2;
   margin-bottom: 2px;
 }
@@ -909,7 +941,7 @@ onMounted(() => {
 }
 
 .metric-vol {
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .card-metrics .text-red,

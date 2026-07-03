@@ -479,20 +479,20 @@ const initForexChart = () => {
 </script>
 
 <style scoped>
-.dialog-header { display: flex; align-items: center; font-weight: bold; color: #303133; }
+.dialog-header { display: flex; align-items: center; font-weight: bold; color: var(--text-color-primary); }
 .header-icon { margin-right: 8px; font-size: 20px; color: #409eff; display: flex; }
-.macro-popup-dialog :deep(.el-dialog__header) { padding-bottom: 20px; border-bottom: 1px solid #ebeef5; margin-right: 0; }
-.popup-content { color: #606266; padding-top: 10px; }
+.macro-popup-dialog :deep(.el-dialog__header) { padding-bottom: 20px; border-bottom: 1px solid var(--border-color-lighter); margin-right: 0; }
+.popup-content { color: var(--text-color-regular); padding-top: 10px; }
 .section { margin-bottom: 24px; }
 .section:last-child { margin-bottom: 0; }
-.section-title { font-size: 16px; font-weight: bold; color: #303133; margin-bottom: 12px; }
+.section-title { font-size: 16px; font-weight: bold; color: var(--text-color-primary); margin-bottom: 12px; }
 .stage-info { display: flex; gap: 16px; }
 .grid-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.info-box { flex: 1; background-color: #f5f7fa; border-radius: 6px; padding: 16px; }
-.box-label { font-size: 14px; color: #909399; margin-bottom: 8px; }
-.box-value { font-size: 18px; font-weight: bold; color: #303133; }
+.info-box { flex: 1; background-color: var(--dash-box-bg); border-radius: 6px; padding: 16px; }
+.box-label { font-size: 14px; color: var(--text-color-secondary); margin-bottom: 8px; }
+.box-value { font-size: 18px; font-weight: bold; color: var(--dash-number); }
 .chart-container { height: 180px; width: 100%; border-radius: 8px; overflow: hidden; }
-.advice-text { font-size: 15px; line-height: 1.6; color: #606266; }
+.advice-text { font-size: 15px; line-height: 1.6; color: var(--text-color-regular); }
 .up-text { color: #f56c6c; }
 .down-text { color: #67c23a; }
 .placeholder-content { padding: 40px 0; }

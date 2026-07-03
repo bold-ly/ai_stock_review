@@ -325,7 +325,7 @@ defineExpose({ refreshData: fetchData })
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .data-source-tag {
@@ -369,7 +369,7 @@ defineExpose({ refreshData: fetchData })
 
 .metric-box {
   flex: 1;
-  background-color: #F8F9FB;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 24px 0 20px;
   display: flex;
@@ -378,7 +378,7 @@ defineExpose({ refreshData: fetchData })
   transition: all 0.25s ease;
 }
 .metric-box:hover {
-  background-color: #F0F2F5;
+  background-color: var(--dash-box-hover);
 }
 
 .m-val {
@@ -393,14 +393,14 @@ defineExpose({ refreshData: fetchData })
 
 .m-label {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-bottom: 16px;
 }
 
 .m-progress {
   width: 70%;
   height: 4px;
-  background-color: #EBEEF5;
+  background-color: var(--border-color-lighter);
   border-radius: 2px;
   overflow: hidden;
 }
@@ -416,7 +416,7 @@ defineExpose({ refreshData: fetchData })
 
 /* ============ 中部：效应评级与昨日数据 ============ */
 .effect-level-row {
-  background-color: #F8F9FB;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px 20px;
   display: flex;
@@ -450,7 +450,7 @@ defineExpose({ refreshData: fetchData })
 
 .yizi-text {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 /* ============ 下部：柱状图 ============ */
@@ -462,7 +462,7 @@ defineExpose({ refreshData: fetchData })
 
 .chart-title {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   text-align: center;
   margin-bottom: 8px;
 }
@@ -474,7 +474,7 @@ defineExpose({ refreshData: fetchData })
 
 /* ============ 底部：AI 分析 ============ */
 .ai-analysis-box {
-  background-color: #F8F9FB;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 12px 16px;
   display: flex;
@@ -486,12 +486,12 @@ defineExpose({ refreshData: fetchData })
 .ai-icon {
   margin-top: 2px;
   font-size: 18px;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .ai-text {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   line-height: 1.5;
 }
 

@@ -168,11 +168,12 @@ onUnmounted(() => {
 <style scoped>
 .dashboard-container {
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
 }
 
 .dashboard-main {
   padding: 24px;
+  background-color: var(--page-bg-color);
 }
 
 .main-grid {
@@ -199,11 +200,12 @@ onUnmounted(() => {
 }
 
 .expand-section :deep(.el-collapse-item__header) {
-  background-color: white;
+  background-color: var(--card-bg-color);
   border-radius: 8px 8px 0 0;
   padding: 0 16px;
   font-weight: 500;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--border-color-light);
+  color: var(--text-color-primary);
 }
 
 .expand-section :deep(.el-collapse-item__wrap) {
@@ -211,9 +213,10 @@ onUnmounted(() => {
 }
 
 .expand-section :deep(.el-collapse-item__content) {
-  background-color: white;
+  background-color: var(--card-bg-color);
   border-radius: 0 0 8px 8px;
   padding: 20px;
+  color: var(--text-color-primary);
 }
 
 /* 响应式适配 */

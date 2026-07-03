@@ -114,7 +114,7 @@ const getChangeClass = (change) => {
 }
 
 .index-item {
-  background-color: #f8f9fb;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px 8px;
   display: flex;
@@ -132,13 +132,13 @@ const getChangeClass = (change) => {
 
 .index-country {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-weight: bold;
 }
 
 .index-name {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-bottom: 8px;
   font-weight: bold;
 }
@@ -148,6 +148,7 @@ const getChangeClass = (change) => {
   font-weight: bold;
   font-family: Arial, sans-serif;
   margin-bottom: 4px;
+  color: var(--dash-number);
 }
 
 .index-change {

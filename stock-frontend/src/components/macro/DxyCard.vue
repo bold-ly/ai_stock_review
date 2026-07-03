@@ -25,8 +25,8 @@
 
 <style scoped>
 .dxy-card {
-  background-color: #121e32;
-  color: #ffffff;
+  background-color: var(--macro-dxy-bg);
+  color: var(--macro-dxy-text);
   border: none;
   border-radius: 8px;
   height: 100%;
@@ -77,7 +77,7 @@
 
 .dxy-desc {
   font-size: 15px;
-  color: #a0a5b3;
+  color: var(--macro-dxy-subtext);
   display: flex;
   align-items: center;
 }

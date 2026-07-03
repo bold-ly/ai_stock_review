@@ -151,25 +151,25 @@ const handleBuy = (plan) => {
 <style scoped>
 .member-center-page {
   padding: 24px;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
   min-height: 100%;
 }
 
 .page-header h2 {
   font-size: 24px;
-  color: #303133;
+  color: var(--text-color-primary);
   margin-bottom: 24px;
   font-weight: bold;
 }
 
-/* 顶部卡片 */
 .user-info-card {
   display: flex;
-  background: linear-gradient(135deg, #e8f3ff 0%, #d3e8ff 100%);
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   padding: 30px;
   gap: 40px;
-  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   margin-bottom: 40px;
 }
 
@@ -202,31 +202,13 @@ const handleBuy = (plan) => {
 .phone {
   font-size: 20px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
   margin-bottom: 8px;
-}
-
-.vip-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.vip-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: #c0c4cc;
-  color: #fff;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
 }
 
 .status-text {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .upgrade-btn {
@@ -248,40 +230,48 @@ const handleBuy = (plan) => {
   font-size: 14px;
 }
 
+.vip-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #c0c4cc;
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
 .info-item .label {
-  color: #606266;
+  color: var(--text-color-secondary);
   width: 100px;
 }
 
 .info-item .val {
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 500;
 }
 
-/* 右侧区域 */
 .right-section {
   flex: 1;
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--dash-box-bg);
   border-radius: 12px;
   padding: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.8);
-}
-
-.rights-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .rights-header h3 {
   font-size: 24px;
-  color: #a0cfff;
   font-weight: bold;
-  text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.8);
-  /* 类似设计稿中的镂空或浅色字效 */
-  background: linear-gradient(180deg, #b3d8ff, #409eff);
+  background: linear-gradient(180deg, #7eb8ff, #409eff);
   -webkit-background-clip: text;
+  background-clip: text;
   color: transparent;
 }
 
@@ -302,7 +292,8 @@ const handleBuy = (plan) => {
 
 .right-box {
   flex: 1;
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 16px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
@@ -310,14 +301,28 @@ const handleBuy = (plan) => {
 
 .box-title {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .box-val {
   font-size: 15px;
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: bold;
+}
+
+.section-title {
+  text-align: center;
+  font-size: 24px;
+  color: var(--text-color-primary);
+  margin-bottom: 40px;
+  font-weight: bold;
+}
+.rights-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
 }
 
 .rights-hint {
@@ -329,17 +334,8 @@ const handleBuy = (plan) => {
   line-height: 1.5;
 }
 
-/* 方案区域 */
 .plans-section {
   margin-top: 40px;
-}
-
-.section-title {
-  text-align: center;
-  font-size: 24px;
-  color: #303133;
-  margin-bottom: 40px;
-  font-weight: bold;
 }
 
 .plans-grid {

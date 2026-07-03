@@ -210,13 +210,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
   min-height: 100vh;
   padding-bottom: 20px;
 }
 
 .header-actions {
-  background-color: #fff;
+  background-color: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
@@ -226,6 +227,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .date-picker-single {
@@ -236,18 +238,24 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f4f4f5;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 6px 14px;
   border-radius: 20px;
 }
 
 .hint-text {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
+}
+
+.text-muted {
+  color: var(--text-color-secondary);
 }
 
 .data-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
   display: flex;
@@ -256,7 +264,8 @@ onBeforeUnmount(() => {
 
 .panel-toolbar {
   padding: 14px 20px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
+  color: var(--text-color-regular);
 }
 
 .scroll-container {
@@ -275,16 +284,16 @@ onBeforeUnmount(() => {
   min-width: 200px;
   display: flex;
   flex-direction: column;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
-  background: #fafafa;
+  background: var(--dash-box-bg);
 }
 
 .column-header {
   padding: 16px 14px;
   text-align: center;
-  border-bottom: 2px solid #e4e7ed;
-  background: #fff;
+  border-bottom: 2px solid var(--border-color-lighter);
+  background: var(--capital-surface-bg);
   border-radius: 8px 8px 0 0;
 }
 
@@ -318,7 +327,7 @@ onBeforeUnmount(() => {
 
 .total-text {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .cards-list {

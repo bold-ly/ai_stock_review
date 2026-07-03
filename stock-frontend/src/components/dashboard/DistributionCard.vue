@@ -63,6 +63,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Sort, Opportunity, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { chartTooltip, getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -126,15 +127,16 @@ const aiAnalysisText = computed(() => {
 const initChart = () => {
   if (!chartRef.value) return
 
+  if (chartInstance.value) {
+    chartInstance.value.dispose()
+    chartInstance.value = null
+  }
   chartInstance.value = echarts.init(chartRef.value)
   
+  const t = getChartTheme()
   const option = {
     tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.95)',
-      borderColor: '#ebeef5',
-      textStyle: { color: '#303133', fontSize: 14 },
-      axisPointer: { type: 'shadow' },
+      ...chartTooltip({ axisPointer: { type: 'shadow' } }),
       formatter: (params) => {
         if (!params || params.length === 0) return ''
         const point = params[0]
@@ -162,9 +164,9 @@ const initChart = () => {
           return `{${style}|${value}}`
         },
         rich: {
-          up: { borderTopColor: '#E11B1B', borderTopWidth: 2, padding: [6, 8, 0, 8], color: '#303133' },
-          flat: { borderTopColor: '#909399', borderTopWidth: 2, padding: [6, 8, 0, 8], color: '#303133' },
-          down: { borderTopColor: '#00805A', borderTopWidth: 2, padding: [6, 8, 0, 8], color: '#303133' }
+          up: { borderTopColor: '#E11B1B', borderTopWidth: 2, padding: [6, 8, 0, 8], color: t.textColor },
+          flat: { borderTopColor: '#909399', borderTopWidth: 2, padding: [6, 8, 0, 8], color: t.textColor },
+          down: { borderTopColor: '#00805A', borderTopWidth: 2, padding: [6, 8, 0, 8], color: t.textColor }
         }
       }
     },
@@ -193,7 +195,7 @@ const initChart = () => {
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
         fontSize: 16,
-        color: '#303133'
+        color: t.textColor
       }
     }]
   }
@@ -297,14 +299,25 @@ const handleResize = () => {
   }
 }
 
+const handleThemeChange = () => {
+  initChart()
+  if (distributionData.value.totalStocks > 0) {
+    updateChart(distributionData.value)
+  }
+}
+
+let removeThemeListener = null
+
 // 生命周期
 onMounted(async () => {
   await nextTick()
   initChart()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
+  removeThemeListener?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
@@ -347,7 +360,7 @@ defineExpose({
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .data-source-tag {
@@ -362,16 +375,16 @@ defineExpose({
 
 .refresh-btn {
   border: none;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .refresh-btn:hover {
   background-color: transparent;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .detail-link {
   font-size: 15px;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .card-content {
@@ -409,12 +422,12 @@ defineExpose({
 .stat-divider {
   width: 1px;
   height: 40px;
-  background-color: #EBEEF5;
+  background-color: var(--border-color-lighter);
 }
 
 .stat-label {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
@@ -427,7 +440,7 @@ defineExpose({
 
 .stat-percent {
   font-size: 14px;
-  color: #C0C4CC;
+  color: var(--text-color-placeholder);
 }
 
 .positive {
@@ -444,23 +457,24 @@ defineExpose({
 
 /* AI 分析框 */
 .ai-analysis-box {
-  background-color: #F8F9FB;
+  background-color: var(--dash-ai-bg);
   border-radius: 8px;
   padding: 12px 16px;
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .ai-icon {
   margin-top: 2px;
   font-size: 18px;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .ai-text {
   font-size: 15px;
-  color: #606266;
+  color: var(--dash-ai-text);
   line-height: 1.5;
 }
 

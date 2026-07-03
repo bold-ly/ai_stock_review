@@ -62,9 +62,12 @@
       </el-menu>
     </el-scrollbar>
 
-    <!-- 底部信息 -->
+    <!-- 底部：主题切换 -->
     <div class="sidebar-footer" v-show="!collapsed">
-      <span class="footer-version">v2.0</span>
+      <ThemeSwitcher />
+    </div>
+    <div class="sidebar-footer-collapsed" v-show="collapsed">
+      <ThemeSwitcher compact />
     </div>
   </div>
 </template>
@@ -75,6 +78,7 @@ import { useRoute } from 'vue-router'
 import { DArrowLeft, DArrowRight, TrendCharts } from '@element-plus/icons-vue'
 import { useMenu } from '@/composables/useMenu'
 import { useTabs } from '@/composables/useTabs'
+import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const route = useRoute()
 const { menuConfig, collapsed, toggleCollapse, getIcon, findMenuItem } = useMenu()
@@ -92,11 +96,11 @@ function onMenuSelect(index) {
 .sidebar-menu {
   width: 220px;
   height: 100vh;
-  background: #fff;
+  background: var(--sidebar-bg-color);
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #e8eaed;
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-right: 1px solid var(--sidebar-border-color);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
   position: fixed;
   left: 0;
   top: 0;
@@ -115,7 +119,7 @@ function onMenuSelect(index) {
   height: 56px;
   padding: 0 16px;
   cursor: pointer;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--sidebar-divider-color);
   flex-shrink: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -124,7 +128,7 @@ function onMenuSelect(index) {
 .logo-icon {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, #409EFF, #337ecc);
+  background: linear-gradient(135deg, var(--logo-gradient-start), var(--logo-gradient-end));
   border-radius: 8px;
   display: flex;
   align-items: center;
@@ -141,7 +145,7 @@ function onMenuSelect(index) {
 .logo-title {
   font-size: 15px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--logo-title-color);
   letter-spacing: 0.5px;
 }
 
@@ -164,14 +168,14 @@ function onMenuSelect(index) {
   margin: 8px 12px;
   border-radius: 6px;
   cursor: pointer;
-  color: #909399;
+  color: var(--text-color-secondary);
   transition: all 0.2s;
   flex-shrink: 0;
 }
 
 .collapse-btn:hover {
-  background: #f0f2f5;
-  color: #409EFF;
+  background: var(--sidebar-hover-bg);
+  color: var(--el-color-primary);
 }
 
 .collapsed .collapse-btn {
@@ -186,6 +190,7 @@ function onMenuSelect(index) {
 
 .sidebar-el-menu {
   border-right: none !important;
+  background: transparent !important;
 }
 
 /* Customize el-menu styles */
@@ -201,7 +206,7 @@ function onMenuSelect(index) {
   height: 40px;
   line-height: 40px;
   font-size: 13px;
-  color: #303133;
+  color: var(--sidebar-text-color);
   font-weight: 600;
 }
 
@@ -209,19 +214,19 @@ function onMenuSelect(index) {
   height: 40px;
   line-height: 40px;
   font-size: 13px;
-  color: #606266;
+  color: var(--sidebar-text-sub-color);
   font-weight: normal;
 }
 
 .sidebar-el-menu :deep(.el-menu-item:hover),
 .sidebar-el-menu :deep(.el-sub-menu__title:hover) {
-  background: rgba(64, 158, 255, 0.06);
-  color: #409EFF;
+  background: var(--sidebar-hover-bg);
+  color: var(--sidebar-active-color);
 }
 
 .sidebar-el-menu :deep(.el-menu-item.is-active) {
-  background: rgba(64, 158, 255, 0.08);
-  color: #409EFF;
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-active-color);
   font-weight: 600;
 }
 
@@ -232,14 +237,17 @@ function onMenuSelect(index) {
 
 /* Footer */
 .sidebar-footer {
-  padding: 12px 20px;
-  border-top: 1px solid #f0f2f5;
+  padding: 12px 16px;
+  border-top: 1px solid var(--sidebar-divider-color);
   flex-shrink: 0;
 }
 
-.footer-version {
-  font-size: 11px;
-  color: #c0c4cc;
+.sidebar-footer-collapsed {
+  padding: 12px 0;
+  border-top: 1px solid var(--sidebar-divider-color);
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
 }
 
 /* Collapsed state adjustments */

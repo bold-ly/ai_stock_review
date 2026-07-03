@@ -117,8 +117,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   height: 40px;
-  background: #f0f2f5;
-  border-bottom: 1px solid #e8eaed;
+  background: var(--tabs-bg-color);
+  border-bottom: 1px solid var(--sidebar-border-color);
   padding: 0 8px;
   gap: 4px;
   flex-shrink: 0;
@@ -151,9 +151,9 @@ onUnmounted(() => {
   padding: 0 10px;
   border-radius: 6px;
   font-size: 12px;
-  color: #606266;
-  background: #fff;
-  border: 1px solid #e8eaed;
+  color: var(--text-color-regular);
+  background: var(--tab-bg-color);
+  border: 1px solid var(--tab-border-color);
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
@@ -162,22 +162,20 @@ onUnmounted(() => {
 }
 
 .tab-item:hover {
-  color: #409EFF;
-  border-color: #c6d9ff;
-  box-shadow: 0 1px 4px rgba(64, 158, 255, 0.08);
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-7);
 }
 
 .tab-item.active {
-  background: #409EFF;
-  color: #fff;
-  border-color: #409EFF;
+  background: var(--tab-active-bg);
+  color: var(--tab-active-color);
+  border-color: var(--tab-active-bg);
   font-weight: 600;
-  box-shadow: 0 2px 6px rgba(64, 158, 255, 0.25);
 }
 
 .tab-item.active:hover {
-  color: #fff;
-  border-color: #409EFF;
+  color: var(--tab-active-color);
+  border-color: var(--tab-active-bg);
 }
 
 .tab-label {
@@ -222,36 +220,36 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 6px;
   cursor: pointer;
-  color: #909399;
+  color: var(--text-color-secondary);
   transition: all 0.2s;
 }
 
 .action-btn:hover {
-  background: #e8eaed;
-  color: #606266;
+  background: var(--border-color-lighter);
+  color: var(--text-color-regular);
 }
 
-/* Context menu */
 .tab-context-menu {
   position: fixed;
   z-index: 10000;
-  background: #fff;
+  background: var(--card-bg-color);
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
   padding: 4px 0;
   min-width: 120px;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .context-item {
   padding: 8px 16px;
   font-size: 13px;
-  color: #303133;
+  color: var(--text-color-primary);
   cursor: pointer;
   transition: all 0.15s;
 }
 
 .context-item:hover {
-  background: #f0f5ff;
-  color: #409EFF;
+  background: var(--sidebar-hover-bg);
+  color: var(--el-color-primary);
 }
 </style>

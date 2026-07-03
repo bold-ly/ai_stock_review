@@ -198,8 +198,8 @@ onMounted(() => {
 .theme-hot-sector-growth-page {
   min-height: 100%;
   padding: 18px;
-  background: #f2f5fa;
-  color: #0f172a;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -224,7 +224,8 @@ onMounted(() => {
   height: 36px;
   padding: 0 16px;
   border-radius: 18px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 2px 8px rgba(42, 56, 89, 0.04);
 }
 
@@ -235,12 +236,13 @@ onMounted(() => {
   height: 36px;
   padding: 0 16px;
   border-radius: 18px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 2px 8px rgba(42, 56, 89, 0.04);
 }
 
 .muted {
-  color: #8090b3;
+  color: var(--text-color-secondary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -256,7 +258,7 @@ onMounted(() => {
 }
 
 .base-date-picker :deep(.el-input__inner) {
-  color: #0f172a;
+  color: var(--text-color-primary);
   font-weight: 600;
   font-size: 13px;
 }
@@ -271,7 +273,8 @@ onMounted(() => {
 /* ===== 表格面板 ===== */
 .table-panel {
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 20px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
 }
@@ -284,19 +287,19 @@ onMounted(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-color-primary);
 }
 
 .total-count {
   font-weight: normal;
-  color: #8792a8;
+  color: var(--text-color-secondary);
   font-size: 15px;
   margin-left: 4px;
 }
 
 .cache-time {
   font-size: 13px;
-  color: #a0aab4;
+  color: var(--text-color-secondary);
   margin-left: 16px;
 }
 
@@ -312,15 +315,15 @@ onMounted(() => {
 }
 
 .data-table thead {
-  background: #f8fafc;
-  border-top: 1px solid #edf1f6;
-  border-bottom: 1px solid #edf1f6;
+  background: var(--dash-box-bg);
+  border-top: 1px solid var(--border-color-lighter);
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .data-table th {
   height: 48px;
   padding: 0 14px;
-  color: #475569;
+  color: var(--text-color-regular);
   font-size: 15px;
   font-weight: 600;
   text-align: left;
@@ -330,14 +333,14 @@ onMounted(() => {
 .data-table td {
   height: 56px;
   padding: 10px 14px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border-color-lighter);
   font-size: 15px;
   vertical-align: middle;
-  color: #334155;
+  color: var(--text-color-primary);
 }
 
 .data-row:hover {
-  background: #f8fafc;
+  background: var(--dash-box-hover);
 }
 
 .sort-icon {
@@ -362,7 +365,7 @@ onMounted(() => {
 .col-turnover { width: 88px; text-align: right; }
 
 .cell-code {
-  color: #475569;
+  color: var(--text-color-secondary);
 }
 
 .stock-link {
@@ -375,7 +378,7 @@ onMounted(() => {
 }
 
 .stock-code-sub {
-  color: #94a3b8;
+  color: var(--text-color-secondary);
   font-size: 13px;
 }
 
@@ -394,7 +397,7 @@ onMounted(() => {
 
 .cell-days, .cell-consecutive, .cell-firstseal {
   text-align: center;
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 15px;
 }
 
@@ -417,7 +420,7 @@ onMounted(() => {
 
 .empty-text {
   text-align: center !important;
-  color: #94a3b8;
+  color: var(--text-color-secondary);
   font-size: 15px;
   padding: 40px 0 !important;
 }
@@ -432,7 +435,7 @@ onMounted(() => {
 }
 
 .total-text {
-  color: #64748b;
+  color: var(--text-color-regular);
   font-size: 14px;
 }
 

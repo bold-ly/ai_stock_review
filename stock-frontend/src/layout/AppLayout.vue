@@ -38,7 +38,7 @@ const { collapsed } = useMenu()
   display: flex;
   height: 100vh;
   overflow: hidden;
-  background: #f0f2f5;
+  background: var(--bg-color);
 }
 
 .layout-right {

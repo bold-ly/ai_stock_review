@@ -117,7 +117,7 @@ onMounted(() => {
 <style scoped>
 .custom-container {
   padding: 20px;
-  background-color: #f5f7f9;
+  background-color: var(--page-bg-color);
   min-height: calc(100vh - 60px);
   display: flex;
   flex-direction: column;
@@ -128,7 +128,8 @@ onMounted(() => {
   justify-content: flex-end; /* 右对齐 */
   align-items: center;
   margin-bottom: 20px;
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 16px 20px;
   border-radius: 12px;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
@@ -141,7 +142,7 @@ onMounted(() => {
 
 .control-label {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-right: 12px;
 }
 

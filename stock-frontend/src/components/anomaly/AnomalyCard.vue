@@ -71,7 +71,8 @@ function formatPercent(val) {
 
 <style scoped>
 .anomaly-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 18px;
   cursor: pointer;
@@ -100,23 +101,23 @@ function formatPercent(val) {
 .stock-name {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .stock-code {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .status-tag.status-warning {
-  --el-tag-bg-color: #ecf5ff;
-  --el-tag-border-color: #d9ecff;
+  --el-tag-bg-color: rgba(64, 158, 255, 0.12);
+  --el-tag-border-color: rgba(64, 158, 255, 0.3);
   --el-tag-text-color: #409eff;
 }
 
 .status-tag.status-triggered {
-  --el-tag-bg-color: #fef0f0;
-  --el-tag-border-color: #fde2e2;
+  --el-tag-bg-color: rgba(245, 108, 108, 0.12);
+  --el-tag-border-color: rgba(245, 108, 108, 0.3);
   --el-tag-text-color: #f56c6c;
 }
 
@@ -134,7 +135,7 @@ function formatPercent(val) {
 .indicator-label {
   display: block;
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 6px;
 }
 
@@ -144,7 +145,7 @@ function formatPercent(val) {
 }
 
 .window-text {
-  color: #606266;
+  color: var(--text-color-regular);
   font-weight: 400;
 }
 
@@ -158,8 +159,8 @@ function formatPercent(val) {
 
 .card-footer {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   padding-top: 12px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-color-lighter);
 }
 </style>

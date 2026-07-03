@@ -35,6 +35,7 @@
 import { ref, onMounted, onUnmounted, watch, nextTick, shallowRef } from 'vue'
 import { Histogram } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 
 const props = defineProps({
   data: {
@@ -62,6 +63,9 @@ const hotChartRef = ref(null)
 const instChart = shallowRef(null)
 const hotChart = shallowRef(null)
 
+let resizeObserver = null
+let removeThemeListener = null
+
 const initCharts = () => {
   if (instChartRef.value && !instChart.value) {
     instChart.value = echarts.init(instChartRef.value)
@@ -71,13 +75,15 @@ const initCharts = () => {
   }
 }
 
-const updateCharts = () => {
-  if (!instChart.value || !hotChart.value) return
-
-  const commonOption = {
+const buildPieOption = (data) => {
+  const t = getChartTheme()
+  return {
     tooltip: {
       trigger: 'item',
-      formatter: '{b}: {d}%'
+      formatter: '{b}: {d}%',
+      backgroundColor: t.backgroundColor,
+      borderColor: t.axisLineColor,
+      textStyle: { color: t.textColor },
     },
     series: [
       {
@@ -88,48 +94,64 @@ const updateCharts = () => {
           show: true,
           position: 'outside',
           formatter: '{b}: {d}%',
-          color: '#606266'
+          color: t.textColor
         },
         labelLine: {
           show: true,
           length: 15,
-          length2: 20
+          length2: 20,
+          lineStyle: { color: t.axisLineColor }
         },
-        data: []
+        data: data || []
       }
     ],
     color: ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399', '#ff9800', '#00bcd4', '#9c27b0', '#e91e63']
   }
-
-  // Inst Option
-  const instOption = JSON.parse(JSON.stringify(commonOption))
-  instOption.series[0].data = props.data.instData || []
-  instChart.value.setOption(instOption)
-
-  // Hot Option
-  const hotOption = JSON.parse(JSON.stringify(commonOption))
-  hotOption.series[0].data = props.data.hotData || []
-  hotChart.value.setOption(hotOption)
 }
 
-watch(() => props.data, () => {
-  nextTick(() => {
-    updateCharts()
-  })
-}, { deep: true })
+const resizeCharts = () => {
+  instChart.value?.resize()
+  hotChart.value?.resize()
+}
+
+const renderCharts = async () => {
+  await nextTick()
+  initCharts()
+  if (!instChart.value || !hotChart.value) return
+
+  instChart.value.setOption(buildPieOption(props.data.instData), true)
+  hotChart.value.setOption(buildPieOption(props.data.hotData), true)
+
+  await nextTick()
+  requestAnimationFrame(resizeCharts)
+}
+
+watch(() => props.data, renderCharts, { deep: true })
+
+watch(() => props.loading, (loading) => {
+  if (!loading) renderCharts()
+})
 
 const handleResize = () => {
-  if (instChart.value) instChart.value.resize()
-  if (hotChart.value) hotChart.value.resize()
+  resizeCharts()
 }
 
 onMounted(() => {
-  initCharts()
-  updateCharts()
+  renderCharts()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(renderCharts)
+
+  resizeObserver = new ResizeObserver(() => {
+    resizeCharts()
+  })
+  if (instChartRef.value) resizeObserver.observe(instChartRef.value)
+  if (hotChartRef.value) resizeObserver.observe(hotChartRef.value)
 })
 
 onUnmounted(() => {
+  removeThemeListener?.()
+  resizeObserver?.disconnect()
+  resizeObserver = null
   if (instChart.value) {
     instChart.value.dispose()
     instChart.value = null
@@ -144,7 +166,8 @@ onUnmounted(() => {
 
 <style scoped>
 .charts-container {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
   display: flex;
@@ -155,13 +178,13 @@ onUnmounted(() => {
 
 .panel-header {
   padding: 16px 20px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .panel-title {
   font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -187,26 +210,28 @@ onUnmounted(() => {
 
 .chart-section:not(:last-child) {
   margin-bottom: 20px;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--border-color-lighter);
   padding-bottom: 10px;
 }
 
 .chart-section-title {
   font-size: 17px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
   margin: 0 0 10px 0;
 }
 
 .chart-wrapper {
   position: relative;
   flex: 1;
-  min-height: 250px;
+  min-height: 280px;
+  height: 280px;
 }
 
 .echart-div {
   width: 100%;
-  height: 100%;
+  height: 280px;
+  min-height: 280px;
 }
 
 .chart-center-overlay {
@@ -220,6 +245,6 @@ onUnmounted(() => {
 
 .overlay-text {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 </style>

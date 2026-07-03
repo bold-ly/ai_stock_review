@@ -468,8 +468,8 @@ onMounted(() => {
 .theme-concept-page {
   min-height: 100%;
   padding: 18px;
-  background: #f2f5fa;
-  color: #0f172a;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -497,12 +497,13 @@ onMounted(() => {
   height: 40px;
   padding: 0 16px;
   border-radius: 20px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 8px 20px rgba(42, 56, 89, 0.06);
 }
 
 .muted {
-  color: #8090b3;
+  color: var(--text-color-secondary);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -518,7 +519,7 @@ onMounted(() => {
 }
 
 .base-date-picker :deep(.el-input__inner) {
-  color: #0f172a;
+  color: var(--text-color-primary);
   font-weight: 700;
 }
 
@@ -526,7 +527,7 @@ onMounted(() => {
   height: 32px;
   padding: 4px 6px;
   border-radius: 16px;
-  background: #f1f4fa;
+  background: var(--dash-tab-bg);
 }
 
 .window-switch :deep(.el-segmented__item) {
@@ -552,13 +553,13 @@ onMounted(() => {
 }
 
 .soft-btn {
-  background: #ffffff;
-  border-color: #e4e7ed;
-  color: #0f172a;
+  background: var(--capital-surface-bg);
+  border-color: var(--border-color-lighter);
+  color: var(--text-color-primary);
 }
 
 .control-right {
-  color: #8792a8;
+  color: var(--text-color-secondary);
   font-size: 12px;
 }
 
@@ -580,9 +581,30 @@ onMounted(() => {
   gap: 16px;
   padding: 20px 24px;
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--card-bg-color);
+  border: 1px solid var(--border-color-lighter);
   box-shadow: 0 1px 0 rgba(15, 23, 42, 0.02);
   transition: transform 0.2s;
+}
+
+.stats-card.blue .stats-icon-wrap {
+  color: #409eff;
+  background: rgba(64, 158, 255, 0.12);
+}
+
+.stats-card.red .stats-icon-wrap {
+  color: #f56c6c;
+  background: rgba(245, 108, 108, 0.12);
+}
+
+.stats-card.green .stats-icon-wrap {
+  color: #67c23a;
+  background: rgba(103, 194, 58, 0.12);
+}
+
+.stats-card.orange .stats-icon-wrap {
+  color: #e6a23c;
+  background: rgba(230, 162, 60, 0.12);
 }
 
 .stats-icon-wrap {
@@ -594,26 +616,6 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.stats-card.blue .stats-icon-wrap {
-  color: #409eff;
-  background: #ecf5ff;
-}
-
-.stats-card.red .stats-icon-wrap {
-  color: #f56c6c;
-  background: #fef0f0;
-}
-
-.stats-card.green .stats-icon-wrap {
-  color: #67c23a;
-  background: #f0f9eb;
-}
-
-.stats-card.orange .stats-icon-wrap {
-  color: #e6a23c;
-  background: #fdf6ec;
-}
-
 .stats-content {
   display: flex;
   flex-direction: column;
@@ -621,7 +623,7 @@ onMounted(() => {
 }
 
 .stats-label {
-  color: #8792a8;
+  color: var(--text-color-secondary);
   font-size: 13px;
 }
 
@@ -629,7 +631,7 @@ onMounted(() => {
   font-size: 28px;
   font-weight: 800;
   line-height: 1;
-  color: #0f172a;
+  color: var(--dash-number);
 }
 
 .stats-unit {
@@ -666,14 +668,15 @@ onMounted(() => {
 }
 
 .search-hint {
-  color: #8792a8;
+  color: var(--text-color-secondary);
   font-size: 12px;
 }
 
 /* ===== 表格面板 ===== */
 .table-panel {
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 16px 20px 20px;
   box-shadow: 0 1px 0 rgba(15, 23, 42, 0.02);
 }
@@ -690,13 +693,13 @@ onMounted(() => {
 }
 
 .concept-table thead {
-  background: #f8fafc;
+  background: var(--dash-box-bg);
 }
 
 .concept-table th {
   height: 52px;
   padding: 0 12px;
-  color: #68758f;
+  color: var(--text-color-regular);
   font-size: 15px;
   font-weight: 600;
   text-align: left;
@@ -706,13 +709,14 @@ onMounted(() => {
 .concept-table td {
   height: 56px;
   padding: 10px 12px;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid var(--border-color-lighter);
   font-size: 15px;
   vertical-align: middle;
+  color: var(--text-color-primary);
 }
 
 .data-row:hover {
-  background: #fbfcff;
+  background: var(--dash-box-hover);
 }
 
 .sort-icon {
@@ -759,7 +763,7 @@ onMounted(() => {
 }
 
 .cell-rank {
-  color: #0f172a;
+  color: var(--text-color-primary);
   font-weight: 600;
 }
 
@@ -788,7 +792,7 @@ onMounted(() => {
 }
 
 .updown-num {
-  color: #0f172a;
+  color: var(--text-color-primary);
 }
 
 .updown-sep {
@@ -814,15 +818,15 @@ onMounted(() => {
 }
 
 .rise-tag {
-  background: #fef0f0;
+  background: var(--news-negative-bg);
   color: #d91b3c;
-  border: 1px solid #fde2e2;
+  border: 1px solid rgba(245, 108, 108, 0.25);
 }
 
 .fall-tag {
-  background: #f0f9eb;
+  background: rgba(103, 194, 58, 0.12);
   color: #008760;
-  border: 1px solid #e1f3d8;
+  border: 1px solid rgba(103, 194, 58, 0.25);
 }
 
 /* ===== 分页 ===== */
@@ -833,11 +837,11 @@ onMounted(() => {
   gap: 16px;
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid #f0f3f8;
+  border-top: 1px solid var(--border-color-lighter);
 }
 
 .total-text {
-  color: #606266;
+  color: var(--text-color-regular);
   font-size: 13px;
 }
 
@@ -851,7 +855,7 @@ onMounted(() => {
 }
 
 .neutral {
-  color: #8792a8;
+  color: var(--text-color-secondary);
 }
 
 /* ===== 响应式 ===== */

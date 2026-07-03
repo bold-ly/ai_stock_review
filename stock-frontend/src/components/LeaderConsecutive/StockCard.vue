@@ -89,9 +89,9 @@ const descText = computed(() => {
 
 <style scoped>
 .stock-card {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
   border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   padding: 14px;
   margin-bottom: 12px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
@@ -134,17 +134,18 @@ const descText = computed(() => {
 }
 
 .card-body {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   border-radius: 6px;
   overflow: hidden;
   margin-bottom: 12px;
+  background: var(--dash-box-bg);
 }
 
 .info-grid {
   display: grid;
   grid-template-columns: 90px 1fr;
   grid-template-rows: auto auto;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--border-color-lighter);
 }
 
 .grid-header {
@@ -152,17 +153,17 @@ const descText = computed(() => {
   font-size: 13px;
   font-weight: 600;
   text-align: center;
-  border-right: 1px solid #ebeef5;
-  border-bottom: 1px solid #ebeef5;
+  border-right: 1px solid var(--border-color-lighter);
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .reason-header {
-  background-color: #fef0f0;
+  background-color: rgba(245, 108, 108, 0.12);
   color: #f56c6c;
 }
 
 .info-header {
-  background-color: #ecf5ff;
+  background-color: rgba(64, 158, 255, 0.12);
   color: #409eff;
   border-right: none;
 }
@@ -173,30 +174,30 @@ const descText = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--capital-surface-bg);
 }
 
 .reason-content {
   color: #f56c6c;
-  border-right: 1px solid #ebeef5;
+  border-right: 1px solid var(--border-color-lighter);
 }
 
 .reason-content.reason-empty {
-  color: #c0c4cc;
+  color: var(--text-color-secondary);
   font-style: italic;
 }
 
 .info-content {
-  color: #303133;
+  color: var(--text-color-regular);
   justify-content: center;
   text-align: center;
   word-break: break-all;
 }
 
-/* 涨停分析区块（浅米色背景，对齐原型图2） */
 .analysis-box {
   padding: 10px 12px;
-  background-color: #fdf6ec;
-  border-top: 1px dashed #ebeef5;
+  background-color: var(--dash-box-bg);
+  border-top: 1px dashed var(--border-color-lighter);
 }
 
 .analysis-label {
@@ -208,7 +209,7 @@ const descText = computed(() => {
 
 .analysis-text {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-color-regular);
   line-height: 1.7;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -245,30 +246,27 @@ const descText = computed(() => {
   font-size: 16px;
 }
 
-/* 第一名标签颜色：黄/金色 */
 .tag-first {
-  background-color: #fdf6ec;
+  background-color: rgba(230, 162, 60, 0.15);
   color: #e6a23c;
-  border: 1px solid #faecd8;
+  border: 1px solid rgba(230, 162, 60, 0.35);
 }
 
-/* 第二名标签颜色：灰色 */
 .tag-second {
-  background-color: #f4f4f5;
-  color: #909399;
-  border: 1px solid #e9e9eb;
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-secondary);
+  border: 1px solid var(--border-color-lighter);
 }
 
-/* 300/688标签颜色：绿色 */
 .tag-highest300 {
-  background-color: #f0f9eb;
+  background-color: rgba(103, 194, 58, 0.15);
   color: #67c23a;
-  border: 1px solid #e1f3d8;
+  border: 1px solid rgba(103, 194, 58, 0.35);
 }
 
 .tag-text {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-color-secondary);
   font-weight: 500;
 }
 </style>

@@ -68,6 +68,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Histogram, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { chartTooltip, chartXAxis, chartYAxis, chartLegend, getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -122,16 +123,15 @@ const formattedMainNet = computed(() => {
 const initChart = () => {
   if (!chartRef.value) return
 
+  if (chartInstance.value) {
+    chartInstance.value.dispose()
+    chartInstance.value = null
+  }
   chartInstance.value = echarts.init(chartRef.value)
 
   const option = {
     tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      borderColor: '#ebeef5',
-      borderWidth: 1,
-      textStyle: { color: '#303133', fontSize: 14 },
-      axisPointer: { type: 'shadow' },
+      ...chartTooltip({ axisPointer: { type: 'shadow' } }),
       formatter: (params) => {
         if (!params || params.length === 0) return ''
         let result = `<div style="font-weight:bold;margin-bottom:4px;">${params[0].axisValue}</div>`
@@ -144,13 +144,7 @@ const initChart = () => {
         return result
       }
     },
-    legend: {
-      data: ['成交额', '北向净流入'],
-      top: 0,
-      itemGap: 30,
-      textStyle: { color: '#909399', fontSize: 14 },
-      icon: 'roundRect'
-    },
+    legend: chartLegend(['成交额', '北向净流入'], { top: 0, itemGap: 30, icon: 'roundRect' }),
     grid: {
       left: '2%',
       right: '2%',
@@ -159,12 +153,10 @@ const initChart = () => {
       containLabel: true
     },
     xAxis: {
-      type: 'category',
+      ...chartXAxis(),
       data: [],
-      axisLine: { lineStyle: { color: '#e4e7ed' } },
-      axisTick: { show: false },
       axisLabel: {
-        color: '#909399',
+        color: getChartTheme().textColor,
         fontSize: 13,
         formatter: (value) => {
           if (!value || typeof value !== 'string') return value || ''
@@ -181,20 +173,20 @@ const initChart = () => {
         type: 'value',
         name: '成交额 (亿)',
         position: 'left',
-        nameTextStyle: { color: '#909399', fontSize: 13, padding: [0, 25, 0, 0] },
+        nameTextStyle: { color: getChartTheme().textColor, fontSize: 13, padding: [0, 25, 0, 0] },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#909399', fontSize: 13 },
-        splitLine: { lineStyle: { color: '#f0f2f5' } }
+        axisLabel: { color: getChartTheme().textColor, fontSize: 13 },
+        splitLine: { lineStyle: { color: getChartTheme().splitLineColor } }
       },
       {
         type: 'value',
         name: '北向资金 (亿)',
         position: 'right',
-        nameTextStyle: { color: '#909399', fontSize: 13, padding: [0, 0, 0, 25] },
+        nameTextStyle: { color: getChartTheme().textColor, fontSize: 13, padding: [0, 0, 0, 25] },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#909399', fontSize: 13 },
+        axisLabel: { color: getChartTheme().textColor, fontSize: 13 },
         splitLine: { show: false }
       }
     ],
@@ -335,15 +327,25 @@ const handleResize = () => {
   }
 }
 
+const handleThemeChange = () => {
+  initChart()
+  if (volumeData.value.trendData?.length) {
+    updateChart(volumeData.value.trendData, volumeData.value.northTrend)
+  }
+}
+
+let removeThemeListener = null
+
 // 生命周期
 onMounted(async () => {
   await nextTick()
   initChart()
-  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
+  removeThemeListener?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
@@ -392,21 +394,21 @@ defineExpose({
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .detail-link {
   font-size: 15px;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .refresh-btn {
   border: none;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .refresh-btn:hover {
   background-color: transparent;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .card-content {
@@ -440,13 +442,13 @@ defineExpose({
 .total-number {
   font-size: 36px;
   font-weight: bold;
-  color: #1A1A1A;
+  color: var(--dash-number);
   line-height: 1;
 }
 
 .total-unit {
   font-size: 18px;
-  color: #1A1A1A;
+  color: var(--dash-number);
   font-weight: bold;
 }
 
@@ -458,7 +460,7 @@ defineExpose({
 }
 
 .change-text {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .change-val {
@@ -482,7 +484,7 @@ defineExpose({
 }
 
 .fund-box {
-  background-color: #F8F9FB;
+  background-color: var(--dash-box-bg);
   border-radius: 4px;
   padding: 10px 16px;
   min-width: 100px;
@@ -490,11 +492,12 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 4px;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .fund-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .fund-val {

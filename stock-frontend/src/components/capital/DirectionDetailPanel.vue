@@ -167,7 +167,8 @@ const formatMoney = (val) => {
 
 <style scoped>
 .detail-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
   display: flex;
@@ -177,13 +178,13 @@ const formatMoney = (val) => {
 
 .panel-header {
   padding: 16px 20px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .panel-title {
   font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .panel-body {
@@ -195,7 +196,8 @@ const formatMoney = (val) => {
 }
 
 .summary-cards {
-  background-color: #fafbfc;
+  background-color: var(--dash-box-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 20px;
   margin-bottom: 20px;
@@ -211,7 +213,7 @@ const formatMoney = (val) => {
 .mt-16 {
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed var(--border-color-lighter);
 }
 
 .summary-item {
@@ -220,14 +222,14 @@ const formatMoney = (val) => {
 
 .summary-label {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .summary-value {
   font-size: 24px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
 }
 
 .text-red {
@@ -260,5 +262,14 @@ const formatMoney = (val) => {
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
+}
+
+:deep(.el-table th.el-table__cell) {
+  background-color: var(--dash-box-bg);
+  color: var(--text-color-regular);
+  font-weight: 500;
+}
+:deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
+  background-color: var(--dash-box-hover);
 }
 </style>

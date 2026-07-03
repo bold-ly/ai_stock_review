@@ -54,10 +54,10 @@ defineProps({
 }
 
 .trend-card {
-  background: #fff;
+  background: var(--card-bg-color);
   border-radius: 10px;
   padding: 18px 20px 0;
-  border: 1px solid #e8eaed;
+  border: 1px solid var(--border-color-light);
   position: relative;
   overflow: hidden;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -74,17 +74,17 @@ defineProps({
 /* 生命周期颜色 */
 .card-growth {
   border-top: 3px solid #409EFF;
-  background: linear-gradient(180deg, #f8faff 0%, #fff 15%);
+  background: var(--dash-box-bg);
 }
 
 .card-mature {
   border-top: 3px solid #909399;
-  background: linear-gradient(180deg, #fafbfc 0%, #fff 15%);
+  background: var(--dash-box-bg);
 }
 
 .card-sentiment {
   border-top: 3px solid #F56C6C;
-  background: linear-gradient(180deg, #fffbf5 0%, #fff 15%);
+  background: var(--dash-box-bg);
 }
 
 /* 卡片头部 */
@@ -108,7 +108,7 @@ defineProps({
 .card-name {
   font-size: 17px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 .lifecycle-tag {
@@ -127,7 +127,7 @@ defineProps({
 
 .lc-mature {
   background: rgba(144, 147, 153, 0.1);
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .lc-sentiment {
@@ -145,9 +145,9 @@ defineProps({
   font-size: 13px;
   padding: 2px 8px;
   border-radius: 4px;
-  background: #f5f7fa;
-  color: #606266;
-  border: 1px solid #e8eaed;
+  background: var(--dash-box-hover);
+  color: var(--text-color-regular);
+  border: 1px solid var(--border-color-light);
 }
 
 /* 卡片主体 */
@@ -162,21 +162,22 @@ defineProps({
   display: flex;
   flex-direction: column;
   gap: 4px;
-  background: #fafbfc;
+  background: var(--dash-metric-bg);
   border-radius: 6px;
   padding: 10px 12px;
+  border: 1px solid var(--dash-metric-border);
 }
 
 .feature-label {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .feature-text {
   font-size: 14px;
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 500;
   line-height: 1.5;
 }
@@ -189,14 +190,14 @@ defineProps({
 
 .insight-label {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
 .insight-text {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   line-height: 1.7;
   margin: 0;
 }
@@ -211,7 +212,7 @@ defineProps({
 .no-data {
   grid-column: 1 / -1;
   text-align: center;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
   font-size: 14px;
   padding: 40px;
 }

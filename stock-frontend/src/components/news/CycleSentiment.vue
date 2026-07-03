@@ -69,6 +69,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import * as echarts from 'echarts'
+import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 
 const props = defineProps({
   data: { type: Object, default: null },
@@ -100,6 +101,7 @@ function renderRadar() {
     max: r.max || 100,
   }))
   const values = (props.data?.radar || []).map(r => r.value)
+  const t = getChartTheme()
 
   if (!indicators || indicators.length === 0) {
     chart.clear()
@@ -109,6 +111,9 @@ function renderRadar() {
   chart.setOption({
     tooltip: {
       trigger: 'item',
+      backgroundColor: t.backgroundColor,
+      borderColor: t.axisLineColor,
+      textStyle: { color: t.textColor },
       formatter: (p) => `${p.name}: <b>${p.value}</b>`,
     },
     radar: {
@@ -116,16 +121,16 @@ function renderRadar() {
       radius: '68%',
       indicator: indicators,
       axisName: {
-        color: '#606266',
+        color: t.textColor,
         fontSize: 13,
         fontWeight: 600,
         borderRadius: 3,
         padding: [2, 4],
       },
-      axisLine: { lineStyle: { color: '#e8eaed' } },
-      splitLine: { lineStyle: { color: '#f0f2f5' } },
+      axisLine: { lineStyle: { color: t.axisLineColor } },
+      splitLine: { lineStyle: { color: t.splitLineColor } },
       splitArea: {
-        areaStyle: { color: ['#fafbfc', '#fff'] },
+        areaStyle: { color: [t.splitLineColor, t.backgroundColor] },
       },
     },
     series: [{
@@ -140,7 +145,7 @@ function renderRadar() {
           ]),
         },
         lineStyle: { color: '#409EFF', width: 2 },
-        itemStyle: { color: '#409EFF', borderColor: '#fff', borderWidth: 2 },
+        itemStyle: { color: '#409EFF', borderColor: t.backgroundColor, borderWidth: 2 },
         symbol: 'circle',
         symbolSize: 6,
       }],
@@ -159,6 +164,7 @@ watch(() => props.data, () => {
 onMounted(() => {
   nextTick(renderRadar)
   window.addEventListener('resize', handleResize)
+  onChartThemeChange(renderRadar)
 })
 
 onUnmounted(() => {
@@ -188,7 +194,7 @@ onUnmounted(() => {
   gap: 6px;
   font-size: 14px;
   font-weight: 600;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .subtitle-dot {
@@ -201,7 +207,7 @@ onUnmounted(() => {
 .dot-radar { background: #764ba2; }
 
 .cycle-phase-card {
-  background: linear-gradient(135deg, #f0f5ff, #f5f8ff);
+  background: var(--news-cycle-phase-bg);
   border: 1px solid rgba(64, 158, 255, 0.15);
   border-radius: 8px;
   padding: 16px;
@@ -221,7 +227,7 @@ onUnmounted(() => {
 
 .phase-desc {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 /* 动能条 */
@@ -245,7 +251,7 @@ onUnmounted(() => {
 
 .metric-label {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .metric-value {
@@ -261,7 +267,7 @@ onUnmounted(() => {
 
 .metric-bar {
   height: 6px;
-  background: #f0f2f5;
+  background: var(--dash-box-bg);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -291,21 +297,21 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: #fafbfc;
+  background: var(--dash-box-bg);
   border-radius: 6px;
   padding: 10px 12px;
-  border: 1px solid #f0f2f5;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .behavior-label {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .behavior-value {
   font-size: 15px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 /* ====== Right: Radar ====== */

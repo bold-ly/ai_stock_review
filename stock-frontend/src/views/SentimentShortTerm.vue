@@ -172,7 +172,7 @@ onMounted(() => {
 <style scoped>
 .sentiment-short-term-page {
   padding: 18px;
-  background: #f2f5fa;
+  background: var(--page-bg-color);
   min-height: 100%;
   display: flex;
   flex-direction: column;
@@ -184,7 +184,8 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
@@ -194,6 +195,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
 }
 
 .control-pill {
@@ -203,13 +205,26 @@ onMounted(() => {
   height: 36px;
   padding: 0 16px;
   border-radius: 18px;
-  background: #f8fafc;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .muted {
-  color: #64748b;
+  color: var(--text-color-secondary);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.custom-date-picker :deep(.el-input__inner),
+.custom-date-picker :deep(.el-range-input) {
+  font-weight: 600;
+  color: var(--text-color-primary);
+}
+
+.custom-date-picker :deep(.el-input__wrapper) {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
 }
 
 .font-bold {
@@ -231,7 +246,7 @@ onMounted(() => {
 
 .custom-select :deep(.el-input__inner) {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-color-primary);
 }
 
 .days-input :deep(.el-input__wrapper) {
@@ -242,7 +257,7 @@ onMounted(() => {
 
 .days-input :deep(.el-input__inner) {
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-color-primary);
   text-align: center;
 }
 
@@ -279,13 +294,14 @@ onMounted(() => {
 }
 
 .data-hint {
-  color: #94a3b8;
+  color: var(--text-color-secondary);
   font-size: 13px;
   margin-left: 10px;
 }
 
 .chart-panel {
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
@@ -300,6 +316,7 @@ onMounted(() => {
 
 .title-main {
   font-size: 16px;
+  color: var(--text-color-primary);
 }
 
 .subtitle-text {
@@ -307,7 +324,7 @@ onMounted(() => {
 }
 
 .text-muted {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .text-sm {
@@ -316,6 +333,7 @@ onMounted(() => {
 
 .chart-wrapper {
   width: 100%;
+  min-height: 420px;
 }
 
 .chart-title-center {

@@ -52,8 +52,10 @@
         <span class="text-muted">数据点: 276</span>
         <span class="text-muted">时间范围: 09:25-15:00</span>
       </div>
-      <div class="chart-wrapper" style="height: 400px;">
-        <SectorFundChart :data="fundGameData" v-loading="fundGameLoading" />
+      <div class="chart-wrapper">
+        <div class="chart-inner" v-loading="fundGameLoading">
+          <SectorFundChart :data="fundGameData" />
+        </div>
       </div>
     </div>
 
@@ -180,13 +182,17 @@
     <!-- Bottom Charts -->
     <div class="bottom-charts">
       <div class="chart-card">
-        <div class="chart-wrapper" style="height: 350px;">
-          <SectorStrengthVolumeChart :data="strengthVolumeData" :is-single-day="isSingleDay" v-loading="strengthLoading" />
+        <div class="chart-wrapper">
+          <div class="chart-inner" v-loading="strengthLoading">
+            <SectorStrengthVolumeChart :data="strengthVolumeData" :is-single-day="isSingleDay" />
+          </div>
         </div>
       </div>
       <div class="chart-card mt-4">
-        <div class="chart-wrapper" style="height: 350px;">
-          <SectorAppearanceChart :data="appearanceData" :is-single-day="isSingleDay" v-loading="appearanceLoading" />
+        <div class="chart-wrapper">
+          <div class="chart-inner" v-loading="appearanceLoading">
+            <SectorAppearanceChart :data="appearanceData" :is-single-day="isSingleDay" />
+          </div>
         </div>
       </div>
     </div>
@@ -395,7 +401,7 @@ onMounted(() => {
 <style scoped lang="scss">
 .theme-rotation-page {
   padding: 16px;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
   min-height: 100vh;
 }
 
@@ -403,11 +409,13 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 16px 20px;
   border-radius: 8px;
   margin-bottom: 16px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  position: relative;
 
   .title-with-icon {
     display: flex;
@@ -430,7 +438,8 @@ onMounted(() => {
 }
 
 .filter-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 16px 20px;
   border-radius: 8px;
   margin-bottom: 16px;
@@ -449,7 +458,8 @@ onMounted(() => {
 }
 
 .chart-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 20px;
   border-radius: 8px;
   margin-bottom: 16px;
@@ -463,6 +473,7 @@ onMounted(() => {
 
       .title {
         font-size: 18px;
+        color: var(--text-color-primary);
       }
       
       .type-select {
@@ -477,6 +488,18 @@ onMounted(() => {
     margin-bottom: 10px;
     padding: 0 10px;
   }
+
+  .chart-wrapper {
+    height: 400px;
+    min-height: 400px;
+    width: 100%;
+  }
+
+  .chart-inner {
+    width: 100%;
+    height: 100%;
+    min-height: 360px;
+  }
 }
 
 .tables-container {
@@ -488,7 +511,8 @@ onMounted(() => {
   gap: 16px;
 
   .table-card {
-    background: #fff;
+    background: var(--capital-surface-bg);
+    border: 1px solid var(--border-color-lighter);
     border-radius: 8px;
     padding: 20px;
     box-shadow: 0 1px 4px rgba(0,0,0,0.05);
@@ -507,7 +531,7 @@ onMounted(() => {
       font-size: 17px;
       
       &.border-bottom {
-        border-bottom: 1px solid #ebeef5;
+        border-bottom: 1px solid var(--border-color-lighter);
       }
     }
   }
@@ -518,7 +542,8 @@ onMounted(() => {
   flex-direction: column;
 
   .table-card {
-    background: #fff;
+    background: var(--capital-surface-bg);
+    border: 1px solid var(--border-color-lighter);
     border-radius: 8px;
     padding: 20px;
     box-shadow: 0 1px 4px rgba(0,0,0,0.05);
@@ -529,7 +554,7 @@ onMounted(() => {
       font-size: 17px;
       
       &.border-bottom {
-        border-bottom: 1px solid #ebeef5;
+        border-bottom: 1px solid var(--border-color-lighter);
       }
     }
   }
@@ -550,21 +575,21 @@ onMounted(() => {
   .stock-item {
     display: flex;
     align-items: center;
-    background-color: #fafafa;
-    border: 1px solid #ebeef5;
+    background-color: var(--dash-box-bg);
+    border: 1px solid var(--border-color-lighter);
     border-radius: 6px;
     padding: 18px 24px;
     transition: all 0.3s;
 
     &:hover {
-      background-color: #f0f7ff;
-      border-color: #c6e2ff;
+      background-color: var(--dash-box-hover);
+      border-color: #409eff;
     }
 
     .stock-rank {
       font-size: 18px;
       font-weight: bold;
-      color: #606266;
+      color: var(--text-color-secondary);
       width: 64px;
       flex-shrink: 0;
     }
@@ -596,6 +621,16 @@ onMounted(() => {
   :deep(.el-table__header th) {
     font-size: 15px;
     font-weight: 600;
+    background-color: var(--dash-box-bg);
+    color: var(--text-color-regular);
+  }
+
+  :deep(.el-table td.el-table__cell) {
+    color: var(--text-color-primary);
+  }
+
+  :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
+    background-color: var(--dash-box-hover);
   }
 }
 
@@ -604,11 +639,11 @@ onMounted(() => {
     transition: background-color 0.3s;
     
     &.highlight-cell {
-      background-color: #e6f7ff !important;
+      background-color: rgba(64, 158, 255, 0.15) !important;
     }
     
     &:hover {
-      background-color: #f5f7fa;
+      background-color: var(--dash-box-hover);
     }
   }
 }
@@ -644,7 +679,7 @@ onMounted(() => {
   font-size: 15px;
 }
 .text-muted {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .text-sm {
   font-size: 16px;
@@ -670,6 +705,20 @@ onMounted(() => {
 .mt-4 {
   margin-top: 16px;
 }
+.bottom-charts {
+  .chart-wrapper {
+    height: 350px;
+    min-height: 350px;
+    width: 100%;
+  }
+
+  .chart-inner {
+    width: 100%;
+    height: 100%;
+    min-height: 320px;
+  }
+}
+
 .float-right {
   float: right;
 }

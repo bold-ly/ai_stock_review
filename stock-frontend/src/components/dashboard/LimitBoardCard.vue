@@ -349,7 +349,7 @@ defineExpose({ refreshData: fetchData })
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .header-right {
@@ -422,11 +422,11 @@ defineExpose({ refreshData: fetchData })
 }
 
 .g-value.green { color: #00805A; }
-.g-value.black { color: #1A1A1A; }
+.g-value.black { color: var(--dash-number); }
 
 .g-label {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-top: 4px;
 }
 
@@ -457,7 +457,7 @@ defineExpose({ refreshData: fetchData })
 .max-board-title {
   font-size: 17px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .max-board-detail {
@@ -475,7 +475,7 @@ defineExpose({ refreshData: fetchData })
 .max-board-name {
   font-size: 18px;
   font-weight: bold;
-  color: #1A1A1A;
+  color: var(--dash-number);
 }
 
 .high-tag {
@@ -495,15 +495,16 @@ defineExpose({ refreshData: fetchData })
 
 .perf-card {
   flex: 1;
-  background-color: #F8F9FB;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 14px 0;
   text-align: center;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .perf-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
@@ -519,14 +520,14 @@ defineExpose({ refreshData: fetchData })
 .ladder-table-box {
   display: flex;
   flex-direction: column;
-  background-color: #FAFAFA;
+  background-color: var(--dash-table-bg);
   border-radius: 8px;
-  border: 1px solid #F0F2F5;
+  border: 1px solid var(--dash-table-border);
 }
 
 .l-row {
   display: flex;
-  border-bottom: 1px solid #F0F2F5;
+  border-bottom: 1px solid var(--dash-table-border);
 }
 .l-row:last-child {
   border-bottom: none;
@@ -536,27 +537,27 @@ defineExpose({ refreshData: fetchData })
   flex: 1;
   text-align: center;
   padding: 10px 0;
-  border-right: 1px solid #F0F2F5;
+  border-right: 1px solid var(--dash-table-border);
   font-size: 15px;
-  color: #333;
+  color: var(--text-color-primary);
 }
 .l-cell:last-child {
   border-right: none;
 }
 
 .l-header .l-cell {
-  color: #909399;
+  color: var(--text-color-secondary);
   font-weight: 500;
 }
 
 .l-counts .l-cell {
   font-size: 17px;
   font-weight: 600;
-  background-color: #FFFFFF;
+  background-color: var(--dash-table-cell-bg);
 }
 
 .l-rates .rate-label {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 /* ============ AI 分析框 ============ */

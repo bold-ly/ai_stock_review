@@ -247,7 +247,7 @@ defineExpose({ refreshData: fetchData })
 .core-leader-card {
   border-radius: 8px;
   border: 1px solid #e8eaed;
-  background: #ffffff;
+  background: var(--card-bg-color);
   min-height: 420px;
   transition: box-shadow 0.3s ease;
 }
@@ -286,7 +286,7 @@ defineExpose({ refreshData: fetchData })
 .card-title {
   font-size: 18px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
 }
 
@@ -295,8 +295,8 @@ defineExpose({ refreshData: fetchData })
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #909399;
-  background: #f5f7fa;
+  color: var(--text-color-secondary);
+  background: var(--dash-tab-bg);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -335,7 +335,7 @@ defineExpose({ refreshData: fetchData })
   align-items: center;
   justify-content: center;
   padding: 60px 0;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .empty-icon {
@@ -347,12 +347,12 @@ defineExpose({ refreshData: fetchData })
 .empty-state p {
   margin: 0 0 6px;
   font-size: 16px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .empty-hint {
   font-size: 14px;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
 }
 
 /* Leader List */
@@ -366,7 +366,7 @@ defineExpose({ refreshData: fetchData })
   align-items: center;
   gap: 10px;
   padding: 10px 8px;
-  border-bottom: 1px solid #f7f8fa;
+  border-bottom: 1px solid var(--border-color-extra-light);
   transition: all 0.25s ease;
   cursor: pointer;
   position: relative;
@@ -377,12 +377,12 @@ defineExpose({ refreshData: fetchData })
 }
 
 .leader-item:hover {
-  background: linear-gradient(90deg, #f8f9ff 0%, #fafbfe 100%);
+  background: var(--dash-row-hover);
   transform: translateX(2px);
 }
 
 .leader-item.rank-tier-1:hover {
-  background: linear-gradient(90deg, #fff7f0 0%, #fffbf8 100%);
+  background: var(--surface-muted-bg);
 }
 
 .leader-item.is-yizi {
@@ -423,7 +423,7 @@ defineExpose({ refreshData: fetchData })
 
 .rank-color-4 {
   background: #e8eaed;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .rank-num {
@@ -448,13 +448,13 @@ defineExpose({ refreshData: fetchData })
 .stock-name {
   font-size: 16px;
   font-weight: 600;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   white-space: nowrap;
 }
 
 .stock-code {
   font-size: 13px;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
   font-family: 'Consolas', 'Courier New', monospace;
 }
 
@@ -496,8 +496,8 @@ defineExpose({ refreshData: fetchData })
 }
 
 .label-normal {
-  background: #f5f7fa;
-  color: #606266;
+  background: var(--dash-tab-bg);
+  color: var(--text-color-regular);
   border: 1px solid #e8eaed;
 }
 
@@ -505,8 +505,8 @@ defineExpose({ refreshData: fetchData })
   font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #f0f2f5;
-  color: #909399;
+  background: var(--dash-box-hover);
+  color: var(--text-color-secondary);
   white-space: nowrap;
 }
 
@@ -543,7 +543,7 @@ defineExpose({ refreshData: fetchData })
 .metric-value {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   white-space: nowrap;
 }
@@ -556,7 +556,7 @@ defineExpose({ refreshData: fetchData })
 
 .metric-label {
   font-size: 12px;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
   margin-top: 1px;
 }
 
@@ -586,12 +586,12 @@ defineExpose({ refreshData: fetchData })
 }
 
 .change-pct.flat {
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .seal-time {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-top: 2px;
 }
 

@@ -75,7 +75,8 @@ const formatMoney = (val) => {
 
 <style scoped>
 .sector-table-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   box-shadow: 0 2px 12px 0 rgba(0,0,0,0.05);
   display: flex;
@@ -85,13 +86,13 @@ const formatMoney = (val) => {
 
 .panel-header {
   padding: 16px 20px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .panel-title {
   font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .table-container {
@@ -105,6 +106,15 @@ const formatMoney = (val) => {
 
 :deep(.el-table__row) {
   cursor: pointer;
+}
+
+:deep(.el-table th.el-table__cell) {
+  background-color: var(--dash-box-bg);
+  color: var(--text-color-regular);
+  font-weight: 500;
+}
+:deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
+  background-color: var(--dash-box-hover);
 }
 
 .text-red {

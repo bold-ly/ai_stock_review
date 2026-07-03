@@ -131,12 +131,12 @@ const calendarEvents = ref([
 }
 
 :deep(.clickable-row:hover) {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-hover);
 }
 
 :deep(.el-table__row > td) {
   padding: 12px 0;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed var(--border-color-lighter);
 }
 
 :deep(.el-table__row:last-child > td) {

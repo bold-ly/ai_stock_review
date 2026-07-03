@@ -70,7 +70,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 .header-title {
   font-size: 18px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .exchange-body {
@@ -80,7 +80,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
 .rate-item {
   flex: 1;
-  background-color: #f9fafc;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
 }
@@ -94,19 +94,19 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 
 .currency-pair {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .market-tag {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-weight: bold;
 }
 
 .rate-value {
   font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }

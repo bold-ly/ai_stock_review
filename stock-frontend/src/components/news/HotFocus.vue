@@ -106,7 +106,7 @@ defineProps({
   gap: 6px;
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .title-dot {
@@ -216,7 +216,7 @@ defineProps({
 
 .no-data {
   font-size: 14px;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
 }
 
 @media (max-width: 1100px) {

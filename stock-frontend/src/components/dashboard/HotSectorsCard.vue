@@ -228,7 +228,7 @@ defineExpose({ refreshData })
 .hot-sectors-card {
   border-radius: 8px;
   border: 1px solid #e8eaed;
-  background: #ffffff;
+  background: var(--card-bg-color);
   transition: box-shadow 0.3s ease;
   min-height: 460px;
 }
@@ -239,7 +239,7 @@ defineExpose({ refreshData })
 
 .hot-sectors-card :deep(.el-card__header) {
   padding: 16px 20px 12px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--sidebar-divider-color);
 }
 
 .hot-sectors-card :deep(.el-card__body) {
@@ -267,7 +267,7 @@ defineExpose({ refreshData })
 .card-title {
   font-size: 18px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
 }
 
@@ -276,8 +276,8 @@ defineExpose({ refreshData })
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #909399;
-  background: #f5f7fa;
+  color: var(--text-color-secondary);
+  background: var(--dash-tab-bg);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -328,12 +328,12 @@ defineExpose({ refreshData })
   display: flex;
   align-items: center;
   padding: 8px 12px;
-  background: #fafbfc;
+  background: var(--dash-box-bg);
   border-radius: 6px;
   margin-bottom: 4px;
   font-size: 13px;
   font-weight: 600;
-  color: #909399;
+  color: var(--text-color-secondary);
   text-transform: uppercase;
   letter-spacing: 0.3px;
 }
@@ -373,7 +373,7 @@ defineExpose({ refreshData })
   align-items: center;
   padding: 9px 12px;
   border-radius: 6px;
-  border-bottom: 1px solid #f7f8fa;
+  border-bottom: 1px solid var(--border-color-extra-light);
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
   position: relative;
@@ -384,18 +384,18 @@ defineExpose({ refreshData })
 }
 
 .sector-row:hover {
-  background: linear-gradient(90deg, #f8faff 0%, #fafbfe 100%);
+  background: var(--dash-row-hover);
   transform: translateX(3px);
   box-shadow: inset 3px 0 0 #409EFF;
 }
 
 /* Hot sector glow */
 .sector-row.is-hot {
-  background: linear-gradient(90deg, #fffbf5 0%, #fffefa 100%);
+  background: var(--surface-muted-bg);
 }
 
 .sector-row.is-hot:hover {
-  background: linear-gradient(90deg, #fff8f0 0%, #fffbf5 100%);
+  background: var(--dash-box-hover);
   box-shadow: inset 3px 0 0 #e8422d;
 }
 
@@ -439,13 +439,13 @@ defineExpose({ refreshData })
 
 .rank-color-4 {
   background: #dcdfe3;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .sector-name-text {
   font-size: 15px;
   font-weight: 600;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -506,7 +506,7 @@ defineExpose({ refreshData })
 
 .limit-unit {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 /* ============ Leader stock ============ */
@@ -522,7 +522,7 @@ defineExpose({ refreshData })
 
 .leader-name {
   font-size: 15px;
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -532,7 +532,7 @@ defineExpose({ refreshData })
 
 .leader-code {
   font-size: 14px;
-  color: #a8abb2;
+  color: var(--text-color-secondary);
 }
 
 /* ============ Strength tags ============ */
@@ -576,7 +576,7 @@ defineExpose({ refreshData })
 /* 轮动 - gray */
 .tag-rotate {
   background: #f4f4f5;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 /* ============ Transition ============ */
@@ -614,7 +614,7 @@ defineExpose({ refreshData })
 
 .summary-text {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
   line-height: 1.4;
 }
 

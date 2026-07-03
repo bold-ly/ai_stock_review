@@ -53,7 +53,7 @@
     </el-row>
 
     <!-- 图表容器 -->
-    <div class="chart-panel" style="margin-top: 16px; background-color: #fff; border-radius: 4px; padding: 16px; border: 1px solid var(--el-border-color-light);" v-loading="loading">
+    <div class="chart-panel chart-panel-block" v-loading="loading">
       <ShCandlestickChart
         v-if="chartData.length > 0"
         :data="chartData"
@@ -247,5 +247,13 @@ onMounted(() => {
 
 .ml-16 {
   margin-left: 16px;
+}
+
+.chart-panel-block {
+  margin-top: 16px;
+  background-color: var(--card-bg-color);
+  border-radius: 4px;
+  padding: 16px;
+  border: 1px solid var(--el-border-color-light);
 }
 </style>

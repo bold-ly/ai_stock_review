@@ -450,13 +450,13 @@ onMounted(() => {
     .date-picker-box {
       display: inline-flex;
       align-items: center;
-      background-color: #fff;
+      background-color: var(--card-bg-color);
       padding: 6px 18px;
       border-radius: 22px;
       box-shadow: 0 2px 12px rgba(0,0,0,0.06);
       font-size: 15px;
-      color: #606266;
-      border: 1px solid #e4e7ed;
+      color: var(--text-color-regular);
+      border: 1px solid var(--border-color-light);
       transition: all 0.3s ease;
       
       &:hover {
@@ -466,7 +466,7 @@ onMounted(() => {
       
       .label {
         margin-right: 8px;
-        color: #909399;
+        color: var(--text-color-secondary);
         white-space: nowrap;
         font-size: 15px;
       }
@@ -483,7 +483,7 @@ onMounted(() => {
         
         :deep(.el-input__inner) {
           font-weight: 600;
-          color: #303133;
+          color: var(--text-color-primary);
           font-size: 15px;
           cursor: pointer;
           height: 28px;
@@ -551,11 +551,11 @@ onMounted(() => {
       
       .summary-title {
         font-size: 16px;
-        color: #606266;
+        color: var(--text-color-regular);
       }
       
       .summary-value {
-        color: #303133;
+        color: var(--dash-number);
         margin-top: 16px;
         margin-bottom: 16px;
         
@@ -592,7 +592,7 @@ onMounted(() => {
       justify-content: space-between;
       align-items: center;
       padding-bottom: 20px;
-      border-bottom: 1px solid #ebeef5;
+      border-bottom: 1px solid var(--border-color-lighter);
       margin-bottom: 24px;
       
       .header-left {
@@ -607,14 +607,14 @@ onMounted(() => {
           .title-text {
             font-size: 20px;
             font-weight: bold;
-            color: #303133;
+            color: var(--text-color-primary);
           }
         }
         
         .header-tip {
-          background-color: #f4f4f5;
-          border-color: #e9e9eb;
-          color: #909399;
+          background-color: var(--dash-box-bg);
+          border-color: var(--border-color-lighter);
+          color: var(--text-color-secondary);
           font-size: 14px;
         }
       }
@@ -624,8 +624,8 @@ onMounted(() => {
           :deep(.el-radio-button__inner) {
             border-radius: 16px;
             border: none;
-            background: #f4f4f5;
-            color: #606266;
+            background: var(--dash-box-bg);
+            color: var(--text-color-regular);
             margin-left: 10px;
             padding: 8px 20px;
             box-shadow: none !important;
@@ -643,15 +643,15 @@ onMounted(() => {
 
     .content-row {
       .list-col {
-        border-right: 1px solid #ebeef5;
+        border-right: 1px solid var(--border-color-lighter);
         padding-right: 20px;
         
         .search-box {
           margin-bottom: 20px;
           :deep(.el-input__wrapper) {
             border-radius: 20px;
-            background-color: #f5f7fa;
-            box-shadow: 0 0 0 1px #e4e7ed inset;
+            background-color: var(--dash-box-bg);
+            box-shadow: 0 0 0 1px var(--border-color-light) inset;
           }
           :deep(.el-input__wrapper.is-focus) {
             box-shadow: 0 0 0 1px #f56c6c inset;
@@ -673,14 +673,14 @@ onMounted(() => {
           }
           
           .topic-item {
-            border: 1px solid #ebeef5;
+            border: 1px solid var(--border-color-lighter);
             border-radius: 8px;
             padding: 16px;
             margin-bottom: 12px;
             cursor: pointer;
             transition: all 0.3s;
             position: relative;
-            background: #fff;
+            background: var(--dash-box-bg);
             
             &::before {
               content: '';
@@ -712,7 +712,7 @@ onMounted(() => {
               .item-title {
                 font-size: 18px;
                 font-weight: bold;
-                color: #303133;
+                color: var(--text-color-primary);
                 margin-right: 16px;
               }
               
@@ -735,7 +735,7 @@ onMounted(() => {
             
             .item-reason {
               font-size: 15px;
-              color: #909399;
+              color: var(--text-color-secondary);
             }
           }
         }
@@ -748,10 +748,10 @@ onMounted(() => {
           .detail-header {
             font-size: 18px;
             font-weight: bold;
-            color: #303133;
+            color: var(--text-color-primary);
             margin-bottom: 24px;
             padding-bottom: 16px;
-            border-bottom: 1px solid #ebeef5;
+            border-bottom: 1px solid var(--border-color-lighter);
           }
           
           .detail-section {
@@ -759,26 +759,26 @@ onMounted(() => {
               display: flex;
               align-items: center;
               font-size: 16px;
-              color: #606266;
+              color: var(--text-color-regular);
               margin-bottom: 16px;
             }
             
             .info-list {
-              border-top: 1px solid #ebeef5;
+              border-top: 1px solid var(--border-color-lighter);
               
               .info-row {
                 display: flex;
                 justify-content: space-between;
                 padding: 16px 0;
-                border-bottom: 1px solid #ebeef5;
+                border-bottom: 1px solid var(--border-color-lighter);
                 font-size: 16px;
                 
                 .info-label {
-                  color: #909399;
+                  color: var(--text-color-secondary);
                 }
                 
                 .info-value {
-                  color: #303133;
+                  color: var(--text-color-primary);
                 }
               }
               /* 覆盖年内新增（.clickable-value）的默认灰色样式，保证为红色且无下划线 */
@@ -789,7 +789,7 @@ onMounted(() => {
             }
             
             .rating-card {
-              background-color: #f8f9fa;
+              background-color: var(--dash-box-bg);
               border-radius: 8px;
               padding: 20px;
               
@@ -801,7 +801,7 @@ onMounted(() => {
               }
               
               .rating-desc {
-                color: #606266;
+                color: var(--text-color-regular);
                 font-size: 15px;
                 line-height: 1.6;
               }
@@ -835,14 +835,14 @@ onMounted(() => {
     .el-drawer__header {
       margin-bottom: 20px;
       padding-bottom: 20px;
-      border-bottom: 1px solid #ebeef5;
+      border-bottom: 1px solid var(--border-color-lighter);
       font-weight: bold;
-      color: #303133;
+      color: var(--text-color-primary);
     }
     
     .drawer-tip {
       font-size: 15px;
-      color: #909399;
+      color: var(--text-color-secondary);
       margin-bottom: 16px;
     }
     
@@ -850,7 +850,7 @@ onMounted(() => {
       cursor: pointer;
       :deep(.el-table__body-wrapper .el-table__row:hover) {
         td {
-          background-color: #f5f7fa;
+          background-color: var(--dash-box-hover);
         }
       }
     }
@@ -860,20 +860,20 @@ onMounted(() => {
       
       .current-news-card {
         margin-top: 16px;
-        background-color: #f8f9fa;
+        background-color: var(--dash-box-bg);
         border-radius: 8px;
         padding: 16px;
         
         .card-label {
           font-size: 15px;
-          color: #909399;
+          color: var(--text-color-secondary);
           margin-bottom: 8px;
         }
         
         .card-content {
           font-size: 18px;
           font-weight: bold;
-          color: #303133;
+          color: var(--text-color-primary);
         }
       }
     }

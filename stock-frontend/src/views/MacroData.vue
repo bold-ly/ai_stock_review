@@ -113,16 +113,16 @@ onMounted(() => {
 <style scoped>
 .macro-dashboard-container {
   min-height: 100vh;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
 }
 
 .page-header {
-  background-color: #e6f0fa;
+  background-color: var(--macro-header-bg);
   padding: 24px 32px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #dcdfe6;
+  border-bottom: 1px solid var(--border-color-light);
 }
 
 .header-content {
@@ -156,17 +156,17 @@ onMounted(() => {
   margin: 0;
   font-size: 26px;
   font-weight: bold;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 .page-desc {
   font-size: 16px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .update-time {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -179,6 +179,7 @@ onMounted(() => {
 
 .dashboard-main {
   padding: 24px;
+  background-color: var(--page-bg-color);
 }
 
 .macro-row {

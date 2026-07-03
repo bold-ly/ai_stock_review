@@ -136,7 +136,8 @@ onMounted(() => {
 
 <style scoped>
 .echelon-matrix-container {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 16px;
   margin-bottom: 20px;
@@ -150,19 +151,19 @@ onMounted(() => {
   gap: 16px;
   margin-bottom: 16px;
   padding-bottom: 14px;
-  border-bottom: 2px solid #ebeef5;
+  border-bottom: 2px solid var(--border-color-lighter);
 }
 
 .matrix-title {
   font-size: 18px;
   font-weight: 700;
-  color: #303133;
+  color: var(--text-color-primary);
   margin: 0;
 }
 
 .matrix-subtitle {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .matrix-header {
   margin-bottom: 16px;
@@ -173,7 +174,7 @@ onMounted(() => {
 }
 .filter-label {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-right: 8px;
   display: flex;
   align-items: center;
@@ -184,7 +185,7 @@ onMounted(() => {
 .days-group { margin-left: 8px; }
 .header-tip {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .legend-bar {
@@ -192,8 +193,8 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 0;
-  border-top: 1px solid #ebeef5;
-  border-bottom: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-color-lighter);
+  border-bottom: 1px solid var(--border-color-lighter);
   margin-bottom: 16px;
 }
 .legends {
@@ -209,6 +210,7 @@ onMounted(() => {
   font-size: 13px;
   cursor: pointer;
   user-select: none;
+  color: var(--text-color-regular);
 }
 .color-box {
   width: 16px;
@@ -217,7 +219,7 @@ onMounted(() => {
 }
 .legend-action {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 /* Color definitions */
@@ -233,14 +235,15 @@ onMounted(() => {
 .type-10, .type-10-bg { background-color: #e67e22; color: #fff; }
 
 .legend-item.is-disabled .color-box {
-  background-color: #f0f2f5 !important;
-  border: 1px solid #dcdfe6;
+  background-color: var(--dash-tab-bg) !important;
+  border: 1px solid var(--border-color-lighter);
 }
 
 .matrix-table-wrapper {
   width: 100%;
   overflow-x: auto;
 }
+
 .matrix-table {
   width: 100%;
   border-collapse: collapse;
@@ -250,25 +253,27 @@ onMounted(() => {
 }
 .matrix-table th {
   padding: 12px 8px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-weight: normal;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
+  background-color: var(--dash-box-bg);
 }
 .matrix-table td {
   padding: 8px;
-  border-bottom: 1px solid #f5f7fa;
+  border-bottom: 1px solid var(--border-color-lighter);
   min-width: 80px;
   vertical-align: middle;
+  background-color: var(--capital-surface-bg);
 }
 .sticky-col {
   position: sticky;
   left: 0;
-  background-color: #fff;
+  background-color: var(--dash-box-bg);
   z-index: 1;
   text-align: left;
   padding-left: 16px !important;
   width: 60px;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 .font-bold {
   font-weight: bold;
@@ -296,23 +301,23 @@ onMounted(() => {
 }
 
 .collapsed-row .sticky-col {
-  background-color: #fafafa;
+  background-color: var(--dash-box-bg);
 }
 
 .collapsed-label {
   font-size: 12px;
-  color: #c0c4cc;
+  color: var(--text-color-secondary);
   font-weight: normal;
   font-style: italic;
 }
 
 .cell-dashed {
-  color: #dcdfe6;
+  color: var(--border-color-lighter);
   font-size: 12px;
   text-align: center;
 }
 
 .cell-empty {
-  color: #c0c4cc;
+  color: var(--text-color-secondary);
 }
 </style>

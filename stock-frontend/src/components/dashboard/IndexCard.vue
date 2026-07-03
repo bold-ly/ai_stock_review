@@ -64,6 +64,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import { chartTooltip, chartXAxis, chartYAxis, getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -121,20 +122,18 @@ const selectIndex = (code) => {
 const initChart = () => {
   if (!chartRef.value) return
 
+  if (chartInstance.value) {
+    chartInstance.value.dispose()
+    chartInstance.value = null
+  }
   chartInstance.value = echarts.init(chartRef.value)
   
   const option = {
     tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-      borderColor: '#ebeef5',
-      borderWidth: 1,
-      textStyle: { color: '#303133', fontSize: 14 },
+      ...chartTooltip(),
       axisPointer: {
         type: 'cross',
-        label: {
-          backgroundColor: '#6a7985'
-        }
+        label: { backgroundColor: getChartTheme().axisLineColor }
       },
       formatter: (params) => {
         if (!params || params.length === 0) return ''
@@ -152,36 +151,25 @@ const initChart = () => {
       containLabel: true
     },
     xAxis: {
-      type: 'category',
+      ...chartXAxis(),
       data: [],
       boundaryGap: false,
-      axisLine: {
-        lineStyle: { color: '#e4e7ed' }
-      },
-      axisTick: { show: false },
       axisLabel: {
-        color: '#909399',
+        color: getChartTheme().textColor,
         fontSize: 13,
         showMinLabel: true,
         showMaxLabel: true,
-        interval: (index, value) => {
-          return ['09:30', '11:30', '15:00'].includes(value)
-        }
+        interval: (index, value) => ['09:30', '11:30', '15:00'].includes(value)
       }
     },
     yAxis: {
-      type: 'value',
+      ...chartYAxis(),
       scale: true,
       position: 'right',
-      axisLine: { show: false },
-      axisTick: { show: false },
       axisLabel: {
-        color: '#909399',
+        color: getChartTheme().textColor,
         fontSize: 13,
         padding: [0, 0, 0, 8]
-      },
-      splitLine: {
-        lineStyle: { color: '#f0f2f5', type: 'dashed' }
       }
     },
     series: [{
@@ -335,15 +323,26 @@ const handleResize = () => {
   }
 }
 
+const handleThemeChange = () => {
+  initChart()
+  const d = indexData.value
+  if (d.intradayData?.length) {
+    updateChart(d.intradayData, d.current, d.change)
+  }
+}
+
+let removeThemeListener = null
+
 // 生命周期
 onMounted(async () => {
   await nextTick()
   initChart()
-  // 不自动加载数据，等待父组件调用 refreshData()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
+  removeThemeListener?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
@@ -386,7 +385,7 @@ defineExpose({
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .data-source-tag {
@@ -401,16 +400,16 @@ defineExpose({
 
 .detail-link {
   font-size: 15px;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .refresh-btn {
   border: none;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .refresh-btn:hover {
   background-color: transparent;
-  color: #3B71FF;
+  color: var(--dash-link);
 }
 
 .card-content {
@@ -473,8 +472,8 @@ defineExpose({
 .index-tab-item {
   padding: 6px 16px;
   border-radius: 4px;
-  background-color: #F5F7FA;
-  color: #606266;
+  background-color: var(--dash-tab-bg);
+  color: var(--text-color-regular);
   font-size: 15px;
   font-weight: 500;
   cursor: pointer;
@@ -482,7 +481,7 @@ defineExpose({
 }
 
 .index-tab-item:hover {
-  background-color: #E4E7ED;
+  background-color: var(--dash-tab-hover);
 }
 
 .index-tab-item.active {

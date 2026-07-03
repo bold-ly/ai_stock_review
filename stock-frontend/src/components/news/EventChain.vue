@@ -113,7 +113,7 @@ defineProps({
   gap: 6px;
   font-size: 15px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 .col-title-icon {
@@ -152,7 +152,7 @@ defineProps({
   height: 12px;
   border-radius: 50%;
   background: #409EFF;
-  border: 2px solid #fff;
+  border: 2px solid var(--card-bg-color);
   box-shadow: 0 0 0 2px #409EFF;
   z-index: 1;
 }
@@ -162,29 +162,29 @@ defineProps({
 .dot-micro { background: #E6A23C; box-shadow: 0 0 0 2px #E6A23C; }
 
 .node-card {
-  background: #fafbfc;
+  background: var(--dash-box-bg);
   border-radius: 6px;
   padding: 8px 12px;
-  border: 1px solid #f0f2f5;
+  border: 1px solid var(--border-color-lighter);
   transition: all 0.2s;
 }
 
 .node-card:hover {
-  background: #f0f5ff;
-  border-color: #d0dbff;
+  background: var(--dash-box-hover);
+  border-color: var(--dash-link);
   transform: translateX(3px);
 }
 
 .node-time {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-family: 'Consolas', 'Courier New', monospace;
   margin-bottom: 2px;
 }
 
 .node-title {
   font-size: 14px;
-  color: #303133;
+  color: var(--text-color-primary);
   line-height: 1.5;
 }
 
@@ -208,10 +208,10 @@ defineProps({
 }
 
 .deduction-card {
-  background: #fafbfc;
+  background: var(--dash-box-bg);
   border-radius: 8px;
   padding: 14px;
-  border: 1px solid #f0f2f5;
+  border: 1px solid var(--border-color-lighter);
   transition: all 0.25s;
 }
 
@@ -239,13 +239,13 @@ defineProps({
 
 .card-subtitle {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .card-content {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   line-height: 1.7;
   margin: 0 0 10px 0;
 }
@@ -263,8 +263,8 @@ defineProps({
   font-size: 13px;
 }
 
-.ind-label { color: #909399; min-width: 48px; }
-.ind-value { color: #303133; font-weight: 600; }
+.ind-label { color: var(--text-color-secondary); min-width: 48px; }
+.ind-value { color: var(--text-color-primary); font-weight: 600; }
 .ind-trend { font-size: 12px; }
 .trend-up { color: #e8422d; }
 .trend-down { color: #2E9E44; }
@@ -284,12 +284,12 @@ defineProps({
 }
 
 .alloc-green {
-  background: linear-gradient(135deg, #f6ffed, #f0fff4);
+  background: var(--news-alloc-green-bg);
   border-color: rgba(103, 194, 58, 0.2);
 }
 
 .alloc-red {
-  background: linear-gradient(135deg, #fff7f0, #fff1f0);
+  background: var(--news-alloc-red-bg);
   border-color: rgba(245, 108, 108, 0.2);
 }
 
@@ -318,7 +318,7 @@ defineProps({
 .alloc-title {
   font-size: 15px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 .alloc-tags {
@@ -346,7 +346,7 @@ defineProps({
 
 .no-data {
   font-size: 14px;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
   padding: 20px;
   text-align: center;
 }

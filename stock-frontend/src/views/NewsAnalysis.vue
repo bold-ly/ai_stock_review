@@ -299,7 +299,7 @@ onUnmounted(() => {
 .news-analysis-page {
   padding: 20px 24px;
   min-height: 100vh;
-  background-color: #f0f2f5;
+  background-color: var(--page-bg-color);
 }
 
 /* ====== 页面头部 ====== */
@@ -319,16 +319,16 @@ onUnmounted(() => {
 .page-title {
   font-size: 24px;
   font-weight: 800;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
   letter-spacing: 0.5px;
   margin: 0;
 }
 
 .page-subtitle {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
   padding-left: 12px;
-  border-left: 2px solid #e8eaed;
+  border-left: 2px solid var(--border-color-light);
 }
 
 .header-time {
@@ -336,11 +336,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   font-size: 13px;
-  color: #909399;
-  background: #fff;
+  color: var(--text-color-secondary);
+  background: var(--card-bg-color);
   padding: 3px 10px;
   border-radius: 10px;
   box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .pulse-dot {
@@ -379,9 +380,9 @@ onUnmounted(() => {
   gap: 5px;
   height: 30px;
   padding: 0 10px;
-  border-left: 1px solid #e8eaed;
+  border-left: 1px solid var(--border-color-light);
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   white-space: nowrap;
 }
 
@@ -390,7 +391,7 @@ onUnmounted(() => {
 }
 
 .refresh-btn {
-  border: 1px solid #e8eaed;
+  border: 1px solid var(--border-color-light);
   transition: transform 0.3s;
 }
 
@@ -408,8 +409,8 @@ onUnmounted(() => {
 /* ====== 模块卡片 ====== */
 .module-card {
   border-radius: 10px;
-  border: 1px solid #e8eaed;
-  background: #fff;
+  border: 1px solid var(--border-color-light);
+  background: var(--card-bg-color);
   transition: box-shadow 0.3s;
 }
 
@@ -419,13 +420,15 @@ onUnmounted(() => {
 
 .module-card :deep(.el-card__header) {
   padding: 14px 20px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--border-color-lighter);
   cursor: pointer;
   user-select: none;
+  color: var(--text-color-primary);
 }
 
 .module-card :deep(.el-card__body) {
   padding: 16px 20px;
+  color: var(--text-color-primary);
 }
 
 .module-header {
@@ -447,19 +450,19 @@ onUnmounted(() => {
 .module-name {
   font-size: 17px;
   font-weight: 700;
-  color: #1a1a2e;
+  color: var(--text-color-primary);
 }
 
 .module-desc {
   font-size: 14px;
-  color: #c0c4cc;
+  color: var(--text-color-placeholder);
   padding-left: 10px;
-  border-left: 1px solid #e8eaed;
+  border-left: 1px solid var(--border-color-light);
 }
 
 .toggle-icon {
   font-size: 18px;
-  color: #909399;
+  color: var(--text-color-secondary);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 

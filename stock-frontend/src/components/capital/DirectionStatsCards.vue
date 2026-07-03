@@ -60,7 +60,8 @@ const localStats = computed(() => {
   justify-content: space-between;
   align-items: center;
   padding: 24px 20px;
-  background: #fff;
+  background: var(--card-bg-color);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 12px;
   position: relative;
   overflow: hidden;
@@ -98,34 +99,34 @@ const localStats = computed(() => {
 
 .stat-title {
   font-size: 16px;
-  color: #606266;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .stat-value {
   font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
 }
 
 .stat-desc {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .stat-icon-wrapper {
   z-index: 1;
   opacity: 0.8;
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 10px;
 }
 
-.stat-card-0 .stat-icon-wrapper { background-color: #ecf5ff; }
-.stat-card-1 .stat-icon-wrapper { background-color: #e0f7fa; }
-.stat-card-2 .stat-icon-wrapper { background-color: #fff3e0; }
-.stat-card-3 .stat-icon-wrapper { background-color: #fde2e2; }
+.stat-card-0 .stat-icon-wrapper { background-color: rgba(64, 158, 255, 0.12); }
+.stat-card-1 .stat-icon-wrapper { background-color: rgba(0, 188, 212, 0.12); }
+.stat-card-2 .stat-icon-wrapper { background-color: rgba(255, 152, 0, 0.12); }
+.stat-card-3 .stat-icon-wrapper { background-color: rgba(245, 108, 108, 0.12); }
 
 .text-red { color: #f56c6c; }
 .text-green { color: #67c23a; }

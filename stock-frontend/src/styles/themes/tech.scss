@@ -1,0 +1,79 @@
+// 科技风 — 配合 html.dark + element-plus dark/css-vars.css
+html.dark[data-theme='tech'] {
+  color-scheme: dark;
+
+  --color-rise: #f56c6c;
+  --color-fall: #67c23a;
+  --color-neutral: #909399;
+
+  --el-color-primary: #58a6ff;
+  --el-color-primary-light-3: #79b8ff;
+  --el-color-primary-light-5: #9ec5ff;
+  --el-color-primary-light-7: #c5d9ff;
+  --el-color-primary-light-8: #d4e4ff;
+  --el-color-primary-light-9: #eaf2ff;
+  --el-color-primary-dark-2: #388bfd;
+
+  --el-bg-color: #161b22;
+  --el-bg-color-page: #0d1117;
+  --el-bg-color-overlay: #1c2128;
+  --el-text-color-primary: #c9d1d9;
+  --el-text-color-regular: #8b949e;
+  --el-text-color-secondary: #6e7681;
+  --el-text-color-placeholder: #484f58;
+  --el-border-color: #30363d;
+  --el-border-color-light: #21262d;
+  --el-border-color-lighter: #21262d;
+  --el-border-color-extra-light: #1c2128;
+  --el-fill-color: #21262d;
+  --el-fill-color-light: #1c2128;
+  --el-fill-color-lighter: #161b22;
+  --el-fill-color-blank: #161b22;
+  --el-mask-color: rgba(0, 0, 0, 0.7);
+
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: #c9d1d9;
+  --el-menu-hover-bg-color: rgba(88, 166, 255, 0.1);
+  --el-menu-active-color: #58a6ff;
+
+  --bg-color: #0d1117;
+  --page-bg-color: #0d1117;
+  --card-bg-color: #161b22;
+  --surface-bg-color: #161b22;
+  --surface-muted-bg: #1c2128;
+  --header-bg-color: #161b22;
+  --tabs-bg-color: #0d1117;
+  --sidebar-bg-color: #161b22;
+  --sidebar-border-color: #21262d;
+  --sidebar-divider-color: #21262d;
+
+  --text-color-primary: #c9d1d9;
+  --text-color-regular: #8b949e;
+  --text-color-secondary: #6e7681;
+  --text-color-placeholder: #484f58;
+
+  --border-color-base: #30363d;
+  --border-color-light: #21262d;
+  --border-color-lighter: #21262d;
+  --border-color-extra-light: #1c2128;
+
+  --sidebar-text-color: #c9d1d9;
+  --sidebar-text-sub-color: #8b949e;
+  --sidebar-hover-bg: rgba(88, 166, 255, 0.1);
+  --sidebar-active-bg: rgba(88, 166, 255, 0.15);
+  --sidebar-active-color: #58a6ff;
+  --logo-gradient-start: #58a6ff;
+  --logo-gradient-end: #1f6feb;
+  --logo-title-color: #c9d1d9;
+
+  --tab-bg-color: #161b22;
+  --tab-border-color: #21262d;
+  --tab-active-bg: #58a6ff;
+  --tab-active-color: #0d1117;
+
+  --scrollbar-track: #161b22;
+  --scrollbar-thumb: #30363d;
+  --scrollbar-thumb-hover: #58a6ff;
+
+  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.45);
+}

@@ -8,8 +8,7 @@
     <el-table
       :data="list"
       stripe
-      :header-cell-style="headerCellStyle"
-      :cell-style="cellStyle"
+      class="pool-table"
       style="width: 100%"
     >
       <el-table-column prop="code" label="股票代码" width="100" align="center">
@@ -49,22 +48,12 @@ defineProps({
     default: 0,
   },
 })
-
-const headerCellStyle = {
-  background: '#fafafa',
-  fontSize: '13px',
-  color: '#909399',
-  fontWeight: 600,
-}
-
-const cellStyle = {
-  fontSize: '14px',
-}
 </script>
 
 <style scoped>
 .monitor-pool-panel {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 16px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
@@ -73,7 +62,7 @@ const cellStyle = {
 .panel-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -88,21 +77,48 @@ const cellStyle = {
   border-radius: 2px;
 }
 
+.pool-table {
+  --el-table-bg-color: var(--capital-surface-bg);
+  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-header-bg-color: var(--dash-box-bg);
+  --el-table-row-hover-bg-color: var(--dash-box-hover);
+  --el-table-border-color: var(--border-color-lighter);
+  --el-table-text-color: var(--text-color-regular);
+  --el-table-header-text-color: var(--text-color-primary);
+}
+
+.pool-table :deep(.el-table__header th) {
+  background-color: var(--dash-box-bg) !important;
+  color: var(--text-color-primary) !important;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pool-table :deep(.el-table__body td) {
+  font-size: 14px;
+  background-color: var(--capital-surface-bg);
+  color: var(--text-color-regular);
+}
+
+.pool-table :deep(.el-table__body tr:hover > td) {
+  background-color: var(--dash-box-hover) !important;
+}
+
 .col-code {
   font-size: 13px;
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 500;
 }
 
 .col-name {
   font-size: 14px;
-  color: #303133;
+  color: var(--text-color-primary);
   font-weight: 500;
 }
 
 .col-date {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .col-status {
@@ -112,7 +128,7 @@ const cellStyle = {
 
 .table-footer {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-top: 12px;
 }
 </style>

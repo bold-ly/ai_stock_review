@@ -206,7 +206,8 @@ onMounted(() => {
 
 <style scoped>
 .daily-echelon-container {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 16px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
@@ -217,7 +218,7 @@ onMounted(() => {
 .title {
   font-size: 20px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
   margin: 0;
 }
 
@@ -226,7 +227,7 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
   padding-bottom: 16px;
 }
 .left-filters {
@@ -235,7 +236,7 @@ onMounted(() => {
 }
 .filter-label {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-right: 8px;
   display: flex;
   align-items: center;
@@ -258,19 +259,19 @@ onMounted(() => {
   font-size: 14px;
 }
 .daily-table th, .daily-table td {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   padding: 0;
   vertical-align: top;
 }
 .daily-table th {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-bg);
   font-weight: normal;
   text-align: center;
 }
 .sticky-col {
   position: sticky;
   left: 0;
-  background-color: #fff;
+  background-color: var(--dash-box-bg);
   z-index: 1;
   width: 70px;
   vertical-align: middle !important;
@@ -280,7 +281,7 @@ onMounted(() => {
 .col-header-date {
   font-size: 16px;
   font-weight: 700;
-  color: #303133;
+  color: var(--text-color-primary);
   padding: 12px 0 4px;
 }
 .col-header-stats {
@@ -288,17 +289,17 @@ onMounted(() => {
   padding-bottom: 8px;
 }
 .header-stat-text {
-  color: #606266;
+  color: var(--text-color-regular);
   font-weight: 500;
 }
 .col-header-sub {
   display: flex;
-  background-color: #ebeef5;
+  background-color: var(--dash-tab-bg);
   padding: 8px 12px;
-  color: #909399;
+  color: var(--text-color-secondary);
   font-weight: 400;
   font-size: 12px;
-  border-top: 1px solid #ebeef5;
+  border-top: 1px solid var(--border-color-lighter);
 }
 .col-header-sub span:nth-child(1) { width: 110px; text-align: left; }
 .col-header-sub span:nth-child(2) { flex: 1; text-align: left; padding-left: 8px; }
@@ -306,8 +307,13 @@ onMounted(() => {
 
 .text-blue { color: #409eff; font-weight: 600; }
 .text-red { color: #f56c6c; font-weight: 700; }
-.text-muted { color: #909399; }
+.text-muted { color: var(--text-color-secondary); }
 .font-bold { font-weight: bold; color: #409eff; }
+
+.stock-name-col {
+  width: 110px;
+  flex-shrink: 0;
+}
 
 .level-box {
   display: flex;
@@ -315,25 +321,27 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   height: 100%;
+  background: var(--dash-box-bg);
 }
 .caret-icon {
   margin-top: 4px;
-  color: #c0c4cc;
+  color: var(--text-color-secondary);
 }
 
 .data-cell {
   min-width: 280px;
+  background: var(--capital-surface-bg);
 }
 .cell-stats {
   display: flex;
   justify-content: space-between;
   padding: 8px 12px;
-  background-color: #fafafa;
-  border-bottom: 1px solid #ebeef5;
+  background-color: var(--dash-box-bg);
+  border-bottom: 1px solid var(--border-color-lighter);
   font-size: 13px;
 }
 .cell-stat-text {
-  color: #606266;
+  color: var(--text-color-regular);
   font-weight: 500;
 }
 
@@ -343,24 +351,21 @@ onMounted(() => {
 .stock-card {
   display: flex;
   padding: 10px 12px;
-  border-bottom: 1px solid #e4e7ed;
+  border-bottom: 1px solid var(--border-color-lighter);
   transition: background-color 0.2s;
+  background: var(--capital-surface-bg);
 }
 .stock-card:last-child {
   border-bottom: none;
 }
 .stock-card:hover {
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-hover);
 }
 
-.stock-name-col {
-  width: 110px;
-  flex-shrink: 0;
-}
 .stock-name {
   font-size: 15px;
   font-weight: 700;
-  color: #303133;
+  color: var(--text-color-primary);
   margin-bottom: 4px;
   padding: 2px 6px;
   border-radius: 3px;
@@ -373,7 +378,7 @@ onMounted(() => {
 }
 .stock-code {
   font-size: 11px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .stock-amount-col {
@@ -410,12 +415,12 @@ onMounted(() => {
 }
 .reason-title {
   font-weight: 500;
-  color: #303133;
+  color: var(--text-color-primary);
   margin-bottom: 4px;
 }
 .reason-desc {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-color-regular);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -437,41 +442,35 @@ onMounted(() => {
 
 /* 3板 — 橙色（矩阵 type-3: #e6a23c） */
 .row-level-3 .level-label { background-color: #e6a23c; color: #fff; }
-.row-level-3 .level-name-tag { background-color: #fdf0d9; color: #b87315; }
-.row-level-3 .cell-stats { background-color: #fef9f0; }
+.row-level-3 .level-name-tag { background-color: rgba(230, 162, 60, 0.2); color: #e6a23c; }
+.row-level-3 .cell-stats { background-color: var(--dash-box-bg); }
 
-/* 4板 — 蓝色（矩阵 type-4: #3498db） */
 .row-level-4 .level-label { background-color: #3498db; color: #fff; }
-.row-level-4 .level-name-tag { background-color: #d9ecff; color: #2176aa; }
-.row-level-4 .cell-stats { background-color: #f4f9fe; }
+.row-level-4 .level-name-tag { background-color: rgba(52, 152, 219, 0.2); color: #3498db; }
+.row-level-4 .cell-stats { background-color: var(--dash-box-bg); }
 
-/* 5板 — 绿色（矩阵 type-5: #2ecc71） */
 .row-level-5 .level-label { background-color: #2ecc71; color: #fff; }
-.row-level-5 .level-name-tag { background-color: #d5f5e3; color: #1e8449; }
-.row-level-5 .cell-stats { background-color: #f4fdf7; }
+.row-level-5 .level-name-tag { background-color: rgba(46, 204, 113, 0.2); color: #2ecc71; }
+.row-level-5 .cell-stats { background-color: var(--dash-box-bg); }
 
-/* 6板 — 青色（矩阵 type-6: #1abc9c） */
 .row-level-6 .level-label { background-color: #1abc9c; color: #fff; }
-.row-level-6 .level-name-tag { background-color: #d1f2eb; color: #148f77; }
-.row-level-6 .cell-stats { background-color: #f3fcf9; }
+.row-level-6 .level-name-tag { background-color: rgba(26, 188, 156, 0.2); color: #1abc9c; }
+.row-level-6 .cell-stats { background-color: var(--dash-box-bg); }
 
-/* 7板 — 深蓝色（矩阵 type-7: #1e3a5f） */
 .row-level-7 .level-label { background-color: #1e3a5f; color: #fff; }
-.row-level-7 .level-name-tag { background-color: #d9e5f0; color: #1e3a5f; }
-.row-level-7 .cell-stats { background-color: #f4f7fb; }
+.row-level-7 .level-name-tag { background-color: rgba(30, 58, 95, 0.35); color: #7eb3e8; }
+.row-level-7 .cell-stats { background-color: var(--dash-box-bg); }
 
-/* 8板 — 玫红色（矩阵 type-8: #e91e63） */
 .row-level-8 .level-label { background-color: #e91e63; color: #fff; }
-.row-level-8 .level-name-tag { background-color: #fce4ec; color: #c0184c; }
-.row-level-8 .cell-stats { background-color: #fef5f8; }
+.row-level-8 .level-name-tag { background-color: rgba(233, 30, 99, 0.2); color: #e91e63; }
+.row-level-8 .cell-stats { background-color: var(--dash-box-bg); }
 
-/* 9板+ — 深灰蓝色（矩阵 type-9: #34495e） */
 .row-level-9 .level-label,
 .row-level-10 .level-label { background-color: #34495e; color: #fff; }
 .row-level-9 .level-name-tag,
-.row-level-10 .level-name-tag { background-color: #e6e9ed; color: #2c3e50; }
+.row-level-10 .level-name-tag { background-color: rgba(52, 73, 94, 0.35); color: #a8b8c8; }
 .row-level-9 .cell-stats,
-.row-level-10 .cell-stats { background-color: #f7f8fa; }
+.row-level-10 .cell-stats { background-color: var(--dash-box-bg); }
 
 /* ── 单日视图样式 ── */
 
@@ -551,44 +550,43 @@ onMounted(() => {
 }
 .single-level-info {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 .single-level-info b {
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 /* 给 badge 绑定各板级颜色（与矩阵页 type-N 色严格对齐） */
 .row-level-3 .single-level-badge { background-color: #e6a23c; }  /* 3板→橙 */
-.row-level-3 .single-level-bar { background-color: #fef9f0; }
-.row-level-4 .single-level-badge { background-color: #3498db; }  /* 4板→蓝 */
-.row-level-4 .single-level-bar { background-color: #f4f9fe; }
-.row-level-5 .single-level-badge { background-color: #2ecc71; }  /* 5板→绿 */
-.row-level-5 .single-level-bar { background-color: #f4fdf7; }
-.row-level-6 .single-level-badge { background-color: #1abc9c; }  /* 6板→青 */
-.row-level-6 .single-level-bar { background-color: #f3fcf9; }
-.row-level-7 .single-level-badge { background-color: #1e3a5f; }  /* 7板→深蓝 */
-.row-level-7 .single-level-bar { background-color: #f4f7fb; }
-.row-level-8 .single-level-badge { background-color: #e91e63; }  /* 8板→玫红 */
-.row-level-8 .single-level-bar { background-color: #fef5f8; }
+.row-level-3 .single-level-bar { background-color: var(--dash-box-bg); }
+.row-level-4 .single-level-badge { background-color: #3498db; }
+.row-level-4 .single-level-bar { background-color: var(--dash-box-bg); }
+.row-level-5 .single-level-badge { background-color: #2ecc71; }
+.row-level-5 .single-level-bar { background-color: var(--dash-box-bg); }
+.row-level-6 .single-level-badge { background-color: #1abc9c; }
+.row-level-6 .single-level-bar { background-color: var(--dash-box-bg); }
+.row-level-7 .single-level-badge { background-color: #1e3a5f; }
+.row-level-7 .single-level-bar { background-color: var(--dash-box-bg); }
+.row-level-8 .single-level-badge { background-color: #e91e63; }
+.row-level-8 .single-level-bar { background-color: var(--dash-box-bg); }
 .row-level-9 .single-level-badge,
-.row-level-10 .single-level-badge { background-color: #34495e; }  /* 9+板→深灰蓝 */
+.row-level-10 .single-level-badge { background-color: #34495e; }
 .row-level-9 .single-level-bar,
-.row-level-10 .single-level-bar { background-color: #f7f8fa; }
+.row-level-10 .single-level-bar { background-color: var(--dash-box-bg); }
 
-/* 股票卡片网格 */
 .single-stock-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
   padding: 14px 16px;
-  background: #fff;
+  background: var(--capital-surface-bg);
 }
 .single-stock-card {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--border-color-lighter);
   border-radius: 6px;
   padding: 12px;
   transition: all 0.2s;
-  background: #fff;
+  background: var(--dash-box-bg);
 }
 .single-stock-card:hover {
   box-shadow: 0 2px 8px rgba(0,0,0,0.08);
@@ -603,10 +601,11 @@ onMounted(() => {
 .single-card-name {
   font-size: 15px;
   font-weight: 700;
+  color: var(--text-color-primary);
 }
 .single-card-code {
   font-size: 11px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 .single-card-days {
   display: flex;
@@ -637,22 +636,22 @@ onMounted(() => {
   flex-direction: column;
   gap: 4px;
   padding-top: 8px;
-  border-top: 1px solid #e4e7ed;
+  border-top: 1px solid var(--border-color-lighter);
 }
 .single-reason-title {
   font-size: 14px;
   font-weight: 500;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 .single-reason-desc {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
-/* 无股票 */
 .single-level-empty {
   padding: 20px;
   text-align: center;
-  background: #fff;
+  background: var(--capital-surface-bg);
+  color: var(--text-color-secondary);
 }
 </style>

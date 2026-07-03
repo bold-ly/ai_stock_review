@@ -31,9 +31,9 @@
         <el-icon class="header-icon text-warning"><Trophy /></el-icon>
         <span class="title">连板龙头股票</span>
       </div>
-      <div class="chart-wrapper">
+      <div class="chart-wrapper" v-loading="loading">
         <div class="axis-label y-axis">连板数</div>
-        <div class="chart-content" ref="chartRef" v-loading="loading"></div>
+        <div class="chart-content" ref="chartRef"></div>
       </div>
     </div>
 
@@ -149,6 +149,7 @@ import { ref, onMounted, onBeforeUnmount, nextTick, computed } from 'vue'
 import { Refresh, Trophy, Document } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
+import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import StockCard from '@/components/LeaderConsecutive/StockCard.vue'
 import { getLeaderConsecutiveChart, getLeaderConsecutiveTable } from '@/api/leaderConsecutive'
 
@@ -169,6 +170,19 @@ const loading = ref(false)
 const chartRef = ref(null)
 let myChart = null
 let refreshTimer = null
+let resizeObserver = null
+let removeThemeListener = null
+
+const handleResize = () => {
+  if (myChart) myChart.resize()
+}
+
+const resizeChart = () => {
+  requestAnimationFrame(() => {
+    handleResize()
+    requestAnimationFrame(handleResize)
+  })
+}
 
 const tableData = ref([])
 let chartDataObj = null
@@ -228,7 +242,6 @@ const fetchData = async (silent = false) => {
 
     if (chartRes && chartRes.success) {
       chartDataObj = chartRes.data
-      renderChart()
     }
 
     if (tableRes && tableRes.success) {
@@ -239,14 +252,24 @@ const fetchData = async (silent = false) => {
     console.error(error)
   } finally {
     if (!silent) loading.value = false
+    await nextTick()
+    if (chartDataObj) {
+      renderChart()
+      resizeChart()
+    }
   }
 }
 
 const renderChart = () => {
-  if (!chartRef.value) return
+  if (!chartRef.value || !chartDataObj?.dates?.length) {
+    if (myChart) myChart.clear()
+    return
+  }
   if (!myChart) {
     myChart = echarts.init(chartRef.value)
   }
+
+  const t = getChartTheme()
 
   const option = {
     grid: {
@@ -308,13 +331,14 @@ const renderChart = () => {
     legend: {
       data: ['连板第一名', '连板第二名', '300/688最高板'],
       bottom: 0,
-      icon: 'circle'
+      icon: 'circle',
+      textStyle: { color: t.textColor, fontSize: 12 }
     },
     xAxis: {
       type: 'category',
       data: chartDataObj.dates,
-      axisLine: { lineStyle: { color: '#ddd' } },
-      axisLabel: { color: '#666' }
+      axisLine: { lineStyle: { color: t.axisLineColor } },
+      axisLabel: { color: t.textColor }
     },
     yAxis: {
       type: 'value',
@@ -323,8 +347,8 @@ const renderChart = () => {
       interval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-      axisLabel: { color: '#666' }
+      splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } },
+      axisLabel: { color: t.textColor }
     },
     series: [
       {
@@ -342,7 +366,7 @@ const renderChart = () => {
           },
           position: 'top',
           color: '#f56c6c',
-          backgroundColor: 'rgba(255, 255, 255, 0.8)',
+          backgroundColor: t.backgroundColor,
           padding: [2, 4],
           borderWidth: 1,
           borderColor: '#f56c6c',
@@ -365,7 +389,7 @@ const renderChart = () => {
           },
           position: 'bottom',
           color: '#409eff',
-          backgroundColor: 'rgba(255, 255, 255, 0.8)',
+          backgroundColor: t.backgroundColor,
           padding: [2, 4],
           borderWidth: 1,
           borderColor: '#409eff',
@@ -389,7 +413,7 @@ const renderChart = () => {
           },
           position: 'bottom',
           color: '#67c23a',
-          backgroundColor: 'rgba(255, 255, 255, 0.8)',
+          backgroundColor: t.backgroundColor,
           padding: [2, 4],
           borderWidth: 1,
           borderColor: '#67c23a',
@@ -400,22 +424,30 @@ const renderChart = () => {
     ]
   }
 
-  myChart.setOption(option)
+  myChart.setOption(option, true)
+  resizeChart()
 }
 
 onMounted(() => {
   fetchData()
-  
-  window.addEventListener('resize', () => {
-    if (myChart) myChart.resize()
+  window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(() => {
+    if (chartDataObj) renderChart()
+  })
+  resizeObserver = new ResizeObserver(handleResize)
+  nextTick(() => {
+    if (chartRef.value) resizeObserver.observe(chartRef.value)
   })
 })
 
 onBeforeUnmount(() => {
   if (refreshTimer) clearInterval(refreshTimer)
+  removeThemeListener?.()
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', handleResize)
   if (myChart) {
-    window.removeEventListener('resize', myChart.resize)
     myChart.dispose()
+    myChart = null
   }
 })
 </script>
@@ -425,7 +457,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background-color: #f5f7fa;
+  background-color: var(--page-bg-color);
   min-height: 100%;
 }
 
@@ -433,7 +465,8 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background-color: #fff;
+  background-color: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 14px 20px;
   border-radius: 8px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
@@ -443,19 +476,22 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
 .auto-refresh-wrapper {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #f4f4f5;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--border-color-lighter);
   padding: 6px 14px;
   border-radius: 20px;
 }
 
 .chart-card, .table-card {
-  background: #fff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
@@ -468,10 +504,11 @@ onBeforeUnmount(() => {
   font-weight: 700;
   margin-bottom: 20px;
   padding-bottom: 16px;
+  color: var(--text-color-primary);
 }
 
 .card-header.border-bottom {
-  border-bottom: 2px solid #ebeef5;
+  border-bottom: 2px solid var(--border-color-lighter);
 }
 
 .header-icon {
@@ -481,12 +518,14 @@ onBeforeUnmount(() => {
 
 .chart-wrapper {
   position: relative;
+  min-height: 400px;
 }
 
 .axis-label {
   position: absolute;
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-regular);
+  z-index: 1;
 }
 
 .y-axis {
@@ -496,7 +535,9 @@ onBeforeUnmount(() => {
 
 .chart-content {
   width: 100%;
+  min-width: 0;
   height: 400px;
+  min-height: 400px;
 }
 
 .date-text {
@@ -529,7 +570,7 @@ onBeforeUnmount(() => {
 
 .no-data {
   text-align: center;
-  color: #c0c4cc;
+  color: var(--text-color-secondary);
   font-size: 14px;
   padding: 12px 0;
 }
@@ -553,27 +594,40 @@ onBeforeUnmount(() => {
   font-weight: 700;
   margin: 0;
   padding-bottom: 8px;
-  border-bottom: 2px solid #ebeef5;
+  border-bottom: 2px solid var(--border-color-lighter);
+  color: var(--text-color-primary);
 }
 
 /* 覆盖表格默认边框样式以贴合设计稿 */
 :deep(.no-border-table) {
   border: none;
+  --el-table-bg-color: var(--capital-surface-bg);
+  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-header-bg-color: var(--dash-box-bg);
+  --el-table-row-hover-bg-color: var(--dash-box-hover);
+  --el-table-border-color: var(--border-color-lighter);
+  --el-table-text-color: var(--text-color-regular);
+  --el-table-header-text-color: var(--text-color-primary);
 }
 :deep(.no-border-table .el-table__inner-wrapper::before) {
   display: none;
 }
 :deep(.no-border-table th.el-table__cell) {
-  background-color: #f5f7fa;
-  color: #303133;
+  background-color: var(--dash-box-bg) !important;
+  color: var(--text-color-primary) !important;
   font-weight: 700;
   font-size: 14px;
-  border-bottom: 2px solid #e4e7ed;
+  border-bottom: 2px solid var(--border-color-lighter);
   padding: 14px 10px;
 }
 :deep(.no-border-table td.el-table__cell) {
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-lighter);
   vertical-align: top;
   padding: 18px 10px;
+  background-color: var(--capital-surface-bg);
+  color: var(--text-color-regular);
+}
+:deep(.no-border-table .el-table__body tr:hover > td) {
+  background-color: var(--dash-box-hover) !important;
 }
 </style>

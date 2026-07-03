@@ -230,7 +230,7 @@ const handleYieldClick = (country, val) => {
   align-items: center;
   font-weight: bold;
   font-size: 16px;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .header-left {
@@ -239,8 +239,8 @@ const handleYieldClick = (country, val) => {
 }
 
 .cn-badge {
-  background-color: #f0f2f5;
-  color: #909399;
+  background-color: var(--dash-box-hover);
+  color: var(--text-color-secondary);
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 14px;
@@ -275,7 +275,7 @@ const handleYieldClick = (country, val) => {
 }
 
 .rmb-item {
-  background-color: #f8f9fb;
+  background-color: var(--dash-box-bg);
   border-radius: 6px;
   padding: 16px;
   display: flex;
@@ -290,19 +290,19 @@ const handleYieldClick = (country, val) => {
 
 .rmb-label {
   font-size: 15px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .rmb-market {
   font-size: 14px;
   font-weight: bold;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .rmb-value {
   font-size: 22px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 4px;
 }
 
@@ -327,7 +327,7 @@ const handleYieldClick = (country, val) => {
 
 .yield-box {
   flex: 1;
-  background-color: #f5f7fa;
+  background-color: var(--dash-box-bg);
   border-radius: 8px;
   padding: 16px;
   display: flex;
@@ -342,19 +342,19 @@ const handleYieldClick = (country, val) => {
 
 .yield-country {
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .yield-market {
   font-size: 14px;
   font-weight: bold;
-  color: #303133;
+  color: var(--text-color-primary);
 }
 
 .yield-val {
   font-size: 32px;
   font-weight: bold;
-  color: #1f2d3d;
+  color: var(--dash-number);
   margin-bottom: 4px;
 }
 
@@ -367,7 +367,8 @@ const handleYieldClick = (country, val) => {
 }
 
 .yield-spread-box {
-  background-color: #ffffff;
+  background-color: var(--dash-metric-bg);
+  border: 1px solid var(--dash-metric-border);
   border-radius: 4px;
   padding: 8px 12px;
   display: flex;
@@ -378,7 +379,7 @@ const handleYieldClick = (country, val) => {
 
 .spread-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
 }
 
 .spread-val {

@@ -349,8 +349,8 @@ async function refreshMockData() {
 .seal-fund-page {
   min-height: 100%;
   padding: 16px 8px 28px;
-  background: #f3f6fb;
-  color: #102033;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
 }
 
 .top-board {
@@ -364,7 +364,8 @@ async function refreshMockData() {
 .date-card,
 .panel {
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--capital-surface-bg);
+  border: 1px solid var(--border-color-lighter);
 }
 
 .stats-strip {
@@ -500,25 +501,25 @@ async function refreshMockData() {
   justify-content: space-between;
   height: 62px;
   padding: 0 30px 0 18px;
-  border-bottom: 1px solid #e9eef5;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .panel-head h2,
 .rotation-head h2 {
   margin: 0;
-  color: #0f172a;
+  color: var(--text-color-primary);
   font-size: 18px;
   font-weight: 900;
 }
 
 .panel-head span,
 .rotation-head p {
-  color: #6f82a8;
+  color: var(--text-color-secondary);
   font-size: 14px;
 }
 
 .sector-block {
-  border-bottom: 1px solid #ebf0f6;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .sector-summary {
@@ -545,15 +546,15 @@ async function refreshMockData() {
   height: 24px;
   padding: 0 18px;
   border-radius: 12px;
-  background: #eef4ff;
-  color: #58749b;
+  background: var(--dash-box-bg);
+  color: var(--text-color-secondary);
   font-size: 14px;
   line-height: 24px;
 }
 
 .sector-info p {
   margin: 10px 0 0;
-  color: #6c82aa;
+  color: var(--text-color-secondary);
   font-size: 14px;
 }
 
@@ -566,7 +567,7 @@ async function refreshMockData() {
 .sector-metrics div {
   height: 50px;
   border-radius: 12px;
-  background: #f6f9fd;
+  background: var(--dash-box-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -575,12 +576,12 @@ async function refreshMockData() {
 }
 
 .sector-metrics span {
-  color: #7f93b7;
+  color: var(--text-color-secondary);
   font-size: 14px;
 }
 
 .sector-metrics strong {
-  color: #164272;
+  color: var(--dash-link);
   font-size: 16px;
 }
 
@@ -605,8 +606,8 @@ async function refreshMockData() {
 
 .stock-detail th {
   height: 44px;
-  background: #f8fbfe;
-  color: #7586a0;
+  background: var(--dash-box-bg);
+  color: var(--text-color-secondary);
   font-size: 14px;
   font-weight: 500;
   text-align: left;
@@ -614,8 +615,8 @@ async function refreshMockData() {
 
 .stock-detail td {
   height: 46px;
-  border-top: 1px solid #e8eef5;
-  color: #1b2a3a;
+  border-top: 1px solid var(--border-color-lighter);
+  color: var(--text-color-primary);
   font-size: 14px;
 }
 
@@ -673,7 +674,7 @@ async function refreshMockData() {
   gap: 24px;
   height: 52px;
   padding: 0 22px;
-  border-bottom: 1px solid #e8eef5;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .rotation-list {
@@ -688,14 +689,14 @@ async function refreshMockData() {
   gap: 18px;
   min-height: 100px;
   padding: 18px 22px;
-  border-bottom: 1px solid #edf1f6;
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .day-meta {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #164272;
+  color: var(--dash-link);
   white-space: nowrap;
 }
 
@@ -737,8 +738,8 @@ async function refreshMockData() {
   height: 38px;
   border: 1px solid transparent;
   border-radius: 10px;
-  background: #f0f5fb;
-  color: #203247;
+  background: var(--dash-box-bg);
+  color: var(--text-color-primary);
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -763,7 +764,7 @@ async function refreshMockData() {
 
 .rotation-tag.active {
   border-color: #ff741d;
-  background: #fff1e7;
+  background: rgba(255, 116, 29, 0.15);
   box-shadow: 0 0 0 1px rgba(255, 116, 29, 0.12);
 }
 
@@ -774,7 +775,7 @@ async function refreshMockData() {
 }
 
 .day-total {
-  color: #58749b;
+  color: var(--text-color-secondary);
   font-size: 14px;
   text-align: right;
 }

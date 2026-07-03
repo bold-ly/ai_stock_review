@@ -110,8 +110,8 @@ const getAdjustClass = (amount) => {
 }
 
 .policy-table :deep(.el-table th.el-table__cell) {
-  background-color: #f8f9fb;
-  color: #909399;
+  background-color: var(--dash-box-bg);
+  color: var(--text-color-secondary);
   font-weight: normal;
   font-size: 14px;
 }
@@ -119,11 +119,11 @@ const getAdjustClass = (amount) => {
 .policy-table :deep(.el-table .el-table__cell) {
   padding: 12px 0;
   font-size: 15px;
-  color: #606266;
+  color: var(--text-color-regular);
 }
 
 .rate-val {
-  color: #409eff;
+  color: var(--dash-link);
   font-weight: bold;
 }
 

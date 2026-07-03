@@ -129,10 +129,10 @@ const indicators = ref([
 
 .indicator-card {
   flex: 1;
-  background-color: #ffffff;
+  background-color: var(--dash-metric-bg);
   border-radius: 8px;
   padding: 16px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--dash-metric-border);
   border-left-width: 4px;
   border-left-style: solid;
   transition: transform 0.2s, box-shadow 0.2s;
@@ -145,21 +145,21 @@ const indicators = ref([
 
 .indicator-label {
   font-size: 14px;
-  color: #909399;
+  color: var(--text-color-secondary);
   margin-bottom: 8px;
 }
 
 .indicator-value {
   font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }
 
 .indicator-desc {
   font-size: 14px;
-  color: #606266;
+  color: var(--text-color-regular);
   margin-bottom: 8px;
 }
 
