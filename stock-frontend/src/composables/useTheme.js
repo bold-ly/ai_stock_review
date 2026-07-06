@@ -19,8 +19,8 @@ const CHART_THEMES = {
   tech: {
     backgroundColor: '#161b22',
     textColor: '#c9d1d9',
-    axisLineColor: '#21262d',
-    splitLineColor: '#1c2128',
+    axisLineColor: '#30363d',
+    splitLineColor: 'rgba(48, 54, 61, 0.35)',
     colors: ['#58a6ff', '#3fb950', '#d29922', '#f85149', '#a371f7'],
   },
 }

@@ -1,10 +1,19 @@
 <template>
-  <div class="chart-container" ref="chartRef"></div>
+  <div class="sentiment-chart-root" ref="chartRef"></div>
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch, shallowRef } from 'vue'
+import { ref, watch, shallowRef } from 'vue'
 import * as echarts from 'echarts'
+import {
+  sentimentXAxis,
+  sentimentYAxis,
+  sentimentLegend,
+  sentimentStackedTooltip,
+  sentimentGrid,
+  setupSentimentChart,
+  wrapSentimentOption,
+} from './chartCommon'
 
 const props = defineProps({
   data: {
@@ -16,162 +25,179 @@ const props = defineProps({
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
 
+const seriesConfigs = [
+  { name: '1→2板', key: 'rate1to2', color: '#409eff' },
+  { name: '2→3板', key: 'rate2to3', color: '#f56c6c' },
+  { name: '3→4板', key: 'rate3to4', color: '#9c27b0' },
+  { name: '4→5板', key: 'rate4to5', color: '#00bcd4' },
+  { name: '5→6板', key: 'rate5to6', color: '#67c23a' },
+  { name: '6→7板以上', key: 'rate6to7', color: '#3f51b5' },
+  { name: '平均晋级率', key: 'avgRate', color: '#e6a23c', thick: true },
+]
+
+function niceCeil(val, minVal = 10) {
+  if (!val || val <= 0) return minVal
+  const exp = 10 ** Math.floor(Math.log10(val))
+  const step = val / exp <= 2 ? exp : val / exp <= 5 ? 2 * exp : 5 * exp
+  return Math.max(minVal, Math.ceil(val / step) * step)
+}
+
+function isLegendSelected(selected, name) {
+  if (!selected || !Object.keys(selected).length) return true
+  return selected[name] !== false
+}
+
+/** 按当前图例选中项计算 Y 轴范围 */
+function computeYAxisBounds(selected = null) {
+  let maxVal = 0
+  let hasActive = false
+
+  seriesConfigs.forEach((cfg) => {
+    if (!isLegendSelected(selected, cfg.name)) return
+    hasActive = true
+    const vals = props.data
+      .map((d) => d.rates?.[cfg.key])
+      .filter((v) => v != null && Number.isFinite(Number(v)))
+      .map(Number)
+    if (vals.length) {
+      maxVal = Math.max(maxVal, ...vals)
+    }
+  })
+
+  if (!hasActive) {
+    return { max: 20, interval: 4 }
+  }
+  if (maxVal <= 0) {
+    return { max: 10, interval: 2 }
+  }
+
+  const padded = Math.min(100, maxVal * 1.12)
+  const floor = Math.max(8, Math.ceil(maxVal * 0.2) || 8)
+  const max = niceCeil(padded, floor)
+  return { max, interval: max / 5 }
+}
+
+function buildPromotionYAxis(bounds) {
+  return sentimentYAxis({
+    name: '晋级率 (%)',
+    max: bounds.max,
+    min: 0,
+    interval: bounds.interval,
+  })
+}
+
+function refreshYAxis(selected = null) {
+  if (!chartInstance.value) return
+  const bounds = computeYAxisBounds(selected)
+  chartInstance.value.setOption(
+    { yAxis: buildPromotionYAxis(bounds) },
+    { replaceMerge: ['yAxis'] },
+  )
+}
+
+function bindLegendAdaptiveYAxis() {
+  if (!chartInstance.value) return
+  chartInstance.value.off('legendselectchanged')
+  chartInstance.value.on('legendselectchanged', (e) => {
+    refreshYAxis(e.selected)
+  })
+}
+
+function formatPromotionTooltip(params) {
+  if (!params?.length) return ''
+  const date = params[0].axisValue
+  const fullData = props.data.find((d) => d.date === date)
+
+  const rateRows = params.map((param) => {
+    const val = param.value ?? '-'
+    const text = val === '-' ? '-' : `${val}%`
+    return `<div style="line-height:20px;font-size:13px;white-space:nowrap;">${param.marker} ${param.seriesName}: <b>${text}</b></div>`
+  }).join('')
+
+  let detailBlock = '<div style="color:#999;font-size:12px;">暂无分布数据</div>'
+  if (fullData?.details) {
+    detailBlock = Object.keys(fullData.details).map((key) => (
+      `<div style="line-height:20px;font-size:13px;white-space:nowrap;">${key}: <b>${fullData.details[key]}只</b></div>`
+    )).join('')
+  }
+
+  return `<div style="font-weight:700;margin-bottom:8px;font-size:14px;">${date}</div>
+    <div style="display:flex;gap:14px;align-items:flex-start;">
+      <div style="flex:1;min-width:118px;">
+        <div style="font-weight:700;margin-bottom:4px;font-size:13px;">晋级率</div>
+        ${rateRows}
+      </div>
+      <div style="width:1px;align-self:stretch;background:rgba(128,128,128,0.45);flex-shrink:0;"></div>
+      <div style="flex:1;min-width:118px;">
+        <div style="font-weight:700;margin-bottom:4px;font-size:13px;">当日板数分布</div>
+        ${detailBlock}
+      </div>
+    </div>`
+}
+
 const renderChart = () => {
   if (!chartRef.value) return
   if (!chartInstance.value) {
     chartInstance.value = echarts.init(chartRef.value)
   }
 
-  const xAxisData = props.data.map(item => item.date)
-
-  // ── 计算初始可见数据的最大值，用于动态 Y 轴 ──
-  const seriesConfigs = [
-    { name: '1→2板',     key: 'rate1to2', color: '#409eff' },
-    { name: '2→3板',     key: 'rate2to3', color: '#f56c6c' },
-    { name: '3→4板',     key: 'rate3to4', color: '#9c27b0' },
-    { name: '4→5板',     key: 'rate4to5', color: '#00bcd4' },
-    { name: '5→6板',     key: 'rate5to6', color: '#67c23a' },
-    { name: '6→7板以上', key: 'rate6to7', color: '#3f51b5' },
-    { name: '平均晋级率', key: 'avgRate',  color: '#e6a23c', thick: true },
-  ]
-
-  const getVisibleMax = (selected = null) => {
-    let maxVal = 0
-    seriesConfigs.forEach(cfg => {
-      if (selected && !selected[cfg.name]) return // legend 已关闭
-      const vals = props.data.map(d => d.rates[cfg.key]).filter(v => v != null)
-      if (vals.length) {
-        const m = Math.max(...vals)
-        if (m > maxVal) maxVal = m
-      }
-    })
-    // 上限 110，但至少给 30 的刻度范围避免太压缩
-    return Math.min(110, Math.max(30, Math.ceil(maxVal * 1.2)))
+  if (!props.data?.length) {
+    chartInstance.value.clear()
+    return
   }
 
-  const series = seriesConfigs.map(cfg => {
+  const xAxisData = props.data.map((item) => item.date)
+  const yBounds = computeYAxisBounds()
+
+  const series = seriesConfigs.map((cfg) => {
     const s = {
       name: cfg.name,
       type: 'line',
       smooth: true,
-      data: props.data.map(d => d.rates[cfg.key]),
+      data: props.data.map((d) => d.rates?.[cfg.key]),
       itemStyle: { color: cfg.color },
+      label: { show: false },
+      z: cfg.thick ? 4 : 2,
     }
     if (cfg.thick) {
-      s.lineStyle = { width: 3 }
+      s.lineStyle = { width: 3, color: cfg.color }
       s.symbol = 'circle'
-      s.symbolSize = 8
-      s.label = {
-        show: true,
-        position: 'top',
-        color: cfg.color,
-        formatter: (p) => p.value != null ? p.value + '' : '',
-      }
+      s.symbolSize = 7
+    } else {
+      s.lineStyle = { width: 2, color: cfg.color }
+      s.symbol = 'circle'
+      s.symbolSize = 5
     }
     return s
   })
-  
-  const option = {
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' },
-      backgroundColor: 'rgba(50,50,50,0.9)',
-      borderColor: '#333',
-      textStyle: { color: '#fff', fontSize: 12 },
-      formatter: function (params) {
-        let date = params[0].axisValue
-        const fullData = props.data.find(d => d.date === date)
-        let dateStr = `2026-${date}`
-        let html = `<div style="font-weight:bold;margin-bottom:5px;">${dateStr}</div>`
-        params.forEach(param => {
-          let val = param.value
-          if (val === undefined || val === null) val = '-'
-          html += `<div style="line-height:20px;">
-            <span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${param.color}"></span>
-            ${param.seriesName}: ${val}%
-          </div>`
-        })
-        if (fullData && fullData.details) {
-          html += `<div style="margin-top:8px;border-top:1px solid #777;padding-top:8px;font-weight:bold;">详细数据</div>`
-          Object.keys(fullData.details).forEach(key => {
-            html += `<div style="line-height:18px;">${key}: ${fullData.details[key]}只</div>`
-          })
-        }
-        return html
-      }
-    },
-    legend: {
-      top: 0,
+
+  chartInstance.value.setOption(wrapSentimentOption({
+    tooltip: sentimentStackedTooltip({
+      formatter: formatPromotionTooltip,
+    }),
+    legend: sentimentLegend(seriesConfigs.map((c) => c.name), {
       icon: 'circle',
       selected: seriesConfigs.reduce((acc, cfg) => { acc[cfg.name] = true; return acc }, {}),
-      data: seriesConfigs.map(c => c.name),
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '5%',
-      top: '15%',
-      containLabel: true
-    },
-    xAxis: {
-      type: 'category',
-      data: xAxisData,
-      boundaryGap: false,
-      axisLabel: { color: '#666' },
-      axisLine: { lineStyle: { color: '#ddd' } },
-      axisTick: { show: false }
-    },
-    yAxis: {
-      type: 'value',
-      name: '晋级率 (%)',
-      max: getVisibleMax(),
-      min: 0,
-      splitLine: { show: true, lineStyle: { type: 'dashed', color: '#eee' } },
-      axisLine: { show: true, lineStyle: { color: '#ccc' } },
-      axisLabel: { color: '#666' }
-    },
+    }),
+    grid: sentimentGrid({ top: '10%', bottom: '22%', left: '4%', right: '4%' }),
+    xAxis: sentimentXAxis(xAxisData, { boundaryGap: false, axisLabel: { rotate: 35 } }),
+    yAxis: buildPromotionYAxis(yBounds),
     series,
-  }
+  }), true)
 
-  chartInstance.value.setOption(option)
-
-  // ── 监听 legend 切换，动态调整 Y 轴 ──
-  chartInstance.value.off('legendselectchanged')
-  chartInstance.value.on('legendselectchanged', (e) => {
-    const newMax = getVisibleMax(e.selected)
-    chartInstance.value.setOption({
-      yAxis: { max: newMax },
-    })
-  })
+  bindLegendAdaptiveYAxis()
 }
 
-watch(() => props.data, () => {
-  renderChart()
-}, { deep: true })
+watch(() => props.data, () => renderAndResize(), { deep: true })
 
-const handleResize = () => {
-  if (chartInstance.value) {
-    chartInstance.value.resize()
-  }
-}
-
-onMounted(() => {
-  renderChart()
-  window.addEventListener('resize', handleResize)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
-  if (chartInstance.value) {
-    chartInstance.value.dispose()
-    chartInstance.value = null
-  }
-})
+const { renderAndResize } = setupSentimentChart(chartRef, () => chartInstance.value, renderChart)
 </script>
 
 <style scoped>
-.chart-container {
+.sentiment-chart-root {
   width: 100%;
-  height: 100%;
+  height: 440px;
+  min-height: 440px;
+  border-radius: 8px;
 }
 </style>

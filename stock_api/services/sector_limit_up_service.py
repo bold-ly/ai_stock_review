@@ -21,6 +21,21 @@ logger = logging.getLogger(__name__)
 class SectorLimitUpService:
     """板块涨停聚合分析服务"""
 
+    @staticmethod
+    def _get_trading_days_ending(end: date, count: int) -> List[str]:
+        """获取截止 end（含）往前 count 个交易日（排除周末）"""
+        dates: List[str] = []
+        current = end
+        guard = 0
+        max_guard = max(count * 3, 90)
+        while len(dates) < count and guard < max_guard:
+            if current.weekday() < 5:
+                dates.append(current.strftime("%Y-%m-%d"))
+            current -= timedelta(days=1)
+            guard += 1
+        dates.reverse()
+        return dates
+
     @property
     def db_manager(self):
         return get_async_db()
@@ -264,7 +279,7 @@ class SectorLimitUpService:
     # ================================================================
 
     async def get_sector_curve(
-        self, end_date: str = None, days: int = 30, keyword: str = ""
+        self, end_date: str = None, days: int = 15, keyword: str = ""
     ) -> Dict[str, Any]:
         """获取板块涨停数曲线图数据"""
         if end_date:
@@ -275,7 +290,12 @@ class SectorLimitUpService:
         else:
             end = date.today()
 
-        start = end - timedelta(days=days - 1)
+        # 以截止日为基准，取最近 N 个交易日（非自然日）
+        all_dates = self._get_trading_days_ending(end, days)
+        if not all_dates:
+            return {"dates": [], "series": []}
+
+        start = datetime.strptime(all_dates[0], "%Y-%m-%d").date()
 
         # 读曲线数据
         rows = await self.db_manager.get_sector_limit_up_curve_data(
@@ -289,29 +309,30 @@ class SectorLimitUpService:
                 start_date=start, end_date=end
             )
 
-        if not rows:
-            return {"dates": [], "series": []}
-
-        # 按日期分组，找出每天涨停数最多的板块名（label用）
-        daily_top = {}  # {date_str: top_sector_name}
-        # 累计每个板块的总涨停数
+        # 按日期→板块→涨停数（无数据日期默认 0）
+        date_sector_data: Dict[str, Dict[str, int]] = {
+            d: defaultdict(int) for d in all_dates
+        }
         sector_total = defaultdict(int)
-        # 按日期→板块→涨停数
-        date_sector_data = defaultdict(lambda: defaultdict(int))
+        daily_top: Dict[str, tuple] = {}
 
-        for row in rows:
+        for row in rows or []:
             d = row["trade_date"]
+            if d not in date_sector_data:
+                continue
             sn = row["sector_name"]
             cnt = row["limit_up_count"]
             sector_total[sn] += cnt
             date_sector_data[d][sn] = cnt
-            # 记录当日榜首
             if d not in daily_top:
                 daily_top[d] = (sn, cnt)
             else:
                 _, prev_max = daily_top[d]
                 if cnt > prev_max:
                     daily_top[d] = (sn, cnt)
+
+        if not any(any(v > 0 for v in sectors.values()) for sectors in date_sector_data.values()):
+            return {"dates": [d[-5:] for d in all_dates], "series": []}
 
         # 找出累计涨停数 Top 5
         top_sectors = sorted(sector_total.items(), key=lambda x: x[1], reverse=True)
@@ -330,9 +351,6 @@ class SectorLimitUpService:
         series_names = top5[:]
         if matched_sector and matched_sector not in series_names:
             series_names.append(matched_sector)
-
-        # 收集所有有数据的日期
-        all_dates = sorted(date_sector_data.keys())
 
         series = []
         for sn in series_names:

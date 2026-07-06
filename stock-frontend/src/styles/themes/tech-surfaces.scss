@@ -136,11 +136,29 @@ html.dark[data-theme='tech'] {
   .el-table {
     --el-table-bg-color: var(--card-bg-color);
     --el-table-tr-bg-color: var(--card-bg-color);
-    --el-table-header-bg-color: var(--surface-muted-bg);
-    --el-table-row-hover-bg-color: var(--surface-muted-bg);
+    --el-table-header-bg-color: var(--card-bg-color);
+    --el-table-expanded-cell-bg-color: var(--card-bg-color);
+    --el-table-row-hover-bg-color: var(--card-bg-color);
+    --el-table-current-row-bg-color: rgba(31, 111, 235, 0.28);
     --el-table-border-color: var(--border-color-lighter);
     --el-table-text-color: var(--text-color-primary);
-    --el-table-header-text-color: var(--text-color-regular);
+    --el-table-header-text-color: var(--text-color-primary);
+
+    th.el-table__cell,
+    td.el-table__cell {
+      background-color: var(--card-bg-color) !important;
+    }
+
+    td.el-table__cell > .cell {
+      background-color: transparent !important;
+    }
+  }
+
+  // 表格内 *-container 类名勿套用页面容器底色（如 rules-container）
+  .el-table [class$='-container'],
+  .switching-node-list [class$='-list'],
+  .switching-node-list [class$='-bar'] {
+    background-color: transparent !important;
   }
 
   // ── 折叠面板（Dashboard 等 :deep 写了 white）──

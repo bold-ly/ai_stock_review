@@ -1,15 +1,15 @@
 <template>
-  <div class="member-center-page custom-container" v-loading="loading">
-    <div class="page-header">
-      <h2>我的会员中心</h2>
-    </div>
+  <div class="member-center-page" v-loading="loading">
+    <header class="page-header">
+      <h1 class="page-title">我的会员中心</h1>
+    </header>
 
-    <!-- 用户信息卡片 (顶部) -->
-    <div class="user-info-card">
+    <section class="user-info-card data-panel">
       <div class="left-section">
         <div class="user-profile">
+          <div class="profile-main">
           <div class="avatar">
-            <el-icon :size="32"><UserFilled /></el-icon>
+            <el-icon :size="36"><UserFilled /></el-icon>
           </div>
           <div class="user-base-info">
             <div class="phone">{{ userInfo.phone }}</div>
@@ -20,27 +20,28 @@
               <span class="status-text">{{ userInfo.statusText }}</span>
             </div>
           </div>
-          <el-button type="primary" class="upgrade-btn">立即成为会员</el-button>
+          </div>
+          <el-button type="primary" class="upgrade-btn" @click="openDefaultPlan">立即成为会员</el-button>
         </div>
 
         <div class="info-list">
           <div class="info-item">
-            <el-icon color="#409EFF"><Trophy /></el-icon>
+            <el-icon class="info-icon"><Trophy /></el-icon>
             <span class="label">会员等级：</span>
             <span class="val">{{ userInfo.userLevel }}</span>
           </div>
           <div class="info-item">
-            <el-icon color="#409EFF"><Calendar /></el-icon>
+            <el-icon class="info-icon"><Calendar /></el-icon>
             <span class="label">会员有效期：</span>
             <span class="val">{{ userInfo.validity }}</span>
           </div>
           <div class="info-item">
-            <el-icon color="#409EFF"><Message /></el-icon>
+            <el-icon class="info-icon"><Message /></el-icon>
             <span class="label">邮箱：</span>
             <span class="val">{{ userInfo.email }}</span>
           </div>
           <div class="info-item">
-            <el-icon color="#409EFF"><Clock /></el-icon>
+            <el-icon class="info-icon"><Clock /></el-icon>
             <span class="label">注册时间：</span>
             <span class="val">{{ userInfo.registerTime }}</span>
           </div>
@@ -49,12 +50,12 @@
 
       <div class="right-section">
         <div class="rights-header">
-          <h3>当前会员权益</h3>
+          <h3 class="rights-title">当前会员权益</h3>
           <div class="history-link">
             <el-icon><InfoFilled /></el-icon> 购买记录
           </div>
         </div>
-        
+
         <div class="rights-grid">
           <div class="right-box">
             <div class="box-title">可查看页面</div>
@@ -67,30 +68,30 @@
         </div>
 
         <div class="rights-hint">
-          <el-icon color="#e6a23c"><Bell /></el-icon>
+          <el-icon class="hint-icon"><Bell /></el-icon>
           <span class="hint-text">升级会员后可解锁：实时行情、无限次查看、游资龙虎榜、板块轮动、情绪周期、AI智能选股等全部功能</span>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- 方案选择区 -->
-    <div class="plans-section">
-      <h3 class="section-title">选择适合您的会员方案</h3>
-      
+    <section class="plans-panel">
+      <div class="plans-header">
+        <h2 class="section-title">选择适合您的会员方案</h2>
+      </div>
+
       <div class="plans-grid">
-        <PlanCard 
-          v-for="plan in plans" 
-          :key="plan.id" 
-          :plan="plan" 
+        <PlanCard
+          v-for="plan in plans"
+          :key="plan.id"
+          :plan="plan"
           @buy="handleBuy"
         />
       </div>
-    </div>
+    </section>
 
-    <!-- 支付弹窗 -->
-    <PaymentModal 
-      v-model="paymentVisible" 
-      :plans="plans" 
+    <PaymentModal
+      v-model="paymentVisible"
+      :plans="plans"
       :initialPlanId="selectedPlanId"
       :userInfo="userInfo"
     />
@@ -115,9 +116,9 @@ onMounted(async () => {
   try {
     const [userRes, planRes] = await Promise.all([
       getUserMemberInfo(),
-      getMemberPlans()
+      getMemberPlans(),
     ])
-    
+
     if (userRes.success) {
       const data = userRes.data
       userInfo.value = {
@@ -128,10 +129,10 @@ onMounted(async () => {
         validity: data.validity,
         email: data.email,
         registerTime: data.register_time,
-        currentRights: data.current_rights
+        currentRights: data.current_rights,
       }
     }
-    
+
     if (planRes.success) {
       plans.value = planRes.data
     }
@@ -143,96 +144,115 @@ onMounted(async () => {
 })
 
 const handleBuy = (plan) => {
+  if (!plan?.id) return
   selectedPlanId.value = plan.id
   paymentVisible.value = true
+}
+
+function openDefaultPlan() {
+  const recommend = plans.value.find(p => p.isRecommend)
+  const target = recommend || plans.value[0]
+  if (target) handleBuy(target)
 }
 </script>
 
 <style scoped>
 .member-center-page {
-  padding: 24px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
   background-color: var(--page-bg-color);
   min-height: 100%;
 }
 
-.page-header h2 {
-  font-size: 24px;
+.page-header {
+  padding: 14px 18px;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--dash-card-title);
+  font-weight: 700;
   color: var(--text-color-primary);
-  margin-bottom: 24px;
-  font-weight: bold;
 }
 
 .user-info-card {
   display: flex;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 12px;
-  padding: 30px;
-  gap: 40px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  margin-bottom: 40px;
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
 .left-section {
-  flex: 0 0 400px;
+  flex: 0 0 480px;
+  min-width: 0;
+  padding: 24px 26px;
+  border-right: 1px dashed var(--dash-link);
 }
 
 .user-profile {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px dashed var(--dash-link);
+}
+
+.profile-main {
+  display: flex;
   align-items: center;
-  gap: 20px;
-  margin-bottom: 30px;
+  gap: 16px;
+  min-width: 0;
 }
 
 .avatar {
-  width: 64px;
-  height: 64px;
-  background: #c0c4cc;
+  width: 68px;
+  height: 68px;
+  background: var(--dash-box-bg);
+  border: 2px solid var(--dash-grid-border);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--dash-link);
+  flex-shrink: 0;
 }
 
 .user-base-info {
   flex: 1;
+  min-width: 0;
 }
 
 .phone {
-  font-size: 20px;
-  font-weight: bold;
+  font-size: calc(var(--dash-content) + 4px);
+  font-weight: 700;
   color: var(--text-color-primary);
   margin-bottom: 8px;
-}
-
-.status-text {
-  font-size: 13px;
-  color: var(--text-color-secondary);
-}
-
-.upgrade-btn {
-  border-radius: 20px;
-  padding: 8px 24px;
-}
-
-.info-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-left: 10px;
-}
-
-.info-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 14px;
 }
 
 .vip-status {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -240,108 +260,232 @@ const handleBuy = (plan) => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #c0c4cc;
-  color: #fff;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: bold;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  color: var(--dash-text-label);
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
+}
+
+.vip-badge.svip {
+  background: rgba(107, 82, 174, 0.15);
+  border-color: rgba(107, 82, 174, 0.4);
+  color: #9b7fd4;
+}
+
+.status-text {
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+}
+
+.upgrade-btn {
+  align-self: flex-start;
+  border-radius: 20px;
+  height: 42px;
+  padding: 0 22px;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
+}
+
+.info-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.info-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: var(--dash-content);
+  padding: 14px 0;
+  border-bottom: 1px dashed var(--dash-link);
+}
+
+.info-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.info-icon {
+  color: var(--dash-link);
+  font-size: calc(var(--dash-content) + 2px);
+  flex-shrink: 0;
 }
 
 .info-item .label {
-  color: var(--text-color-secondary);
-  width: 100px;
+  color: var(--dash-text-label);
+  font-weight: 600;
+  width: 112px;
+  flex-shrink: 0;
+  line-height: 1.5;
 }
 
 .info-item .val {
+  flex: 1;
+  min-width: 0;
   color: var(--text-color-primary);
-  font-weight: 500;
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: break-all;
 }
 
 .right-section {
   flex: 1;
-  background: var(--dash-box-bg);
-  border-radius: 12px;
-  padding: 24px;
-  border: 1px solid var(--border-color-lighter);
+  min-width: 0;
+  padding: 24px 26px;
+  background: var(--card-bg-color);
 }
 
-.rights-header h3 {
-  font-size: 24px;
-  font-weight: bold;
-  background: linear-gradient(180deg, #7eb8ff, #409eff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.history-link {
-  font-size: 13px;
-  color: #409eff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.rights-grid {
-  display: flex;
-  gap: 20px;
-  margin-bottom: 20px;
-}
-
-.right-box {
-  flex: 1;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 8px;
-  padding: 16px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.box-title {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  margin-bottom: 8px;
-}
-
-.box-val {
-  font-size: 15px;
-  color: var(--text-color-primary);
-  font-weight: bold;
-}
-
-.section-title {
-  text-align: center;
-  font-size: 24px;
-  color: var(--text-color-primary);
-  margin-bottom: 40px;
-  font-weight: bold;
-}
 .rights-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+}
+
+.rights-title {
+  margin: 0;
+  font-size: calc(var(--dash-card-title) + 2px);
+  font-weight: 700;
+  color: var(--dash-link);
+}
+
+.history-link {
+  font-size: var(--dash-content-sm);
+  color: var(--dash-link);
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rights-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.right-box {
+  background: var(--dash-box-bg);
+  border: 2px solid var(--dash-grid-border);
+  border-radius: 8px;
+  padding: 18px 20px;
+  transition: border-color 0.3s ease;
+}
+
+.right-box:hover {
+  border-color: var(--dash-grid-border-accent);
+}
+
+.box-title {
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.box-val {
+  font-size: calc(var(--dash-content) + 2px);
+  color: var(--text-color-primary);
+  font-weight: 700;
+  line-height: 1.6;
+  word-break: break-word;
 }
 
 .rights-hint {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  font-size: 13px;
-  color: #409eff;
-  line-height: 1.5;
+  gap: 10px;
+  font-size: var(--dash-content-sm);
+  line-height: 1.7;
+  padding: 14px 16px;
+  border: 1px dashed var(--dash-link);
+  border-radius: 8px;
+  background: var(--dash-box-bg);
 }
 
-.plans-section {
-  margin-top: 40px;
+.hint-icon {
+  color: #e6a23c;
+  font-size: calc(var(--dash-content) + 2px);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.hint-text {
+  color: var(--dash-link);
+  font-weight: 600;
+}
+
+.plans-panel {
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
+.plans-header {
+  padding: 18px 22px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+}
+
+.section-title {
+  margin: 0;
+  text-align: center;
+  font-size: calc(var(--dash-card-title) + 4px);
+  color: var(--text-color-primary);
+  font-weight: 700;
 }
 
 .plans-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
   align-items: stretch;
+  padding: 22px;
+}
+
+@media (max-width: 1200px) {
+  .user-info-card {
+    flex-direction: column;
+  }
+
+  .left-section {
+    flex: none;
+    border-right: none;
+    border-bottom: 1px dashed var(--dash-link);
+  }
+
+  .plans-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .member-center-page {
+    padding: 12px;
+  }
+
+  .user-profile {
+    gap: 12px;
+  }
+
+  .profile-main {
+    width: 100%;
+  }
+
+  .plans-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

@@ -29,8 +29,9 @@ import { ref, computed, onMounted } from 'vue'
 import { getListedStatCharts, getListedStatList } from '@/api/capital.js'
 import ListedStatCharts from '@/components/capital/ListedStatCharts.vue'
 import ListedStatTable from '@/components/capital/ListedStatTable.vue'
+import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
-const currentDate = ref(new Date().toISOString().slice(0, 10))
+const currentDate = ref(getLatestDate())
 const periodMode = ref('5')
 const loadingData = ref(false)
 

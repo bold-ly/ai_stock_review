@@ -19,6 +19,7 @@
         />
         <span class="filter-label ml-4">查询天数</span>
         <el-radio-group v-model="queryParams.days" class="days-group">
+          <el-radio-button label="15">15天</el-radio-button>
           <el-radio-button label="30">30天</el-radio-button>
           <el-radio-button label="90">90日</el-radio-button>
           <el-radio-button label="120">120日</el-radio-button>
@@ -71,7 +72,7 @@
                 <div v-else-if="cell" class="cell-box" :class="getCellClass(cell, rIndex + 1)" :title="cell.text">
                   {{ cell.text }}
                 </div>
-                <div v-else class="cell-empty">-</div>
+                <div v-else class="cell-empty"></div>
               </td>
             </tr>
           </tbody>
@@ -84,11 +85,12 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { Filter } from '@element-plus/icons-vue'
+import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 
 const queryParams = reactive({
-  date: new Date().toISOString().slice(0, 10),
-  days: '30'
+  date: getLatestDate(),
+  days: String(DEFAULT_QUERY_DAYS)
 })
 
 const loading = ref(false)
@@ -136,90 +138,129 @@ onMounted(() => {
 
 <style scoped>
 .echelon-matrix-container {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
+  flex-shrink: 0;
+  background: var(--card-bg-color);
+  border: 3px solid var(--dash-grid-border-accent);
   border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 20px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  padding: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
-/* 标题区 */
 .matrix-title-row {
   display: flex;
   align-items: baseline;
   gap: 16px;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
-  border-bottom: 2px solid var(--border-color-lighter);
+  flex-wrap: wrap;
+  margin-bottom: 0;
+  padding: 16px 22px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .matrix-title {
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
   color: var(--text-color-primary);
   margin: 0;
 }
 
 .matrix-subtitle {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
+
 .matrix-header {
-  margin-bottom: 16px;
+  margin-bottom: 0;
+  padding: 16px 22px;
+  border-bottom: 1px dashed var(--dash-link);
 }
+
 .filter-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+
 .filter-label {
-  font-size: 14px;
-  color: var(--text-color-regular);
-  margin-right: 8px;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+  margin-right: 4px;
   display: flex;
   align-items: center;
   gap: 4px;
 }
+
 .ml-4 { margin-left: 16px; }
 .date-picker { width: 150px; }
 .days-group { margin-left: 8px; }
+
+.days-group :deep(.el-radio-button__inner) {
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
+  color: var(--text-color-primary) !important;
+  border-color: var(--dash-grid-border);
+  background: var(--dash-box-bg);
+}
+
+.days-group :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  background-color: var(--dash-link) !important;
+  border-color: var(--dash-link) !important;
+  color: #fff !important;
+}
+
 .header-tip {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .legend-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 0;
-  border-top: 1px solid var(--border-color-lighter);
-  border-bottom: 1px solid var(--border-color-lighter);
-  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 22px;
+  border-top: 1px dashed var(--dash-link);
+  border-bottom: 1px dashed var(--dash-link);
+  margin-bottom: 0;
 }
+
 .legends {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
+
 .legend-item {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
   cursor: pointer;
   user-select: none;
-  color: var(--text-color-regular);
+  color: var(--text-color-primary);
 }
+
 .color-box {
-  width: 16px;
-  height: 16px;
-  border-radius: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
 }
+
 .legend-action {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-link);
+  font-weight: 700;
 }
 
 /* Color definitions */
@@ -239,6 +280,10 @@ onMounted(() => {
   border: 1px solid var(--border-color-lighter);
 }
 
+.matrix-body {
+  padding: 16px 22px 22px;
+}
+
 .matrix-table-wrapper {
   width: 100%;
   overflow-x: auto;
@@ -248,23 +293,34 @@ onMounted(() => {
   width: 100%;
   border-collapse: collapse;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
+
 .matrix-table th {
-  padding: 12px 8px;
-  color: var(--text-color-secondary);
-  font-weight: normal;
-  border-bottom: 1px solid var(--border-color-lighter);
+  padding: 14px 10px;
+  color: var(--text-color-primary);
+  font-weight: 700;
+  font-size: var(--dash-content);
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
   background-color: var(--dash-box-bg);
 }
+
 .matrix-table td {
-  padding: 8px;
-  border-bottom: 1px solid var(--border-color-lighter);
+  padding: 10px;
+  border-bottom: 1px dashed var(--dash-link);
   min-width: 80px;
   vertical-align: middle;
-  background-color: var(--capital-surface-bg);
+  background-color: var(--card-bg-color);
+  color: var(--text-color-primary);
 }
+
+.matrix-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .sticky-col {
   position: sticky;
   left: 0;
@@ -272,32 +328,38 @@ onMounted(() => {
   z-index: 1;
   text-align: left;
   padding-left: 16px !important;
-  width: 60px;
+  width: 70px;
   color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 700;
 }
+
 .font-bold {
-  font-weight: bold;
+  font-weight: 700;
 }
+
 .cell-box {
   padding: 6px 4px;
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s;
-  font-weight: 500;
+  font-weight: 700;
+  font-size: var(--dash-content-sm);
   word-wrap: break-word;
   white-space: normal;
   max-width: 100px;
   margin: 0 auto;
   line-height: 1.3;
 }
+
 .cell-box:hover {
-  opacity: 0.8;
+  opacity: 0.85;
+  transform: scale(1.02);
 }
 
-/* 折叠行样式 */
 .collapsed-row td {
-  padding: 5px 8px !important;
-  border-bottom: 2px dashed #dcdfe6;
+  padding: 6px 8px !important;
+  border-bottom: 2px dashed var(--dash-link);
 }
 
 .collapsed-row .sticky-col {
@@ -305,19 +367,19 @@ onMounted(() => {
 }
 
 .collapsed-label {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  font-weight: normal;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
   font-style: italic;
 }
 
 .cell-dashed {
-  color: var(--border-color-lighter);
-  font-size: 12px;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
   text-align: center;
 }
 
 .cell-empty {
-  color: var(--text-color-secondary);
+  min-height: 36px;
 }
 </style>

@@ -74,7 +74,7 @@
     </div>
 
     <!-- 数据表格区 -->
-    <div class="table-card">
+    <section class="table-card">
       <div class="table-toolbar">
         <el-input v-model="searchKeyword" placeholder="输入搜索板块" class="search-input" clearable @input="handleSearch" />
         <el-button type="primary" @click="handleSearch">搜索</el-button>
@@ -130,7 +130,7 @@
           @current-change="handlePageChange"
         />
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -140,7 +140,8 @@ import { Refresh, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, chartLegend, onChartThemeChange } from '@/utils/chartTheme'
-import { 
+import { getLatestDate, formatDateYMD } from '@/utils/dateDefaults'
+import {
   getThemeTrendScatter, 
   getThemeTrendLine, 
   getThemeTrendTable, 
@@ -148,7 +149,7 @@ import {
   getThemeTrendSectors 
 } from '@/api/themeTrend'
 
-const currentDate = ref(new Date().toISOString().split('T')[0])
+const currentDate = ref(getLatestDate())
 const searchKeyword = ref('')
 const tableData = ref([])
 const tableLoading = ref(false)
@@ -258,8 +259,7 @@ const handleSectorSelect = async () => {
   try {
     // 计算日期范围：最近6个月
     const endDate = currentDate.value
-    const startDate = new Date(new Date(endDate).getTime() - 180 * 24 * 3600 * 1000)
-      .toISOString().split('T')[0]
+    const startDate = formatDateYMD(new Date(new Date(endDate).getTime() - 180 * 24 * 3600 * 1000))
 
     const lineRes = await getThemeTrendLine(selectedSectors.value, startDate, endDate)
     if (lineRes.success && lineRes.data) {
@@ -560,84 +560,131 @@ const handleResize = () => {
 
 <style scoped lang="scss">
 .theme-trend-page {
-  padding: 16px;
+  flex-shrink: 0;
+  min-height: auto;
+  padding: 24px;
+  padding-bottom: 32px;
   background-color: var(--page-bg-color);
-  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.header-actions,
+.charts-row,
+.table-card {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
 .header-actions {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 16px 20px;
-  border-radius: 8px;
-  margin-bottom: 16px;
+  padding: 18px 22px;
+  margin-bottom: 0;
   display: flex;
   align-items: center;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
 
   .action-left {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
+    flex-wrap: wrap;
 
     .label {
-      font-size: 16px;
-      color: var(--text-color-regular);
-      font-weight: 500;
+      font-size: var(--dash-content);
+      color: var(--dash-text-label);
+      font-weight: 700;
     }
 
     .date-picker {
-      width: 140px;
+      width: 150px;
+    }
+
+    .date-picker :deep(.el-input__inner) {
+      font-size: var(--dash-content);
+      font-weight: 600;
+      color: var(--text-color-primary);
     }
 
     .refresh-btn {
-      background-color: #1890ff;
-      border-color: #1890ff;
+      background-color: var(--dash-link);
+      border-color: var(--dash-link);
+      font-size: var(--dash-content-sm);
+      font-weight: 600;
     }
 
     .query-date {
-      font-size: 15px;
-      margin-left: 16px;
+      font-size: var(--dash-content-sm);
+      font-weight: 600;
+      margin-left: 8px;
+      color: var(--dash-text-label);
     }
   }
 }
 
 .charts-row {
   display: flex;
-  gap: 16px;
-  margin-bottom: 16px;
-  height: 420px;
+  gap: 0;
+  margin-bottom: 0;
+  height: 440px;
+  padding: 0;
 
   .chart-card {
-    background: var(--capital-surface-bg);
-    border: 1px solid var(--border-color-lighter);
-    border-radius: 8px;
-    padding: 16px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 18px 20px;
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     position: relative;
-    box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+    box-shadow: none;
+
+    &:first-child {
+      position: relative;
+
+      &::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--dash-grid-v-line);
+        border-radius: 2px;
+        pointer-events: none;
+        z-index: 2;
+      }
+    }
 
     .card-header {
-      font-size: 18px;
-      font-weight: 600;
+      font-size: var(--dash-card-title);
+      font-weight: 700;
       color: var(--text-color-primary);
       margin-bottom: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
+      padding-bottom: 12px;
+      border-bottom: 3px solid transparent;
+      border-image: var(--dash-section-header-line) 1;
       
       &.center {
         text-align: center;
       }
 
       .info-icon {
-        margin-left: 6px;
-        color: var(--text-color-secondary);
+        margin-left: 8px;
+        color: var(--dash-link);
         cursor: pointer;
-        font-size: 16px;
+        font-size: var(--dash-content);
       }
     }
 
@@ -649,6 +696,11 @@ const handleResize = () => {
       
       .sector-select {
         width: 60%;
+      }
+
+      :deep(.el-input__inner) {
+        font-size: var(--dash-content-sm);
+        font-weight: 600;
       }
     }
 
@@ -670,16 +722,18 @@ const handleResize = () => {
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      color: var(--text-color-secondary);
-      font-size: 16px;
+      color: var(--dash-text-label);
+      font-size: var(--dash-content);
+      font-weight: 600;
       pointer-events: none;
       z-index: 1;
     }
 
     .axis-label {
       position: absolute;
-      font-size: 14px;
-      color: var(--text-color-secondary);
+      font-size: var(--dash-content-sm);
+      font-weight: 600;
+      color: var(--dash-text-label);
       
       &.y-axis {
         top: 52px;
@@ -696,49 +750,58 @@ const handleResize = () => {
 }
 
 .table-card {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  padding: 0;
+  margin-bottom: 0;
 
   .table-toolbar {
     display: flex;
     align-items: center;
-    margin-bottom: 16px;
+    margin-bottom: 0;
     gap: 12px;
+    padding: 16px 22px;
+    border-bottom: 3px solid transparent;
+    border-image: var(--dash-section-header-line) 1;
 
     .search-input {
-      width: 200px;
+      width: 220px;
+    }
+
+    .search-input :deep(.el-input__inner) {
+      font-size: var(--dash-content);
+      font-weight: 600;
     }
 
     .table-count {
       margin-left: 12px;
-      font-size: 16px;
+      font-size: var(--dash-content-sm);
+      font-weight: 600;
+      color: var(--dash-text-label);
     }
   }
 
   .text-blue {
-    color: #1890ff;
+    color: var(--dash-link);
   }
   
   .font-bold {
-    font-weight: bold;
+    font-weight: 700;
   }
 
   :deep(.el-table) {
-    font-size: 15px;
+    font-size: var(--dash-content);
   }
 
   :deep(.el-table th.el-table__cell) {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--dash-content);
+    font-weight: 700;
     background-color: var(--dash-box-bg);
-    color: var(--text-color-regular);
+    color: var(--text-color-primary);
   }
 
   :deep(.el-table td.el-table__cell) {
     color: var(--text-color-primary);
+    font-size: var(--dash-content);
+    font-weight: 600;
   }
 
   :deep(.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
@@ -750,7 +813,7 @@ const handleResize = () => {
   }
 
   .sub-table-container {
-    padding: 10px 20px;
+    padding: 10px 22px;
     background-color: var(--dash-box-bg);
     
     .inner-table {
@@ -758,23 +821,39 @@ const handleResize = () => {
       
       :deep(th.el-table__cell) {
         background-color: var(--dash-box-hover);
-        color: var(--text-color-regular);
+        color: var(--text-color-primary);
+        font-weight: 700;
+        font-size: var(--dash-content-sm);
       }
 
       :deep(td.el-table__cell) {
         color: var(--text-color-primary);
+        font-size: var(--dash-content-sm);
+        font-weight: 600;
       }
     }
+  }
+
+  :deep(.el-table) {
+    margin: 0 22px 12px;
+    width: calc(100% - 44px) !important;
   }
 }
 
 .pagination-wrapper {
-  margin-top: 16px;
+  margin-top: 0;
+  padding: 14px 22px 18px;
   display: flex;
   justify-content: flex-end;
+  border-top: 1px solid var(--dash-grid-border);
+}
+
+:deep(.el-pagination.is-background .el-pager li.is-active) {
+  background: var(--dash-link);
 }
 
 .text-muted {
-  color: var(--text-color-secondary);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 </style>

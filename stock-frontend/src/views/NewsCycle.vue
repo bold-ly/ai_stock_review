@@ -239,12 +239,10 @@ import { CaretTop, Search, Timer, StarFilled, Collection, Calendar } from '@elem
 import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getTopicNewsList, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
 import { ElMessage } from 'element-plus'
 
+import { getLatestDate } from '@/utils/dateDefaults'
+
 // 数据状态
-const getTodayString = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-const analysisDate = ref(getTodayString())
+const analysisDate = ref(getLatestDate())
 const summaryData = ref({})
 const topicList = ref([])
 const detailData = ref(null)

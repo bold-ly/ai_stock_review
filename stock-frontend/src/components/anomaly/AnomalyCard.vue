@@ -1,6 +1,6 @@
 <template>
   <div class="anomaly-card" @click="$emit('click', card)">
-    <div class="card-header">
+    <div class="anomaly-card-header">
       <div class="header-left">
         <span class="stock-name">{{ card.name }}</span>
         <span class="stock-code">{{ card.code }}</span>
@@ -71,82 +71,113 @@ function formatPercent(val) {
 
 <style scoped>
 .anomaly-card {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
+  min-width: 0;
+  background: var(--card-bg-color);
+  border: 2px solid var(--dash-grid-border);
   border-radius: 8px;
-  padding: 18px;
+  padding: 14px 16px;
   cursor: pointer;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  transition: all 0.3s ease;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .anomaly-card:hover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-  transform: translateY(-2px);
+  border-color: var(--dash-grid-border-accent);
+  box-shadow: 0 2px 10px rgba(59, 113, 255, 0.1);
 }
 
-.card-header {
+.anomaly-card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--dash-link);
 }
 
 .header-left {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .stock-name {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
   color: var(--text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stock-code {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  flex-shrink: 0;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+}
+
+.status-tag {
+  flex-shrink: 0;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
+  padding: 2px 10px;
 }
 
 .status-tag.status-warning {
-  --el-tag-bg-color: rgba(64, 158, 255, 0.12);
-  --el-tag-border-color: rgba(64, 158, 255, 0.3);
-  --el-tag-text-color: #409eff;
+  --el-tag-bg-color: rgba(59, 113, 255, 0.12);
+  --el-tag-border-color: rgba(59, 113, 255, 0.4);
+  --el-tag-text-color: var(--dash-link);
 }
 
 .status-tag.status-triggered {
   --el-tag-bg-color: rgba(245, 108, 108, 0.12);
-  --el-tag-border-color: rgba(245, 108, 108, 0.3);
+  --el-tag-border-color: rgba(245, 108, 108, 0.4);
   --el-tag-text-color: #f56c6c;
 }
 
 .card-indicators {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
 }
 
 .indicator-item {
+  min-width: 0;
   text-align: center;
+  padding: 4px 2px;
+  border-right: 1px dashed var(--dash-link);
+}
+
+.indicator-item:last-child {
+  border-right: none;
 }
 
 .indicator-label {
   display: block;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  margin-bottom: 6px;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .indicator-value {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: calc(var(--dash-content) + 1px);
+  font-weight: 700;
+  color: var(--text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .window-text {
-  color: var(--text-color-regular);
-  font-weight: 400;
+  color: var(--text-color-primary);
+  font-weight: 600;
 }
 
 .value-rise {
@@ -158,9 +189,13 @@ function formatPercent(val) {
 }
 
 .card-footer {
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  padding-top: 12px;
-  border-top: 1px solid var(--border-color-lighter);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+  padding-top: 10px;
+  border-top: 1px dashed var(--dash-link);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

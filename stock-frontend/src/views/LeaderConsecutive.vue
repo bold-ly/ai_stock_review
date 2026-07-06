@@ -1,9 +1,9 @@
 <template>
   <div class="leader-consecutive-page custom-container">
     <!-- 顶部操作栏 -->
-    <div class="header-actions">
+    <div class="header-actions page-header">
       <div class="action-left">
-        <span class="label text-muted">选择日期范围</span>
+        <span class="label field-label">选择日期范围</span>
         <el-date-picker
           v-model="dateRange"
           type="daterange"
@@ -16,7 +16,7 @@
           @change="fetchData"
         />
         <div class="auto-refresh-wrapper">
-          <span class="label" :class="autoRefresh ? 'text-primary' : ''">自动刷新</span>
+          <span class="label field-label" :class="{ 'label-active': autoRefresh }">自动刷新</span>
           <el-switch v-model="autoRefresh" @change="handleAutoRefresh" />
         </div>
         <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading" round>
@@ -27,7 +27,7 @@
 
     <!-- 图表区 -->
     <div class="chart-card">
-      <div class="card-header border-bottom">
+      <div class="card-header panel-header border-bottom">
         <el-icon class="header-icon text-warning"><Trophy /></el-icon>
         <span class="title">连板龙头股票</span>
       </div>
@@ -39,7 +39,7 @@
 
     <!-- 数据表格区 -->
     <div class="table-card">
-      <div class="card-header border-bottom">
+      <div class="card-header panel-header border-bottom">
         <el-icon class="header-icon text-primary"><Document /></el-icon>
         <span class="title">连板龙头详细数据</span>
       </div>
@@ -153,17 +153,9 @@ import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import StockCard from '@/components/LeaderConsecutive/StockCard.vue'
 import { getLeaderConsecutiveChart, getLeaderConsecutiveTable } from '@/api/leaderConsecutive'
 
-// 默认时间范围：结束日期=今天，开始日期=今天往前推 30 天
-const _formatDate = (d) => {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-const _today = new Date()
-const _start = new Date()
-_start.setDate(_start.getDate() - 30)
-const dateRange = ref([_formatDate(_start), _formatDate(_today)])
+import { getDefaultDateRange } from '@/utils/dateDefaults'
+
+const dateRange = ref(getDefaultDateRange(30))
 const autoRefresh = ref(false)
 const loading = ref(false)
 
@@ -454,83 +446,110 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .leader-consecutive-page {
+  flex-shrink: 0;
+  min-height: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  padding: 24px;
+  box-sizing: border-box;
   background-color: var(--page-bg-color);
-  min-height: 100%;
+}
+
+.page-header,
+.chart-card,
+.table-card {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
 .header-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background-color: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 14px 20px;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+  padding: 18px 22px;
 }
 
 .action-left {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
+}
+
+.field-label {
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.field-label.label-active {
+  color: var(--dash-link);
 }
 
 .auto-refresh-wrapper {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--dash-tab-bg);
-  border: 1px solid var(--border-color-lighter);
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
   padding: 6px 14px;
   border-radius: 20px;
 }
 
-.chart-card, .table-card {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+.refresh-btn {
+  height: 42px;
+  border-radius: 20px;
+  font-weight: 700;
+  font-size: var(--dash-content-sm);
 }
 
-.card-header {
+.chart-card,
+.table-card {
+  padding: 0;
+}
+
+.panel-header {
   display: flex;
   align-items: center;
-  font-size: 17px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
+  margin-bottom: 0;
+  padding: 16px 22px;
   color: var(--text-color-primary);
-}
-
-.card-header.border-bottom {
-  border-bottom: 2px solid var(--border-color-lighter);
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .header-icon {
-  font-size: 22px;
+  font-size: calc(var(--dash-card-title) - 2px);
   margin-right: 10px;
 }
 
 .chart-wrapper {
   position: relative;
   min-height: 400px;
+  padding: 0 22px 22px;
 }
 
 .axis-label {
   position: absolute;
-  font-size: 13px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
   z-index: 1;
 }
 
 .y-axis {
   top: 10px;
-  left: 20px;
+  left: 28px;
 }
 
 .chart-content {
@@ -540,42 +559,46 @@ onBeforeUnmount(() => {
   min-height: 400px;
 }
 
+.table-card :deep(.el-table) {
+  padding: 0 12px 12px;
+}
+
 .date-text {
   font-weight: 700;
-  color: #409eff;
-  font-size: 15px;
+  color: var(--dash-link);
+  font-size: calc(var(--dash-content) + 2px);
 }
 
 .stocks-container {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .expand-link {
-  color: #409eff;
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--dash-link);
+  font-size: var(--dash-content);
+  font-weight: 700;
   cursor: pointer;
   text-align: center;
-  padding: 4px 0;
+  padding: 6px 0;
   user-select: none;
   transition: color 0.2s;
 }
 
 .expand-link:hover {
-  color: #66b1ff;
+  color: var(--text-color-primary);
   text-decoration: underline;
 }
 
 .no-data {
   text-align: center;
-  color: var(--text-color-secondary);
-  font-size: 14px;
-  padding: 12px 0;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content);
+  font-weight: 600;
+  padding: 14px 0;
 }
 
-/* 抽屉样式 */
 .drawer-body {
   display: flex;
   flex-direction: column;
@@ -590,44 +613,57 @@ onBeforeUnmount(() => {
 }
 
 .drawer-section-title {
-  font-size: 16px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
   margin: 0;
-  padding-bottom: 8px;
-  border-bottom: 2px solid var(--border-color-lighter);
+  padding-bottom: 10px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
   color: var(--text-color-primary);
 }
 
-/* 覆盖表格默认边框样式以贴合设计稿 */
 :deep(.no-border-table) {
   border: none;
-  --el-table-bg-color: var(--capital-surface-bg);
-  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-bg-color: var(--card-bg-color);
+  --el-table-tr-bg-color: var(--card-bg-color);
   --el-table-header-bg-color: var(--dash-box-bg);
   --el-table-row-hover-bg-color: var(--dash-box-hover);
-  --el-table-border-color: var(--border-color-lighter);
-  --el-table-text-color: var(--text-color-regular);
+  --el-table-border-color: transparent;
+  --el-table-text-color: var(--text-color-primary);
   --el-table-header-text-color: var(--text-color-primary);
 }
+
 :deep(.no-border-table .el-table__inner-wrapper::before) {
   display: none;
 }
+
 :deep(.no-border-table th.el-table__cell) {
   background-color: var(--dash-box-bg) !important;
   color: var(--text-color-primary) !important;
   font-weight: 700;
-  font-size: 14px;
-  border-bottom: 2px solid var(--border-color-lighter);
-  padding: 14px 10px;
+  font-size: calc(var(--dash-content) + 2px);
+  border-bottom: 3px solid transparent !important;
+  border-image: var(--dash-section-header-line) 1 !important;
+  padding: 16px 12px;
+  height: 60px;
 }
+
 :deep(.no-border-table td.el-table__cell) {
-  border-bottom: 1px solid var(--border-color-lighter);
+  border-bottom: 1px dashed var(--dash-link) !important;
   vertical-align: top;
-  padding: 18px 10px;
-  background-color: var(--capital-surface-bg);
-  color: var(--text-color-regular);
+  padding: 18px 12px;
+  background-color: var(--card-bg-color);
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 600;
 }
+
+:deep(.no-border-table .el-table__body tr:last-child td) {
+  border-bottom: none !important;
+}
+
 :deep(.no-border-table .el-table__body tr:hover > td) {
   background-color: var(--dash-box-hover) !important;
+  border-bottom-color: var(--dash-grid-border-accent) !important;
 }
 </style>

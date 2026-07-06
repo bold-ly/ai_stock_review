@@ -349,6 +349,28 @@ class LimitBoardService:
             
         return data
 
+    @staticmethod
+    def _board_counts_from_stocks(stocks: list) -> Dict[int, int]:
+        """按连板数统计涨停家数"""
+        counts: Dict[int, int] = {}
+        for s in stocks or []:
+            bc = int(s.get('board_count', 1) or 1)
+            counts[bc] = counts.get(bc, 0) + 1
+        return counts
+
+    @staticmethod
+    def _step_promotion_rate(curr_count: int, prev_count: int) -> float:
+        """N→N+1 晋级率，上限 100%"""
+        if prev_count <= 0:
+            return 0.0
+        return round(min(100.0, curr_count / prev_count * 100), 2)
+
+    async def _board_counts_for_date(self, trade_date, cache: Dict[Any, Dict[int, int]]) -> Dict[int, int]:
+        if trade_date not in cache:
+            stocks = await self._ensure_limit_up_stocks(trade_date)
+            cache[trade_date] = self._board_counts_from_stocks(stocks)
+        return cache[trade_date]
+
     async def get_promotion_rate_history(self, days: int = 20, end_date: str = None) -> list:
         """
         获取板数晋级率分析数据 (用于前端图2)
@@ -358,56 +380,71 @@ class LimitBoardService:
         
         if len(stats_history) <= 1:
             return []
-            
+        
+        board_cache: Dict[Any, Dict[int, int]] = {}
         data = []
-        # 从第二天开始遍历 (i=1 to end)
         for i in range(1, len(stats_history)):
-            prev_day = stats_history[i-1]
+            prev_day = stats_history[i - 1]
             curr_day = stats_history[i]
             
-            date_str = curr_day['trade_date'].strftime('%m-%d')
+            prev_date = prev_day['trade_date']
+            curr_date = curr_day['trade_date']
+            date_str = curr_date.strftime('%m-%d') if hasattr(curr_date, 'strftime') else str(curr_date)[5:10]
             
-            prev_1 = int(prev_day.get('one_board', 0))
-            prev_2 = int(prev_day.get('two_board', 0))
-            prev_3 = int(prev_day.get('three_board', 0))
-            prev_high = int(prev_day.get('high_board', 0))
+            prev_counts = await self._board_counts_for_date(prev_date, board_cache)
+            curr_counts = await self._board_counts_for_date(curr_date, board_cache)
             
-            curr_1 = int(curr_day.get('one_board', 0))
-            curr_2 = int(curr_day.get('two_board', 0))
-            curr_3 = int(curr_day.get('three_board', 0))
-            curr_high = int(curr_day.get('high_board', 0))
+            prev_1 = prev_counts.get(1, 0)
+            prev_2 = prev_counts.get(2, 0)
+            prev_3 = prev_counts.get(3, 0)
+            prev_4 = prev_counts.get(4, 0)
+            prev_5 = prev_counts.get(5, 0)
+            prev_6 = prev_counts.get(6, 0)
             
-            rate1to2 = min(110.0, (curr_2 / prev_1 * 100)) if prev_1 > 0 else 0
-            rate2to3 = min(110.0, (curr_3 / prev_2 * 100)) if prev_2 > 0 else 0
-            rate3to4 = min(110.0, (curr_high / prev_3 * 100)) if prev_3 > 0 else 0
-            rate4to5 = 0
-            rate5to6 = 0
-            rate6to7 = 0
+            curr_1 = curr_counts.get(1, 0)
+            curr_2 = curr_counts.get(2, 0)
+            curr_3 = curr_counts.get(3, 0)
+            curr_4 = curr_counts.get(4, 0)
+            curr_5 = curr_counts.get(5, 0)
+            curr_6 = curr_counts.get(6, 0)
+            curr_7p = sum(c for bc, c in curr_counts.items() if bc >= 7)
             
-            total_prev = prev_1 + prev_2 + prev_3 + prev_high
-            total_curr_promoted = curr_2 + curr_3 + curr_high # 二板及以上都算晋级上来的
-            avgRate = min(110.0, (total_curr_promoted / total_prev * 100)) if total_prev > 0 else 0
+            rate1to2 = self._step_promotion_rate(curr_2, prev_1)
+            rate2to3 = self._step_promotion_rate(curr_3, prev_2)
+            rate3to4 = self._step_promotion_rate(curr_4, prev_3)
+            rate4to5 = self._step_promotion_rate(curr_5, prev_4)
+            rate5to6 = self._step_promotion_rate(curr_6, prev_5)
+            rate6to7 = self._step_promotion_rate(curr_7p, prev_6)
+            
+            total_prev = prev_1 + prev_2 + prev_3 + prev_4 + prev_5 + prev_6 + sum(
+                c for bc, c in prev_counts.items() if bc >= 7
+            )
+            total_curr_promoted = curr_2 + curr_3 + curr_4 + curr_5 + curr_6 + curr_7p
+            avgRate = self._step_promotion_rate(total_curr_promoted, total_prev)
+            
+            high_board = sum(c for bc, c in curr_counts.items() if bc >= 4)
             
             item_data = {
                 'date': date_str,
                 'rates': {
-                    'rate1to2': round(rate1to2, 2),
-                    'rate2to3': round(rate2to3, 2),
-                    'rate3to4': round(rate3to4, 2),
-                    'rate4to5': round(rate4to5, 2),
-                    'rate5to6': round(rate5to6, 2),
-                    'rate6to7': round(rate6to7, 2),
-                    'avgRate': round(avgRate, 2)
+                    'rate1to2': rate1to2,
+                    'rate2to3': rate2to3,
+                    'rate3to4': rate3to4,
+                    'rate4to5': rate4to5,
+                    'rate5to6': rate5to6,
+                    'rate6to7': rate6to7,
+                    'avgRate': avgRate,
                 },
                 'details': {
                     '1板': curr_1,
                     '2板': curr_2,
                     '3板': curr_3,
-                    '4板': curr_high,
-                    '5板': 0,
-                    '6板': 0,
-                    '7板及以上': 0
-                }
+                    '4板': curr_4,
+                    '5板': curr_5,
+                    '6板': curr_6,
+                    '7板及以上': curr_7p,
+                    '高度板(4+)': high_board,
+                },
             }
             data.append(item_data)
 

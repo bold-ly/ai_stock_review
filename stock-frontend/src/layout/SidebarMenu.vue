@@ -61,14 +61,6 @@
         </template>
       </el-menu>
     </el-scrollbar>
-
-    <!-- 底部：主题切换 -->
-    <div class="sidebar-footer" v-show="!collapsed">
-      <ThemeSwitcher />
-    </div>
-    <div class="sidebar-footer-collapsed" v-show="collapsed">
-      <ThemeSwitcher compact />
-    </div>
   </div>
 </template>
 
@@ -78,7 +70,6 @@ import { useRoute } from 'vue-router'
 import { DArrowLeft, DArrowRight, TrendCharts } from '@element-plus/icons-vue'
 import { useMenu } from '@/composables/useMenu'
 import { useTabs } from '@/composables/useTabs'
-import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const route = useRoute()
 const { menuConfig, collapsed, toggleCollapse, getIcon, findMenuItem } = useMenu()
@@ -243,21 +234,6 @@ function onMenuSelect(index) {
   background: var(--sidebar-active-bg);
   color: var(--sidebar-active-color);
   font-weight: 700;
-}
-
-/* Footer */
-.sidebar-footer {
-  padding: 14px 16px 16px;
-  border-top: 1px solid var(--sidebar-divider-color);
-  flex-shrink: 0;
-}
-
-.sidebar-footer-collapsed {
-  padding: 12px 0;
-  border-top: 1px solid var(--sidebar-divider-color);
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
 }
 
 /* Collapsed state adjustments */

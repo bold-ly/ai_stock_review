@@ -1,10 +1,10 @@
 <template>
   <div class="theme-concept-page">
     <!-- 顶部控制栏 -->
-    <div class="control-bar">
+    <header class="page-header control-bar">
       <div class="control-left">
         <div class="control-pill date-pill">
-          <span class="muted">数据日期</span>
+          <span class="field-label">数据日期</span>
           <el-date-picker
             v-model="query.date"
             type="date"
@@ -18,7 +18,7 @@
         </div>
 
         <div class="control-pill window-pill">
-          <span class="muted">板块多日涨幅</span>
+          <span class="field-label">板块多日涨幅</span>
           <el-segmented v-model="query.window" :options="windowOptions" class="window-switch" />
         </div>
 
@@ -36,10 +36,11 @@
           追踪市场热门概念板块 · 数据日期:{{ query.date || '--' }} 最后更新:{{ lastUpdateTime }}
         </span>
       </div>
-    </div>
+    </header>
 
     <!-- 统计卡片区 -->
-    <section class="stats-grid">
+    <section class="stats-panel">
+      <div class="stats-grid">
       <article class="stats-card blue">
         <div class="stats-icon-wrap">
           <el-icon :size="28"><Document /></el-icon>
@@ -81,25 +82,24 @@
           </div>
         </div>
       </article>
-    </section>
-
-    <!-- 搜索区 -->
-    <section class="search-section">
-      <div class="search-box">
-        <el-input
-          v-model="searchKeyword"
-          placeholder="输入板块名称或代码..."
-          clearable
-          class="search-input"
-          @keyup.enter="handleSearch"
-        />
-        <el-button type="primary" class="search-btn" @click="handleSearch">搜索</el-button>
       </div>
-      <span class="search-hint">点击板块名称查看详情</span>
     </section>
 
     <!-- 数据表格 -->
     <section class="table-panel">
+      <div class="panel-header">
+        <div class="search-box">
+          <el-input
+            v-model="searchKeyword"
+            placeholder="输入板块名称或代码..."
+            clearable
+            class="search-input"
+            @keyup.enter="handleSearch"
+          />
+          <el-button type="primary" class="search-btn" @click="handleSearch">搜索</el-button>
+        </div>
+        <span class="search-hint">点击板块名称查看详情</span>
+      </div>
       <div class="table-wrap">
         <table class="concept-table">
           <thead>
@@ -222,11 +222,12 @@ import {
 } from '@element-plus/icons-vue'
 import SectorStockDialog from '@/components/SectorStockDialog.vue'
 import { getSectorsRealtime, getSectorDates } from '@/api/hotSectors'
+import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
 const PAGE_SIZE = 10
 
 const query = ref({
-  date: '',
+  date: getLatestDate(),
   window: '今日',
 })
 
@@ -368,7 +369,7 @@ const summary = computed(() => {
 // ===================== 方法 =====================
 function handleRefresh() {
   loading.value = true
-  const today = new Date().toISOString().split('T')[0]
+  const today = getLatestDate()
   const useDb = query.value.date && query.value.date !== today
 
   if (!useDb) {
@@ -412,7 +413,7 @@ function handleRefresh() {
 }
 
 function goLatest() {
-  query.value.date = new Date().toISOString().split('T')[0]
+  query.value.date = getLatestDate()
   handleRefresh()
 }
 
@@ -459,18 +460,37 @@ function valueClass(value) {
 // ===================== 生命周期 =====================
 onMounted(() => {
   if (props.isPreview) return
-  query.value.date = new Date().toISOString().split('T')[0]
+  query.value.date = getLatestDate()
   handleRefresh()
 })
 </script>
 
 <style scoped>
 .theme-concept-page {
-  min-height: 100%;
-  padding: 18px;
+  flex-shrink: 0;
+  min-height: auto;
+  padding: 24px;
+  padding-bottom: 32px;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-sizing: border-box;
+}
+
+.page-header,
+.stats-panel,
+.table-panel {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
 /* ===== 控制栏 ===== */
@@ -478,9 +498,9 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 18px;
   flex-wrap: wrap;
   gap: 12px;
+  padding: 18px 22px;
 }
 
 .control-left {
@@ -494,22 +514,22 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
+  height: 42px;
   padding: 0 16px;
   border-radius: 20px;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  box-shadow: 0 8px 20px rgba(42, 56, 89, 0.06);
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
 }
 
-.muted {
-  color: var(--text-color-secondary);
-  font-size: 13px;
+.field-label {
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .base-date-picker {
-  width: 130px;
+  width: 140px;
 }
 
 .base-date-picker :deep(.el-input__wrapper) {
@@ -521,46 +541,50 @@ onMounted(() => {
 .base-date-picker :deep(.el-input__inner) {
   color: var(--text-color-primary);
   font-weight: 700;
+  font-size: var(--dash-content);
 }
 
 .window-switch {
-  height: 32px;
+  height: 34px;
   padding: 4px 6px;
   border-radius: 16px;
   background: var(--dash-tab-bg);
 }
 
 .window-switch :deep(.el-segmented__item) {
-  min-width: 48px;
-  height: 24px;
+  min-width: 52px;
+  height: 26px;
   border-radius: 12px;
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
 }
 
 .window-switch :deep(.el-segmented__item-selected) {
-  background: #409eff;
+  background: var(--dash-link);
 }
 
 .window-switch :deep(.el-segmented__item-selected .el-segmented__item-label) {
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .action-btn {
-  height: 40px;
+  height: 42px;
   border-radius: 20px;
   font-weight: 600;
+  font-size: var(--dash-content-sm);
 }
 
 .soft-btn {
-  background: var(--capital-surface-bg);
-  border-color: var(--border-color-lighter);
+  background: var(--dash-box-bg);
+  border-color: var(--dash-grid-border);
   color: var(--text-color-primary);
 }
 
 .control-right {
-  color: var(--text-color-secondary);
-  font-size: 12px;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
 }
 
 .info-text {
@@ -568,48 +592,64 @@ onMounted(() => {
 }
 
 /* ===== 统计卡片 ===== */
+.stats-panel {
+  padding: 0;
+}
+
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
-  margin-bottom: 18px;
+  gap: 0;
 }
 
 .stats-card {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 20px 24px;
-  border-radius: 12px;
-  background: var(--card-bg-color);
-  border: 1px solid var(--border-color-lighter);
-  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.02);
-  transition: transform 0.2s;
+  padding: 22px 26px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  transition: background 0.2s;
+  position: relative;
+}
+
+.stats-card:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: 0;
+  bottom: 16px;
+  width: 3px;
+  background: var(--dash-grid-v-line);
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .stats-card.blue .stats-icon-wrap {
-  color: #409eff;
-  background: rgba(64, 158, 255, 0.12);
+  color: var(--dash-link);
+  background: rgba(59, 113, 255, 0.14);
 }
 
 .stats-card.red .stats-icon-wrap {
   color: #f56c6c;
-  background: rgba(245, 108, 108, 0.12);
+  background: rgba(245, 108, 108, 0.14);
 }
 
 .stats-card.green .stats-icon-wrap {
   color: #67c23a;
-  background: rgba(103, 194, 58, 0.12);
+  background: rgba(103, 194, 58, 0.14);
 }
 
 .stats-card.orange .stats-icon-wrap {
   color: #e6a23c;
-  background: rgba(230, 162, 60, 0.12);
+  background: rgba(230, 162, 60, 0.14);
 }
 
 .stats-icon-wrap {
-  width: 56px;
-  height: 56px;
+  width: 58px;
+  height: 58px;
   border-radius: 12px;
   display: grid;
   place-items: center;
@@ -619,33 +659,43 @@ onMounted(() => {
 .stats-content {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .stats-label {
-  color: var(--text-color-secondary);
-  font-size: 13px;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
 }
 
 .stats-value {
-  font-size: 28px;
+  font-size: var(--dash-number-stat);
   font-weight: 800;
   line-height: 1;
-  color: var(--dash-number);
+  color: var(--text-color-primary);
 }
 
 .stats-unit {
-  font-size: 14px;
+  font-size: var(--dash-content-sm);
   font-weight: 600;
   margin-left: 2px;
 }
 
-/* ===== 搜索区 ===== */
-.search-section {
+/* ===== 表格面板 ===== */
+.table-panel {
+  padding: 0;
+}
+
+.panel-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 60px;
+  padding: 16px 22px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .search-box {
@@ -655,34 +705,35 @@ onMounted(() => {
 }
 
 .search-input {
-  width: 280px;
+  width: 300px;
 }
 
 .search-input :deep(.el-input__wrapper) {
   border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+}
+
+.search-input :deep(.el-input__inner) {
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
+  font-weight: 600;
 }
 
 .search-btn {
   border-radius: 8px;
   font-weight: 600;
+  font-size: var(--dash-content-sm);
 }
 
 .search-hint {
-  color: var(--text-color-secondary);
-  font-size: 12px;
-}
-
-/* ===== 表格面板 ===== */
-.table-panel {
-  border-radius: 12px;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 16px 20px 20px;
-  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.02);
+  color: var(--dash-link);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
 }
 
 .table-wrap {
   overflow-x: auto;
+  padding: 0 22px;
 }
 
 .concept-table {
@@ -697,20 +748,23 @@ onMounted(() => {
 }
 
 .concept-table th {
-  height: 52px;
-  padding: 0 12px;
-  color: var(--text-color-regular);
-  font-size: 15px;
-  font-weight: 600;
+  height: 56px;
+  padding: 0 14px;
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 700;
   text-align: left;
   white-space: nowrap;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .concept-table td {
-  height: 56px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border-color-lighter);
-  font-size: 15px;
+  height: 58px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--dash-grid-border);
+  font-size: var(--dash-content);
+  font-weight: 600;
   vertical-align: middle;
   color: var(--text-color-primary);
 }
@@ -721,8 +775,8 @@ onMounted(() => {
 
 .sort-icon {
   margin-left: 2px;
-  font-size: 14px;
-  color: #c0c4cc;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-link);
   cursor: pointer;
 }
 
@@ -764,39 +818,40 @@ onMounted(() => {
 
 .cell-rank {
   color: var(--text-color-primary);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .sector-link {
-  color: #409eff;
-  font-weight: 600;
+  color: var(--dash-link);
+  font-weight: 700;
   cursor: pointer;
   transition: opacity 0.2s;
 }
 
 .sector-link:hover {
-  opacity: 0.8;
+  opacity: 0.85;
   text-decoration: underline;
 }
 
 .arrow-icon {
   margin-right: 2px;
-  font-size: 14px;
+  font-size: var(--dash-content-sm);
 }
 
 .cell-updown {
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: 14px;
+  font-size: var(--dash-content-sm);
 }
 
 .updown-num {
   color: var(--text-color-primary);
+  font-weight: 600;
 }
 
 .updown-sep {
-  color: #c0c4cc;
+  color: var(--dash-text-label);
 }
 
 .stock-tags {
@@ -809,11 +864,11 @@ onMounted(() => {
 .stock-tag {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 10px;
   border-radius: 4px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -835,33 +890,45 @@ onMounted(() => {
   justify-content: flex-end;
   align-items: center;
   gap: 16px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-color-lighter);
+  margin-top: 0;
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--dash-grid-border);
 }
 
 .total-text {
-  color: var(--text-color-regular);
-  font-size: 13px;
+  color: var(--text-color-primary);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
+}
+
+:deep(.el-pagination.is-background .el-pager li.is-active) {
+  background: var(--dash-link);
 }
 
 /* ===== 颜色 ===== */
 .rise {
   color: #d91b3c;
+  font-weight: 700;
 }
 
 .fall {
   color: #008760;
+  font-weight: 700;
 }
 
 .neutral {
-  color: var(--text-color-secondary);
+  color: var(--text-color-primary);
+  opacity: 0.85;
 }
 
 /* ===== 响应式 ===== */
 @media (max-width: 1280px) {
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-card:nth-child(2)::after {
+    display: none;
   }
 }
 
@@ -875,7 +942,11 @@ onMounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .search-section {
+  .stats-card::after {
+    display: none;
+  }
+
+  .panel-header {
     flex-direction: column;
     align-items: flex-start;
   }

@@ -10,13 +10,13 @@
     >
       <el-table-column type="expand">
         <template #default="props">
-          <div v-if="props.row.details" class="expanded-details-wrapper">
+          <div v-if="props.row.details" class="expanded-details">
             <!-- 炸板率 / 空间板 -->
-            <div v-if="props.row.details.boomRate" class="detail-section">
+            <div v-if="props.row.details.boomRate" class="detail-block">
               <div class="detail-header">
-                <el-tag type="warning" effect="light" class="mr-2 font-bold">炸板率偏高 / 空间板回落</el-tag>
+                <span class="detail-badge detail-badge--warning">炸板率偏高 / 空间板回落</span>
               </div>
-              <div class="detail-content border-table">
+              <div class="detail-table">
                 <div class="row">
                   <div class="cell header-cell w-25">炸板率</div>
                   <div class="cell content-cell w-25">{{ props.row.details.boomRate.current }}</div>
@@ -31,20 +31,20 @@
             </div>
 
             <!-- 龙头断层 -->
-            <div v-if="props.row.details.leaderFaults && props.row.details.leaderFaults.length" class="detail-section mt-4">
+            <div v-if="props.row.details.leaderFaults && props.row.details.leaderFaults.length" class="detail-block">
               <div class="detail-header">
-                <el-tag type="danger" effect="plain" class="mr-2 font-bold" style="color: #f56c6c; border-color: #fde2e2;">题材龙头高度断层</el-tag>
-                <span class="text-muted text-sm">昨龙头板块今最高连板 < 2</span>
+                <span class="detail-badge detail-badge--danger">题材龙头高度断层</span>
+                <span class="detail-hint">昨龙头板块今最高连板 &lt; 2</span>
               </div>
-              <div class="detail-content border-table">
-                <div class="row">
+              <div class="detail-table">
+                <div class="row row-head">
                   <div class="cell header-cell w-25">板块</div>
                   <div class="cell header-cell w-25">昨最高板</div>
                   <div class="cell header-cell w-25">今最高板</div>
                   <div class="cell header-cell w-25">状态</div>
                 </div>
                 <div class="row" v-for="(fault, idx) in props.row.details.leaderFaults" :key="idx">
-                  <div class="cell content-cell w-25 font-bold">{{ fault.sector }}</div>
+                  <div class="cell content-cell w-25">{{ fault.sector }}</div>
                   <div class="cell content-cell w-25">{{ fault.prevMaxBoard }}板</div>
                   <div class="cell content-cell w-25">{{ fault.nowMaxBoard }}板</div>
                   <div class="cell content-cell w-25 text-red">断层</div>
@@ -58,16 +58,16 @@
         </template>
       </el-table-column>
       <el-table-column prop="date" label="日期" width="150" align="center" />
-      <el-table-column label="命中规则" width="250" align="center">
+      <el-table-column label="命中规则" width="250" align="center" class-name="col-rules" label-class-name="col-rules-header">
         <template #default="scope">
-          <div class="rules-container">
-            <el-tag 
-              v-for="(rule, index) in scope.row.rules" 
-              :key="index" 
-              class="rule-tag mb-1 d-block w-full text-center"
+          <div class="rules-list">
+            <span
+              v-for="(rule, index) in scope.row.rules"
+              :key="index"
+              class="rule-line"
             >
               {{ rule }}
-            </el-tag>
+            </span>
           </div>
         </template>
       </el-table-column>
@@ -79,7 +79,7 @@
     </el-table>
     
     <!-- Pagination -->
-    <div class="pagination-container mt-4 text-right">
+    <div class="pagination-bar text-right">
       <el-pagination
         layout="total, sizes, prev, pager, next, jumper"
         :total="data.length"
@@ -91,9 +91,9 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 
-const props = defineProps({
+defineProps({
   data: {
     type: Array,
     default: () => []
@@ -102,169 +102,260 @@ const props = defineProps({
 
 const expandedRowKeys = ref([])
 
-// By default expand the first row if data is available
-watch(() => props.data, (newVal) => {
-  if (newVal && newVal.length > 0) {
-    expandedRowKeys.value = [newVal[0].date]
-  }
-}, { immediate: true })
-
-const handleExpandChange = (row, expandedRows) => {
+const handleExpandChange = (_row, expandedRows) => {
   expandedRowKeys.value = expandedRows.map(r => r.date)
 }
 </script>
 
 <style scoped lang="scss">
+$switching-body: calc(var(--dash-content) + 2px);
+$switching-head: calc(var(--dash-content) + 4px);
+$switching-detail-head: calc(var(--dash-content) + 6px);
+
 .switching-node-list {
   background: transparent;
   border-radius: 8px;
   padding: 0;
 }
 
-.rules-container {
+.rules-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
+  background: transparent !important;
+  padding: 2px 4px;
 }
 
-.w-full { width: 100%; }
-.d-block { display: block; }
-.text-center { text-align: center; }
-.text-right { text-align: right; }
-.font-bold { font-weight: bold; }
-.text-muted { color: var(--text-color-secondary); }
-.text-red { color: #f56c6c; }
-.text-sm { font-size: 15px; }
-.mb-1 { margin-bottom: 4px; }
-.mr-2 { margin-right: 8px; }
-.mt-4 { margin-top: 16px; }
-.p-4 { padding: 16px; }
-.w-20 { width: 20%; }
-.w-25 { width: 25%; }
-.w-30 { width: 30%; }
-.w-75 { width: 75%; }
-.w-80 { width: 80%; }
-
-.expanded-details-wrapper {
-  padding: 16px 24px;
-  background-color: var(--dash-box-bg);
-  border-radius: 4px;
+.rule-line {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  font-size: $switching-body;
+  font-weight: 700;
+  line-height: 1.4;
+  padding: 5px 14px;
+  margin: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dash-link) 12%, transparent) !important;
+  border: 1.5px solid color-mix(in srgb, var(--dash-link) 36%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--dash-link) 10%, transparent);
+  color: var(--dash-link);
 }
 
-.detail-section {
-  background-color: var(--capital-surface-bg);
-  padding: 16px;
-  border-radius: 4px;
-  border: 1px solid var(--border-color-lighter);
+.expanded-details {
+  width: 100%;
+  background: transparent;
+}
+
+.detail-block {
+  & + .detail-block {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 2px solid var(--dash-grid-border);
+  }
 }
 
 .detail-header {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.border-table {
-  border: 1px solid var(--border-color-lighter);
-  border-bottom: none;
-  border-right: none;
-  font-size: 16px;
+.detail-badge {
+  display: inline-block;
+  font-size: $switching-body;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.detail-badge--warning {
+  background: rgba(230, 162, 60, 0.1);
+  border-color: rgba(230, 162, 60, 0.5);
+  color: #e6a23c;
+}
+
+.detail-badge--danger {
+  background: rgba(245, 108, 108, 0.1);
+  border-color: rgba(245, 108, 108, 0.5);
+  color: #f56c6c;
+}
+
+.detail-hint {
+  font-size: $switching-body;
+  color: var(--dash-text-sub);
+  font-weight: 600;
+}
+
+.detail-table {
+  width: 100%;
+  border: 3px solid var(--dash-grid-border-accent);
+  font-size: var(--dash-content);
+  border-radius: 6px;
+  overflow: hidden;
+  background: transparent;
 
   .row {
     display: flex;
-    border-bottom: 1px solid var(--border-color-lighter);
+    border-bottom: 2px solid var(--detail-grid-line, var(--dash-grid-border));
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .row-head {
+    background: transparent;
   }
 
   .cell {
-    padding: 14px 16px;
-    border-right: 1px solid var(--border-color-lighter);
+    padding: 10px 12px;
+    border-right: 2px solid var(--detail-grid-line, var(--dash-grid-border));
     display: flex;
     align-items: center;
+    justify-content: center;
+    text-align: center;
+    background: transparent !important;
+
+    &:last-child {
+      border-right: none;
+    }
   }
 
   .header-cell {
-    background-color: var(--dash-box-bg);
-    color: var(--text-color-regular);
-    justify-content: center;
-    font-size: 15px;
-    font-weight: 600;
+    color: var(--dash-text-label);
+    font-size: $switching-detail-head;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+  }
+
+  .row-head .header-cell {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    border-bottom: 3px solid var(--dash-grid-border-accent);
   }
 
   .content-cell {
     color: var(--text-color-primary);
-    font-size: 16px;
-  }
-}
-
-.bg-gray {
-  .header-cell {
-    background-color: var(--dash-box-bg);
+    font-size: $switching-body;
+    font-weight: 600;
   }
 }
 
 .summary-text {
-  font-size: 16px;
+  font-size: $switching-body;
   line-height: 1.7;
-  color: var(--text-color-regular);
+  color: var(--text-color-primary);
+  font-weight: 600;
 }
 
-.rule-tag {
-  white-space: normal;
-  height: auto;
-  font-size: 15px;
-  padding: 6px 12px;
-}
-
-.detail-header :deep(.el-tag) {
-  font-size: 15px;
-  padding: 6px 12px;
-}
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.text-muted { color: var(--text-color-secondary); }
+.text-red { color: #f56c6c; }
+.p-4 { padding: 16px; }
+.w-25 { width: 25%; }
+.w-75 { width: 75%; }
 
 .custom-table {
-  font-size: 16px;
+  --el-table-bg-color: var(--card-bg-color);
+  --el-table-tr-bg-color: var(--card-bg-color);
+  --el-table-header-bg-color: var(--card-bg-color);
+  --el-table-expanded-cell-bg-color: var(--card-bg-color);
+  --el-table-row-hover-bg-color: var(--card-bg-color);
+  --el-fill-color-light: var(--card-bg-color);
+  --el-fill-color-lighter: var(--card-bg-color);
+  --detail-grid-line: var(--dash-grid-border);
 
-  :deep(.el-table__header th) {
-    font-size: 17px;
-    font-weight: 600;
+  font-size: $switching-body;
+  border: 2px solid var(--dash-grid-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--card-bg-color);
+
+  :deep(.el-table__inner-wrapper),
+  :deep(.el-table__body-wrapper),
+  :deep(.el-table__header-wrapper) {
+    background-color: var(--card-bg-color);
+  }
+
+  :deep(.el-table__header th.el-table__cell) {
+    font-size: $switching-head;
+    font-weight: 700;
     color: var(--text-color-primary);
-    background-color: var(--dash-box-bg) !important;
+    background-color: var(--card-bg-color) !important;
+    height: 56px;
+    border-bottom: 3px solid transparent !important;
+    border-image: var(--dash-section-header-line) 1 !important;
   }
 
-  :deep(.el-table__body td) {
-    font-size: 16px;
-    padding: 14px 0;
-    color: var(--text-color-regular);
-    background-color: var(--capital-surface-bg);
+  :deep(.el-table__body td.el-table__cell),
+  :deep(.col-rules.el-table__cell),
+  :deep(.col-rules-header.el-table__cell) {
+    font-size: $switching-body;
+    font-weight: 600;
+    padding: 12px 10px !important;
+    color: var(--text-color-primary);
+    background-color: var(--card-bg-color) !important;
+    border-bottom: 1px dashed var(--dash-grid-border) !important;
   }
 
-  :deep(.el-table__body tr:hover > td) {
-    background-color: var(--dash-box-hover) !important;
+  :deep(.el-table__body td.el-table__cell .cell),
+  :deep(.col-rules .cell) {
+    background-color: transparent !important;
   }
 
-  :deep(.el-table__expanded-cell) {
-    padding: 20px;
-    background-color: var(--dash-box-bg) !important;
-    font-size: 16px;
+  :deep(.rules-list) {
+    background-color: transparent !important;
+  }
+
+  :deep(.el-table__body tr:last-child td) {
+    border-bottom: none !important;
+  }
+
+  :deep(.el-table__body tr:hover > td.el-table__cell) {
+    background-color: var(--card-bg-color) !important;
+    border-bottom-color: var(--dash-grid-border) !important;
+  }
+
+  :deep(.el-table__expanded-cell.el-table__cell) {
+    padding: 12px 16px !important;
+    background-color: var(--card-bg-color) !important;
+    font-size: $switching-body;
   }
 
   :deep(.el-table__row) {
-    background-color: var(--capital-surface-bg);
+    background-color: var(--card-bg-color);
   }
 }
 
-.pagination-container {
+:global(html.dark[data-theme='tech'] .switching-node-list .custom-table),
+:global(html.dark[data-theme='tech'] .switching-node-list .detail-table) {
+  --detail-grid-line: rgba(88, 166, 255, 0.42);
+}
+
+.pagination-bar {
+  margin-top: 16px;
+  background: transparent !important;
+
   :deep(.el-pagination) {
-    font-size: 15px;
+    font-size: var(--dash-content-sm);
   }
 
   :deep(.el-pagination__total),
   :deep(.el-pagination__sizes),
   :deep(.el-pager li),
   :deep(.el-pagination__jump) {
-    font-size: 15px;
-    color: var(--text-color-regular);
+    font-size: var(--dash-content-sm);
+    font-weight: 600;
+    color: var(--dash-text-label);
   }
 }
 </style>
