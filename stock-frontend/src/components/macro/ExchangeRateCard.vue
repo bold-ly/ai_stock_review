@@ -68,9 +68,9 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 }
 
 .header-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+  font-size: var(--macro-card-title, 22px);
+  font-weight: 700;
+  color: var(--dash-text-label);
 }
 
 .exchange-body {
@@ -93,26 +93,26 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
 }
 
 .currency-pair {
-  font-size: 15px;
-  color: var(--text-color-regular);
+  font-size: var(--macro-body, 17px);
+  color: var(--dash-text-sub);
 }
 
 .market-tag {
-  font-size: 14px;
-  color: var(--text-color-secondary);
-  font-weight: bold;
+  font-size: var(--macro-label, 16px);
+  color: var(--dash-text-sub);
+  font-weight: 700;
 }
 
 .rate-value {
-  font-size: 28px;
-  font-weight: bold;
+  font-size: var(--macro-value-lg, 36px);
+  font-weight: 700;
   color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }
 
 .rate-change {
-  font-size: 14px;
+  font-size: var(--macro-change, 16px);
   display: flex;
   align-items: center;
   font-weight: bold;

@@ -117,68 +117,48 @@ onMounted(() => {
 }
 
 .page-header {
-  background-color: var(--macro-header-bg);
-  padding: 24px 32px;
+  padding: 28px 32px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid var(--border-color-light);
-}
-
-.header-content {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.title-wrap {
-  display: flex;
-  align-items: center;
+  background-color: var(--macro-header-bg);
 }
 
 .page-icon-wrap {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background-color: #00e599; /* Green from the screenshot */
+  background: linear-gradient(135deg, #00e599 0%, #00c77d 100%);
   display: flex;
   justify-content: center;
   align-items: center;
-  margin-right: 12px;
-  color: white;
+  margin-right: 14px;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 229, 153, 0.35);
 }
 
 .page-icon {
-  font-size: 20px;
+  font-size: 22px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 26px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+  /* 字号由 macro-theme.scss 统一 */
 }
 
-.page-desc {
-  font-size: 16px;
-  color: var(--text-color-regular);
-}
-
+.page-desc,
 .update-time {
-  font-size: 14px;
-  color: var(--text-color-secondary);
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  /* 字号与颜色由 macro-theme.scss 统一 */
 }
 
 .header-actions {
   display: flex;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 .dashboard-main {
-  padding: 24px;
+  padding: 20px 24px 24px;
   background-color: var(--page-bg-color);
 }
 
@@ -218,7 +198,24 @@ onMounted(() => {
 }
 
 .macro-dashboard-container :deep(.el-card:hover) {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) !important;
+  box-shadow: var(--dash-panel-shadow) !important;
   transform: translateY(-2px);
+}
+
+.header-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.title-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.update-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 </style>

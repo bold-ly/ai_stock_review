@@ -86,9 +86,10 @@ const dataList = ref([
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 15px;
-  color: #409eff;
+  font-size: var(--macro-body, 17px);
+  color: var(--dash-link);
   cursor: pointer;
+  font-weight: 600;
 }
 
 .macro-card:hover .hover-show-detail {
@@ -129,23 +130,25 @@ const dataList = ref([
 
 .data-name {
   flex: 2;
-  font-size: 15px;
-  color: var(--text-color-primary);
+  font-size: var(--macro-body, 17px);
+  color: var(--dash-text-label);
+  font-weight: 500;
 }
 
 .data-value {
   flex: 1;
-  font-size: 15px;
+  font-size: var(--macro-body, 17px);
   font-family: Arial, sans-serif;
   text-align: right;
   padding-right: 20px;
   color: var(--dash-link);
+  font-weight: 600;
 }
 
 .data-desc {
   flex: 1;
-  font-size: 15px;
-  font-weight: bold;
+  font-size: var(--macro-change, 16px);
+  font-weight: 700;
   text-align: right;
 }
 

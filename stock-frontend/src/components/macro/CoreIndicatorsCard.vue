@@ -113,9 +113,10 @@ const indicators = ref([
 .hover-show-detail {
   opacity: 0;
   transition: opacity 0.3s ease;
-  font-size: 15px;
-  color: #409eff;
+  font-size: var(--macro-body, 17px);
+  color: var(--dash-link);
   cursor: pointer;
+  font-weight: 600;
 }
 
 .macro-card:hover .hover-show-detail {
@@ -144,27 +145,27 @@ const indicators = ref([
 }
 
 .indicator-label {
-  font-size: 14px;
-  color: var(--text-color-secondary);
+  font-size: var(--macro-label, 16px);
+  color: var(--dash-text-sub);
   margin-bottom: 8px;
 }
 
 .indicator-value {
-  font-size: 28px;
-  font-weight: bold;
+  font-size: var(--macro-value-lg, 36px);
+  font-weight: 700;
   color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }
 
 .indicator-desc {
-  font-size: 14px;
-  color: var(--text-color-regular);
+  font-size: var(--macro-body, 17px);
+  color: var(--dash-text-sub);
   margin-bottom: 8px;
 }
 
 .indicator-change {
-  font-size: 14px;
+  font-size: var(--macro-change, 16px);
   display: flex;
   align-items: center;
   font-weight: bold;

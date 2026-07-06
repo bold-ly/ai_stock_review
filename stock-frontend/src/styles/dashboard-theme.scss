@@ -35,9 +35,11 @@
   --dash-picker-border: #dcdfe6;
   --dash-picker-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
   --macro-header-bg: #e6f0fa;
-  --macro-dxy-bg: #121e32;
-  --macro-dxy-text: #ffffff;
-  --macro-dxy-subtext: #a0a5b3;
+  --macro-dxy-bg: linear-gradient(135deg, #e8f0fe 0%, #f5f8fc 100%);
+  --macro-dxy-text: #1a1a2e;
+  --macro-dxy-subtext: #5c6370;
+  --macro-dxy-icon-bg: rgba(64, 158, 255, 0.12);
+  --macro-dxy-divider: #c0c4cc;
   --news-filter-bg: #ffffff;
   --news-negative-bg: #fef0f0;
   --news-negative-hover: #fde2e2;
@@ -93,6 +95,8 @@ html.dark[data-theme='tech'] {
   --macro-dxy-bg: #121e32;
   --macro-dxy-text: #e6edf3;
   --macro-dxy-subtext: #8b949e;
+  --macro-dxy-icon-bg: rgba(255, 255, 255, 0.1);
+  --macro-dxy-divider: #4a5468;
   --news-filter-bg: #161b22;
   --news-negative-bg: rgba(245, 108, 108, 0.12);
   --news-negative-hover: rgba(245, 108, 108, 0.2);
@@ -149,6 +153,7 @@ html.dark[data-theme='tech'] {
   .custom-container,
   .hot-money-lhb-page {
     .page-header,
+    .el-card.macro-card:not(.dxy-card),
     .overview-panel,
     .content-panel,
     .analysis-panel,
@@ -275,9 +280,10 @@ html.dark[data-theme='tech'] {
     }
 
     .el-card.dxy-card {
-      background-color: var(--macro-dxy-bg) !important;
+      background: var(--macro-dxy-bg) !important;
       color: var(--macro-dxy-text);
-      border-color: transparent !important;
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+      box-shadow: var(--dash-panel-shadow) !important;
     }
 
     .el-card__header {
@@ -338,7 +344,8 @@ html.dark[data-theme='tech'] {
   .news-intel-page,
   .news-cycle-container,
   .news-analysis-page,
-  .news-container {
+  .news-container,
+  .macro-dashboard-container {
     .page-header,
     .overview-panel,
     .content-panel,

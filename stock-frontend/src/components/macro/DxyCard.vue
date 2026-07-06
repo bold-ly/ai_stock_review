@@ -25,10 +25,9 @@
 
 <style scoped>
 .dxy-card {
-  background-color: var(--macro-dxy-bg);
+  background: var(--macro-dxy-bg);
   color: var(--macro-dxy-text);
-  border: none;
-  border-radius: 8px;
+  border-radius: var(--macro-inner-radius, 8px);
   height: 100%;
 }
 
@@ -45,45 +44,49 @@
 }
 
 .icon-us {
-  font-size: 16px;
-  font-weight: bold;
+  font-size: var(--macro-dxy-icon, 17px);
+  font-weight: 700;
   font-style: italic;
-  margin-right: 8px;
-  background-color: rgba(255, 255, 255, 0.1);
-  padding: 2px 6px;
+  margin-right: 10px;
+  background-color: var(--macro-dxy-icon-bg);
+  color: var(--macro-dxy-text);
+  padding: 3px 8px;
   border-radius: 4px;
 }
 
 .header-title {
-  font-size: 18px;
-  font-weight: bold;
+  font-size: var(--macro-card-title, 22px);
+  font-weight: 700;
+  color: var(--macro-dxy-text);
 }
 
 .header-tag {
   background-color: rgba(230, 162, 60, 0.2);
   color: #e6a23c;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 12px;
-  font-size: 14px;
-  font-weight: bold;
+  font-size: var(--macro-change, 16px);
+  font-weight: 700;
 }
 
 .dxy-value {
-  font-size: 36px;
-  font-weight: bold;
-  margin-bottom: 12px;
+  font-size: var(--macro-value-xl, 44px);
+  font-weight: 700;
+  margin-bottom: 14px;
   font-family: Arial, sans-serif;
+  color: var(--macro-dxy-text);
 }
 
 .dxy-desc {
-  font-size: 15px;
+  font-size: var(--macro-body, 17px);
   color: var(--macro-dxy-subtext);
   display: flex;
   align-items: center;
+  font-weight: 500;
 }
 
 .divider {
-  margin: 0 8px;
-  color: #4a5468;
+  margin: 0 10px;
+  color: var(--macro-dxy-divider);
 }
 </style>
