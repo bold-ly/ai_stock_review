@@ -30,19 +30,37 @@ async def get_sh_index_kline(
 ):
     """获取 K 线数据、实时行情和涨停热点（默认上证指数，支持搜索个股）"""
     try:
-        # 默认日期范围：近 500 个交易日
+        bounds = await sh_index_service.get_kline_date_bounds(keyword)
+
         if end_date is None:
-            end_dt = datetime.now()
+            if bounds.get("max"):
+                end_dt = datetime.strptime(bounds["max"], "%Y-%m-%d")
+            else:
+                end_dt = datetime.now()
         else:
             _validate_date(end_date)
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
 
         if start_date is None:
-            # 往前推约 700 个自然日（约 500 个交易日）
-            start_dt = end_dt - timedelta(days=700)
+            if bounds.get("min") and bounds.get("max"):
+                start_dt = datetime.strptime(bounds["min"], "%Y-%m-%d")
+            else:
+                start_dt = end_dt - timedelta(days=700)
         else:
             _validate_date(start_date)
             start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+
+        if start_dt > end_dt:
+            raise HTTPException(status_code=400, detail="开始日期不能晚于结束日期")
+
+        if bounds.get("min") and bounds.get("max"):
+            db_min = datetime.strptime(bounds["min"], "%Y-%m-%d")
+            db_max = datetime.strptime(bounds["max"], "%Y-%m-%d")
+            if start_dt < db_min or end_dt > db_max:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"日期范围超出数据库已有区间（{bounds['min']} ~ {bounds['max']}）",
+                )
 
         start_str = start_dt.strftime("%Y%m%d")
         end_str = end_dt.strftime("%Y%m%d")

@@ -51,7 +51,6 @@ const menuConfig = [
   {
     id: 'index', label: '指数', icon: 'DataAnalysis', children: [
       { id: 'index-sh-stocks', label: '上证(个股)指数', path: '/index-sh-stocks', icon: 'TrendCharts' },
-      { id: 'index-hot-money-increase', label: '市场总涨幅', path: '/index-hot-money-increase', icon: 'TrendCharts' },
     ],
   },
   {
@@ -61,7 +60,7 @@ const menuConfig = [
       { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
       { id: 'theme-rotation', label: '精选板块轮动', path: '/theme-rotation', icon: 'Refresh' },
       { id: 'theme-hot-sector-growth', label: '热点板块涨幅数据', path: '/theme-hot-sector-growth', icon: 'DataLine' },
-      { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
+      // { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
     ],
   },
   {

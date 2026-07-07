@@ -14,7 +14,7 @@ service = HotSectorGrowthService()
 async def get_hot_sector_growth(
     date: Optional[str] = Query(None, description="查询日期 YYYY-MM-DD，默认今日"),
     page: int = Query(1, ge=1, description="页码"),
-    pageSize: int = Query(15, ge=1, le=100, description="每页条数"),
+    pageSize: int = Query(50, ge=1, le=500, description="每页条数"),
 ):
     """
     获取热点板块涨幅数据（涨停股票列表）
