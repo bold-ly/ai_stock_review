@@ -1,17 +1,19 @@
 // 宏观数据看板 — 字体、颜色、边框（简约风 / 科技风）
 
 .macro-dashboard-container {
-  --macro-page-title: 32px;
-  --macro-page-desc: 18px;
-  --macro-meta: 16px;
-  --macro-card-title: 22px;
-  --macro-label: 16px;
-  --macro-body: 17px;
-  --macro-value-lg: 36px;
-  --macro-value-md: 26px;
-  --macro-value-xl: 44px;
-  --macro-change: 16px;
-  --macro-dxy-icon: 17px;
+  --macro-page-title: 36px;
+  --macro-page-desc: 22px;
+  --macro-meta: 20px;
+  --macro-card-title: 26px;
+  --macro-panel-title: 22px;
+  --macro-label: 20px;
+  --macro-body: 21px;
+  --macro-value-lg: 40px;
+  --macro-value-md: 30px;
+  --macro-value-xl: 48px;
+  --macro-change: 20px;
+  --macro-dxy-icon: 21px;
+  --macro-chart-axis: 14px;
   --macro-inner-radius: 8px;
 
   .page-title {
@@ -142,6 +144,56 @@
 
   .page-header {
     border-bottom: 1px solid var(--border-color-light);
+
+    .header-toolbar {
+      border-color: var(--dash-grid-border-accent, #409eff);
+    }
+
+    .date-label {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--dash-text-label);
+    }
+
+    .macro-date-picker .el-input__inner {
+      color: var(--dash-text-label) !important;
+      font-size: 22px !important;
+      font-weight: 700 !important;
+      -webkit-text-fill-color: var(--dash-text-label);
+    }
+
+    .macro-refresh-btn {
+      font-size: 22px !important;
+      font-weight: 700 !important;
+      color: #fff !important;
+    }
+  }
+
+  // 统一图表子面板
+  .macro-chart-panel {
+    padding: 14px 16px 10px;
+    background: var(--dash-box-bg, rgba(255, 255, 255, 0.02));
+    border: 1px solid var(--dash-metric-border, rgba(64, 158, 255, 0.25));
+    border-radius: var(--macro-inner-radius);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+
+    &.chart-only {
+      cursor: default;
+    }
+
+    &:not(.chart-only):hover {
+      border-color: var(--dash-grid-border-accent, #409eff);
+      background: var(--dash-box-hover, rgba(64, 158, 255, 0.06));
+    }
+
+    .panel-title {
+      font-size: var(--macro-panel-title);
+      font-weight: 700;
+      color: var(--dash-text-label);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 2px solid var(--dash-grid-border-accent, #409eff);
+    }
   }
 }
 
@@ -231,6 +283,20 @@ html.dark[data-theme='tech'] {
     .indicator-card {
       border-left-width: 4px;
       border-left-color: var(--dash-grid-border-accent) !important;
+    }
+
+    .macro-chart-panel {
+      border-color: rgba(31, 111, 235, 0.45);
+      background-color: var(--dash-box-bg) !important;
+
+      .panel-title {
+        border-bottom-color: var(--dash-grid-border-accent);
+      }
+
+      &:hover {
+        border-color: var(--dash-grid-border-accent);
+        background-color: var(--dash-box-hover) !important;
+      }
     }
 
     .header-icon {

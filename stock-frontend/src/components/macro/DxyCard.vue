@@ -1,26 +1,38 @@
 <template>
-  <el-card class="macro-card dxy-card" shadow="hover">
+  <el-card class="macro-card dxy-card" shadow="hover" v-loading="loading">
     <div class="dxy-header">
       <div class="header-left">
         <span class="icon-us">us</span>
         <span class="header-title">美元指数 DXY</span>
       </div>
-      <div class="header-tag">黄池</div>
     </div>
     <div class="dxy-body">
-      <div class="dxy-value">99.65</div>
-      <div class="dxy-desc">
-        <span>今开 99.75</span>
-        <span class="divider">|</span>
-        <span>昨收 99.75</span>
-        <span class="divider">|</span>
-        <span>振幅 0.34%</span>
-      </div>
+      <MacroMiniChart
+        v-if="chart.values?.length"
+        :dates="chart.dates"
+        :full-dates="chart.fullDates"
+        :values="chart.values"
+        color="#f5c747"
+        height="220px"
+        :area="false"
+        :show-x-axis="true"
+      />
+      <div v-else class="chart-empty">暂无 DXY 走势数据</div>
     </div>
   </el-card>
 </template>
 
 <script setup>
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
+
+const props = defineProps({
+  data: { type: Object, default: null },
+  chart: { type: Object, default: () => ({ dates: [], values: [] }) },
+  loading: { type: Boolean, default: false }
+})
+
+const chart = computed(() => props.chart || { dates: [], fullDates: [], values: [] })
 </script>
 
 <style scoped>
@@ -35,7 +47,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 8px;
 }
 
 .header-left {
@@ -60,33 +72,12 @@
   color: var(--macro-dxy-text);
 }
 
-.header-tag {
-  background-color: rgba(230, 162, 60, 0.2);
-  color: #e6a23c;
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: var(--macro-change, 16px);
-  font-weight: 700;
-}
-
-.dxy-value {
-  font-size: var(--macro-value-xl, 44px);
-  font-weight: 700;
-  margin-bottom: 14px;
-  font-family: Arial, sans-serif;
-  color: var(--macro-dxy-text);
-}
-
-.dxy-desc {
-  font-size: var(--macro-body, 17px);
-  color: var(--macro-dxy-subtext);
+.chart-empty {
+  height: 220px;
   display: flex;
   align-items: center;
-  font-weight: 500;
-}
-
-.divider {
-  margin: 0 10px;
-  color: var(--macro-dxy-divider);
+  justify-content: center;
+  font-size: 14px;
+  opacity: 0.75;
 }
 </style>

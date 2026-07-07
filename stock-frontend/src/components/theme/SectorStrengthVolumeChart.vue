@@ -35,11 +35,30 @@ const buildYAxisNameStyle = (t) => ({
   color: t.textColor,
   fontSize: getChartFontSize('axis'),
   fontWeight: 600,
-  padding: 10,
-  borderWidth: 1,
-  borderColor: t.axisLineColor,
-  borderRadius: 4,
 })
+
+/** 强度轴按数据范围自适应，刻度取整避免异常小数 */
+const calcStrengthAxisRange = (values) => {
+  const nums = (values || []).filter(v => v != null && !Number.isNaN(Number(v))).map(Number)
+  if (!nums.length) return { min: undefined, max: undefined }
+  const minVal = Math.min(...nums)
+  const maxVal = Math.max(...nums)
+  const range = maxVal - minVal || Math.max(Math.abs(maxVal) * 0.02, 1)
+  const padding = Math.max(range * 0.08, 1)
+  let min = Math.floor(minVal - padding)
+  let max = Math.ceil(maxVal + padding)
+  if (min >= max) {
+    min = Math.floor(minVal) - 1
+    max = Math.ceil(maxVal) + 1
+  }
+  return { min, max }
+}
+
+const formatIntegerAxisLabel = (value) => {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return ''
+  return String(Math.round(n))
+}
 
 const renderChart = async () => {
   await nextTick()
@@ -52,11 +71,12 @@ const renderChart = async () => {
   const t = getChartTheme()
   const axisFont = getChartFontSize('axis')
   const labelFont = getChartFontSize('label')
+  const strengthRange = calcStrengthAxisRange(strengthData)
 
   const option = {
     backgroundColor: 'transparent',
     title: {
-      text: `板块强度/量能 - ${sectorName}`,
+      text: `板块强度/成交额 - ${sectorName}`,
       left: 'center',
       textStyle: {
         fontSize: getChartFontSize('legend'),
@@ -73,69 +93,72 @@ const renderChart = async () => {
       formatter(params) {
         let res = `<div style="font-weight:700;margin-bottom:5px;color:${t.textColor};">日期: ${params[0].axisValue}</div>`
         params.forEach(p => {
-          const unit = p.seriesName === '板块量能' ? '亿' : ''
+          const isVolume = p.seriesName === '成交额'
+          const unit = isVolume ? '亿' : ''
+          const label = isVolume ? '成交额' : '强度'
           res += `<div style="display:flex;align-items:center;margin-bottom:3px;color:${t.textColor};">
                     <span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${p.color};"></span>
-                    <span style="flex:1;">${p.seriesName === '板块强度' ? '强度' : '成交额'}:</span>
+                    <span style="flex:1;">${label}:</span>
                     <span style="margin-left:10px;color:${p.color};font-weight:700;">${p.value}${unit}</span>
                   </div>`
         })
         return res
       },
     },
-    grid: [
-      { left: '10%', right: '5%', top: '15%', height: '40%' },
-      { left: '10%', right: '5%', top: '60%', height: '30%' },
-    ],
-    xAxis: [
+    grid: {
+      left: '8%',
+      right: '8%',
+      top: '15%',
+      bottom: '18%',
+      containLabel: true,
+    },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      axisLabel: {
+        color: t.textColor,
+        fontSize: axisFont,
+        fontWeight: 600,
+      },
+      axisLine: { lineStyle: { color: t.axisLineColor } },
+    },
+    yAxis: [
       {
-        type: 'category',
-        data: dates,
-        gridIndex: 0,
-        axisLabel: { show: false },
-        axisTick: { show: false },
-        axisLine: { lineStyle: { color: t.axisLineColor } },
+        type: 'value',
+        position: 'left',
+        scale: true,
+        min: strengthRange.min,
+        max: strengthRange.max,
+        minInterval: 1,
+        name: '强度',
+        nameTextStyle: buildYAxisNameStyle(t),
+        axisLabel: {
+          color: t.textColor,
+          fontSize: axisFont,
+          fontWeight: 600,
+          formatter: formatIntegerAxisLabel,
+        },
+        splitLine: { lineStyle: { type: 'dashed', color: t.splitLineColor } },
       },
       {
-        type: 'category',
-        data: dates,
-        gridIndex: 1,
+        type: 'value',
+        position: 'right',
+        name: '成交额(亿)',
+        nameTextStyle: buildYAxisNameStyle(t),
         axisLabel: {
           color: t.textColor,
           fontSize: axisFont,
           fontWeight: 600,
         },
-        axisLine: { lineStyle: { color: t.axisLineColor } },
-      },
-    ],
-    yAxis: [
-      {
-        type: 'value',
-        gridIndex: 0,
-        name: '板块\n强度',
-        nameLocation: 'middle',
-        nameGap: 40,
-        nameTextStyle: buildYAxisNameStyle(t),
-        axisLabel: { color: t.textColor, fontSize: axisFont, fontWeight: 600 },
-        splitLine: { lineStyle: { type: 'dashed', color: t.splitLineColor } },
-      },
-      {
-        type: 'value',
-        gridIndex: 1,
-        name: '板块\n量能',
-        nameLocation: 'middle',
-        nameGap: 40,
-        nameTextStyle: buildYAxisNameStyle(t),
-        axisLabel: { color: t.textColor, fontSize: axisFont, fontWeight: 600 },
-        splitLine: { lineStyle: { type: 'dashed', color: t.splitLineColor } },
+        splitLine: { show: false },
       },
     ],
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100 },
+      { type: 'inside', xAxisIndex: 0, start: 0, end: 100 },
       {
         type: 'slider',
         show: true,
-        xAxisIndex: [0, 1],
+        xAxisIndex: 0,
         bottom: 0,
         height: 18,
         borderColor: t.axisLineColor,
@@ -147,9 +170,8 @@ const renderChart = async () => {
     ],
     series: [
       {
-        name: '板块强度',
+        name: '强度',
         type: props.isSingleDay ? 'scatter' : 'line',
-        xAxisIndex: 0,
         yAxisIndex: 0,
         data: strengthData,
         itemStyle: { color: '#1890ff' },
@@ -163,9 +185,8 @@ const renderChart = async () => {
         },
       },
       {
-        name: '板块量能',
+        name: '成交额',
         type: 'bar',
-        xAxisIndex: 1,
         yAxisIndex: 1,
         data: volumeData,
         itemStyle: { color: '#d32f2f' },

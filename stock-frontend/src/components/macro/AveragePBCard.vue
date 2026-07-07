@@ -1,5 +1,5 @@
 <template>
-  <el-card class="macro-card stat-card" shadow="hover">
+  <el-card class="macro-card stat-card" shadow="hover" v-loading="loading">
     <template #header>
       <div class="card-header">
         <div class="header-left">
@@ -13,35 +13,47 @@
         </div>
       </div>
     </template>
-    
-    <div class="stat-container">
-      <div class="stat-item">
-        <div class="stat-top">
-          <span class="stat-name">上交所PB</span>
-          <span class="stat-icon">◆◆</span>
-        </div>
-        <div class="stat-value">1.52</div>
-        <div class="stat-change down">
-          <el-icon><CaretBottom /></el-icon> -0.02
-        </div>
-      </div>
-      
-      <div class="stat-item">
-        <div class="stat-top">
-          <span class="stat-name">深交所PB</span>
-          <span class="stat-icon">CN</span>
-        </div>
-        <div class="stat-value">2.13</div>
-        <div class="stat-change down">
-          <el-icon><CaretBottom /></el-icon> -0.04
-        </div>
-      </div>
+
+    <div class="macro-chart-panel chart-only">
+      <div class="panel-title">上交所 PB · 深交所 PB</div>
+      <MacroMiniChart
+        v-if="chartSeries.length"
+        :dates="chartDates"
+        :full-dates="chartFullDates"
+        :series="chartSeries"
+        :area="false"
+        :show-legend="true"
+        :show-x-axis="true"
+        large
+        height="280px"
+      />
+      <div v-else class="chart-empty">暂无 PB 走势数据</div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
+
+const props = defineProps({
+  charts: { type: Object, default: () => ({}) },
+  loading: { type: Boolean, default: false }
+})
+
+const chartDates = computed(() => props.charts?.pb_sh?.dates || props.charts?.pb_sz?.dates || [])
+const chartFullDates = computed(() => props.charts?.pb_sh?.fullDates || props.charts?.pb_sz?.fullDates || [])
+
+const chartSeries = computed(() => {
+  const list = []
+  if (props.charts?.pb_sh?.values?.length) {
+    list.push({ name: '上证PB', values: props.charts.pb_sh.values, color: '#409eff' })
+  }
+  if (props.charts?.pb_sz?.values?.length) {
+    list.push({ name: '深证PB', values: props.charts.pb_sz.values, color: '#67c23a' })
+  }
+  return list
+})
 </script>
 
 <style scoped>
@@ -67,59 +79,16 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
   font-size: 20px;
 }
 
-.header-title {
-  font-size: var(--macro-card-title, 22px);
-  font-weight: 700;
-  color: var(--dash-text-label);
+.chart-only {
+  cursor: default;
 }
 
-.stat-container {
-  display: flex;
-  gap: 16px;
-}
-
-.stat-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-.stat-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.stat-name {
-  font-size: var(--macro-body, 17px);
-  color: var(--dash-text-sub);
-}
-
-.stat-icon {
-  font-size: 14px;
-  font-weight: bold;
-  color: var(--text-color-secondary);
-}
-
-.stat-value {
-  font-size: var(--macro-value-lg, 36px);
-  font-weight: 700;
-  color: var(--dash-number);
-  margin-bottom: 8px;
-  font-family: Arial, sans-serif;
-}
-
-.stat-change {
-  font-size: var(--macro-change, 16px);
+.chart-empty {
+  height: 280px;
   display: flex;
   align-items: center;
-  font-weight: bold;
+  justify-content: center;
+  color: var(--dash-text-muted);
+  font-size: var(--macro-body, 21px);
 }
-
-.up { color: #f56c6c; }
-.down { color: #67c23a; }
 </style>

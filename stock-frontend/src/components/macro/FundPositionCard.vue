@@ -14,36 +14,13 @@
         </div>
       </div>
     </template>
-    
-    <div class="stat-container">
-      <div class="stat-item">
-        <div class="stat-top">
-          <span class="stat-name">股票型基金</span>
-          <span class="stat-icon">📈</span>
-        </div>
-        <div class="stat-value">87.5%</div>
-        <div class="stat-change up">
-          <el-icon><CaretTop /></el-icon> +0.8%
-        </div>
-      </div>
-      
-      <div class="stat-item">
-        <div class="stat-top">
-          <span class="stat-name">混合型基金</span>
-          <span class="stat-icon">📊</span>
-        </div>
-        <div class="stat-value">72.3%</div>
-        <div class="stat-change up">
-          <el-icon><CaretTop /></el-icon> +1.2%
-        </div>
-      </div>
+
+    <div class="macro-chart-panel chart-only">
+      <div class="panel-title">股票型 · 混合型仓位走势</div>
+      <div class="chart-empty">演示数据待接入，暂无走势图</div>
     </div>
   </el-card>
 </template>
-
-<script setup>
-import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
-</script>
 
 <style scoped>
 .stat-card {
@@ -68,57 +45,16 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
   font-size: 20px;
 }
 
-.header-title {
-  font-size: var(--macro-card-title, 22px);
-  font-weight: 700;
-  color: var(--dash-text-label);
+.chart-only {
+  cursor: default;
 }
 
-.stat-container {
-  display: flex;
-  gap: 16px;
-}
-
-.stat-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-.stat-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.stat-name {
-  font-size: var(--macro-body, 17px);
-  color: var(--dash-text-sub);
-}
-
-.stat-icon {
-  font-size: 16px;
-}
-
-.stat-value {
-  font-size: var(--macro-value-lg, 36px);
-  font-weight: 700;
-  color: var(--dash-number);
-  margin-bottom: 8px;
-  font-family: Arial, sans-serif;
-}
-
-.stat-change {
-  font-size: var(--macro-change, 16px);
+.chart-empty {
+  height: 280px;
   display: flex;
   align-items: center;
-  font-weight: bold;
+  justify-content: center;
+  color: var(--dash-text-muted);
+  font-size: var(--macro-body, 21px);
 }
-
-.up { color: #f56c6c; }
-.down { color: #67c23a; }
 </style>

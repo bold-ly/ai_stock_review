@@ -23,6 +23,7 @@ UT = "fa5fd1943c7b386f172d6893dbfba10b"
 BASE_SPOT = "https://push2.eastmoney.com/webguest/api/qt/clist/get"
 BASE_KLINE = "https://push2his.eastmoney.com/api/qt/stock/kline/get"
 BASE_FUND_FLOW = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
+BASE_FFLOW_INTRADAY = "https://push2.eastmoney.com/api/qt/stock/fflow/kline/get"
 
 # 全局 AsyncClient（惰性初始化，连接复用）
 _shared_client: Optional[httpx.AsyncClient] = None
@@ -128,6 +129,7 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
                 "amount": _safe_float(s.get("f6")),
                 "turnoverRate": _safe_float(s.get("f8")),
                 "circulatingValue": _safe_float(s.get("f21") or s.get("f20")),
+                "mainNetFlow": _safe_float(s.get("f62")),
             }
 
     _collect(data)
@@ -341,6 +343,131 @@ async def fetch_board_kline_batch(
     return result
 
 
+def _parse_intraday_time_label(raw: str) -> str:
+    """'2026-07-03 09:31' / '09:31' -> '09:31'"""
+    s = str(raw or "").strip()
+    if " " in s:
+        s = s.split(" ")[-1]
+    return s[:5] if len(s) >= 5 else s
+
+
+def _in_a_share_session(hhmm: str) -> bool:
+    """9:25-11:30, 13:00-15:00"""
+    try:
+        h, m = map(int, hhmm.split(":")[:2])
+        mins = h * 60 + m
+    except (ValueError, TypeError):
+        return False
+    return (9 * 60 + 25 <= mins <= 11 * 60 + 30) or (13 * 60 <= mins <= 15 * 60)
+
+
+def _filter_session_bars(bars: List[dict], time_key: str = "time") -> List[dict]:
+    out = []
+    for bar in bars:
+        label = _parse_intraday_time_label(bar.get(time_key, ""))
+        if label and _in_a_share_session(label):
+            bar = dict(bar)
+            bar["time"] = label
+            out.append(bar)
+    return out
+
+
+async def fetch_board_intraday_kline(board_code: str, trade_date: str) -> List[dict]:
+    """概念板块 1 分钟 K 线（支持历史交易日）"""
+    if not board_code:
+        return []
+    day = trade_date.replace("-", "")
+    params = {
+        "secid": f"90.{board_code}",
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+        "klt": "1",
+        "fqt": "1",
+        "beg": day,
+        "end": day,
+        "lmt": "1000",
+        "ut": UT,
+    }
+    data = await _api_get(BASE_KLINE, params, timeout=15)
+    if not data or not data.get("data"):
+        return []
+
+    result = []
+    for line in data["data"].get("klines", []) or []:
+        if not line:
+            continue
+        parts = line.split(",")
+        if len(parts) < 10:
+            continue
+        result.append({
+            "time": parts[0],
+            "open": _safe_float(parts[1]),
+            "close": _safe_float(parts[2]),
+            "high": _safe_float(parts[3]),
+            "low": _safe_float(parts[4]),
+            "volume": _safe_float(parts[5]),
+            "amount": _safe_float(parts[6]),
+            "pct": _safe_float(parts[8]) if len(parts) > 8 else 0,
+        })
+    return _filter_session_bars(result)
+
+
+async def fetch_board_intraday_fund_flow(board_code: str, trade_date: str) -> List[dict]:
+    """概念板块 1 分钟资金流（主力/大单等为累计值）"""
+    if not board_code:
+        return []
+    day = trade_date.replace("-", "")
+    base_params = {
+        "secid": f"90.{board_code}",
+        "fields1": "f1,f2,f3,f7",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57",
+        "klt": "1",
+        "lmt": "1000",
+        "ut": UT,
+    }
+
+    today = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
+    attempts = []
+    if trade_date == today:
+        attempts.append((BASE_FFLOW_INTRADAY, dict(base_params)))
+    else:
+        p = dict(base_params)
+        p["beg"] = day
+        p["end"] = day
+        attempts.append((BASE_FFLOW_INTRADAY, p))
+        attempts.append((
+            "https://push2his.eastmoney.com/api/qt/stock/fflow/kline/get",
+            p,
+        ))
+
+    for url, params in attempts:
+        data = await _api_get(url, params, timeout=15)
+        if not data or not data.get("data"):
+            continue
+        raw = data["data"].get("klines", []) or []
+        if not raw:
+            continue
+        result = []
+        for line in raw:
+            if not line:
+                continue
+            parts = line.split(",")
+            if len(parts) < 6:
+                continue
+            result.append({
+                "time": parts[0],
+                "mainNet": _safe_float(parts[1]),
+                "smallNet": _safe_float(parts[2]),
+                "midNet": _safe_float(parts[3]),
+                "bigNet": _safe_float(parts[4]),
+                "superBigNet": _safe_float(parts[5]),
+            })
+        filtered = _filter_session_bars(result)
+        if filtered:
+            return filtered
+    return []
+
+
 # ── 个股资金流向 ──────────────────────────────────────────────
 
 
@@ -414,7 +541,7 @@ async def fetch_concept_board_snapshot(
         "fltt": "2", "invt": "2",
         "fid": sort_field,
         "fs": "m:90+t:3+f:!50",
-        "fields": "f2,f3,f4,f8,f12,f14,f20,f62,f104,f105,f128,f136,f140",
+        "fields": "f2,f3,f6,f8,f12,f14,f20,f62,f104,f105,f128,f136,f140",
         "ut": UT,
     }
 
@@ -445,7 +572,7 @@ async def fetch_concept_board_snapshot(
                 "leaderStock": str(s.get("f128", "")).strip(),
                 "leaderCode": str(s.get("f140", "")).strip(),
                 "leaderChange": _safe_float(s.get("f136")),
-                "turnover": _safe_float(s.get("f4")),
+                "turnover": round(_safe_float(s.get("f6")) / 1e8, 2),
                 "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
                 "totalValue": _safe_float(s.get("f20")),
             })
@@ -556,6 +683,7 @@ async def fetch_board_multi_day() -> dict:
             "netMoneyFlow": _safe_float(stat1.get("f62")),
             "fiveDayFlow": _safe_float(stat5.get("f164")),
             "tenDayFlow": _safe_float(stat10.get("f174")),
+            "turnover": float(base.get("turnover", 0) or 0),
             "stockCount": base.get("stockCount", 0),
         })
 
@@ -574,7 +702,7 @@ async def fetch_board_constituent_stocks(board_code: str) -> dict:
         "fltt": "2", "invt": "2",
         "fid": "f3",
         "fs": f"b:{board_code}+f:!50",
-        "fields": "f2,f3,f8,f12,f14,f20,f21,f100,f102",
+        "fields": "f2,f3,f6,f8,f12,f14,f20,f21,f100,f102",
         "ut": UT,
     }
     data = await _api_get(BASE_SPOT, params, timeout=15)
@@ -594,6 +722,7 @@ async def fetch_board_constituent_stocks(board_code: str) -> dict:
             "code": code, "name": name,
             "latestPrice": _safe_float(s.get("f2")),
             "changePct": _safe_float(s.get("f3")),
+            "amount": _safe_float(s.get("f6")),
             "turnoverRate": _safe_float(s.get("f8")),
             "circulatingMarketCap": _safe_float(s.get("f21")),
             "totalMarketCap": _safe_float(s.get("f20")),

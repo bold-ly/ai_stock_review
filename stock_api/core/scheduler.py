@@ -80,9 +80,11 @@ async def _job_concept_board_realtime():
                 rev[cn].append(c)
         for item in items:
             codes = rev.get(item.get("sectorName", ""), [])
-            item["turnover"] = round(sum(
+            agg = round(sum(
                 snapshots.get(c, {}).get("amount", 0) for c in codes
             ) / 1e8, 2)
+            if agg > 0:
+                item["turnover"] = agg
         logger.info(f"[定时] 板块成交额聚合完成: {len(items)} 个板块")
 
         # 强度标签
@@ -510,7 +512,6 @@ async def _job_promotion_trend_refresh():
         logger.error(f"[定时] 刷新连板晋级与表现趋势失败: {e}")
 
 
-
 # ══════════════════════════════════════════════════════════════
 #  P3.5: QMT 分时数据 — 每 2 分钟拉取
 # ══════════════════════════════════════════════════════════════
@@ -523,15 +524,31 @@ async def _job_qmt_intraday_refresh():
         logger.info("[定时] 开始刷新大盘分时数据(QMT)...")
         from services.qmt_service import QMTService
         qmt_svc = QMTService()
-        
-        # 核心四大指数：上证、深指、创业板、科创50
         indices = ["sh", "sz", "cyb", "kc50"]
         for idx in indices:
             await qmt_svc.get_index_intraday(name=idx, period="1m", count=240)
-            
         logger.info("[定时] 大盘分时数据(QMT)刷新完成")
     except Exception as e:
         logger.error(f"[定时] 刷新大盘分时数据(QMT)失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.5.1: 板块资金博弈分时 — 每 3 分钟 + 启动预热
+# ══════════════════════════════════════════════════════════════
+
+async def _job_theme_rotation_fund_game(force: bool = False, backfill_days: int = 10):
+    """拉取 Top10 板块分钟 K 线/资金流并写入 board_intraday_cache"""
+    try:
+        from services.theme_rotation_fund_game_service import get_fund_game_service
+        svc = get_fund_game_service()
+        if not force and not _is_trading_time():
+            # 非交易时段仅回填缺失历史
+            await svc.refresh_recent(days=backfill_days, force_refresh=False)
+            return
+        await svc.run_scheduled_refresh(force=force, backfill_days=backfill_days)
+    except Exception as e:
+        logger.error(f"[定时] 板块资金博弈分时刷新失败: {e}", exc_info=True)
+
 
 # ══════════════════════════════════════════════════════════════
 #  P3.6: 严重异动监控数据缓存 — 每 1 小时拉取
@@ -710,6 +727,17 @@ async def _job_stock_kline_sync():
         logger.error(f"[定时] 个股K线同步失败: {e}", exc_info=True)
 
 
+async def _job_macro_p0_sync():
+    """同步宏观 P0 指标到 macro_indicator_series 表"""
+    try:
+        from services.macro_service import macro_service
+        logger.info("[定时] 开始同步宏观 P0 指标...")
+        stats = await macro_service.sync_all(force=True)
+        logger.info(f"[定时] 宏观 P0 同步完成: {stats.get('saved', {})}")
+    except Exception as e:
+        logger.error(f"[定时] 宏观 P0 同步失败: {e}", exc_info=True)
+
+
 # ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
@@ -823,6 +851,13 @@ def _register_all_jobs():
         name="QMT分时数据定时拉取",
         replace_existing=True,
     )
+    scheduler.add_job(
+        _job_theme_rotation_fund_game,
+        IntervalTrigger(minutes=3),
+        id="theme_rotation_fund_game",
+        name="板块资金博弈分时缓存",
+        replace_existing=True,
+    )
     
     # Phase 2 注册
     scheduler.add_job(
@@ -863,6 +898,15 @@ def _register_all_jobs():
         id="sector_limit_up_analysis",
         name="板块涨停聚合分析",
         replace_existing=True,
+    )
+
+    scheduler.add_job(
+        _job_macro_p0_sync,
+        CronTrigger(hour=8, minute=0),
+        id="macro_p0_sync",
+        name="宏观P0指标日更",
+        replace_existing=True,
+        misfire_grace_time=3600,
     )
 
     logger.info("所有定时任务已注册")

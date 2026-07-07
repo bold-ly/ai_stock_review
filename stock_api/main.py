@@ -17,7 +17,7 @@ from api.routes import (
     lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction,
     capital, index_hot_money, sh_index, theme_echelon, theme_trend,
     hot_sector_growth, theme_search, intraday, auth, trend_increase,
-    sentiment_limit_switch
+    sentiment_limit_switch, theme_rotation, macro
 )
 from core.config import settings
 from core.limiter import limiter
@@ -94,10 +94,10 @@ async def lifespan(app: FastAPI):
 
     # 4. 启动后台定时调度器（预计算热点数据）
     try:
-        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync
+        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync, _job_theme_rotation_fund_game
         start_scheduler()
 
-        # 5. 启动时主动预热触发一次 QMT 分时拉取
+        # 5. 启动时主动预热触发一次 QMT 分时拉取 & 板块资金博弈分时缓存
         import asyncio as _asyncio
 
         async def _delayed_stock_kline_sync():
@@ -105,9 +105,24 @@ async def lifespan(app: FastAPI):
             await _asyncio.sleep(300)
             await _job_stock_kline_sync()
 
+        async def _delayed_fund_game_refresh():
+            """等待板块日快照就绪后预热资金博弈分时缓存"""
+            await _asyncio.sleep(20)
+            await _job_theme_rotation_fund_game(force=True, backfill_days=10)
+
         _asyncio.create_task(_job_qmt_intraday_refresh())
+        _asyncio.create_task(_delayed_fund_game_refresh())
         # 6. 启动 5 分钟后后台同步全市场个股 K 线（盘后 16:00 另有定时任务）
         _asyncio.create_task(_delayed_stock_kline_sync())
+
+        async def _delayed_macro_sync():
+            await _asyncio.sleep(45)
+            from services.macro_service import macro_service
+            key_cnt = await macro_service.db.count_macro_indicator_keys()
+            if key_cnt < 10:
+                await macro_service.schedule_sync(force=True)
+
+        _asyncio.create_task(_delayed_macro_sync())
     except Exception as e:
         logger.warning(f"启动调度器或预热失败: {e}")
 
@@ -208,6 +223,8 @@ app.include_router(index_hot_money.router, prefix="/api/v1/index-hot-money", tag
 app.include_router(sh_index.router, prefix="/api/v1/sh-index", tags=["上证指数"])
 app.include_router(theme_echelon.router, prefix="/api/v1/theme/echelon", tags=["题材梯队"])
 app.include_router(theme_trend.router, prefix="/api/v1/theme-trend", tags=["题材趋势"])
+app.include_router(theme_rotation.router, prefix="/api/v1/theme-rotation", tags=["精选板块轮动"])
+app.include_router(macro.router, prefix="/api/v1/macro", tags=["宏观数据"])
 app.include_router(hot_sector_growth.router, prefix="/api/v1/hot-sector-growth", tags=["热点板块涨幅"])
 app.include_router(theme_search.router, prefix="/api/v1/theme", tags=["题材搜索"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])

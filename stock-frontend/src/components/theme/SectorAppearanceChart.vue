@@ -25,6 +25,29 @@ let removeThemeListener = null
 
 const colors = ['#d32f2f', '#f57c00', '#1976d2', '#7b1fa2', '#388e3c', '#009688', '#795548', '#ff9800']
 
+const DEFAULT_MAX_RANK = 10
+
+const resolveMaxRank = (seriesData, list, isSingleDay) => {
+  let maxRank = 1
+  if (isSingleDay) {
+    for (const item of list || []) {
+      maxRank = Math.max(maxRank, Number(item.rank) || 0)
+    }
+  } else {
+    for (const item of seriesData || []) {
+      for (const rank of item.data || []) {
+        maxRank = Math.max(maxRank, Number(rank) || 0)
+      }
+    }
+  }
+  return Math.min(Math.max(maxRank, 7), DEFAULT_MAX_RANK)
+}
+
+const mapRankValue = (rank) => {
+  const n = Number(rank)
+  return n > 0 ? n : null
+}
+
 const resizeChart = () => {
   if (!chartInstance || !chartRef.value) return
   const { clientWidth, clientHeight } = chartRef.value
@@ -35,11 +58,12 @@ const resizeChart = () => {
 
 const buildLegend = (names, countMap, t) => ({
   data: names,
-  top: 30,
-  left: 20,
-  icon: 'rect',
-  itemWidth: 12,
-  itemHeight: 2,
+  bottom: 28,
+  left: 'center',
+  icon: 'circle',
+  itemWidth: 10,
+  itemHeight: 10,
+  itemGap: 16,
   formatter(name) {
     return `{name|${name}}\n{count|上榜${countMap[name] ?? 0}次}`
   },
@@ -62,35 +86,40 @@ const buildLegend = (names, countMap, t) => ({
   },
 })
 
-const buildYAxis = (t, extra = {}) => ({
+const buildRankYAxis = (t, maxRank) => ({
   type: 'value',
-  name: '排名',
+  name: '排\n名',
   nameLocation: 'middle',
-  nameGap: 35,
+  nameGap: 36,
+  nameRotate: 0,
   nameTextStyle: {
     color: t.textColor,
     fontSize: getChartFontSize('axis'),
     fontWeight: 700,
+    lineHeight: 18,
   },
   inverse: true,
-  min: 0,
+  min: 1,
+  max: maxRank,
+  interval: 1,
+  minInterval: 1,
   axisLabel: {
     color: t.textColor,
     fontSize: getChartFontSize('axis'),
     fontWeight: 600,
     formatter(value) {
-      return value === 0 ? '无' : value
+      const n = Math.round(Number(value))
+      if (n < 1 || n > maxRank) return ''
+      return String(n)
     },
   },
   splitLine: { lineStyle: { type: 'dashed', color: t.splitLineColor } },
-  ...extra,
 })
 
 const buildXAxis = (dates, t) => ({
   type: 'category',
   data: dates,
   axisLabel: {
-    rotate: 45,
     color: t.textColor,
     fontSize: getChartFontSize('axis'),
     fontWeight: 600,
@@ -117,12 +146,13 @@ const buildDataZoom = (t) => [
 const renderSingleDay = (list, t) => {
   const dates = [...new Set(list.map(item => item.date))]
   const countMap = Object.fromEntries(list.map(item => [item.name, item.count]))
+  const maxRank = resolveMaxRank(null, list, true)
 
   const series = list.map((item, index) => ({
     name: item.name,
     type: 'scatter',
     symbolSize: 15,
-    data: [[item.date, item.rank]],
+    data: [[item.date, mapRankValue(item.rank)]],
     itemStyle: { color: colors[index % colors.length] },
   }))
 
@@ -146,21 +176,22 @@ const renderSingleDay = (list, t) => {
       formatter(params) {
         let res = `<div style="text-align:center;margin-bottom:5px;font-weight:700;color:${t.textColor};">${params[0].axisValue}</div>`
         params.forEach(p => {
-          res += `<div style="color:${p.color};font-weight:700;">${p.seriesName}: 第${p.value[1]}名</div>`
+          const rank = Array.isArray(p.value) ? p.value[1] : p.value
+          res += `<div style="color:${p.color};font-weight:700;">${p.seriesName}: 第${rank}名</div>`
         })
         return res
       },
     },
     legend: buildLegend(list.map(item => item.name), countMap, t),
     grid: {
-      left: '5%',
+      left: '10%',
       right: '5%',
-      bottom: '15%',
-      top: '25%',
+      bottom: '28%',
+      top: '12%',
       containLabel: true,
     },
     xAxis: buildXAxis(dates, t),
-    yAxis: buildYAxis(t, { max: 6, interval: 1 }),
+    yAxis: buildRankYAxis(t, maxRank),
     dataZoom: buildDataZoom(t),
     series,
   }
@@ -168,30 +199,19 @@ const renderSingleDay = (list, t) => {
 
 const renderMultiDay = (seriesData, dates, t) => {
   const countMap = Object.fromEntries(seriesData.map(item => [item.name, item.count]))
+  const maxRank = resolveMaxRank(seriesData, null, false)
 
-  const series = seriesData.map((item, index) => {
-    const displayData = item.data.map(r => (r === 0 ? '-' : r))
-    return {
-      name: item.name,
-      type: 'line',
-      symbol: 'circle',
-      symbolSize: 8,
-      data: displayData,
-      itemStyle: { color: colors[index % colors.length] },
-      lineStyle: { width: 2, color: colors[index % colors.length] },
-      connectNulls: true,
-      label: {
-        show: true,
-        position: 'top',
-        formatter(p) {
-          return p.value === '-' || p.value === 0 ? '' : p.value
-        },
-        color: t.textColor,
-        fontSize: getChartFontSize('label'),
-        fontWeight: 700,
-      },
-    }
-  })
+  const series = seriesData.map((item, index) => ({
+    name: item.name,
+    type: 'line',
+    symbol: 'circle',
+    symbolSize: 8,
+    data: item.data.map(rank => mapRankValue(rank)),
+    itemStyle: { color: colors[index % colors.length] },
+    lineStyle: { width: 2, color: colors[index % colors.length] },
+    connectNulls: true,
+    label: { show: false },
+  }))
 
   return {
     backgroundColor: 'transparent',
@@ -212,8 +232,8 @@ const renderMultiDay = (seriesData, dates, t) => {
       formatter(params) {
         let res = `<div style="font-weight:700;margin-bottom:5px;color:${t.textColor};">${params[0].axisValue}</div>`
         params
-          .filter(p => p.value !== '-' && p.value !== 0)
-          .sort((a, b) => a.value - b.value)
+          .filter(p => p.value != null && p.value !== '')
+          .sort((a, b) => Number(a.value) - Number(b.value))
           .forEach(p => {
             res += `<div style="display:flex;align-items:center;margin-bottom:3px;color:${t.textColor};">
                       <span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:${p.color};"></span>
@@ -221,7 +241,7 @@ const renderMultiDay = (seriesData, dates, t) => {
                       <span style="margin-left:10px;font-weight:700;">第${p.value}名</span>
                     </div>`
           })
-        if (params.every(p => p.value === '-' || p.value === 0)) {
+        if (params.every(p => p.value == null || p.value === '')) {
           res += `<div style="color:${t.textColor};opacity:0.85;">无上榜</div>`
         }
         return res
@@ -229,14 +249,14 @@ const renderMultiDay = (seriesData, dates, t) => {
     },
     legend: buildLegend(seriesData.map(item => item.name), countMap, t),
     grid: {
-      left: '8%',
+      left: '10%',
       right: '5%',
-      bottom: '15%',
-      top: '25%',
+      bottom: '28%',
+      top: '12%',
       containLabel: true,
     },
     xAxis: { ...buildXAxis(dates, t), boundaryGap: false },
-    yAxis: buildYAxis(t, { max: 8, interval: 1 }),
+    yAxis: buildRankYAxis(t, maxRank),
     dataZoom: buildDataZoom(t),
     series,
   }

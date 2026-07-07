@@ -1,5 +1,5 @@
 <template>
-  <el-card class="macro-card exchange-rate-card" shadow="hover">
+  <el-card class="macro-card exchange-rate-card" shadow="hover" v-loading="loading">
     <template #header>
       <div class="card-header">
         <div class="header-left">
@@ -13,35 +13,62 @@
         </div>
       </div>
     </template>
-    
-    <div class="exchange-body">
-      <div class="rate-item">
-        <div class="rate-top">
-          <span class="currency-pair">USD/CNH</span>
-          <span class="market-tag">HK</span>
-        </div>
-        <div class="rate-value">6.7591</div>
-        <div class="rate-change up">
-          <el-icon><CaretTop /></el-icon> +0.01%
-        </div>
-      </div>
-      
-      <div class="rate-item">
-        <div class="rate-top">
-          <span class="currency-pair">USD/CNY</span>
-          <span class="market-tag">CN</span>
-        </div>
-        <div class="rate-value">6.7568</div>
-        <div class="rate-change down">
-          <el-icon><CaretBottom /></el-icon> -0.02%
-        </div>
-      </div>
+
+    <div class="chart-wrap">
+      <MacroMiniChart
+        v-if="hasChart"
+        :dates="chartDates"
+        :full-dates="chartFullDates"
+        :series="chartSeries"
+        :area="false"
+        :show-legend="true"
+        :show-x-axis="true"
+        height="220px"
+      />
+      <div v-else class="chart-empty text-muted">暂无汇率走势数据，请点击刷新</div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
+
+const props = defineProps({
+  data: { type: Array, default: () => [] },
+  fxChart: { type: Object, default: null },
+  charts: { type: Object, default: () => ({}) },
+  loading: { type: Boolean, default: false }
+})
+
+const chartDates = computed(() => {
+  if (props.fxChart?.dates?.length) return props.fxChart.dates
+  const cnyDates = props.charts?.usd_cny?.dates
+  const cnhDates = props.charts?.usd_cnh?.dates
+  if (cnyDates?.length) return cnyDates
+  if (cnhDates?.length) return cnhDates
+  return []
+})
+
+const chartFullDates = computed(() => {
+  if (props.fxChart?.fullDates?.length) return props.fxChart.fullDates
+  return props.charts?.usd_cnh?.fullDates || props.charts?.usd_cny?.fullDates || []
+})
+
+const chartSeries = computed(() => {
+  if (props.fxChart?.series?.length) return props.fxChart.series
+  const list = []
+  const cny = props.charts?.usd_cny
+  const cnh = props.charts?.usd_cnh
+  if (cny?.values?.length) list.push({ name: 'USD/CNY', values: cny.values, color: '#409eff' })
+  if (cnh?.values?.length) list.push({ name: 'USD/CNH', values: cnh.values, color: '#e6a23c' })
+  return list
+})
+
+const hasChart = computed(() =>
+  chartDates.value.length > 0 &&
+  chartSeries.value.some((s) => s.values?.some((v) => v != null))
+)
 </script>
 
 <style scoped>
@@ -73,56 +100,15 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
   color: var(--dash-text-label);
 }
 
-.exchange-body {
-  display: flex;
-  gap: 20px;
+.chart-wrap {
+  padding: 4px 0 0;
 }
 
-.rate-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.rate-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.currency-pair {
-  font-size: var(--macro-body, 17px);
-  color: var(--dash-text-sub);
-}
-
-.market-tag {
-  font-size: var(--macro-label, 16px);
-  color: var(--dash-text-sub);
-  font-weight: 700;
-}
-
-.rate-value {
-  font-size: var(--macro-value-lg, 36px);
-  font-weight: 700;
-  color: var(--dash-number);
-  margin-bottom: 8px;
-  font-family: Arial, sans-serif;
-}
-
-.rate-change {
-  font-size: var(--macro-change, 16px);
+.chart-empty {
+  height: 220px;
   display: flex;
   align-items: center;
-  font-weight: bold;
-}
-
-.rate-change.up {
-  color: #f56c6c;
-}
-
-.rate-change.down {
-  color: #67c23a;
+  justify-content: center;
+  font-size: 14px;
 }
 </style>

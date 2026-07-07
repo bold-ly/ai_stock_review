@@ -1,0 +1,371 @@
+<template>
+  <div class="macro-mini-chart" ref="chartRef"></div>
+</template>
+
+<script setup>
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import * as echarts from 'echarts'
+import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
+
+const props = defineProps({
+  dates: { type: Array, default: () => [] },
+  fullDates: { type: Array, default: () => [] },
+  values: { type: Array, default: () => [] },
+  series: { type: Array, default: () => [] },
+  color: { type: String, default: '#409eff' },
+  height: { type: String, default: '120px' },
+  unit: { type: String, default: '' },
+  area: { type: Boolean, default: true },
+  showLegend: { type: Boolean, default: false },
+  showXAxis: { type: Boolean, default: false },
+  hideXAxisLabels: { type: Boolean, default: false },
+  legendName: { type: String, default: '' },
+  referenceLines: { type: Array, default: () => [] },
+  large: { type: Boolean, default: false }
+})
+
+const chartRef = ref(null)
+let chartInstance = null
+let removeThemeListener = null
+
+const AXIS_FONT_BASE = 14
+const AXIS_FONT_LARGE = 17
+
+const getAxisFont = (large) => (large ? AXIS_FONT_LARGE : AXIS_FONT_BASE)
+
+const formatValue = (val, unit = '') => {
+  const num = resolveNumeric(val)
+  if (num == null) return '-'
+  return `${num.toFixed(2)}${unit}`
+}
+
+const resolveNumeric = (raw) => {
+  if (raw == null || raw === '') return null
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  if (Array.isArray(raw)) {
+    if (raw.length === 1) return resolveNumeric(raw[0])
+    return null
+  }
+  if (typeof raw === 'object' && 'value' in raw) return resolveNumeric(raw.value)
+  const num = Number(raw)
+  return Number.isFinite(num) ? num : null
+}
+
+const normalizeSeriesValues = (values) =>
+  (values || []).map((v) => {
+    const num = resolveNumeric(v)
+    return num == null ? null : num
+  })
+
+const collectNumericValues = () => {
+  const nums = []
+  const push = (raw) => {
+    const num = resolveNumeric(raw)
+    if (num != null) nums.push(num)
+  }
+  ;(props.values || []).forEach(push)
+  ;(props.series || []).forEach((s) => (s.values || []).forEach(push))
+  ;(props.referenceLines || []).forEach((line) => push(line.value))
+  return nums
+}
+
+const buildYAxisRange = () => {
+  const nums = collectNumericValues()
+  if (!nums.length) return {}
+  let min = Math.min(...nums)
+  let max = Math.max(...nums)
+  if (min === max) {
+    min -= 1
+    max += 1
+  }
+  const span = max - min
+  const pad = Math.max(span * 0.08, span === 0 ? 1 : 0.01)
+  return { min: min - pad, max: max + pad }
+}
+
+const getAxisColors = () => {
+  const theme = getChartTheme()
+  const isDark = document.documentElement.classList.contains('dark')
+  if (isDark) {
+    return {
+      axisLine: '#8b949e',
+      axisLabel: '#c9d1d9',
+      splitLine: 'rgba(139, 148, 158, 0.5)',
+      text: theme.textColor || '#c9d1d9',
+    }
+  }
+  return {
+    axisLine: '#909399',
+    axisLabel: '#606266',
+    splitLine: theme.splitLineColor || '#dcdfe6',
+    text: theme.textColor || '#303133',
+  }
+}
+
+const buildSeriesList = () => {
+  const markLine = props.referenceLines?.length ? {
+    silent: true,
+    symbol: 'none',
+    lineStyle: { type: 'dashed', width: 1.5 },
+    data: props.referenceLines.map((line) => ({
+      yAxis: line.value,
+      name: line.label || '',
+      lineStyle: { color: line.color || '#909399', type: 'dashed' },
+      label: {
+        show: !!line.label,
+        formatter: line.label || '',
+        color: line.color || '#909399',
+        fontSize: props.large ? 12 : 11,
+      },
+    })),
+  } : undefined
+
+  if (props.series?.length) {
+    return props.series.map((s, i) => ({
+      name: s.name || `S${i + 1}`,
+      type: 'line',
+      smooth: true,
+      showSymbol: false,
+      connectNulls: true,
+      data: normalizeSeriesValues(s.values || []),
+      lineStyle: {
+        width: props.large ? 3 : 2.5,
+        color: s.color || props.color,
+        type: s.dashed ? 'dashed' : 'solid',
+      },
+      itemStyle: { color: s.color || props.color },
+      markLine: i === 0 ? markLine : undefined,
+      areaStyle: props.area ? {
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: (s.color || props.color) + '44' },
+          { offset: 1, color: (s.color || props.color) + '05' }
+        ])
+      } : undefined
+    }))
+  }
+  const lineName = props.legendName || ''
+  return [{
+    name: lineName,
+    type: 'line',
+    smooth: true,
+    showSymbol: false,
+    data: normalizeSeriesValues(props.values || []),
+    lineStyle: { width: props.large ? 3 : 2.5, color: props.color },
+    itemStyle: { color: props.color },
+    markLine,
+    areaStyle: props.area ? {
+      color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+        { offset: 0, color: props.color + '44' },
+        { offset: 1, color: props.color + '05' }
+      ])
+    } : undefined
+  }]
+}
+
+const resolveDates = () => {
+  if (props.dates?.length) return props.dates
+  const maxLen = Math.max(
+    props.values?.length || 0,
+    ...(props.series || []).map((s) => s.values?.length || 0)
+  )
+  if (maxLen > 0) return Array.from({ length: maxLen }, (_, i) => `${i + 1}`)
+  return []
+}
+
+const tooltipDate = (dataIndex) => {
+  if (props.fullDates?.length && props.fullDates[dataIndex]) {
+    return props.fullDates[dataIndex]
+  }
+  const axis = resolveDates()[dataIndex]
+  if (!axis) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(axis)) return axis
+  if (/^\d{2}-\d{2}-\d{2}$/.test(axis)) return `20${axis}`
+  if (/^\d{2}-\d{2}$/.test(axis)) {
+    const y = new Date().getFullYear()
+    return `${y}-${axis}`
+  }
+  return axis
+}
+
+/** 横轴固定 4 个等分刻度 */
+const FIXED_X_TICKS = 4
+
+const buildFixedTickIndices = (count) => {
+  if (count <= 0) return []
+  if (count === 1) return [0]
+  const indices = []
+  for (let i = 0; i < FIXED_X_TICKS; i += 1) {
+    indices.push(Math.round((i * (count - 1)) / (FIXED_X_TICKS - 1)))
+  }
+  return indices
+}
+
+const parseChartDate = (raw) => {
+  const s = String(raw || '')
+  const m = s.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/)
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3] || 1)
+  const date = new Date(year, month - 1, day)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const getVisibleFullDates = () =>
+  (props.fullDates?.length ? props.fullDates : resolveDates()).map((d) => String(d))
+
+const getDateSpanDays = () => {
+  const parsed = getVisibleFullDates()
+    .map(parseChartDate)
+    .filter(Boolean)
+  if (parsed.length < 2) return 0
+  const min = Math.min(...parsed.map((d) => d.getTime()))
+  const max = Math.max(...parsed.map((d) => d.getTime()))
+  return Math.max(Math.round((max - min) / 86400000), 0)
+}
+
+/** 横轴简化标签：随区间跨度切换日/月/年-月格式 */
+const formatAxisLabel = (index) => {
+  const allFull = getVisibleFullDates()
+  const raw = allFull[index] || ''
+  const s = String(raw)
+  const m = s.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/)
+  if (m) {
+    const years = new Set(allFull.map((d) => String(d).slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))
+    const spanDays = getDateSpanDays()
+    const month = parseInt(m[2], 10)
+    const day = m[3] ? parseInt(m[3], 10) : null
+    if (spanDays > 0 && spanDays <= 45 && day != null) return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}`
+    if (years.size > 1 || spanDays > 400) return `${m[1].slice(2)}/${m[2]}`
+    return `${month}月`
+  }
+  if (/^\d{4}-\d{2}$/.test(s)) return `${parseInt(s.slice(5, 7), 10)}月`
+  if (/^\d{2}-\d{2}$/.test(s)) return `${parseInt(s.slice(0, 2), 10)}月`
+  return s
+}
+
+const renderChart = async () => {
+  await nextTick()
+  if (!chartRef.value) return
+  const dates = resolveDates()
+  const fixedTickIndices = buildFixedTickIndices(dates.length)
+  const fixedTickSet = new Set(fixedTickIndices)
+  const hasData = dates.length && (
+    (props.values && props.values.some((v) => v != null)) ||
+    (props.series && props.series.some((s) => s.values?.some((v) => v != null)))
+  )
+  if (!hasData) {
+    chartInstance?.clear()
+    return
+  }
+  if (!chartInstance) {
+    chartInstance = echarts.init(chartRef.value)
+  }
+  const theme = getChartTheme()
+  const axis = getAxisColors()
+  const fontSize = getAxisFont(props.large)
+  const hasLegend = props.showLegend && (props.series?.length || props.legendName)
+  const top = hasLegend ? (props.large ? 44 : 38) : (props.large ? 16 : 14)
+  const bottom = props.showXAxis ? (props.large ? 38 : 32) : 10
+  const gridLeft = props.large ? 58 : 52
+  const xLabelSize = props.large ? 13 : 12
+  const yAxisRange = buildYAxisRange()
+  chartInstance.setOption({
+    backgroundColor: 'transparent',
+    legend: hasLegend ? {
+      top: 0,
+      left: 'center',
+      textStyle: { color: axis.text, fontSize },
+      itemWidth: props.large ? 18 : 16,
+      itemHeight: props.large ? 11 : 10,
+      itemGap: props.large ? 24 : 20
+    } : undefined,
+    grid: { left: gridLeft, right: 18, top, bottom, containLabel: true },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: theme.backgroundColor,
+      borderColor: axis.axisLine,
+      textStyle: { color: axis.text, fontSize: fontSize + 1 },
+      formatter: (params) => {
+        if (!params?.length) return ''
+        const idx = params[0].dataIndex
+        const lines = [tooltipDate(idx)]
+        params.forEach((p) => {
+          if (p.value == null || p.value === '') return
+          lines.push(`${p.marker}${p.seriesName || ''}: ${formatValue(p.value, props.unit || '')}`)
+        })
+        return lines.join('<br/>')
+      }
+    },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      boundaryGap: false,
+      axisLine: { show: props.showXAxis, lineStyle: { color: axis.axisLine, width: 1.5 } },
+      axisTick: {
+        show: props.showXAxis,
+        lineStyle: { color: axis.axisLine },
+        alignWithLabel: true,
+        interval: (index) => fixedTickSet.has(index),
+      },
+      axisLabel: {
+        show: props.showXAxis && !props.hideXAxisLabels,
+        color: axis.axisLabel,
+        fontSize: xLabelSize,
+        interval: 0,
+        rotate: 0,
+        margin: 12,
+        formatter: (_value, index) => (
+          fixedTickSet.has(index) ? formatAxisLabel(index) : ''
+        ),
+      }
+    },
+    yAxis: {
+      type: 'value',
+      ...yAxisRange,
+      splitNumber: 5,
+      axisLine: { show: true, lineStyle: { color: axis.axisLine, width: 1.5 } },
+      axisTick: { show: true, lineStyle: { color: axis.axisLine } },
+      splitLine: { lineStyle: { color: axis.splitLine, type: 'dashed', width: 1 } },
+      axisLabel: {
+        color: axis.axisLabel,
+        fontSize,
+        formatter: (value) => {
+          const num = resolveNumeric(value)
+          if (num == null) return ''
+          return `${num.toFixed(2)}${props.unit || ''}`
+        }
+      }
+    },
+    series: buildSeriesList()
+  }, true)
+  chartInstance.resize()
+}
+
+watch(
+  () => [props.dates, props.fullDates, props.values, props.series, props.unit, props.showLegend, props.showXAxis, props.hideXAxisLabels, props.legendName, props.referenceLines, props.large],
+  renderChart,
+  { deep: true }
+)
+
+onMounted(() => {
+  if (chartRef.value) chartRef.value.style.height = props.height
+  renderChart()
+  removeThemeListener = onChartThemeChange(renderChart)
+  window.addEventListener('resize', renderChart)
+})
+
+onBeforeUnmount(() => {
+  removeThemeListener?.()
+  window.removeEventListener('resize', renderChart)
+  chartInstance?.dispose()
+  chartInstance = null
+})
+</script>
+
+<style scoped>
+.macro-mini-chart {
+  width: 100%;
+  min-height: 100px;
+}
+</style>
