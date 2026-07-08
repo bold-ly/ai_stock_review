@@ -220,7 +220,7 @@ class SentimentService:
                     existing_data['from_database'] = True
                     existing_data['is_historical'] = False
                     # 放入短缓存
-                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=30)
+                    dashboard_cache.set(cache_key, existing_data)
                     return existing_data
             except Exception as e:
                 logger.warning(f"从数据库获取今日情绪数据失败: {e}")
@@ -231,7 +231,7 @@ class SentimentService:
             result = await asyncio.to_thread(get_market_sentiment, retry_count)
             if result:
                 try:
-                    perf = self._get_yesterday_limit_up_performance_qmt()
+                    perf = await asyncio.to_thread(self._get_yesterday_limit_up_performance_qmt)
                     if perf:
                         result.update(perf)
                         result['data_source'] = f"{result.get('data_source', '东方财富')}+QMT"
@@ -244,7 +244,7 @@ class SentimentService:
                 result['data_source'] = result.get('data_source', '东方财富')
                 
                 # 更新缓存
-                dashboard_cache.set(cache_key, result, ttl_seconds=30)
+                dashboard_cache.set(cache_key, result)
                 
                 # 保存到数据库
                 try:
@@ -348,24 +348,65 @@ class SentimentService:
         return summary
     
     def get_limit_up_data_today(self, retry_count: int = 3):
-        """获取今日涨停板数据"""
+        """获取今日涨停板数据（同步，AKShare直达 — 保留兼容）"""
         return get_limit_up_data_today(retry_count)
-    
+
     def get_limit_down_data_today(self, retry_count: int = 3):
-        """获取今日跌停板数据"""
+        """获取今日跌停板数据（同步，AKShare直达 — 保留兼容）"""
         return get_limit_down_data_today(retry_count)
-    
+
     def get_yesterday_limit_up_performance(self, retry_count: int = 3):
         """获取昨日涨停今日表现"""
         return get_yesterday_limit_up_performance(retry_count)
-    
+
     def get_max_continuous_board(self, retry_count: int = 3):
         """获取最高连板数"""
         return get_max_continuous_board(retry_count)
-    
+
     def get_limit_up_down_timeseries(self, retry_count: int = 3):
-        """获取涨跌停分时数据"""
+        """获取涨跌停分时数据（同步，AKShare直达 — 保留兼容）"""
         return get_limit_up_down_timeseries(retry_count)
+
+    # ── DB-first 异步方法（新增）──────────────────────────────────
+
+    async def get_limit_up_stocks_from_db(self, trade_date: str = None) -> dict:
+        """
+        从 limit_up_stocks 表获取涨停股票列表（DB优先）
+        返回: {count: int, stocks: list, source: str}
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+        try:
+            if trade_date:
+                date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
+            else:
+                date_obj = datetime.now().date()
+            rows = await self.db_manager.get_limit_up_stocks(trade_date=date_obj)
+            if rows:
+                logger.info(f"从DB获取涨停股票 {len(rows)} 只 ({date_obj})")
+                return {"count": len(rows), "stocks": rows, "source": "db"}
+        except Exception as e:
+            logger.warning(f"从DB获取涨停股票失败: {e}")
+        return {"count": 0, "stocks": [], "source": "none"}
+
+    async def get_limit_timeseries_from_db(self, trade_date: str = None) -> list:
+        """
+        从 limit_timeseries 表获取涨跌停分时数据（DB优先）
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+        try:
+            if trade_date:
+                date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
+            else:
+                date_obj = datetime.now().date()
+            rows = await self.db_manager.get_limit_timeseries(trade_date=date_obj)
+            if rows:
+                logger.info(f"从DB获取分时数据 {len(rows)} 条 ({date_obj})")
+                return rows
+        except Exception as e:
+            logger.warning(f"从DB获取分时数据失败: {e}")
+        return []
     
     def calculate_sentiment_score(self, limit_up_count: int, continuous_board_rate: float, 
                                 yesterday_change: float, bomb_rate: float) -> float:

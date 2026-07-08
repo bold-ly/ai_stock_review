@@ -11,7 +11,7 @@ export function getDistributionData(params = {}) {
     method: 'get',
     params,
     _silent: true,
-    timeout: 900000 // 分布数据可能需要更长时间
+    timeout: 60000 // 分布数据可能需要更长时间
   })
 }
 

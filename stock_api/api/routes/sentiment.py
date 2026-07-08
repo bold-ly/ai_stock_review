@@ -150,34 +150,38 @@ async def get_sentiment_summary(
 
 @router.get("/limit-up", response_model=BaseResponse)
 async def get_limit_up_data(
-    retry_count: int = Query(3, description="重试次数", ge=1, le=5)
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
 ):
-    """获取涨停板数据"""
+    """获取涨停板数据（DB优先，AKShare兜底）"""
+    import asyncio
     try:
-        df = sentiment_service.get_limit_up_data_today(retry_count)
-        
+        # 1. 优先从 DB 读取（limit_up_stocks 表，每5分钟由调度器刷新）
+        db_result = await sentiment_service.get_limit_up_stocks_from_db(trade_date=trade_date)
+        if db_result["count"] > 0:
+            return BaseResponse(
+                success=True,
+                message=f"获取涨停板数据成功（来自DB缓存），共{db_result['count']}只",
+                data={"count": db_result["count"], "stocks": db_result["stocks"], "source": "db"}
+            )
+
+        # 2. DB 无数据，回退到 AKShare（走线程池避免阻塞事件循环）
+        df = await asyncio.to_thread(sentiment_service.get_limit_up_data_today, retry_count)
+
         if df is None or df.empty:
             return BaseResponse(
                 success=True,
                 message="今日暂无涨停板数据",
-                data={
-                    "count": 0,
-                    "stocks": []
-                }
+                data={"count": 0, "stocks": [], "source": "none"}
             )
-        
-        # 转换DataFrame为字典列表
+
         stocks = df.to_dict('records') if not df.empty else []
-        
         return BaseResponse(
             success=True,
-            message="获取涨停板数据成功",
-            data={
-                "count": len(stocks),
-                "stocks": stocks
-            }
+            message=f"获取涨停板数据成功（来自实时API），共{len(stocks)}只",
+            data={"count": len(stocks), "stocks": stocks, "source": "realtime"}
         )
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取涨停板数据失败: {str(e)}")
 
@@ -186,32 +190,25 @@ async def get_limit_up_data(
 async def get_limit_down_data(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5)
 ):
-    """获取跌停板数据"""
+    """获取跌停板数据（DB暂未缓存，走AKShare+线程池）"""
+    import asyncio
     try:
-        df = sentiment_service.get_limit_down_data_today(retry_count)
-        
+        df = await asyncio.to_thread(sentiment_service.get_limit_down_data_today, retry_count)
+
         if df is None or df.empty:
             return BaseResponse(
                 success=True,
                 message="今日暂无跌停板数据",
-                data={
-                    "count": 0,
-                    "stocks": []
-                }
+                data={"count": 0, "stocks": []}
             )
-        
-        # 转换DataFrame为字典列表
+
         stocks = df.to_dict('records') if not df.empty else []
-        
         return BaseResponse(
             success=True,
-            message="获取跌停板数据成功",
-            data={
-                "count": len(stocks),
-                "stocks": stocks
-            }
+            message=f"获取跌停板数据成功",
+            data={"count": len(stocks), "stocks": stocks}
         )
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取跌停板数据失败: {str(e)}")
 
@@ -235,20 +232,39 @@ async def get_sentiment_cycle(
 
 @router.get("/timeseries", response_model=BaseResponse)
 async def get_limit_timeseries(
-    retry_count: int = Query(3, description="重试次数", ge=1, le=5)
+    retry_count: int = Query(3, description="重试次数", ge=1, le=5),
+    trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
 ):
-    """获取涨跌停分时数据"""
+    """获取涨跌停分时数据（DB优先，AKShare兜底）"""
+    import asyncio
     try:
-        timeseries_data = sentiment_service.get_limit_up_down_timeseries(retry_count)
-        
-        if not timeseries_data:
+        # 1. 优先从 DB 读取（limit_timeseries 表，由后台采样器写入）
+        db_rows = await sentiment_service.get_limit_timeseries_from_db(trade_date=trade_date)
+        if db_rows:
+            timeseries_items = []
+            for item in db_rows:
+                timeseries_items.append({
+                    "time": item.get('time', ''),
+                    "limit_up_count": item.get('limit_up_count', 0),
+                    "limit_down_count": item.get('limit_down_count', 0),
+                    "indexCycle": float(item.get('average_price', 0)),
+                    "sentimentCycle": int(item.get('up_count', 0)),
+                    "down5Count": int(item.get('down_5_count', 0))
+                })
             return BaseResponse(
                 success=True,
-                message="暂无分时数据",
-                data=[]
+                message=f"获取涨跌停分时数据成功（来自DB缓存），共{len(timeseries_items)}条",
+                data=timeseries_items
             )
-        
-        # 构造分时数据
+
+        # 2. DB 无数据，回退到 AKShare（走线程池）
+        timeseries_data = await asyncio.to_thread(
+            sentiment_service.get_limit_up_down_timeseries, retry_count
+        )
+
+        if not timeseries_data:
+            return BaseResponse(success=True, message="暂无分时数据", data=[])
+
         timeseries_items = []
         for item in timeseries_data:
             if isinstance(item, dict):
@@ -257,13 +273,13 @@ async def get_limit_timeseries(
                     "limit_up_count": item.get('limit_up_count', 0),
                     "limit_down_count": item.get('limit_down_count', 0)
                 })
-        
+
         return BaseResponse(
             success=True,
-            message="获取涨跌停分时数据成功",
+            message="获取涨跌停分时数据成功（来自实时API）",
             data=timeseries_items
         )
-        
+
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取涨跌停分时数据失败: {str(e)}")
 

@@ -11,7 +11,7 @@ export function getLimitBoardData(params = {}) {
     method: 'get',
     params,
     _silent: true,
-    timeout: 900000 // 涨停板数据可能需要更长时间
+    timeout: 60000 // 涨停板数据可能需要更长时间
   })
 }
 
@@ -80,7 +80,7 @@ export function getLimitBoardEffectData(params = {}) {
     method: 'get',
     params,
     _silent: true,
-    timeout: 90000 // 打板效应数据可能需要更长时间
+    timeout: 60000 // 打板效应数据可能需要更长时间
   })
 }
 

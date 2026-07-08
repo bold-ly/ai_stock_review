@@ -83,7 +83,7 @@ const updateCurrentTime = () => {
   })
 }
 
-// 刷新所有数据（分批加载，避免超出浏览器并发限制）
+// 刷新所有数据（DB优先策略下响应极快，全部并行加载）
 const refreshAllData = async () => {
   try {
     const components = [
@@ -97,22 +97,15 @@ const refreshAllData = async () => {
       { ref: coreLeaderCardRef, name: '核心龙头数据' }
     ]
 
-    const settled = []
-    const batchSize = 3 // 每次最多并发加载 3 个组件（避免超过浏览器 6 个并发连接限制）
-
-    for (let i = 0; i < components.length; i += batchSize) {
-      const batch = components.slice(i, i + batchSize)
-      const promises = batch.map(component =>
-        component.ref.value?.refreshData
-          ? component.ref.value.refreshData()
-              .then(() => ({ name: component.name, status: 'fulfilled' }))
-              .catch(err => ({ name: component.name, status: 'rejected', error: err }))
-          : Promise.resolve({ name: component.name, status: 'skipped' })
-      )
-      // 等待当前批次完成，再加载下一批
-      const batchResults = await Promise.allSettled(promises)
-      settled.push(...batchResults.map(r => r.status === 'fulfilled' ? r.value : { name: 'unknown', status: 'rejected' }))
-    }
+    const promises = components.map(component =>
+      component.ref.value?.refreshData
+        ? component.ref.value.refreshData()
+            .then(() => ({ name: component.name, status: 'fulfilled' }))
+            .catch(err => ({ name: component.name, status: 'rejected', error: err }))
+        : Promise.resolve({ name: component.name, status: 'skipped' })
+    )
+    const results = await Promise.allSettled(promises)
+    const settled = results.map(r => r.status === 'fulfilled' ? r.value : { name: 'unknown', status: 'rejected' })
 
     const successCount = settled.filter(r => r.status === 'fulfilled').length
     const failCount = settled.filter(r => r.status === 'rejected').length

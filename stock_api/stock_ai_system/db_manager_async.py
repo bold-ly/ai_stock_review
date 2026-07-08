@@ -77,6 +77,7 @@ class AsyncDatabaseManager:
             maxsize=maxsize,
             connect_timeout=10,
             echo=False,
+            autocommit=True,
         )
         logger.info(f"异步数据库连接池已创建 (host={host or DB_CONFIG['host']}, "
                      f"pool={minsize}-{maxsize})")
@@ -94,30 +95,32 @@ class AsyncDatabaseManager:
     async def init_database(self) -> bool:
         """初始化数据库和表结构"""
         try:
+            logger.info("开始执行 init_database: 创建 pool_for_init")
             # 先创建数据库（用独立连接）
-            pool_for_init = await asyncmy.create_pool(
+            conn_for_init = await asyncmy.connect(
                 host=self.config["host"],
                 port=self.config["port"],
                 user=self.config["user"],
                 password=self.config["password"],
                 charset="utf8mb4",
-                minsize=1,
-                maxsize=1,
                 connect_timeout=10,
             )
-            async with pool_for_init.acquire() as conn:
-                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    await cursor.execute(
-                        f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
-                        f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                    )
-            pool_for_init.close()
-            await pool_for_init.wait_closed()
+            logger.info("conn_for_init 创建成功，准备执行数据库创建语句")
+            async with conn_for_init.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute(
+                    f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
+                    f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                )
+            logger.info("数据库创建语句执行完毕，准备关闭 conn_for_init")
+            conn_for_init.close()
+            logger.info("conn_for_init 已关闭，准备创建表结构")
 
             # 创建表（用已有的连接池）
             async with self.pool.acquire() as conn:
+                logger.info("已获取连接池连接，准备执行 _create_tables")
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await self._create_tables(cursor)
+                    logger.info("_create_tables 执行完毕，准备执行 ALTER TABLE 迁移")
                     # 迁移: 为已有表添加 north_trend_json 列
                     try:
                         await cursor.execute(
@@ -276,6 +279,8 @@ class AsyncDatabaseManager:
                 strength VARCHAR(20), stock_count INT, `rank` INT,
                 up_count INT, down_count INT,
                 net_money_flow DECIMAL(20, 2), turnover DECIMAL(20, 2),
+                main_inflow DECIMAL(20, 2) DEFAULT 0,
+                main_outflow DECIMAL(20, 2) DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_trade_sector (trade_date, trade_time, sector_name),
                 INDEX idx_trade_date (trade_date),
@@ -299,6 +304,8 @@ class AsyncDatabaseManager:
                 laggard_stock VARCHAR(50) DEFAULT '', laggard_code VARCHAR(20) DEFAULT '',
                 laggard_change DECIMAL(10, 2) DEFAULT 0,
                 net_money_flow DECIMAL(20, 2) DEFAULT 0,
+                main_inflow DECIMAL(20, 2) DEFAULT 0,
+                main_outflow DECIMAL(20, 2) DEFAULT 0,
                 five_day_flow DECIMAL(20, 2) DEFAULT 0,
                 ten_day_flow DECIMAL(20, 2) DEFAULT 0,
                 turnover DECIMAL(20, 2) DEFAULT 0,
@@ -686,6 +693,11 @@ class AsyncDatabaseManager:
             # 安全加固：登录锁定字段
             "ALTER TABLE users ADD COLUMN failed_attempts TINYINT DEFAULT 0",
             "ALTER TABLE users ADD COLUMN locked_until DATETIME NULL",
+            # 板块资金流向：主力净流入/流出
+            "ALTER TABLE hot_sectors ADD COLUMN main_inflow DECIMAL(20,2) DEFAULT 0 AFTER net_money_flow",
+            "ALTER TABLE hot_sectors ADD COLUMN main_outflow DECIMAL(20,2) DEFAULT 0 AFTER main_inflow",
+            "ALTER TABLE concept_board_daily ADD COLUMN main_inflow DECIMAL(20,2) DEFAULT 0 AFTER net_money_flow",
+            "ALTER TABLE concept_board_daily ADD COLUMN main_outflow DECIMAL(20,2) DEFAULT 0 AFTER main_inflow",
         ]
         for stmt in alter_statements:
             try:
@@ -1499,8 +1511,8 @@ class AsyncDatabaseManager:
                                (trade_date, trade_time, data_source, sector_name, concept_code,
                                 avg_change, limit_up_count, leader_stock, leader_code,
                                 leader_change, strength, stock_count, `rank`, up_count,
-                                down_count, net_money_flow, turnover)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                down_count, net_money_flow, turnover, main_inflow, main_outflow)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (trade_date, trade_datetime, sector['data_source'],
                              sector['sector_name'], sector.get('concept_code', ''),
                              sector['avg_change'], sector['limit_up_count'],
@@ -1508,7 +1520,8 @@ class AsyncDatabaseManager:
                              sector['leader_change'], sector['strength'],
                              sector['stock_count'], sector.get('rank', 0),
                              sector.get('up_count', 0), sector.get('down_count', 0),
-                             sector.get('net_money_flow', 0), sector.get('turnover', 0)),
+                             sector.get('net_money_flow', 0), sector.get('turnover', 0),
+                             sector.get('main_inflow', 0), sector.get('main_outflow', 0)),
                         )
                 await conn.commit()
             return True
@@ -2046,8 +2059,8 @@ class AsyncDatabaseManager:
                                (trade_date, trade_time, data_source, sector_name, concept_code,
                                 avg_change, limit_up_count, leader_stock, leader_code,
                                 leader_change, strength, stock_count, `rank`, up_count,
-                                down_count, net_money_flow, turnover)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                down_count, net_money_flow, turnover, main_inflow, main_outflow)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (trade_date, now, "concept_board_realtime",
                              item.get("sectorName", ""), item.get("sectorCode", ""),
                              item.get("changePct", 0), int(item.get("limitUpCount", 0)),
@@ -2055,7 +2068,8 @@ class AsyncDatabaseManager:
                              item.get("leaderChange", 0), item.get("strength", "轮动"),
                              int(item.get("stockCount", 0)), idx + 1,
                              int(item.get("upCount", 0)), int(item.get("downCount", 0)),
-                             item.get("mainNetFlow", 0), item.get("turnover", 0)),
+                             item.get("mainNetFlow", 0), item.get("turnover", 0),
+                             item.get("mainInflow", 0), item.get("mainOutflow", 0)),
                         )
                 await conn.commit()
             return True
@@ -2086,6 +2100,8 @@ class AsyncDatabaseManager:
                     "leaderChange": float(row.get("leader_change", 0)),
                     "turnover": float(row.get("turnover", 0)),
                     "mainNetFlow": float(row.get("net_money_flow", 0)),
+                    "mainInflow": float(row.get("main_inflow", 0)),
+                    "mainOutflow": float(row.get("main_outflow", 0)),
                     "strength": str(row.get("strength", "轮动")),
                     "limitUpCount": int(row.get("limit_up_count", 0)),
                     "tradeDate": str(row.get("trade_date", "")),
@@ -2114,8 +2130,9 @@ class AsyncDatabaseManager:
                                 five_day_change, ten_day_change, board_index, up_count,
                                 down_count, limit_up_count, leader_stock, leader_code,
                                 leader_change, laggard_stock, laggard_code, laggard_change,
-                                net_money_flow, five_day_flow, ten_day_flow, turnover, stock_count)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                                net_money_flow, main_inflow, main_outflow,
+                                five_day_flow, ten_day_flow, turnover, stock_count)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                             (trade_date, item.get("sectorCode", ""), item.get("sectorName", ""),
                              item.get("rank", 0), item.get("changePct", 0),
                              item.get("fiveDayChange", 0), item.get("tenDayChange", 0),
@@ -2124,9 +2141,10 @@ class AsyncDatabaseManager:
                              item.get("leaderStock", ""), item.get("leaderCode", ""),
                              item.get("leaderChange", 0), item.get("laggardStock", ""),
                              item.get("laggardCode", ""), item.get("laggardChange", 0),
-                             item.get("netMoneyFlow", 0), item.get("fiveDayFlow", 0),
-                             item.get("tenDayFlow", 0), item.get("turnover", 0),
-                             item.get("stockCount", 0)),
+                             item.get("netMoneyFlow", 0),
+                             item.get("mainInflow", 0), item.get("mainOutflow", 0),
+                             item.get("fiveDayFlow", 0), item.get("tenDayFlow", 0),
+                             item.get("turnover", 0), item.get("stockCount", 0)),
                         )
                 await conn.commit()
             return True
@@ -2164,6 +2182,8 @@ class AsyncDatabaseManager:
                     "laggardCode": str(row.get("laggard_code", "")),
                     "laggardChange": float(row.get("laggard_change", 0)),
                     "netMoneyFlow": float(row.get("net_money_flow", 0)),
+                    "mainInflow": float(row.get("main_inflow", 0)),
+                    "mainOutflow": float(row.get("main_outflow", 0)),
                     "fiveDayFlow": float(row.get("five_day_flow", 0)),
                     "tenDayFlow": float(row.get("ten_day_flow", 0)),
                     "turnover": float(row.get("turnover", 0)),
@@ -2187,6 +2207,64 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"获取概念板块日期列表失败: {e}")
             return []
+
+    async def get_concept_board_trend(self, end_date: date, days: int) -> dict:
+        """获取多日历史趋势，返回 dict: { date_str: [ {sectorName, netMoneyFlow, rank}, ... ] }"""
+        try:
+            # 1. 查出需要覆盖的日期
+            dates = await self.get_concept_board_dates(limit=days + 10)
+            target_dates = []
+            for d in dates:
+                if d <= str(end_date):
+                    target_dates.append(d)
+                if len(target_dates) == days:
+                    break
+            
+            if not target_dates:
+                return {}
+
+            placeholders = ",".join(["%s"] * len(target_dates))
+            
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT trade_date, sector_name, `rank`, net_money_flow FROM concept_board_daily WHERE trade_date IN ({placeholders})",
+                        tuple(target_dates)
+                    )
+                    rows = await cursor.fetchall()
+                    
+                    result = {d: [] for d in target_dates}
+                    found_dates = set()
+                    
+                    for row in rows:
+                        d_str = str(row["trade_date"])
+                        found_dates.add(d_str)
+                        result[d_str].append({
+                            "sectorName": str(row["sector_name"]),
+                            "netMoneyFlow": float(row["net_money_flow"] or 0),
+                            "rank": int(row["rank"] or 0)
+                        })
+                    
+                    missing_dates = set(target_dates) - found_dates
+                    if missing_dates:
+                        placeholders2 = ",".join(["%s"] * len(missing_dates))
+                        await cursor.execute(
+                            f"SELECT trade_date, sector_name, `rank`, net_money_flow FROM hot_sectors WHERE trade_date IN ({placeholders2})",
+                            tuple(missing_dates)
+                        )
+                        rows2 = await cursor.fetchall()
+                        for row in rows2:
+                            d_str = str(row["trade_date"])
+                            result[d_str].append({
+                                "sectorName": str(row["sector_name"]),
+                                "netMoneyFlow": float(row["net_money_flow"] or 0),
+                                "rank": int(row["rank"] or 0)
+                            })
+            
+            return result
+        except Exception as e:
+            logger.error(f"批量读取板块趋势失败: {e}")
+            return {}
 
     # ══════════════════════════════════════════════════════════
     #  板块领涨/领跌股明细

@@ -33,6 +33,16 @@ def _is_trading_time() -> bool:
     return 565 <= minutes <= 905  # 9:25 ~ 15:05
 
 
+def _is_extended_hours() -> bool:
+    """判断当前是否在市场相关时段 (周一至周五 9:00-21:00)
+    覆盖盘前准备、交易时段、盘后数据处理，排除周末凌晨空跑"""
+    now = datetime.now()
+    if now.weekday() >= 5:  # 周六/日
+        return False
+    minutes = now.hour * 60 + now.minute
+    return 540 <= minutes <= 1260  # 9:00 ~ 21:00
+
+
 # ══════════════════════════════════════════════════════════════
 #  P0: 题材板块实时行情 — 每 3 分钟
 # ══════════════════════════════════════════════════════════════
@@ -142,6 +152,8 @@ async def _job_hot_sector_growth():
 
 async def _job_news_fetch():
     """预抓取新闻 → 情绪分类 → 增量入库"""
+    if not _is_extended_hours():
+        return
     try:
         logger.info("[定时] 开始预抓取新闻...")
         from services.news_service import NewsService
@@ -159,6 +171,8 @@ async def _job_news_fetch():
 
 async def _job_news_cycle_classify():
     """全网拉取新闻并执行板块分类匹配，存入数据库缓存"""
+    if not _is_extended_hours():
+        return
     try:
         logger.info("[定时] 开始新闻周期分类计算...")
         from services.news_cycle_service import classify
@@ -185,6 +199,8 @@ async def _job_news_cycle_classify():
 
 async def _job_market_increase_aggregate():
     """聚合市场总涨幅数据：今日+昨日 5/10/30天 × increase+details，兜底最近30天未缓存日期"""
+    if not _is_extended_hours():
+        return
     logger.info("[定时] 开始聚合市场总涨幅数据...")
     try:
         from datetime import datetime, timedelta
@@ -224,6 +240,8 @@ async def _job_market_increase_aggregate():
 
 async def _job_anomaly_monitor_aggregate():
     """严重异动监控聚合任务"""
+    if not _is_extended_hours():
+        return
     logger.info("开始执行定时任务: _job_anomaly_monitor_aggregate")
     try:
         db = get_async_db()
@@ -454,29 +472,26 @@ async def _job_lhb_bias_trend_refresh():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_theme_and_sectors_refresh():
-    """定时触发热点板块分析及题材梯队数据缓存预热"""
+    """定时预热题材梯队数据缓存（热点板块分析已由 _job_concept_board_realtime 处理）"""
     if not _is_trading_time():
         return
     try:
-        logger.info("[定时] 开始刷新题材梯队与热点板块...")
+        logger.info("[定时] 开始预热题材梯队缓存...")
         from datetime import datetime
         today = datetime.now().strftime("%Y-%m-%d")
 
-        # 1. 触发热点板块全量分析 (资金流/领涨股等)
-        from services.hot_sectors_service import HotSectorsService
-        hs_svc = HotSectorsService()
-        await hs_svc.trigger_analysis()
+        # 热点板块全量分析已由 _job_concept_board_realtime（每3分钟）独立处理，此处不再重复调用 trigger_analysis()
 
-        # 2. 预热题材梯队缓存
+        # 预热题材梯队缓存
         from api.routes.theme_echelon import get_theme_echelon_stats, get_theme_echelon_list
         try: await get_theme_echelon_stats(date=today)
         except Exception: pass
         try: await get_theme_echelon_list(date=today, page=1, pageSize=10)
         except Exception: pass
 
-        logger.info("[定时] 题材梯队与热点板块刷新完成")
+        logger.info("[定时] 题材梯队缓存预热完成")
     except Exception as e:
-        logger.error(f"[定时] 题材梯队与热点板块刷新失败: {e}")
+        logger.error(f"[定时] 题材梯队缓存预热失败: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -485,6 +500,8 @@ async def _job_theme_and_sectors_refresh():
 
 async def _job_limit_board_effect_refresh():
     """定时拉取打板效应数据（akshare昨日涨停池+东方财富全市场快照）并入库"""
+    if not _is_extended_hours():
+        return
     try:
         logger.info("[定时] 开始刷新打板效应数据...")
         from services.limit_board_effect_service import LimitBoardEffectService
@@ -500,6 +517,8 @@ async def _job_limit_board_effect_refresh():
 
 async def _job_promotion_trend_refresh():
     """定时拉取并计算昨涨停今均与连板晋级率并存入 limit_promotion_trend 表"""
+    if not _is_extended_hours():
+        return
     try:
         logger.info("[定时] 开始刷新连板晋级与表现趋势...")
         from services.promotion_trend_service import PromotionTrendService

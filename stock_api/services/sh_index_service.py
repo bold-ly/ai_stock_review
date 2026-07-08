@@ -94,8 +94,8 @@ class ShIndexService:
         # 数据库无数据，调用 AkShare (腾讯数据源，不易被封)
         logger.info(f"调用 ak.stock_zh_index_daily_tx: {start} ~ {end}")
         try:
-            df = ak.stock_zh_index_daily_tx(symbol="sh000001",
-                                            start_date=start, end_date=end)
+            df = await asyncio.to_thread(ak.stock_zh_index_daily_tx, symbol="sh000001",
+                                         start_date=start, end_date=end)
         except Exception as e:
             logger.error(f"AkShare stock_zh_index_daily_tx 调用失败: {e}")
             return []
@@ -545,7 +545,7 @@ class ShIndexService:
         # 调用 AkShare
         logger.info(f"调用 ak.stock_zt_pool_em: date={ak_date}")
         try:
-            df = ak.stock_zt_pool_em(date=ak_date)
+            df = await asyncio.to_thread(ak.stock_zt_pool_em, date=ak_date)
         except Exception as e:
             logger.error(f"AkShare stock_zt_pool_em 调用失败: {e}")
             return []
@@ -802,7 +802,7 @@ class ShIndexService:
         # 调用 AkShare
         logger.info("调用 ak.stock_zh_index_spot_sina()")
         try:
-            df = ak.stock_zh_index_spot_sina()
+            df = await asyncio.to_thread(ak.stock_zh_index_spot_sina)
         except Exception as e:
             logger.error(f"AkShare stock_zh_index_spot_sina 调用失败: {e}")
             return None

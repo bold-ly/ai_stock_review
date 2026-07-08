@@ -21,9 +21,9 @@ class MemoryTTLCache:
                 del self._cache[key]
         return None
 
-    def set(self, key: str, value: Any, ttl_seconds: int = 30):
+    def set(self, key: str, value: Any, ttl_seconds: int = 120):
         """
-        设置缓存，默认生存时间为 30 秒
+        设置缓存，默认生存时间为 120 秒（与调度器 1-3 分钟间隔对齐）
         """
         self._cache[key] = {
             'value': value,

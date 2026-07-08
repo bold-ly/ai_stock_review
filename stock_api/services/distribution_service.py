@@ -62,7 +62,7 @@ class DistributionService:
                     existing_data['from_database'] = True
                     existing_data['is_historical'] = False
                     # 放入短缓存
-                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=30)
+                    dashboard_cache.set(cache_key, existing_data)
                     return existing_data
             except Exception as e:
                 logger.warning(f"从数据库获取今日分布数据失败: {e}")
@@ -78,7 +78,7 @@ class DistributionService:
                 result['data_source'] = result.get('data_source', '东方财富')
                 
                 # 更新缓存 (存活30秒)
-                dashboard_cache.set(cache_key, result, ttl_seconds=30)
+                dashboard_cache.set(cache_key, result)
                 
                 # 保存到数据库
                 try:

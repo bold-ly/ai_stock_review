@@ -11,7 +11,7 @@ export function getVolumeData(params = {}) {
     method: 'get',
     params,
     _silent: true,
-    timeout: 900000 // 成交额数据可能需要更长时间
+    timeout: 60000 // 成交额数据可能需要更长时间
   })
 }
 

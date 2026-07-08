@@ -419,7 +419,7 @@ async def fetch_concept_board_snapshot(
         "fltt": "2", "invt": "2",
         "fid": sort_field,
         "fs": "m:90+t:3+f:!50",
-        "fields": "f2,f3,f4,f8,f12,f14,f20,f62,f104,f105,f128,f136,f140",
+        "fields": "f2,f3,f4,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140",
         "ut": UT,
     }
 
@@ -452,6 +452,8 @@ async def fetch_concept_board_snapshot(
                 "leaderChange": _safe_float(s.get("f136")),
                 "turnover": _safe_float(s.get("f4")),
                 "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
+                "mainInflow": (_safe_float(s.get("f64")) + _safe_float(s.get("f70"))) / 100000000.0,
+                "mainOutflow": (_safe_float(s.get("f65")) + _safe_float(s.get("f71"))) / 100000000.0,
                 "totalValue": _safe_float(s.get("f20")),
             })
 
