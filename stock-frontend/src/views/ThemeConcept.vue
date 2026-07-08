@@ -98,82 +98,71 @@
           />
           <el-button type="primary" class="search-btn" @click="handleSearch">搜索</el-button>
         </div>
-        <span class="search-hint">点击板块名称查看详情</span>
+        <span class="search-hint">领涨股和领跌股仅显示前2只，详细请点击板块名称</span>
       </div>
       <div class="table-wrap">
         <table class="concept-table">
           <thead>
             <tr>
-              <th class="col-rank">排序</th>
               <th class="col-name">板块名称</th>
-              <th class="col-change">
-                涨跌幅
-                <el-icon class="sort-icon"><Sort /></el-icon>
-              </th>
-              <th class="col-5change">
-                5日涨幅
-                <el-icon class="sort-icon"><Sort /></el-icon>
+              <th class="col-change sortable-th" @click="handleSort('change')">
+                {{ windowChangeLabel }}
+                <el-icon class="sort-icon" :class="sortIconClass('change')"><Sort /></el-icon>
               </th>
               <th class="col-updown">涨跌家数</th>
-              <th class="col-limit">涨停家数</th>
+              <th class="col-limit sortable-th" @click="handleSort('limitUpCount')">
+                涨停家数
+                <el-icon class="sort-icon" :class="sortIconClass('limitUpCount')"><Sort /></el-icon>
+              </th>
               <th class="col-leader">领涨股</th>
               <th class="col-laggard">领跌股</th>
-              <th class="col-fund">
+              <th class="col-fund sortable-th" @click="handleSort('fundFlow')">
                 资金流向
-                <el-icon class="sort-icon"><Sort /></el-icon>
+                <el-icon class="sort-icon" :class="sortIconClass('fundFlow')"><Sort /></el-icon>
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(row, index) in pagedList" :key="row.code" class="data-row">
-              <td class="cell-rank">{{ rankStart + index + 1 }}</td>
+            <tr v-for="row in pagedList" :key="row.code" class="data-row">
               <td class="cell-name">
                 <span class="sector-link" @click="openSectorDialog(row)">{{ row.name }}</span>
               </td>
-              <td class="cell-change" :class="valueClass(row.changePct)">
+              <td class="cell-change" :class="valueClass(getWindowChange(row))">
                 <el-icon class="arrow-icon">
-                  <Top v-if="row.changePct > 0" />
-                  <Bottom v-else-if="row.changePct < 0" />
+                  <Top v-if="getWindowChange(row) > 0" />
+                  <Bottom v-else-if="getWindowChange(row) < 0" />
                   <Minus v-else />
                 </el-icon>
-                {{ fmtSigned(row.changePct, 2) }}%
-              </td>
-              <td class="cell-5change" :class="valueClass(row.fiveDayChange)">
-                <el-icon class="arrow-icon">
-                  <Top v-if="row.fiveDayChange > 0" />
-                  <Bottom v-else-if="row.fiveDayChange < 0" />
-                  <Minus v-else />
-                </el-icon>
-                {{ fmtSigned(row.fiveDayChange, 2) }}%
+                {{ fmtSigned(getWindowChange(row), 2) }}%
               </td>
               <td class="cell-updown">
-                <span class="updown-num">{{ row.upCount }}</span>
+                <span class="updown-num rise">{{ row.upCount }}</span>
                 <span class="updown-sep">/</span>
-                <span class="updown-num">{{ row.downCount }}</span>
-                <span class="updown-sep">/</span>
-                <span class="updown-num">{{ row.flatCount }}</span>
+                <span class="updown-num fall">{{ row.downCount }}</span>
               </td>
               <td class="cell-limit rise">{{ row.limitUpCount }}</td>
               <td class="cell-leader">
                 <div class="stock-tags">
                   <span
                     v-for="stock in row.leaderStocks"
-                    :key="stock.name"
+                    :key="`${row.code}-leader-${stock.name}`"
                     class="stock-tag rise-tag"
                   >
                     {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
                   </span>
+                  <span v-if="row.leaderStocks.length === 0" class="stock-empty">--</span>
                 </div>
               </td>
               <td class="cell-laggard">
                 <div class="stock-tags">
                   <span
                     v-for="stock in row.laggardStocks"
-                    :key="stock.name"
+                    :key="`${row.code}-laggard-${stock.name}`"
                     class="stock-tag fall-tag"
                   >
                     {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
                   </span>
+                  <span v-if="row.laggardStocks.length === 0" class="stock-empty">--</span>
                 </div>
               </td>
               <td class="cell-fund" :class="valueClass(row.fundFlow)">
@@ -189,7 +178,7 @@
         <el-pagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50]"
+          :page-sizes="[20, 50, 100]"
           :total="filteredList.length"
           layout="sizes, prev, pager, next, jumper"
           background
@@ -224,7 +213,7 @@ import SectorStockDialog from '@/components/SectorStockDialog.vue'
 import { getSectorsRealtime, getSectorDates } from '@/api/hotSectors'
 import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 50
 
 const query = ref({
   date: getLatestDate(),
@@ -237,103 +226,134 @@ const currentPage = ref(1)
 const pageSize = ref(PAGE_SIZE)
 const lastUpdateTime = ref('--')
 
+const LEADER_LAGGARD_DISPLAY_COUNT = 2
+
+const windowChangeLabel = computed(() => {
+  const map = { '今日': '今日涨幅', '5日': '5日涨幅', '10日': '10日涨幅' }
+  return map[query.value.window] || '今日涨幅'
+})
+
+const getWindowChange = (row) => {
+  if (query.value.window === '5日') return row.fiveDayChange
+  if (query.value.window === '10日') return row.tenDayChange
+  return row.changePct
+}
+
 const windowOptions = ['今日', '5日', '10日']
 
 const dialogVisible = ref(false)
 const selectedSector = ref({ name: '', code: '' })
 
-// ===================== Mock 数据（已删除，改为实时 API 获取） =====================
+const apiItems = ref([])
+const sortKey = ref('')
+const sortOrder = ref('desc')
 
-const rawList = ref([])
-
-// ===================== 自动刷新监听 =====================
-// 切换日期 → 自动重新加载
+// 切换日期 → 重新拉取
 watch(() => query.value.date, (newVal, oldVal) => {
   if (newVal && newVal !== oldVal) {
     currentPage.value = 1
+    sortKey.value = ''
     handleRefresh()
   }
 })
 
-// 切换窗口(今日/5日/10日) → 自动重新加载
-watch(() => query.value.window, (newVal, oldVal) => {
-  if (newVal && newVal !== oldVal) {
-    currentPage.value = 1
-    handleRefresh()
-  }
+// 切换窗口仅切换展示字段与默认排序，不重复请求（避免涨幅秒变、其余列长时间等待）
+watch(() => query.value.window, () => {
+  currentPage.value = 1
+  sortKey.value = ''
 })
 
-// ===================== 数据规范化 =====================
-/**
- * 将 API 返回的概念板块数据映射为前端表格需要的格式
- * @param {Array} items - API 返回的 items 数组
- * @returns {Array} 前端格式的板块列表
- */
-function normalizeBoardList(items) {
-  if (!items || !Array.isArray(items)) return []
+const windowSortField = computed(() => {
+  const map = { '今日': 'changePct', '5日': 'fiveDayChange', '10日': 'tenDayChange' }
+  return map[query.value.window] || 'changePct'
+})
 
-  // 根据当前窗口选择排序字段
-  const windowSortMap = { '今日': 'changePct', '5日': 'fiveDayChange', '10日': 'tenDayChange' }
-  const sortField = windowSortMap[query.value.window] || 'changePct'
-  const sorted = [...items].sort((a, b) => (b[sortField] || 0) - (a[sortField] || 0))
+const windowFlowField = computed(() => {
+  const map = { '今日': 'netMoneyFlow', '5日': 'fiveDayFlow', '10日': 'tenDayFlow' }
+  return map[query.value.window] || 'netMoneyFlow'
+})
 
-  // 根据当前窗口选择对应资金流字段
-  const windowFlowMap = {
-    '今日': 'netMoneyFlow',
-    '5日': 'fiveDayFlow',
-    '10日': 'tenDayFlow',
+function extractStockList(item, listKey, singleName, singleChange) {
+  let stocks = (item[listKey] || []).map(s => ({
+    name: s.name,
+    changePct: Number(s.changePct) || 0,
+    code: s.code || '',
+  }))
+  if (stocks.length === 0 && singleName) {
+    stocks = [{
+      name: singleName,
+      changePct: Number(singleChange) || 0,
+      code: item.leaderCode || item.laggardCode || '',
+    }]
   }
-  const flowField = windowFlowMap[query.value.window] || 'netMoneyFlow'
-
-  return sorted.map((item, idx) => {
-    const upCount = item.upCount || 0
-    const downCount = item.downCount || 0
-    const flatCount = Math.max(0, (item.stockCount || 0) - upCount - downCount)
-
-    // 领涨股构建：优先从新数组字段读取，fallback 到旧单字段
-    const leaderStocks = (item.leaderStocks || []).map(s => ({
-      name: s.name,
-      changePct: s.changePct || 0,
-    }))
-    if (leaderStocks.length === 0 && item.leaderStock) {
-      leaderStocks.push({
-        name: item.leaderStock,
-        changePct: item.leaderChange || 0,
-      })
-    }
-
-    // 领跌股构建：优先从新数组字段读取，fallback 到旧单字段
-    const laggardStocks = (item.laggardStocks || []).map(s => ({
-      name: s.name,
-      changePct: s.changePct || 0,
-    }))
-    if (laggardStocks.length === 0 && item.laggardStock) {
-      laggardStocks.push({
-        name: item.laggardStock,
-        changePct: item.laggardChange || 0,
-      })
-    }
-
-    return {
-      rank: idx + 1,
-      name: item.sectorName || '',
-      code: item.sectorCode || '',
-      changePct: item.changePct || 0,
-      fiveDayChange: item.fiveDayChange || 0,
-      upCount,
-      downCount,
-      flatCount,
-      limitUpCount: item.limitUpCount || 0,
-      leaderStocks,
-      laggardStocks,
-      fundFlow: item[flowField] || 0,
-    }
-  })
+  return stocks
 }
 
-// ===================== 计算属性 =====================
+function pickLeaderStocks(stocks) {
+  const sorted = [...stocks].sort((a, b) => b.changePct - a.changePct)
+  const ups = sorted.filter(s => s.changePct > 0)
+  return (ups.length ? ups : sorted).slice(0, LEADER_LAGGARD_DISPLAY_COUNT)
+}
+
+function pickLaggardStocks(stocks, leaderNames) {
+  const sorted = [...stocks].sort((a, b) => b.changePct - a.changePct)
+  const downs = sorted.filter(s => s.changePct < 0).sort((a, b) => a.changePct - b.changePct)
+  const flats = sorted.filter(s => s.changePct === 0)
+  const fallback = downs.length ? downs : (flats.length ? flats : [...sorted].reverse())
+  return fallback
+    .filter(s => !leaderNames.has(s.name))
+    .slice(0, LEADER_LAGGARD_DISPLAY_COUNT)
+}
+
+function mapApiItem(item) {
+  const flowField = windowFlowField.value
+  const allStocks = [
+    ...extractStockList(item, 'leaderStocks', item.leaderStock, item.leaderChange),
+    ...extractStockList(item, 'laggardStocks', item.laggardStock, item.laggardChange),
+  ]
+  const stockMap = new Map()
+  allStocks.forEach(s => {
+    if (s.name) stockMap.set(s.name, s)
+  })
+  const mergedStocks = [...stockMap.values()]
+  const leaderStocks = pickLeaderStocks(mergedStocks)
+  const leaderNames = new Set(leaderStocks.map(s => s.name))
+  const laggardStocks = pickLaggardStocks(mergedStocks, leaderNames)
+
+  return {
+    name: item.sectorName || '',
+    code: item.sectorCode || '',
+    changePct: item.changePct || 0,
+    fiveDayChange: item.fiveDayChange || 0,
+    tenDayChange: item.tenDayChange || 0,
+    upCount: item.upCount || 0,
+    downCount: item.downCount || 0,
+    limitUpCount: item.limitUpCount || 0,
+    leaderStocks,
+    laggardStocks,
+    fundFlow: item[flowField] || 0,
+  }
+}
+
+function getSortValue(row, key) {
+  if (key === 'change') return getWindowChange(row)
+  if (key === 'limitUpCount') return Number(row.limitUpCount) || 0
+  if (key === 'fundFlow') return Number(row.fundFlow) || 0
+  return 0
+}
+
+const displayList = computed(() => {
+  const rows = (apiItems.value || []).map(mapApiItem)
+  const activeKey = sortKey.value || 'change'
+  const list = [...rows].sort((a, b) => {
+    const cmp = getSortValue(a, activeKey) - getSortValue(b, activeKey)
+    return sortOrder.value === 'asc' ? cmp : -cmp
+  })
+  return list
+})
+
 const filteredList = computed(() => {
-  let list = rawList.value
+  let list = displayList.value
   const kw = searchKeyword.value.trim()
   if (kw) {
     list = list.filter(item =>
@@ -343,15 +363,13 @@ const filteredList = computed(() => {
   return list
 })
 
-const rankStart = computed(() => (currentPage.value - 1) * pageSize.value)
-
 const pagedList = computed(() => {
-  const start = rankStart.value
+  const start = (currentPage.value - 1) * pageSize.value
   return filteredList.value.slice(start, start + pageSize.value)
 })
 
 const summary = computed(() => {
-  const list = rawList.value
+  const list = displayList.value
   const totalCount = list.length
   const upCount = list.filter(item => item.changePct > 0).length
   const downCount = list.filter(item => item.changePct < 0).length
@@ -367,6 +385,22 @@ const summary = computed(() => {
 })
 
 // ===================== 方法 =====================
+function handleSort(key) {
+  if (sortKey.value === key) {
+    sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    sortKey.value = key
+    sortOrder.value = 'desc'
+  }
+  currentPage.value = 1
+}
+
+const sortIconClass = (key) => ({
+  'is-active': (sortKey.value || 'change') === key,
+  'is-asc': (sortKey.value || 'change') === key && sortOrder.value === 'asc',
+  'is-desc': (sortKey.value || 'change') === key && sortOrder.value === 'desc',
+})
+
 function handleRefresh() {
   loading.value = true
   const today = getLatestDate()
@@ -385,7 +419,7 @@ function handleRefresh() {
     .then(res => {
       if (res && res.success && res.data) {
         const items = res.data.items || []
-        rawList.value = normalizeBoardList(items)
+        apiItems.value = items
         lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 
         if (useDb) {
@@ -399,13 +433,13 @@ function handleRefresh() {
         }
       } else {
         ElMessage.warning(res?.message || '暂无数据')
-        rawList.value = []
+        apiItems.value = []
       }
     })
     .catch(err => {
       console.error('获取概念板块数据失败:', err)
       ElMessage.error('获取数据失败，请检查后端服务')
-      rawList.value = []
+      apiItems.value = []
     })
     .finally(() => {
       loading.value = false
@@ -738,7 +772,7 @@ onMounted(() => {
 
 .concept-table {
   width: 100%;
-  min-width: 1680px;
+  min-width: 1180px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -753,35 +787,44 @@ onMounted(() => {
   color: var(--text-color-primary);
   font-size: var(--dash-content);
   font-weight: 700;
-  text-align: left;
+  text-align: center;
   white-space: nowrap;
   border-bottom: 3px solid transparent;
   border-image: var(--dash-section-header-line) 1;
 }
 
 .concept-table td {
-  height: 58px;
-  padding: 10px 14px;
+  height: auto;
+  min-height: 58px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--dash-grid-border);
   font-size: var(--dash-content);
   font-weight: 600;
   vertical-align: middle;
   color: var(--text-color-primary);
+  text-align: center;
 }
 
 .data-row:hover {
   background: var(--dash-box-hover);
 }
 
+.sortable-th {
+  cursor: pointer;
+  user-select: none;
+}
+
 .sort-icon {
   margin-left: 2px;
   font-size: var(--dash-content-sm);
   color: var(--dash-link);
-  cursor: pointer;
+  vertical-align: middle;
+  opacity: 0.55;
 }
 
-.col-rank {
-  width: 64px;
+.sort-icon.is-active {
+  opacity: 1;
+  color: #ff6b81;
 }
 
 .col-name {
@@ -789,36 +832,28 @@ onMounted(() => {
 }
 
 .col-change {
-  width: 110px;
-}
-
-.col-5change {
-  width: 110px;
+  width: 120px;
 }
 
 .col-updown {
-  width: 110px;
+  width: 100px;
 }
 
 .col-limit {
   width: 90px;
 }
 
-.col-leader {
-  width: 400px;
-}
-
+.col-leader,
 .col-laggard {
-  width: 400px;
+  width: 220px;
 }
 
 .col-fund {
-  width: 110px;
+  width: 120px;
 }
 
-.cell-rank {
-  color: var(--text-color-primary);
-  font-weight: 700;
+.cell-name {
+  text-align: center;
 }
 
 .sector-link {
@@ -833,43 +868,59 @@ onMounted(() => {
   text-decoration: underline;
 }
 
+.cell-change {
+  white-space: nowrap;
+}
+
 .arrow-icon {
   margin-right: 2px;
   font-size: var(--dash-content-sm);
 }
 
 .cell-updown {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--dash-content-sm);
+  text-align: center;
+  white-space: nowrap;
+  line-height: 1.5;
 }
 
 .updown-num {
-  color: var(--text-color-primary);
-  font-weight: 600;
+  font-weight: 700;
+  display: inline;
 }
 
 .updown-sep {
   color: var(--dash-text-label);
+  display: inline;
+  margin: 0 2px;
 }
 
 .stock-tags {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  overflow: hidden;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.stock-empty {
+  color: var(--dash-text-label);
 }
 
 .stock-tag {
   display: inline-flex;
   align-items: center;
-  height: 28px;
-  padding: 0 10px;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 4px 10px;
   border-radius: 4px;
   font-size: var(--dash-content-sm);
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-all;
+  text-align: center;
 }
 
 .rise-tag {

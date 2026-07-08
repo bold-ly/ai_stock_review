@@ -695,25 +695,9 @@ async def fetch_board_multi_day() -> dict:
     return {"items": items, "total": len(items)}
 
 
-async def fetch_board_constituent_stocks(board_code: str) -> dict:
-    """获取概念板块成分股列表"""
-    params = {
-        "pn": "1", "pz": "500", "po": "1", "np": "1",
-        "fltt": "2", "invt": "2",
-        "fid": "f3",
-        "fs": f"b:{board_code}+f:!50",
-        "fields": "f2,f3,f6,f8,f12,f14,f20,f21,f100,f102",
-        "ut": UT,
-    }
-    data = await _api_get(BASE_SPOT, params, timeout=15)
-    if not data:
-        return {"items": [], "total": 0, "boardName": ""}
-
-    total = data.get("data", {}).get("total", 0)
-    raw = data.get("data", {}).get("diff", [])
-
+def _parse_board_constituent_rows(raw: list) -> list:
     items = []
-    for s in raw:
+    for s in raw or []:
         code = str(s.get("f12", "")).strip()
         name = str(s.get("f14", "")).strip()
         if not code or len(code) != 6:
@@ -729,9 +713,41 @@ async def fetch_board_constituent_stocks(board_code: str) -> dict:
             "industry": str(s.get("f100", "")).strip(),
             "region": str(s.get("f102", "")).strip(),
         })
+    return items
 
-    logger.info(f"板块成分股: {board_code} 共 {len(items)} 只")
-    return {"items": items, "total": total, "boardName": ""}
+
+async def fetch_board_constituent_stocks(board_code: str) -> dict:
+    """获取概念板块成分股列表（分页拉全量后再排序）"""
+    page_size = 100
+    items: list = []
+    total = 0
+    pn = 1
+
+    while True:
+        params = {
+            "pn": str(pn), "pz": str(page_size), "po": "1", "np": "1",
+            "fltt": "2", "invt": "2",
+            "fid": "f3",
+            "fs": f"b:{board_code}+f:!50",
+            "fields": "f2,f3,f6,f8,f12,f14,f20,f21,f100,f102",
+            "ut": UT,
+        }
+        data = await _api_get(BASE_SPOT, params, timeout=15)
+        if not data:
+            break
+
+        total = int(data.get("data", {}).get("total", 0) or 0)
+        raw = data.get("data", {}).get("diff", []) or []
+        if not raw:
+            break
+
+        items.extend(_parse_board_constituent_rows(raw))
+        if len(raw) < page_size or (total and len(items) >= total):
+            break
+        pn += 1
+
+    items.sort(key=lambda x: x.get("changePct", 0), reverse=True)
+    return {"items": items, "total": total or len(items), "boardName": ""}
 
 
 async def fetch_all_boards_leader_laggard(
@@ -756,16 +772,39 @@ async def fetch_all_boards_leader_laggard(
             leader_stocks = []
             laggard_stocks = []
             if items:
-                for s in items[:4]:
-                    leader_stocks.append({
-                        "code": s.get("code", ""), "name": s.get("name", ""),
+                sorted_items = sorted(items, key=lambda x: x.get("changePct", 0), reverse=True)
+
+                def _to_stock(s: dict) -> dict:
+                    return {
+                        "code": s.get("code", ""),
+                        "name": s.get("name", ""),
                         "changePct": s.get("changePct", 0),
-                    })
-                for s in items[-4:]:
-                    laggard_stocks.append({
-                        "code": s.get("code", ""), "name": s.get("name", ""),
-                        "changePct": s.get("changePct", 0),
-                    })
+                    }
+
+                up_items = [s for s in sorted_items if (s.get("changePct") or 0) > 0]
+                down_items = sorted(
+                    [s for s in sorted_items if (s.get("changePct") or 0) < 0],
+                    key=lambda x: x.get("changePct", 0),
+                )
+                flat_items = [s for s in sorted_items if (s.get("changePct") or 0) == 0]
+
+                if up_items:
+                    leader_stocks = [_to_stock(s) for s in up_items[:4]]
+                else:
+                    leader_stocks = [_to_stock(s) for s in sorted_items[:4]]
+
+                if down_items:
+                    laggard_stocks = [_to_stock(s) for s in down_items[:4]]
+                elif flat_items:
+                    laggard_stocks = [_to_stock(s) for s in flat_items[:4]]
+                else:
+                    laggard_stocks = [_to_stock(s) for s in sorted_items[-4:]]
+
+                leader_codes = {s["code"] for s in leader_stocks if s.get("code")}
+                laggard_stocks = [
+                    s for s in laggard_stocks
+                    if s.get("code") not in leader_codes
+                ]
             async with lock:
                 completed += 1
                 if completed % 50 == 0:

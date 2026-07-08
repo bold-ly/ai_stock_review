@@ -19,6 +19,12 @@ stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from db_manager import DatabaseManager
+from core.concept_display_filter import (
+    FALLBACK_UNCLASSIFIED,
+    filter_theme_echelon_concepts,
+    is_displayable_theme_concept,
+    resolve_theme_echelon_concepts,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +90,10 @@ class ThemeEchelonService:
         except Exception as e:
             logger.error(f"加载概念映射失败: {e}")
             return {}
+
+    def _resolve_concepts_for_code(self, code: str, concept_map: Dict[str, List[str]]) -> List[str]:
+        """获取股票可展示的题材列表（已过滤噪声标签）。"""
+        return resolve_theme_echelon_concepts(concept_map.get(code, []))
 
     # ── 涨停数据获取（复用 zt_pool 表）──────────────────────
 
@@ -282,17 +292,17 @@ class ThemeEchelonService:
         # 加载概念映射，计算板块数和活跃题材数
         concept_map = self._load_concept_map()
         sector_set: Set[str] = set()
-        active_count = 0  # 属于2个及以上板块的涨停股数量
+        active_count = 0
         for _, row in today_df.iterrows():
-            # 兼容两个数据源：DB 返回英文列名，AkShare 返回中文列名
             code = str(row.get("code", "") or row.get("代码", "") or "").strip()
-            concepts = concept_map.get(code, [])
-            if concepts:
-                for c in concepts:
-                    sector_set.add(c)
-                # 一只股票同时出现在2个及以上板块即为活跃
-                if len(concepts) >= 2:
-                    active_count += 1
+            displayable = filter_theme_echelon_concepts(concept_map.get(code, []))
+            if not displayable:
+                sector_set.add(FALLBACK_UNCLASSIFIED)
+                continue
+            for c in displayable:
+                sector_set.add(c)
+            if len(displayable) >= 2:
+                active_count += 1
 
         up_sector_count = len(sector_set)
 
@@ -307,7 +317,7 @@ class ThemeEchelonService:
 
     # ── 公开方法：梯队列表 ─────────────────────────────────
 
-    def get_list(self, date: str, page: int = 1, page_size: int = 10) -> Dict[str, Any]:
+    def get_list(self, date: str, page: int = 1, page_size: int = 50) -> Dict[str, Any]:
         """
         获取题材梯队列表（按板块分组，分页返回）
 
@@ -358,10 +368,7 @@ class ThemeEchelonService:
         # 7. 按板块聚合
         sector_map: Dict[str, Dict[str, Any]] = {}
         for code, stock_info in today_stocks.items():
-            concepts = concept_map.get(code, [])
-            if not concepts:
-                # 没有概念映射的股票归入"其他"
-                concepts = ["其他"]
+            concepts = self._resolve_concepts_for_code(code, concept_map)
 
             for concept in concepts:
                 if concept not in sector_map:
@@ -383,8 +390,8 @@ class ThemeEchelonService:
             yesterday_codes_in_sector = set()
             yesterday_stocks_in_sector = []
             for y_code in yesterday_zt_codes:
-                y_concepts = concept_map.get(y_code, [])
-                if concept_name in y_concepts or (concept_name == "其他" and not y_concepts):
+                y_concepts = self._resolve_concepts_for_code(y_code, concept_map)
+                if concept_name in y_concepts:
                     yesterday_codes_in_sector.add(y_code)
                     detail = yesterday_stocks_detail.get(y_code)
                     if detail:
@@ -451,7 +458,11 @@ class ThemeEchelonService:
                 "stockPairs": stock_pairs,
             })
 
-        # 9. 排序：按今日涨停股数降序
+        # 9. 排序：按今日涨停股数降序，并剔除漏网的噪声题材名
+        result_sectors = [
+            s for s in result_sectors
+            if is_displayable_theme_concept(s["name"]) or s["name"] == FALLBACK_UNCLASSIFIED
+        ]
         result_sectors.sort(key=lambda x: x["todayCount"], reverse=True)
 
         # 10. 分页

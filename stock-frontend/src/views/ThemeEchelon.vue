@@ -1,22 +1,6 @@
 <template>
   <div class="theme-echelon-page">
-    <!-- 顶部操作栏 -->
-    <header class="page-header header-actions">
-      <el-date-picker
-        v-model="currentDate"
-        type="date"
-        placeholder="选择日期"
-        format="YYYY-MM-DD"
-        value-format="YYYY-MM-DD"
-        class="date-picker"
-        @change="fetchData"
-      />
-      <el-button @click="refreshData" class="refresh-btn">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-    </header>
-
-    <!-- 主内容区：统计 + 图例 + 梯队列表统一外框 -->
+    <!-- 主内容区：统计 + 梯队列表 -->
     <section class="main-panel">
       <!-- 统计卡片区 -->
       <div class="stats-panel">
@@ -31,8 +15,10 @@
           </i>
         </div>
         <div class="stat-content">
-          <div class="stat-title">今日涨停总数</div>
-          <div class="stat-value text-red">{{ statsData.limitUpCount }}</div>
+          <div class="stat-line">
+            <span class="stat-title">今日涨停总数</span>
+            <span class="stat-value text-red">{{ statsData.limitUpCount }}</span>
+          </div>
         </div>
       </div>
 
@@ -45,8 +31,10 @@
           </i>
         </div>
         <div class="stat-content">
-          <div class="stat-title">上涨概念</div>
-          <div class="stat-value text-blue">{{ statsData.upSectorCount }}</div>
+          <div class="stat-line">
+            <span class="stat-title">上涨概念</span>
+            <span class="stat-value text-blue">{{ statsData.upSectorCount }}</span>
+          </div>
         </div>
       </div>
 
@@ -59,35 +47,12 @@
           </i>
         </div>
         <div class="stat-content">
-          <div class="stat-title">活跃题材</div>
-          <div class="stat-value text-yellow">{{ statsData.activeThemeCount }}</div>
+          <div class="stat-line">
+            <span class="stat-title">活跃题材</span>
+            <span class="stat-value text-yellow">{{ statsData.activeThemeCount }}</span>
+          </div>
         </div>
       </div>
-        </div>
-      </div>
-
-      <!-- 梯队图例与说明 -->
-      <div class="legend-panel">
-        <div class="echelon-legend">
-          <div class="legend-item">
-            <div class="color-block is-lianban"></div>
-            <span>今日首封涨停股</span>
-          </div>
-          <div class="legend-divider">|</div>
-          <div class="legend-item">
-            <div class="color-block is-new"></div>
-            <span>今日新涨停股</span>
-          </div>
-          <div class="legend-divider">|</div>
-          <div class="legend-item">
-            <div class="color-block is-yesterday"></div>
-            <span>昨日涨停股（今日未涨停）</span>
-          </div>
-          <div class="legend-divider">&nbsp;</div>
-          <div class="legend-item text-muted">
-            <el-icon><MagicStick /></el-icon>
-            <span>题材内按首封时间排序</span>
-          </div>
         </div>
       </div>
 
@@ -95,8 +60,24 @@
       <div class="echelon-panel">
         <div class="echelon-container" v-loading="listLoading">
           <div class="echelon-header">
-            <div class="header-col-left">板块名称</div>
-            <div class="header-col-right">涨停股票明细</div>
+            <div class="header-col-left">题材名称</div>
+            <div class="header-col-right">
+              <span class="header-detail-title">涨停股票明细</span>
+              <div class="header-toolbar">
+                <el-date-picker
+                  v-model="currentDate"
+                  type="date"
+                  placeholder="选择日期"
+                  format="YYYY-MM-DD"
+                  value-format="YYYY-MM-DD"
+                  class="date-picker"
+                  @change="fetchData"
+                />
+                <el-button @click="refreshData" class="refresh-btn">
+                  <el-icon><Refresh /></el-icon> 刷新
+                </el-button>
+              </div>
+            </div>
           </div>
 
           <div class="echelon-body">
@@ -116,16 +97,16 @@
                 <div class="stock-col" v-for="(pair, idx) in sector.stockPairs" :key="idx">
                   <template v-if="pair.today">
                     <div class="stock-card" :class="getStockTypeClass(pair.today.type)">
-                      <div class="stock-card-left">
-                        <div class="stock-name">{{ pair.today.name }}</div>
+                      <div class="stock-card-body">
+                        <div class="stock-card-top">
+                          <div class="stock-name">{{ pair.today.name }}</div>
+                          <span class="stock-badge">{{ pair.today.desc }}</span>
+                        </div>
                         <div class="stock-info-row">
                           <span class="stock-code">{{ pair.today.code }}</span>
                           <span v-if="pair.today.time" class="stock-divider">|</span>
                           <span v-if="pair.today.time" class="stock-time">首封 {{ pair.today.time }}</span>
                         </div>
-                      </div>
-                      <div class="stock-card-right">
-                        <span class="stock-badge">{{ pair.today.desc }}</span>
                       </div>
                     </div>
                   </template>
@@ -135,16 +116,16 @@
 
                   <template v-if="pair.today && pair.yesterday">
                     <div class="stock-card" :class="getStockTypeClass(pair.yesterday.type)">
-                      <div class="stock-card-left">
-                        <div class="stock-name">{{ pair.yesterday.name }}</div>
+                      <div class="stock-card-body">
+                        <div class="stock-card-top">
+                          <div class="stock-name">{{ pair.yesterday.name }}</div>
+                          <span class="stock-badge">{{ pair.yesterday.desc }}</span>
+                        </div>
                         <div class="stock-info-row">
                           <span class="stock-code">{{ pair.yesterday.code }}</span>
                           <span v-if="pair.yesterday.time" class="stock-divider">|</span>
                           <span v-if="pair.yesterday.time" class="stock-time">首封 {{ pair.yesterday.time }}</span>
                         </div>
-                      </div>
-                      <div class="stock-card-right">
-                        <span class="stock-badge">{{ pair.yesterday.desc }}</span>
                       </div>
                     </div>
                   </template>
@@ -176,7 +157,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { Refresh, MagicStick } from '@element-plus/icons-vue'
+import { Refresh } from '@element-plus/icons-vue'
 import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'
 
 import { getLatestDate } from '@/utils/dateDefaults'
@@ -186,7 +167,7 @@ const statsLoading = ref(false)
 const listLoading = ref(false)
 
 const currentPage = ref(1)
-const pageSize = ref(10)
+const pageSize = ref(50)
 const totalCount = ref(0)
 
 const statsData = ref({
@@ -206,19 +187,10 @@ const getStockTypeClass = (type) => {
   return classMap[type] || ''
 }
 
-const getTextColorClass = (type) => {
-  const classMap = {
-    'lianban': 'text-red',
-    'new': 'text-blue',
-    'yesterday': 'text-yellow'
-  }
-  return classMap[type] || ''
-}
-
-const fetchStats = async () => {
+const fetchStats = async (forceRefresh = false) => {
   statsLoading.value = true
   try {
-    const res = await getThemeEchelonStats(currentDate.value)
+    const res = await getThemeEchelonStats(currentDate.value, forceRefresh)
     if (res && res.success) {
       statsData.value = res.data
     }
@@ -229,13 +201,14 @@ const fetchStats = async () => {
   }
 }
 
-const fetchList = async () => {
+const fetchList = async (forceRefresh = false) => {
   listLoading.value = true
   try {
     const res = await getThemeEchelonList({
       date: currentDate.value,
       page: currentPage.value,
-      pageSize: pageSize.value
+      pageSize: pageSize.value,
+      forceRefresh
     })
     if (res && res.success) {
       listData.value = res.data.list || []
@@ -248,13 +221,13 @@ const fetchList = async () => {
   }
 }
 
-const fetchData = () => {
-  fetchStats()
-  fetchList()
+const fetchData = (forceRefresh = false) => {
+  fetchStats(forceRefresh)
+  fetchList(forceRefresh)
 }
 
 const refreshData = () => {
-  fetchData()
+  fetchData(true)
 }
 
 const handleSizeChange = (val) => {
@@ -285,7 +258,6 @@ onMounted(() => {
   box-sizing: border-box;
 }
 
-.page-header,
 .main-panel {
   flex-shrink: 0;
   border: 3px solid var(--dash-grid-border-accent);
@@ -295,15 +267,11 @@ onMounted(() => {
   box-shadow:
     0 0 0 1px rgba(59, 113, 255, 0.25),
     0 2px 16px rgba(59, 113, 255, 0.18);
-}
-
-.main-panel {
   display: flex;
   flex-direction: column;
 }
 
 .stats-panel,
-.legend-panel,
 .echelon-panel {
   flex-shrink: 0;
   border: none;
@@ -318,25 +286,16 @@ onMounted(() => {
   border-image: var(--dash-section-header-line) 1;
 }
 
-.legend-panel {
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.header-actions {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  padding: 18px 22px;
-  gap: 14px;
-}
-
 .date-picker {
-  width: 160px;
+  width: 190px;
+}
+
+.date-picker :deep(.el-input__wrapper) {
+  font-size: calc(var(--dash-content) + 2px);
 }
 
 .date-picker :deep(.el-input__inner) {
-  font-size: var(--dash-content);
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 600;
   color: var(--text-color-primary);
 }
@@ -345,8 +304,9 @@ onMounted(() => {
   color: #fff;
   background-color: var(--dash-link);
   border-color: var(--dash-link);
-  font-size: var(--dash-content-sm);
+  font-size: var(--dash-content);
   font-weight: 600;
+  padding: 10px 18px;
 }
 
 .stats-row {
@@ -359,7 +319,7 @@ onMounted(() => {
   display: flex;
   position: relative;
   align-items: center;
-  padding: 24px 30px;
+  padding: 32px 40px;
   background: transparent;
   border: none;
   border-radius: 0;
@@ -406,58 +366,28 @@ onMounted(() => {
   z-index: 1;
 }
 
+.stat-line {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
 .stat-title {
-  font-size: var(--dash-content);
+  font-size: calc(var(--dash-content) + 8px);
   color: var(--dash-text-label);
-  margin-bottom: 10px;
   font-weight: 700;
 }
 
 .stat-value {
-  font-size: var(--dash-number-stat);
+  font-size: calc(var(--dash-number-stat) + 12px);
   font-weight: 800;
+  line-height: 1;
 }
 
 .text-red { color: #F56C6C !important; }
 .text-blue { color: var(--dash-link) !important; }
 .text-yellow { color: #E6A23C !important; }
-.text-muted { color: var(--dash-text-label); font-size: var(--dash-content-sm); font-weight: 600; }
-
-.legend-panel {
-  padding: 0;
-}
-
-/* 梯队图例 */
-.echelon-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  background: transparent;
-  padding: 16px 22px;
-  border: none;
-  border-radius: 0;
-  font-size: var(--dash-content);
-  font-weight: 600;
-  color: var(--text-color-primary);
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-}
-
-.legend-divider {
-  margin: 0 12px;
-  color: var(--dash-grid-border);
-}
-
-.color-block {
-  width: 5px;
-  height: 18px;
-  margin-right: 8px;
-  border-radius: 2px;
-}
 
 .echelon-panel {
   padding: 0;
@@ -473,19 +403,21 @@ onMounted(() => {
 
 .echelon-header {
   display: flex;
+  align-items: stretch;
   background-color: var(--dash-box-bg);
   color: var(--text-color-primary);
-  font-size: var(--dash-content);
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 700;
-  padding: 16px 0;
   border-bottom: 3px solid transparent;
   border-image: var(--dash-section-header-line) 1;
 }
 
 .header-col-left {
-  width: 220px;
-  padding-left: 30px;
+  width: 260px;
+  padding: 20px 0 20px 30px;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
   position: relative;
   box-sizing: border-box;
 }
@@ -504,8 +436,26 @@ onMounted(() => {
 
 .header-col-right {
   flex: 1;
-  padding-left: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
   box-sizing: border-box;
+}
+
+.header-detail-title {
+  flex-shrink: 0;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+}
+
+.header-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .echelon-body {
@@ -524,11 +474,9 @@ onMounted(() => {
 
 .sector-info {
   display: flex;
-  width: 220px;
+  width: 260px;
   flex-shrink: 0;
-  padding-left: 20px;
-  padding-top: 18px;
-  padding-bottom: 18px;
+  padding: 20px 20px 20px 20px;
   align-items: center;
   position: relative;
   box-sizing: border-box;
@@ -547,29 +495,30 @@ onMounted(() => {
 }
 
 .sector-rank {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   background-color: var(--dash-link);
   color: #fff;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--dash-content-sm);
+  font-size: var(--dash-content);
   font-weight: 700;
   margin-right: 14px;
   flex-shrink: 0;
 }
 
 .sector-name {
-  font-size: var(--dash-content);
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 700;
   color: var(--text-color-primary);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
+  line-height: 1.4;
 }
 
 .sector-counts {
-  font-size: var(--dash-content-sm);
+  font-size: var(--dash-content);
   color: var(--dash-text-label);
   font-weight: 600;
   white-space: nowrap;
@@ -601,17 +550,17 @@ onMounted(() => {
 .stock-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   flex-shrink: 0;
-  width: 280px;
-  padding: 18px 22px;
+  width: 320px;
+  padding: 20px 24px;
   border-right: 1px solid var(--dash-grid-border);
   justify-content: center;
   box-sizing: border-box;
 }
 
 .stock-card-empty {
-  height: 76px;
+  min-height: 96px;
   width: 100%;
   box-sizing: border-box;
   pointer-events: none;
@@ -624,11 +573,7 @@ onMounted(() => {
   border-radius: 8px;
   border-left: 4px solid;
   flex-shrink: 0;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  height: 76px;
+  min-height: 96px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   background-color: var(--dash-box-bg);
   transition: all 0.2s ease-in-out;
@@ -639,18 +584,25 @@ onMounted(() => {
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
 }
 
-.stock-card-left {
+.stock-card-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  justify-content: center;
-  overflow: hidden;
-  flex: 1;
-  margin-right: 8px;
+  gap: 8px;
+  width: 100%;
+}
+
+.stock-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
 }
 
 .stock-name {
-  font-size: var(--dash-content);
+  flex: 1;
+  min-width: 0;
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 700;
   color: var(--text-color-primary);
   overflow: hidden;
@@ -661,10 +613,18 @@ onMounted(() => {
 .stock-info-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--dash-content-sm);
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--dash-content);
   color: var(--dash-text-label);
   font-weight: 600;
+  line-height: 1.45;
+  width: 100%;
+}
+
+.stock-code,
+.stock-time {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 
@@ -674,15 +634,11 @@ onMounted(() => {
 
 .stock-time {
   color: var(--dash-text-label);
-}
-
-.stock-card-right {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .stock-badge {
+  flex-shrink: 0;
   font-size: var(--dash-content-sm);
   font-weight: 700;
   padding: 4px 10px;
@@ -691,13 +647,16 @@ onMounted(() => {
   color: #f56c6c;
   white-space: nowrap;
   border: 1px solid rgba(245, 108, 108, 0.15);
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .footer-pagination {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 22px;
+  padding: 18px 24px;
   border-top: 1px solid var(--dash-grid-border);
   background-color: transparent;
   border-radius: 0;
@@ -706,9 +665,17 @@ onMounted(() => {
 }
 
 .sort-rule {
-  font-size: var(--dash-content-sm);
+  font-size: var(--dash-content);
   color: var(--dash-link);
   font-weight: 600;
+}
+
+:deep(.el-pagination) {
+  font-size: var(--dash-content);
+}
+
+:deep(.el-pagination .el-select .el-input__inner) {
+  font-size: var(--dash-content);
 }
 
 :deep(.el-pagination.is-background .el-pager li.is-active) {
@@ -730,10 +697,6 @@ onMounted(() => {
   background-color: rgba(230, 162, 60, 0.12);
 }
 
-.color-block.is-lianban { background-color: #F56C6C; }
-.color-block.is-new { background-color: var(--dash-link); }
-.color-block.is-yesterday { background-color: #E6A23C; }
-
 @media (max-width: 768px) {
   .stats-row {
     flex-direction: column;
@@ -741,6 +704,17 @@ onMounted(() => {
 
   .stat-card::after {
     display: none;
+  }
+
+  .header-col-right {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .header-toolbar {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
   }
 }
 </style>

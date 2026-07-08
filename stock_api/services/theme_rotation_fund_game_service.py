@@ -18,6 +18,7 @@ from stock_ai_system.eastmoney_api import (
     fetch_board_intraday_fund_flow,
     fetch_board_intraday_kline,
 )
+from core.concept_display_filter import is_displayable_theme_concept
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +28,16 @@ METRIC_FUND = {"主力净额", "300W大单净额"}
 VALID_METRICS = METRIC_KLINE | METRIC_FUND
 
 Y_AXIS_LABELS = {
-    "强度": "板块指数",
+    "强度": "相对涨跌(%)",
     "涨幅": "涨幅(%)",
-    "成交额": "成交额",
-    "主力净额": "主力净额",
-    "300W大单净额": "大单净额",
+    "成交额": "相对变化(%)",
+    "主力净额": "较首点增减",
+    "300W大单净额": "较首点增减",
 }
+
+# 绝对值量级差异大，需转为相对首点变化后再对比展示
+REBASE_PCT_METRICS = {"强度", "成交额"}
+REBASE_DELTA_METRICS = {"主力净额", "300W大单净额"}
 
 
 class ThemeRotationFundGameService:
@@ -59,7 +64,11 @@ class ThemeRotationFundGameService:
         if not items:
             return []
         sorted_items = sorted(items, key=lambda x: float(x.get("changePct", 0)), reverse=True)
-        top = sorted_items[:TOP_N]
+        filtered = [
+            item for item in sorted_items
+            if is_displayable_theme_concept(str(item.get("sectorName", "")))
+        ]
+        top = filtered[:TOP_N]
         for i, item in enumerate(top):
             item["rank"] = i + 1
         return top
@@ -78,16 +87,25 @@ class ThemeRotationFundGameService:
                 return cached
 
         dt_str = trade_date.strftime("%Y-%m-%d")
-        if data_type == "kline":
-            bars = await fetch_board_intraday_kline(board_code, dt_str)
-        else:
-            bars = await fetch_board_intraday_fund_flow(board_code, dt_str)
+        bars: List[dict] = []
+        try:
+            if data_type == "kline":
+                bars = await fetch_board_intraday_kline(board_code, dt_str)
+            else:
+                bars = await fetch_board_intraday_fund_flow(board_code, dt_str)
+        except Exception as e:
+            logger.warning(
+                f"拉取板块分时失败 {sector_name}/{data_type} ({trade_date}): {e}"
+            )
 
         if bars:
             await self.db.save_board_intraday_cache(
                 trade_date, board_code, sector_name, data_type, bars
             )
-        return bars
+            return bars
+
+        cached = await self.db.get_board_intraday_cache(trade_date, board_code, data_type)
+        return cached or []
 
     def _extract_value(self, bar: dict, metric: str) -> Optional[float]:
         if metric == "强度":
@@ -101,6 +119,42 @@ class ThemeRotationFundGameService:
         if metric == "300W大单净额":
             return float(bar.get("bigNet", 0) or 0)
         return None
+
+    @staticmethod
+    def _transform_series_for_display(
+        values: List[Optional[float]], metric: str
+    ) -> List[Optional[float]]:
+        """
+        多板块同图对比时，将绝对值序列转为相对首点变化，
+        避免板块指数/成交额量级差异导致 Y 轴过大、曲线被压扁。
+        """
+        if metric == "涨幅":
+            return values
+
+        first: Optional[float] = None
+        for v in values:
+            if v is None:
+                continue
+            if metric in REBASE_PCT_METRICS and v == 0:
+                continue
+            first = float(v)
+            break
+        if first is None:
+            return values
+
+        if metric in REBASE_PCT_METRICS:
+            return [
+                None if v is None else round((float(v) / first - 1) * 100, 3)
+                for v in values
+            ]
+
+        if metric in REBASE_DELTA_METRICS:
+            return [
+                None if v is None else round(float(v) - first, 2)
+                for v in values
+            ]
+
+        return values
 
     def _build_chart(
         self,
@@ -134,8 +188,10 @@ class ThemeRotationFundGameService:
                     if v is not None:
                         last_val = v
                 values.append(last_val if times else None)
+            values = self._transform_series_for_display(values, metric)
             series_data[name] = values
-            sort_scores.append((name, last_val))
+            last_score = next((v for v in reversed(values) if v is not None), 0.0)
+            sort_scores.append((name, last_score))
 
         sort_scores.sort(key=lambda x: x[1], reverse=True)
         sectors = [n for n, _ in sort_scores]
@@ -229,15 +285,27 @@ class ThemeRotationFundGameService:
         data_type = "kline" if metric in METRIC_KLINE else "fund_flow"
         bars_map: Dict[str, List[dict]] = {}
 
-        for board in boards:
-            code = board.get("sectorCode", "")
-            name = board.get("sectorName", "")
+        async def _load_board_bars(board: Dict[str, Any]) -> Tuple[str, List[dict]]:
+            code = str(board.get("sectorCode", "") or "")
+            name = str(board.get("sectorName", "") or "")
             if not code:
-                continue
+                return "", []
             bars = await self._load_or_fetch_bars(
                 td, code, name, data_type, force_refresh=force_refresh
             )
-            bars_map[code] = bars
+            return code, bars
+
+        results = await asyncio.gather(
+            *[_load_board_bars(board) for board in boards],
+            return_exceptions=True,
+        )
+        for result in results:
+            if isinstance(result, Exception):
+                logger.warning(f"加载板块分时失败: {result}")
+                continue
+            code, bars = result
+            if code:
+                bars_map[code] = bars
 
         chart = self._build_chart(boards, bars_map, metric)
         chart["tradeDate"] = td.strftime("%Y-%m-%d")

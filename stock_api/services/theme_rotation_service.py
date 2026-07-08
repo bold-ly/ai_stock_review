@@ -16,6 +16,7 @@ if stock_ai_system_path not in sys.path:
     sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
 from stock_ai_system.db_manager_async import get_async_db
+from core.concept_display_filter import is_displayable_theme_concept
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,11 @@ class ThemeRotationService:
         if not items:
             return []
         sorted_items = sorted(items, key=lambda x: float(x.get("changePct", 0)), reverse=True)
-        top = sorted_items[:limit]
+        filtered = [
+            item for item in sorted_items
+            if is_displayable_theme_concept(str(item.get("sectorName", "")))
+        ]
+        top = filtered[:limit]
         for i, item in enumerate(top):
             item["rank"] = i + 1
         return top
@@ -155,12 +160,14 @@ class ThemeRotationService:
             logger.warning(f"聚合板块成交额失败: {e}")
             return {}
 
-    async def _turnover_from_kline(self, trade_date: date, board_code: str) -> float:
+    async def _turnover_from_kline(
+        self, trade_date: date, board_code: str, *, allow_fetch: bool = True
+    ) -> float:
         """从分钟 K 线 amount 汇总当日成交额（元 → 亿）"""
         if not board_code:
             return 0.0
         bars = await self.db.get_board_intraday_cache(trade_date, board_code, "kline")
-        if not bars:
+        if not bars and allow_fetch:
             try:
                 from stock_ai_system.eastmoney_api import fetch_board_intraday_kline
 
@@ -211,13 +218,20 @@ class ThemeRotationService:
         return 0.0
 
     async def _get_big_net_yuan(
-        self, board_code: str, sector_name: str, trade_date: date
+        self,
+        board_code: str,
+        sector_name: str,
+        trade_date: date,
+        *,
+        allow_fetch: bool = True,
     ) -> float:
         if not board_code:
             return 0.0
         cached = await self.db.get_board_intraday_cache(trade_date, board_code, "fund_flow")
         if cached:
             return float(cached[-1].get("bigNet", 0) or 0)
+        if not allow_fetch:
+            return 0.0
         try:
             from stock_ai_system.eastmoney_api import fetch_board_intraday_fund_flow
             bars = await fetch_board_intraday_fund_flow(
@@ -229,21 +243,55 @@ class ThemeRotationService:
             logger.warning(f"拉取板块大单净额失败 ({sector_name}): {e}")
         return 0.0
 
-    async def _enrich_ranking_items(self, items: List[Dict[str, Any]], trade_date: date) -> None:
-        snap_map = await self._fetch_snapshot_turnover_map()
-        name_agg_map = await self._fetch_name_turnover_agg_map()
+    async def _enrich_ranking_items(
+        self, items: List[Dict[str, Any]], trade_date: date, *, light: bool = True
+    ) -> None:
+        """light=True 时优先读库，避免页面请求触发全市场快照聚合。"""
+        snap_map: Dict[str, float] = {}
+        name_agg_map: Dict[str, float] = {}
+
+        if not light:
+            snap_map = await self._fetch_snapshot_turnover_map()
+            name_agg_map = await self._fetch_name_turnover_agg_map()
+        elif trade_date == date.today():
+            need_snap = any(float(i.get("turnover", 0) or 0) <= 0 for i in items)
+            if need_snap:
+                snap_map = await self._fetch_snapshot_turnover_map()
 
         async def _one(item: Dict[str, Any]) -> None:
-            item["turnover"] = await self._resolve_turnover_yi(
-                item, snap_map, name_agg_map, trade_date
-            )
-            item["bigNetYuan"] = await self._get_big_net_yuan(
-                str(item.get("sectorCode", "")),
-                str(item.get("sectorName", "")),
-                trade_date,
-            )
+            try:
+                if light:
+                    turnover = float(item.get("turnover", 0) or 0)
+                    if turnover <= 0:
+                        code = str(item.get("sectorCode", ""))
+                        kline_yi = await self._turnover_from_kline(
+                            trade_date, code, allow_fetch=False
+                        )
+                        if kline_yi > 0:
+                            item["turnover"] = kline_yi
+                        elif snap_map:
+                            snap = float(snap_map.get(code, 0) or 0)
+                            if snap > 0:
+                                item["turnover"] = snap
+                    item["bigNetYuan"] = await self._get_big_net_yuan(
+                        str(item.get("sectorCode", "")),
+                        str(item.get("sectorName", "")),
+                        trade_date,
+                        allow_fetch=False,
+                    )
+                else:
+                    item["turnover"] = await self._resolve_turnover_yi(
+                        item, snap_map, name_agg_map, trade_date
+                    )
+                    item["bigNetYuan"] = await self._get_big_net_yuan(
+                        str(item.get("sectorCode", "")),
+                        str(item.get("sectorName", "")),
+                        trade_date,
+                    )
+            except Exception as e:
+                logger.warning(f"补全板块指标失败 ({item.get('sectorName')}): {e}")
 
-        await asyncio.gather(*[_one(item) for item in items])
+        await asyncio.gather(*[_one(item) for item in items], return_exceptions=True)
 
     async def get_ranking(self, date_range: str, end_date: Optional[str] = None) -> Dict[str, Any]:
         days = _parse_days(date_range)

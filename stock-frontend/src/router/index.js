@@ -129,12 +129,13 @@ const routes = [
         component: () => import('@/views/ThemeEchelon.vue'),
         meta: { title: '题材梯队', icon: 'Histogram', category: '题材' },
       },
-      {
-        path: 'theme-trend',
-        name: 'ThemeTrend',
-        component: () => import('@/views/ThemeTrend.vue'),
-        meta: { title: '题材趋势', icon: 'TrendCharts', category: '题材' },
-      },
+      // 题材趋势：已暂时下线，页面与 API 保留
+      // {
+      //   path: 'theme-trend',
+      //   name: 'ThemeTrend',
+      //   component: () => import('@/views/ThemeTrend.vue'),
+      //   meta: { title: '题材趋势', icon: 'TrendCharts', category: '题材' },
+      // },
       {
         path: 'theme-rotation',
         name: 'ThemeRotation',
@@ -142,11 +143,18 @@ const routes = [
         meta: { title: '精选板块轮动', icon: 'Refresh', category: '题材' },
       },
       {
-        path: 'theme-hot-sector-growth',
-        name: 'ThemeHotSectorGrowth',
-        component: () => import('@/views/ThemeHotSectorGrowth.vue'),
-        meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材' },
+        path: 'theme-promotion-board',
+        name: 'ThemePromotionBoard',
+        component: () => import('@/views/ThemePromotionBoard.vue'),
+        meta: { title: '多题材连板晋级看板', icon: 'Rank', category: '题材' },
       },
+      // 热点板块涨幅数据：已暂时下线，页面与 API 保留
+      // {
+      //   path: 'theme-hot-sector-growth',
+      //   name: 'ThemeHotSectorGrowth',
+      //   component: () => import('@/views/ThemeHotSectorGrowth.vue'),
+      //   meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材' },
+      // },
       // 题材搜索：已暂时下线，页面与 API 保留
       // {
       //   path: 'theme-search',

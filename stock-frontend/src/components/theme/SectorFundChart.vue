@@ -35,6 +35,16 @@ const formatTooltipValue = (val) => {
   if (val == null || val === '') return '--'
   const n = Number(val)
   if (Number.isNaN(n)) return val
+  const axis = props.yAxisName || ''
+  if (axis.includes('%')) {
+    const sign = n > 0 ? '+' : ''
+    return `${sign}${n.toFixed(2)}%`
+  }
+  if (axis.includes('较首点')) {
+    if (Math.abs(n) >= 1e8) return `${(n / 1e8).toFixed(2)}亿`
+    if (Math.abs(n) >= 1e4) return `${(n / 1e4).toFixed(2)}万`
+    return `${n >= 0 ? '+' : ''}${Number.isInteger(n) ? String(n) : n.toFixed(2)}`
+  }
   if (Math.abs(n) >= 1e8) return `${(n / 1e8).toFixed(2)}亿`
   if (Math.abs(n) >= 1e4) return `${(n / 1e4).toFixed(2)}万`
   return Number.isInteger(n) ? String(n) : n.toFixed(2)
@@ -172,7 +182,15 @@ const renderChart = async () => {
       max: yRange.max,
       name: props.yAxisName,
       nameTextStyle: { color: t.textColor, padding: [0, 20, 0, 0] },
-      axisLabel: { color: t.textColor },
+      axisLabel: {
+        color: t.textColor,
+        formatter: (val) => {
+          if ((props.yAxisName || '').includes('%')) {
+            return `${Number(val).toFixed(2)}%`
+          }
+          return val
+        }
+      },
       splitLine: { lineStyle: { type: 'dashed', color: t.splitLineColor } }
     },
     dataZoom: [{

@@ -5,11 +5,15 @@ import request from '@/utils/request'
  * @param {string} date - 查询日期 (YYYY-MM-DD)
  * @returns {Promise}
  */
-export function getThemeEchelonStats(date) {
+export function getThemeEchelonStats(date, forceRefresh = false) {
+  const params = { date }
+  if (forceRefresh) {
+    params.force_refresh = true
+  }
   return request({
     url: '/api/v1/theme/echelon/stats',
     method: 'get',
-    params: { date }
+    params
   })
 }
 
@@ -22,13 +26,17 @@ export function getThemeEchelonStats(date) {
  * @returns {Promise}
  */
 export function getThemeEchelonList(params = {}) {
+  const query = {
+    date: params.date,
+    page: params.page,
+    pageSize: params.pageSize
+  }
+  if (params.forceRefresh) {
+    query.force_refresh = true
+  }
   return request({
     url: '/api/v1/theme/echelon/list',
     method: 'get',
-    params: {
-      date: params.date,
-      page: params.page,
-      pageSize: params.pageSize
-    }
+    params: query
   })
 }

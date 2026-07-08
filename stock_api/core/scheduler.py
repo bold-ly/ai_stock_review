@@ -473,12 +473,41 @@ async def _job_theme_and_sectors_refresh():
         from api.routes.theme_echelon import get_theme_echelon_stats, get_theme_echelon_list
         try: await get_theme_echelon_stats(date=today)
         except Exception: pass
-        try: await get_theme_echelon_list(date=today, page=1, pageSize=10)
+        try: await get_theme_echelon_list(date=today, page=1, pageSize=50)
         except Exception: pass
 
         logger.info("[定时] 题材梯队与热点板块刷新完成")
     except Exception as e:
         logger.error(f"[定时] 题材梯队与热点板块刷新失败: {e}")
+
+
+async def _job_theme_promotion_board_refresh():
+    """定时同步涨停池(zt_pool)并预热多题材连板晋级看板缓存"""
+    if not _is_trading_time():
+        return
+    try:
+        from datetime import datetime
+        from services.theme_promotion_board_service import theme_promotion_board_service
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        logger.info("[定时] 开始维护多题材连板晋级看板数据...")
+        await theme_promotion_board_service.maintain_daily_data(today)
+        logger.info("[定时] 多题材连板晋级看板数据维护完成")
+    except Exception as e:
+        logger.error(f"[定时] 多题材连板晋级看板维护失败: {e}")
+
+
+async def _job_theme_promotion_board_after_close():
+    """收盘后再次入库当日涨停池，便于历史日期查询"""
+    try:
+        from datetime import datetime
+        from services.theme_promotion_board_service import theme_promotion_board_service
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        logger.info("[定时] 收盘后同步涨停池(题材晋级看板)...")
+        await theme_promotion_board_service.maintain_daily_data(today)
+    except Exception as e:
+        logger.error(f"[定时] 收盘后涨停池同步失败: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -780,6 +809,20 @@ def _register_all_jobs():
         IntervalTrigger(minutes=5),
         id="theme_and_sectors_refresh",
         name="题材梯队与热点板块刷新",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_theme_promotion_board_refresh,
+        IntervalTrigger(minutes=5),
+        id="theme_promotion_board_refresh",
+        name="多题材连板晋级看板数据维护",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_theme_promotion_board_after_close,
+        CronTrigger(day_of_week="0-4", hour=15, minute=12),
+        id="theme_promotion_board_after_close",
+        name="题材晋级看板收盘入库",
         replace_existing=True,
     )
     scheduler.add_job(

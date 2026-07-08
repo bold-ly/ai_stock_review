@@ -1,42 +1,30 @@
 <template>
   <div class="theme-rotation-page custom-container">
-    <!-- Header Actions -->
+    <!-- 顶部：标题 + 周期切换 + 刷新 -->
     <div class="header-actions">
       <div class="title-with-icon">
-        <el-icon class="mr-2 text-blue"><Histogram /></el-icon>
-        <span class="font-bold text-lg">精选板块轮动</span>
+        <el-icon class="title-icon"><Histogram /></el-icon>
+        <span class="page-title">精选板块轮动</span>
       </div>
-      <el-button @click="handleRefresh" class="refresh-btn">
-        <el-icon><Refresh /></el-icon> 刷新
-      </el-button>
-    </div>
-
-    <!-- Date Range Selector -->
-    <div class="filter-card">
-      <div class="filter-row">
+      <div class="header-center">
         <el-radio-group v-model="dateRange" @change="fetchData">
           <el-radio-button label="最新日期">最新日期</el-radio-button>
           <el-radio-button label="10日">10日</el-radio-button>
           <el-radio-button label="20日">20日</el-radio-button>
           <el-radio-button label="30日">30日</el-radio-button>
           <el-radio-button label="50日">50日</el-radio-button>
-          <el-radio-button label="自定义">自定义</el-radio-button>
         </el-radio-group>
-        <div class="filter-desc text-muted ml-4">
-          <el-icon class="mr-1"><Calendar /></el-icon>
-          选择日期范围 {{ dateRangeLabel }}
-          <span class="ml-2">已选择 {{ isSingleDay ? 1 : parseInt(dateRange) }} 个交易日</span>
-        </div>
       </div>
+      <el-button @click="handleRefresh" class="refresh-btn">
+        <el-icon><Refresh /></el-icon> 刷新
+      </el-button>
     </div>
 
     <!-- Top Chart: Sector Fund Game (Only in Single Day Mode) -->
     <div class="chart-card" v-if="isSingleDay">
       <div class="card-header">
         <div class="title">
-          <span class="font-bold">板块资金博弈</span>
-          <span v-if="fundGameData.isMock" class="subtitle text-muted ml-2">（演示数据）</span>
-          <span class="subtitle text-muted ml-2">（固定时间轴: 9:25-11:30, 13:00-15:00，每个板块一条曲线）</span>
+          <span class="section-title">板块资金博弈</span>
         </div>
         <div class="actions">
           <el-select v-model="fundGameType" class="type-select" @change="fetchFundGameData">
@@ -49,7 +37,7 @@
         </div>
       </div>
       <div class="chart-info">
-        <span class="text-muted">板块数量: {{ fundGameData.sectors?.length || 0 }}（按强度从大到小排序）</span>
+        <span class="text-muted">板块数量: {{ fundGameData.sectors?.length || 0 }}（按强度从大到小排序，曲线为相对首点变化）</span>
         <span class="text-muted">数据点: {{ fundGameData.pointCount || 0 }}</span>
         <span class="text-muted">交易日: {{ fundGameData.tradeDate || latestTradeDate || '--' }}</span>
       </div>
@@ -67,7 +55,7 @@
       <div class="tables-row single-day" v-if="isSingleDay">
         <div class="table-card flex-3">
           <div class="card-header border-bottom">
-            <span class="font-bold">精选板块强度轮动</span>
+            <span class="section-title">精选板块强度轮动</span>
             <span class="subtitle text-muted float-right text-sm">点击板块名称查看领涨股，相同板块会高亮显示；双击板块名称可展示涨幅前30个股</span>
           </div>
           <el-table 
@@ -99,7 +87,7 @@
 
         <div class="table-card flex-1 leading-stocks-container">
           <div class="card-header border-bottom">
-            <span class="font-bold">领涨股 - {{ selectedSectorName }}</span>
+            <span class="section-title">领涨股 - {{ selectedSectorName }}</span>
           </div>
           <!-- Use flex layout to spread the stocks wide -->
           <div class="leading-stocks-flex" v-loading="leadingLoading">
@@ -119,7 +107,7 @@
         <!-- Rotation Ranking Matrix -->
         <div class="table-card">
           <div class="card-header border-bottom">
-            <span class="font-bold">精选板块强度轮动</span>
+            <span class="section-title">精选板块强度轮动</span>
             <span class="subtitle text-muted float-right text-sm">点击板块名称查看领涨股，相同板块会高亮显示；双击板块名称可展示涨幅前30个股</span>
           </div>
           <el-table 
@@ -154,7 +142,7 @@
         <!-- Leading Stocks Matrix -->
         <div class="table-card mt-4">
           <div class="card-header border-bottom">
-            <span class="font-bold">领涨股 - {{ selectedSectorName }}</span>
+            <span class="section-title">领涨股 - {{ selectedSectorName }}</span>
             <span class="subtitle text-muted float-right text-sm">点击领涨股，相同领涨股会高亮显示</span>
           </div>
           <el-table 
@@ -213,7 +201,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Histogram, Refresh, Calendar } from '@element-plus/icons-vue'
+import { Histogram, Refresh } from '@element-plus/icons-vue'
 import SectorFundChart from '@/components/theme/SectorFundChart.vue'
 import SectorStrengthVolumeChart from '@/components/theme/SectorStrengthVolumeChart.vue'
 import SectorAppearanceChart from '@/components/theme/SectorAppearanceChart.vue'
@@ -235,20 +223,11 @@ const selectedSectorName = ref('')
 const highlightedSector = ref('')
 const highlightedStock = ref('')
 const latestTradeDate = ref('')
-const dateRangeLabelText = ref('')
 
 let rankingClickTimer = null
 
 // Computed
 const isSingleDay = computed(() => dateRange.value === '最新日期')
-const dateRangeLabel = computed(() => {
-  if (dateRangeLabelText.value) return dateRangeLabelText.value
-  if (isSingleDay.value && latestTradeDate.value) {
-    return `${latestTradeDate.value} - ${latestTradeDate.value}`
-  }
-  if (!isSingleDay.value) return `前 ${dateRange.value}`
-  return ''
-})
 const todayLocalStr = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -311,17 +290,19 @@ const selectSector = async (sectorName, row = null) => {
 
 // Methods
 const handleRefresh = () => {
-  fetchData()
+  // 刷新优先读库内缓存；定时任务会后台更新东财分时，避免强制拉取导致超时/500
+  fetchData(false)
 }
 
-const fetchFundGameData = async () => {
+const fetchFundGameData = async (forceRefresh = false) => {
   if (!isSingleDay.value) return
   fundGameLoading.value = true
   try {
     const res = await getSectorFundGame({
       dateRange: dateRange.value,
       type: fundGameType.value,
-      tradeDate: latestTradeDate.value
+      tradeDate: latestTradeDate.value,
+      forceRefresh
     })
     if (res.success && res.data) {
       fundGameData.value = res.data
@@ -352,9 +333,6 @@ const fetchRankingData = async () => {
     const res = await getSectorRotationRanking({ dateRange: dateRange.value })
     if (res.success && res.data) {
       rotationRankingData.value = res.data
-      if (res.data.dateRangeLabel) {
-        dateRangeLabelText.value = res.data.dateRangeLabel
-      }
       if (res.data.tradeDate) {
         latestTradeDate.value = res.data.tradeDate
       }
@@ -422,9 +400,9 @@ const fetchAppearanceCount = async () => {
   }
 }
 
-const fetchData = () => {
+const fetchData = (forceRefresh = false) => {
   if (isSingleDay.value) {
-    fetchFundGameData()
+    fetchFundGameData(forceRefresh)
   } else {
     fetchAppearanceCount()
   }
@@ -499,10 +477,15 @@ onMounted(async () => {
   flex-direction: column;
   gap: 20px;
   box-sizing: border-box;
+
+  .section-title {
+    font-size: calc(var(--dash-card-title) + 2px);
+    font-weight: 700;
+    color: var(--text-color-primary);
+  }
 }
 
 .header-actions,
-.filter-card,
 .chart-card {
   flex-shrink: 0;
   border: 3px solid var(--dash-grid-border-accent);
@@ -518,60 +501,51 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
   padding: 18px 22px;
   margin-bottom: 0;
-  position: relative;
 
   .title-with-icon {
     display: flex;
     align-items: center;
-    justify-content: center;
-    width: 100%;
-    
-    .text-lg {
-      font-size: var(--dash-card-title);
-      font-weight: 700;
-      color: var(--text-color-primary);
-    }
-    .text-blue {
+    flex-shrink: 0;
+    gap: 10px;
+
+    .title-icon {
+      font-size: calc(var(--dash-card-title) + 4px);
       color: var(--dash-link);
+    }
+
+    .page-title {
+      font-size: calc(var(--dash-card-title) + 14px);
+      font-weight: 800;
+      color: var(--text-color-primary);
+      white-space: nowrap;
+    }
+  }
+
+  .header-center {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+
+    :deep(.el-radio-button__inner) {
+      font-size: var(--dash-content);
+      font-weight: 600;
+      color: var(--text-color-primary);
+      padding: 10px 16px;
     }
   }
 
   .refresh-btn {
-    position: absolute;
-    right: 22px;
+    flex-shrink: 0;
     background: var(--dash-link);
     border-color: var(--dash-link);
     color: #fff;
     font-weight: 600;
-    font-size: var(--dash-content-sm);
-  }
-}
-
-.filter-card {
-  padding: 16px 22px;
-  margin-bottom: 0;
-
-  .filter-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .filter-desc {
-    font-size: var(--dash-content-sm);
-    font-weight: 600;
-    color: var(--dash-text-label);
-    display: flex;
-    align-items: center;
-  }
-
-  :deep(.el-radio-button__inner) {
-    font-size: var(--dash-content-sm);
-    font-weight: 600;
-    color: var(--text-color-primary);
+    font-size: var(--dash-content);
+    padding: 10px 18px;
   }
 }
 
@@ -592,20 +566,26 @@ onMounted(async () => {
       border-image: var(--dash-section-header-line) 1;
 
       .title {
-        font-size: var(--dash-card-title);
-        font-weight: 700;
-        color: var(--text-color-primary);
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 8px;
       }
       
       .type-select {
-        width: 140px;
+        width: 150px;
+      }
+
+      :deep(.type-select .el-input__inner) {
+        font-size: var(--dash-content);
+        font-weight: 600;
       }
   }
 
   .chart-info {
     display: flex;
     justify-content: space-between;
-    font-size: var(--dash-content-sm);
+    font-size: var(--dash-content);
     font-weight: 600;
     margin-bottom: 10px;
     padding: 0 10px;
@@ -664,9 +644,6 @@ onMounted(async () => {
     .card-header {
       padding: 16px 22px;
       margin-bottom: 0;
-      font-size: var(--dash-content);
-      font-weight: 700;
-      color: var(--text-color-primary);
       
       &.border-bottom {
         border-bottom: 3px solid transparent;
@@ -715,9 +692,6 @@ onMounted(async () => {
     .card-header {
       padding: 16px 22px;
       margin-bottom: 0;
-      font-size: var(--dash-content);
-      font-weight: 700;
-      color: var(--text-color-primary);
       
       &.border-bottom {
         border-bottom: 3px solid transparent;

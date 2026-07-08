@@ -9,14 +9,17 @@ function unwrap(res) {
 
 /** 板块资金博弈分时图（真实数据，支持历史交易日） */
 export function getSectorFundGame(params = {}) {
+  const query = {
+    metric: params.type || params.metric || '强度',
+    trade_date: params.tradeDate || undefined
+  }
+  if (params.forceRefresh) {
+    query.force_refresh = true
+  }
   return request({
     url: `${API}/fund-game`,
     method: 'get',
-    params: {
-      metric: params.type || params.metric || '强度',
-      trade_date: params.tradeDate || undefined,
-      force_refresh: params.forceRefresh || false
-    },
+    params: query,
     timeout: 120000
   }).then(unwrap)
 }
@@ -30,7 +33,7 @@ export function getSectorRotationRanking(params = {}) {
       date_range: params.dateRange || '最新日期',
       end_date: params.endDate || undefined
     },
-    timeout: 60000
+    timeout: 120000
   }).then(unwrap)
 }
 
