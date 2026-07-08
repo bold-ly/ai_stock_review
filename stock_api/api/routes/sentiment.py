@@ -86,7 +86,10 @@ async def get_market_sentiment(
                 {
                     'time': item.get('time', ''),
                     'limitUpCount': int(item.get('limit_up_count', 0)),
-                    'limitDownCount': int(item.get('limit_down_count', 0))
+                    'limitDownCount': int(item.get('limit_down_count', 0)),
+                    'indexCycle': float(item.get('average_price', 0)),
+                    'sentimentCycle': int(item.get('up_count', 0)),
+                    'down5Count': int(item.get('down_5_count', 0))
                 }
                 for item in timeseries_data if isinstance(item, dict)
             ],
@@ -291,7 +294,10 @@ async def get_sentiment_from_db(
                 timeseries_data.append({
                     'time': str(item.get('time', '')),
                     'limitUpCount': int(item.get('limit_up_count', 0)),
-                    'limitDownCount': int(item.get('limit_down_count', 0))
+                    'limitDownCount': int(item.get('limit_down_count', 0)),
+                    'indexCycle': float(item.get('average_price', 0)),
+                    'sentimentCycle': int(item.get('up_count', 0)),
+                    'down5Count': int(item.get('down_5_count', 0))
                 })
         
         frontend_data = {

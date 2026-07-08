@@ -28,24 +28,29 @@ BASE_FUND_FLOW = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get
 _shared_client: Optional[httpx.AsyncClient] = None
 
 
+_clients = {}
+
 async def _get_shared_client() -> httpx.AsyncClient:
-    """获取共享 AsyncClient（惰性初始化）"""
-    global _shared_client
-    if _shared_client is None:
-        _shared_client = httpx.AsyncClient(
+    """获取共享 AsyncClient（惰性初始化，按事件循环隔离）"""
+    loop = asyncio.get_running_loop()
+    if loop not in _clients or _clients[loop].is_closed:
+        _clients[loop] = httpx.AsyncClient(
             headers={"User-Agent": UA, "Referer": "https://data.eastmoney.com/"},
             timeout=httpx.Timeout(15.0),
             limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
         )
-    return _shared_client
+    return _clients[loop]
 
 
 async def close_shared_client():
     """关闭共享 AsyncClient"""
-    global _shared_client
-    if _shared_client:
-        await _shared_client.aclose()
-        _shared_client = None
+    try:
+        loop = asyncio.get_running_loop()
+        client = _clients.pop(loop, None)
+        if client and not client.is_closed:
+            await client.aclose()
+    except RuntimeError:
+        pass
 
 
 # ── 工具函数 ────────────────────────────────────────────────

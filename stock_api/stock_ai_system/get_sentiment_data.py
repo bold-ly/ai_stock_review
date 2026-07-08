@@ -45,11 +45,11 @@ def get_limit_up_data_today(retry_count: int = 3):
         df = get_cached_akshare_data(("stock_zt_pool_em", today), lambda: ak.stock_zt_pool_em(date=today))
 
         if df is not None and not df.empty:
-            print(f"  ✓ 获取成功，今日涨停: {len(df)} 只")
+            print(f"  [OK] 获取成功，今日涨停: {len(df)} 只")
             return df
-        print("  ✗ 数据为空")
+        print("  [FAIL] 数据为空")
     except Exception as e:
-        print(f"  ✗ 获取今日涨停失败: {e}")
+        print(f"  [FAIL] 获取今日涨停失败: {e}")
     
     # 尝试昨日数据
     print("  → 尝试获取昨日涨停数据...")
@@ -58,10 +58,10 @@ def get_limit_up_data_today(retry_count: int = 3):
     try:
         df = get_cached_akshare_data(("stock_zt_pool_em", yesterday), lambda: ak.stock_zt_pool_em(date=yesterday))
         if df is not None and not df.empty:
-            print(f"  ✓ 使用昨日数据，共 {len(df)} 只")
+            print(f"  [OK] 使用昨日数据，共 {len(df)} 只")
             return df
     except Exception as e:
-        print(f"  ✗ 获取昨日涨停失败: {e}")
+        print(f"  [FAIL] 获取昨日涨停失败: {e}")
     
     # 尝试从数据库读取历史数据
     print("  → 尝试从数据库读取历史涨停数据...")
@@ -69,11 +69,11 @@ def get_limit_up_data_today(retry_count: int = 3):
         db_manager = DatabaseManager()
         sentiment = db_manager.get_market_sentiment()
         if sentiment and sentiment.get('limit_up_count', 0) > 0:
-            print(f"  ✓ 数据库中有历史数据，涨停数: {sentiment['limit_up_count']} 只")
+            print(f"  [OK] 数据库中有历史数据，涨停数: {sentiment['limit_up_count']} 只")
             # 返回空DataFrame，但在后续逻辑中会使用数据库中的数量
             return pd.DataFrame()
     except Exception as e:
-        print(f"  ✗ 数据库读取失败: {e}")
+        print(f"  [FAIL] 数据库读取失败: {e}")
     
     return pd.DataFrame()
 
@@ -88,11 +88,11 @@ def get_limit_down_data_today(retry_count: int = 3):
         df = get_cached_akshare_data(("stock_zt_pool_dtgc_em", today), lambda: ak.stock_zt_pool_dtgc_em(date=today))
 
         if df is not None and not df.empty:
-            print(f"  ✓ 获取成功，今日跌停: {len(df)} 只")
+            print(f"  [OK] 获取成功，今日跌停: {len(df)} 只")
             return df
-        print("  ✗ 数据为空")
+        print("  [FAIL] 数据为空")
     except Exception as e:
-        print(f"  ✗ 获取今日跌停失败: {e}")
+        print(f"  [FAIL] 获取今日跌停失败: {e}")
     
     # 尝试从数据库读取历史数据
     print("  → 尝试从数据库读取历史跌停数据...")
@@ -100,11 +100,11 @@ def get_limit_down_data_today(retry_count: int = 3):
         db_manager = DatabaseManager()
         sentiment = db_manager.get_market_sentiment()
         if sentiment and sentiment.get('limit_down_count', 0) > 0:
-            print(f"  ✓ 数据库中有历史数据，跌停数: {sentiment['limit_down_count']} 只")
+            print(f"  [OK] 数据库中有历史数据，跌停数: {sentiment['limit_down_count']} 只")
             # 返回空DataFrame，但在后续逻辑中会使用数据库中的数量
             return pd.DataFrame()
     except Exception as e:
-        print(f"  ✗ 数据库读取失败: {e}")
+        print(f"  [FAIL] 数据库读取失败: {e}")
     
     return pd.DataFrame()
 
@@ -131,13 +131,13 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
                 avg_change = float(sentiment['yesterday_avg_change'])
                 up_count = sentiment.get('yesterday_up_count', 0)
                 down_count = sentiment.get('yesterday_down_count', 0)
-                print(f"    ✓ 从数据库获取到历史数据: {avg_change:.2f}%")
-                print(f"    ✓ 今日上涨: {up_count} 只, 下跌: {down_count} 只")
+                print(f"    [OK] 从数据库获取到历史数据: {avg_change:.2f}%")
+                print(f"    [OK] 今日上涨: {up_count} 只, 下跌: {down_count} 只")
                 return avg_change, up_count, down_count
             else:
-                print("    ✗ 数据库中无历史数据")
+                print("    [FAIL] 数据库中无历史数据")
         except Exception as e:
-            print(f"    ✗ 数据库读取失败: {e}")
+            print(f"    [FAIL] 数据库读取失败: {e}")
         return 0.0, 0, 0
 
     # 【新增】判断昨天是否为交易日
@@ -160,12 +160,12 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
             lambda: ak.stock_zt_pool_previous_em(date=yesterday_str),
         )
     except Exception as e:
-        print(f"  ✗ 获取昨日涨停失败: {e}")
+        print(f"  [FAIL] 获取昨日涨停失败: {e}")
         return 0.0, 0, 0
 
     if df_yesterday is not None and not df_yesterday.empty:
         yesterday_codes = df_yesterday['代码'].tolist()
-        print(f"  ✓ 昨日涨停（含炸板回封）: {len(yesterday_codes)} 只")
+        print(f"  [OK] 昨日涨停（含炸板回封）: {len(yesterday_codes)} 只")
     else:
         return 0.0, 0, 0
 
@@ -182,15 +182,15 @@ def get_yesterday_limit_up_performance(retry_count: int = 3):
                 up_count = len(df_performance[df_performance['涨跌幅'] > 0])
                 down_count = len(df_performance[df_performance['涨跌幅'] < 0])
 
-                print(f"    ✓ 昨日涨停今日平均涨跌幅: {avg_change:.2f}%")
-                print(f"    ✓ 今日上涨: {up_count} 只, 下跌: {down_count} 只")
+                print(f"    [OK] 昨日涨停今日平均涨跌幅: {avg_change:.2f}%")
+                print(f"    [OK] 今日上涨: {up_count} 只, 下跌: {down_count} 只")
 
                 return avg_change, up_count, down_count
     except Exception as e:
         error_msg = str(e)[:100]
-        print(f"    ✗ akshare失败: {error_msg}")
+        print(f"    [FAIL] akshare失败: {error_msg}")
 
-    print("  ✗ 无法获取昨日涨停今日表现，返回默认值")
+    print("  [FAIL] 无法获取昨日涨停今日表现，返回默认值")
     return 0.0, 0, 0
 
 def get_max_continuous_board(retry_count: int = 3):
@@ -203,10 +203,10 @@ def get_max_continuous_board(retry_count: int = 3):
 
         if df is not None and not df.empty and '连板数' in df.columns:
             max_board = df['连板数'].max()
-            print(f"  ✓ 全市场最高连板数: {max_board} 板")
+            print(f"  [OK] 全市场最高连板数: {max_board} 板")
             return int(max_board)
     except Exception as e:
-        print(f"  ✗ 最高连板数获取失败: {e}")
+        print(f"  [FAIL] 最高连板数获取失败: {e}")
     
     # 尝试从数据库读取历史数据
     print("  → 尝试从数据库读取历史连板数据...")
@@ -215,10 +215,10 @@ def get_max_continuous_board(retry_count: int = 3):
         sentiment = db_manager.get_market_sentiment()
         if sentiment and sentiment.get('max_continuous_board', 0) > 0:
             max_board = sentiment['max_continuous_board']
-            print(f"  ✓ 数据库中有历史数据，最高连板数: {max_board} 板")
+            print(f"  [OK] 数据库中有历史数据，最高连板数: {max_board} 板")
             return int(max_board)
     except Exception as e:
-        print(f"  ✗ 数据库读取失败: {e}")
+        print(f"  [FAIL] 数据库读取失败: {e}")
     
     return 0
 
@@ -293,7 +293,7 @@ def get_limit_up_down_timeseries(retry_count: int = 3):
             time_labels.append(f"{hour:02d}:{minute:02d}")
 
     # 2. 从 DB 读取采样器记录的**真实**历史数据点
-    db_points = {}  # time_label -> {up, down}
+    db_points = {}  # time_label -> {up, down, average_price, up_count, down_5_count}
     try:
         db_rows = db_manager.get_limit_timeseries()
         if db_rows:
@@ -301,14 +301,20 @@ def get_limit_up_down_timeseries(retry_count: int = 3):
                 db_points[row["time"]] = {
                     "up": row["limit_up_count"],
                     "down": row["limit_down_count"],
+                    "average_price": float(row.get("average_price", 0)),
+                    "up_count": row.get("up_count", 0),
+                    "down_5_count": row.get("down_5_count", 0),
                 }
-            print(f"  ✓ DB 中有 {len(db_points)} 个真实采样点")
+            print(f"  [OK] DB 中有 {len(db_points)} 个真实采样点")
     except Exception as e:
         print(f"  DB 读取失败: {e}")
 
     # 3. 获取当前时刻的真实数据（作为最新数据点写入 DB 并参与插值）
     current_up = None
     current_down = None
+    current_avg_price = 0
+    current_total_up = 0
+    current_down_5 = 0
     now_label = current_time.strftime("%H:%M")
 
     try:
@@ -316,20 +322,49 @@ def get_limit_up_down_timeseries(retry_count: int = 3):
         current_up = len(df_up) if df_up is not None and not df_up.empty else 0
         df_down = get_cached_akshare_data(("stock_zt_pool_dtgc_em", today), lambda: ak.stock_zt_pool_dtgc_em(date=today))
         current_down = len(df_down) if df_down is not None and not df_down.empty else 0
-        print(f"  ✓ 实时抓取 — {now_label} 涨停: {current_up} 只, 跌停: {current_down} 只")
+        
+        # 获取全市场实时行情
+        try:
+            import asyncio
+            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached, close_shared_client
+
+            async def _get_snapshot():
+                try:
+                    return await fetch_all_stocks_snapshot_cached()
+                finally:
+                    await close_shared_client()
+                    
+            snapshot_data = asyncio.run(_get_snapshot())
+            
+            if snapshot_data:
+                prices = [s["price"] for s in snapshot_data.values() if s.get("price", 0) > 0]
+                if prices:
+                    current_avg_price = round(sum(prices) / len(prices), 2)
+                    current_total_up = sum(1 for s in snapshot_data.values() if s.get("changePct", 0) > 0)
+                    current_down_5 = sum(1 for s in snapshot_data.values() if s.get("changePct", 0) <= -5.0)
+        except Exception as e:
+            print(f"  实时抓取全市场行情失败: {e}")
+
+        print(f"  [OK] 实时抓取 — {now_label} 涨停: {current_up} 只, 跌停: {current_down} 只")
 
         # 将当前点也写入 DB（采样器可能还没跑到这一分钟）
         if current_up is not None:
             try:
                 db_manager.save_limit_timeseries(
-                    [{"time": now_label, "limit_up_count": current_up, "limit_down_count": current_down}],
+                    [{"time": now_label, "limit_up_count": current_up, "limit_down_count": current_down,
+                      "average_price": current_avg_price, "up_count": current_total_up, "down_5_count": current_down_5}],
                     current_time.date()
                 )
             except Exception:
                 pass
-            db_points[now_label] = {"up": current_up, "down": current_down}
+            db_points[now_label] = {
+                "up": current_up, "down": current_down,
+                "average_price": current_avg_price,
+                "up_count": current_total_up,
+                "down_5_count": current_down_5
+            }
     except Exception as e:
-        print(f"  ✗ 实时抓取失败: {e}")
+        print(f"  [FAIL] 实时抓取失败: {e}")
 
     # 4. 构建分时数据：真实点 + 插值 + 平推
     timeseries_data = []
@@ -343,6 +378,9 @@ def get_limit_up_down_timeseries(retry_count: int = 3):
                 "time": label,
                 "limit_up_count": pt["up"],
                 "limit_down_count": pt["down"],
+                "average_price": pt.get("average_price", 0),
+                "up_count": pt.get("up_count", 0),
+                "down_5_count": pt.get("down_5_count", 0),
             })
             continue
 
@@ -353,27 +391,42 @@ def get_limit_up_down_timeseries(retry_count: int = 3):
             # 两个已知点之间 → 线性插值
             up_val = _interpolate(label, prev_t, db_points[prev_t]["up"], next_t, db_points[next_t]["up"])
             down_val = _interpolate(label, prev_t, db_points[prev_t]["down"], next_t, db_points[next_t]["down"])
+            avg_price_val = _interpolate(label, prev_t, db_points[prev_t].get("average_price", 0), next_t, db_points[next_t].get("average_price", 0))
+            up_cnt_val = _interpolate(label, prev_t, db_points[prev_t].get("up_count", 0), next_t, db_points[next_t].get("up_count", 0))
+            d5_cnt_val = _interpolate(label, prev_t, db_points[prev_t].get("down_5_count", 0), next_t, db_points[next_t].get("down_5_count", 0))
         elif prev_t and not next_t:
             # 在最后一个已知点之后（未来）→ 平推，不虚增
             up_val = db_points[prev_t]["up"]
             down_val = db_points[prev_t]["down"]
+            avg_price_val = db_points[prev_t].get("average_price", 0)
+            up_cnt_val = db_points[prev_t].get("up_count", 0)
+            d5_cnt_val = db_points[prev_t].get("down_5_count", 0)
         elif next_t and not prev_t:
             # 在第一个已知点之前 → 使用第一个已知值
             up_val = db_points[next_t]["up"]
             down_val = db_points[next_t]["down"]
+            avg_price_val = db_points[next_t].get("average_price", 0)
+            up_cnt_val = db_points[next_t].get("up_count", 0)
+            d5_cnt_val = db_points[next_t].get("down_5_count", 0)
         else:
             # 完全没有任何真实数据 → 回退为 0
             up_val = 0
             down_val = 0
+            avg_price_val = 0
+            up_cnt_val = 0
+            d5_cnt_val = 0
 
         timeseries_data.append({
             "time": label,
             "limit_up_count": round(up_val),
             "limit_down_count": round(down_val),
+            "average_price": round(avg_price_val, 2),
+            "up_count": round(up_cnt_val),
+            "down_5_count": round(d5_cnt_val),
         })
 
     real_count = len(db_points)
-    print(f"  ✓ 生成 {len(timeseries_data)} 个分时数据点（{real_count} 个真实采样 + {len(timeseries_data) - real_count} 个插值/平推）")
+    print(f"  [OK] 生成 {len(timeseries_data)} 个分时数据点（{real_count} 个真实采样 + {len(timeseries_data) - real_count} 个插值/平推）")
     return timeseries_data
 
 
@@ -510,16 +563,16 @@ def get_market_sentiment(retry_count: int = 3):
     # 保存到数据库
     db_manager = DatabaseManager()
     if db_manager.save_market_sentiment(result):
-        print("\n✓ 市场情绪数据已保存到数据库")
+        print("\n[OK] 市场情绪数据已保存到数据库")
     else:
-        print("\n✗ 市场情绪数据保存失败")
+        print("\n[FAIL] 市场情绪数据保存失败")
     
     # 保存分时数据到数据库
     if timeseries_data:
         if db_manager.save_limit_timeseries(timeseries_data, datetime.now().date()):
-            print("✓ 涨跌停分时数据已保存到数据库")
+            print("[OK] 涨跌停分时数据已保存到数据库")
         else:
-            print("✗ 涨跌停分时数据保存失败")
+            print("[FAIL] 涨跌停分时数据保存失败")
     
     return result
 
@@ -536,15 +589,15 @@ def main():
     sentiment_data = get_market_sentiment(retry_count=3)
     
     if sentiment_data:
-        print("\n✓ 数据获取成功！")
+        print("\n[OK] 数据获取成功！")
         return sentiment_data
     else:
-        print("\n✗ 数据获取失败！")
+        print("\n[FAIL] 数据获取失败！")
         # 尝试从数据库读取
         db_manager = DatabaseManager()
         sentiment_data = db_manager.get_market_sentiment()
         if sentiment_data:
-            print("✓ 从数据库读取到历史数据")
+            print("[OK] 从数据库读取到历史数据")
             return sentiment_data
         return None
 

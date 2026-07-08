@@ -5,7 +5,7 @@
         <div class="header-left">
           <!-- 替换为原型图左上角的心跳/折线图标风格 -->
           <el-icon color="#3B71FF" :size="18"><HelpFilled /></el-icon>
-          <span class="card-title">市场情绪</span>
+          <span class="card-title">市场周期</span>
         </div>
         <div class="header-right">
           <el-button
@@ -237,7 +237,7 @@ function initChart() {
         let html = `<div style="font-size:${getChartFontSize('tooltip') + 1}px;color:${t.textColor};opacity:0.7;margin-bottom:10px;">${timeLabel}</div>`
         params.forEach(p => {
           if (p.value === null) return
-          const color = p.seriesIndex === 0 ? '#E11B1B' : '#00805A'
+          const color = p.seriesIndex === 0 ? '#3B71FF' : '#F56C6C'
           html += `<div style="display:flex;align-items:center;justify-content:space-between;min-width:120px;margin-bottom:6px;">
             <div style="display:flex;align-items:center;">
               <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${color};margin-right:8px;"></span>
@@ -271,27 +271,58 @@ function initChart() {
         }
       }
     },
-    yAxis: {
-      type: 'value',
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { show: false },
-      splitLine: { show: false }
-    },
-    series: [
+    yAxis: [
       {
-        name: '涨停',
-        type: 'line',
-        data: [],
-        symbol: 'none',
-        lineStyle: { color: '#E11B1B', width: 2 }
+        type: 'value',
+        min: (value) => value.min === value.max ? value.min - 1 : 'dataMin',
+        max: (value) => value.min === value.max ? value.max + 1 : 'dataMax',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false },
+        splitLine: { show: true, lineStyle: { color: t.splitLineColor, type: 'dashed', opacity: 0.5 } }
       },
       {
-        name: '跌停',
+        type: 'value',
+        min: (value) => value.min === value.max ? value.min - 1 : 'dataMin',
+        max: (value) => value.min === value.max ? value.max + 1 : 'dataMax',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false },
+        splitLine: { show: false }
+      }
+    ],
+    series: [
+      {
+        name: '均价(指数周期)',
         type: 'line',
+        yAxisIndex: 0,
         data: [],
         symbol: 'none',
-        lineStyle: { color: '#00805A', width: 2 }
+        smooth: true,
+        connectNulls: true,
+        lineStyle: { color: '#3B71FF', width: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(59, 113, 255, 0.25)' },
+            { offset: 1, color: 'rgba(59, 113, 255, 0.0)' }
+          ])
+        }
+      },
+      {
+        name: '上涨家数(情绪周期)',
+        type: 'line',
+        yAxisIndex: 1,
+        data: [],
+        symbol: 'none',
+        smooth: true,
+        connectNulls: true,
+        lineStyle: { color: '#F56C6C', width: 2 },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(245, 108, 108, 0.25)' },
+            { offset: 1, color: 'rgba(245, 108, 108, 0.0)' }
+          ])
+        }
       }
     ]
   })
@@ -323,22 +354,30 @@ function updateChart(data) {
   }
 
   // 2. 将数据按时间映射，未到达时间留 null，确保图表线延伸准确
-  const upMap = {}
-  const downMap = {}
+  const indexMap = {}
+  const sentimentMap = {}
   data.forEach(item => {
     const t = item.time ? item.time.substring(0, 5) : ''
     if (t) {
-      upMap[t] = item.limitUpCount
-      downMap[t] = item.limitDownCount
+      indexMap[t] = item.indexCycle
+      sentimentMap[t] = item.sentimentCycle
     }
   })
 
-  const ups = fullTimes.map(t => upMap[t] !== undefined ? upMap[t] : null)
-  const downs = fullTimes.map(t => downMap[t] !== undefined ? downMap[t] : null)
+  const indices = fullTimes.map(t => {
+    let val = indexMap[t]
+    if (val === 0) return null // 过滤掉异常的 0 值掉线
+    return val !== undefined ? val : null
+  })
+  const sentiments = fullTimes.map(t => {
+    let val = sentimentMap[t]
+    if (val === 0) return null // 过滤掉异常的 0 值掉线
+    return val !== undefined ? val : null
+  })
 
   chartInstance.setOption({
     xAxis: { data: fullTimes },
-    series: [{ data: ups }, { data: downs }]
+    series: [{ data: indices }, { data: sentiments }]
   })
   requestAnimationFrame(() => chartInstance?.resize())
 }

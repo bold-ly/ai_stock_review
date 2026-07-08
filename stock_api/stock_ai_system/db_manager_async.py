@@ -1188,7 +1188,7 @@ class AsyncDatabaseManager:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
-                        "SELECT time_point, limit_up_count, limit_down_count "
+                        "SELECT time_point, limit_up_count, limit_down_count, average_price, up_count, down_5_count "
                         "FROM limit_timeseries WHERE trade_date = %s ORDER BY time_point",
                         (trade_date,))
                     rows = await cursor.fetchall()
@@ -1200,8 +1200,14 @@ class AsyncDatabaseManager:
                     time_str = f"{h:02d}:{m:02d}"
                 else:
                     time_str = t.strftime('%H:%M')
-                result.append({'time': time_str, 'limit_up_count': row['limit_up_count'],
-                               'limit_down_count': row['limit_down_count']})
+                result.append({
+                    'time': time_str, 
+                    'limit_up_count': row['limit_up_count'],
+                    'limit_down_count': row['limit_down_count'],
+                    'average_price': float(row.get('average_price', 0)),
+                    'up_count': row.get('up_count', 0),
+                    'down_5_count': row.get('down_5_count', 0)
+                })
             return result
         except Exception as e:
             logger.error(f"读取涨跌停分时数据错误: {e}")

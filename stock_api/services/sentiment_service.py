@@ -504,14 +504,43 @@ class SentimentService:
             df_down = ak.stock_zt_pool_dtgc_em(date=datetime.now().strftime("%Y%m%d"))
             down_count = len(df_down) if df_down is not None and not df_down.empty else 0
 
+            # 获取全市场均价和上涨家数
+            average_price = 0.0
+            total_up_count = 0
+            down_5_count = 0
+            try:
+                _time.sleep(_random.uniform(0.3, 0.8))
+                import asyncio
+                from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached, close_shared_client
+
+                async def _get_snapshot():
+                    try:
+                        return await fetch_all_stocks_snapshot_cached()
+                    finally:
+                        await close_shared_client()
+                        
+                snapshot_data = asyncio.run(_get_snapshot())
+                
+                if snapshot_data:
+                    prices = [s["price"] for s in snapshot_data.values() if s.get("price", 0) > 0]
+                    if prices:
+                        average_price = round(sum(prices) / len(prices), 2)
+                        total_up_count = sum(1 for s in snapshot_data.values() if s.get("changePct", 0) > 0)
+                        down_5_count = sum(1 for s in snapshot_data.values() if s.get("changePct", 0) <= -5.0)
+            except Exception as e:
+                logger.warning(f"分时采样全市场行情失败: {e}")
+
             now = datetime.now()
             time_label = now.strftime("%H:%M")
             point = {
                 "time": time_label,
                 "limit_up_count": up_count,
                 "limit_down_count": down_count,
+                "average_price": average_price,
+                "up_count": total_up_count,
+                "down_5_count": down_5_count,
             }
             sync_db.save_limit_timeseries([point], now.date())
-            logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count}")
+            logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count} 均价{average_price} 上涨{total_up_count} 大跌{down_5_count}")
         except Exception as e:
             logger.warning(f"分时采样数据获取失败: {e}")

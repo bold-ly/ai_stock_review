@@ -34,8 +34,8 @@ export function useDataSource() {
    */
   const fetchWithFallback = async (primaryFetch, fallbackFetch, processData, options = {}) => {
     const {
-      primaryTimeout = 8000,   // 主数据源超时（竞速模式下可缩短）
-      fallbackTimeout = 8000,  // 回退数据源超时
+      primaryTimeout = 15000,   // 主数据源超时，延长至15秒避免全量刷新排队超时
+      fallbackTimeout = 15000,  // 回退数据源超时
       showLoading = true,
     } = options
 

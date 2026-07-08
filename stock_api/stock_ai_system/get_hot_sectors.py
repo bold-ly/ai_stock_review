@@ -37,10 +37,10 @@ def get_all_concept_names(retry_count: int = 3):
             random_delay()
             df = ak.stock_board_concept_name_ths()
             if df is not None and not df.empty:
-                print(f"  ✓ {len(df)} 个概念板块")
+                print(f"  [OK] {len(df)} 个概念板块")
                 return df
         except Exception as e:
-            print(f"  ✗ 尝试 {attempt+1}/{retry_count}: {e}")
+            print(f"  [FAIL] 尝试 {attempt+1}/{retry_count}: {e}")
     return None
 
 
@@ -216,7 +216,7 @@ def analyze_hot_sectors():
 
     sector_results.sort(key=lambda x: (-x["limit_up_count"], -x["avg_change"]))
 
-    print(f"\n  ✓ 完成: 成功 {success}，失败 {fail}，共 {len(sector_results)} 个板块\n")
+    print(f"\n  [OK] 完成: 成功 {success}，失败 {fail}，共 {len(sector_results)} 个板块\n")
 
     # TOP 10
     print("=" * 75)
@@ -231,9 +231,9 @@ def analyze_hot_sectors():
     print("=" * 75 + "\n")
 
     if db.save_hot_sectors(sector_results):
-        print("✓ 数据已保存到数据库")
+        print("[OK] 数据已保存到数据库")
     else:
-        print("✗ 数据保存失败")
+        print("[FAIL] 数据保存失败")
 
     return sector_results
 
@@ -244,9 +244,9 @@ def main():
     print(f"开始获取: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
     sectors = analyze_hot_sectors()
     if sectors:
-        print(f"\n✓ 完成，共 {len(sectors)} 个板块")
+        print(f"\n[OK] 完成，共 {len(sectors)} 个板块")
     else:
-        print("\n✗ 获取失败")
+        print("\n[FAIL] 获取失败")
 
 
 if __name__ == "__main__":

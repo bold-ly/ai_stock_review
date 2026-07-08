@@ -286,20 +286,20 @@ def main():
     # 测试分组写入
     logger.info("【1/3】测试混合多日期数据自动识别并覆盖写入...")
     if save_lhb_data_to_db(test_data):
-        logger.info("✓ 混合列表写入与自动日期分组写入成功")
+        logger.info("[OK] 混合列表写入与自动日期分组写入成功")
     else:
-        logger.error("✗ 混合列表写入失败")
+        logger.error("[FAIL] 混合列表写入失败")
         return
 
     # 测试范围区间查询
     logger.info("【2/3】测试日期范围区间读取 (5月19日至5月20日)...")
     res = get_lhb_data_from_db(date1, date2)
     if res and len(res) == 2:
-        logger.info("✓ 范围查询成功")
+        logger.info("[OK] 范围查询成功")
         for item in res:
             logger.info(f"读取到的记录: 日期戳={item.get('上榜日')}, 股票={item.get('名称')}, 解读={item.get('解读')}")
     else:
-        logger.error(f"✗ 范围查询失败，返回记录数: {len(res) if res else 0}")
+        logger.error(f"[FAIL] 范围查询失败，返回记录数: {len(res) if res else 0}")
 
     logger.info("测试结束")
 

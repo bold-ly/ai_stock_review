@@ -49,7 +49,7 @@ def get_north_flow_hist(symbol: str = "北向资金", retry: int = 3) -> Optiona
             random_delay()
             df = ak.stock_hsgt_hist_em(symbol=symbol)
             if df is None or df.empty:
-                print(f"    ✗ 返回空数据 (尝试 {attempt+1}/{retry})")
+                print(f"    [FAIL] 返回空数据 (尝试 {attempt+1}/{retry})")
                 continue
 
             print(f"    → 列名: {list(df.columns)}, 行数: {len(df)}")
@@ -81,12 +81,12 @@ def get_north_flow_hist(symbol: str = "北向资金", retry: int = 3) -> Optiona
             # 过滤掉 net=0 且 buy=0 且 sell=0 的记录（2024-08-19后可能全是0）
             valid = [r for r in results if r["north_net"] != 0 or r["north_buy"] != 0 or r["north_sell"] != 0]
             if valid:
-                print(f"    ✓ 获取 {len(valid)} 条有效数据")
+                print(f"    [OK] 获取 {len(valid)} 条有效数据")
                 return valid[-30:]  # 最近30天
             else:
-                print(f"    ✗ 数据全为0（可能是2024-08-19后披露调整）")
+                print(f"    [FAIL] 数据全为0（可能是2024-08-19后披露调整）")
         except Exception as e:
-            print(f"    ✗ 尝试 {attempt+1}/{retry} 失败: {e}")
+            print(f"    [FAIL] 尝试 {attempt+1}/{retry} 失败: {e}")
 
     return None
 
@@ -109,7 +109,7 @@ def get_north_flow_detail(retry: int = 3) -> Optional[Dict[str, Any]]:
                 random_delay()
                 df = ak.stock_hsgt_individual_em(symbol=symbol)
                 if df is None or df.empty:
-                    print(f"    ✗ {symbol} 返回空数据 (尝试 {attempt+1}/{retry})")
+                    print(f"    [FAIL] {symbol} 返回空数据 (尝试 {attempt+1}/{retry})")
                     continue
 
                 print(f"    → {symbol} 列名: {list(df.columns)}, 行数: {len(df)}")
@@ -122,7 +122,7 @@ def get_north_flow_detail(retry: int = 3) -> Optional[Dict[str, Any]]:
                         break
 
                 if net_col is None:
-                    print(f"    ✗ {symbol} 未找到净买额列，可用列: {list(df.columns)}")
+                    print(f"    [FAIL] {symbol} 未找到净买额列，可用列: {list(df.columns)}")
                     break
 
                 total_net = _safe_float(df[net_col].sum()) / 1e8  # 转为亿
@@ -131,14 +131,14 @@ def get_north_flow_detail(retry: int = 3) -> Optional[Dict[str, Any]]:
                 else:
                     sz_net = total_net
 
-                print(f"    ✓ {symbol} 净买额合计: {total_net:.2f}亿")
+                print(f"    [OK] {symbol} 净买额合计: {total_net:.2f}亿")
                 break
             except Exception as e:
-                print(f"    ✗ {symbol} 尝试 {attempt+1}/{retry} 失败: {e}")
+                print(f"    [FAIL] {symbol} 尝试 {attempt+1}/{retry} 失败: {e}")
 
     north_net = sh_net + sz_net
     if north_net == 0 and sh_net == 0 and sz_net == 0:
-        print("    ✗ 沪深股通净买额均为0")
+        print("    [FAIL] 沪深股通净买额均为0")
         return None
 
     return {
@@ -181,7 +181,7 @@ def get_north_flow_today_em(retry: int = 3) -> Optional[Dict[str, Any]]:
                     df = None
 
             if df is None or df.empty:
-                print(f"    ✗ 无可用接口 (尝试 {attempt+1}/{retry})")
+                print(f"    [FAIL] 无可用接口 (尝试 {attempt+1}/{retry})")
                 continue
 
             # 解析数据
@@ -207,7 +207,7 @@ def get_north_flow_today_em(retry: int = 3) -> Optional[Dict[str, Any]]:
                     break
 
             if north_net == 0 and sh_net == 0 and sz_net == 0:
-                print("    ✗ 数据全为0")
+                print("    [FAIL] 数据全为0")
                 continue
 
             # 取日期
@@ -225,7 +225,7 @@ def get_north_flow_today_em(retry: int = 3) -> Optional[Dict[str, Any]]:
                 "data_source": "东方财富-资金流向",
             }
         except Exception as e:
-            print(f"    ✗ 尝试 {attempt+1}/{retry} 失败: {e}")
+            print(f"    [FAIL] 尝试 {attempt+1}/{retry} 失败: {e}")
 
     return None
 
@@ -245,7 +245,7 @@ def analyze_north_flow(days: int = 30) -> List[Dict[str, Any]]:
     hist_data = get_north_flow_hist(symbol="北向资金")
 
     if hist_data and len(hist_data) > 0:
-        print(f"\n  ✓ 方法1成功，共 {len(hist_data)} 天数据")
+        print(f"\n  [OK] 方法1成功，共 {len(hist_data)} 天数据")
 
         # 补充沪股通/深股通分项
         sh_hist = get_north_flow_hist(symbol="沪股通")
@@ -261,33 +261,33 @@ def analyze_north_flow(days: int = 30) -> List[Dict[str, Any]]:
 
         # 保存到数据库
         if db.save_north_flow_data(hist_data):
-            print("  ✓ 历史数据已保存到数据库")
+            print("  [OK] 历史数据已保存到数据库")
         else:
-            print("  ✗ 历史数据保存失败")
+            print("  [FAIL] 历史数据保存失败")
 
         return hist_data[-days:]
 
     # 方法2：个股汇总（只有当日）
     detail = get_north_flow_detail()
     if detail:
-        print(f"\n  ✓ 方法2成功：北向净流入 {detail['north_net']:.2f}亿")
+        print(f"\n  [OK] 方法2成功：北向净流入 {detail['north_net']:.2f}亿")
         if db.save_north_flow_data([detail]):
-            print("  ✓ 数据已保存到数据库")
+            print("  [OK] 数据已保存到数据库")
         return [detail]
 
     # 方法3：资金流向接口
     flow_today = get_north_flow_today_em()
     if flow_today:
-        print(f"\n  ✓ 方法3成功：北向净流入 {flow_today['north_net']:.2f}亿")
+        print(f"\n  [OK] 方法3成功：北向净流入 {flow_today['north_net']:.2f}亿")
         if db.save_north_flow_data([flow_today]):
-            print("  ✓ 数据已保存到数据库")
+            print("  [OK] 数据已保存到数据库")
         return [flow_today]
 
     # 全部失败，从数据库读取
-    print("\n  ✗ 所有数据源均失败，从数据库读取缓存")
+    print("\n  [FAIL] 所有数据源均失败，从数据库读取缓存")
     cached = db.get_north_flow_data(days=days)
     if cached:
-        print(f"  ✓ 读取缓存 {len(cached)} 天数据")
+        print(f"  [OK] 读取缓存 {len(cached)} 天数据")
     return cached or []
 
 
@@ -309,7 +309,7 @@ def main():
                   f"{r.get('data_source','')}")
         print("=" * 75)
     else:
-        print("\n✗ 获取失败")
+        print("\n[FAIL] 获取失败")
 
 
 if __name__ == "__main__":
