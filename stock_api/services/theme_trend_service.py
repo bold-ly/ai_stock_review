@@ -168,15 +168,23 @@ class ThemeTrendService:
     ) -> Dict[str, Any]:
         """
         获取折线图数据（板块指数走势对比，归一化到起点=100）
+        内存缓存 300s，按板块组合+日期范围缓存
 
         参数:
             sectors: 板块名称列表，最多10个
             start_date: 开始日期 YYYY-MM-DD
             end_date: 结束日期 YYYY-MM-DD
-
-        返回:
-            {dates: [...], sectors: [...], seriesData: {板块名: [归一化值, ...]}}
         """
+        from core.cache_utils import dashboard_cache
+
+        # 构建缓存键（板块名排序后拼接，确保相同组合命中）
+        sector_key = ",".join(sorted(sectors[:10]))
+        cache_key = f"theme_trend:line:{sector_key}:{start_date}:{end_date}"
+        cached = dashboard_cache.get(cache_key)
+        if cached:
+            logger.info(f"折线图缓存命中: {len(sectors)} 个板块")
+            return cached
+
         try:
             from stock_ai_system.eastmoney_api import (
                 fetch_board_multi_day,
@@ -251,11 +259,14 @@ class ThemeTrendService:
             for name, info in series_data.items():
                 final_series[name] = info["values"]
 
-            return {
+            result = {
                 "dates": dates,
                 "sectors": list(final_series.keys()),
                 "seriesData": final_series,
             }
+            if final_series:
+                dashboard_cache.set(cache_key, result, ttl_seconds=300)
+            return result
         except Exception as e:
             logger.error(f"获取折线图数据失败: {e}")
             return {"dates": [], "sectors": [], "seriesData": {}}
@@ -376,17 +387,20 @@ class ThemeTrendService:
     ) -> Dict[str, Any]:
         """
         获取板块成分股数据（含20日涨幅/波动率）
+        内存缓存 300s，避免重复计算K线
 
         参数:
             sector_code: 板块代码，如 BK0890
             period: 计算周期天数，默认20
-
-        返回:
-            {data: [{code, name, price, turnoverRate, floatMarketCap,
-                     totalMarketCap, twentyDayIncrease, annualVolatility,
-                     dailyChange, desc}, ...],
-             total: int}
         """
+        from core.cache_utils import dashboard_cache
+
+        cache_key = f"theme_trend:stocks:{sector_code}:{period}"
+        cached = dashboard_cache.get(cache_key)
+        if cached:
+            logger.info(f"成分股K线缓存命中: {sector_code} (period={period})")
+            return cached
+
         try:
             from stock_ai_system.eastmoney_api import (
                 fetch_board_constituent_stocks,
@@ -451,10 +465,13 @@ class ThemeTrendService:
                 })
 
             logger.info(f"成分股数据: {len(stocks_data)} 只 ({sector_code})")
-            return {
+            result = {
                 "data": stocks_data,
                 "total": len(stocks_data),
             }
+            if stocks_data:
+                dashboard_cache.set(cache_key, result, ttl_seconds=300)
+            return result
         except Exception as e:
             logger.error(f"获取成分股数据失败 ({sector_code}): {e}")
             return {"data": [], "total": 0}
@@ -462,16 +479,26 @@ class ThemeTrendService:
     async def get_available_sectors(self) -> List[str]:
         """
         获取所有可用板块名称列表（供折线图多选框使用）
-
-        返回:
-            板块名称列表
+        内存缓存 600s，板块列表不频繁变化
         """
+        from core.cache_utils import dashboard_cache
+
+        cache_key = "theme_trend:available_sectors"
+        cached = dashboard_cache.get(cache_key)
+        if cached:
+            return cached
+
         try:
             from stock_ai_system.eastmoney_api import fetch_board_multi_day
 
             board_result = await fetch_board_multi_day()
             items = board_result.get("items", [])
-            return [item.get("sectorName", "") for item in items if item.get("sectorName")]
+            sectors = [item.get("sectorName", "") for item in items if item.get("sectorName")]
+            if sectors:
+                dashboard_cache.set(cache_key, sectors, ttl_seconds=600)
+                logger.info(f"板块名称列表缓存: {len(sectors)} 个板块")
+            return sectors
         except Exception as e:
             logger.error(f"获取板块名称列表失败: {e}")
-            return []
+            # 返回过期缓存（若有）
+            return cached or []

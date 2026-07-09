@@ -44,11 +44,11 @@ def get_limit_board_statistics(retry_count: int = 3):
             df_limit_up = ak.stock_zt_pool_em(date=today)
             
             if df_limit_up is not None and not df_limit_up.empty:
-                print(f"  ✓ 获取成功，共 {len(df_limit_up)} 只涨停股")
+                print(f"  [OK] 获取成功，共 {len(df_limit_up)} 只涨停股")
                 break
         except Exception as e:
             if attempt == retry_count - 1:
-                print(f"  ✗ 获取失败: {e}")
+                print(f"  [FAIL] 获取失败: {e}")
     
     if df_limit_up is None or df_limit_up.empty:
         print("  → 尝试从数据库读取历史数据...")
@@ -70,11 +70,11 @@ def get_limit_board_statistics(retry_count: int = 3):
             df_bomb = ak.stock_zt_pool_zbgc_em(date=today)
             
             if df_bomb is not None and not df_bomb.empty:
-                print(f"  ✓ 获取成功，共 {len(df_bomb)} 只炸板股")
+                print(f"  [OK] 获取成功，共 {len(df_bomb)} 只炸板股")
                 break
         except Exception as e:
             if attempt == retry_count - 1:
-                print(f"  ✗ 获取失败: {e}")
+                print(f"  [FAIL] 获取失败: {e}")
     
     if df_bomb is None:
         df_bomb = pd.DataFrame()
@@ -206,9 +206,9 @@ def get_limit_board_statistics(retry_count: int = 3):
     # 保存到数据库
     db_manager = DatabaseManager()
     if db_manager.save_limit_board_statistics(result):
-        print("\n✓ 数据已保存到数据库")
+        print("\n[OK] 数据已保存到数据库")
     else:
-        print("\n✗ 数据保存到数据库失败")
+        print("\n[FAIL] 数据保存到数据库失败")
     
     return result
 
@@ -225,10 +225,10 @@ def main():
     statistics = get_limit_board_statistics(retry_count=3)
     
     if statistics:
-        print("\n✓ 数据获取成功！")
+        print("\n[OK] 数据获取成功！")
         return statistics
     else:
-        print("\n✗ 数据获取失败！")
+        print("\n[FAIL] 数据获取失败！")
         return None
 
 

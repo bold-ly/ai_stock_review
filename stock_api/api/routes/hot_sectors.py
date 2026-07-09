@@ -74,6 +74,9 @@ async def get_hot_sectors_analysis(
                     "downCount": int(item.get("downCount", 0)),
                     "netMoneyFlow": float(item.get("netMoneyFlow", 0)),
                     "turnover": float(item.get("turnover", 0)),
+                    "mainInflow": float(item.get("mainInflow", 0)),
+                    "mainOutflow": float(item.get("mainOutflow", 0)),
+                    "leaderStocks": item.get("leaderStocks", []),
                     "tradeDate": str(item.get("tradeDate", "")),
                     "updateTime": item.get("date", ""),
                 })
@@ -138,6 +141,20 @@ async def get_sectors_realtime(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取概念板块实时行情失败: {str(e)}")
+
+@router.get("/trend", response_model=BaseResponse)
+async def get_hot_sectors_trend(
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
+    days: int = Query(10, description="获取过去几天的趋势"),
+):
+    """
+    获取板块历史多日趋势数据（供折线图和环比计算使用）
+    """
+    try:
+        result = await hot_sectors_service.get_sectors_trend(trade_date=trade_date, days=days)
+        return BaseResponse(success=True, message="获取成功", data=result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取概念板块趋势失败: {str(e)}")
 
 
 @router.get("/{board_code}/stocks", response_model=BaseResponse)

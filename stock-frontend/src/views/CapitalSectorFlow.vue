@@ -90,6 +90,36 @@
       </div>
 
       <div class="main-grid">
+      <article class="grid-cell rank-panel">
+        <div class="rank-head">
+          <div class="rank-title red"><span></span>净流入 TOP（万）</div>
+          <span class="rank-base">（基准日 {{ mockData.rankBaseDate || '--' }}）</span>
+          <div class="rank-title green"><span></span>净流出TOP（万）</div>
+        </div>
+
+        <div class="dual-rank">
+          <div class="rank-list">
+            <div v-for="item in mockData.inflowTop" :key="item.name" class="rank-row">
+              <span class="rank-name">{{ item.name }}</span>
+              <div class="bar-track left">
+                <div class="bar red-bar" :style="{ width: barWidth(item.value) }"></div>
+              </div>
+              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
+            </div>
+          </div>
+
+          <div class="rank-list">
+            <div v-for="item in mockData.outflowTop" :key="item.name" class="rank-row out">
+              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
+              <div class="bar-track right">
+                <div class="bar green-bar" :style="{ width: barWidth(item.value) }"></div>
+              </div>
+              <span class="rank-name">{{ item.name }}</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
       <article class="grid-cell flip-panel">
         <div class="panel-header">
           <div>
@@ -119,36 +149,6 @@
             </div>
           </div>
           <div v-else class="empty-mini">暂无翻负板块</div>
-        </div>
-      </article>
-
-      <article class="grid-cell rank-panel">
-        <div class="rank-head">
-          <div class="rank-title red"><span></span>净流入 TOP（万）</div>
-          <span class="rank-base">（基准日 {{ mockData.rankBaseDate || '--' }}）</span>
-          <div class="rank-title green"><span></span>净流出TOP（万）</div>
-        </div>
-
-        <div class="dual-rank">
-          <div class="rank-list">
-            <div v-for="item in mockData.inflowTop" :key="item.name" class="rank-row">
-              <span class="rank-name">{{ item.name }}</span>
-              <div class="bar-track left">
-                <div class="bar red-bar" :style="{ width: barWidth(item.value) }"></div>
-              </div>
-              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
-            </div>
-          </div>
-
-          <div class="rank-list">
-            <div v-for="item in mockData.outflowTop" :key="item.name" class="rank-row out">
-              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
-              <div class="bar-track right">
-                <div class="bar green-bar" :style="{ width: barWidth(item.value) }"></div>
-              </div>
-              <span class="rank-name">{{ item.name }}</span>
-            </div>
-          </div>
         </div>
       </article>
       </div>
@@ -328,7 +328,7 @@
           </button>
         </div>
         <div class="detail-date">基准日 {{ query.baseDate || '--' }}</div>
-        <div class="threshold-note">缺口字段：行业涨跌%、流入/流出、个股主力净额待接入</div>
+        <div class="threshold-note">缺口字段：个股主力净额待接入</div>
         <button class="setting-btn" aria-label="表格设置">
           <el-icon><Setting /></el-icon>
         </button>
@@ -344,7 +344,6 @@
               <th>净额（万）</th>
               <th>日环比（万）</th>
               <th>领涨股%</th>
-              <th>行业涨跌%</th>
               <th>{{ query.window }}累计（万）</th>
               <th>连红/绿</th>
               <th>流入/流出（万）</th>
@@ -370,15 +369,14 @@
                 <td :class="valueClass(row.net)">{{ fmtSigned(row.net) }}</td>
                 <td :class="valueClass(row.dayDelta)">{{ fmtSigned(row.dayDelta) }}</td>
                 <td :class="valueClass(row.leaderPct)">{{ fmtSigned(row.leaderPct, 2) }}</td>
-                <td class="neutral">--</td>
                 <td :class="valueClass(row.fiveDaySum)">{{ fmtSigned(row.fiveDaySum) }}</td>
                 <td>
                   <span class="streak-pill" :class="row.streakType">{{ row.streak }}</span>
                 </td>
                 <td>
-                  <span class="neutral">--</span>
+                  <span class="rise">{{ fmtSigned(row.mainInflow) }}</span>
                   <span class="slash"> / </span>
-                  <span class="neutral">--</span>
+                  <span class="fall">{{ fmtSigned(row.mainOutflow) }}</span>
                 </td>
               </tr>
               <tr v-if="expandedSectorName === row.name" class="stock-detail-row">
@@ -408,7 +406,7 @@
                           <td>{{ formatPrice(stock.latestPrice) }}</td>
                           <td :class="valueClass(stock.changePct)">{{ fmtSigned(stock.changePct, 2) }}%</td>
                           <td>{{ formatBoardCount(stock.boardCount) }}</td>
-                          <td><span class="time-badge">{{ stock.firstTime || stock.sealTime || '--' }}</span></td>
+                          <td><span class="time-badge">{{ formatStandardTime(stock.firstTime || stock.sealTime) }}</span></td>
                           <td class="rise">{{ formatRawMoney(stock.sealAmount) }}</td>
                           <td>{{ formatStockTurnover(stock.turnover, stock.amount) }}</td>
                           <td>{{ formatPercentValue(stock.turnoverRate) }}</td>
@@ -483,7 +481,7 @@ const loading = reactive({
   limitFlow: false,
 })
 
-const windowOptions = ['近5日', '近10日', '近15日']
+const windowOptions = ['今日', '近5日', '近10日']
 const activeDetailTab = ref('all')
 const activeDetailFilter = ref('all')
 const detailPage = ref(1)
@@ -523,6 +521,7 @@ const historyDatesDesc = computed(() => availableDates.value.slice(
   selectedDateIndex.value + HISTORY_DEPTH,
 ))
 const windowDays = computed(() => {
+  if (query.window === '今日') return 1
   const matched = String(query.window || '').match(/\d+/)
   return matched ? Number(matched[0]) : 5
 })
@@ -606,6 +605,8 @@ const sectorRows = computed(() => {
       type: netWan > 0 ? 'in' : netWan < 0 ? 'out' : 'flat',
       isLimitUp: stocks.length > 0,
       abnormal: dayDelta != null && Math.abs(dayDelta) >= 200,
+      mainInflow: yuanToWan(item.mainInflow),
+      mainOutflow: yuanToWan(item.mainOutflow),
       stocks,
       raw: item,
       metricValue: query.metric === 'sum' ? yuanToWan(windowSumYi) : netWan,
@@ -862,6 +863,8 @@ function normalizeSectorList(list) {
       upCount: toNumber(item.upCount),
       downCount: toNumber(item.downCount),
       netMoneyFlow: toNumber(item.netMoneyFlow),
+      mainInflow: toNumber(item.mainInflow),
+      mainOutflow: toNumber(item.mainOutflow),
       turnover: toNumber(item.turnover),
       tradeDate: String(item.tradeDate || '').trim(),
       updateTime: String(item.updateTime || '').trim(),
@@ -932,6 +935,24 @@ function normalizeCoreLeaders(payload) {
 }
 
 function resolveSectorStocks(sector) {
+  if (Array.isArray(sector.leaderStocks) && sector.leaderStocks.length > 0) {
+    return sector.leaderStocks.map(item => ({
+      code: String(item.code || '').trim(),
+      name: String(item.name || '').trim(),
+      latestPrice: toNullableNumber(item.latestPrice || item.price),
+      changePct: toNullableNumber(item.changePct),
+      boardCount: toNumber(item.boardCount || item.limitUpCount),
+      firstTime: String(item.firstTime || '--').trim(),
+      sealTime: String(item.firstTime || '--').trim(),
+      sealAmount: toNullableNumber(item.sealAmount),
+      amount: toNullableNumber(item.amount),
+      turnover: toNullableNumber(item.turnoverYi || item.turnover),
+      turnoverRate: toNullableNumber(item.turnoverRate),
+      industry: String(item.industry || '').trim(),
+      reason: String(item.reason || '').trim(),
+    }))
+  }
+
   const sectorName = normalizeName(sector.sectorName)
   const exact = limitGroupMap.value.get(sectorName)
   const fuzzy = exact || limitGroups.value.find(group => {
@@ -1039,6 +1060,17 @@ function formatBoardCount(value) {
   return count > 0 ? `${count}板` : '--'
 }
 
+function formatStandardTime(timeStr) {
+  if (!timeStr) return '--'
+  if (timeStr.length === 6) {
+    return `${timeStr.slice(0, 2)}:${timeStr.slice(2, 4)}`
+  }
+  if (timeStr.length >= 8) {
+    return timeStr.slice(0, 5)
+  }
+  return timeStr
+}
+
 function valueClass(value) {
   if (Number(value) > 0) return 'rise'
   if (Number(value) < 0) return 'fall'
@@ -1073,23 +1105,45 @@ function toggleSectorDetail(row) {
   expandedSectorName.value = expandedSectorName.value === row.name ? '' : row.name
 }
 
+import { getHotSectorsTrend } from '@/api/hotSectors'
+
 async function ensureSectorSnapshots(dates, force = false) {
   const targetDates = dates.filter(Boolean)
-  const missingDates = force ? targetDates : targetDates.filter(date => !Array.isArray(sectorCache[date]))
-  if (!missingDates.length) return
+  if (!targetDates.length) return
+  
+  const baseDate = targetDates[0]
 
-  const responses = await Promise.allSettled(
-    missingDates.map(date => getHotSectors({ trade_date: date, limit: FETCH_LIMIT })),
-  )
-
-  responses.forEach((result, index) => {
-    const date = missingDates[index]
-    if (result.status === 'fulfilled' && result.value?.success) {
-      sectorCache[date] = normalizeSectorList(result.value.data)
+  // 1. Fetch full snapshot for baseDate
+  if (force || !Array.isArray(sectorCache[baseDate])) {
+    const res = await getHotSectors({ trade_date: baseDate, limit: FETCH_LIMIT, refresh: force })
+    if (res?.success) {
+      sectorCache[baseDate] = normalizeSectorList(res.data)
     } else {
-      sectorCache[date] = []
+      sectorCache[baseDate] = []
     }
-  })
+  }
+
+  // 2. Fetch trend data for the rest
+  const missingTrendDates = targetDates.slice(1).filter(date => !Array.isArray(sectorCache[date]))
+  if (force || missingTrendDates.length > 0) {
+    const trendRes = await getHotSectorsTrend({ trade_date: baseDate, days: targetDates.length })
+    if (trendRes?.success && trendRes.data) {
+      for (const [date, items] of Object.entries(trendRes.data)) {
+        if (date !== baseDate || !sectorCache[date]) {
+          sectorCache[date] = items.map(item => ({
+            sectorName: item.sectorName,
+            netMoneyFlow: item.netMoneyFlow,
+            rank: item.rank
+          }))
+        }
+      }
+    }
+  }
+
+  // Ensure all targetDates have at least empty arrays
+  for (const date of targetDates) {
+    if (!sectorCache[date]) sectorCache[date] = []
+  }
 }
 
 async function loadLimitGroups(forceRefresh = false) {
@@ -1185,10 +1239,16 @@ async function bootstrapPage() {
     limitQuery.baseDate = query.baseDate
     limitQuery.window = query.window
     if (query.baseDate) {
+      // 先统一拉取板块快照（避免 loadPageData 和 loadLimitFlowData 重复调）
+      await ensureSectorSnapshots(historyDatesDesc.value)
+      // 然后并发加载其余数据
       await Promise.all([
-        loadPageData(),
-        loadLimitFlowData(),
+        loadLimitGroups(),
+        loadCoreLeaders(),
+        loadLimitFlowGroups(),
       ])
+      await nextTick()
+      renderLineChart()
     }
   } catch (error) {
     console.error('bootstrap capital sector flow failed:', error)
@@ -1247,7 +1307,7 @@ function renderLineChart() {
   lineChart = lineChart || echarts.init(lineChartRef.value)
   const t = getChartTheme()
   lineChart.setOption({
-    grid: { left: 48, right: 22, top: 22, bottom: 28 },
+    grid: { left: 48, right: 22, top: 22, bottom: 28, containLabel: true },
     tooltip: chartTooltip({
       trigger: 'axis',
       valueFormatter: value => `${fmtNumber(value)} 万`,
@@ -2689,8 +2749,8 @@ onBeforeUnmount(() => {
 }
 
 .stock-detail-table td {
-  height: 34px;
-  padding: 0 6px;
+  height: auto;
+  padding: 6px 6px;
   border-bottom: 1px solid var(--dash-grid-border);
   font-size: var(--dash-content-sm);
   color: var(--dash-text-label);

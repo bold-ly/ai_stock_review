@@ -11,7 +11,7 @@ export function getSentimentData(params = {}) {
     method: 'get',
     params,
     _silent: true,
-    timeout: 900000 // 情绪数据可能需要更长时间
+    timeout: 60000 // 情绪数据可能需要更长时间
   })
 }
 

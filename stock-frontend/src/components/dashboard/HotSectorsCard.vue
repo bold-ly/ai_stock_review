@@ -189,8 +189,10 @@ async function refreshData() {
   }
 
   return await fetchWithFallback(
+    // primaryFetch: 实时API（后台静默刷新）
     () => getHotSectors({ limit: 5 }),
-    () => loadCache() ? Promise.resolve({ success: true, data: sectorList.value }) : Promise.reject(new Error('无缓存')),
+    // fallbackFetch: 同接口（服务层内部已是DB优先 + 数据来自 concept_board_daily）
+    () => getHotSectors({ limit: 5 }),
     processSectorsData
   )
 }

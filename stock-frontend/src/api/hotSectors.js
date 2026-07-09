@@ -13,7 +13,7 @@ export function getHotSectors(params = {}) {
     url: '/api/v1/hot-sectors/analysis',
     method: 'get',
     params,
-    timeout: 600000
+    timeout: 60000
   })
 }
 
@@ -31,7 +31,7 @@ export function getSectorsRealtime(params = {}) {
     url: '/api/v1/hot-sectors/realtime',
     method: 'get',
     params,
-    timeout: 300000,  // 5 分钟，实时拉取全量成分股耗时长
+    timeout: 60000,  // 5 分钟，实时拉取全量成分股耗时长
   })
 }
 
@@ -56,5 +56,21 @@ export function getBoardStocks(boardCode) {
   return request({
     url: `/api/v1/hot-sectors/${boardCode}/stocks`,
     method: 'get',
+  })
+}
+
+/**
+ * 获取板块历史多日趋势数据
+ * @param {Object} params - 查询参数
+ * @param {string} params.trade_date - 日期 (YYYY-MM-DD)
+ * @param {number} params.days - 获取过去几天的趋势
+ * @returns {Promise}
+ */
+export function getHotSectorsTrend(params = {}) {
+  return request({
+    url: '/api/v1/hot-sectors/trend',
+    method: 'get',
+    params,
+    timeout: 60000
   })
 }

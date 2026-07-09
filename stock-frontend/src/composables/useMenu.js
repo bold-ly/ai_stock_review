@@ -40,7 +40,7 @@ const menuConfig = [
     id: 'capital', label: '资金', icon: 'Money', children: [
       { id: 'capital-sector-flow', label: '板块资金流向', path: '/capital-sector-flow', icon: 'TrendCharts' },
       { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'Top' },
-      { id: 'capital-daily', label: '每日资金', path: '/capital-daily', icon: 'Timer' },
+      { id: 'capital-daily', label: '涨跌停资金', path: '/capital-daily', icon: 'Timer' },
       { id: 'capital-lhb', label: '龙虎榜数据', path: '/capital-lhb', icon: 'Rank' },
       // { id: 'capital-hot-money-lhb', label: '游资龙虎榜', path: '/capital-hot-money-lhb', icon: 'Medal' },
       { id: 'capital-hot-money-direction', label: '游资方向', path: '/capital-hot-money-direction', icon: 'Share' },

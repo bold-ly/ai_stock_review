@@ -80,7 +80,7 @@ def test_holiday_detection():
     for date_str, name in holidays_2024:
         test_date = datetime.strptime(date_str, "%Y-%m-%d")
         is_trading = is_trading_day(test_date)
-        status = "✗ 非交易日" if not is_trading else "✓ 交易日"
+        status = "[FAIL] 非交易日" if not is_trading else "[OK] 交易日"
         print(f"  {date_str} ({name}): {status}")
     
     # 测试几个工作日
@@ -94,7 +94,7 @@ def test_holiday_detection():
     for date_str, name in workdays_2024:
         test_date = datetime.strptime(date_str, "%Y-%m-%d")
         is_trading = is_trading_day(test_date)
-        status = "✓ 交易日" if is_trading else "✗ 非交易日"
+        status = "[OK] 交易日" if is_trading else "[FAIL] 非交易日"
         print(f"  {date_str} ({name}): {status}")
 
 
@@ -127,6 +127,6 @@ if __name__ == "__main__":
         print("所有测试完成！")
         print("=" * 60)
     except Exception as e:
-        print(f"\n✗ 测试失败: {e}")
+        print(f"\n[FAIL] 测试失败: {e}")
         import traceback
         traceback.print_exc()

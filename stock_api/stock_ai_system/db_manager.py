@@ -21,6 +21,7 @@ class DatabaseManager:
         """获取数据库连接"""
         try:
             connection = mysql.connector.connect(**self.config)
+            connection.autocommit = True
             return connection
         except Error as e:
             print(f"数据库连接错误: {e}")
@@ -1027,25 +1028,33 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
 
                 sql = """
                     INSERT INTO limit_timeseries 
-                    (trade_date, time_point, limit_up_count, limit_down_count)
-                    VALUES (%s, %s, %s, %s)
+                    (trade_date, time_point, limit_up_count, limit_down_count, average_price, up_count, down_5_count)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                     ON DUPLICATE KEY UPDATE
                     limit_up_count=VALUES(limit_up_count),
-                    limit_down_count=VALUES(limit_down_count)
+                    limit_down_count=VALUES(limit_down_count),
+                    average_price=VALUES(average_price),
+                    up_count=VALUES(up_count),
+                    down_5_count=VALUES(down_5_count)
                 """
 
                 cursor.execute(sql, (
                     trade_date, time_obj,
-                    point['limit_up_count'], point['limit_down_count']
+                    point['limit_up_count'], point['limit_down_count'],
+                    point.get('average_price', 0), point.get('up_count', 0),
+                    point.get('down_5_count', 0)
                 ))
 
             connection.commit()
-            cursor.close()
-            connection.close()
             return True
         except Error as e:
             print(f"保存涨跌停分时数据错误: {e}")
             return False
+        finally:
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+            if 'connection' in locals() and connection:
+                connection.close()
 
     def get_limit_timeseries(self, trade_date: date = None) -> list:
         """从数据库获取涨跌停分时数据"""
@@ -1059,7 +1068,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
 
             cursor = connection.cursor(dictionary=True)
             query = """
-                SELECT time_point, limit_up_count, limit_down_count
+                SELECT time_point, limit_up_count, limit_down_count, average_price, up_count, down_5_count
                 FROM limit_timeseries
                 WHERE trade_date = %s
                 ORDER BY time_point
@@ -1083,7 +1092,10 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                 result.append({
                     'time': time_str,
                     'limit_up_count': row['limit_up_count'],
-                    'limit_down_count': row['limit_down_count']
+                    'limit_down_count': row['limit_down_count'],
+                    'average_price': float(row.get('average_price', 0)),
+                    'up_count': row.get('up_count', 0),
+                    'down_5_count': row.get('down_5_count', 0)
                 })
 
             return result
@@ -1404,19 +1416,19 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
 
             # 先删除当天的旧数据，避免重复
             trade_date = datetime.strptime(sectors[0]['date'], '%Y-%m-%d %H:%M:%S').date()
-            cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s", (trade_date,))
+            cursor.execute("DELETE FROM hot_sectors WHERE trade_date = %s AND data_source = '同花顺'", (trade_date,))
 
             for sector in sectors:
                 trade_datetime = datetime.strptime(sector['date'], '%Y-%m-%d %H:%M:%S')
 
                 sql = """
-                    INSERT INTO hot_sectors 
+                    INSERT INTO hot_sectors
                     (trade_date, trade_time, data_source, sector_name, concept_code,
                      avg_change, limit_up_count,
                      leader_stock, leader_code, leader_change,
                      strength, stock_count, `rank`, up_count, down_count,
-                     net_money_flow, turnover)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     net_money_flow, turnover, main_inflow, main_outflow)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """
 
                 cursor.execute(sql, (
@@ -1428,6 +1440,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     sector['stock_count'], sector.get('rank', 0),
                     sector.get('up_count', 0), sector.get('down_count', 0),
                     sector.get('net_money_flow', 0), sector.get('turnover', 0),
+                    sector.get('main_inflow', 0), sector.get('main_outflow', 0),
                 ))
 
             connection.commit()
@@ -1569,7 +1582,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
     def save_volume_trend_data(self, trend_data: list) -> bool:
         """保存成交额趋势数据"""
         if not trend_data:
-            print("  ✗ 趋势数据为空，无法保存")
+            print("  [FAIL] 趋势数据为空，无法保存")
             return False
 
         print(f"  → 开始保存 {len(trend_data)} 条趋势数据到数据库...")
@@ -1577,7 +1590,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
         try:
             connection = self.get_connection()
             if not connection:
-                print("  ✗ 数据库连接失败")
+                print("  [FAIL] 数据库连接失败")
                 return False
 
             cursor = connection.cursor()
@@ -1625,18 +1638,18 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                         data_point.get('total_volume', 0)
                     ))
                     saved_count += 1
-                    print(f"    ✓ 保存 {trade_date}: 总成交额 {data_point.get('total_volume', 0):.2f}亿")
+                    print(f"    [OK] 保存 {trade_date}: 总成交额 {data_point.get('total_volume', 0):.2f}亿")
                 except Exception as e:
-                    print(f"    ✗ 保存第 {i + 1} 条数据失败: {e}")
+                    print(f"    [FAIL] 保存第 {i + 1} 条数据失败: {e}")
 
             connection.commit()
             cursor.close()
             connection.close()
 
-            print(f"  ✓ 成功保存 {saved_count}/{len(trend_data)} 条趋势数据")
+            print(f"  [OK] 成功保存 {saved_count}/{len(trend_data)} 条趋势数据")
             return saved_count > 0
         except Error as e:
-            print(f"  ✗ 保存成交额趋势数据错误: {e}")
+            print(f"  [FAIL] 保存成交额趋势数据错误: {e}")
             return False
 
     def get_volume_trend_data(self, days: int = 10) -> list:
@@ -2240,8 +2253,8 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                      avg_change, limit_up_count,
                      leader_stock, leader_code, leader_change,
                      strength, stock_count, `rank`, up_count, down_count,
-                     net_money_flow, turnover)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     net_money_flow, turnover, main_inflow, main_outflow)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """
 
                 cursor.execute(sql, (
@@ -2260,6 +2273,8 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     int(item.get("downCount", 0)),
                     item.get("mainNetFlow", 0),
                     item.get("turnover", 0),
+                    item.get("mainInflow", 0),
+                    item.get("mainOutflow", 0),
                 ))
 
             connection.commit()
@@ -2314,6 +2329,8 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     "leaderChange": float(row.get("leader_change", 0)),
                     "turnover": float(row.get("turnover", 0)),
                     "mainNetFlow": float(row.get("net_money_flow", 0)),
+                    "mainInflow": float(row.get("main_inflow", 0)),
+                    "mainOutflow": float(row.get("main_outflow", 0)),
                     "strength": str(row.get("strength", "轮动")),
                     "limitUpCount": int(row.get("limit_up_count", 0)),
                     "tradeDate": str(row.get("trade_date", "")),
@@ -2348,8 +2365,9 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                  ten_day_change, board_index, up_count, down_count, limit_up_count,
                  leader_stock, leader_code, leader_change,
                  laggard_stock, laggard_code, laggard_change,
-                 net_money_flow, five_day_flow, ten_day_flow, stock_count)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 net_money_flow, main_inflow, main_outflow,
+                 five_day_flow, ten_day_flow, stock_count)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """
             for item in items:
                 cursor.execute(sql, (
@@ -2371,6 +2389,8 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     item.get("laggardCode", ""),
                     item.get("laggardChange", 0),
                     item.get("netMoneyFlow", 0),
+                    item.get("mainInflow", 0),
+                    item.get("mainOutflow", 0),
                     item.get("fiveDayFlow", 0),
                     item.get("tenDayFlow", 0),
                     item.get("stockCount", 0),
@@ -2434,6 +2454,8 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     "laggardCode": str(row.get("laggard_code", "")),
                     "laggardChange": float(row.get("laggard_change", 0)),
                     "netMoneyFlow": float(row.get("net_money_flow", 0)),
+                    "mainInflow": float(row.get("main_inflow", 0)),
+                    "mainOutflow": float(row.get("main_outflow", 0)),
                     "fiveDayFlow": float(row.get("five_day_flow", 0)),
                     "tenDayFlow": float(row.get("ten_day_flow", 0)),
                     "stockCount": int(row.get("stock_count", 0)),

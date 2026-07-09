@@ -10,36 +10,30 @@
           <VolumeCard ref="volumeCardRef" />
         </div>
         <div class="grid-cell">
-          <DistributionCard ref="distributionCardRef" />
+          <SentimentCard ref="sentimentCardRef" />
         </div>
         <div class="grid-cell">
-          <SentimentCard ref="sentimentCardRef" />
+          <LimitBoardEffectCard ref="limitBoardEffectCardRef" />
         </div>
       </div>
 
-      <!-- 扩展模块（可折叠） -->
-      <el-collapse v-model="expandedPanels" class="expand-section">
-        <el-collapse-item title="涨停强度分析" name="limit-board">
-          <div class="expand-grid-panel dashboard-grid-panel">
-            <div class="grid-cell">
-              <LimitBoardCard ref="limitBoardCardRef" />
-            </div>
-            <div class="grid-cell">
-              <LimitBoardEffectCard ref="limitBoardEffectCardRef" />
-            </div>
-          </div>
-        </el-collapse-item>
-        <el-collapse-item title="热点题材看板" name="hot-sectors">
-          <div class="expand-grid-panel dashboard-grid-panel">
-            <div class="grid-cell">
-              <HotSectorsCard ref="hotSectorsCardRef" />
-            </div>
-            <div class="grid-cell">
-              <CoreLeaderCard ref="coreLeaderCardRef" />
-            </div>
-          </div>
-        </el-collapse-item>
-      </el-collapse>
+      <div class="expand-grid-panel dashboard-grid-panel" style="margin-bottom: 24px;">
+        <div class="grid-cell">
+          <LimitBoardCard ref="limitBoardCardRef" />
+        </div>
+        <div class="grid-cell">
+          <DistributionCard ref="distributionCardRef" />
+        </div>
+      </div>
+
+      <div class="expand-grid-panel dashboard-grid-panel">
+        <div class="grid-cell">
+          <HotSectorsCard ref="hotSectorsCardRef" />
+        </div>
+        <div class="grid-cell">
+          <CoreLeaderCard ref="coreLeaderCardRef" />
+        </div>
+      </div>
     </el-main>
   </div>
 </template>
@@ -65,7 +59,6 @@ import CoreLeaderCard from '@/components/dashboard/CoreLeaderCard.vue'
 
 // 响应式数据
 const updateTime = ref('')
-const expandedPanels = ref(['limit-board', 'hot-sectors'])
 
 // 组件引用
 const indexCardRef = ref(null)
@@ -90,7 +83,7 @@ const updateCurrentTime = () => {
   })
 }
 
-// 刷新所有数据（并行加载）
+// 刷新所有数据（DB优先策略下响应极快，全部并行加载）
 const refreshAllData = async () => {
   try {
     const components = [
@@ -104,7 +97,6 @@ const refreshAllData = async () => {
       { ref: coreLeaderCardRef, name: '核心龙头数据' }
     ]
 
-    // 并行发起所有请求，互不阻塞
     const promises = components.map(component =>
       component.ref.value?.refreshData
         ? component.ref.value.refreshData()
@@ -112,7 +104,6 @@ const refreshAllData = async () => {
             .catch(err => ({ name: component.name, status: 'rejected', error: err }))
         : Promise.resolve({ name: component.name, status: 'skipped' })
     )
-
     const results = await Promise.allSettled(promises)
     const settled = results.map(r => r.status === 'fulfilled' ? r.value : { name: 'unknown', status: 'rejected' })
 
@@ -298,52 +289,7 @@ onUnmounted(() => {
   margin-top: auto;
 }
 
-.expand-section {
-  margin-top: 24px;
-  background: transparent;
-  border: none;
-}
 
-.expand-section :deep(.el-collapse) {
-  border: none;
-}
-
-.expand-section :deep(.el-collapse-item) {
-  margin-bottom: 20px;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--card-bg-color);
-  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
-}
-
-.expand-section :deep(.el-collapse-item:last-child) {
-  margin-bottom: 0;
-}
-
-.expand-section :deep(.el-collapse-item__header) {
-  background-color: var(--card-bg-color);
-  border-radius: 0;
-  padding: 0 20px;
-  height: 52px;
-  line-height: 52px;
-  font-weight: 600;
-  font-size: var(--dash-card-title);
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-  color: var(--text-color-primary);
-}
-
-.expand-section :deep(.el-collapse-item__wrap) {
-  border: none;
-}
-
-.expand-section :deep(.el-collapse-item__content) {
-  background-color: var(--card-bg-color);
-  border-radius: 0;
-  padding: 0;
-  color: var(--text-color-primary);
-}
 
 /* 响应式适配 */
 @media (max-width: 768px) {

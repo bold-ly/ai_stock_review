@@ -71,36 +71,44 @@ class IndexHotMoneyService:
             return None
 
     async def get_market_increase_data(self, date: str, days: int, sub_tab: str) -> Dict[str, Any]:
-        """获取市场总涨幅分析数据（市场详情/市场涨幅）"""
+        """获取市场总涨幅分析数据（市场详情/市场涨幅）— DB优先，API兜底"""
         logger.info(f"获取市场总涨幅数据: date={date}, days={days}, sub_tab={sub_tab}")
 
-        # ── 真实数据 ─────────────────────────────────────────
+        db = self.db_manager
+
+        # ── 1. 优先读 DB 缓存（调度器每10分钟写入）─────────────────
+        if db:
+            cached = await db.get_market_increase_cache(date, days, sub_tab)
+            if cached and cached.get("items"):
+                logger.info(f"从 DB 缓存获取市场总涨幅: {len(cached['items'])} 条 ({date}, {days}d/{sub_tab})")
+                return cached
+
+            # 尝试回退查找最近已缓存交易日
+            fallback_dates = get_trading_days(date, count=7)
+            for fallback_date in reversed(fallback_dates):
+                if fallback_date == date:
+                    continue
+                cached = await db.get_market_increase_cache(fallback_date, days, sub_tab)
+                if cached and cached.get("items"):
+                    logger.info(f"回退到缓存日期 {fallback_date}, 返回 {len(cached['items'])} 条")
+                    return cached
+
+        # ── 2. DB 无数据，回退到实时 API ──────────────────────────
         if _REAL_DATA_AVAILABLE:
             try:
                 result = await fetch_market_increase_data(
                     date=date, days=days, sub_tab=sub_tab,
-                    db_manager=self.db_manager,
+                    db_manager=db,
                 )
                 if result and result.get("items"):
-                    logger.info(f"真实数据返回 {len(result['items'])} 条")
+                    logger.info(f"实时API返回 {len(result['items'])} 条")
                     return result
             except Exception as e:
                 logger.error(f"从数据源获取市场总涨幅数据失败: {e}")
 
-            # 尝试回退查找最近已缓存交易日
-            db = self.db_manager
-            if db:
-                fallback_dates = get_trading_days(date, count=7)
-                for fallback_date in reversed(fallback_dates):
-                    if fallback_date == date:
-                        continue
-                    cached = await db.get_market_increase_cache(fallback_date, days, sub_tab)
-                    if cached and cached.get("items"):
-                        logger.info(f"回退到缓存日期 {fallback_date}, 返回 {len(cached['items'])} 条")
-                        return cached
-            logger.warning(f"精确日期查询及回退查找缓存均失败，将回退到 Mock (date={date})")
+        logger.warning(f"DB缓存和实时API均失败，回退到 Mock (date={date})")
 
-        # ── Fallback 到 Mock 数据 ───────────────────────────
+        # ── 3. 最终 Fallback 到 Mock 数据 ─────────────────────────
         dates = get_trading_days(date, count=days)
         date_range_str = f"{dates[0]} 至 {dates[-1]}" if dates else date
         if sub_tab == 'details':

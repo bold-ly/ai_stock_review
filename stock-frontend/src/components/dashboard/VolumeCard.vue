@@ -292,10 +292,10 @@ const fetchData = async () => {
   }
 
   return await fetchWithFallback(
-    // 主源：DB 直读（调度器每1分钟写入，保证最新）
-    () => getVolumeDataFromDB(),
-    // 回退：实时API
+    // primaryFetch: 实时API（DB无数据时兜底 + 后台静默刷新）
     () => getVolumeData(),
+    // fallbackFetch: DB 直读（优先使用，调度器每3分钟写入）
+    () => getVolumeDataFromDB(),
     processVolumeData
   )
 }

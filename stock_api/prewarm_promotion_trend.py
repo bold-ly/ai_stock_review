@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 # 添加 stock_ai_system 到路径
 sys.path.append(os.path.abspath(os.path.dirname(__file__)))
 sys.path.append(os.path.join(os.path.abspath(os.path.dirname(__file__)), 'stock_ai_system'))
-from db_manager_async_mysql import AsyncDatabaseManager
+from stock_ai_system.db_manager_async import AsyncDatabaseManager
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)

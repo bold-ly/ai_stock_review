@@ -70,7 +70,7 @@ class VolumeService:
                 existing_data = await self.db_manager.get_market_volume_data(trade_date=today)
                 if existing_data:
                     logger.info("从数据库获取到今日数据(纯读库)")
-                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=30)
+                    dashboard_cache.set(cache_key, existing_data)
                     return existing_data
             except Exception as e:
                 logger.warning(f"从数据库获取今日数据失败: {e}")
@@ -81,7 +81,7 @@ class VolumeService:
             result = await asyncio.to_thread(analyze_market_volume, 3)
             if result:
                 # 更新缓存
-                dashboard_cache.set(cache_key, result, ttl_seconds=30)
+                dashboard_cache.set(cache_key, result)
                 # 保存到数据库
                 try:
                     await self.db_manager.save_market_volume_data(result)

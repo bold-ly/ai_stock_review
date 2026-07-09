@@ -44,7 +44,29 @@ async def lifespan(app: FastAPI):
     logger.info(f"版本: {settings.VERSION}")
     logger.info(f"API文档地址: http://{settings.HOST}:{settings.PORT}/docs")
 
-    # 1. 创建异步数据库连接池
+    # 1. 确保数据库存在（独立连接，不依赖连接池）
+    import asyncmy
+    try:
+        conn = await asyncmy.connect(
+            host=settings.DB_HOST,
+            port=settings.DB_PORT,
+            user=settings.DB_USER,
+            password=settings.DB_PASSWORD,
+            charset="utf8mb4",
+            connect_timeout=10,
+        )
+        async with conn.cursor() as cursor:
+            await cursor.execute(
+                f"CREATE DATABASE IF NOT EXISTS `{settings.DB_NAME}` "
+                f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            )
+        conn.close()
+        logger.info(f"数据库 {settings.DB_NAME} 已确认存在")
+    except Exception as e:
+        logger.error(f"创建数据库失败: {e}")
+        raise
+
+    # 2. 创建异步数据库连接池（此时数据库已存在）
     from stock_ai_system.db_manager_async import init_async_db
     try:
         await init_async_db(

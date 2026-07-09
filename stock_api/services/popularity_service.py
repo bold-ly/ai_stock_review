@@ -83,15 +83,11 @@ class PopularityService:
             # 加载概念映射
             concept_map = load_concept_map()
 
-            # 东方财富 — AKShare（同步），走线程池
+            # 东方财富 + 同花顺 — 并发拉取
             loop = _asyncio.get_event_loop()
-            em_data = await loop.run_in_executor(
-                None, fetch_eastmoney_hot_rank,
-            )
-            await _asyncio.sleep(_random.uniform(0.3, 0.8))
-
-            # 同花顺 — 异步 HTTP，直接 await
-            ths_data = await fetch_tonghuashun_hot_rank(concept_map=concept_map)
+            em_task = loop.run_in_executor(None, fetch_eastmoney_hot_rank)
+            ths_task = fetch_tonghuashun_hot_rank(concept_map=concept_map)
+            em_data, ths_data = await _asyncio.gather(em_task, ths_task)
 
             # 价格交叉补全
             em_price_map = {s['code']: s['price'] for s in em_data if s.get('price')}

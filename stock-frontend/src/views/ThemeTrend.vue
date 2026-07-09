@@ -206,12 +206,14 @@ const handleSizeChange = (size) => {
 const fetchData = async () => {
   scatterLoading.value = true
   tableLoading.value = true
-  
+  sectorsLoading.value = true
+
   try {
-    // 并行获取散点图和表格数据（两者数据源相同，后端会并发拉取）
-    const [scatterRes, tableRes] = await Promise.all([
+    // 并行获取散点图、表格、板块列表（三者无依赖，后端均有缓存）
+    const [scatterRes, tableRes, sectorsRes] = await Promise.all([
       getThemeTrendScatter(currentDate.value),
-      getThemeTrendTable(currentDate.value)
+      getThemeTrendTable(currentDate.value),
+      getThemeTrendSectors()
     ])
 
     // 处理散点图数据
@@ -229,9 +231,7 @@ const fetchData = async () => {
       }))
     }
 
-    // 获取可用板块列表（供折线图多选框使用）
-    sectorsLoading.value = true
-    const sectorsRes = await getThemeTrendSectors()
+    // 板块列表
     if (sectorsRes.success && sectorsRes.data) {
       availableSectors.value = sectorsRes.data
     }

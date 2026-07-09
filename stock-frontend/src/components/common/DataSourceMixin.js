@@ -2,10 +2,10 @@ import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 
 /**
- * 数据源处理混入（竞速模式）
+ * 数据源处理混入（先 DB 后实时策略）
  *
- * 主API和DB API同时发起，谁先返回就用谁，不再串行等待。
- * DB API 通常 50-200ms 返回，远快于实时API，因此页面加载速度大幅提升。
+ * 优先从 DB 缓存加载（快速首屏），后台静默触发实时 API 刷新缓存。
+ * 仅在 DB 无数据时才等待实时 API 返回。
  */
 export function useDataSource() {
   const dataSourceInfo = ref('')
@@ -22,20 +22,21 @@ export function useDataSource() {
   }
 
   /**
-   * 竞速模式数据获取
+   * DB 优先模式数据获取
    *
-   * 主数据源（实时API）和回退数据源（DB API）同时发起，
-   * 取最先返回的成功结果。任一失败则自动等待另一个。
+   * 1. 先尝试 DB 缓存（fallbackFetch），通常 50-200ms 返回
+   * 2. DB 有数据 → 立即渲染，同时后台静默调用实时 API 预热缓存
+   * 3. DB 无数据 → 等待实时 API（primaryFetch）返回
    *
-   * @param {Function} primaryFetch  - 主数据源（实时数据）
-   * @param {Function} fallbackFetch - 回退数据源（DB缓存）
+   * @param {Function} primaryFetch  - 主数据源（实时数据，用于后台预热）
+   * @param {Function} fallbackFetch - 回退数据源（DB缓存，优先使用）
    * @param {Function} processData   - 数据处理函数
    * @param {Object}   options       - 配置选项
    */
   const fetchWithFallback = async (primaryFetch, fallbackFetch, processData, options = {}) => {
     const {
-      primaryTimeout = 8000,   // 主数据源超时（竞速模式下可缩短）
-      fallbackTimeout = 8000,  // 回退数据源超时
+      primaryTimeout = 15000,   // 主数据源超时
+      fallbackTimeout = 10000,  // 回退数据源超时（DB 应该很快，10s 足够）
       showLoading = true,
     } = options
 
@@ -64,30 +65,41 @@ export function useDataSource() {
       }
     }
 
-    // 同时启动两个请求
-    const pPrimary = safeFetch(primaryFetch, primaryTimeout, '实时')
-    const pFallback = safeFetch(fallbackFetch, fallbackTimeout, '数据库')
+    // Step 1: 优先从 DB 缓存获取
+    const dbResult = await safeFetch(fallbackFetch, fallbackTimeout, '数据库')
 
-    // 竞速：取最先成功的；若失败则自动等待另一个
-    const result = await Promise.race([
-      pPrimary.then(r => r || pFallback),
-      pFallback.then(r => r || pPrimary),
-    ])
+    if (dbResult) {
+      // DB 命中 → 立即返回，同时后台静默触发实时 API 刷新
+      dataSourceInfo.value = '数据库缓存'
 
-    if (result) {
-      const isFromDB = result.source === '数据库'
-      dataSourceInfo.value = isFromDB ? '数据库缓存' : '实时数据'
-
-      const processed = processData(result.data, isFromDB)
+      // 后台预热：不阻塞返回，静默调用实时 API 保持 DB 新鲜
+      safeFetch(primaryFetch, primaryTimeout, '实时').then(realtimeResult => {
+        if (realtimeResult) {
+          console.debug('[DataSource] 后台实时数据刷新成功')
+        }
+      }).catch(() => {})
 
       if (showLoading) {
         loading.value = false
       }
 
-      return processed
+      return processData(dbResult.data, true)
     }
 
-    // 两个数据源全部失败
+    // Step 2: DB 无数据（冷启动），等待实时 API
+    const realtimeResult = await safeFetch(primaryFetch, primaryTimeout, '实时')
+
+    if (realtimeResult) {
+      dataSourceInfo.value = '实时数据'
+
+      if (showLoading) {
+        loading.value = false
+      }
+
+      return processData(realtimeResult.data, false)
+    }
+
+    // Step 3: 两个数据源全部失败
     if (showLoading) {
       loading.value = false
     }

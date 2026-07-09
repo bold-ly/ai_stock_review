@@ -94,14 +94,14 @@ def get_market_distribution(retry_count: int = 3):
                 df = source['func']()
                 
                 if df is None or df.empty:
-                    print(f"✗ {source['name']}接口返回数据为空")
+                    print(f"[FAIL] {source['name']}接口返回数据为空")
                     if attempt < retry_count - 1:
                         continue
                     else:
                         print(f"  尝试下一个接口...")
                         break
                 
-                print(f"✓ 使用 {source['name']} 接口获取成功！")
+                print(f"[OK] 使用 {source['name']} 接口获取成功！")
                 print(f"  原始数据: {len(df)} 只股票")
                 print()
                 
@@ -121,14 +121,14 @@ def get_market_distribution(retry_count: int = 3):
                 # 保存到数据库
                 db_manager = DatabaseManager()
                 if db_manager.save_market_distribution(distribution):
-                    print("\n✓ 数据已保存到数据库")
+                    print("\n[OK] 数据已保存到数据库")
                 else:
-                    print("\n✗ 数据保存到数据库失败")
+                    print("\n[FAIL] 数据保存到数据库失败")
                 
                 return distribution
                 
             except Exception as e:
-                print(f"✗ {source['name']}接口失败 (尝试 {attempt + 1}/{retry_count}): {e}")
+                print(f"[FAIL] {source['name']}接口失败 (尝试 {attempt + 1}/{retry_count}): {e}")
                 if attempt < retry_count - 1:
                     continue
                 else:
@@ -136,15 +136,15 @@ def get_market_distribution(retry_count: int = 3):
                     break
     
     # 所有数据源都失败，尝试从数据库读取
-    print("✗ 所有数据源都无法获取数据，尝试从数据库读取...")
+    print("[FAIL] 所有数据源都无法获取数据，尝试从数据库读取...")
     db_manager = DatabaseManager()
     distribution = db_manager.get_market_distribution()
     if distribution:
-        print("✓ 从数据库读取到历史数据")
+        print("[OK] 从数据库读取到历史数据")
         print_distribution_summary(distribution)
         return distribution
     
-    print("✗ 数据库中也没有可用数据")
+    print("[FAIL] 数据库中也没有可用数据")
     return None
 
 

@@ -52,40 +52,67 @@ class HotSectorsService:
 
             result = None
 
-            # 1. 优先读旧分析数据 (hot_sectors 表)
-            raw = await self.db_manager.get_hot_sectors(
+            # 1. 优先读 concept_board_daily（调度器每3分钟写入的最新数据）
+            result = await self.db_manager.get_concept_board_daily(
                 trade_date=target_date, limit=limit
             )
-            if raw:
-                result = self._normalize_from_hot_sectors(raw)
+            if result:
+                # 补充领涨/领跌股信息
+                leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
+                if leader_map:
+                    for item in result:
+                        code = item.get("sectorCode", "")
+                        stocks = leader_map.get(code, {})
+                        if "leaderStocks" in stocks and stocks["leaderStocks"]:
+                            item["leaderStocks"] = stocks.get("leaderStocks", [])
+                            item["laggardStocks"] = stocks.get("laggardStocks", [])
+                            item["leaderStock"] = stocks["leaderStocks"][0]["name"]
+                            item["leaderCode"] = stocks["leaderStocks"][0]["code"]
+                            item["leaderChange"] = stocks["leaderStocks"][0]["changePct"]
 
-            # 2. fallback: concept_board_snapshot (hot_sectors 表 with data_source filter)
+                # get_concept_board_daily 不包含 strength，需计算
+                self._enrich_strength(result)
+                # 补充动态重算涨停家数
+                await self._enrich_limit_up_counts(result)
+
+            # 2. fallback: 概念板块快照 (hot_sectors 表，旧版缓存)
             if not result:
                 result = await self.db_manager.get_concept_board_snapshot(
                     trade_date=target_date, limit=limit
                 )
-
-            # 3. fallback: concept_board_daily (新表)
-            if not result:
-                result = await self.db_manager.get_concept_board_daily(
-                    trade_date=target_date, limit=limit
-                )
                 if result:
-                    # 获取并拼接领涨股信息
+                    # 补充领涨/领跌股信息
                     leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
                     if leader_map:
                         for item in result:
                             code = item.get("sectorCode", "")
                             stocks = leader_map.get(code, {})
-                            if "leaderStocks" in stocks and stocks["leaderStocks"]:
-                                item["leaderStock"] = stocks["leaderStocks"][0]["name"]
-                                item["leaderCode"] = stocks["leaderStocks"][0]["code"]
-                                item["leaderChange"] = stocks["leaderStocks"][0]["changePct"]
-                    
-                    # get_concept_board_daily 不包含 strength，需计算
-                    self._enrich_strength(result)
+                            item["leaderStocks"] = stocks.get("leaderStocks", [])
+                            item["laggardStocks"] = stocks.get("laggardStocks", [])
+                            if item["leaderStocks"]:
+                                item["leaderStock"] = item["leaderStocks"][0]["name"]
+                                item["leaderCode"] = item["leaderStocks"][0]["code"]
+                                item["leaderChange"] = item["leaderStocks"][0]["changePct"]
+
                     # 补充动态重算涨停家数
                     await self._enrich_limit_up_counts(result)
+
+            # 3. fallback: 旧分析数据 (hot_sectors 表，同花顺数据源)
+            if not result:
+                raw = await self.db_manager.get_hot_sectors(
+                    trade_date=target_date, limit=limit
+                )
+                if raw:
+                    result = self._normalize_from_hot_sectors(raw)
+
+                    # Fetch limit-up stocks mapping
+                    leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
+                    if leader_map:
+                        for item in result:
+                            code = item.get("sectorCode", "")
+                            stocks = leader_map.get(code, {})
+                            item["leaderStocks"] = stocks.get("leaderStocks", [])
+                            item["laggardStocks"] = stocks.get("laggardStocks", [])
 
             return result
         except Exception as e:
@@ -111,6 +138,8 @@ class HotSectorsService:
                 "strength": str(row.get("strength", "轮动")),
                 "turnover": float(row.get("turnover", 0)),
                 "netMoneyFlow": float(row.get("net_money_flow", 0)),
+                "mainInflow": float(row.get("main_inflow") or 0),
+                "mainOutflow": float(row.get("main_outflow") or 0),
                 "rank": int(row.get("rank", 0)),
                 "tradeDate": str(row.get("trade_date", "")),
             })
@@ -242,9 +271,31 @@ class HotSectorsService:
             logger.warning(f"获取概念板块历史数据失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
 
+    async def get_sectors_trend(
+        self, trade_date: str = None, days: int = 10
+    ) -> Dict[str, Any]:
+        """
+        获取概念板块历史趋势数据（折线图使用）
+        返回过去的几天的数据字典： { "YYYY-MM-DD": [ {sectorName, netMoneyFlow, rank}, ... ] }
+        """
+        if not self.db_manager:
+            return {}
+        try:
+            if trade_date:
+                target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+            else:
+                target_date = datetime.now().date()
+            
+            result = await self.db_manager.get_concept_board_trend(target_date, days)
+            return result
+        except Exception as e:
+            logger.warning(f"获取概念板块趋势数据失败: {e}")
+            return {}
+
     async def get_board_stocks(self, board_code: str) -> Dict[str, Any]:
         """
         获取指定概念板块的成分股列表（含实时行情，按涨跌幅降序）
+        内存缓存 300s，避免同一板块展开时重复调API
 
         参数:
             board_code: 板块代码，如 BK0890
@@ -254,9 +305,21 @@ class HotSectorsService:
                       circulatingMarketCap, totalMarketCap, industry, region}, ...],
              total: int, boardName: str}
         """
+        from core.cache_utils import dashboard_cache
+
+        cache_key = f"board_stocks:{board_code}"
+        cached = dashboard_cache.get(cache_key)
+        if cached:
+            logger.info(f"板块成分股命中缓存: {board_code} ({len(cached.get('items', []))} 只)")
+            return cached
+
         try:
             from stock_ai_system.eastmoney_api import fetch_board_constituent_stocks
-            return await fetch_board_constituent_stocks(board_code)
+            result = await fetch_board_constituent_stocks(board_code)
+            if result and result.get("items"):
+                dashboard_cache.set(cache_key, result, ttl_seconds=300)
+                logger.info(f"板块成分股缓存写入: {board_code} ({len(result['items'])} 只)")
+            return result
         except Exception as e:
             logger.error(f"获取板块成分股失败 ({board_code}): {e}")
             return {"items": [], "total": 0, "boardName": ""}
@@ -317,9 +380,9 @@ class HotSectorsService:
         """
         通过涨停池+概念映射计算每个板块的真实涨停家数，直接修改 items
 
-        数据源:
-            - get_ztgc_today() → 当日涨停股票列表 (AKShare)
-            - stock_concept_map.json → 股票代码→概念名称映射
+        数据源优先级:
+            1. limit_up_stocks 表 (DB缓存，调度器每5分钟刷新)
+            2. get_ztgc_today() (AKShare实时拉取，兜底)
         """
         if not items:
             return
@@ -329,15 +392,35 @@ class HotSectorsService:
             from stock_ai_system.concept_map_cache import load_concept_map, build_concept_map_via_eastmoney
             from collections import defaultdict
 
-            # 1. 获取涨停股票列表
-            zt_stocks = get_ztgc_today()
-            if not zt_stocks:
-                logger.info("涨停池为空（非交易时间或API异常），涨停家数均为 0")
+            # 1. 获取涨停股票代码列表（DB优先）
+            zt_codes = []
+            today = datetime.now().date()
+            try:
+                db_stocks = await self.db_manager.get_limit_up_stocks(trade_date=today)
+                if db_stocks:
+                    zt_codes = [str(s.get("code", "")).strip() for s in db_stocks if s.get("code")]
+                    logger.info(f"涨停家数聚合: 从 DB 获取 {len(zt_codes)} 只涨停股")
+            except Exception as e:
+                logger.warning(f"从 DB 获取涨停股失败: {e}")
+
+            # 2. DB 为空时回退到 AKShare
+            if not zt_codes:
+                import asyncio as _asyncio
+                zt_stocks = await _asyncio.to_thread(get_ztgc_today)
+                if not zt_stocks:
+                    logger.info("涨停池为空（非交易时间或API异常），涨停家数均为 0")
+                    for item in items:
+                        item["limitUpCount"] = 0
+                    return
+                zt_codes = [str(s.get("代码", "")).strip() for s in zt_stocks if s.get("代码")]
+                logger.info(f"涨停家数聚合: 从 AKShare 获取 {len(zt_codes)} 只涨停股")
+
+            if not zt_codes:
                 for item in items:
                     item["limitUpCount"] = 0
                 return
 
-            # 2. 加载概念映射 {code: [概念名, ...]}
+            # 3. 加载概念映射 {code: [概念名, ...]}
             concept_map = load_concept_map()
             if not concept_map:
                 logger.warning("概念映射为空或已过期，触发后台重建...")
@@ -348,7 +431,7 @@ class HotSectorsService:
                         item["limitUpCount"] = 0
                     return
 
-            # 3. 构建板块名→代码查找表
+            # 4. 构建板块名→代码查找表
             name_to_code = {}
             for item in items:
                 name = item.get("sectorName", "")
@@ -356,11 +439,10 @@ class HotSectorsService:
                 if name and code:
                     name_to_code[name] = code
 
-            # 4. 遍历涨停股，按板块聚合计数
+            # 5. 遍历涨停股代码，按板块聚合计数
             board_count = defaultdict(int)
             matched = 0
-            for stock in zt_stocks:
-                stock_code = str(stock.get("代码", "")).strip()
+            for stock_code in zt_codes:
                 if not stock_code:
                     continue
                 concepts = concept_map.get(stock_code, [])
@@ -373,12 +455,12 @@ class HotSectorsService:
                 if stock_matched:
                     matched += 1
 
-            # 5. 注入到每个 item
+            # 6. 注入到每个 item
             for item in items:
                 code = item.get("sectorCode", "")
                 item["limitUpCount"] = board_count.get(code, 0)
 
-            total_zt = len(zt_stocks)
+            total_zt = len(zt_codes)
             board_with_zt = sum(1 for c in board_count.values() if c > 0)
             logger.info(
                 f"涨停家数聚合完成: {total_zt} 只涨停股, "
