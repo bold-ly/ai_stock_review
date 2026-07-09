@@ -1,7 +1,6 @@
 <template>
-  <div class="anomaly-monitor" v-loading.body="loading">
-    <!-- 页面头部 -->
-    <div class="page-header">
+  <div class="anomaly-monitor anomaly-monitor-page" v-loading.body="loading">
+    <header class="page-header">
       <h1 class="page-title">严重偏离监控</h1>
       <div class="header-right">
         <span class="update-time">更新于: {{ updateTime }}</span>
@@ -13,64 +12,63 @@
           @click="refreshAll"
         />
       </div>
-    </div>
+    </header>
 
-    <!-- 卡片区骨架屏 -->
-    <div v-if="loading && cards.length === 0" class="cards-grid">
-      <div v-for="i in 8" :key="i" class="card-skeleton">
-        <el-skeleton animated>
-          <template #template>
-            <div style="padding: 16px;">
-              <div style="display: flex; justify-content: space-between; margin-bottom: 14px;">
-                <el-skeleton-item variant="text" style="width: 40%;" />
-                <el-skeleton-item variant="text" style="width: 15%;" />
-              </div>
-              <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;">
-                <div v-for="j in 4" :key="j" style="text-align: center;">
-                  <el-skeleton-item variant="text" style="width: 60%; margin: 0 auto 4px;" />
-                  <el-skeleton-item variant="text" style="width: 80%; margin: 0 auto;" />
+    <section class="data-panel">
+      <div class="cards-section">
+        <div class="section-header">
+          <h2 class="section-title">监控概览</h2>
+        </div>
+
+        <div v-if="loading && cards.length === 0" class="cards-grid">
+          <div v-for="i in 8" :key="i" class="card-skeleton">
+            <el-skeleton animated>
+              <template #template>
+                <div style="padding: 14px;">
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                    <el-skeleton-item variant="text" style="width: 40%;" />
+                    <el-skeleton-item variant="text" style="width: 15%;" />
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px;">
+                    <div v-for="j in 4" :key="j" style="text-align: center;">
+                      <el-skeleton-item variant="text" style="width: 60%; margin: 0 auto 4px;" />
+                      <el-skeleton-item variant="text" style="width: 80%; margin: 0 auto;" />
+                    </div>
+                  </div>
+                  <el-skeleton-item variant="text" style="width: 50%;" />
                 </div>
-              </div>
-              <el-skeleton-item variant="text" style="width: 50%;" />
-            </div>
-          </template>
-        </el-skeleton>
+              </template>
+            </el-skeleton>
+          </div>
+        </div>
+
+        <div v-else-if="cards.length > 0" class="cards-grid">
+          <AnomalyCard
+            v-for="card in cards"
+            :key="card.code"
+            :card="card"
+            @click="handleCardClick(card)"
+          />
+        </div>
+
+        <div v-else class="empty-state">
+          <el-empty description="暂无监控数据" />
+        </div>
       </div>
-    </div>
 
-    <!-- 卡片区 -->
-    <div v-else class="cards-grid">
-      <AnomalyCard
-        v-for="card in cards"
-        :key="card.code"
-        :card="card"
-        @click="handleCardClick(card)"
-      />
-    </div>
-
-    <!-- 空数据 -->
-    <div v-if="!loading && cards.length === 0" class="empty-state">
-      <el-empty description="暂无监控数据" />
-    </div>
-
-    <!-- 双栏表格区 -->
-    <div class="tables-section">
       <div class="tables-grid">
-        <MonitorPoolTable
-          :list="monitorPoolList"
-          :total="monitorPoolTotal"
-        />
-        <AbnormalRadarTable
-          :list="radarRankList"
-        />
+        <div class="table-col">
+          <MonitorPoolTable
+            :list="monitorPoolList"
+            :total="monitorPoolTotal"
+          />
+        </div>
+        <div class="table-col">
+          <AbnormalRadarTable :list="radarRankList" />
+        </div>
       </div>
-    </div>
 
-    <!-- 免责声明 -->
-    <div class="disclaimer">
-      本报告由AI辅助生成，数据来源于公开资讯整理。内容仅供参考，不构成任何投资建议。<br>
-      市场有风险，投资需谨慎。请独立判断并自行承担风险。
-    </div>
+    </section>
   </div>
 </template>
 
@@ -108,8 +106,8 @@ async function loadApiData() {
     updateTime.value = cardsRes.data.updateTime || formatNow()
   }
   if (poolRes.success) {
-    monitorPoolList.value = (poolRes.data.list || []).slice(0, 5)
-    monitorPoolTotal.value = poolRes.data.total || 0
+    monitorPoolList.value = poolRes.data.list || []
+    monitorPoolTotal.value = poolRes.data.total || monitorPoolList.value.length
   }
   if (radarRes.success) {
     radarRankList.value = (radarRes.data.list || []).slice(0, 5)
@@ -134,7 +132,6 @@ async function refreshAll() {
 }
 
 function handleCardClick(card) {
-  // 预留：跳转至个股详情页
   console.log('点击卡片:', card.code, card.name)
 }
 
@@ -144,95 +141,152 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.anomaly-monitor {
-  padding: 20px;
-  min-height: 100vh;
+.anomaly-monitor-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
   background-color: var(--page-bg-color);
 }
 
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
 .page-title {
-  font-size: 20px;
-  font-weight: 600;
+  font-size: var(--dash-card-title);
+  font-weight: 700;
   color: var(--text-color-primary);
   margin: 0;
 }
 
 .update-time {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .refresh-btn {
-  border: 1px solid var(--border-color-lighter);
-  background: var(--dash-tab-bg);
-  transition: color 0.3s;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--dash-grid-border);
+  background: var(--dash-box-bg);
+  color: var(--dash-link);
+  transition: color 0.3s, border-color 0.3s;
 }
 
-.card-skeleton {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-}
-
-.disclaimer {
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-color-secondary);
-  line-height: 1.8;
-  padding-bottom: 16px;
-}
-/* 页面头部 */
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
+.refresh-btn:hover {
+  color: var(--text-color-primary);
+  border-color: var(--dash-grid-border-accent);
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
-.refresh-btn:hover {
-  color: #409eff;
+.data-panel {
+  min-width: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
+.cards-section {
+  padding: 16px 18px 18px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+}
+
+.section-header {
+  margin-bottom: 14px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: calc(var(--dash-card-title) + 4px);
+  font-weight: 700;
+  color: var(--text-color-primary);
 }
 
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
-  margin-bottom: 28px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.card-skeleton {
+  min-width: 0;
+  background: var(--dash-box-bg);
+  border: 2px solid var(--dash-grid-border);
+  border-radius: 8px;
 }
 
 .empty-state {
-  margin-bottom: 24px;
-}
-
-.tables-section {
-  margin-bottom: 24px;
+  padding: 24px 0 8px;
 }
 
 .tables-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-width: 0;
+  align-items: stretch;
 }
-@media (max-width: 1200px) {
+
+.table-col {
+  min-width: 0;
+}
+
+.table-col:first-child {
+  border-right: 1px dashed var(--dash-link);
+}
+
+@media (max-width: 1400px) {
   .cards-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1100px) {
+  .cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 768px) {
+  .anomaly-monitor-page {
+    padding: 12px;
+  }
+
   .cards-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .tables-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-col:first-child {
+    border-right: none;
+    border-bottom: 1px dashed var(--dash-link);
   }
 }
 </style>

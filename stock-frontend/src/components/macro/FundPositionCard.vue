@@ -12,49 +12,15 @@
           </el-icon>
           <span class="header-title">公募基金整体仓位</span>
         </div>
-        <span class="hover-show-detail" @click.stop="handleClick">查看详情</span>
       </div>
     </template>
-    
-    <div class="stat-container">
-      <div class="stat-item" @click.stop="handleClick">
-        <div class="stat-top">
-          <span class="stat-name">股票型基金</span>
-          <span class="stat-icon">📈</span>
-        </div>
-        <div class="stat-value">87.5%</div>
-        <div class="stat-change up">
-          <el-icon><CaretTop /></el-icon> +0.8%
-        </div>
-      </div>
-      
-      <div class="stat-item" @click.stop="handleClick">
-        <div class="stat-top">
-          <span class="stat-name">混合型基金</span>
-          <span class="stat-icon">📊</span>
-        </div>
-        <div class="stat-value">72.3%</div>
-        <div class="stat-change up">
-          <el-icon><CaretTop /></el-icon> +1.2%
-        </div>
-      </div>
+
+    <div class="macro-chart-panel chart-only">
+      <div class="panel-title">股票型 · 混合型仓位走势</div>
+      <div class="chart-empty">演示数据待接入，暂无走势图</div>
     </div>
   </el-card>
 </template>
-
-<script setup>
-import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
-
-const emit = defineEmits(['show-detail'])
-
-const handleClick = () => {
-  emit('show-detail', {
-    type: 'fund-position',
-    title: '股票型基金详情',
-    icon: 'PieChart'
-  })
-}
-</script>
 
 <style scoped>
 .stat-card {
@@ -65,7 +31,6 @@ const handleClick = () => {
 
 .card-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   font-weight: bold;
 }
@@ -80,75 +45,16 @@ const handleClick = () => {
   font-size: 20px;
 }
 
-.header-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+.chart-only {
+  cursor: default;
 }
 
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 12px;
-  color: #409eff;
-  cursor: pointer;
-}
-
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
-}
-
-.stat-container {
-  display: flex;
-  gap: 16px;
-}
-
-.stat-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.stat-item:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-}
-
-.stat-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.stat-name {
-  font-size: 15px;
-  color: var(--text-color-regular);
-}
-
-.stat-icon {
-  font-size: 16px;
-}
-
-.stat-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: var(--dash-number);
-  margin-bottom: 8px;
-  font-family: Arial, sans-serif;
-}
-
-.stat-change {
-  font-size: 14px;
+.chart-empty {
+  height: 280px;
   display: flex;
   align-items: center;
-  font-weight: bold;
+  justify-content: center;
+  color: var(--dash-text-muted);
+  font-size: var(--macro-body, 21px);
 }
-
-.up { color: #f56c6c; }
-.down { color: #67c23a; }
 </style>

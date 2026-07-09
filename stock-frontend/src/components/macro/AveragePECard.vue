@@ -1,5 +1,5 @@
 <template>
-  <el-card class="macro-card stat-card" shadow="hover">
+  <el-card class="macro-card stat-card" shadow="hover" v-loading="loading">
     <template #header>
       <div class="card-header">
         <div class="header-left">
@@ -11,48 +11,49 @@
           </el-icon>
           <span class="header-title">加权平均市盈率</span>
         </div>
-        <span class="hover-show-detail" @click.stop="handleClick">查看详情</span>
       </div>
     </template>
-    
-    <div class="stat-container">
-      <div class="stat-item" @click.stop="handleClick">
-        <div class="stat-top">
-          <span class="stat-name">上交所PE</span>
-          <span class="stat-icon">CN</span>
-        </div>
-        <div class="stat-value">13.6</div>
-        <div class="stat-change down">
-          <el-icon><CaretBottom /></el-icon> -0.15
-        </div>
-      </div>
-      
-      <div class="stat-item" @click.stop="handleClick">
-        <div class="stat-top">
-          <span class="stat-name">深交所PE</span>
-          <span class="stat-icon">CN</span>
-        </div>
-        <div class="stat-value">23.8</div>
-        <div class="stat-change down">
-          <el-icon><CaretBottom /></el-icon> -0.28
-        </div>
-      </div>
+
+    <div class="macro-chart-panel chart-only">
+      <div class="panel-title">上交所 PE · 深交所 PE</div>
+      <MacroMiniChart
+        v-if="chartSeries.length"
+        :dates="chartDates"
+        :full-dates="chartFullDates"
+        :series="chartSeries"
+        :area="false"
+        :show-legend="true"
+        :show-x-axis="true"
+        large
+        height="280px"
+      />
+      <div v-else class="chart-empty">暂无 PE 走势数据</div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
 
-const emit = defineEmits(['show-detail'])
+const props = defineProps({
+  charts: { type: Object, default: () => ({}) },
+  loading: { type: Boolean, default: false }
+})
 
-const handleClick = () => {
-  emit('show-detail', {
-    type: 'valuation-pe',
-    title: '上交所市盈率',
-    icon: 'DataAnalysis'
-  })
-}
+const chartDates = computed(() => props.charts?.pe_sh?.dates || props.charts?.pe_sz?.dates || [])
+const chartFullDates = computed(() => props.charts?.pe_sh?.fullDates || props.charts?.pe_sz?.fullDates || [])
+
+const chartSeries = computed(() => {
+  const list = []
+  if (props.charts?.pe_sh?.values?.length) {
+    list.push({ name: '上证PE', values: props.charts.pe_sh.values, color: '#409eff' })
+  }
+  if (props.charts?.pe_sz?.values?.length) {
+    list.push({ name: '深证PE', values: props.charts.pe_sz.values, color: '#67c23a' })
+  }
+  return list
+})
 </script>
 
 <style scoped>
@@ -64,7 +65,6 @@ const handleClick = () => {
 
 .card-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   font-weight: bold;
 }
@@ -79,77 +79,16 @@ const handleClick = () => {
   font-size: 20px;
 }
 
-.header-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+.chart-only {
+  cursor: default;
 }
 
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 12px;
-  color: #409eff;
-  cursor: pointer;
-}
-
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
-}
-
-.stat-container {
-  display: flex;
-  gap: 16px;
-}
-
-.stat-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.stat-item:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-}
-
-.stat-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.stat-name {
-  font-size: 15px;
-  color: var(--text-color-regular);
-}
-
-.stat-icon {
-  font-size: 14px;
-  font-weight: bold;
-  color: var(--text-color-secondary);
-}
-
-.stat-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: var(--dash-number);
-  margin-bottom: 8px;
-  font-family: Arial, sans-serif;
-}
-
-.stat-change {
-  font-size: 14px;
+.chart-empty {
+  height: 280px;
   display: flex;
   align-items: center;
-  font-weight: bold;
+  justify-content: center;
+  color: var(--dash-text-muted);
+  font-size: var(--macro-body, 21px);
 }
-
-.up { color: #f56c6c; }
-.down { color: #67c23a; }
 </style>

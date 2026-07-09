@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def _parse_board_stats(stats_str: str) -> str:
-    """解析涨停统计，如 '3月3日' -> '3天3板'"""
+    """解析涨停统计，如 '3月3日' -> '3天3板'，'6/6' 原样保留"""
     if not stats_str or stats_str == '-':
         return '--'
     stats_str = str(stats_str).strip()
@@ -27,6 +27,8 @@ def _parse_board_stats(stats_str: str) -> str:
     if m:
         n, m_days = m.groups()
         return f"{m_days}天{n}板"
+    if re.match(r'^\d+/\d+$', stats_str):
+        return stats_str
     return stats_str
 
 
@@ -75,6 +77,66 @@ def _to_billion_yuan(val) -> float:
 
 class HotSectorGrowthService:
     """热点板块涨幅数据服务"""
+
+    # 与连板龙头模块保持一致：过滤非题材标签
+    _NOISE_CONCEPTS = {
+        "中证500", "中证1000", "中证A500", "中证100", "中证200", "中证800",
+        "深成500", "深成100", "上证380", "上证180", "上证50", "上证1500",
+        "富时罗素", "MSCI中国", "创业板综", "科创板综", "创业板50",
+        "沪股通", "深股通", "港股通", "沪深300", "中盘成长", "大盘成长",
+        "融资融券", "转债标的", "趋势股", "中盘股", "小盘股", "大盘股",
+        "超大盘股", "百元股", "低价股", "高息股", "破净股", "中字头",
+        "昨日涨停", "昨日涨停_含一字", "昨日炸板", "昨日高振幅", "昨日高换手",
+        "昨日低换手", "昨日涨停连板", "昨日强势", "昨日弱势", "昨日跌停",
+        "昨日实体涨停", "昨日一字涨停", "百日新高", "历史新高", "近期新高",
+        "近期新低", "最近多板", "最近涨停", "最近跌停", "昨日非涨停",
+        "东方财富热股", "专精特新", "QFII重仓", "基金重仓", "社保重仓",
+        "机构重仓", "券商重仓", "昨日触板",
+    }
+
+    @classmethod
+    def _filter_concepts(cls, concepts: List[str]) -> List[str]:
+        if not concepts:
+            return []
+        return [c for c in concepts if c and c not in cls._NOISE_CONCEPTS]
+
+    @staticmethod
+    def _extract_reason(item: Dict, db_mode: bool = False) -> str:
+        if db_mode:
+            return str(item.get("reason", "") or "").strip()
+        return str(
+            item.get("涨停原因")
+            or item.get("涨停原因类别")
+            or item.get("涨停解析")
+            or ""
+        ).strip()
+
+    @staticmethod
+    def _build_explanation(
+        reason: str,
+        limit_stat: str,
+        board_count,
+        industry: str,
+        concepts: List[str],
+    ) -> str:
+        """涨停解读：优先东财涨停原因，否则拼接连板/行业/概念信息"""
+        if reason and reason not in ("-", "--"):
+            return reason
+
+        parts = []
+        days_boards = _parse_board_stats(limit_stat)
+        if days_boards and days_boards != "--":
+            parts.append(days_boards)
+        else:
+            boards_fmt = _format_consecutive_boards(board_count)
+            if boards_fmt != "--":
+                parts.append(boards_fmt)
+
+        if industry and industry not in ("", "-", "--"):
+            parts.append(f"所属{industry}板块")
+        if concepts:
+            parts.append(f"涉及{'、'.join(concepts[:3])}概念")
+        return "，".join(parts) if parts else "--"
 
     @property
     def db_manager(self):
@@ -196,18 +258,24 @@ class HotSectorGrowthService:
             change_pct = _safe_float(item.get("涨跌幅"))
             latest_price = _safe_float(item.get("最新价"))
 
-            # sector: 优先概念映射 → fallback 行业
-            sector = self._get_sector(code, concept_map, item)
+            limit_stat = str(item.get("涨停统计", "")).strip()
+            board_count = item.get("连板数")
+            industry = str(item.get("所属行业", "")).strip()
+            concepts = self._filter_concepts(concept_map.get(code, []))
+            reason = self._extract_reason(item)
+            days_boards = _parse_board_stats(limit_stat)
+            consecutive = _format_consecutive_boards(board_count)
 
             result.append({
                 "stockCode": code,
                 "stockName": name,
-                "sector": sector,
-                "explanation": "--",
+                "sector": "、".join(concepts[:5]) if concepts else (industry if industry and industry != "-" else "--"),
+                "sectors": concepts[:8],
+                "explanation": self._build_explanation(reason, limit_stat, board_count, industry, concepts),
                 "limitPrice": round(latest_price, 2),
                 "changePct": round(change_pct, 2),
-                "daysBoards": _parse_board_stats(item.get("涨停统计", "")),
-                "consecutiveBoards": _format_consecutive_boards(item.get("连板数")),
+                "daysBoards": days_boards,
+                "consecutiveBoards": consecutive,
                 "circulatingMarketCap": _to_billion_yuan(item.get("流通市值")),
                 "firstSealTime": _format_seal_time(item.get("首次封板时间")),
                 "turnoverRate": round(_safe_float(item.get("换手率")), 2),
@@ -223,18 +291,24 @@ class HotSectorGrowthService:
         for item in db_items:
             code = str(item.get("code", "")).strip()
 
-            # sector: 优先概念映射 → fallback 行业
-            sector = self._get_sector(code, concept_map, item, db_mode=True)
+            limit_stat = str(item.get("limit_stat", "")).strip()
+            board_count = item.get("board_count")
+            industry = str(item.get("industry", "")).strip()
+            concepts = self._filter_concepts(concept_map.get(code, []))
+            reason = self._extract_reason(item, db_mode=True)
+            days_boards = _parse_board_stats(limit_stat)
+            consecutive = _format_consecutive_boards(board_count)
 
             result.append({
                 "stockCode": code,
                 "stockName": str(item.get("name", "")).strip(),
-                "sector": sector,
-                "explanation": "--",
+                "sector": "、".join(concepts[:5]) if concepts else (industry if industry and industry != "-" else "--"),
+                "sectors": concepts[:8],
+                "explanation": self._build_explanation(reason, limit_stat, board_count, industry, concepts),
                 "limitPrice": round(_safe_float(item.get("latest_price")), 2),
                 "changePct": round(_safe_float(item.get("change_pct")), 2),
-                "daysBoards": _parse_board_stats(item.get("limit_stat", "")),
-                "consecutiveBoards": _format_consecutive_boards(item.get("board_count")),
+                "daysBoards": days_boards,
+                "consecutiveBoards": consecutive,
                 "circulatingMarketCap": _to_billion_yuan(item.get("circulation_value")),
                 "firstSealTime": _format_seal_time(item.get("first_limit_time")),
                 "turnoverRate": round(_safe_float(item.get("turnover_rate")), 2),
@@ -264,7 +338,7 @@ class HotSectorGrowthService:
                 "seal_amount": _safe_float(item.get("封板资金")),
                 "circulation_value": _safe_float(item.get("流通市值")),
                 "industry": str(item.get("所属行业", "")).strip(),
-                "reason": "",
+                "reason": self._extract_reason(item),
             })
         return records
 

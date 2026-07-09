@@ -19,7 +19,7 @@
             :min="1"
             :max="60"
             controls-position="right"
-            class="direction-days-input"
+            class="direction-days-input dash-days-input"
           />
         </div>
         <div class="toolbar-right">
@@ -82,17 +82,10 @@ import {
 import DirectionStatsCards from '@/components/capital/DirectionStatsCards.vue'
 import DirectionSectorTable from '@/components/capital/DirectionSectorTable.vue'
 import DirectionDetailPanel from '@/components/capital/DirectionDetailPanel.vue'
+import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
-const getTodayDate = () => {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-const currentDate = ref(getTodayDate())
-const statDays = ref(10)
+const currentDate = ref(getLatestDate())
+const statDays = ref(DEFAULT_QUERY_DAYS)
 
 const statsData = ref([])
 const sectorData = ref([])
@@ -103,7 +96,7 @@ const loadingSectors = ref(false)
 const loadingDetail = ref(false)
 
 const setLatest = () => {
-  currentDate.value = getTodayDate()
+  currentDate.value = getLatestDate()
   refreshData()
 }
 

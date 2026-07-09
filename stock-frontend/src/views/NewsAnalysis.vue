@@ -158,10 +158,12 @@ import EventChain from '@/components/news/EventChain.vue'
 import CycleSentiment from '@/components/news/CycleSentiment.vue'
 import IndustryTrends from '@/components/news/IndustryTrends.vue'
 
+import { getLatestDate } from '@/utils/dateDefaults'
+
 const loading = ref(false)
 const aiData = ref(null)
 const updateTime = ref('')
-const selectedDate = ref(formatDate(new Date()))
+const selectedDate = ref(getLatestDate())
 
 const expandedModules = reactive({
   overview: true,
@@ -174,7 +176,7 @@ const expandedModules = reactive({
 let silentTimer = null
 
 const dateShortcut = computed(() => {
-  if (selectedDate.value === formatDate(new Date())) return 'today'
+  if (selectedDate.value === getLatestDate()) return 'today'
   if (selectedDate.value === getRelativeDate(-1)) return 'yesterday'
   return 'custom'
 })

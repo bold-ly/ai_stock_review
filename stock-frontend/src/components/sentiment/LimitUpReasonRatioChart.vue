@@ -1,10 +1,20 @@
 <template>
-  <div ref="chartRef" style="width: 100%; height: 100%;"></div>
+  <div class="sentiment-chart-root sentiment-chart-root--sm" ref="chartRef"></div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, watch, shallowRef } from 'vue'
 import * as echarts from 'echarts'
+import {
+  sentimentXAxis,
+  sentimentYAxis,
+  sentimentLegend,
+  sentimentStackedTooltip,
+  formatMultiSeriesTooltip,
+  sentimentGrid,
+  setupSentimentChart,
+  wrapSentimentOption,
+} from './chartCommon'
 
 const props = defineProps({
   data: {
@@ -14,17 +24,22 @@ const props = defineProps({
 })
 
 const chartRef = ref(null)
-let chartInstance = null
-let resizeObserver = null
+const chartInstance = shallowRef(null)
 
-const initChart = () => {
+const palette = [
+  '#ff4d4f', '#ff9f40', '#ffc53d', '#a0d911', '#36cfc9',
+  '#40a9ff', '#9254de', '#f759ab', '#b3e19d', '#722ed1',
+  '#69c0ff', '#ff9c6e', '#d3adf7', '#ffadd2', '#87e8de',
+]
+
+const renderChart = () => {
   if (!chartRef.value) return
-  if (!chartInstance) {
-    chartInstance = echarts.init(chartRef.value)
+  if (!chartInstance.value) {
+    chartInstance.value = echarts.init(chartRef.value)
   }
-  
-  if (!props.data || !props.data.dates) {
-    chartInstance.clear()
+
+  if (!props.data?.dates?.length) {
+    chartInstance.value.clear()
     return
   }
 
@@ -33,80 +48,37 @@ const initChart = () => {
     type: 'line',
     smooth: true,
     stack: 'Total',
-    areaStyle: {},
+    areaStyle: { opacity: 0.35 },
     emphasis: { focus: 'series' },
-    data: item.data
+    data: item.data,
   }))
 
   const legendData = (props.data.series || []).map(item => item.name)
 
-  const option = {
-    color: [
-      '#ff4d4f', '#ff9f40', '#ffc53d', '#a0d911', '#36cfc9', 
-      '#40a9ff', '#9254de', '#f759ab', '#b3e19d', '#722ed1', 
-      '#69c0ff', '#ff9c6e', '#d3adf7', '#ffadd2', '#87e8de'
-    ],
-    tooltip: {
-      trigger: 'axis',
+  chartInstance.value.setOption(wrapSentimentOption({
+    color: palette,
+    tooltip: sentimentStackedTooltip({
       axisPointer: { type: 'cross', label: { backgroundColor: '#6a7985' } },
-      formatter: function (params) {
-        let res = `<div>${params[0].axisValue}</div>`
-        params.forEach(param => {
-          const val = Number(param.value).toFixed(2)
-          res += `<div>${param.marker} ${param.seriesName}: ${val}%</div>`
-        })
-        return res
-      }
-    },
-    legend: {
-      data: legendData,
-      bottom: 0,
-      type: 'scroll'
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '15%',
-      containLabel: true
-    },
-    xAxis: [
-      {
-        type: 'category',
-        boundaryGap: false,
-        data: props.data.dates,
-        axisLabel: { rotate: 45 }
-      }
-    ],
-    yAxis: [
-      {
-        type: 'value',
-        name: '占比',
-        max: 100,
-        axisLabel: { formatter: '{value}%' }
-      }
-    ],
-    series: series
-  }
-
-  chartInstance.setOption(option)
+      formatter: (params) => formatMultiSeriesTooltip(params, { unit: '%', columns: 2, minValue: 0.01 }),
+    }),
+    legend: sentimentLegend(legendData),
+    grid: sentimentGrid({ bottom: '26%', top: '10%' }),
+    xAxis: sentimentXAxis(props.data.dates, { boundaryGap: false }),
+    yAxis: sentimentYAxis({ name: '占比', max: 100, axisLabel: { formatter: '{value}%' } }),
+    series,
+  }), true)
 }
 
-watch(() => props.data, () => {
-  initChart()
-}, { deep: true })
+watch(() => props.data, () => renderAndResize(), { deep: true })
 
-onMounted(() => {
-  initChart()
-  resizeObserver = new ResizeObserver(() => {
-    if (chartInstance) chartInstance.resize()
-  })
-  if (chartRef.value) {
-    resizeObserver.observe(chartRef.value)
-  }
-})
-
-onUnmounted(() => {
-  if (resizeObserver) resizeObserver.disconnect()
-  if (chartInstance) chartInstance.dispose()
-})
+const { renderAndResize } = setupSentimentChart(chartRef, () => chartInstance.value, renderChart)
 </script>
+
+<style scoped>
+.sentiment-chart-root {
+  width: 100%;
+  height: 380px;
+  min-height: 380px;
+  border-radius: 8px;
+}
+</style>

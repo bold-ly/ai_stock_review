@@ -1,46 +1,45 @@
 <template>
-  <el-card class="macro-card dxy-card" shadow="hover">
+  <el-card class="macro-card dxy-card" shadow="hover" v-loading="loading">
     <div class="dxy-header">
       <div class="header-left">
         <span class="icon-us">us</span>
         <span class="header-title">美元指数 DXY</span>
       </div>
-      <div class="header-right">
-        <span class="header-tag">震荡</span>
-        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
-      </div>
     </div>
     <div class="dxy-body">
-      <div class="dxy-value">99.65</div>
-      <div class="dxy-desc">
-        <span>今开 99.75</span>
-        <span class="divider">|</span>
-        <span>昨收 99.75</span>
-        <span class="divider">|</span>
-        <span>振幅 0.34%</span>
-      </div>
+      <MacroMiniChart
+        v-if="chart.values?.length"
+        :dates="chart.dates"
+        :full-dates="chart.fullDates"
+        :values="chart.values"
+        color="#f5c747"
+        height="220px"
+        :area="false"
+        :show-x-axis="true"
+      />
+      <div v-else class="chart-empty">暂无 DXY 走势数据</div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-const emit = defineEmits(['show-detail'])
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
 
-const handleHeaderClick = () => {
-  emit('show-detail', {
-    type: 'forex',
-    title: '美元指数详情',
-    icon: 'Money'
-  })
-}
+const props = defineProps({
+  data: { type: Object, default: null },
+  chart: { type: Object, default: () => ({ dates: [], values: [] }) },
+  loading: { type: Boolean, default: false }
+})
+
+const chart = computed(() => props.chart || { dates: [], fullDates: [], values: [] })
 </script>
 
 <style scoped>
 .dxy-card {
-  background-color: var(--macro-dxy-bg);
+  background: var(--macro-dxy-bg);
   color: var(--macro-dxy-text);
-  border: none;
-  border-radius: 8px;
+  border-radius: var(--macro-inner-radius, 8px);
   height: 100%;
 }
 
@@ -48,7 +47,7 @@ const handleHeaderClick = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 8px;
 }
 
 .header-left {
@@ -57,63 +56,28 @@ const handleHeaderClick = () => {
 }
 
 .icon-us {
-  font-size: 16px;
-  font-weight: bold;
+  font-size: var(--macro-dxy-icon, 17px);
+  font-weight: 700;
   font-style: italic;
-  margin-right: 8px;
-  background-color: rgba(255, 255, 255, 0.1);
-  padding: 2px 6px;
+  margin-right: 10px;
+  background-color: var(--macro-dxy-icon-bg);
+  color: var(--macro-dxy-text);
+  padding: 3px 8px;
   border-radius: 4px;
 }
 
 .header-title {
-  font-size: 18px;
-  font-weight: bold;
+  font-size: var(--macro-card-title, 22px);
+  font-weight: 700;
+  color: var(--macro-dxy-text);
 }
 
-.header-right {
+.chart-empty {
+  height: 220px;
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.header-tag {
-  background-color: rgba(230, 162, 60, 0.2);
-  color: #e6a23c;
-  padding: 2px 8px;
-  border-radius: 12px;
+  justify-content: center;
   font-size: 14px;
-  font-weight: bold;
-}
-
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 12px;
-  color: #409eff;
-  cursor: pointer;
-}
-
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
-}
-
-.dxy-value {
-  font-size: 36px;
-  font-weight: bold;
-  margin-bottom: 12px;
-  font-family: Arial, sans-serif;
-}
-
-.dxy-desc {
-  font-size: 15px;
-  color: var(--macro-dxy-subtext);
-  display: flex;
-  align-items: center;
-}
-
-.divider {
-  margin: 0 8px;
-  color: #4a5468;
+  opacity: 0.75;
 }
 </style>

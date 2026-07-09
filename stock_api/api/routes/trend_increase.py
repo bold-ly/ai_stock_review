@@ -54,7 +54,7 @@ async def get_sector_stocks(
 @router.get("/sector-curve", response_model=BaseResponse)
 async def get_sector_curve(
     endDate: Optional[str] = Query(None, description="截止日期 YYYY-MM-DD"),
-    days: int = Query(30, ge=5, le=60, description="天数范围"),
+    days: int = Query(15, ge=5, le=60, description="天数范围"),
     keyword: str = Query("", description="搜索关键词（板块名模糊匹配）"),
 ):
     """

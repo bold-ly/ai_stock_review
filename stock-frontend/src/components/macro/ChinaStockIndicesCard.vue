@@ -92,9 +92,9 @@ const indices = ref([
 }
 
 .header-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+  font-size: var(--macro-card-title, 22px);
+  font-weight: 700;
+  color: var(--dash-text-label);
 }
 
 .hover-show-detail {
@@ -132,10 +132,10 @@ const indices = ref([
 }
 
 .index-logo {
-  font-size: 14px;
-  color: var(--text-color-secondary);
+  font-size: var(--macro-label, 16px);
+  color: var(--dash-text-sub);
   margin-bottom: 8px;
-  font-weight: bold;
+  font-weight: 700;
   height: 16px;
   display: flex;
   align-items: center;
@@ -143,21 +143,21 @@ const indices = ref([
 }
 
 .index-name {
-  font-size: 14px;
-  color: var(--text-color-regular);
+  font-size: var(--macro-label, 16px);
+  color: var(--dash-text-sub);
   margin-bottom: 8px;
 }
 
 .index-value {
-  font-size: 20px;
-  font-weight: bold;
+  font-size: var(--macro-value-md, 26px);
+  font-weight: 700;
   color: var(--dash-number);
   margin-bottom: 8px;
   font-family: Arial, sans-serif;
 }
 
 .index-change {
-  font-size: 14px;
+  font-size: var(--macro-change, 16px);
   display: flex;
   align-items: center;
   font-weight: bold;

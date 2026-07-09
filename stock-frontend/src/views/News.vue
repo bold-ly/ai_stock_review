@@ -172,14 +172,16 @@ import * as echarts from 'echarts'
 import 'echarts-wordcloud'
 import { getChartTheme, chartLegend, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
 
+import { getLatestDate } from '@/utils/dateDefaults'
+
 // 数据
 const overview = ref({})
 const topNegative = ref([])
 const isLoading = ref(false)
 
 // 日期筛选
-const selectedDate = ref(null)
-const queryDate = ref('')
+const selectedDate = ref(getLatestDate())
+const queryDate = ref(getLatestDate())
 
 // 词云图独立控制
 const keywordSearch = ref('')
@@ -201,17 +203,9 @@ const sentimentColors = {
   negative: '#F56C6C'
 }
 
-function getTodayStr() {
-  const d = new Date()
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
 function ensureQueryDate() {
   if (!queryDate.value) {
-    queryDate.value = getTodayStr()
+    queryDate.value = getLatestDate()
   }
   selectedDate.value = queryDate.value
 }
@@ -221,7 +215,7 @@ function onDateChange(val) {
     queryDate.value = val
     fetchData()
   } else {
-    queryDate.value = getTodayStr()
+    queryDate.value = getLatestDate()
     selectedDate.value = queryDate.value
     fetchData()
   }
@@ -461,14 +455,14 @@ function refreshTrendChart() {
 }
 
 const onNewsRefresh = async (e) => {
-  queryDate.value = getTodayStr()
+  queryDate.value = getLatestDate()
   selectedDate.value = queryDate.value
   await fetchData()
   if (e.detail?.done) e.detail.done()
 }
 
 onMounted(() => {
-  queryDate.value = getTodayStr()
+  queryDate.value = getLatestDate()
   selectedDate.value = queryDate.value
   fetchData()
   window.addEventListener('resize', handleResize)

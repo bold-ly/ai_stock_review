@@ -58,13 +58,9 @@ import { getHotMoneyList } from '@/api/hotMoney'
 
 const emit = defineEmits(['select'])
 
-const getYesterday = () => {
-  const date = new Date()
-  date.setDate(date.getDate() - 1) // 把日期减去 1 天
-  return date.toISOString().split('T')[0]
-}
+import { getLatestDate } from '@/utils/dateDefaults'
 
-const queryDate = ref(getYesterday())
+const queryDate = ref(getLatestDate())
 const keyword = ref('')
 const listData = ref([])
 const activeName = ref('')

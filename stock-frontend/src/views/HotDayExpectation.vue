@@ -1,11 +1,11 @@
 ﻿<template>
   <div class="hot-day-expectation-page">
     <!-- 顶部控制栏 -->
-    <div class="control-bar">
+    <header class="page-header control-bar">
       <div class="control-left">
         <div class="control-pill date-pill">
-          <el-icon class="muted"><Filter /></el-icon>
-          <span class="muted">选择日期</span>
+          <el-icon class="field-icon"><Filter /></el-icon>
+          <span class="field-label">选择日期</span>
           <el-date-picker
             v-model="query.date"
             type="date"
@@ -22,11 +22,11 @@
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
       </div>
-    </div>
+    </header>
 
     <!-- 预期热点 卡片 -->
-    <section class="table-panel module-card">
-      <div class="table-header">
+    <section class="table-panel">
+      <div class="panel-header">
         <h3 class="table-title">
           <el-icon class="title-icon text-orange"><MagicStick /></el-icon>
           预期热点
@@ -68,8 +68,8 @@
     </section>
 
     <!-- 每日新闻热点个股 卡片 -->
-    <section class="table-panel module-card mt-16">
-      <div class="table-header">
+    <section class="table-panel">
+      <div class="panel-header">
         <h3 class="table-title">
           <el-icon class="title-icon text-blue"><Document /></el-icon>
           每日新闻热点个股
@@ -146,8 +146,10 @@ const props = defineProps({
   }
 })
 
+import { getLatestDate } from '@/utils/dateDefaults'
+
 const query = ref({
-  date: ''
+  date: getLatestDate()
 })
 
 const loadingExpected = ref(false)
@@ -255,14 +257,7 @@ const formatIncrease = (val) => {
   return `${num > 0 ? '+' : ''}${num.toFixed(2)}%`
 }
 
-// 获取今天的日期字符串 YYYY-MM-DD
-const todayStr = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 onMounted(() => {
-  query.value.date = todayStr()
   if (props.isPreview) return
   handleRefresh()
 })
@@ -270,19 +265,35 @@ onMounted(() => {
 
 <style scoped>
 .hot-day-expectation-page {
-  min-height: 100%;
-  padding: 20px;
+  flex-shrink: 0;
+  min-height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  box-sizing: border-box;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-/* ===== 控制栏 ===== */
+.page-header,
+.table-panel {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
+}
+
 .control-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 18px;
+  padding: 18px 22px;
 }
 
 .control-left {
@@ -296,22 +307,26 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 18px;
-  border-radius: 19px;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  box-shadow: 0 2px 8px rgba(42, 56, 89, 0.04);
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
 }
 
-.muted {
-  color: var(--text-color-secondary);
-  font-size: 14px;
+.field-icon {
+  color: var(--dash-link);
+}
+
+.field-label {
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .base-date-picker {
-  width: 130px;
+  width: 140px;
 }
 
 .base-date-picker :deep(.el-input__wrapper) {
@@ -322,41 +337,37 @@ onMounted(() => {
 
 .base-date-picker :deep(.el-input__inner) {
   color: var(--text-color-primary);
-  font-weight: 600;
-  font-size: 14px;
+  font-weight: 700;
+  font-size: var(--dash-content);
 }
 
 .action-btn {
-  height: 38px;
-  border-radius: 19px;
+  height: 42px;
+  border-radius: 20px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--dash-content-sm);
   padding: 0 22px;
 }
 
-/* ===== 表格面板 ===== */
-.module-card {
-  border-radius: 12px;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 20px;
-  box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.03);
+.table-panel {
+  padding: 0;
 }
 
-.mt-16 {
-  margin-top: 16px;
-}
-
-.table-header {
+.panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 60px;
+  padding: 16px 22px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
 }
 
 .table-title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--dash-card-title);
   font-weight: 700;
   color: var(--text-color-primary);
   display: flex;
@@ -365,7 +376,7 @@ onMounted(() => {
 }
 
 .title-icon {
-  font-size: 22px;
+  font-size: calc(var(--dash-card-title) - 2px);
 }
 
 .text-orange {
@@ -373,7 +384,7 @@ onMounted(() => {
 }
 
 .text-blue {
-  color: #409eff;
+  color: var(--dash-link);
 }
 
 .text-red {
@@ -385,37 +396,33 @@ onMounted(() => {
 }
 
 .text-gray {
-  color: var(--text-color-secondary);
-}
-
-.text-muted {
-  color: var(--text-color-secondary);
-  font-size: 14px;
+  color: var(--text-color-primary);
 }
 
 .font-semibold {
-  font-weight: 600;
-  color: var(--text-color-regular);
+  font-weight: 700;
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 2px);
 }
 
 .total-count {
-  font-weight: 500;
-  color: var(--text-color-secondary);
-  font-size: 15px;
+  font-weight: 600;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content);
 }
 
 .table-wrap {
   overflow-x: auto;
+  padding: 0 22px;
 }
 
-/* Custom Table Overrides */
 .custom-table :deep(.el-table) {
-  --el-table-bg-color: var(--capital-surface-bg);
-  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-bg-color: var(--card-bg-color);
+  --el-table-tr-bg-color: var(--card-bg-color);
   --el-table-header-bg-color: var(--dash-box-bg);
   --el-table-row-hover-bg-color: var(--dash-box-hover);
-  --el-table-border-color: var(--border-color-lighter);
-  --el-table-text-color: var(--text-color-regular);
+  --el-table-border-color: transparent;
+  --el-table-text-color: var(--text-color-primary);
   --el-table-header-text-color: var(--text-color-primary);
 }
 
@@ -423,40 +430,50 @@ onMounted(() => {
   background-color: var(--dash-box-bg) !important;
   color: var(--text-color-primary) !important;
   font-weight: 700;
-  font-size: 15px;
-  height: 54px;
+  font-size: calc(var(--dash-content) + 2px);
+  height: 60px;
+  border-bottom: 3px solid transparent !important;
+  border-image: var(--dash-section-header-line) 1 !important;
 }
 
 .custom-table :deep(.el-table__body td) {
-  background-color: var(--capital-surface-bg);
+  background-color: var(--card-bg-color);
+  border-bottom: 1px dashed var(--dash-link) !important;
+}
+
+.custom-table :deep(.el-table__body tr:last-child td) {
+  border-bottom: none !important;
 }
 
 .custom-table :deep(.el-table__body tr:hover > td) {
   background-color: var(--dash-box-hover) !important;
+  border-bottom-color: var(--dash-grid-border-accent) !important;
 }
 
 .custom-table :deep(.el-table__cell) {
   padding: 16px 0;
-  font-size: 15px;
-  color: var(--text-color-regular) !important;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 600;
+  color: var(--text-color-primary) !important;
 }
 
 .summary-cell {
-  color: var(--text-color-regular);
+  color: var(--text-color-primary);
   line-height: 1.8;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 600;
 }
 
-/* Ranking Badge */
 .rank-badge {
   display: inline-block;
-  min-width: 48px;
+  min-width: 52px;
   padding: 6px 16px;
   background-color: var(--dash-tab-bg);
-  border: 1px solid var(--border-color-lighter);
+  border: 1px solid var(--dash-grid-border);
   border-radius: 4px;
-  color: var(--text-color-regular);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--text-color-primary);
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
   text-align: center;
 }
 
@@ -466,37 +483,41 @@ onMounted(() => {
   color: #e6a23c;
 }
 
-/* ===== 分页 ===== */
 .table-pagination {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  margin-top: 20px;
+  margin-top: 0;
+  padding: 14px 22px 18px;
+  border-top: 1px dashed var(--dash-link);
 }
 
 .table-pagination :deep(.el-pagination) {
   --el-pagination-bg-color: transparent;
   --el-pagination-button-bg-color: var(--dash-tab-bg);
-  --el-pagination-hover-color: var(--el-color-primary);
-  --el-pagination-text-color: var(--text-color-regular);
+  --el-pagination-hover-color: var(--dash-link);
+  --el-pagination-text-color: var(--text-color-primary);
 }
 
 .table-pagination :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
-  background-color: var(--dash-tab-bg);
-  color: var(--text-color-primary);
-  border: 1px solid var(--border-color-lighter);
+  background-color: var(--dash-link);
+  color: #fff;
+  border: 1px solid var(--dash-link);
 }
 
 .table-pagination :deep(.el-pagination.is-background .el-pager li) {
   background-color: transparent;
-  border: 1px solid transparent;
-  color: var(--text-color-regular);
+  border: 1px solid var(--dash-grid-border);
+  color: var(--text-color-primary);
+  font-weight: 600;
 }
 
 .table-pagination :deep(.el-pagination__total),
 .table-pagination :deep(.el-pagination__jump),
 .table-pagination :deep(.el-select .el-input__inner) {
-  color: var(--text-color-regular);
+  color: var(--text-color-primary);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
 }
 </style>
 

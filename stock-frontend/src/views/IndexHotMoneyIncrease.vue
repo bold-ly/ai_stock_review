@@ -29,10 +29,11 @@
           <span class="ctrl-label">分析天数</span>
           <el-select
             v-model="statDays"
-            class="days-select"
+            class="days-select filter-days-select"
             @change="handleFilterChange"
           >
             <el-option label="5天" :value="5" />
+            <el-option label="15天" :value="15" />
             <el-option label="10天" :value="10" />
             <el-option label="30天" :value="30" />
           </el-select>
@@ -255,14 +256,15 @@
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Download, InfoFilled } from '@element-plus/icons-vue'
+import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 import {
   getMarketIncreaseData,
   getCapitalIndustryAnalysis
 } from '@/api/indexHotMoney'
 
 // 日期和参数状态
-const currentDate = ref(new Date().toISOString().slice(0, 10))
-const statDays = ref(5)
+const currentDate = ref(getLatestDate())
+const statDays = ref(DEFAULT_QUERY_DAYS)
 const activeView = ref('market') // market | industry
 const activeSubTab = ref('increase') // details | increase
 const sortBy = ref('turnover') // turnover | net_inflow | increase

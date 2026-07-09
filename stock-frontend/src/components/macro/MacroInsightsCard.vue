@@ -99,8 +99,8 @@ const handleClick = (item) => {
 
 .header-icon {
   margin-right: 8px;
-  color: #409eff;
-  font-size: 20px;
+  color: var(--dash-link);
+  font-size: var(--macro-card-title, 22px);
 }
 
 .insights-container {
@@ -124,8 +124,8 @@ const handleClick = (item) => {
 }
 
 .insight-label {
-  font-size: 14px;
-  color: var(--text-color-secondary);
+  font-size: var(--macro-label, 16px);
+  color: var(--dash-text-sub);
   margin-bottom: 8px;
 }
 
@@ -136,19 +136,19 @@ const handleClick = (item) => {
 }
 
 .insight-icon {
-  font-size: 22px;
+  font-size: var(--macro-card-title, 22px);
   margin-right: 8px;
 }
 
 .insight-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+  font-size: calc(var(--macro-card-title, 22px) - 1px);
+  font-weight: 700;
+  color: var(--dash-text-label);
 }
 
 .insight-desc {
-  font-size: 15px;
-  color: var(--text-color-regular);
+  font-size: var(--macro-body, 17px);
+  color: var(--dash-text-sub);
   line-height: 1.5;
 }
 </style>

@@ -58,9 +58,9 @@ defineEmits(['click'])
 
 <style scoped>
 .limit-up-card {
-  background: var(--capital-surface-bg);
+  background: var(--card-bg-color);
   border-radius: 8px;
-  border: 1px solid var(--border-color-lighter);
+  border: 2px solid var(--dash-grid-border);
   padding: 14px;
   margin-bottom: 12px;
   cursor: pointer;
@@ -68,11 +68,11 @@ defineEmits(['click'])
 }
 
 .limit-up-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  border-color: var(--dash-grid-border-accent);
+  box-shadow: 0 4px 14px rgba(59, 113, 255, 0.15);
   transform: translateY(-1px);
 }
 
-/* 状态样式 */
 .status-highlighted {
   border: 2px solid #e6a23c;
   box-shadow: 0 2px 8px rgba(230, 162, 60, 0.25);
@@ -81,7 +81,7 @@ defineEmits(['click'])
 
 .status-dimmed {
   opacity: 0.35;
-  border: 1px solid var(--border-color-lighter);
+  border: 2px solid var(--dash-grid-border);
 }
 
 .card-header {
@@ -101,17 +101,17 @@ defineEmits(['click'])
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid #e6a23c;
   color: #e6a23c;
-  font-size: 12px;
+  font-size: var(--dash-content-sm);
   font-weight: 700;
 }
 
 .stock-name {
-  font-size: 18px;
+  font-size: calc(var(--dash-content) + 3px);
   font-weight: 700;
   color: #b87333;
 }
@@ -119,9 +119,9 @@ defineEmits(['click'])
 .board-tag {
   background-color: #e6a23c;
   color: #fff;
-  padding: 3px 8px;
+  padding: 3px 10px;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
   font-weight: 700;
 }
 
@@ -130,41 +130,44 @@ defineEmits(['click'])
   justify-content: space-between;
   align-items: center;
   margin-bottom: 6px;
-  font-size: 14px;
+  font-size: var(--dash-content);
+  font-weight: 600;
 }
 
 .stock-code {
-  color: var(--text-color-secondary);
+  color: var(--text-color-primary);
+  font-weight: 600;
 }
 
 .text-muted {
-  color: var(--text-color-secondary);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .limit-time {
   color: #e6a23c;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .price-row {
-  font-size: 17px;
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 700;
   color: #f56c6c;
   margin-bottom: 8px;
 }
 
 .info-row {
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
 }
 
 .val {
   color: var(--text-color-primary);
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .val-red {
   color: #f56c6c;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .card-footer {
@@ -175,9 +178,9 @@ defineEmits(['click'])
   background-color: #e6a23c;
   color: #fff;
   text-align: center;
-  padding: 5px 0;
+  padding: 6px 0;
   border-radius: 4px;
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
   font-weight: 700;
   line-height: 1.5;
 }

@@ -59,6 +59,7 @@ class ShIndexService:
     def __init__(self):
         self._stock_name_to_code: Optional[Dict[str, str]] = None
         self._stock_code_to_name: Optional[Dict[str, str]] = None
+        self._stock_map_lock = asyncio.Lock()
 
     @property
     def db_manager(self):
@@ -94,8 +95,12 @@ class ShIndexService:
         # 数据库无数据，调用 AkShare (腾讯数据源，不易被封)
         logger.info(f"调用 ak.stock_zh_index_daily_tx: {start} ~ {end}")
         try:
-            df = ak.stock_zh_index_daily_tx(symbol="sh000001",
-                                            start_date=start, end_date=end)
+            df = await self._call_ak(
+                ak.stock_zh_index_daily_tx,
+                symbol="sh000001",
+                start_date=start,
+                end_date=end,
+            )
         except Exception as e:
             logger.error(f"AkShare stock_zh_index_daily_tx 调用失败: {e}")
             return []
@@ -113,7 +118,7 @@ class ShIndexService:
         return self._format_kline_data(df)
 
     def _load_stock_maps(self) -> None:
-        """加载 A 股名称↔代码映射（内存缓存）"""
+        """加载 A 股名称↔代码映射（内存缓存，同步，仅在线程池中调用）"""
         if self._stock_name_to_code is not None:
             return
         name_to_code: Dict[str, str] = {}
@@ -132,6 +137,155 @@ class ShIndexService:
             logger.error(f"加载股票名称映射失败: {e}")
         self._stock_name_to_code = name_to_code
         self._stock_code_to_name = code_to_name
+
+    async def _ensure_stock_maps_async(self) -> None:
+        """异步加载股票名称映射，避免阻塞事件循环"""
+        if self._stock_name_to_code is not None:
+            return
+        async with self._stock_map_lock:
+            if self._stock_name_to_code is not None:
+                return
+            await self._call_ak(self._load_stock_maps)
+
+    @staticmethod
+    def _normalize_stock_code(raw: str) -> Optional[str]:
+        s = str(raw or "").strip()
+        if "." in s:
+            s = s.split(".")[-1]
+        if len(s) == 6 and s.isdigit():
+            return s
+        return None
+
+    async def _search_stock_eastmoney(self, keyword: str) -> Optional[Dict[str, Any]]:
+        """通过东财联想接口快速解析股票名称/代码（毫秒级）"""
+        import httpx
+
+        kw = keyword.strip()
+        if not kw:
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(
+                    "https://searchapi.eastmoney.com/api/suggest/get",
+                    params={
+                        "input": kw,
+                        "type": "14",
+                        "count": 10,
+                        "token": "D79FE99D",
+                    },
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            items = (payload.get("QuotationCodeTable") or {}).get("Data") or []
+            if not items:
+                return None
+
+            best: Optional[tuple[str, str]] = None
+            for item in items:
+                code = self._normalize_stock_code(item.get("Code", ""))
+                name = str(item.get("Name", "") or "").strip()
+                if not code or not name:
+                    continue
+                if name == kw:
+                    best = (code, name)
+                    break
+                if best is None and kw in name:
+                    best = (code, name)
+
+            if best is None:
+                for item in items:
+                    code = self._normalize_stock_code(item.get("Code", ""))
+                    name = str(item.get("Name", "") or "").strip()
+                    if code and name:
+                        best = (code, name)
+                        break
+
+            if not best:
+                return None
+            code, name = best
+            return {
+                "type": "stock",
+                "code": code,
+                "name": name,
+                "use_index_api": False,
+            }
+        except Exception as e:
+            logger.warning(f"东财股票搜索失败({keyword}): {e}")
+            return None
+
+    async def _resolve_keyword_async(
+        self, keyword: Optional[str]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        异步解析搜索关键词 → 指数或个股
+        名称搜索优先走东财联想接口，避免全量加载 A 股列表
+        """
+        kw = (keyword or "").strip()
+        if not kw:
+            return {
+                "type": "index",
+                "code": "sh000001",
+                "name": "上证指数",
+                "use_index_api": True,
+            }
+
+        if kw in self.INDEX_ALIASES or kw.lower() == "sh000001":
+            return {
+                "type": "index",
+                "code": "sh000001",
+                "name": "上证指数",
+                "use_index_api": True,
+            }
+
+        if re.fullmatch(r"\d{6}", kw):
+            hit = await self._search_stock_eastmoney(kw)
+            if hit:
+                return hit
+            await self._ensure_stock_maps_async()
+            name = (self._stock_code_to_name or {}).get(kw, kw)
+            return {
+                "type": "stock",
+                "code": kw,
+                "name": name,
+                "use_index_api": False,
+            }
+
+        hit = await self._search_stock_eastmoney(kw)
+        if hit:
+            return hit
+
+        await self._ensure_stock_maps_async()
+        name_map = self._stock_name_to_code or {}
+
+        if kw in name_map:
+            code = name_map[kw]
+            return {
+                "type": "stock",
+                "code": code,
+                "name": kw,
+                "use_index_api": False,
+            }
+
+        matches = [(name, code) for name, code in name_map.items() if kw in name]
+        if len(matches) == 1:
+            name, code = matches[0]
+            return {
+                "type": "stock",
+                "code": code,
+                "name": name,
+                "use_index_api": False,
+            }
+        if len(matches) > 1:
+            matches.sort(key=lambda x: (len(x[0]), x[0]))
+            name, code = matches[0]
+            return {
+                "type": "stock",
+                "code": code,
+                "name": name,
+                "use_index_api": False,
+            }
+
+        return None
 
     def _resolve_keyword(self, keyword: Optional[str]) -> Optional[Dict[str, Any]]:
         """
@@ -545,7 +699,7 @@ class ShIndexService:
         # 调用 AkShare
         logger.info(f"调用 ak.stock_zt_pool_em: date={ak_date}")
         try:
-            df = ak.stock_zt_pool_em(date=ak_date)
+            df = await self._call_ak(ak.stock_zt_pool_em, date=ak_date)
         except Exception as e:
             logger.error(f"AkShare stock_zt_pool_em 调用失败: {e}")
             return []
@@ -802,7 +956,7 @@ class ShIndexService:
         # 调用 AkShare
         logger.info("调用 ak.stock_zh_index_spot_sina()")
         try:
-            df = ak.stock_zh_index_spot_sina()
+            df = await self._call_ak(ak.stock_zh_index_spot_sina)
         except Exception as e:
             logger.error(f"AkShare stock_zh_index_spot_sina 调用失败: {e}")
             return None
@@ -919,6 +1073,42 @@ class ShIndexService:
 
     # ── 4. 组合数据 ─────────────────────────────────────────
 
+    async def get_kline_date_bounds(
+        self, keyword: Optional[str] = None
+    ) -> Dict[str, Optional[str]]:
+        """查询当前标的在数据库中已有的 K 线日期范围"""
+        resolved = await self._resolve_keyword_async(keyword)
+        if resolved is None:
+            return {"min": None, "max": None}
+
+        if self.db_manager is None:
+            return {"min": None, "max": None}
+
+        try:
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if resolved["use_index_api"]:
+                        await cursor.execute(
+                            "SELECT MIN(trade_date) AS min_d, MAX(trade_date) AS max_d "
+                            "FROM sh_index_kline"
+                        )
+                    else:
+                        await cursor.execute(
+                            "SELECT MIN(trade_date) AS min_d, MAX(trade_date) AS max_d "
+                            "FROM stock_kline_daily WHERE code = %s",
+                            (resolved["code"],),
+                        )
+                    row = await cursor.fetchone()
+            if row and row.get("min_d") and row.get("max_d"):
+                return {
+                    "min": str(row["min_d"]),
+                    "max": str(row["max_d"]),
+                }
+        except Exception as e:
+            logger.error(f"查询 K 线日期范围失败: {e}")
+
+        return {"min": None, "max": None}
+
     async def get_full_data(
         self,
         start_date: str,
@@ -940,7 +1130,7 @@ class ShIndexService:
                 "symbolType": "index" | "stock",
             }
         """
-        resolved = self._resolve_keyword(keyword)
+        resolved = await self._resolve_keyword_async(keyword)
         if resolved is None:
             return {
                 "kline": [],
@@ -955,26 +1145,40 @@ class ShIndexService:
                 "symbol": None,
                 "symbolName": (keyword or "").strip(),
                 "symbolType": None,
+                "dateBounds": {"min": None, "max": None},
             }
 
+        date_bounds = await self.get_kline_date_bounds(keyword)
+
         if resolved["use_index_api"]:
-            kline_data = await self.get_kline_history(start_date, end_date)
-            spot_data = await self.get_realtime_spot()
+            kline_data, spot_data = await asyncio.gather(
+                self.get_kline_history(start_date, end_date),
+                self.get_realtime_spot(),
+            )
         else:
             kline_data = await self.get_stock_kline_history(
                 resolved["code"], start_date, end_date
             )
             spot_data = None
 
-        # 涨停热点默认用最新 K 线日期（市场维度，与个股无关）
-        if zt_date is None:
-            if kline_data:
-                zt_date = kline_data[-1]["date"]
-            else:
-                zt_date = datetime.now().strftime("%Y-%m-%d")
-        zt_pool = await self.get_zt_pool(zt_date)
+        # 涨停热点仅在上证指数场景预加载；个股搜索跳过以加快响应
+        if resolved["use_index_api"]:
+            if zt_date is None:
+                if kline_data:
+                    zt_date = kline_data[-1]["date"]
+                else:
+                    zt_date = datetime.now().strftime("%Y-%m-%d")
+            zt_pool = await self.get_zt_pool(zt_date)
+        else:
+            zt_pool = []
 
         summary = self._build_summary(kline_data, spot_data)
+
+        if (not date_bounds.get("min") or not date_bounds.get("max")) and kline_data:
+            date_bounds = {
+                "min": kline_data[0]["date"],
+                "max": kline_data[-1]["date"],
+            }
 
         return {
             "kline": kline_data,
@@ -984,6 +1188,7 @@ class ShIndexService:
             "symbol": resolved["code"],
             "symbolName": resolved["name"],
             "symbolType": resolved["type"],
+            "dateBounds": date_bounds,
         }
 
     def _build_summary(

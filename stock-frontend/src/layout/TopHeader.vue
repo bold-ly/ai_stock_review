@@ -5,6 +5,8 @@
     </div>
     
     <div class="header-right">
+      <ThemeSwitcher variant="header" />
+
       <!-- 铃铛图标 -->
       <el-badge :value="3" class="notification-badge" type="danger">
         <el-icon :size="20" class="action-icon"><Bell /></el-icon>
@@ -33,6 +35,7 @@ import { ref, computed, onMounted } from 'vue'
 import { Bell, ArrowDown } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const router = useRouter()
 const user = ref({ username: '', phone: '' })
@@ -88,7 +91,7 @@ const handleCommand = (command) => {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
 }
 
 .notification-badge {

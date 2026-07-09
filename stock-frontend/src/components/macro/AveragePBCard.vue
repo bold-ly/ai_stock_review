@@ -11,12 +11,11 @@
           </el-icon>
           <span class="header-title">加权平均市净率</span>
         </div>
-        <span class="hover-show-detail" @click.stop="handleClick">查看详情</span>
       </div>
     </template>
     
     <div class="stat-container">
-      <div class="stat-item" @click.stop="handleClick">
+      <div class="stat-item">
         <div class="stat-top">
           <span class="stat-name">上交所PB</span>
           <span class="stat-icon">◆◆</span>
@@ -27,7 +26,7 @@
         </div>
       </div>
       
-      <div class="stat-item" @click.stop="handleClick">
+      <div class="stat-item">
         <div class="stat-top">
           <span class="stat-name">深交所PB</span>
           <span class="stat-icon">CN</span>
@@ -43,16 +42,6 @@
 
 <script setup>
 import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
-
-const emit = defineEmits(['show-detail'])
-
-const handleClick = () => {
-  emit('show-detail', {
-    type: 'valuation-pb',
-    title: '上交所市净率',
-    icon: 'DataAnalysis'
-  })
-}
 </script>
 
 <style scoped>
@@ -64,7 +53,6 @@ const handleClick = () => {
 
 .card-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   font-weight: bold;
 }
@@ -85,18 +73,6 @@ const handleClick = () => {
   color: var(--text-color-primary);
 }
 
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 12px;
-  color: #409eff;
-  cursor: pointer;
-}
-
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
-}
-
 .stat-container {
   display: flex;
   gap: 16px;
@@ -109,12 +85,6 @@ const handleClick = () => {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.stat-item:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
 .stat-top {

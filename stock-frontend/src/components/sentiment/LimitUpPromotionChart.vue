@@ -1,10 +1,19 @@
 <template>
-  <div ref="chartRef" style="width: 100%; height: 100%;"></div>
+  <div class="sentiment-chart-root sentiment-chart-root--sm" ref="chartRef"></div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, watch, shallowRef } from 'vue'
 import * as echarts from 'echarts'
+import {
+  sentimentXAxis,
+  sentimentYAxis,
+  sentimentLegend,
+  sentimentTooltip,
+  sentimentGrid,
+  setupSentimentChart,
+  wrapSentimentOption,
+} from './chartCommon'
 
 const props = defineProps({
   data: {
@@ -14,106 +23,55 @@ const props = defineProps({
 })
 
 const chartRef = ref(null)
-let chartInstance = null
-let resizeObserver = null
+const chartInstance = shallowRef(null)
 
-const initChart = () => {
+const renderChart = () => {
   if (!chartRef.value) return
-  if (!chartInstance) {
-    chartInstance = echarts.init(chartRef.value)
+  if (!chartInstance.value) {
+    chartInstance.value = echarts.init(chartRef.value)
   }
-  
-  if (!props.data || !props.data.dates) {
-    chartInstance.clear()
+
+  if (!props.data?.dates?.length) {
+    chartInstance.value.clear()
     return
   }
 
-  const option = {
-    tooltip: {
-      trigger: 'axis',
-      formatter: function (params) {
-        let res = `<div>${params[0].axisValue}</div>`
+  chartInstance.value.setOption(wrapSentimentOption({
+    tooltip: sentimentTooltip({
+      formatter(params) {
+        let res = `<div style="font-weight:700;margin-bottom:6px;">${params[0].axisValue}</div>`
         params.forEach(param => {
           const val = Number(param.value).toFixed(2)
-          res += `<div>${param.marker} ${param.seriesName}: ${val}%</div>`
+          res += `<div style="line-height:22px;font-size:14px;">${param.marker} ${param.seriesName}: ${val}%</div>`
         })
         return res
-      }
-    },
-    legend: {
-      data: ['昨涨停今均%', '一进二成功率%', '二进三成功率%'],
-      bottom: 0
-    },
-    grid: {
-      left: '3%',
-      right: '4%',
-      bottom: '10%',
-      containLabel: true
-    },
-    xAxis: {
-      type: 'category',
-      data: props.data.dates,
-      axisLabel: { rotate: 45 }
-    },
-    yAxis: [
-      {
-        type: 'value',
-        name: '成功率%',
-        position: 'right',
-        axisLabel: { formatter: '{value}%' }
       },
-      {
-        type: 'value',
-        name: '均率%',
-        position: 'left',
-        axisLabel: { formatter: '{value}%' }
-      }
+    }),
+    legend: sentimentLegend(['昨涨停今均%', '一进二成功率%', '二进三成功率%']),
+    grid: sentimentGrid(),
+    xAxis: sentimentXAxis(props.data.dates),
+    yAxis: [
+      sentimentYAxis({ name: '成功率%', position: 'right', axisLabel: { formatter: '{value}%' } }),
+      sentimentYAxis({ name: '均率%', position: 'left', axisLabel: { formatter: '{value}%' } }),
     ],
     series: [
-      {
-        name: '昨涨停今均%',
-        type: 'line',
-        yAxisIndex: 1,
-        data: props.data.avgYields,
-        itemStyle: { color: '#8e24aa' },
-        lineStyle: { width: 2 }
-      },
-      {
-        name: '一进二成功率%',
-        type: 'line',
-        data: props.data.oneToTwoRates,
-        itemStyle: { color: '#00acc1' },
-        lineStyle: { width: 2 }
-      },
-      {
-        name: '二进三成功率%',
-        type: 'line',
-        data: props.data.twoToThreeRates,
-        itemStyle: { color: '#fb8c00' },
-        lineStyle: { width: 2 }
-      }
-    ]
-  }
-
-  chartInstance.setOption(option)
+      { name: '昨涨停今均%', type: 'line', yAxisIndex: 1, data: props.data.avgYields, itemStyle: { color: '#8e24aa' }, lineStyle: { width: 2 } },
+      { name: '一进二成功率%', type: 'line', data: props.data.oneToTwoRates, itemStyle: { color: '#00acc1' }, lineStyle: { width: 2 } },
+      { name: '二进三成功率%', type: 'line', data: props.data.twoToThreeRates, itemStyle: { color: '#fb8c00' }, lineStyle: { width: 2 } },
+    ],
+  }), true)
 }
 
-watch(() => props.data, () => {
-  initChart()
-}, { deep: true })
+watch(() => props.data, () => renderAndResize(), { deep: true })
 
-onMounted(() => {
-  initChart()
-  resizeObserver = new ResizeObserver(() => {
-    if (chartInstance) chartInstance.resize()
-  })
-  if (chartRef.value) {
-    resizeObserver.observe(chartRef.value)
-  }
-})
-
-onUnmounted(() => {
-  if (resizeObserver) resizeObserver.disconnect()
-  if (chartInstance) chartInstance.dispose()
-})
+const { renderAndResize } = setupSentimentChart(chartRef, () => chartInstance.value, renderChart)
 </script>
+
+<style scoped>
+.sentiment-chart-root {
+  width: 100%;
+  height: 380px;
+  min-height: 380px;
+  border-radius: 8px;
+}
+</style>

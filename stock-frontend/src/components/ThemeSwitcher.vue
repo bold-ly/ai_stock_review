@@ -1,6 +1,30 @@
 <template>
-  <div class="theme-switcher" :class="{ compact }">
-    <template v-if="compact">
+  <div class="theme-switcher" :class="[variant, { compact: variant === 'compact' }]">
+    <!-- 顶栏：☀ / 🌙 切换 -->
+    <div v-if="variant === 'header'" class="header-theme-toggle" role="group" aria-label="切换界面风格">
+      <button
+        type="button"
+        class="header-theme-btn"
+        :class="{ active: currentTheme === 'minimal' }"
+        aria-label="简约风"
+        title="简约风"
+        @click="setTheme('minimal')"
+      >
+        <span class="theme-emoji" aria-hidden="true">☀</span>
+      </button>
+      <button
+        type="button"
+        class="header-theme-btn"
+        :class="{ active: currentTheme === 'tech' }"
+        aria-label="科技风"
+        title="科技风"
+        @click="setTheme('tech')"
+      >
+        <span class="theme-emoji" aria-hidden="true">🌙</span>
+      </button>
+    </div>
+
+    <template v-else-if="variant === 'compact'">
       <el-tooltip content="切换界面风格" placement="right">
         <el-popover placement="right-end" :width="200" trigger="click">
           <template #reference>
@@ -53,6 +77,9 @@ import { Sunny, Monitor, Brush } from '@element-plus/icons-vue'
 import { useTheme } from '@/composables/useTheme'
 
 defineProps({
+  /** sidebar | compact | header */
+  variant: { type: String, default: 'sidebar' },
+  /** @deprecated 使用 variant="compact" */
   compact: { type: Boolean, default: false },
 })
 
@@ -66,6 +93,55 @@ function getIcon(name) {
 </script>
 
 <style scoped>
+.theme-switcher.header {
+  width: auto;
+}
+
+.header-theme-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--header-theme-track-bg, var(--dash-box-bg, rgba(0, 0, 0, 0.04)));
+  border: 1px solid var(--header-theme-track-border, var(--border-color-lighter));
+}
+
+.header-theme-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+}
+
+.header-theme-btn .theme-emoji {
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.55;
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.header-theme-btn:hover .theme-emoji {
+  opacity: 0.85;
+}
+
+.header-theme-btn.active {
+  background: var(--header-theme-active-bg, var(--card-bg-color));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.header-theme-btn.active .theme-emoji {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
 .theme-switcher {
   width: 100%;
 }

@@ -3,5 +3,5 @@
   <component name="Black">
     <option name="sdkName" value="pymovie" />
   </component>
-  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.12 (ai_stock)" project-jdk-type="Python SDK" />
+  <component name="ProjectRootManager" version="2" project-jdk-name="ai_stock" project-jdk-type="Python SDK" />
 </project>

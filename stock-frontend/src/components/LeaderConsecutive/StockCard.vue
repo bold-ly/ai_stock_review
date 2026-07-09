@@ -89,17 +89,18 @@ const descText = computed(() => {
 
 <style scoped>
 .stock-card {
-  background: var(--capital-surface-bg);
+  background: var(--card-bg-color);
   border-radius: 8px;
-  border: 1px solid var(--border-color-lighter);
+  border: 2px solid var(--dash-grid-border);
   padding: 14px;
   margin-bottom: 12px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 8px rgba(59, 113, 255, 0.08);
   transition: all 0.3s;
 }
 
 .stock-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  border-color: var(--dash-grid-border-accent);
+  box-shadow: 0 4px 14px rgba(59, 113, 255, 0.15);
 }
 
 .card-header {
@@ -116,25 +117,26 @@ const descText = computed(() => {
 }
 
 .stock-name {
-  font-size: 17px;
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 700;
-  color: #409eff;
+  color: var(--dash-link);
 }
 
 .stock-code {
-  font-size: 15px;
-  color: #409eff;
-  opacity: 0.8;
+  font-size: var(--dash-content);
+  color: var(--dash-link);
+  font-weight: 600;
+  opacity: 0.9;
 }
 
 .limit-time {
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
   color: #67c23a;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .card-body {
-  border: 1px solid var(--border-color-lighter);
+  border: 1px solid var(--dash-grid-border);
   border-radius: 6px;
   overflow: hidden;
   margin-bottom: 12px;
@@ -145,16 +147,16 @@ const descText = computed(() => {
   display: grid;
   grid-template-columns: 90px 1fr;
   grid-template-rows: auto auto;
-  border-bottom: 1px dashed var(--border-color-lighter);
+  border-bottom: 1px dashed var(--dash-link);
 }
 
 .grid-header {
   padding: 8px 10px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
   text-align: center;
-  border-right: 1px solid var(--border-color-lighter);
-  border-bottom: 1px solid var(--border-color-lighter);
+  border-right: 1px solid var(--dash-grid-border);
+  border-bottom: 1px solid var(--dash-grid-border);
 }
 
 .reason-header {
@@ -170,25 +172,26 @@ const descText = computed(() => {
 
 .grid-content {
   padding: 10px;
-  font-size: 14px;
+  font-size: var(--dash-content);
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--capital-surface-bg);
+  background: var(--card-bg-color);
 }
 
 .reason-content {
   color: #f56c6c;
-  border-right: 1px solid var(--border-color-lighter);
+  border-right: 1px solid var(--dash-grid-border);
 }
 
 .reason-content.reason-empty {
-  color: var(--text-color-secondary);
+  color: var(--dash-text-label);
   font-style: italic;
 }
 
 .info-content {
-  color: var(--text-color-regular);
+  color: var(--text-color-primary);
   justify-content: center;
   text-align: center;
   word-break: break-all;
@@ -197,19 +200,20 @@ const descText = computed(() => {
 .analysis-box {
   padding: 10px 12px;
   background-color: var(--dash-box-bg);
-  border-top: 1px dashed var(--border-color-lighter);
+  border-top: 1px dashed var(--dash-link);
 }
 
 .analysis-label {
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
   font-weight: 700;
   color: #e6a23c;
   margin-bottom: 6px;
 }
 
 .analysis-text {
-  font-size: 13px;
-  color: var(--text-color-regular);
+  font-size: var(--dash-content-sm);
+  color: var(--text-color-primary);
+  font-weight: 600;
   line-height: 1.7;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -219,9 +223,9 @@ const descText = computed(() => {
 
 .analysis-stats {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--dash-content-sm);
   color: #e6a23c;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.5;
 }
 
@@ -238,12 +242,12 @@ const descText = computed(() => {
   gap: 5px;
   padding: 4px 10px;
   border-radius: 4px;
-  font-size: 14px;
+  font-size: var(--dash-content);
   font-weight: 700;
 }
 
 .tag-icon {
-  font-size: 16px;
+  font-size: calc(var(--dash-content-sm) + 2px);
 }
 
 .tag-first {
@@ -254,8 +258,8 @@ const descText = computed(() => {
 
 .tag-second {
   background-color: var(--dash-tab-bg);
-  color: var(--text-color-secondary);
-  border: 1px solid var(--border-color-lighter);
+  color: var(--text-color-primary);
+  border: 1px solid var(--dash-grid-border);
 }
 
 .tag-highest300 {
@@ -265,8 +269,8 @@ const descText = computed(() => {
 }
 
 .tag-text {
-  font-size: 13px;
-  color: var(--text-color-secondary);
-  font-weight: 500;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 </style>

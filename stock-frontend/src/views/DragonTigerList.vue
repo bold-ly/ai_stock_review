@@ -153,13 +153,9 @@ const props = defineProps({
 import { Refresh, Download } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
-const getYesterday = () => {
-  const date = new Date()
-  date.setDate(date.getDate() - 1)
-  return date.toISOString().split('T')[0]
-}
+import { getLatestDate } from '@/utils/dateDefaults'
 
-const currentDate = ref(getYesterday())
+const currentDate = ref(getLatestDate())
 const loading = ref(false)
 
 const statsCards = ref([

@@ -1,9 +1,9 @@
 <template>
   <div class="trend-increase-page custom-container">
     <!-- 顶部操作栏 -->
-    <div class="header-actions">
+    <div class="header-actions page-header">
       <div class="action-left">
-        <span class="label text-muted">选择日期</span>
+        <span class="label field-label">选择日期</span>
         <el-date-picker
           v-model="queryParams.date"
           type="date"
@@ -14,22 +14,22 @@
           @change="fetchData"
         />
 
-        <span class="label text-muted" style="margin-left: 16px;">天数范围</span>
+        <span class="label field-label">天数范围</span>
         <el-input-number
           v-model="queryParams.days"
           :min="5"
           :max="60"
           controls-position="right"
-          style="width: 100px;"
+          class="days-input dash-days-input"
           @change="fetchData"
         />
 
-        <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading" style="margin-left: 16px;">
+        <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading">
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
 
-        <span class="hint-text" style="margin-left: 16px;">
-          数据来源: {{ dataSource }} | 统计各概念板块当日涨停股数量及表现
+        <span class="hint-text" v-if="dataSource">
+          数据来源: {{ dataSource }}
         </span>
       </div>
     </div>
@@ -39,9 +39,6 @@
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane label="涨停原因统计" name="stats">
           <div class="tab-content" v-loading="loading">
-            <div class="stats-hint">
-              统计 {{ queryParams.date }} 各概念板块涨停股数量 | 涨幅/盈利率基于板块全部成分股计算
-            </div>
             <el-table
               :data="statsData"
               border
@@ -70,25 +67,23 @@
               </el-table-column>
               <el-table-column prop="avgIncrease" label="平均涨幅" align="center" width="120" sortable>
                 <template #default="{ row }">
-                  <span :style="{ color: parseFloat(row.avgIncrease) > 0 ? '#F56C6C' : parseFloat(row.avgIncrease) < 0 ? '#67C23A' : '#909399', fontSize: '15px', fontWeight: '600' }">
-                    {{ row.avgIncrease }}
-                  </span>
+                  <span :class="getIncreaseClass(row.avgIncrease)">{{ row.avgIncrease }}</span>
                 </template>
               </el-table-column>
               <el-table-column prop="maxIncrease" label="最大涨幅" align="center" width="120" sortable>
                 <template #default="{ row }">
-                  <span style="color: #F56C6C; font-size: 15px; font-weight: 600;">{{ row.maxIncrease }}</span>
+                  <span class="val-rise">{{ row.maxIncrease }}</span>
                 </template>
               </el-table-column>
               <el-table-column prop="minIncrease" label="最小涨幅" align="center" width="120" sortable>
                 <template #default="{ row }">
-                  <span style="color: #67C23A; font-size: 15px; font-weight: 600;">{{ row.minIncrease }}</span>
+                  <span class="val-fall">{{ row.minIncrease }}</span>
                 </template>
               </el-table-column>
               <el-table-column prop="winRate" label="盈利率" align="center" width="150" sortable>
                 <template #default="{ row }">
-                  <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; font-size: 14px;">
-                    <span>{{ row.winRate }}</span>
+                  <div class="win-rate-cell">
+                    <span class="win-rate-text">{{ row.winRate }}</span>
                     <div class="win-rate-bar">
                       <div class="win-rate-fill" :style="{ width: getWinRatePercent(row.winRate) + '%' }"></div>
                     </div>
@@ -106,7 +101,7 @@
               <el-input
                 v-model="curveKeyword"
                 placeholder="输入板块关键词搜索，如：新能源、芯片"
-                style="width: 250px;"
+                class="curve-search-input"
                 clearable
                 @keyup.enter="fetchCurveData"
               >
@@ -114,7 +109,7 @@
                   <el-icon class="el-input__icon"><Search /></el-icon>
                 </template>
               </el-input>
-              <el-button type="primary" style="margin-left: 10px;" @click="fetchCurveData">搜索</el-button>
+              <el-button type="primary" class="curve-search-btn" @click="fetchCurveData">搜索</el-button>
             </div>
             <div class="chart-container">
               <div ref="curveChartRef" class="curve-chart"></div>
@@ -129,33 +124,33 @@
       <el-table :data="dialogData" border stripe v-loading="dialogLoading">
         <el-table-column prop="code" label="股票代码" align="center" width="100">
           <template #default="{ row }">
-            <span style="color: #409EFF; cursor: pointer;">{{ row.code }}</span>
+            <span class="stock-link">{{ row.code }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" align="center" width="120">
           <template #default="{ row }">
-            <span style="color: #409EFF; cursor: pointer;">{{ row.name }}</span>
+            <span class="stock-link">{{ row.name }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="sector" label="板块名称" align="center" />
         <el-table-column prop="increase" label="涨幅" align="center" sortable>
           <template #default="{ row }">
-            <span :style="{ color: parseFloat(row.increase) > 0 ? '#F56C6C' : '#67C23A' }">{{ row.increase }}</span>
+            <span :class="getIncreaseClass(row.increase)">{{ row.increase }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="maxIncrease" label="最大涨幅" align="center" sortable>
           <template #default="{ row }">
-            <span style="color: #F56C6C;">{{ row.maxIncrease }}</span>
+            <span class="val-rise">{{ row.maxIncrease }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="minIncrease" label="最小涨幅" align="center" sortable>
           <template #default="{ row }">
-            <span style="color: #67C23A;">{{ row.minIncrease }}</span>
+            <span class="val-fall">{{ row.minIncrease }}</span>
           </template>
         </el-table-column>
         <el-table-column prop="volume" label="成交量" align="center" sortable />
       </el-table>
-      <div class="dialog-pagination" style="margin-top: 20px; display: flex; justify-content: flex-end;">
+      <div class="dialog-pagination">
         <el-pagination
           background
           layout="total"
@@ -168,12 +163,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick, shallowRef, onBeforeUnmount } from 'vue'
+import { ref, onMounted, nextTick, shallowRef, onBeforeUnmount, watch } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import { getTrendReasonStats, getTrendReasonStockDetails, getTrendThemeCurve } from '@/api/trendAnalysis'
+import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
 const props = defineProps({
   isPreview: {
@@ -183,7 +179,7 @@ const props = defineProps({
 })
 
 // ===== 状态 =====
-const queryParams = ref({ date: new Date().toISOString().slice(0, 10), days: 30 })
+const queryParams = ref({ date: getLatestDate(), days: DEFAULT_QUERY_DAYS })
 const loading = ref(false)
 const activeTab = ref('stats')
 const dataSource = ref('')
@@ -204,6 +200,11 @@ const curveChartRef = ref(null)
 const chartInstance = shallowRef(null)
 let removeThemeListener = null
 let curveDataCache = null
+let resizeObserver = null
+
+const handleChartResize = () => {
+  chartInstance.value?.resize()
+}
 
 // ===== 初始化 =====
 onMounted(() => {
@@ -211,16 +212,31 @@ onMounted(() => {
   removeThemeListener = onChartThemeChange(() => {
     if (curveDataCache) renderChart(curveDataCache)
   })
+  window.addEventListener('resize', handleChartResize)
 })
 onBeforeUnmount(() => {
   removeThemeListener?.()
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', handleChartResize)
   if (chartInstance.value) { chartInstance.value.dispose(); chartInstance.value = null }
+})
+
+watch(() => queryParams.value.days, () => {
+  if (activeTab.value === 'curve') fetchCurveData()
 })
 
 const fetchData = () => activeTab.value === 'stats' ? fetchStatsData() : fetchCurveData()
 
 const handleTabChange = (name) => {
-  nextTick(() => name === 'curve' ? fetchCurveData() : fetchStatsData())
+  nextTick(async () => {
+    if (name === 'curve') {
+      await fetchCurveData()
+      await nextTick()
+      handleChartResize()
+    } else {
+      fetchStatsData()
+    }
+  })
 }
 
 // ===== 统计表 =====
@@ -255,6 +271,13 @@ function getWinRatePercent(str) {
   return m ? parseFloat(m[1]) : 0
 }
 
+function getIncreaseClass(val) {
+  const num = parseFloat(val)
+  if (num > 0) return 'val-rise'
+  if (num < 0) return 'val-fall'
+  return 'val-flat'
+}
+
 // ===== 弹窗 =====
 const openDetailsDialog = async (row) => {
   dialogTitle.value = `${row._sectorName} - 涨停个股详情 (共${row.limitUpCount}只)`
@@ -271,45 +294,118 @@ const openDetailsDialog = async (row) => {
 const renderChart = (data) => {
   if (!curveChartRef.value) return
   if (!chartInstance.value) chartInstance.value = echarts.init(curveChartRef.value)
+  if (!resizeObserver) {
+    resizeObserver = new ResizeObserver(handleChartResize)
+    resizeObserver.observe(curveChartRef.value)
+  }
   if (!data.series?.length) {
     const t = getChartTheme()
-    chartInstance.value.setOption({ title: { text: '暂无数据', left: 'center', top: 'center', textStyle: { color: t.subTextColor } } })
+    chartInstance.value.setOption({
+      title: { text: '暂无数据', left: 'center', top: 'center', textStyle: { color: t.subTextColor, fontSize: 16 } },
+      grid: { left: 48, right: 24, bottom: 48, top: 36 },
+      xAxis: { show: false },
+      yAxis: { show: false },
+      series: [],
+    }, true)
     return
   }
   const t = getChartTheme()
   const colorMap = ['#E6A23C', '#409EFF', '#67C23A', '#F56C6C', '#909399', '#E040FB']
+  const dateCount = data.dates?.length || 0
+  const rootStyle = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null
+  const axisLabelColor = rootStyle?.getPropertyValue('--text-color-primary').trim() || t.textColor
+  const axisNameColor = rootStyle?.getPropertyValue('--dash-link').trim() || '#409EFF'
+  const axisFontSize = 17
+  const axisNameFontSize = 18
   chartInstance.value.setOption({
     tooltip: {
       trigger: 'axis',
+      confine: true,
       backgroundColor: t.backgroundColor,
       borderColor: t.axisLineColor,
-      textStyle: { color: t.textColor },
+      textStyle: { color: t.textColor, fontSize: 14 },
       formatter: (params) => {
         let h = `<b>${params[0].axisValue}</b><br/>`
         params.forEach(p => {
           const item = data.series[p.seriesIndex]?.data?.[p.dataIndex]
-          h += `${p.marker} ${p.seriesName}: ${p.value}只${item?.label !== p.seriesName ? ' (' + item?.label + ')' : ''}<br/>`
+          const extra = item?.label && item.label !== p.seriesName ? ` (${item.label})` : ''
+          h += `${p.marker} ${p.seriesName}: ${p.value}只${extra}<br/>`
         })
         return h
       }
     },
-    legend: { data: data.series.map(s => s.name), bottom: 10, icon: 'circle', textStyle: { color: t.textColor } },
-    grid: { left: '3%', right: '4%', bottom: '12%', top: '5%', containLabel: true },
-    xAxis: { type: 'category', boundaryGap: false, data: data.dates, axisLabel: { color: t.textColor, rotate: 45 }, axisLine: { lineStyle: { color: t.axisLineColor } }, name: '日期', nameLocation: 'center', nameGap: 35, nameTextStyle: { color: t.textColor } },
-    yAxis: { type: 'value', name: '涨停数量', nameLocation: 'middle', nameGap: 40, minInterval: 1, axisLabel: { color: t.textColor }, axisLine: { lineStyle: { color: t.axisLineColor } }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } }, nameTextStyle: { color: t.textColor } },
+    legend: {
+      data: data.series.map(s => s.name),
+      bottom: 2,
+      left: 'center',
+      icon: 'circle',
+      itemWidth: 12,
+      itemHeight: 12,
+      itemGap: 24,
+      textStyle: { color: t.textColor, fontSize: 15, fontWeight: 600 }
+    },
+    grid: { left: 80, right: 28, bottom: 62, top: 40, containLabel: true },
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: data.dates,
+      axisLabel: {
+        color: axisLabelColor,
+        fontSize: axisFontSize,
+        fontWeight: 700,
+        rotate: dateCount > 20 ? 40 : 0,
+        interval: dateCount > 24 ? 1 : 0,
+        margin: 12,
+      },
+      axisLine: { lineStyle: { color: t.axisLineColor, width: 1.5 } },
+      axisTick: { lineStyle: { color: t.axisLineColor } },
+      name: '日期',
+      nameLocation: 'center',
+      nameGap: dateCount > 20 ? 48 : 34,
+      nameTextStyle: {
+        color: axisNameColor,
+        fontSize: axisNameFontSize,
+        fontWeight: 700,
+      },
+    },
+    yAxis: {
+      type: 'value',
+      name: '涨\n停\n数\n量',
+      nameLocation: 'middle',
+      nameRotate: 0,
+      nameGap: 72,
+      minInterval: 1,
+      axisLabel: {
+        color: axisLabelColor,
+        fontSize: axisFontSize,
+        fontWeight: 700,
+        margin: 10,
+      },
+      axisLine: { show: true, lineStyle: { color: t.axisLineColor, width: 1.5 } },
+      axisTick: { show: true, lineStyle: { color: t.axisLineColor } },
+      splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } },
+      nameTextStyle: {
+        color: axisNameColor,
+        fontSize: axisNameFontSize,
+        fontWeight: 700,
+        lineHeight: 22,
+        align: 'center',
+      },
+    },
     series: data.series.map((s, i) => ({
-      name: s.name, type: 'line', smooth: true, data: s.data.map(d => d.value),
-      symbol: 'circle', symbolSize: 6,
+      name: s.name,
+      type: 'line',
+      smooth: true,
+      data: s.data.map(d => d.value),
+      symbol: 'circle',
+      symbolSize: 7,
       itemStyle: { color: colorMap[i % colorMap.length] },
-      lineStyle: { width: 2 },
-      label: {
-        show: true, position: 'top',
-        formatter: (p) => { const item = s.data[p.dataIndex]; return item?.value > 0 ? `{s|${item.label}}` : '' },
-        rich: { s: { color: colorMap[i % colorMap.length], borderWidth: 1, borderColor: colorMap[i % colorMap.length], borderRadius: 4, padding: [2, 4], backgroundColor: t.backgroundColor, fontSize: 10 } }
-      }
+      lineStyle: { width: 2.5 },
+      emphasis: { focus: 'series' },
+      label: { show: false },
     }))
   }, true)
-  chartInstance.value.resize()
+  handleChartResize()
 }
 
 const fetchCurveData = async () => {
@@ -328,92 +424,256 @@ const fetchCurveData = async () => {
 
 <style scoped>
 .trend-increase-page {
-  padding-bottom: 20px;
+  flex-shrink: 0;
+  min-height: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  box-sizing: border-box;
   background: var(--page-bg-color);
-  min-height: 100%;
+}
+
+.page-header,
+.data-panel {
+  flex-shrink: 0;
+  border: 3px solid var(--dash-grid-border-accent);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
 .header-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  background-color: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 16px 20px;
-  border-radius: 8px;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+  padding: 18px 22px;
 }
 
-.action-left { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.label { font-size: 14px; margin-right: 8px; }
-.text-muted { color: var(--text-color-secondary); }
-.hint-text { font-size: 13px; color: var(--text-color-secondary); }
+.action-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.field-label {
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.date-picker-single {
+  width: 176px;
+}
+
+.date-picker-single :deep(.el-input__wrapper) {
+  min-height: 46px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  box-shadow: none;
+}
+
+.date-picker-single :deep(.el-input__inner) {
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+}
+
+.date-picker-single :deep(.el-input__prefix .el-icon) {
+  font-size: calc(var(--dash-content) + 2px);
+  color: var(--dash-link);
+}
+
+.days-input {
+  width: 128px;
+}
+
+.days-input :deep(.el-input__wrapper) {
+  min-height: 46px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  box-shadow: none;
+}
+
+.days-input :deep(.el-input__inner) {
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+}
+
+.refresh-btn {
+  height: 46px;
+  border-radius: 23px;
+  font-weight: 700;
+  font-size: calc(var(--dash-content) + 2px);
+  padding: 0 26px;
+}
+
+.refresh-btn :deep(.el-icon) {
+  font-size: calc(var(--dash-content) + 3px);
+}
+
+.hint-text {
+  font-size: var(--dash-content);
+  color: var(--text-color-primary);
+  font-weight: 600;
+}
 
 .data-panel {
-  margin-top: 16px;
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 20px;
-  border-radius: 8px;
+  padding: 0;
 }
 
-.stats-hint {
-  text-align: right;
-  margin-bottom: 10px;
-  color: var(--text-color-secondary);
-  font-size: 13px;
+.data-panel :deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 22px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+  background: var(--card-bg-color);
+}
+
+.data-panel :deep(.el-tabs__item) {
+  font-size: var(--dash-content);
+  font-weight: 700;
+  color: var(--dash-text-label);
+  height: 56px;
+  line-height: 56px;
+}
+
+.data-panel :deep(.el-tabs__item.is-active) {
+  color: var(--dash-link);
+}
+
+.data-panel :deep(.el-tabs__active-bar) {
+  background-color: var(--dash-link);
+  height: 3px;
+}
+
+.tab-content {
+  padding: 18px 22px 12px;
 }
 
 .curve-toolbar {
-  margin-bottom: 20px;
+  margin-bottom: 14px;
   display: flex;
   align-items: center;
+  gap: 12px;
+}
+
+.curve-search-input {
+  flex: 1;
+  min-width: 420px;
+  max-width: 640px;
+}
+
+.curve-search-input :deep(.el-input__wrapper) {
+  min-height: 46px;
+  padding: 0 14px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  box-shadow: none;
+}
+
+.curve-search-input :deep(.el-input__inner) {
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 600;
+}
+
+.curve-search-input :deep(.el-input__inner::placeholder) {
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+}
+
+.curve-search-btn {
+  height: 46px;
+  border-radius: 23px;
+  font-weight: 700;
+  font-size: calc(var(--dash-content) + 1px);
+  padding: 0 26px;
+  flex-shrink: 0;
 }
 
 .chart-container {
-  height: 500px;
+  height: 580px;
   width: 100%;
+  border: 2px solid var(--dash-grid-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--dash-box-bg);
 }
 
 .curve-chart {
   width: 100%;
   height: 100%;
-  min-height: 500px;
 }
 
 .reason-name {
-  color: #409EFF;
+  color: var(--dash-link);
   font-weight: 700;
-  font-size: 15px;
+  font-size: calc(var(--dash-content) + 2px);
 }
 
 .reason-count {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content);
+  color: var(--dash-text-label);
+  font-weight: 600;
+}
+
+.val-rise {
+  color: #f56c6c;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+}
+
+.val-fall {
+  color: #67c23a;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+}
+
+.val-flat {
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
+}
+
+.win-rate-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.win-rate-text {
+  font-size: calc(var(--dash-content) + 1px);
+  font-weight: 700;
+  color: var(--text-color-primary);
 }
 
 .win-rate-bar {
   width: 80%;
-  height: 4px;
-  background: var(--border-color-lighter);
-  margin-top: 4px;
+  height: 5px;
+  background: var(--dash-grid-border);
+  margin-top: 6px;
   border-radius: 2px;
   overflow: hidden;
 }
 
 .win-rate-fill {
   height: 100%;
-  background: #67C23A;
+  background: #67c23a;
 }
 
 .stats-table {
-  --el-table-bg-color: var(--capital-surface-bg);
-  --el-table-tr-bg-color: var(--capital-surface-bg);
+  --el-table-bg-color: var(--card-bg-color);
+  --el-table-tr-bg-color: var(--card-bg-color);
   --el-table-header-bg-color: var(--dash-box-bg);
   --el-table-row-hover-bg-color: var(--dash-box-hover);
-  --el-table-border-color: var(--border-color-lighter);
-  --el-table-text-color: var(--text-color-regular);
+  --el-table-border-color: transparent;
+  --el-table-text-color: var(--text-color-primary);
   --el-table-header-text-color: var(--text-color-primary);
 }
 
@@ -421,21 +681,30 @@ const fetchCurveData = async () => {
   background-color: var(--dash-box-bg) !important;
   color: var(--text-color-primary) !important;
   font-weight: 700;
-  font-size: 14px;
+  font-size: calc(var(--dash-content) + 2px);
+  height: 60px;
+  border-bottom: 3px solid transparent !important;
+  border-image: var(--dash-section-header-line) 1 !important;
 }
 
 .stats-table :deep(.el-table__body td) {
-  font-size: 14px;
-  padding: 14px 12px;
-  color: var(--text-color-regular);
-  background-color: var(--capital-surface-bg);
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 600;
+  padding: 16px 12px;
+  color: var(--text-color-primary);
+  background-color: var(--card-bg-color);
+  border-bottom: 1px dashed var(--dash-link) !important;
+}
+
+.stats-table :deep(.el-table__body tr:last-child td) {
+  border-bottom: none !important;
 }
 
 .stats-table :deep(.el-table__body tr:hover > td) {
   background-color: var(--dash-box-hover) !important;
+  border-bottom-color: var(--dash-grid-border-accent) !important;
 }
 
-/* 板块原因单元格 — 内容居中、填满空间 */
 .sector-reason-wrapper {
   display: flex;
   flex-direction: column;
@@ -448,8 +717,9 @@ const fetchCurveData = async () => {
 }
 
 .sector-reason-text {
-  color: var(--text-color-regular);
-  font-size: 14px;
+  color: var(--text-color-primary);
+  font-size: calc(var(--dash-content) + 1px);
+  font-weight: 600;
   line-height: 1.8;
   word-break: break-all;
   max-width: 100%;
@@ -457,7 +727,10 @@ const fetchCurveData = async () => {
 
 .limit-up-link-tag {
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--dash-content);
+  font-weight: 700;
+  color: var(--dash-link);
+  border-color: var(--dash-link);
 }
 
 .reason-cell {
@@ -468,7 +741,23 @@ const fetchCurveData = async () => {
   gap: 6px;
 }
 
-/* 穿透 Element Plus 样式：让单元格内容撑满 */
+.stock-link {
+  color: var(--dash-link);
+  font-weight: 700;
+  font-size: var(--dash-content);
+  cursor: pointer;
+}
+
+.stock-link:hover {
+  text-decoration: underline;
+}
+
+.dialog-pagination {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+}
+
 :deep(.el-table__body td) {
   vertical-align: middle;
 }

@@ -242,7 +242,9 @@ import { ElMessage } from 'element-plus'
 import { ArrowDown, ArrowUp, Close, Refresh } from '@element-plus/icons-vue'
 import { getNewsIntelList, getNewsLimitStocks, getNewsPotential } from '@/api/newsIntel'
 
-const searchDate = ref(getTodayString())
+import { getLatestDate } from '@/utils/dateDefaults'
+
+const searchDate = ref(getLatestDate())
 const activeNews = ref(null)
 const activeLimitLogic = ref(null)
 const modalFontSize = ref(15)
@@ -262,14 +264,6 @@ const pageData = reactive({
 const limitStockCount = computed(() => pageData.limitGroups.reduce((total, group) => total + group.stocks.length, 0))
 const displayedConceptNews = computed(() => pageData.conceptNews.slice(0, 5))
 const isRefreshing = computed(() => loading.potential || loading.news || loading.limit)
-
-function getTodayString() {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 function sentimentText(sentiment) {
   const map = {

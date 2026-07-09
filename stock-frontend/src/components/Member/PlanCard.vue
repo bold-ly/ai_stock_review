@@ -1,6 +1,12 @@
 <template>
-  <div class="plan-card" :class="{ 'is-recommend': plan.isRecommend }">
-    <!-- 右上角角标 -->
+  <div
+    class="plan-card"
+    :class="{ 'is-recommend': plan.isRecommend }"
+    role="button"
+    tabindex="0"
+    @click="handleBuy"
+    @keyup.enter="handleBuy"
+  >
     <div v-if="plan.isRecommend" class="corner-tag tag-recommend">
       <el-icon><Star /></el-icon> 推荐
     </div>
@@ -8,7 +14,6 @@
       <el-icon><Discount /></el-icon> 超值
     </div>
 
-    <!-- 卡片头部：等级与价格 -->
     <div class="plan-header">
       <div class="vip-badge" :class="plan.id">
         <el-icon class="diamond-icon"><Trophy /></el-icon>
@@ -22,7 +27,6 @@
       <div class="subtitle">{{ plan.subtitle }}</div>
     </div>
 
-    <!-- 权益列表 -->
     <div class="features-list">
       <div v-for="(feature, index) in plan.cardFeatures" :key="index" class="feature-item">
         <el-icon class="check-icon"><Check /></el-icon>
@@ -30,12 +34,11 @@
       </div>
     </div>
 
-    <!-- 购买按钮 -->
     <div class="card-footer">
-      <el-button 
-        class="buy-btn" 
+      <el-button
+        class="buy-btn"
         :class="plan.isRecommend ? 'btn-recommend' : 'btn-normal'"
-        @click="$emit('buy', plan)"
+        @click.stop="handleBuy"
       >
         立即购买
       </el-button>
@@ -46,46 +49,51 @@
 <script setup>
 import { Star, Discount, Trophy, Check } from '@element-plus/icons-vue'
 
-defineProps({
+const props = defineProps({
   plan: {
     type: Object,
-    required: true
-  }
+    required: true,
+  },
 })
 
-defineEmits(['buy'])
+const emit = defineEmits(['buy'])
+
+function handleBuy() {
+  emit('buy', props.plan)
+}
 </script>
 
 <style scoped>
 .plan-card {
   position: relative;
-  background: var(--capital-surface-bg);
-  border-radius: 12px;
-  padding: 30px 20px;
-  border: 1px solid var(--border-color-lighter);
-  transition: all 0.3s ease;
+  background: var(--card-bg-color);
+  border-radius: 8px;
+  padding: 26px 18px 22px;
+  border: 2px solid var(--dash-grid-border);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
+  cursor: pointer;
 }
 
-/* 悬浮效果：上浮、橙色边框、阴影 */
 .plan-card:hover {
-  transform: translateY(-8px);
-  border-color: #f3a953;
-  box-shadow: 0 12px 24px rgba(243, 169, 83, 0.15);
+  transform: translateY(-4px);
+  border-color: var(--dash-grid-border-accent);
+  box-shadow: 0 4px 16px rgba(59, 113, 255, 0.12);
   z-index: 2;
 }
 
-/* 推荐方案默认就有橙色边框 */
 .plan-card.is-recommend {
   border: 2px solid #f3a953;
-  transform: scale(1.05);
-  z-index: 1;
+  box-shadow: 0 0 0 1px rgba(243, 169, 83, 0.2);
 }
 
 .plan-card.is-recommend:hover {
-  transform: scale(1.05) translateY(-8px);
+  transform: translateY(-4px);
+  border-color: #f3a953;
+  box-shadow: 0 6px 20px rgba(243, 169, 83, 0.2);
 }
 
 .corner-tag {
@@ -93,117 +101,135 @@ defineEmits(['buy'])
   top: 0;
   right: 0;
   padding: 6px 12px;
-  border-bottom-left-radius: 12px;
-  border-top-right-radius: 12px;
-  font-size: 12px;
-  font-weight: bold;
+  border-bottom-left-radius: 8px;
+  border-top-right-radius: 8px;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
 .tag-recommend {
-  background: #303133;
+  background: var(--dash-box-bg);
+  border-left: 1px solid #f3a953;
+  border-bottom: 1px solid #f3a953;
   color: #f3a953;
 }
 
 .tag-super {
-  background: rgba(230, 162, 60, 0.15);
+  background: rgba(230, 162, 60, 0.12);
+  border-left: 1px solid rgba(230, 162, 60, 0.4);
+  border-bottom: 1px solid rgba(230, 162, 60, 0.4);
   color: #e6a23c;
 }
 
 .plan-header {
   text-align: center;
-  margin-bottom: 30px;
-  margin-top: 10px;
+  margin-bottom: 24px;
+  margin-top: 8px;
+  padding-bottom: 20px;
+  border-bottom: 1px dashed var(--dash-link);
 }
 
 .vip-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #4a4a4a;
-  color: #fff;
-  padding: 4px 16px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  color: var(--text-color-primary);
+  padding: 6px 16px;
   border-radius: 20px;
-  font-size: 14px;
-  font-weight: bold;
-  font-style: italic;
-  margin-bottom: 20px;
+  font-size: var(--dash-content);
+  font-weight: 700;
+  margin-bottom: 18px;
 }
 
 .vip-badge.svip {
-  background: linear-gradient(135deg, #6b52ae, #483382);
+  background: rgba(107, 82, 174, 0.15);
+  border-color: rgba(107, 82, 174, 0.4);
+  color: #9b7fd4;
 }
 
 .price-box {
   color: var(--text-color-primary);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .currency {
-  font-size: 18px;
-  font-weight: bold;
+  font-size: calc(var(--dash-content) + 2px);
+  font-weight: 700;
 }
 
 .amount {
-  font-size: 42px;
-  font-weight: bold;
+  font-size: var(--dash-number-metric);
+  font-weight: 700;
 }
 
 .unit {
-  font-size: 14px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .subtitle {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .features-list {
   flex: 1;
-  margin-bottom: 30px;
+  margin-bottom: 24px;
 }
 
 .feature-item {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 16px;
-  font-size: 13px;
-  color: var(--text-color-regular);
-  line-height: 1.5;
+  padding: 10px 0;
+  font-size: var(--dash-content-sm);
+  color: var(--text-color-primary);
+  font-weight: 600;
+  line-height: 1.6;
+  border-bottom: 1px dashed var(--dash-link);
+}
+
+.feature-item:last-child {
+  border-bottom: none;
 }
 
 .check-icon {
   color: #f56c6c;
-  font-size: 16px;
+  font-size: calc(var(--dash-content) + 1px);
   margin-top: 2px;
-  font-weight: bold;
+  flex-shrink: 0;
 }
 
 .card-footer {
   margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px dashed var(--dash-link);
 }
 
 .buy-btn {
   width: 100%;
-  height: 44px;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: bold;
+  height: 46px;
+  border-radius: 8px;
+  font-size: var(--dash-content);
+  font-weight: 700;
   border: none;
 }
 
 .btn-normal {
-  background: rgba(230, 162, 60, 0.15);
+  background: rgba(230, 162, 60, 0.12);
   color: #e6a23c;
-  border: 1px solid rgba(230, 162, 60, 0.35);
+  border: 2px solid rgba(230, 162, 60, 0.35) !important;
 }
 
 .btn-normal:hover {
-  background: rgba(230, 162, 60, 0.25);
+  background: rgba(230, 162, 60, 0.2);
   color: #e6a23c;
 }
 
@@ -214,5 +240,6 @@ defineEmits(['buy'])
 
 .btn-recommend:hover {
   background: #e6963e;
+  color: #fff;
 }
 </style>

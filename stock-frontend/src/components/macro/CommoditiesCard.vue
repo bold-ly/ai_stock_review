@@ -109,9 +109,9 @@ const commodities = ref([
 }
 
 .header-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: var(--text-color-primary);
+  font-size: var(--macro-card-title, 22px);
+  font-weight: 700;
+  color: var(--dash-text-label);
 }
 
 .hover-show-detail {
@@ -159,21 +159,21 @@ const commodities = ref([
 }
 
 .commodity-name {
-  font-size: 14px;
-  color: var(--text-color-regular);
+  font-size: var(--macro-label, 16px);
+  color: var(--dash-text-sub);
   margin-bottom: 8px;
 }
 
 .commodity-value {
-  font-size: 20px;
-  font-weight: bold;
+  font-size: var(--macro-value-md, 26px);
+  font-weight: 700;
   font-family: Arial, sans-serif;
   margin-bottom: 4px;
   color: var(--dash-number);
 }
 
 .commodity-change {
-  font-size: 14px;
+  font-size: var(--macro-change, 16px);
   display: flex;
   align-items: center;
   font-weight: bold;

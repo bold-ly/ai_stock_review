@@ -9,6 +9,7 @@
     2. 通过 app.state.db_manager 注入到各 Service
     3. Service 中所有 db_manager 调用前加 await
 """
+import json
 import logging
 from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any, List
@@ -320,6 +321,19 @@ class AsyncDatabaseManager:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_board_type_order (trade_date, board_code, stock_type, sort_order),
                 INDEX idx_date_board (trade_date, board_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 板块分钟分时缓存（资金博弈图）---
+            """CREATE TABLE IF NOT EXISTS board_intraday_cache (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                board_code VARCHAR(20) NOT NULL,
+                sector_name VARCHAR(100) NOT NULL,
+                data_type ENUM('kline', 'fund_flow') NOT NULL,
+                data_json JSON NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_code_type (trade_date, board_code, data_type),
+                INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- 市场成交额和资金流向数据表 ---
@@ -639,6 +653,18 @@ class AsyncDatabaseManager:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_trade_date (trade_date),
                 INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 宏观指标时序（P0: M1/M2/国债/汇率/DXY/PE/PB）---
+            """CREATE TABLE IF NOT EXISTS macro_indicator_series (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                indicator_key VARCHAR(50) NOT NULL COMMENT '指标键',
+                trade_date DATE NOT NULL,
+                value DECIMAL(20,6) NOT NULL,
+                extra_json JSON NULL COMMENT '附加字段',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_key_date (indicator_key, trade_date),
+                INDEX idx_key_date (indicator_key, trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- 个股日 K 线（全市场）---
@@ -2280,6 +2306,78 @@ class AsyncDatabaseManager:
             logger.error(f"读取板块领涨/领跌股失败: {e}")
             return {} if board_code else {}
 
+    # ══════════════════════════════════════════════════════════
+    #  板块分钟分时缓存
+    # ══════════════════════════════════════════════════════════
+
+    async def save_board_intraday_cache(
+        self,
+        trade_date: date,
+        board_code: str,
+        sector_name: str,
+        data_type: str,
+        bars: list,
+    ) -> bool:
+        import json as _json
+        if not board_code or not bars:
+            return False
+        try:
+            payload = _json.dumps(bars, ensure_ascii=False, default=str)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO board_intraday_cache
+                           (trade_date, board_code, sector_name, data_type, data_json)
+                           VALUES (%s, %s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             sector_name=VALUES(sector_name),
+                             data_json=VALUES(data_json),
+                             updated_at=CURRENT_TIMESTAMP""",
+                        (trade_date, board_code, sector_name, data_type, payload),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存板块分时缓存失败 ({board_code}/{data_type}): {e}")
+            return False
+
+    async def get_board_intraday_cache(
+        self, trade_date: date, board_code: str, data_type: str
+    ) -> list:
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM board_intraday_cache
+                           WHERE trade_date=%s AND board_code=%s AND data_type=%s""",
+                        (trade_date, board_code, data_type),
+                    )
+                    row = await cursor.fetchone()
+            if not row or not row.get("data_json"):
+                return []
+            raw = row["data_json"]
+            if isinstance(raw, str):
+                return _json.loads(raw)
+            return list(raw) if raw else []
+        except Exception as e:
+            logger.error(f"读取板块分时缓存失败 ({board_code}/{data_type}): {e}")
+            return []
+
+    async def get_board_intraday_cached_dates(self, limit: int = 60) -> list:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT DISTINCT trade_date FROM board_intraday_cache
+                           ORDER BY trade_date DESC LIMIT %s""",
+                        (limit,),
+                    )
+                    return [str(r["trade_date"]) for r in await cursor.fetchall()]
+        except Exception as e:
+            logger.error(f"获取板块分时缓存日期失败: {e}")
+            return []
+
     async def get_stock_concept_map(self, code: str = None) -> dict:
         try:
             today = date.today()
@@ -2976,4 +3074,123 @@ class AsyncDatabaseManager:
             return int(row.get("cnt") or 0) if row else 0
         except Exception as e:
             logger.error(f"统计个股K线数量失败: {e}")
+            return 0
+
+    # ══════════════════════════════════════════════════════════
+    #  宏观指标时序
+    # ══════════════════════════════════════════════════════════
+
+    async def upsert_macro_indicator_series(
+        self, indicator_key: str, rows: list
+    ) -> int:
+        """批量 upsert 宏观指标时序，rows: [{trade_date, value, extra?}]"""
+        if not rows:
+            return 0
+        try:
+            sql = """
+                INSERT INTO macro_indicator_series (indicator_key, trade_date, value, extra_json)
+                VALUES (%s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                    value=VALUES(value),
+                    extra_json=VALUES(extra_json),
+                    updated_at=CURRENT_TIMESTAMP
+            """
+            params = []
+            for row in rows:
+                try:
+                    val = float(row.get("value", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                if val != val:  # NaN
+                    continue
+                extra = row.get("extra")
+                extra_json = json.dumps(extra, ensure_ascii=False) if extra else None
+                params.append((
+                    indicator_key,
+                    row.get("trade_date"),
+                    val,
+                    extra_json,
+                ))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(sql, params)
+                await conn.commit()
+            return len(params)
+        except Exception as e:
+            logger.error(f"保存宏观指标失败 ({indicator_key}): {e}")
+            return 0
+
+    async def get_macro_indicator_series(
+        self, indicator_key: str, limit: int = 365, since: Optional[date] = None
+    ) -> list:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if since is not None:
+                        await cursor.execute(
+                            """
+                            SELECT trade_date, value, extra_json
+                            FROM macro_indicator_series
+                            WHERE indicator_key = %s AND trade_date >= %s
+                            ORDER BY trade_date DESC
+                            LIMIT %s
+                            """,
+                            (indicator_key, since, limit),
+                        )
+                    else:
+                        await cursor.execute(
+                            """
+                            SELECT trade_date, value, extra_json
+                            FROM macro_indicator_series
+                            WHERE indicator_key = %s
+                            ORDER BY trade_date DESC
+                            LIMIT %s
+                            """,
+                            (indicator_key, limit),
+                        )
+                    rows = await cursor.fetchall()
+            result = []
+            for row in reversed(rows or []):
+                extra = row.get("extra_json")
+                if isinstance(extra, str):
+                    try:
+                        extra = json.loads(extra)
+                    except Exception:
+                        extra = None
+                result.append({
+                    "tradeDate": str(row.get("trade_date", ""))[:10],
+                    "value": float(row.get("value", 0) or 0),
+                    "extra": extra,
+                })
+            return result
+        except Exception as e:
+            logger.error(f"读取宏观指标失败 ({indicator_key}): {e}")
+            return []
+
+    async def get_macro_last_sync_time(self) -> str:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT MAX(updated_at) AS ts FROM macro_indicator_series"
+                    )
+                    row = await cursor.fetchone()
+            if row and row.get("ts"):
+                return str(row["ts"])
+            return ""
+        except Exception as e:
+            logger.error(f"读取宏观指标更新时间失败: {e}")
+            return ""
+
+    async def count_macro_indicator_keys(self) -> int:
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT COUNT(DISTINCT indicator_key) AS cnt FROM macro_indicator_series"
+                    )
+                    row = await cursor.fetchone()
+            return int(row.get("cnt") or 0) if row else 0
+        except Exception as e:
+            logger.error(f"统计宏观指标数量失败: {e}")
             return 0

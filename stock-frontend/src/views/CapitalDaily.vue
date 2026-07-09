@@ -148,13 +148,9 @@ import { ElMessage } from 'element-plus'
 import { getDailySectorTags, getDailySectorStocks, getDailyTableList } from '@/api/dailyData'
 
 const activeTab = ref('limit-up')
-const getToday = () => {
-  const date = new Date()
-  date.setDate(date.getDate())
-  return date.toISOString().split('T')[0]
-}
+import { getLatestDate } from '@/utils/dateDefaults'
 
-const currentDate = ref(getToday())
+const currentDate = ref(getLatestDate())
 
 // Middle section data
 const sectorTags = ref([])

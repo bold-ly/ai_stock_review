@@ -186,10 +186,9 @@ import {
   Refresh,
 } from '@element-plus/icons-vue'
 
-const today = new Date()
-const selectedDate = ref(
-  `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-)
+import { getLatestDate } from '@/utils/dateDefaults'
+
+const selectedDate = ref(getLatestDate())
 const expandedSector = ref('pc')
 const selectedTheme = ref('')
 

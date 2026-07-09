@@ -1,0 +1,306 @@
+// 宏观数据看板 — 字体、颜色、边框（简约风 / 科技风）
+
+.macro-dashboard-container {
+  --macro-page-title: 36px;
+  --macro-page-desc: 22px;
+  --macro-meta: 20px;
+  --macro-card-title: 26px;
+  --macro-panel-title: 22px;
+  --macro-label: 20px;
+  --macro-body: 21px;
+  --macro-value-lg: 40px;
+  --macro-value-md: 30px;
+  --macro-value-xl: 48px;
+  --macro-change: 20px;
+  --macro-dxy-icon: 21px;
+  --macro-chart-axis: 14px;
+  --macro-inner-radius: 8px;
+
+  .page-title {
+    font-size: var(--macro-page-title);
+    font-weight: 700;
+    color: var(--dash-text-label);
+    letter-spacing: 0.02em;
+  }
+
+  .page-desc {
+    font-size: var(--macro-page-desc);
+    color: var(--dash-text-sub);
+  }
+
+  .update-time {
+    font-size: var(--macro-meta);
+    color: var(--text-color-secondary);
+    font-weight: 500;
+  }
+
+  // DXY 标题颜色走专用变量，其余卡片标题走 dash-text-label
+  .macro-card:not(.dxy-card) .header-title {
+    font-size: var(--macro-card-title);
+    font-weight: 700;
+    color: var(--dash-text-label);
+  }
+
+  .dxy-card .header-title {
+    font-size: var(--macro-card-title);
+    font-weight: 700;
+    color: var(--macro-dxy-text);
+  }
+
+  .hover-show-detail {
+    font-size: var(--macro-body);
+    color: var(--dash-link);
+    font-weight: 600;
+  }
+
+  .insight-label,
+  .indicator-label,
+  .index-logo,
+  .commodity-name,
+  .currency-pair,
+  .stat-name,
+  .data-name {
+    font-size: var(--macro-label);
+    color: var(--dash-text-sub);
+  }
+
+  .insight-title {
+    font-size: calc(var(--macro-card-title) - 1px);
+    font-weight: 700;
+    color: var(--dash-text-label);
+  }
+
+  .insight-desc,
+  .indicator-desc,
+  .index-name,
+  .market-tag {
+    font-size: var(--macro-body);
+    color: var(--dash-text-sub);
+  }
+
+  .indicator-value,
+  .rate-value,
+  .stat-value {
+    font-size: var(--macro-value-lg);
+    font-weight: 700;
+    color: var(--dash-number);
+  }
+
+  .index-value,
+  .commodity-value {
+    font-size: var(--macro-value-md);
+    font-weight: 700;
+    color: var(--dash-number);
+  }
+
+  .indicator-change,
+  .index-change,
+  .commodity-change,
+  .rate-change,
+  .stat-change,
+  .data-desc {
+    font-size: var(--macro-change);
+    font-weight: 600;
+  }
+
+  .data-value {
+    font-size: var(--macro-body);
+    font-weight: 600;
+    color: var(--dash-link);
+  }
+
+  .data-name {
+    font-size: var(--macro-body);
+    font-weight: 500;
+  }
+
+  .header-icon {
+    font-size: 24px;
+  }
+
+  .insight-icon {
+    font-size: 26px;
+  }
+
+  // 内嵌数据块统一边框
+  .insight-item,
+  .indicator-card,
+  .index-item,
+  .commodity-item,
+  .rate-item,
+  .stat-item {
+    border: 1px solid var(--dash-metric-border);
+    border-radius: var(--macro-inner-radius);
+  }
+
+  .data-item {
+    border-bottom-color: var(--dash-grid-divider);
+    padding: 14px 10px;
+  }
+
+  .el-card.macro-card {
+    border-radius: var(--macro-inner-radius);
+  }
+
+  .page-header {
+    border-bottom: 1px solid var(--border-color-light);
+
+    .header-toolbar {
+      border-color: var(--dash-grid-border-accent, #409eff);
+    }
+
+    .date-label {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--dash-text-label);
+    }
+
+    .macro-date-picker .el-input__inner {
+      color: var(--dash-text-label) !important;
+      font-size: 22px !important;
+      font-weight: 700 !important;
+      -webkit-text-fill-color: var(--dash-text-label);
+    }
+
+    .macro-refresh-btn {
+      font-size: 22px !important;
+      font-weight: 700 !important;
+      color: #fff !important;
+    }
+  }
+
+  // 统一图表子面板
+  .macro-chart-panel {
+    padding: 14px 16px 10px;
+    background: var(--dash-box-bg, rgba(255, 255, 255, 0.02));
+    border: 1px solid var(--dash-metric-border, rgba(64, 158, 255, 0.25));
+    border-radius: var(--macro-inner-radius);
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+
+    &.chart-only {
+      cursor: default;
+    }
+
+    &:not(.chart-only):hover {
+      border-color: var(--dash-grid-border-accent, #409eff);
+      background: var(--dash-box-hover, rgba(64, 158, 255, 0.06));
+    }
+
+    .panel-title {
+      font-size: var(--macro-panel-title);
+      font-weight: 700;
+      color: var(--dash-text-label);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 2px solid var(--dash-grid-border-accent, #409eff);
+    }
+  }
+}
+
+// 简约风：卡片中性灰边框 + DXY 浅色底
+[data-theme='minimal'] {
+  .macro-dashboard-container {
+    .page-header {
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color);
+      border-radius: var(--macro-inner-radius);
+      margin: 16px 24px 0;
+      box-shadow: var(--dash-panel-shadow);
+    }
+
+    .el-card.macro-card {
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+      box-shadow: var(--dash-panel-shadow) !important;
+    }
+
+    .el-card.macro-card .el-card__header {
+      border-bottom: 1px solid var(--border-color-lighter) !important;
+    }
+
+    .el-card.dxy-card {
+      background: var(--macro-dxy-bg) !important;
+      color: var(--macro-dxy-text) !important;
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+      box-shadow: var(--dash-panel-shadow) !important;
+    }
+  }
+}
+
+// 科技风：蓝色栅格外框 + 渐变分割线
+html.dark[data-theme='tech'] {
+  .macro-dashboard-container {
+    .page-header {
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+      border-radius: var(--macro-inner-radius);
+      margin: 16px 24px 0;
+      box-shadow: var(--dash-panel-shadow) !important;
+      background-color: var(--card-bg-color) !important;
+      border-bottom: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+    }
+
+    .el-card.macro-card:not(.dxy-card) {
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+      box-shadow: var(--dash-panel-shadow) !important;
+      background-color: var(--card-bg-color) !important;
+    }
+
+    .el-card.macro-card .el-card__header {
+      border-bottom: 3px solid transparent !important;
+      border-image: var(--dash-section-header-line) 1 !important;
+    }
+
+    .el-card.dxy-card {
+      background: var(--macro-dxy-bg) !important;
+      color: var(--macro-dxy-text) !important;
+      border: var(--dash-panel-border-width) solid var(--dash-panel-border-color) !important;
+      box-shadow: var(--dash-panel-shadow) !important;
+    }
+
+    .insight-item,
+    .indicator-card,
+    .index-item,
+    .commodity-item,
+    .rate-item,
+    .stat-item {
+      border-color: rgba(31, 111, 235, 0.45);
+      background-color: var(--dash-box-bg) !important;
+    }
+
+    .insight-item:hover,
+    .indicator-card:hover,
+    .index-item:hover,
+    .commodity-item:hover,
+    .rate-item:hover,
+    .stat-item:hover,
+    .data-item.clickable-row:hover {
+      border-color: var(--dash-grid-border-accent);
+      background-color: var(--dash-box-hover) !important;
+    }
+
+    .data-item {
+      border-bottom-color: rgba(31, 111, 235, 0.25);
+    }
+
+    .indicator-card {
+      border-left-width: 4px;
+      border-left-color: var(--dash-grid-border-accent) !important;
+    }
+
+    .macro-chart-panel {
+      border-color: rgba(31, 111, 235, 0.45);
+      background-color: var(--dash-box-bg) !important;
+
+      .panel-title {
+        border-bottom-color: var(--dash-grid-border-accent);
+      }
+
+      &:hover {
+        border-color: var(--dash-grid-border-accent);
+        background-color: var(--dash-box-hover) !important;
+      }
+    }
+
+    .header-icon {
+      color: var(--dash-link);
+    }
+  }
+}

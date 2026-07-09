@@ -1,47 +1,47 @@
 <template>
   <div class="leader-limit-up-page custom-container">
-    <!-- 顶部操作栏 -->
-    <div class="header-actions">
-      <div class="action-left">
-        <span class="label text-muted">选择日期</span>
-        <el-date-picker
-          v-model="currentDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          class="date-picker-single"
-          @change="fetchData"
-        />
-        
-        <span class="label text-muted" style="margin-left: 16px;">股票类型</span>
-        <el-select v-model="stockType" placeholder="股票类型" style="width: 120px;" @change="fetchData">
-          <el-option label="全部股票" value="all" />
-          <el-option label="300/688/301" value="300" />
-        </el-select>
+    <!-- 统一数据面板：标题 + 控制栏 + 内容区 -->
+    <div class="data-panel">
+      <div class="panel-header">
+        <el-icon class="panel-icon"><Medal /></el-icon>
+        <h2 class="panel-title">涨停龙头</h2>
+        <span class="panel-subtitle">显示从选择日期开始的5个交易日涨停龙头数据，点击股票卡片可跳转K线</span>
+      </div>
 
-        <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading" style="margin-left: 16px;">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
+      <div class="panel-toolbar">
+        <div class="toolbar-left">
+          <span class="label field-label">选择日期</span>
+          <el-date-picker
+            v-model="currentDate"
+            type="date"
+            placeholder="选择日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            class="date-picker-single"
+            @change="fetchData"
+          />
 
-        <div class="auto-refresh-wrapper" style="margin-left: 8px;">
-          <span class="label" :class="autoRefresh ? 'text-primary' : ''">自动刷新</span>
-          <el-switch v-model="autoRefresh" @change="handleAutoRefresh" />
+          <span class="label field-label">股票类型</span>
+          <el-select v-model="stockType" placeholder="股票类型" class="stock-type-select" @change="fetchData">
+            <el-option label="全部股票" value="all" />
+            <el-option label="300/688/301" value="300" />
+          </el-select>
+
+          <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+
+          <div class="auto-refresh-wrapper">
+            <span class="label field-label" :class="{ 'label-active': autoRefresh }">自动刷新</span>
+            <el-switch v-model="autoRefresh" @change="handleAutoRefresh" />
+          </div>
         </div>
 
-        <span class="hint-text">
-          显示从选择日期开始的5个交易日涨停龙头数据 点击股票代码跳转K线
-        </span>
-      </div>
-    </div>
-
-    <!-- 数据面板 -->
-    <div class="data-panel">
-      <!-- 面板工具栏 -->
-      <div class="panel-toolbar">
-        <el-checkbox v-model="highlightSameSector" @change="handleHighlightModeChange">
-          单击高亮同板块
-        </el-checkbox>
+        <div class="toolbar-right">
+          <el-checkbox v-model="highlightSameSector" class="highlight-checkbox" @change="handleHighlightModeChange">
+            单击高亮同板块
+          </el-checkbox>
+        </div>
       </div>
 
       <!-- 横向滚动展示区 -->
@@ -88,20 +88,14 @@ const props = defineProps({
     default: false
   }
 })
-import { Refresh, Calendar } from '@element-plus/icons-vue'
+import { Refresh, Calendar, Medal } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import LimitUpCard from '@/components/LeaderLimitUp/LimitUpCard.vue'
 import { getLeaderLimitUpData } from '@/api/leaderLimitUp'
 
-const getToday = () => {
-  const d = new Date()
-  const year = d.getFullYear()
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+import { getLatestDate } from '@/utils/dateDefaults'
 
-const currentDate = ref(getToday())
+const currentDate = ref(getLatestDate())
 const stockType = ref('all')
 const autoRefresh = ref(false)
 const loading = ref(false)
@@ -207,70 +201,182 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .leader-limit-up-page {
+  flex-shrink: 0;
+  min-height: auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  padding: 24px;
+  box-sizing: border-box;
   background-color: var(--page-bg-color);
-  min-height: 100vh;
-  padding-bottom: 20px;
 }
 
-.header-actions {
-  background-color: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 14px 20px;
+.data-panel {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border: 3px solid var(--dash-grid-border-accent);
   border-radius: 8px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow:
+    0 0 0 1px rgba(59, 113, 255, 0.12),
+    0 2px 14px rgba(59, 113, 255, 0.1);
 }
 
-.action-left {
+.panel-header {
   display: flex;
   align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 22px;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+}
+
+.panel-icon {
+  font-size: calc(var(--dash-card-title) - 2px);
+  color: #e6a23c;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--dash-card-title);
+  font-weight: 700;
+  color: var(--text-color-primary);
+}
+
+.panel-subtitle {
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-weight: 600;
+}
+
+.panel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-bottom: 1px dashed var(--dash-link);
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbar-right {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.field-label {
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.field-label.label-active {
+  color: var(--dash-link);
 }
 
 .date-picker-single {
-  width: 150px;
+  width: 168px;
+}
+
+.date-picker-single :deep(.el-input__wrapper) {
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  box-shadow: none;
+}
+
+.date-picker-single :deep(.el-input__inner) {
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 700;
+}
+
+.date-picker-single :deep(.el-input__prefix .el-icon) {
+  font-size: calc(var(--dash-content) + 2px);
+  color: var(--dash-link);
+}
+
+.stock-type-select {
+  width: 156px;
+}
+
+.stock-type-select :deep(.el-select__wrapper) {
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  box-shadow: none;
+}
+
+.stock-type-select :deep(.el-select__selected-item),
+.stock-type-select :deep(.el-select__placeholder) {
+  color: var(--text-color-primary) !important;
+  font-size: var(--dash-content);
+  font-weight: 700;
+}
+
+.stock-type-select :deep(.el-select__caret) {
+  font-size: calc(var(--dash-content-sm) + 2px);
+  color: var(--dash-link);
 }
 
 .auto-refresh-wrapper {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--dash-tab-bg);
-  border: 1px solid var(--border-color-lighter);
-  padding: 6px 14px;
-  border-radius: 20px;
+  gap: 10px;
+  background: var(--dash-box-bg);
+  border: 1px solid var(--dash-grid-border);
+  padding: 8px 16px;
+  border-radius: 22px;
+  min-height: 44px;
 }
 
-.hint-text {
-  font-size: 14px;
-  color: var(--text-color-secondary);
+.refresh-btn {
+  height: 44px;
+  padding: 0 24px;
+  border-radius: 22px;
+  font-weight: 700;
+  font-size: var(--dash-content);
 }
 
-.text-muted {
-  color: var(--text-color-secondary);
+.refresh-btn :deep(.el-icon) {
+  font-size: calc(var(--dash-content) + 2px);
 }
 
-.data-panel {
-  background: var(--capital-surface-bg);
-  border: 1px solid var(--border-color-lighter);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
-  display: flex;
-  flex-direction: column;
+.highlight-checkbox :deep(.el-checkbox__label) {
+  color: var(--text-color-primary);
+  font-size: var(--dash-content);
+  font-weight: 700;
 }
 
-.panel-toolbar {
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--border-color-lighter);
-  color: var(--text-color-regular);
+.highlight-checkbox :deep(.el-checkbox__inner) {
+  width: 18px;
+  height: 18px;
+}
+
+.highlight-checkbox :deep(.el-checkbox__inner::after) {
+  height: 9px;
+  left: 6px;
+  top: 2px;
+  width: 4px;
 }
 
 .scroll-container {
   overflow-x: auto;
-  padding: 16px 20px;
+  padding: 20px 22px;
 }
 
 .columns-wrapper {
@@ -284,17 +390,18 @@ onBeforeUnmount(() => {
   min-width: 200px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-color-lighter);
+  border: 3px solid var(--dash-grid-border-accent);
   border-radius: 8px;
   background: var(--dash-box-bg);
+  overflow: hidden;
 }
 
 .column-header {
   padding: 16px 14px;
   text-align: center;
-  border-bottom: 2px solid var(--border-color-lighter);
-  background: var(--capital-surface-bg);
-  border-radius: 8px 8px 0 0;
+  border-bottom: 3px solid transparent;
+  border-image: var(--dash-section-header-line) 1;
+  background: var(--card-bg-color);
 }
 
 .date-info {
@@ -306,28 +413,29 @@ onBeforeUnmount(() => {
 }
 
 .calendar-icon {
-  color: #409eff;
-  font-size: 18px;
+  color: var(--dash-link);
+  font-size: calc(var(--dash-content) + 2px);
 }
 
 .date-text {
-  font-size: 16px;
+  font-size: calc(var(--dash-content) + 2px);
   font-weight: 700;
-  color: #409eff;
+  color: var(--dash-link);
 }
 
 .latest-tag {
   background-color: #f56c6c;
   color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 6px;
+  font-size: var(--dash-content-sm);
+  font-weight: 700;
+  padding: 2px 8px;
   border-radius: 4px;
 }
 
 .total-text {
-  font-size: 13px;
-  color: var(--text-color-secondary);
+  font-size: var(--dash-content);
+  color: var(--dash-text-label);
+  font-weight: 600;
 }
 
 .cards-list {

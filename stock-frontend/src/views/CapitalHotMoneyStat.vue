@@ -14,11 +14,12 @@
           :clearable="false"
         />
         <span class="control-label ml-16">天数范围</span>
-        <el-select v-model="statDays" class="days-select input-control">
+        <el-select v-model="statDays" class="days-select filter-days-select input-control">
           <el-option label="1天" :value="1" />
           <el-option label="3天" :value="3" />
           <el-option label="5天" :value="5" />
           <el-option label="10天" :value="10" />
+          <el-option label="15天" :value="15" />
         </el-select>
         
         <el-button type="primary" @click="refreshData" class="refresh-btn ml-16">
@@ -65,10 +66,11 @@ import { getDepartmentList, getDepartmentStats, getDepartmentDetails } from '@/a
 import HotMoneyStatSidebar from '@/components/capital/HotMoneyStatSidebar.vue'
 import HotMoneyStatCards from '@/components/capital/HotMoneyStatCards.vue'
 import HotMoneyStatDetail from '@/components/capital/HotMoneyStatDetail.vue'
+import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
 // ----- State -----
-const currentDate = ref(new Date().toISOString().split('T')[0])
-const statDays = ref(1)
+const currentDate = ref(getLatestDate())
+const statDays = ref(DEFAULT_QUERY_DAYS)
 
 const departmentList = ref([])
 const statsData = ref([])
