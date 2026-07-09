@@ -193,9 +193,10 @@ async function fetchData() {
   if (props.tradeDate) params.trade_date = props.tradeDate
 
   return await fetchWithFallback(
+    // primaryFetch: 实时API（后台静默刷新）
     () => getCoreLeaderAnalysis(params),
-    // CoreLeader 无 DB 回退 API，使用空数据兜底
-    () => Promise.reject(new Error('核心龙头无数据库回退')),
+    // fallbackFetch: 同接口（服务层内部已是DB优先+30s内存缓存）
+    () => getCoreLeaderAnalysis(params),
     processLeaderData
   )
 }
