@@ -33,7 +33,7 @@
             class="macro-date-picker"
             @change="onRangeEndChange"
           />
-          <el-button size="large" class="macro-refresh-btn" @click="refreshData">
+          <el-button type="primary" size="large" class="macro-refresh-btn" @click="refreshData">
             <el-icon><Refresh /></el-icon>
             <span>刷新数据</span>
           </el-button>
@@ -380,59 +380,8 @@ onBeforeUnmount(() => {
   box-shadow: none !important;
 }
 
-.macro-date-picker :deep(.el-date-editor.el-input),
-.macro-date-picker :deep(.el-date-editor.el-input:focus-within),
-.macro-date-picker :deep(.el-date-editor.el-input.is-active) {
-  width: 178px !important;
-}
-
-.macro-date-picker :deep(.el-date-editor:focus-within .el-input__wrapper),
-.macro-date-picker :deep(.el-date-editor.is-active .el-input__wrapper) {
-  min-height: 40px !important;
-  height: 40px;
-  padding: 0 12px !important;
-}
-
-.macro-date-picker :deep(.el-input__inner) {
-  color: var(--dash-text-label, #e8eaed) !important;
-  font-size: 22px !important;
-  font-weight: 700 !important;
-  -webkit-text-fill-color: var(--dash-text-label, #e8eaed);
-  height: 38px;
-  line-height: 38px;
-}
-
-.macro-date-picker :deep(.el-input__prefix),
-.macro-date-picker :deep(.el-input__suffix) {
-  color: var(--dash-link, #58a6ff) !important;
-  font-size: 18px;
-}
-
-.macro-refresh-btn {
-  height: 40px !important;
-  padding: 0 20px !important;
-  font-size: 22px !important;
-  font-weight: 700 !important;
-  border-radius: 8px !important;
-  border: none !important;
-  color: #fff !important;
-  background: linear-gradient(135deg, #409eff 0%, #2e67f8 100%) !important;
-  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.35);
-}
-
-.macro-refresh-btn :deep(.el-icon) {
-  font-size: 20px;
-  color: #fff !important;
-}
-
-.macro-refresh-btn:hover,
-.macro-refresh-btn:focus {
-  color: #fff !important;
-  background: linear-gradient(135deg, #53a8ff 0%, #409eff 100%) !important;
-}
-
 .dashboard-main {
-  padding: 12px 24px 24px;
+  padding: 20px 24px;
   background-color: var(--page-bg-color);
 }
 

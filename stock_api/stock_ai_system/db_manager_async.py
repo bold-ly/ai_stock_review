@@ -3110,43 +3110,55 @@ class AsyncDatabaseManager:
         """批量保存个股日 K 线（存在则更新）"""
         if not rows:
             return 0
-        try:
-            sql = """
-                INSERT INTO stock_kline_daily
-                (code, trade_date, open_price, high_price, low_price, close_price,
-                 volume, amount, amplitude, change_pct, change_val, turnover)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                ON DUPLICATE KEY UPDATE
-                open_price=VALUES(open_price), high_price=VALUES(high_price),
-                low_price=VALUES(low_price), close_price=VALUES(close_price),
-                volume=VALUES(volume), amount=VALUES(amount),
-                amplitude=VALUES(amplitude), change_pct=VALUES(change_pct),
-                change_val=VALUES(change_val), turnover=VALUES(turnover)
-            """
-            params = []
-            for row in rows:
-                params.append((
-                    code,
-                    row.get("date"),
-                    row.get("open", 0),
-                    row.get("high", 0),
-                    row.get("low", 0),
-                    row.get("close", 0),
-                    row.get("volume", 0),
-                    row.get("amount", 0),
-                    row.get("amplitude", 0),
-                    row.get("changePct", 0),
-                    row.get("changeVal", 0),
-                    row.get("turnover", 0),
-                ))
-            async with self.pool.acquire() as conn:
-                async with conn.cursor() as cursor:
-                    await cursor.executemany(sql, params)
-                await conn.commit()
-            return len(params)
-        except Exception as e:
-            logger.error(f"保存个股K线失败 ({code}): {e}")
-            return 0
+        
+        sql = """
+            INSERT INTO stock_kline_daily
+            (code, trade_date, open_price, high_price, low_price, close_price,
+             volume, amount, amplitude, change_pct, change_val, turnover)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            ON DUPLICATE KEY UPDATE
+            open_price=VALUES(open_price), high_price=VALUES(high_price),
+            low_price=VALUES(low_price), close_price=VALUES(close_price),
+            volume=VALUES(volume), amount=VALUES(amount),
+            amplitude=VALUES(amplitude), change_pct=VALUES(change_pct),
+            change_val=VALUES(change_val), turnover=VALUES(turnover)
+        """
+        params = []
+        for row in rows:
+            params.append((
+                code,
+                row.get("date"),
+                row.get("open", 0),
+                row.get("high", 0),
+                row.get("low", 0),
+                row.get("close", 0),
+                row.get("volume", 0),
+                row.get("amount", 0),
+                row.get("amplitude", 0),
+                row.get("changePct", 0),
+                row.get("changeVal", 0),
+                row.get("turnover", 0),
+            ))
+            
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                async with self.pool.acquire() as conn:
+                    async with conn.cursor() as cursor:
+                        await cursor.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")
+                        await cursor.executemany(sql, params)
+                    await conn.commit()
+                return len(params)
+            except Exception as e:
+                if len(e.args) > 0 and e.args[0] == 1213:
+                    if attempt < max_retries - 1:
+                        import asyncio, random
+                        sleep_time = random.uniform(0.05, 0.2)
+                        await asyncio.sleep(sleep_time)
+                        continue
+                logger.error(f"保存个股K线失败 ({code}): {e}")
+                return 0
+        return 0
 
     async def count_stock_kline_codes(self) -> int:
         """统计已入库的股票数量"""

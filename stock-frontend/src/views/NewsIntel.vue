@@ -781,27 +781,23 @@ onMounted(() => {
 .stealth-grid-inner {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 0;
+  gap: 20px;
 }
 
 .stealth-card {
   position: relative;
   min-height: 158px;
-  padding: 18px 22px;
-  background: var(--news-intel-card-bg);
+  padding: 20px;
+  background: var(--card-bg-color, var(--el-bg-color-overlay));
+  border-radius: 8px;
+  border: 1px solid var(--border-color-light, var(--el-border-color-light));
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.stealth-card:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 12px;
-  right: 0;
-  bottom: 12px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 2;
+.stealth-card:hover {
+  border-color: var(--el-color-primary-light-5);
+  box-shadow: var(--el-box-shadow-light);
+  transform: translateY(-2px);
 }
 
 .empty-band,
@@ -844,19 +840,17 @@ onMounted(() => {
   min-width: 88px;
   height: 28px;
   padding: 0 14px;
-  border-radius: 0 4px 4px 4px;
-  color: #fff;
+  border-radius: 4px;
+  background: var(--el-color-primary-light-9, #ecf5ff);
+  color: var(--el-color-primary, #409eff);
   font-size: var(--dash-content-sm);
   line-height: 28px;
   text-align: center;
 }
 
-.stealth-meta .blue {
-  background: linear-gradient(135deg, #0aa0e7, #167de7);
-}
-
 .stealth-meta .purple {
-  background: linear-gradient(135deg, #8b5cf6, #646cff);
+  background: var(--el-color-warning-light-9, #fdf6ec);
+  color: var(--el-color-warning, #e6a23c);
 }
 
 .stealth-title {
@@ -891,14 +885,14 @@ onMounted(() => {
 }
 
 .stock-chip {
-  height: 58px;
+  padding: 12px 8px;
   display: grid;
   place-items: center;
   border-radius: 6px;
-  background: var(--news-intel-chip-bg);
+  background: var(--news-intel-chip-bg, var(--el-fill-color-light));
   color: var(--dash-link);
   font-size: var(--dash-content-sm);
-  border: 1px solid var(--dash-grid-border);
+  border: 1px solid var(--border-color-light, var(--el-border-color-light));
 }
 
 .stock-chip small {
@@ -996,10 +990,13 @@ onMounted(() => {
   margin: 0;
   color: var(--dash-text-sub);
   font-size: var(--dash-content);
-  line-height: 1.7;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .limit-groups {
@@ -1105,10 +1102,10 @@ onMounted(() => {
 }
 
 .limit-table th:nth-child(1),
-.limit-table td:nth-child(1) { width: 118px; }
+.limit-table td:nth-child(1) { width: 160px; }
 
 .limit-table th:nth-child(2),
-.limit-table td:nth-child(2) { width: 80px; }
+.limit-table td:nth-child(2) { width: 95px; }
 
 .limit-table th:nth-child(3),
 .limit-table td:nth-child(3) { width: 56px; }
@@ -1149,7 +1146,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-  max-width: 116px;
+  width: 100%;
   padding: 4px 7px;
   border-radius: 6px;
   white-space: nowrap;
@@ -1182,22 +1179,22 @@ onMounted(() => {
 .time-pill {
   display: inline-flex;
   align-items: center;
-  height: 20px;
+  height: 22px;
   padding: 0 10px;
-  border-radius: 10px;
-  background: rgba(64, 158, 255, 0.12);
-  color: var(--dash-link);
+  border-radius: 11px;
+  background: var(--el-color-primary-light-9, #ecf5ff);
+  color: var(--el-color-primary, #409eff);
   font-size: var(--dash-content-sm);
 }
 
 .record-pill {
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 10px;
-  background: rgba(230, 162, 60, 0.12);
-  color: #e58a24;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 11px;
+  background: var(--el-color-warning-light-9, #fdf6ec);
+  color: var(--el-color-warning, #e6a23c);
   font-size: var(--dash-content-sm);
 }
 
@@ -1362,13 +1359,8 @@ onMounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .stealth-card::after {
-    display: none;
-  }
-
   .stealth-card:not(:last-child) {
-    border-bottom: 3px solid transparent;
-    border-image: var(--dash-grid-h-line) 1;
+    border-bottom: 1px solid var(--border-color-light, var(--el-border-color-light));
   }
 }
 

@@ -775,3 +775,61 @@ async def fetch_stock_profile_batch(codes: List[str], max_workers: int = 10) -> 
 
     logger.info(f"F10批量完成: {len(result)}/{total}")
     return result
+
+
+async def fetch_board_intraday_kline(board_code: str, date_str: str) -> List[dict]:
+    """
+    获取板块分时 K 线 (基于 trends2)
+    :param board_code: 类似 "BK0475"
+    :param date_str: 类似 "2026-07-09"
+    """
+    secid = f"90.{board_code}"
+    params = {
+        "fields1": "f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58",
+        "secid": secid,
+        "ndays": 1,
+        "iscr": 0,
+        "iscca": 0
+    }
+    url = "https://push2.eastmoney.com/api/qt/stock/trends2/get"
+    data = await _api_get(url, params)
+    
+    if not data or not data.get("data") or not data["data"].get("trends"):
+        return []
+    
+    pre_close = _safe_float(data["data"].get("prePrice", 0))
+    bars = []
+    
+    for line in data["data"]["trends"]:
+        parts = line.split(",")
+        if len(parts) >= 8:
+            dt_time = parts[0]
+            if not dt_time.startswith(date_str):
+                continue
+            time_str = dt_time.split(" ")[1]
+            close_price = _safe_float(parts[2])
+            pct = 0.0
+            if pre_close > 0:
+                pct = (close_price - pre_close) / pre_close * 100
+                
+            bars.append({
+                "time": time_str,
+                "open": _safe_float(parts[1]),
+                "close": close_price,
+                "high": _safe_float(parts[3]),
+                "low": _safe_float(parts[4]),
+                "volume": _safe_float(parts[5]),
+                "amount": _safe_float(parts[6]),
+                "avg_price": _safe_float(parts[7]),
+                "pct": pct
+            })
+    return bars
+
+
+async def fetch_board_intraday_fund_flow(board_code: str, date_str: str) -> List[dict]:
+    """
+    获取板块分时资金流
+    因接口防护，暂时返回空数组以防止后端报错崩溃，不影响涨幅等主要图表
+    """
+    return []
