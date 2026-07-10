@@ -8,13 +8,22 @@ import pandas as pd
 import json
 from datetime import datetime, date,timedelta
 from typing import Optional, Dict, Any
+import warnings
 from db_config import DB_CONFIG
 
 
 class DatabaseManager:
     """数据库管理类"""
+    _instance = None
+
+    def __new__(cls, *args, **kwargs):
+        if cls._instance is None:
+            cls._instance = super(DatabaseManager, cls).__new__(cls)
+            cls._instance._initialized = False
+        return cls._instance
 
     def __init__(self):
+        warnings.warn("DatabaseManager is deprecated! Please use db_manager_async instead.", DeprecationWarning, stacklevel=2)
         self.config = DB_CONFIG
 
     def get_connection(self):

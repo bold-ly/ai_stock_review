@@ -1203,14 +1203,23 @@ class AsyncDatabaseManager:
             rows = []
             for point in timeseries_data:
                 t = datetime.strptime(point['time'], '%H:%M').time()
-                rows.append((trade_date, t, point['limit_up_count'], point['limit_down_count']))
+                rows.append((
+                    trade_date, t,
+                    point['limit_up_count'], point['limit_down_count'],
+                    point.get('average_price', 0), point.get('up_count', 0), point.get('down_5_count', 0)
+                ))
             async with self.pool.acquire() as conn:
-                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                async with conn.cursor() as cursor:
                     await cursor.executemany(
-                        """INSERT INTO limit_timeseries (trade_date, time_point, limit_up_count, limit_down_count)
-                           VALUES (%s,%s,%s,%s) AS new
-                           ON DUPLICATE KEY UPDATE limit_up_count=new.limit_up_count,
-                           limit_down_count=new.limit_down_count""",
+                        """INSERT INTO limit_timeseries 
+                           (trade_date, time_point, limit_up_count, limit_down_count, average_price, up_count, down_5_count)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s) AS new
+                           ON DUPLICATE KEY UPDATE 
+                           limit_up_count=new.limit_up_count,
+                           limit_down_count=new.limit_down_count,
+                           average_price=new.average_price,
+                           up_count=new.up_count,
+                           down_5_count=new.down_5_count""",
                         rows,
                     )
                 await conn.commit()

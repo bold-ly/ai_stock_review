@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import { getMockDataByTheme } from './mockThemePromotion'
 
 const API = '/api/v1/theme-promotion-board'
 
@@ -7,19 +8,13 @@ function unwrap(res) {
   return { success: false, data: null, message: res?.message || '请求失败' }
 }
 
-/** 多题材连板晋级分析看板 */
+/** 多题材连板晋级分析看板 (Mocked) */
 export function getThemePromotionDashboard(params = {}) {
-  const query = {
-    date: params.date,
-    days: params.days ?? 10
-  }
-  if (params.forceRefresh) {
-    query.force_refresh = true
-  }
-  return request({
-    url: `${API}/dashboard`,
-    method: 'get',
-    params: query,
-    timeout: 120000
-  }).then(unwrap)
+  // Simulate network delay
+  return new Promise(resolve => {
+    setTimeout(() => {
+      const themeName = params.themeName || '航天'
+      resolve({ success: true, data: getMockDataByTheme(themeName) })
+    }, 300)
+  })
 }

@@ -18,7 +18,6 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from stock_ai_system.db_manager import DatabaseManager
 from stock_ai_system.db_manager_async import get_async_db
 import asyncmy
 
@@ -45,11 +44,6 @@ class FundDirectionService:
     """游资板块方向服务"""
 
     def __init__(self):
-        try:
-            self.db_manager = DatabaseManager()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用，概念映射将为空")
         self._stock_name_to_code: Optional[Dict[str, str]] = None
 
     def _load_stock_name_map(self) -> Dict[str, str]:

@@ -484,65 +484,74 @@ class SentimentService:
     # ---- 分时采样器 ----
 
     def start_limit_timeseries_sampler(self):
-        """启动涨跌停分时数据采样器（后台线程，交易时段每30秒采样一次）"""
-        import threading
+        """启动涨跌停分时数据采样器（异步任务，交易时段每30秒采样一次）"""
+        import asyncio
         import logging
         logger = logging.getLogger(__name__)
 
-        if hasattr(self, '_sampler_thread') and self._sampler_thread and self._sampler_thread.is_alive():
+        if hasattr(self, '_sampler_task') and self._sampler_task and not self._sampler_task.done():
             logger.info("分时采样器已在运行中")
             return
 
-        self._sampler_stop = threading.Event()
+        self._sampler_stop = False
 
-        def _sample_loop():
-            """采样循环 — 纯同步，使用独立的 DatabaseManager (mysql.connector)，不依赖异步连接池"""
-            # 采样器在独立线程中运行，使用同步 DB 驱动避免跨事件循环问题
-            from stock_ai_system.db_manager import DatabaseManager as SyncDB
-            sync_db = SyncDB()
+        async def _sample_loop():
+            """采样循环 — 纯异步，使用异步连接池"""
             logger.info("涨跌停分时采样器已启动")
             first = True
-            while not self._sampler_stop.is_set():
+            while not self._sampler_stop:
                 try:
                     now = datetime.now()
                     if now.weekday() < 5:
                         tm = now.hour * 60 + now.minute
                         if 565 <= tm <= 905:
                             if first:
-                                self._do_sample(sync_db)
+                                await self._do_sample_async()
                                 first = False
-                            self._do_sample(sync_db)
+                            await self._do_sample_async()
+                except asyncio.CancelledError:
+                    break
                 except Exception as e:
                     logger.warning(f"分时采样异常: {e}")
-                self._sampler_stop.wait(30)
+                
+                try:
+                    await asyncio.sleep(30)
+                except asyncio.CancelledError:
+                    break
 
-        self._sampler_thread = threading.Thread(target=_sample_loop, daemon=True)
-        self._sampler_thread.start()
-        logger.info("涨跌停分时采样器线程已启动 (间隔30秒)")
+        self._sampler_task = asyncio.create_task(_sample_loop())
+        logger.info("涨跌停分时采样器任务已启动 (间隔30秒)")
 
     def stop_limit_timeseries_sampler(self):
         """停止分时采样器"""
         import logging
         logger = logging.getLogger(__name__)
         if hasattr(self, '_sampler_stop'):
-            self._sampler_stop.set()
+            self._sampler_stop = True
+            if hasattr(self, '_sampler_task') and self._sampler_task:
+                self._sampler_task.cancel()
             logger.info("涨跌停分时采样器已停止")
 
-    def _do_sample(self, sync_db) -> None:
-        """采集当前时刻的涨停/跌停数量并存入DB（同步，使用独立 sync DB 实例）"""
+    async def _do_sample_async(self) -> None:
+        """采集当前时刻的涨停/跌停数量并存入DB（异步，使用全局 async DB 连接池）"""
         import logging
         logger = logging.getLogger(__name__)
         try:
             import akshare as ak
-            import time as _time
+            import asyncio
             import random as _random
+            from stock_ai_system.db_manager_async import get_async_db
 
-            _time.sleep(_random.uniform(0.3, 1.0))
-            df_up = ak.stock_zt_pool_em(date=datetime.now().strftime("%Y%m%d"))
+            await asyncio.sleep(_random.uniform(0.3, 1.0))
+            def fetch_up():
+                return ak.stock_zt_pool_em(date=datetime.now().strftime("%Y%m%d"))
+            df_up = await asyncio.to_thread(fetch_up)
             up_count = len(df_up) if df_up is not None and not df_up.empty else 0
 
-            _time.sleep(_random.uniform(0.3, 0.8))
-            df_down = ak.stock_zt_pool_dtgc_em(date=datetime.now().strftime("%Y%m%d"))
+            await asyncio.sleep(_random.uniform(0.3, 0.8))
+            def fetch_down():
+                return ak.stock_zt_pool_dtgc_em(date=datetime.now().strftime("%Y%m%d"))
+            df_down = await asyncio.to_thread(fetch_down)
             down_count = len(df_down) if df_down is not None and not df_down.empty else 0
 
             # 获取算术平均价和全市场上涨家数
@@ -553,46 +562,52 @@ class SentimentService:
                 # 尝试通过 QMT xtdata 获取所有股票算术平均价
                 success_qmt = False
                 try:
-                    from xtquant import xtdata
-                    if xtdata is not None:
-                        all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
-                        if all_stocks:
-                            full_ticks = xtdata.get_full_tick(all_stocks)
-                            if full_ticks:
-                                prices = []
-                                up_count = 0
-                                down5 = 0
-                                for t in full_ticks.values():
-                                    lp = t.get('lastPrice', 0)
-                                    lc = t.get('lastClose', 0)
-                                    if lp > 0:
-                                        prices.append(lp)
-                                    if lp > 0 and lc > 0:
-                                        pct = (lp - lc) / lc * 100
-                                        if pct > 0:
-                                            up_count += 1
-                                        if pct <= -5.0:
-                                            down5 += 1
-                                
-                                if prices:
-                                    average_price = round(sum(prices) / len(prices), 2)
-                                    total_up_count = up_count
-                                    down_5_count = down5
-                                    success_qmt = True
+                    def fetch_xtdata():
+                        from xtquant import xtdata
+                        if xtdata is not None:
+                            all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
+                            if all_stocks:
+                                return xtdata.get_full_tick(all_stocks)
+                        return None
+                    
+                    full_ticks = await asyncio.to_thread(fetch_xtdata)
+                    if full_ticks:
+                        prices = []
+                        up_cnt = 0
+                        down5 = 0
+                        for t in full_ticks.values():
+                            lp = t.get('lastPrice', 0)
+                            lc = t.get('lastClose', 0)
+                            if lp > 0:
+                                prices.append(lp)
+                            if lp > 0 and lc > 0:
+                                pct = (lp - lc) / lc * 100
+                                if pct > 0:
+                                    up_cnt += 1
+                                if pct <= -5.0:
+                                    down5 += 1
+                        
+                        if prices:
+                            average_price = round(sum(prices) / len(prices), 2)
+                            total_up_count = up_cnt
+                            down_5_count = down5
+                            success_qmt = True
                 except Exception:
                     pass
                 
-                # 如果 QMT 没有开启，使用东方财富 API 兜底（注意：这里只能拿到大盘指数代替算术平均价，以及真实的上涨家数，不再强行并发全市场快照避免卡死）
+                # 如果 QMT 没有开启，使用东方财富 API 兜底
                 if not success_qmt:
                     try:
                         import requests
-                        headers = {
-                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                            "Referer": "https://quote.eastmoney.com/"
-                        }
-                        url = "https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001&fields=f2,f104,f105"
-                        resp = requests.get(url, headers=headers, timeout=5)
-                        data = resp.json()
+                        def fetch_em():
+                            headers = {
+                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                                "Referer": "https://quote.eastmoney.com/"
+                            }
+                            url = "https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001&fields=f2,f104,f105"
+                            resp = requests.get(url, headers=headers, timeout=5)
+                            return resp.json()
+                        data = await asyncio.to_thread(fetch_em)
                         diff = data.get("data", {}).get("diff", [])
                         if diff:
                             item = diff[0]
@@ -622,7 +637,8 @@ class SentimentService:
                 "up_count": total_up_count,
                 "down_5_count": down_5_count,
             }
-            sync_db.save_limit_timeseries([point], now.date())
+            async_db = get_async_db()
+            await async_db.save_limit_timeseries([point], now.date())
             logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count} 均价{average_price} 上涨{total_up_count} 大跌{down_5_count}")
         except Exception as e:
             logger.warning(f"分时采样数据获取失败: {e}")

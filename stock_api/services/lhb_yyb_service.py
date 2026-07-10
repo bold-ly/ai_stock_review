@@ -45,12 +45,7 @@ class LhbYybService:
     """龙虎榜营业部服务"""
 
     def __init__(self):
-        try:
-            from stock_ai_system.db_manager import DatabaseManager
-            self.db_manager = DatabaseManager()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用，板块映射将不可用")
+        pass
 
     # ── 营业部列表 ──────────────────────────────────────────
 

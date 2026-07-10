@@ -82,7 +82,7 @@ class ThemePromotionBoardService:
         - concept_board_daily：由 scheduler 的 concept_board_realtime 任务维护
         并预热看板内存缓存。
         """
-        await asyncio.to_thread(self._echelon._get_today_zt_pool, trade_date)
+        await self._echelon._get_today_zt_pool(trade_date)
         data = await self.get_dashboard(trade_date, days=1)
         try:
             from core.cache_utils import dashboard_cache
@@ -122,7 +122,7 @@ class ThemePromotionBoardService:
 
     async def _build_rankings_for_date(self, trade_date: str) -> List[Dict[str, Any]]:
         target = datetime.strptime(trade_date, "%Y-%m-%d").date()
-        theme_map = await asyncio.to_thread(self._collect_theme_stock_map, trade_date, db_only=True)
+        theme_map = await self._collect_theme_stock_map(trade_date, db_only=True)
         theme_names = set(theme_map.keys()) - {FALLBACK_UNCLASSIFIED}
         board_map, heat_map = await self._fetch_board_meta(target, theme_names)
         return self._build_rankings(trade_date, theme_map, board_map, heat_map)
@@ -156,16 +156,16 @@ class ThemePromotionBoardService:
             logger.warning(f"读取 concept_board_daily 失败: {e}")
         return board_map, heat_map
 
-    def _collect_theme_stock_map(
+    async def _collect_theme_stock_map(
         self, trade_date: str, db_only: bool = False
     ) -> Dict[str, List[Dict[str, Any]]]:
         if db_only:
-            rows = self._echelon._get_zt_pool_from_db(trade_date)
+            rows = await self._echelon._get_zt_pool_from_db(trade_date)
             if not rows:
                 return {}
             today_df = self._rows_to_dataframe(rows)
         else:
-            today_df = self._echelon._get_today_zt_pool(trade_date)
+            today_df = await self._echelon._get_today_zt_pool(trade_date)
 
         if today_df is None or today_df.empty:
             return {}

@@ -18,7 +18,9 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
-from db_manager import DatabaseManager
+from stock_ai_system.db_manager_async import get_async_db
+import asyncmy
+import asyncio
 from core.concept_display_filter import (
     FALLBACK_UNCLASSIFIED,
     filter_theme_echelon_concepts,
@@ -66,11 +68,7 @@ class ThemeEchelonService:
     """题材梯队服务"""
 
     def __init__(self):
-        try:
-            self.db_manager = DatabaseManager()
-        except Exception:
-            self.db_manager = None
-            logger.warning("DatabaseManager 不可用")
+        pass
 
     # ── 概念映射 ────────────────────────────────────────────
 
@@ -97,7 +95,7 @@ class ThemeEchelonService:
 
     # ── 涨停数据获取（复用 zt_pool 表）──────────────────────
 
-    def _get_today_zt_pool(self, date: str) -> pd.DataFrame:
+    async def _get_today_zt_pool(self, date: str) -> pd.DataFrame:
         """
         获取今日涨停数据
         先查 zt_pool 表 → 无则调 ak.stock_zt_pool_em → 入库 → 返回 DataFrame
@@ -105,7 +103,7 @@ class ThemeEchelonService:
         ak_date = date.replace("-", "")
 
         # 先查数据库
-        db_data = self._get_zt_pool_from_db(date)
+        db_data = await self._get_zt_pool_from_db(date)
         if db_data:
             logger.info(f"从 zt_pool 表获取到 {len(db_data)} 条涨停数据 ({date})")
             return pd.DataFrame(db_data)
@@ -113,7 +111,7 @@ class ThemeEchelonService:
         # 调用 AkShare
         logger.info(f"调用 ak.stock_zt_pool_em: date={ak_date}")
         try:
-            df = ak.stock_zt_pool_em(date=ak_date)
+            df = await asyncio.to_thread(ak.stock_zt_pool_em, date=ak_date)
         except Exception as e:
             logger.error(f"AkShare stock_zt_pool_em 调用失败: {e}")
             return pd.DataFrame()
@@ -125,92 +123,75 @@ class ThemeEchelonService:
         logger.info(f"获取到 {len(df)} 条涨停数据")
 
         # 入库
-        self._save_zt_pool_to_db(df, date)
+        await self._save_zt_pool_to_db(df, date)
 
         return df
 
-    def _save_zt_pool_to_db(self, df: pd.DataFrame, date: str):
+    async def _save_zt_pool_to_db(self, df: pd.DataFrame, date: str):
         """保存涨停热点数据到 zt_pool 表（复用 sh_index_service 的逻辑）"""
-        if self.db_manager is None:
-            logger.warning("DatabaseManager 不可用，跳过 zt_pool 入库")
-            return
-
         try:
-            conn = self.db_manager.get_connection()
-            if conn is None:
-                return
-            cursor = conn.cursor()
+            async with get_async_db().pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """
+                        INSERT INTO zt_pool
+                        (trade_date, `rank`, code, name, change_pct, latest_price, amount,
+                         circulating_value, total_value, turnover_rate, seal_amount,
+                         first_seal_time, last_seal_time, bomb_count, zt_stat, board_count, industry)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                        change_pct=VALUES(change_pct), latest_price=VALUES(latest_price),
+                        amount=VALUES(amount), circulating_value=VALUES(circulating_value),
+                        total_value=VALUES(total_value), turnover_rate=VALUES(turnover_rate),
+                        seal_amount=VALUES(seal_amount), first_seal_time=VALUES(first_seal_time),
+                        last_seal_time=VALUES(last_seal_time), bomb_count=VALUES(bomb_count),
+                        zt_stat=VALUES(zt_stat), board_count=VALUES(board_count),
+                        industry=VALUES(industry)
+                    """
 
-            sql = """
-                INSERT INTO zt_pool
-                (trade_date, `rank`, code, name, change_pct, latest_price, amount,
-                 circulating_value, total_value, turnover_rate, seal_amount,
-                 first_seal_time, last_seal_time, bomb_count, zt_stat, board_count, industry)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON DUPLICATE KEY UPDATE
-                change_pct=VALUES(change_pct), latest_price=VALUES(latest_price),
-                amount=VALUES(amount), circulating_value=VALUES(circulating_value),
-                total_value=VALUES(total_value), turnover_rate=VALUES(turnover_rate),
-                seal_amount=VALUES(seal_amount), first_seal_time=VALUES(first_seal_time),
-                last_seal_time=VALUES(last_seal_time), bomb_count=VALUES(bomb_count),
-                zt_stat=VALUES(zt_stat), board_count=VALUES(board_count),
-                industry=VALUES(industry)
-            """
+                    count = 0
+                    for _, row in df.iterrows():
+                        await cursor.execute(sql, (
+                            date,
+                            _safe_int(row.get("序号")),
+                            str(row.get("代码", "") or "").strip(),
+                            str(row.get("名称", "") or "").strip(),
+                            _safe_float(row.get("涨跌幅")),
+                            _safe_float(row.get("最新价")),
+                            _safe_float(row.get("成交额")),
+                            _safe_float(row.get("流通市值")),
+                            _safe_float(row.get("总市值")),
+                            _safe_float(row.get("换手率")),
+                            _safe_float(row.get("封板资金")),
+                            str(row.get("首次封板时间", "") or "").strip(),
+                            str(row.get("最后封板时间", "") or "").strip(),
+                            _safe_int(row.get("炸板次数")),
+                            str(row.get("涨停统计", "") or "").strip(),
+                            _safe_int(row.get("连板数")),
+                            str(row.get("所属行业", "") or "").strip(),
+                        ))
+                        count += 1
 
-            count = 0
-            for _, row in df.iterrows():
-                cursor.execute(sql, (
-                    date,
-                    _safe_int(row.get("序号")),
-                    str(row.get("代码", "") or "").strip(),
-                    str(row.get("名称", "") or "").strip(),
-                    _safe_float(row.get("涨跌幅")),
-                    _safe_float(row.get("最新价")),
-                    _safe_float(row.get("成交额")),
-                    _safe_float(row.get("流通市值")),
-                    _safe_float(row.get("总市值")),
-                    _safe_float(row.get("换手率")),
-                    _safe_float(row.get("封板资金")),
-                    str(row.get("首次封板时间", "") or "").strip(),
-                    str(row.get("最后封板时间", "") or "").strip(),
-                    _safe_int(row.get("炸板次数")),
-                    str(row.get("涨停统计", "") or "").strip(),
-                    _safe_int(row.get("连板数")),
-                    str(row.get("所属行业", "") or "").strip(),
-                ))
-                count += 1
-
-            conn.commit()
-            cursor.close()
-            conn.close()
+                await conn.commit()
             logger.info(f"zt_pool 数据入库完成，共 {count} 条")
         except Exception as e:
             logger.error(f"zt_pool 数据入库失败: {e}")
 
-    def _get_zt_pool_from_db(self, date: str) -> List[Dict[str, Any]]:
+    async def _get_zt_pool_from_db(self, date: str) -> List[Dict[str, Any]]:
         """从 zt_pool 表读取涨停数据"""
-        if self.db_manager is None:
-            return []
-
         try:
-            conn = self.db_manager.get_connection()
-            if conn is None:
-                return []
-            cursor = conn.cursor(dictionary=True)
-
-            query = """
-                SELECT `rank`, code, name, change_pct, latest_price, amount,
-                       circulating_value, total_value, turnover_rate, seal_amount,
-                       first_seal_time, last_seal_time, bomb_count, zt_stat,
-                       board_count, industry
-                FROM zt_pool
-                WHERE trade_date = %s
-                ORDER BY `rank` ASC
-            """
-            cursor.execute(query, (date,))
-            rows = cursor.fetchall()
-            cursor.close()
-            conn.close()
+            async with get_async_db().pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    query = """
+                        SELECT `rank`, code, name, change_pct, latest_price, amount,
+                               circulating_value, total_value, turnover_rate, seal_amount,
+                               first_seal_time, last_seal_time, bomb_count, zt_stat,
+                               board_count, industry
+                        FROM zt_pool
+                        WHERE trade_date = %s
+                        ORDER BY `rank` ASC
+                    """
+                    await cursor.execute(query, (date,))
+                    rows = await cursor.fetchall()
 
             result = []
             for row in rows:
@@ -239,14 +220,14 @@ class ThemeEchelonService:
 
     # ── 昨日前涨停数据 ────────────────────────────────────
 
-    def _get_yesterday_zt_codes(self, date: str) -> Set[str]:
+    async def _get_yesterday_zt_codes(self, date: str) -> Set[str]:
         """
         获取昨日前涨停股票代码集合
         使用 ak.stock_zt_pool_previous_em（返回昨日收盘后涨停数据）
         """
         ak_date = date.replace("-", "")
         try:
-            df = ak.stock_zt_pool_previous_em(date=ak_date)
+            df = await asyncio.to_thread(ak.stock_zt_pool_previous_em, date=ak_date)
         except Exception as e:
             logger.error(f"AkShare stock_zt_pool_previous_em 调用失败: {e}")
             return set()
@@ -266,7 +247,7 @@ class ThemeEchelonService:
 
     # ── 公开方法：统计数据 ─────────────────────────────────
 
-    def get_stats(self, date: str) -> Dict[str, int]:
+    async def get_stats(self, date: str) -> Dict[str, int]:
         """
         获取题材梯队顶部三卡片统计数据
 
@@ -278,7 +259,7 @@ class ThemeEchelonService:
             }
         """
         # 获取今日涨停数据
-        today_df = self._get_today_zt_pool(date)
+        today_df = await self._get_today_zt_pool(date)
 
         if today_df.empty:
             return {
@@ -317,7 +298,7 @@ class ThemeEchelonService:
 
     # ── 公开方法：梯队列表 ─────────────────────────────────
 
-    def get_list(self, date: str, page: int = 1, page_size: int = 50) -> Dict[str, Any]:
+    async def get_list(self, date: str, page: int = 1, page_size: int = 50) -> Dict[str, Any]:
         """
         获取题材梯队列表（按板块分组，分页返回）
 
@@ -330,7 +311,7 @@ class ThemeEchelonService:
             }
         """
         # 1. 获取今日涨停数据
-        today_df = self._get_today_zt_pool(date)
+        today_df = await self._get_today_zt_pool(date)
         if today_df.empty:
             return {"list": [], "total": 0, "page": page, "pageSize": page_size}
 
@@ -340,7 +321,7 @@ class ThemeEchelonService:
         yesterday_str = yesterday_dt.strftime("%Y-%m-%d")
 
         # 3. 获取昨日前涨停股票代码集
-        yesterday_zt_codes = self._get_yesterday_zt_codes(yesterday_str)
+        yesterday_zt_codes = await self._get_yesterday_zt_codes(yesterday_str)
 
         # 4. 加载概念映射
         concept_map = self._load_concept_map()
@@ -363,7 +344,7 @@ class ThemeEchelonService:
             }
 
         # 6. 获取昨日涨停详细数据（用于 stockPairs 中的 yesterday 展示）
-        yesterday_stocks_detail = self._get_yesterday_zt_detail(yesterday_str)
+        yesterday_stocks_detail = await self._get_yesterday_zt_detail(yesterday_str)
 
         # 7. 按板块聚合
         sector_map: Dict[str, Dict[str, Any]] = {}
@@ -484,13 +465,13 @@ class ThemeEchelonService:
             "pageSize": page_size,
         }
 
-    def _get_yesterday_zt_detail(self, yesterday_str: str) -> Dict[str, Dict[str, Any]]:
+    async def _get_yesterday_zt_detail(self, yesterday_str: str) -> Dict[str, Dict[str, Any]]:
         """
         获取昨日前涨停股票的详细信息
         优先查 zt_pool 表，再调 stock_zt_pool_previous_em
         """
         # 先查数据库
-        db_data = self._get_zt_pool_from_db(yesterday_str)
+        db_data = await self._get_zt_pool_from_db(yesterday_str)
         if db_data:
             result = {}
             for row in db_data:
@@ -508,7 +489,7 @@ class ThemeEchelonService:
         # 调 stock_zt_pool_previous_em
         ak_date = yesterday_str.replace("-", "")
         try:
-            df = ak.stock_zt_pool_previous_em(date=ak_date)
+            df = await asyncio.to_thread(ak.stock_zt_pool_previous_em, date=ak_date)
         except Exception as e:
             logger.error(f"AkShare stock_zt_pool_previous_em 调用失败: {e}")
             return {}

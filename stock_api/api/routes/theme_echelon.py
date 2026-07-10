@@ -27,7 +27,10 @@ async def _get_with_cache(key: str, func, *args, force_refresh: bool = False):
             return cached
 
     if full_key not in _theme_tasks or _theme_tasks[full_key].done():
-        _theme_tasks[full_key] = asyncio.create_task(asyncio.to_thread(func, *args))
+        if asyncio.iscoroutinefunction(func):
+            _theme_tasks[full_key] = asyncio.create_task(func(*args))
+        else:
+            _theme_tasks[full_key] = asyncio.create_task(asyncio.to_thread(func, *args))
     else:
         logger.info(f"等待共享任务: {full_key}")
 

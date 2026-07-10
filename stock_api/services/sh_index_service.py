@@ -70,6 +70,39 @@ class ShIndexService:
 
     # ── 1. K 线历史数据 ──────────────────────────────────────
 
+    async def get_kline_date_bounds(self, keyword: Optional[str] = None) -> Dict[str, Optional[str]]:
+        """获取 K 线数据的日期边界"""
+        meta = self._resolve_keyword(keyword)
+        is_index = meta is None or meta.get("use_index_api", True)
+        symbol = meta["code"] if meta else "sh000001"
+        
+        db = self.db_manager
+        if not db:
+            return {"min": None, "max": None}
+            
+        try:
+            async with db.pool.acquire() as conn:
+                import asyncmy
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if is_index:
+                        await cursor.execute("SELECT MIN(trade_date) as min_dt, MAX(trade_date) as max_dt FROM sh_index_kline")
+                    else:
+                        await cursor.execute("SELECT MIN(trade_date) as min_dt, MAX(trade_date) as max_dt FROM stock_kline WHERE code = %s", (symbol,))
+                    
+                    row = await cursor.fetchone()
+                    if row:
+                        min_dt = row.get('min_dt')
+                        max_dt = row.get('max_dt')
+                        return {
+                            "min": min_dt.strftime("%Y-%m-%d") if min_dt else None,
+                            "max": max_dt.strftime("%Y-%m-%d") if max_dt else None
+                        }
+        except Exception as e:
+            logger.error(f"获取K线边界失败: {e}")
+        
+        return {"min": None, "max": None}
+
+
     async def get_kline_history(self, start_date: str, end_date: str) -> List[Dict[str, Any]]:
         """
         获取上证指数日 K 线历史数据

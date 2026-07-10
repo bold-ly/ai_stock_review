@@ -3,5 +3,8 @@
     "allow": [
       "WebSearch"
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "hermes-chinese-docs"
+  ]
 }

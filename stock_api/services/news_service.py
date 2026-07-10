@@ -127,13 +127,17 @@ def extract_keywords(news_list: List[Dict[str, Any]], top_n: int = 150) -> List[
     for word in finance_words:
         jieba.add_word(word)
 
+    import re
     words = []
     for item in news_list:
         title = item.get("title", "")
         if not title:
             continue
         seg = jieba.lcut(title)
-        words.extend([w for w in seg if len(w) >= 2 and w not in STOPWORDS])
+        for w in seg:
+            w = w.strip()
+            if len(w) >= 2 and w not in STOPWORDS and re.search(r'[\w\u4e00-\u9fa5]', w):
+                words.append(w)
 
     counter = Counter(words)
     return [{"name": w, "value": c} for w, c in counter.most_common(top_n)]
