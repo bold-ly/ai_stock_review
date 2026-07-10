@@ -545,31 +545,72 @@ class SentimentService:
             df_down = ak.stock_zt_pool_dtgc_em(date=datetime.now().strftime("%Y%m%d"))
             down_count = len(df_down) if df_down is not None and not df_down.empty else 0
 
-            # 获取全市场均价和上涨家数
+            # 获取算术平均价和全市场上涨家数
             average_price = 0.0
             total_up_count = 0
             down_5_count = 0
             try:
-                _time.sleep(_random.uniform(0.3, 0.8))
-                import asyncio
-                from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached, close_shared_client
-
-                async def _get_snapshot():
-                    try:
-                        return await fetch_all_stocks_snapshot_cached()
-                    finally:
-                        await close_shared_client()
-                        
-                snapshot_data = asyncio.run(_get_snapshot())
+                # 尝试通过 QMT xtdata 获取所有股票算术平均价
+                success_qmt = False
+                try:
+                    from xtquant import xtdata
+                    if xtdata is not None:
+                        all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
+                        if all_stocks:
+                            full_ticks = xtdata.get_full_tick(all_stocks)
+                            if full_ticks:
+                                prices = []
+                                up_count = 0
+                                down5 = 0
+                                for t in full_ticks.values():
+                                    lp = t.get('lastPrice', 0)
+                                    lc = t.get('lastClose', 0)
+                                    if lp > 0:
+                                        prices.append(lp)
+                                    if lp > 0 and lc > 0:
+                                        pct = (lp - lc) / lc * 100
+                                        if pct > 0:
+                                            up_count += 1
+                                        if pct <= -5.0:
+                                            down5 += 1
+                                
+                                if prices:
+                                    average_price = round(sum(prices) / len(prices), 2)
+                                    total_up_count = up_count
+                                    down_5_count = down5
+                                    success_qmt = True
+                except Exception:
+                    pass
                 
-                if snapshot_data:
-                    prices = [s["price"] for s in snapshot_data.values() if s.get("price", 0) > 0]
-                    if prices:
-                        average_price = round(sum(prices) / len(prices), 2)
-                        total_up_count = sum(1 for s in snapshot_data.values() if s.get("changePct", 0) > 0)
-                        down_5_count = sum(1 for s in snapshot_data.values() if s.get("changePct", 0) <= -5.0)
+                # 如果 QMT 没有开启，使用东方财富 API 兜底（注意：这里只能拿到大盘指数代替算术平均价，以及真实的上涨家数，不再强行并发全市场快照避免卡死）
+                if not success_qmt:
+                    try:
+                        import requests
+                        headers = {
+                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                            "Referer": "https://quote.eastmoney.com/"
+                        }
+                        url = "https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001&fields=f2,f104,f105"
+                        resp = requests.get(url, headers=headers, timeout=5)
+                        data = resp.json()
+                        diff = data.get("data", {}).get("diff", [])
+                        if diff:
+                            item = diff[0]
+                            f2_val = item.get("f2", 0)
+                            if f2_val > 100000:
+                                f2_val = f2_val / 100.0
+                            
+                            if f2_val > 0:
+                                average_price = round(f2_val, 2)
+                                
+                            f104 = item.get("f104", 0)
+                            if f104 > 0:
+                                total_up_count = int(f104)
+                    except Exception as e:
+                        logger.warning(f"东方财富 API 获取大盘数据失败: {e}")
+                    
             except Exception as e:
-                logger.warning(f"分时采样全市场行情失败: {e}")
+                logger.warning(f"分时采样获取大盘指标失败: {e}")
 
             now = datetime.now()
             time_label = now.strftime("%H:%M")

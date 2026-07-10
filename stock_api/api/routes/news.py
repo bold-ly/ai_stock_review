@@ -107,6 +107,7 @@ async def get_news_list(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     sentiment: Optional[str] = Query(None, description="情绪过滤: positive/neutral/negative"),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    keyword: Optional[str] = Query(None, description="关键词过滤"),
 ):
     """获取新闻列表"""
     try:
@@ -114,6 +115,7 @@ async def get_news_list(
             retry_count=retry_count,
             sentiment=sentiment,
             trade_date=trade_date,
+            keyword=keyword,
         )
 
         if not news_list:

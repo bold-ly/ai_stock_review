@@ -1853,20 +1853,27 @@ class AsyncDatabaseManager:
             logger.error(f"保存新闻列表数据错误: {e}")
             return False
 
-    async def get_news_list(self, trade_date: date = None, sentiment: str = None) -> list:
+    async def get_news_list(self, trade_date: date = None, sentiment: str = None, keyword: str = None) -> list:
         if trade_date is None:
             trade_date = datetime.now().date()
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    query = "SELECT * FROM news_list WHERE trade_date = %s"
+                    params = [trade_date]
+
                     if sentiment:
-                        await cursor.execute(
-                            "SELECT * FROM news_list WHERE trade_date = %s AND sentiment = %s "
-                            "ORDER BY publish_time DESC", (trade_date, sentiment))
-                    else:
-                        await cursor.execute(
-                            "SELECT * FROM news_list WHERE trade_date = %s "
-                            "ORDER BY publish_time DESC", (trade_date,))
+                        query += " AND sentiment = %s"
+                        params.append(sentiment)
+                    
+                    if keyword:
+                        query += " AND (title LIKE %s OR content LIKE %s)"
+                        params.append(f"%{keyword}%")
+                        params.append(f"%{keyword}%")
+                    
+                    query += " ORDER BY publish_time DESC"
+
+                    await cursor.execute(query, tuple(params))
                     rows = await cursor.fetchall()
             result = []
             for row in rows:

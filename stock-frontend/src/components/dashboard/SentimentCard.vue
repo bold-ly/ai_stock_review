@@ -231,12 +231,15 @@ function initChart() {
       axisPointer: { type: 'line', lineStyle: { color: t.axisLineColor, type: 'dashed' } },
       formatter: (params) => {
         if (!params || !params.length) return ''
+        
+        const validParams = params.filter(p => p.value != null && !Number.isNaN(p.value) && p.value !== '-')
+        if (validParams.length === 0) return ''
+
         let timeLabel = params[0].axisValue
         if (timeLabel === '11:30') timeLabel = '11:30/13:00'
         
         let html = `<div style="font-size:${getChartFontSize('tooltip') + 1}px;color:${t.textColor};opacity:0.7;margin-bottom:10px;">${timeLabel}</div>`
-        params.forEach(p => {
-          if (p.value === null) return
+        validParams.forEach(p => {
           const color = p.seriesIndex === 0 ? '#3B71FF' : '#F56C6C'
           html += `<div style="display:flex;align-items:center;justify-content:space-between;min-width:120px;margin-bottom:6px;">
             <div style="display:flex;align-items:center;">

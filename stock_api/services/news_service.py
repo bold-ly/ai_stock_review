@@ -327,7 +327,7 @@ class NewsService:
             logger.warning(f"从数据库构建概览失败: {e}")
             return None
 
-    async def get_news_list(self, retry_count: int = 3, sentiment: str = None, trade_date: str = None) -> List[Dict[str, Any]]:
+    async def get_news_list(self, retry_count: int = 3, sentiment: str = None, trade_date: str = None, keyword: str = None) -> List[Dict[str, Any]]:
         """
         增量获取新闻列表（带情绪标签）
 
@@ -337,6 +337,7 @@ class NewsService:
             retry_count: 重试次数
             sentiment: 情绪过滤 (positive/neutral/negative)
             trade_date: 指定日期 (YYYY-MM-DD)，传入时只读取数据库历史数据
+            keyword: 关键词过滤 (模糊匹配标题或内容)
 
         返回:
             list: 新闻列表
@@ -346,7 +347,7 @@ class NewsService:
                 return []
             try:
                 target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
-                db_list = await self.db_manager.get_news_list(trade_date=target_date, sentiment=sentiment)
+                db_list = await self.db_manager.get_news_list(trade_date=target_date, sentiment=sentiment, keyword=keyword)
                 logger.info(f"返回 {trade_date} 数据库新闻 {len(db_list)} 条")
                 return db_list
             except ValueError:
@@ -377,7 +378,7 @@ class NewsService:
         if self.db_manager:
             try:
                 today = date.today()
-                db_list = await self.db_manager.get_news_list(trade_date=today, sentiment=sentiment)
+                db_list = await self.db_manager.get_news_list(trade_date=today, sentiment=sentiment, keyword=keyword)
                 if db_list:
                     logger.info(f"返回今日数据库新闻 {len(db_list)} 条")
                     return db_list
@@ -387,6 +388,8 @@ class NewsService:
         # 4. 数据库不可用时降级返回实时数据
         if sentiment and news_list:
             news_list = [n for n in news_list if n.get("sentiment") == sentiment]
+        if keyword and news_list:
+            news_list = [n for n in news_list if keyword in n.get("title", "") or keyword in n.get("content", "")]
         return news_list or []
 
     def _parse_optional_trade_date(self, trade_date: str = None) -> date:

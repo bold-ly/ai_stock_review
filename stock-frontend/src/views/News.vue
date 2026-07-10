@@ -52,47 +52,37 @@
       <div class="grid-cell">
         <el-card class="panel-card wordcloud-card" shadow="never">
           <template #header>
-            <div class="card-header">
-              <div class="header-main">
+            <div class="card-header modern-header">
+              <div class="header-title">
                 <span class="card-title">新闻热词云图</span>
-                <div class="date-query-group">
-                  <span class="filter-label">查询日期</span>
-                  <el-date-picker
-                    v-model="selectedDate"
-                    type="date"
-                    placeholder="选择日期"
-                    format="YYYY-MM-DD"
-                    value-format="YYYY-MM-DD"
-                    size="default"
-                    :clearable="true"
-                    class="news-date-picker"
-                    @change="onDateChange"
-                  />
-                  <el-button
-                    type="primary"
-                    size="default"
-                    @click="fetchData"
-                    :loading="isLoading"
-                    class="query-btn"
-                  >
-                    查询
-                  </el-button>
-                </div>
               </div>
-              <div class="wordcloud-toolbar">
+              <div class="header-controls">
+                <el-date-picker
+                  v-model="selectedDate"
+                  type="date"
+                  placeholder="选择日期"
+                  format="YYYY-MM-DD"
+                  value-format="YYYY-MM-DD"
+                  size="default"
+                  :clearable="true"
+                  class="modern-input"
+                  style="width: 150px"
+                  @change="onDateChange"
+                />
                 <el-input
                   v-model="keywordSearch"
-                  placeholder="搜索关键词"
+                  placeholder="搜索热词"
                   size="default"
                   clearable
                   @input="filterKeywords"
-                  class="search-input"
+                  class="modern-input"
+                  style="width: 150px"
                 >
                   <template #prefix>
                     <el-icon><Search /></el-icon>
                   </template>
                 </el-input>
-                <el-select v-model="topN" size="default" style="width: 100px" @change="changeTopN">
+                <el-select v-model="topN" size="default" class="modern-input" style="width: 100px" @change="changeTopN">
                   <el-option label="TOP 50" :value="50" />
                   <el-option label="TOP 100" :value="100" />
                   <el-option label="TOP 150" :value="150" />
@@ -104,8 +94,9 @@
                   :icon="Refresh"
                   :loading="wordcloudLoading"
                   @click="refreshWordcloud"
+                  class="modern-btn"
                 >
-                  刷新词云
+                  刷新
                 </el-button>
               </div>
             </div>
@@ -133,24 +124,23 @@
                 <span class="card-title">消极情绪 TOP 新闻</span>
               </div>
             </template>
-            <div class="negative-list" v-if="topNegative.length > 0">
+            <div class="negative-list modern-list" v-if="topNegative.length > 0">
               <div
                 v-for="(item, index) in topNegative.slice(0, 4)"
                 :key="index"
-                class="negative-item"
+                class="modern-list-item"
               >
-                <div class="negative-index">{{ index + 1 }}</div>
-                <div class="negative-content">
-                  <div class="negative-title">
-                    <el-tag type="danger" size="small" effect="dark" class="sentiment-tag">
-                      消极
+                <div class="list-item-index">{{ index + 1 }}</div>
+                <div class="list-item-content">
+                  <div class="list-item-title-wrapper">
+                    <span class="list-item-title" :title="item.title">{{ item.title }}</span>
+                    <el-tag type="danger" size="small" effect="light" class="sentiment-tag" round>
+                      {{ item.sentimentScore }}
                     </el-tag>
-                    <span class="negative-title-text">{{ item.title }}</span>
                   </div>
-                  <div class="negative-meta">
-                    <span class="meta-source">{{ item.source }}</span>
+                  <div class="list-item-meta">
+                    <span class="meta-source"><el-icon><Document /></el-icon> {{ item.source }}</span>
                     <span class="meta-time">{{ item.publishTime }}</span>
-                    <span class="meta-score">情绪得分: {{ item.sentimentScore }}</span>
                   </div>
                 </div>
               </div>
@@ -160,14 +150,50 @@
         </div>
       </div>
     </div>
+    <!-- 词云点击新闻关联弹窗 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="`「${clickedKeyword}」关联新闻 - ${queryDate || selectedDate}`"
+      width="80%"
+      destroy-on-close
+    >
+      <el-table :data="pagedDialogNewsList" v-loading="dialogLoading" style="width: 100%" max-height="500px">
+        <el-table-column label="标题" min-width="250" show-overflow-tooltip>
+          <template #default="scope">
+            <a v-if="scope.row.url" :href="scope.row.url" target="_blank" style="color: var(--el-color-primary); text-decoration: none;">
+              {{ scope.row.title }}
+            </a>
+            <span v-else>{{ scope.row.title }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="source" label="来源" width="120" show-overflow-tooltip />
+        <el-table-column prop="publishTime" label="时间" width="160" />
+        <el-table-column prop="content" label="摘要" min-width="300" show-overflow-tooltip>
+          <template #default="scope">
+            {{ scope.row.content && scope.row.content.length > 80 ? scope.row.content.substring(0, 80) + '...' : scope.row.content }}
+          </template>
+        </el-table-column>
+      </el-table>
+      <div style="display: flex; justify-content: flex-end; margin-top: 15px;">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next, jumper"
+          :total="total"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document, TrendCharts, Minus, Bottom, Refresh, Search, DataBoard } from '@element-plus/icons-vue'
-import { getNewsOverview, getNewsKeywords } from '@/api/news'
+import { getNewsOverview, getNewsKeywords, getNewsList } from '@/api/news'
 import * as echarts from 'echarts'
 import 'echarts-wordcloud'
 import { getChartTheme, chartLegend, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
@@ -189,6 +215,57 @@ const topN = ref(150)
 const wordcloudLoading = ref(false)
 const allKeywords = ref([])
 const displayKeywords = ref([])
+
+// 词云弹窗状态
+const dialogVisible = ref(false)
+const clickedKeyword = ref('')
+const dialogNewsList = ref([])
+const dialogLoading = ref(false)
+const currentPage = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+
+const pagedDialogNewsList = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  const end = start + pageSize.value
+  return dialogNewsList.value.slice(start, end)
+})
+
+const handleSizeChange = (val) => {
+  pageSize.value = val
+  currentPage.value = 1
+}
+
+const handleCurrentChange = (val) => {
+  currentPage.value = val
+}
+
+const handleWordClick = async (params) => {
+  if (!params.name) return
+  clickedKeyword.value = params.name
+  dialogVisible.value = true
+  dialogLoading.value = true
+  currentPage.value = 1
+  dialogNewsList.value = []
+  total.value = 0
+  
+  try {
+    const res = await getNewsList({ 
+      trade_date: queryDate.value,
+      keyword: params.name
+    })
+    if (res.success && res.data) {
+      dialogNewsList.value = res.data
+      total.value = res.data.length
+    } else {
+      ElMessage.warning(res.message || '获取关联新闻失败')
+    }
+  } catch (error) {
+    ElMessage.error('获取关联新闻失败')
+  } finally {
+    dialogLoading.value = false
+  }
+}
 
 // 图表实例
 const wordcloudRef = ref(null)
@@ -315,6 +392,8 @@ function renderWordcloud(keywords, topLimit = topN.value) {
   }
 
   wordcloudChart.setOption(option)
+  wordcloudChart.off('click')
+  wordcloudChart.on('click', handleWordClick)
   requestAnimationFrame(() => wordcloudChart?.resize())
 }
 
@@ -487,11 +566,10 @@ onUnmounted(() => {
 
 /* ========== 通用网格面板（与首页一致） ========== */
 .news-grid-panel {
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--card-bg-color);
-  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
 }
 
 .news-grid-panel .grid-cell {
@@ -523,20 +601,18 @@ onUnmounted(() => {
 /* ========== 顶部概览看板 ========== */
 .overview-panel {
   margin-bottom: 24px;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   background: var(--card-bg-color);
-  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
 }
 
 .overview-header {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 20px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-grid-border);
 }
 
 .overview-header-icon {
@@ -679,14 +755,14 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   border: none;
-  border-radius: 0;
+  border-radius: 12px;
   box-shadow: none !important;
   background: transparent;
 }
 
 .panel-card :deep(.el-card__header) {
-  border-bottom: 2px solid var(--dash-grid-border);
-  padding: 16px 20px;
+  border-bottom: 1px solid var(--dash-grid-border);
+  padding: 18px 24px;
   flex-shrink: 0;
 }
 
@@ -702,86 +778,49 @@ onUnmounted(() => {
   padding: 0;
 }
 
-/* ========== 标题与字号（对齐首页） ========== */
-.card-header {
+/* ========== 标题与现代样式 ========== */
+.modern-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
 }
 
+.header-title {
+  display: flex;
+  align-items: center;
+}
+
 .card-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--text-color-primary);
   white-space: nowrap;
 }
 
-.header-main {
+.header-controls {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  flex: 1;
-  min-width: 0;
-}
-
-.date-query-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 
-.filter-label {
-  font-size: var(--dash-content);
-  color: var(--dash-text-label);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.date-query-group :deep(.el-date-editor) {
-  width: 180px;
-}
-
-.date-query-group :deep(.news-date-picker .el-input__wrapper) {
-  background-color: var(--dash-box-bg);
+.modern-input :deep(.el-input__wrapper) {
+  background-color: var(--page-bg-color);
   box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
+  border-radius: 8px;
+  transition: box-shadow 0.2s;
 }
 
-.date-query-group :deep(.news-date-picker .el-input__inner),
-.date-query-group :deep(.news-date-picker input) {
-  color: var(--dash-text-label) !important;
-  font-size: var(--dash-content);
-  font-weight: 600;
+.modern-input :deep(.el-input__wrapper:hover),
+.modern-input :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--dash-link) inset;
 }
 
-.date-query-group :deep(.news-date-picker .el-input__inner::placeholder),
-.date-query-group :deep(.news-date-picker input::placeholder) {
-  color: var(--dash-text-sub) !important;
-  opacity: 1;
-}
-
-.date-query-group :deep(.news-date-picker .el-input__prefix),
-.date-query-group :deep(.news-date-picker .el-input__suffix) {
-  color: var(--dash-link);
-}
-
-.query-btn {
-  flex-shrink: 0;
-}
-
-.wordcloud-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-
-.search-input {
-  width: 200px;
+.modern-btn {
+  border-radius: 8px;
+  font-weight: 500;
 }
 
 /* 词云图 */
@@ -797,98 +836,107 @@ onUnmounted(() => {
   min-height: 200px;
 }
 
-/* 消极新闻列表 */
-.negative-list {
+/* 消极新闻列表 - 现代化重构 */
+.modern-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   flex: 1;
 }
 
-.negative-item {
+.modern-list-item {
   display: flex;
   align-items: flex-start;
-  padding: 10px 12px;
-  background: var(--news-negative-bg);
+  padding: 12px 16px;
+  background: var(--card-bg-color);
+  border-radius: 12px;
+  border: 1px solid var(--dash-grid-border);
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+}
+
+.modern-list-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--news-negative-color, #F56C6C);
+  opacity: 0.8;
+}
+
+.modern-list-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(245, 108, 108, 0.1);
+  border-color: rgba(245, 108, 108, 0.3);
+}
+
+.list-item-index {
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
-  border-left: 4px solid #F56C6C;
-  border-bottom: 2px solid var(--dash-grid-border);
-  transition: background 0.2s;
-}
-
-.negative-item:last-child {
-  border-bottom: none;
-}
-
-.negative-item:hover {
-  background: var(--news-negative-hover);
-}
-
-.negative-index {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: #F56C6C;
-  color: #fff;
+  background: rgba(245, 108, 108, 0.1);
+  color: #F56C6C;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--dash-content-sm);
+  font-size: 13px;
   font-weight: 700;
   margin-right: 12px;
   flex-shrink: 0;
   margin-top: 2px;
 }
 
-.negative-content {
+.list-item-content {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.negative-title {
-  font-size: var(--dash-content);
+.list-item-title-wrapper {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.list-item-title {
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-color-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
   line-height: 1.5;
+  flex: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sentiment-tag {
   flex-shrink: 0;
+  font-weight: 600;
+  border-radius: 12px;
+  padding: 0 8px;
 }
 
-.negative-title-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.negative-meta {
+.list-item-meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  margin-top: 6px;
-  font-size: var(--dash-content-sm);
+  gap: 16px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
 .meta-source {
-  color: var(--dash-link);
-  font-weight: 500;
-}
-
-.meta-time {
-  color: var(--dash-text-sub);
-}
-
-.meta-score {
-  color: #F56C6C;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 /* ========== 响应式 ========== */

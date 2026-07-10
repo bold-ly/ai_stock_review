@@ -1878,7 +1878,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
             print(f"保存新闻列表数据错误: {e}")
             return False
 
-    def get_news_list(self, trade_date: date = None, sentiment: str = None) -> list:
+    def get_news_list(self, trade_date: date = None, sentiment: str = None, keyword: str = None) -> list:
         """从数据库获取新闻列表"""
         if trade_date is None:
             trade_date = datetime.now().date()
@@ -1890,20 +1890,21 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
 
             cursor = connection.cursor(dictionary=True)
 
+            query = "SELECT * FROM news_list WHERE trade_date = %s"
+            params = [trade_date]
+
             if sentiment:
-                query = """
-                    SELECT * FROM news_list
-                    WHERE trade_date = %s AND sentiment = %s
-                    ORDER BY publish_time DESC
-                """
-                cursor.execute(query, (trade_date, sentiment))
-            else:
-                query = """
-                    SELECT * FROM news_list
-                    WHERE trade_date = %s
-                    ORDER BY publish_time DESC
-                """
-                cursor.execute(query, (trade_date,))
+                query += " AND sentiment = %s"
+                params.append(sentiment)
+            
+            if keyword:
+                query += " AND (title LIKE %s OR content LIKE %s)"
+                params.append(f"%{keyword}%")
+                params.append(f"%{keyword}%")
+                
+            query += " ORDER BY publish_time DESC"
+
+            cursor.execute(query, tuple(params))
 
             rows = cursor.fetchall()
             cursor.close()
