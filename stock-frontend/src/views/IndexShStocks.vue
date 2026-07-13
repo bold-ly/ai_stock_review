@@ -181,7 +181,7 @@ const fetchIndexData = async (options = {}) => {
     }
   } catch (error) {
     console.error('获取K线数据失败:', error)
-    ElMessage.error('获取K线数据失败')
+    ElMessage.warning('获取K线数据失败')
   } finally {
     loading.value = false
   }

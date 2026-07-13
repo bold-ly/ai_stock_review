@@ -16,6 +16,21 @@
       </div>
     </header>
 
+    <!-- 非交易时段 / 错误 空状态 -->
+    <EmptyState
+      v-if="pageStatus === 'non-trading'"
+      type="non-trading"
+      :sub-message="pageStatusMsg"
+    />
+    <EmptyState
+      v-else-if="pageStatus === 'error'"
+      type="error"
+      :message="pageStatusMsg"
+      :show-refresh="true"
+      @refresh="() => { fetchSectors(); fetchTableData(); }"
+    />
+
+    <template v-else>
     <section class="main-panel">
       <div class="main-grid">
         <div class="grid-col sector-col">
@@ -139,6 +154,7 @@
         </div>
       </div>
     </section>
+    </template>
   </div>
 </template>
 
@@ -146,11 +162,16 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getDailySectorTags, getDailySectorStocks, getDailyTableList } from '@/api/dailyData'
+import EmptyState from '@/components/EmptyState.vue'
 
 const activeTab = ref('limit-up')
 import { getLatestDate } from '@/utils/dateDefaults'
 
 const currentDate = ref(getLatestDate())
+
+// Page status tracking
+const pageStatus = ref('normal')  // 'normal' | 'non-trading' | 'error'
+const pageStatusMsg = ref('')
 
 // Middle section data
 const sectorTags = ref([])
@@ -174,21 +195,32 @@ const fetchSectors = async () => {
     const res = await getDailySectorTags(currentDate.value, activeTab.value)
     if (res.code === 200) {
       sectorTags.value = res.data
+      pageStatus.value = 'normal'
       if (res.data.length > 0) {
-        handleSectorClick(res.data[0]) // Select first by default
+        handleSectorClick(res.data[0])
       } else {
         stockCards.value = []
         activeSectorId.value = ''
+        // 非交易时段后端返回空数据 + errorCode
+        if (res.errorCode === 'NON_TRADING_TIME') {
+          pageStatus.value = 'non-trading'
+          pageStatusMsg.value = res.message || ''
+        }
       }
     } else {
-      ElMessage.error(res.message || '获取版块统计失败')
+      sectorTags.value = []
+      stockCards.value = []
+      activeSectorId.value = ''
+      pageStatus.value = 'error'
+      pageStatusMsg.value = res.message || ''
     }
   } catch (e) {
     console.error(e)
     sectorTags.value = []
     stockCards.value = []
     activeSectorId.value = ''
-    ElMessage.error(e.response?.data?.detail || e.message || '获取版块统计失败')
+    pageStatus.value = 'error'
+    pageStatusMsg.value = '数据加载失败，请稍后重试'
   }
 }
 
@@ -200,12 +232,11 @@ const handleSectorClick = async (tag) => {
     if (res.code === 200) {
       stockCards.value = res.data
     } else {
-      ElMessage.error(res.message || '获取成分股失败')
+      stockCards.value = []
     }
   } catch (e) {
     console.error(e)
     stockCards.value = []
-    ElMessage.error(e.response?.data?.detail || e.message || '获取成分股失败')
   }
 }
 
@@ -213,7 +244,6 @@ const fetchTableData = async () => {
     loading.value = true
     try {
         const res = await getDailyTableList({
-            // date: currentDate.value,
             type: activeTab.value,
             page: currentPage.value,
             pageSize: pageSize.value
@@ -224,13 +254,11 @@ const fetchTableData = async () => {
         } else {
             tableData.value = []
             total.value = 0
-            ElMessage.error(res.message || '获取个股明细失败')
         }
     } catch(e) {
         console.error(e)
         tableData.value = []
         total.value = 0
-        ElMessage.error(e.response?.data?.detail || e.message || '获取个股明细失败')
     } finally {
         loading.value = false
     }

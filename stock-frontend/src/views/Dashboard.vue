@@ -118,10 +118,10 @@ const refreshAllData = async () => {
         ElMessage.success('数据刷新成功')
       }
     } else if (failCount > 0) {
-      ElMessage.error('数据刷新失败，请检查后端服务')
+      ElMessage.warning('数据刷新失败，请检查后端服务')
     }
   } catch (error) {
-    ElMessage.error('数据刷新异常，请稍后重试')
+    ElMessage.warning('数据刷新异常，请稍后重试')
   }
 }
 

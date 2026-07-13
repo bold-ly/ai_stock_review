@@ -438,7 +438,7 @@ function handleRefresh() {
     })
     .catch(err => {
       console.error('获取概念板块数据失败:', err)
-      ElMessage.error('获取数据失败，请检查后端服务')
+      ElMessage.warning('获取数据失败，请检查后端服务')
       apiItems.value = []
     })
     .finally(() => {

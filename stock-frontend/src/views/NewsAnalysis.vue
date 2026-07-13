@@ -50,7 +50,11 @@
     </div>
 
     <!-- 主内容：统一面板 + 模块分隔 -->
-    <div v-loading="loading" class="modules-stack">
+    <div v-if="pageError" class="error-state-wrapper">
+      <EmptyState type="no-data" message="暂无AI分析数据" />
+    </div>
+    <template v-else>
+      <div v-loading="loading" class="modules-stack">
       <div class="module-block">
         <div class="module-header" @click="toggleModule('overview')">
           <div class="module-title">
@@ -136,8 +140,9 @@
         </div>
       </div>
 
-      <el-empty v-if="!aiData && !loading" description="暂无AI分析数据，请点击刷新" :image-size="80" />
+      <EmptyState v-if="!aiData && !loading" type="no-data" message="暂无AI分析数据，请点击刷新" />
     </div>
+    </template>
   </div>
 </template>
 
@@ -157,11 +162,13 @@ import HotFocus from '@/components/news/HotFocus.vue'
 import EventChain from '@/components/news/EventChain.vue'
 import CycleSentiment from '@/components/news/CycleSentiment.vue'
 import IndustryTrends from '@/components/news/IndustryTrends.vue'
+import EmptyState from '@/components/EmptyState.vue'
 
 import { getLatestDate } from '@/utils/dateDefaults'
 
 const loading = ref(false)
 const aiData = ref(null)
+const pageError = ref(false)
 const updateTime = ref('')
 const selectedDate = ref(getLatestDate())
 
@@ -230,12 +237,14 @@ async function loadAiData({ silent = false } = {}) {
   if (!silent) loading.value = true
   try {
     const res = await getAiOverview(buildQueryParams())
+    pageError.value = false
     if (res.success && res.data) {
       aiData.value = res.data
       updateTime.value = res.data.updateTime || fmtTime()
     }
   } catch (err) {
     console.error('获取AI分析数据失败:', err)
+    pageError.value = true
   } finally {
     if (!silent) loading.value = false
   }

@@ -310,7 +310,7 @@ const fetchList = async () => {
     }
   } catch (error) {
     console.error('Failed to fetch list:', error)
-    ElMessage.error('获取题材列表失败')
+    ElMessage.warning('获取题材列表失败')
   } finally {
     loadingList.value = false
   }
@@ -331,7 +331,7 @@ const handleSelectTopic = async (item) => {
     }
   } catch (error) {
     console.error('Failed to fetch detail:', error)
-    ElMessage.error('获取详情失败')
+    ElMessage.warning('获取详情失败')
   } finally {
     loadingDetail.value = false
   }
@@ -392,7 +392,7 @@ const handleNewsClick = async (row) => {
       }
     }
   } catch (error) {
-    ElMessage.error('获取相关个股失败')
+    ElMessage.warning('获取相关个股失败')
   } finally {
     loadingDrawer.value = false
   }

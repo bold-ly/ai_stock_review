@@ -22,11 +22,13 @@ async def get_sectors(
     获取指定日期的板块行业统计数据
     """
     try:
+        trading_status = service.get_trading_status()
         sectors = service.get_daily_sectors(type)
         return DailyFundsResponse(
             success=True,
-            message="获取板块行业成功",
-            data=sectors
+            message=trading_status["message"] if not trading_status["is_trading"] else "获取板块行业成功",
+            data=sectors,
+            errorCode=trading_status["error_code"],
         )
     except HTTPException as he:
         raise he
@@ -41,11 +43,13 @@ async def get_sector_stocks(
     获取板块下的成分股缩略卡片
     """
     try:
+        trading_status = service.get_trading_status()
         stocks = service.get_daily_sector_stocks(sectorId)
         return DailyFundsResponse(
             success=True,
-            message="获取行业成分股成功",
-            data=stocks
+            message=trading_status["message"] if not trading_status["is_trading"] else "获取行业成分股成功",
+            data=stocks,
+            errorCode=trading_status["error_code"],
         )
     except HTTPException as he:
         raise he
@@ -62,9 +66,10 @@ async def get_list(
     分页获取全量资金个股数据列表
     """
     try:
+        trading_status = service.get_trading_status()
         all_items = service.get_daily_list(type)
         total = len(all_items)
-        
+
         # 分页逻辑
         start_idx = (page - 1) * pageSize
         end_idx = start_idx + pageSize
@@ -72,13 +77,14 @@ async def get_list(
 
         return DailyFundsResponse(
             success=True,
-            message="获取个股列表成功",
+            message=trading_status["message"] if not trading_status["is_trading"] else "获取个股列表成功",
             data={
                 "items": paginated_items,
                 "total": total,
                 "page": page,
                 "pageSize": pageSize
-            }
+            },
+            errorCode=trading_status["error_code"],
         )
     except HTTPException as he:
         raise he

@@ -239,7 +239,7 @@ const fetchData = async () => {
 
   } catch (error) {
     console.error('Fetch data failed:', error)
-    ElMessage.error('数据加载失败，请稍后重试')
+    ElMessage.warning('数据加载失败，请稍后重试')
   } finally {
     scatterLoading.value = false
     tableLoading.value = false
@@ -268,7 +268,7 @@ const handleSectorSelect = async () => {
     }
   } catch (error) {
     console.error('Fetch line data failed:', error)
-    ElMessage.error('折线图数据加载失败')
+    ElMessage.warning('折线图数据加载失败')
   } finally {
     lineLoading.value = false
   }

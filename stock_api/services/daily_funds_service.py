@@ -28,17 +28,34 @@ logger = logging.getLogger(__name__)
 def check_trading_time() -> None:
     """
     检查指定日期是否为非交易时段。若是，抛出 "非交易时段" 异常。
+    （保留旧函数签名以兼容其他调用方，但不再使用）
     """
     now = datetime.now()
     if now.hour < 9 or (now.hour == 9 and now.minute < 25):
         raise HTTPException(status_code=400, detail="非交易时段")
 
 
+def get_trading_status() -> dict:
+    """
+    返回交易时段状态，不再抛出异常。
+    调用方可据此决定是展示空状态还是正常渲染。
+    """
+    now = datetime.now()
+    is_trading = not (now.hour < 9 or (now.hour == 9 and now.minute < 25))
+    return {
+        "is_trading": is_trading,
+        "error_code": None if is_trading else "NON_TRADING_TIME",
+        "message": "" if is_trading else "当前非交易时段，数据将在开盘后更新",
+    }
+
+
 def get_daily_funds_raw_data(type_str: str) -> List[Dict[str, Any]]:
     """
     根据日期和类型获取 AkShare 原始板块数据。如果请求出错或无网，且日期为 20260417，使用保底 mock 数据。
     """
-    check_trading_time()
+    status = get_trading_status()
+    if not status["is_trading"]:
+        return []  # 非交易时段返回空数据，由路由层处理友好提示
 
     try:
         if type_str == 'limit-up':

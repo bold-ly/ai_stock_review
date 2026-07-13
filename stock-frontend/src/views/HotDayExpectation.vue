@@ -184,7 +184,7 @@ const fetchExpectedData = async () => {
     }
   } catch (error) {
     console.error('获取预期热点失败:', error)
-    ElMessage.error('获取预期热点失败')
+    ElMessage.warning('获取预期热点失败')
   } finally {
     loadingExpected.value = false
   }
@@ -204,7 +204,7 @@ const fetchDailyData = async () => {
     }
   } catch (error) {
     console.error('获取每日新闻热点个股失败:', error)
-    ElMessage.error('获取每日新闻热点个股失败')
+    ElMessage.warning('获取每日新闻热点个股失败')
   } finally {
     loadingDaily.value = false
   }

@@ -217,7 +217,7 @@ const loadDashboard = async (showLoading = true) => {
     return false
   } catch (error) {
     console.error(error)
-    ElMessage.error('宏观数据加载失败')
+    ElMessage.warning('宏观数据加载失败')
     return false
   } finally {
     if (showLoading) loading.value = false
@@ -280,7 +280,7 @@ const refreshData = async () => {
   } catch (error) {
     console.error(error)
     await loadDashboard(false)
-    ElMessage.error('数据刷新失败')
+    ElMessage.warning('数据刷新失败')
   } finally {
     loading.value = false
   }

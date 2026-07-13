@@ -260,7 +260,7 @@ const fetchStatsData = async () => {
         _sectorName: item.sector_name,
       }))
     }
-  } catch (e) { ElMessage.error('获取统计数据失败') }
+  } catch (e) { ElMessage.warning('获取统计数据失败') }
   finally { loading.value = false }
 }
 
@@ -286,7 +286,7 @@ const openDetailsDialog = async (row) => {
   try {
     const res = await getTrendReasonStockDetails(queryParams.value.date, row._sectorName)
     if (res.success) dialogData.value = res.data || []
-  } catch (e) { ElMessage.error('获取详情失败') }
+  } catch (e) { ElMessage.warning('获取详情失败') }
   finally { dialogLoading.value = false }
 }
 
@@ -417,7 +417,7 @@ const fetchCurveData = async () => {
       await nextTick()
       renderChart(res.data)
     }
-  } catch (e) { ElMessage.error('获取曲线图数据失败') }
+  } catch (e) { ElMessage.warning('获取曲线图数据失败') }
   finally { curveLoading.value = false }
 }
 </script>

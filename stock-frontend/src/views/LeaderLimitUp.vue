@@ -133,7 +133,7 @@ const fetchData = async (silent = false) => {
       tableData.value = res.data || []
     }
   } catch (error) {
-    ElMessage.error('获取数据失败')
+    ElMessage.warning('获取数据失败')
     console.error(error)
   } finally {
     if (!silent) loading.value = false

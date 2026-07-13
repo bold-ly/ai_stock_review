@@ -32,23 +32,35 @@ service.interceptors.request.use(
 // 响应拦截器
 service.interceptors.response.use(
   response => {
-    // Axios 只在 2xx 时进入此回调，直接返回 data 即可
-    return response.data
+    // 检查后端是否返回了 errorCode（如 NON_TRADING_TIME / NO_DATA）
+    // 这类业务状态码由页面自行处理，不在此弹框
+    const data = response.data
+    if (data && data.errorCode && !data.success) {
+      return data
+    }
+    return data
   },
   error => {
     console.error('Response error:', error)
 
     const silent = error.config?._silent === true
     let message = '请求失败'
+    let level = 'warning'  // 业务错误默认黄色，避免红色惊吓用户
 
     if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-      // 请求超时
       message = '请求超时，后端正在加载数据，请稍后重试'
+      level = 'warning'
     } else if (error.response) {
-      // 请求已发出，但服务器响应的状态码不在 2xx 范围内
       const { status, data } = error.response
-      // 后端异常处理器将 detail 统一转为了 message 字段
-      const backendMsg = data.message || data.detail
+      const backendMsg = data?.message || data?.detail
+
+      // 非交易时段 / 无数据场景 → 静默，让页面内嵌空状态处理
+      if (data && (data.errorCode === 'NON_TRADING_TIME' || data.errorCode === 'NO_DATA')) {
+        if (!silent) {
+          ElMessage.warning(data.message || '暂无数据')
+        }
+        return Promise.reject(error)
+      }
 
       switch (status) {
         case 400:
@@ -57,12 +69,9 @@ service.interceptors.response.use(
         case 401: {
           const isLoginPage = router.currentRoute.value.path === '/login'
           if (isLoginPage) {
-            // 登录页面上的 401 是业务错误（密码错误/账号锁定等），
-            // 不显示通用消息，不清除 token，不跳转 —— 交给调用方处理
             return Promise.reject(error)
           }
           message = '未授权，请重新登录'
-          // 清除过期 token 并跳转到登录页
           localStorage.removeItem('auth_token')
           localStorage.removeItem('auth_user')
           router.push('/login')
@@ -75,7 +84,7 @@ service.interceptors.response.use(
           message = '请求的资源不存在'
           break
         case 500:
-          message = backendMsg || '服务器内部错误，可能正在加载数据'
+          message = backendMsg ? '服务繁忙，请稍后重试' : '服务繁忙，请稍后重试'
           break
         case 502:
           message = '网关错误，后端服务可能正在启动'
@@ -87,19 +96,23 @@ service.interceptors.response.use(
           message = backendMsg || `请求失败 (${status})`
       }
     } else if (error.request) {
-      // 请求已发出，但没有收到响应
+      // 请求已发出但没有收到响应 → 真正的网络/连接问题
       if (error.code === 'ECONNREFUSED') {
         message = '无法连接到后端服务，请确认后端已启动'
       } else {
         message = '网络连接失败，后端可能正在加载数据，请稍后重试'
       }
+      level = 'error'  // 连接问题保留红色
     } else {
-      // 发送请求时出了点问题
       message = error.message || '请求配置错误'
     }
 
     if (!silent) {
-      ElMessage.error(message)
+      if (level === 'error') {
+        ElMessage.error(message)
+      } else {
+        ElMessage.warning(message)
+      }
     }
     return Promise.reject(error)
   }

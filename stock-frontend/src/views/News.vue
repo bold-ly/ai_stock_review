@@ -261,7 +261,7 @@ const handleWordClick = async (params) => {
       ElMessage.warning(res.message || '获取关联新闻失败')
     }
   } catch (error) {
-    ElMessage.error('获取关联新闻失败')
+    ElMessage.warning('获取关联新闻失败')
   } finally {
     dialogLoading.value = false
   }
@@ -317,7 +317,7 @@ async function fetchData() {
     }
   } catch (err) {
     console.error('获取新闻数据失败:', err)
-    ElMessage.error('获取新闻数据失败，请检查后端服务')
+    ElMessage.warning('获取新闻数据失败，请检查后端服务')
   } finally {
     isLoading.value = false
   }
@@ -410,7 +410,7 @@ async function refreshWordcloud() {
     }
   } catch (err) {
     console.error('刷新词云失败:', err)
-    ElMessage.error('刷新词云失败')
+    ElMessage.warning('刷新词云失败')
   } finally {
     wordcloudLoading.value = false
   }

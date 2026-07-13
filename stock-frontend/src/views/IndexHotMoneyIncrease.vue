@@ -332,7 +332,7 @@ const fetchData = async () => {
         total.value = fullTableData.value.length
         dateRangeText.value = res.data.dateRange || ''
       } else {
-        ElMessage.error(res?.message || '获取市场总涨幅数据失败')
+        ElMessage.warning(res?.message || '获取市场总涨幅数据失败')
         fullTableData.value = []
         total.value = 0
       }
@@ -345,13 +345,13 @@ const fetchData = async () => {
       if (res && res.success) {
         industryData.value = res.data || []
       } else {
-        ElMessage.error(res?.message || '获取资金行业分析数据失败')
+        ElMessage.warning(res?.message || '获取资金行业分析数据失败')
         industryData.value = []
       }
     }
   } catch (error) {
     console.error(error)
-    ElMessage.error('网络请求失败，请稍后重试')
+    ElMessage.warning('网络请求失败，请稍后重试')
   } finally {
     loading.value = false
   }
