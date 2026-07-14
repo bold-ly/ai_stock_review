@@ -14,13 +14,13 @@
           :clearable="false"
         />
         <span class="control-label ml-16">天数范围</span>
-        <el-select v-model="statDays" class="days-select filter-days-select input-control">
-          <el-option label="1天" :value="1" />
-          <el-option label="3天" :value="3" />
-          <el-option label="5天" :value="5" />
-          <el-option label="10天" :value="10" />
-          <el-option label="15天" :value="15" />
-        </el-select>
+        <el-input-number 
+          v-model="statDays" 
+          :min="1" 
+          :max="60"
+          controls-position="right"
+          class="days-select filter-days-select input-control"
+        />
         
         <el-button type="primary" @click="refreshData" class="refresh-btn ml-16">
           <el-icon><Refresh /></el-icon> 刷新
@@ -70,7 +70,7 @@ import { getLhbLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/uti
 
 // ----- State -----
 const currentDate = ref(getLhbLatestDate())
-const statDays = ref(DEFAULT_QUERY_DAYS)
+const statDays = ref(1)
 
 const departmentList = ref([])
 const statsData = ref([])

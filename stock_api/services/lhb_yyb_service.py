@@ -299,38 +299,59 @@ class LhbYybService:
 
     # ── 游资统计 ────────────────────────────────────────────
 
+    async def _ensure_days_data(self, base_date: str, days: int, yyb_code: Optional[str] = None) -> List[str]:
+        """核心闭环逻辑：按需拉取，确保多日数据入库"""
+        dates = self._get_trade_dates_list(base_date, days)
+        for d in dates:
+            # 保证列表入库
+            await self.get_hot_money_list(d, force_refresh=False)
+            # 保证明细入库
+            if yyb_code:
+                await self.get_hot_money_detail(d, yyb_code, page=1, page_size=10, force_refresh=False)
+        return dates
+
+    def _get_trade_dates_list(self, base_date: str, days: int) -> List[str]:
+        from datetime import datetime, timedelta
+        end_dt = datetime.strptime(base_date, '%Y-%m-%d')
+        current = end_dt
+        dates = []
+        max_days = 60
+        while len(dates) < days and max_days > 0:
+            if current.weekday() < 5:
+                dates.append(current.strftime('%Y-%m-%d'))
+            current -= timedelta(days=1)
+            max_days -= 1
+        dates.reverse() # Oldest to newest
+        return dates
+
     async def get_hot_money_stat_list(self, date: str, days: int = 1) -> List[Dict[str, Any]]:
-        """获取游资统计-营业部列表（按日期范围聚合）"""
-        start_date, end_date = self._calc_date_range(date, days)
-        logger.info(f"游资统计列表: {start_date} ~ {end_date}")
-
-        import asyncio
-        try:
-            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=start_date, end_date=end_date)
-        except Exception as e:
-            if isinstance(e, TypeError) and "'NoneType' object is not subscriptable" in str(e):
-                logger.info(f"AkShare 未找到 {start_date}~{end_date} 的龙虎榜营业部数据")
-            else:
-                logger.error(f"AkShare stock_lhb_hyyyb_em 调用失败: {e}")
-            return []
-
-        if df is None or df.empty:
-            logger.warning(f"{start_date}~{end_date} 无龙虎榜营业部数据")
-            return []
-
-        raw_records = df.to_dict(orient="records")
-
-        # 按营业部名称聚合（多天累加）
+        """获取游资统计-营业部列表（按日期范围聚合，全程走库）"""
+        dates = await self._ensure_days_data(date, days)
+        
+        from stock_ai_system.db_manager_async import get_async_db
+        import json
+        import asyncmy
+        
+        db = get_async_db()
         agg: Dict[str, Dict[str, Any]] = {}
-        for row in raw_records:
-            name = str(row.get("营业部名称", "") or "").strip()
-            if not name:
-                continue
-            yyb_code = str(row.get("营业部代码", "") or "").strip()
-            buy = _safe_float(row.get("买入总金额"))
-            sell = _safe_float(row.get("卖出总金额"))
-            net = _safe_float(row.get("总买卖净额"))
-            buy_stocks_raw = str(row.get("买入股票", "") or "")
+        async with db.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                format_strings = ','.join(['%s'] * len(dates))
+                query = f"""
+                    SELECT yyb_code, yyb_name, buy_amount, sell_amount, net_amount, buy_stocks 
+                    FROM lhb_yyb_list WHERE trade_date IN ({format_strings})
+                """
+                await cursor.execute(query, tuple(dates))
+                rows = await cursor.fetchall()
+                
+        for row in rows:
+            name = str(row.get("yyb_name", "") or "").strip()
+            if not name: continue
+            yyb_code = str(row.get("yyb_code", "") or "").strip()
+            buy = _safe_float(row.get("buy_amount"))
+            sell = _safe_float(row.get("sell_amount"))
+            net = _safe_float(row.get("net_amount"))
+            buy_stocks_raw = str(row.get("buy_stocks", "") or "")
 
             if name not in agg:
                 agg[name] = {
@@ -344,10 +365,21 @@ class LhbYybService:
             agg[name]["buyAmount"] += buy
             agg[name]["sellAmount"] += sell
             agg[name]["netAmount"] += net
-            codes = self._extract_codes_from_buy_stocks(buy_stocks_raw)
-            agg[name]["stockCodes"].update(codes)
+            
+            # extract codes
+            if buy_stocks_raw:
+                try:
+                    stocks = json.loads(buy_stocks_raw)
+                    for s in stocks:
+                        if "code" in s:
+                            agg[name]["stockCodes"].add(s["code"])
+                except Exception:
+                    # Fallback for plain string format: "股票A 股票B"
+                    parts = buy_stocks_raw.replace(",", " ").split()
+                    for p in parts:
+                        if p.strip():
+                            agg[name]["stockCodes"].add(p.strip())
 
-        # 排序：按净额绝对值降序
         sorted_items = sorted(agg.items(), key=lambda x: abs(x[1]["netAmount"]), reverse=True)
 
         result = []
@@ -367,35 +399,46 @@ class LhbYybService:
         return result
 
     async def get_hot_money_stat_stats(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
-        """获取游资统计-卡片数据"""
-        start_date, end_date = self._calc_date_range(date, days)
-        logger.info(f"游资统计卡片: {start_date} ~ {end_date}, yyb_code={yyb_code}")
-
-        import asyncio
-        try:
-            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=start_date, end_date=end_date)
-        except Exception as e:
-            logger.error(f"AkShare 调用失败: {e}")
-            return self._empty_stats()
-
-        if df is None or df.empty:
-            return self._empty_stats()
-
-        # 筛选该营业部的记录
+        """获取游资统计-卡片数据（基于本地库多日聚合）"""
+        dates = await self._ensure_days_data(date, days, yyb_code)
+        
+        from stock_ai_system.db_manager_async import get_async_db
+        import json
+        import asyncmy
+        db = get_async_db()
+        
         total_buy = 0.0
         total_sell = 0.0
         all_codes: Set[str] = set()
-
-        for _, row in df.iterrows():
-            code = str(row.get("营业部代码", "") or "").strip()
-            if code != yyb_code:
-                continue
-            total_buy += _safe_float(row.get("买入总金额"))
-            total_sell += _safe_float(row.get("卖出总金额"))
-            buy_stocks_raw = str(row.get("买入股票", "") or "")
-            codes = self._extract_codes_from_buy_stocks(buy_stocks_raw)
-            all_codes.update(codes)
-
+        
+        async with db.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                format_strings = ','.join(['%s'] * len(dates))
+                query = f"""
+                    SELECT buy_amount, sell_amount 
+                    FROM lhb_yyb_list 
+                    WHERE trade_date IN ({format_strings}) AND yyb_code = %s
+                """
+                params = list(dates) + [yyb_code]
+                await cursor.execute(query, tuple(params))
+                rows = await cursor.fetchall()
+                
+                query_count = f"""
+                    SELECT COUNT(DISTINCT stock_code) as cnt 
+                    FROM lhb_yyb_detail 
+                    WHERE trade_date IN ({format_strings}) AND yyb_code = %s
+                """
+                await cursor.execute(query_count, tuple(params))
+                count_row = await cursor.fetchone()
+                stock_count = count_row['cnt'] if count_row else 0
+                
+        for row in rows:
+            total_buy += _safe_float(row.get("buy_amount"))
+            total_sell += _safe_float(row.get("sell_amount"))
+                    
+        if total_buy == 0 and total_sell == 0:
+            return self._empty_stats()
+            
         net = total_buy - total_sell
         buy_yi = total_buy / YUAN_TO_YI
         sell_yi = total_sell / YUAN_TO_YI
@@ -405,54 +448,53 @@ class LhbYybService:
             {"title": "总买入", "value": f"{buy_yi:.2f}亿", "color": "var(--el-color-danger)"},
             {"title": "总卖出", "value": f"{sell_yi:.2f}亿", "color": "var(--el-color-success)"},
             {"title": "净额", "value": f"+{net_yi:.2f}亿" if net >= 0 else f"{net_yi:.2f}亿", "color": "var(--el-color-danger)"},
-            {"title": "操作股票数", "value": str(len(all_codes)), "color": "var(--el-text-color-primary)"},
+            {"title": "操作股票数", "value": str(stock_count), "color": "var(--el-text-color-primary)"},
         ]
 
     async def get_hot_money_stat_detail(self, date: str, days: int, yyb_code: str) -> List[Dict[str, Any]]:
-        """获取游资统计-板块明细（买入/卖出按板块分组）"""
-        start_date, end_date = self._calc_date_range(date, days)
-        logger.info(f"游资统计明细: {start_date} ~ {end_date}, yyb_code={yyb_code}")
-
-        # 1. 从 stock_lhb_yyb_detail_em 获取该营业部的买卖明细
-        import asyncio
-        try:
-            df = await asyncio.to_thread(ak.stock_lhb_yyb_detail_em, symbol=yyb_code)
-        except Exception as e:
-            logger.error(f"AkShare stock_lhb_yyb_detail_em 调用失败: {e}")
-            return []
-
-        if df is None or df.empty:
-            logger.warning(f"营业部 [{yyb_code}] 无明细数据")
-            return []
-
-        # 2. 加载板块映射
-        concept_map = self._load_concept_map()
-
-        # 3. 遍历明细，按交易日期严格过滤
-        stock_agg: Dict[str, Dict[str, Any]] = {}
-        for _, row in df.iterrows():
-            trade_date_raw = str(row.get("交易日期", "") or "").replace("-", "").strip()
-            if not trade_date_raw or not (start_date <= trade_date_raw <= end_date):
-                continue
+        """获取游资统计-板块明细（基于本地明细库跨日累加）"""
+        dates = await self._ensure_days_data(date, days, yyb_code)
+        
+        from stock_ai_system.db_manager_async import get_async_db
+        import asyncmy
+        db = get_async_db()
+        
+        async with db.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                format_strings = ','.join(['%s'] * len(dates))
+                query = f"""
+                    SELECT stock_code, MAX(stock_name) as stock_name, 
+                           SUM(buy_amount) as buy_amount, SUM(sell_amount) as sell_amount 
+                    FROM lhb_yyb_detail 
+                    WHERE trade_date IN ({format_strings}) AND yyb_code = %s
+                    GROUP BY stock_code
+                """
+                params = list(dates) + [yyb_code]
+                await cursor.execute(query, tuple(params))
+                rows = await cursor.fetchall()
                 
-            stock_code = str(row.get("股票代码", "") or "").strip()
-            stock_name = str(row.get("股票名称", "") or "").strip()
-            if not stock_code:
-                continue
+        if not rows:
+            return []
 
-            buy_amount = _safe_float(row.get("买入金额"))
-            sell_amount = _safe_float(row.get("卖出金额"))
+        concept_map = self._load_concept_map()
+        stock_agg: Dict[str, Dict[str, Any]] = {}
+        
+        for row in rows:
+            stock_code = str(row.get("stock_code", "") or "").strip()
+            stock_name = str(row.get("stock_name", "") or "").strip()
+            if not stock_code: continue
 
-            key = stock_code
-            if key not in stock_agg:
-                stock_agg[key] = {
-                    "code": stock_code,
-                    "name": stock_name,
-                    "buyAmount": 0.0,
-                    "sellAmount": 0.0,
-                }
-            stock_agg[key]["buyAmount"] += buy_amount
-            stock_agg[key]["sellAmount"] += sell_amount
+            buy_amount = _safe_float(row.get("buy_amount"))
+            sell_amount = _safe_float(row.get("sell_amount"))
+            
+            if buy_amount == 0 and sell_amount == 0: continue
+
+            stock_agg[stock_code] = {
+                "code": stock_code,
+                "name": stock_name,
+                "buyAmount": buy_amount,
+                "sellAmount": sell_amount,
+            }
 
         if not stock_agg:
             return []

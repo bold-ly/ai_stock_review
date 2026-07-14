@@ -56,7 +56,15 @@ def to_date_str(val) -> str:
     """统一转换为 YYYY-MM-DD 字符串格式"""
     if isinstance(val, (date, datetime)):
         return val.strftime("%Y-%m-%d")
-    s = str(val).replace("-", "").replace("/", "").strip()
+    s_raw = str(val).strip()
+    import re
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", s_raw):
+        return s_raw
+        
+    s = s_raw.replace("-", "").replace("/", "")
+    if s.isdigit() and len(s) == 8:
+        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+        
     # 如果是纯数字，可能是一个Unix时间戳（毫秒或秒）
     if s.isdigit():
         val_num = int(s)
