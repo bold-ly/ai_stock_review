@@ -198,7 +198,10 @@ const handlePageChange = (page) => {
   currentPage.value = page
 }
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (size) => {
+  if (size === lastPageSize) return
+  lastPageSize = size
   pageSize.value = size
   currentPage.value = 1
 }

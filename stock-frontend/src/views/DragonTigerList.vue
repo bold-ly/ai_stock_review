@@ -153,9 +153,9 @@ const props = defineProps({
 import { Refresh, Download } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
-import { getLatestDate } from '@/utils/dateDefaults'
+import { getLhbLatestDate } from '@/utils/dateDefaults'
 
-const currentDate = ref(getLatestDate())
+const currentDate = ref(getLhbLatestDate())
 const loading = ref(false)
 
 const statsCards = ref([
@@ -240,7 +240,10 @@ const forceSync = () => {
   fetchList(true)
 }
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   pageSize.value = val
   fetchList()
 }

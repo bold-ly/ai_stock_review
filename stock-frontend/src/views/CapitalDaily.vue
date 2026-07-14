@@ -271,7 +271,10 @@ watch([activeTab, currentDate], () => {
   fetchTableData()
 })
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   pageSize.value = val
   fetchTableData()
 }

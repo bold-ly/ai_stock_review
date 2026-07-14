@@ -230,7 +230,10 @@ const refreshData = () => {
   fetchData(true)
 }
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   pageSize.value = val
   fetchList()
 }

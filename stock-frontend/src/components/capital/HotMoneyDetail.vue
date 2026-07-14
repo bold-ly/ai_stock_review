@@ -121,7 +121,11 @@ watch([() => props.currentYybCode, () => props.currentDate], () => {
   fetchDetail()
 }, { immediate: true })
 
-const handleSizeChange = () => {
+let lastPageSize = pageSize.value
+
+const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   currentPage.value = 1
   fetchDetail()
 }

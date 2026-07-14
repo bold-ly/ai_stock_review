@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="hot-day-expectation-page">
     <!-- 顶部控制栏 -->
     <header class="page-header control-bar">
@@ -216,7 +216,10 @@ const handleRefresh = async () => {
   loading.value = false
 }
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   pageSize.value = val
   currentPage.value = 1
   fetchDailyData()
@@ -228,7 +231,10 @@ const handleCurrentChange = (val) => {
 }
 
 // ── 预期热点分页处理器 ──
+let expectedLastPageSize = expectedPageSize.value
 const handleExpectedSizeChange = (val) => {
+  if (val === expectedLastPageSize) return
+  expectedLastPageSize = val
   expectedPageSize.value = val
   expectedCurrentPage.value = 1
 }

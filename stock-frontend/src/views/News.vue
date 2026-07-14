@@ -231,7 +231,10 @@ const pagedDialogNewsList = computed(() => {
   return dialogNewsList.value.slice(start, end)
 })
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   pageSize.value = val
   currentPage.value = 1
 }

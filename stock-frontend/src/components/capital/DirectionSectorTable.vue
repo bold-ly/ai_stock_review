@@ -100,7 +100,10 @@ const handleRowClick = (row) => {
   emit('select-sector', row)
 }
 
-const handleSizeChange = () => {
+let lastPageSize = pageSize.value
+const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   currentPage.value = 1
 }
 

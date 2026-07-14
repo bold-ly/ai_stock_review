@@ -58,9 +58,9 @@ import { getHotMoneyList } from '@/api/hotMoney'
 
 const emit = defineEmits(['select'])
 
-import { getLatestDate } from '@/utils/dateDefaults'
+import { getLhbLatestDate } from '@/utils/dateDefaults'
 
-const queryDate = ref(getLatestDate())
+const queryDate = ref(getLhbLatestDate())
 const keyword = ref('')
 const listData = ref([])
 const activeName = ref('')
