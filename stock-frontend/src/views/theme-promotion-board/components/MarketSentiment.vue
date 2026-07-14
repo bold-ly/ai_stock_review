@@ -1,5 +1,5 @@
 <template>
-  <div class="panel-card market-sentiment">
+  <div class="market-sentiment">
     <div class="panel-header">
       <el-icon class="panel-icon" color="#F56C6C"><Odometer /></el-icon>
       全市场情绪
@@ -58,28 +58,12 @@ function initChart() {
         endAngle: 0,
         min: 0,
         max: 100,
-        splitNumber: 4,
-        itemStyle: {
-          color: '#E6A23C'
-        },
-        progress: {
-          show: true,
-          roundCap: true,
-          width: 12
-        },
-        pointer: {
-          icon: 'path://M12.8,0.7l12,40.1H0.7L12.8,0.7z',
-          length: '50%',
-          width: 10,
-          offsetCenter: [0, '-20%'],
-          itemStyle: {
-            color: '#E6A23C'
-          }
-        },
+        splitNumber: 5,
+        radius: '90%',
+        center: ['50%', '70%'],
         axisLine: {
-          roundCap: true,
           lineStyle: {
-            width: 12,
+            width: 10,
             color: [
               [0.3, '#67C23A'],
               [0.7, '#E6A23C'],
@@ -87,26 +71,40 @@ function initChart() {
             ]
           }
         },
+        pointer: {
+          length: '60%',
+          width: 6,
+          itemStyle: {
+            color: 'auto'
+          }
+        },
         axisTick: {
           show: false
         },
         splitLine: {
-          show: false
+          length: 12,
+          lineStyle: {
+            color: 'auto',
+            width: 2
+          }
         },
         axisLabel: {
-          show: false
-        },
-        title: {
-          show: false
+          color: '#464646',
+          fontSize: 12,
+          distance: 15,
+          formatter: function (value) {
+            if (value === 0 || value === 100) {
+              return value;
+            }
+            return '';
+          }
         },
         detail: {
-          fontSize: 28,
+          fontSize: 24,
           offsetCenter: [0, '20%'],
           valueAnimation: true,
-          formatter: function (value) {
-            return Math.round(value * 100) / 100;
-          },
-          color: '#303133'
+          formatter: '{value}',
+          color: 'auto'
         },
         data: [
           {
@@ -116,7 +114,7 @@ function initChart() {
       }
     ]
   }
-  chart.setOption(option)
+  chart.setOption(option, true)
 }
 
 watch(() => props.data, initChart, { deep: true })
@@ -147,7 +145,7 @@ onBeforeUnmount(() => {
   }
 
   .gauge-container {
-    height: 180px;
+    height: 260px;
     width: 100%;
     margin-top: -10px;
   }

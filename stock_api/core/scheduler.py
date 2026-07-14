@@ -497,36 +497,123 @@ async def _job_theme_and_sectors_refresh():
 
 
 async def _job_theme_promotion_board_refresh():
-    """定时同步涨停池(zt_pool)并预热多题材连板晋级看板缓存"""
+    """定时同步涨停池(zt_pool)并预热多题材连板晋级看板缓存（days=1 + days=10）"""
     if not _is_trading_time():
         return
     try:
         from datetime import datetime
         from services.theme_promotion_board_service import theme_promotion_board_service
+        from core.cache_utils import dashboard_cache
 
         today = datetime.now().strftime("%Y-%m-%d")
         logger.info("[定时] 开始维护多题材连板晋级看板数据...")
+        # 先同步涨停池 + 预热 days=1
         await theme_promotion_board_service.maintain_daily_data(today)
+        # 再预热 days=10（前端默认请求参数）
+        try:
+            data_10 = await theme_promotion_board_service.get_dashboard(today, days=10)
+            dashboard_cache.set(f"v1_theme_promo_board_{today}_10", data_10, ttl_seconds=600)
+            logger.info("[定时] 多题材连板晋级看板 days=10 缓存预热完成")
+        except Exception as e2:
+            logger.warning(f"[定时] days=10 缓存预热失败(非致命): {e2}")
         logger.info("[定时] 多题材连板晋级看板数据维护完成")
     except Exception as e:
         logger.error(f"[定时] 多题材连板晋级看板维护失败: {e}")
 
 
 async def _job_theme_promotion_board_after_close():
-    """收盘后再次入库当日涨停池，便于历史日期查询"""
+    """收盘后再次入库当日涨停池，并预热 days=1 + days=10 缓存"""
     try:
         from datetime import datetime
         from services.theme_promotion_board_service import theme_promotion_board_service
+        from core.cache_utils import dashboard_cache
 
         today = datetime.now().strftime("%Y-%m-%d")
         logger.info("[定时] 收盘后同步涨停池(题材晋级看板)...")
         await theme_promotion_board_service.maintain_daily_data(today)
+        # 预热 days=10
+        try:
+            data_10 = await theme_promotion_board_service.get_dashboard(today, days=10)
+            dashboard_cache.set(f"v1_theme_promo_board_{today}_10", data_10, ttl_seconds=600)
+        except Exception:
+            pass
     except Exception as e:
         logger.error(f"[定时] 收盘后涨停池同步失败: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
-#  P3.4.5: 打板效应 — 每 5 分钟
+#  P3.4.4: 个股资金流向同步 — 每 10 分钟（Phase B 新增）
+# ══════════════════════════════════════════════════════════════
+
+async def _job_stock_fund_flow_sync():
+    """拉取涨停池个股资金流向数据（超大单/大单净流入）并存入内存缓存"""
+    if not _is_trading_time():
+        return
+    try:
+        from datetime import datetime
+        from stock_ai_system.get_fund_flow import get_fund_flow_for_codes
+        from services.theme_echelon_service import ThemeEchelonService
+        from core.cache_utils import dashboard_cache
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        echelon = ThemeEchelonService()
+        zt_rows = await echelon._get_zt_pool_from_db(today)
+        if not zt_rows:
+            logger.info("[定时] 无涨停池数据，跳过资金流向同步")
+            return
+
+        codes = list(set(str(r.get("code", "") or r.get("代码", "")).strip() for r in zt_rows))
+        codes = [c for c in codes if c]
+        if not codes:
+            return
+
+        logger.info(f"[定时] 开始拉取 {len(codes)} 只涨停股资金流向...")
+        fund_data = get_fund_flow_for_codes(codes)
+        # 写入内存缓存，TTL 10 分钟（与调度频率对齐）
+        if fund_data:
+            dashboard_cache.set(f"fund_flow_map_{today}", fund_data, ttl_seconds=600)
+            logger.info(f"[定时] 个股资金流向同步完成并写入缓存: {len(fund_data)} 条")
+        else:
+            logger.info("[定时] 个股资金流向同步完成: 无数据")
+    except Exception as e:
+        logger.error(f"[定时] 个股资金流向同步失败: {e}", exc_info=True)
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.4.5: 涨停股K线同步 — 交易日 9:30（Phase B 新增）
+# ══════════════════════════════════════════════════════════════
+
+async def _job_kline_recent_sync():
+    """同步涨停池个股最近20日K线到 stock_kline_daily 表"""
+    if not _is_trading_time():
+        return
+    try:
+        from datetime import datetime
+        from services.stock_kline_sync_service import stock_kline_sync_service
+        from services.theme_echelon_service import ThemeEchelonService
+
+        today = datetime.now().strftime("%Y-%m-%d")
+        echelon = ThemeEchelonService()
+        zt_rows = await echelon._get_zt_pool_from_db(today)
+        if not zt_rows:
+            logger.info("[定时] 无涨停池数据，跳过K线同步")
+            return
+
+        codes = list(set(str(r.get("code", "") or r.get("代码", "")).strip() for r in zt_rows))
+        codes = [c for c in codes if c]
+        if not codes:
+            return
+
+        logger.info(f"[定时] 开始同步 {len(codes)} 只涨停股最近20日K线...")
+        # 使用已有的 K 线同步服务，仅同步涨停股
+        stats = await stock_kline_sync_service.sync_selected_stocks(codes, days=20)
+        logger.info(f"[定时] 涨停股K线同步完成: {stats}")
+    except Exception as e:
+        logger.error(f"[定时] 涨停股K线同步失败: {e}", exc_info=True)
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.4.6: 打板效应 — 每 5 分钟
 # ══════════════════════════════════════════════════════════════
 
 async def _job_limit_board_effect_refresh():
@@ -754,6 +841,21 @@ async def _job_dt_pool_refresh():
         logger.error(f"[定时] 跌停池拉取异常: {e}", exc_info=True)
 
 
+async def _job_zb_pool_refresh():
+    """盘后拉取炸板池数据存入 zb_pool"""
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return
+    try:
+        logger.info("[定时] 开始拉取炸板池数据...")
+        from services.sh_index_service import sh_index_service
+        date_str = now.strftime("%Y-%m-%d")
+        await sh_index_service.get_zb_pool(date_str)
+        logger.info("[定时] 炸板池数据拉取完成")
+    except Exception as e:
+        logger.error(f"[定时] 炸板池拉取异常: {e}", exc_info=True)
+
+
 # ══════════════════════════════════════════════════════════════
 #  全市场个股日 K 线同步 — 启动时 + 盘后定时
 # ══════════════════════════════════════════════════════════════
@@ -844,6 +946,27 @@ def _register_all_jobs():
         name="题材晋级看板收盘入库",
         replace_existing=True,
     )
+    # Phase B: 个股资金流向 + 涨停股K线同步
+    scheduler.add_job(
+        _job_stock_fund_flow_sync,
+        'cron',
+        day_of_week='0-4',
+        hour='9-15',
+        minute='*/10',
+        id='job_stock_fund_flow_sync',
+        name='涨停股资金流向同步',
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_kline_recent_sync,
+        'cron',
+        day_of_week='0-4',
+        hour='9',
+        minute='32',
+        id='job_kline_recent_sync',
+        name='涨停股K线同步(20日)',
+        replace_existing=True,
+    )
     scheduler.add_job(
         _job_anomaly_monitor_refresh,
         IntervalTrigger(minutes=60),
@@ -866,6 +989,17 @@ def _register_all_jobs():
         hour=15,
         minute=10,
         id='job_dt_pool_refresh',
+        replace_existing=True,
+        misfire_grace_time=300
+    )
+    # 炸板池预热 (15:10 触发一次)
+    scheduler.add_job(
+        _job_zb_pool_refresh,
+        'cron',
+        day_of_week='0-4',
+        hour=15,
+        minute=10,
+        id='job_zb_pool_refresh',
         replace_existing=True,
         misfire_grace_time=300
     )

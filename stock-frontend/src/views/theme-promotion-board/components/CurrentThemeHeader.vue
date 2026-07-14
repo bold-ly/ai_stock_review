@@ -26,7 +26,7 @@
 
     <div class="role-list" v-if="data">
       <!-- 龙头 -->
-      <div class="role-card role-leader">
+      <div class="role-card role-leader" v-if="data.leaderInfo">
         <div class="role-header">
           <span class="role-name"><el-icon><StarFilled /></el-icon> {{ data.leaderInfo.name }}</span>
           <div class="role-tags">
@@ -38,9 +38,9 @@
           封板: {{ data.leaderInfo.time }} | 封单: {{ data.leaderInfo.seal }} | 换手: {{ data.leaderInfo.turnover }} | 特大单: {{ data.leaderInfo.bigOrder }}
         </div>
       </div>
-      
+
       <!-- 中军 -->
-      <div class="role-card role-main">
+      <div class="role-card role-main" v-if="data.mainInfo">
         <div class="role-header">
           <span class="role-name"><el-icon><OfficeBuilding /></el-icon> {{ data.mainInfo.name }}</span>
           <div class="role-tags">
@@ -53,7 +53,7 @@
       </div>
 
       <!-- 核心 -->
-      <div class="role-card role-core">
+      <div class="role-card role-core" v-if="data.coreInfo">
         <div class="role-header">
           <span class="role-name"><el-icon><Star /></el-icon> {{ data.coreInfo.name }}</span>
           <div class="role-tags">

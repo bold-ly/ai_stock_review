@@ -816,6 +816,108 @@ class ShIndexService:
             logger.error(f"从数据库读取跌停热点数据失败: {e}")
             return []
 
+    # ── 2.6 炸板池 ──────────────────────────────────────────
+    async def get_zb_pool(self, date: str) -> List[Dict[str, Any]]:
+        """
+        获取炸板池数据
+        先查 DB → 无则调 ak.stock_zt_pool_zbgc_em → 入库 → 返回
+        """
+        ak_date = date.replace("-", "")
+
+        # 先查数据库
+        db_data = await self._get_zb_pool_from_db(date)
+        if db_data:
+            logger.info(f"从数据库获取到 {len(db_data)} 条炸板数据 ({date})")
+            return db_data
+
+        # 调用 AkShare
+        try:
+            logger.info(f"调用 ak.stock_zt_pool_zbgc_em: date={ak_date}")
+            df = await asyncio.to_thread(ak.stock_zt_pool_zbgc_em, date=ak_date)
+        except Exception as e:
+            logger.error(f"调用 ak.stock_zt_pool_zbgc_em 失败: {e}")
+            return []
+
+        if df is None or df.empty:
+            logger.info(f"今日({date}) 无炸板数据")
+            return []
+
+        # 异步存入数据库
+        await self._save_zb_pool_to_db(df, date)
+        return df.to_dict(orient="records")
+
+    async def _save_zb_pool_to_db(self, df, date: str):
+        """保存炸板池原始数据到 zb_pool 表"""
+        if self.db_manager is None:
+            logger.warning("DatabaseManager 不可用，跳过炸板池入库")
+            return
+
+        try:
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    # 确保表存在
+                    await cursor.execute("""
+                        CREATE TABLE IF NOT EXISTS zb_pool (
+                            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            trade_date DATE NOT NULL,
+                            code VARCHAR(10) NOT NULL,
+                            name VARCHAR(20) DEFAULT '',
+                            change_pct DECIMAL(10,2) DEFAULT 0,
+                            latest_price DECIMAL(10,2) DEFAULT 0,
+                            amount DECIMAL(20,2) DEFAULT 0,
+                            turnover_rate DECIMAL(10,2) DEFAULT 0,
+                            first_seal_time VARCHAR(20) DEFAULT '',
+                            last_seal_time VARCHAR(20) DEFAULT '',
+                            bomb_count INT DEFAULT 0,
+                            industry VARCHAR(50) DEFAULT '',
+                            UNIQUE KEY uk_date_code (trade_date, code)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                    """)
+                    sql = """
+                        INSERT INTO zb_pool
+                        (trade_date, code, name, change_pct, latest_price, amount,
+                         turnover_rate, first_seal_time, last_seal_time, bomb_count, industry)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                        change_pct=VALUES(change_pct), latest_price=VALUES(latest_price),
+                        amount=VALUES(amount), turnover_rate=VALUES(turnover_rate),
+                        first_seal_time=VALUES(first_seal_time), last_seal_time=VALUES(last_seal_time),
+                        bomb_count=VALUES(bomb_count), industry=VALUES(industry)
+                    """
+                    for _, row in df.iterrows():
+                        await cursor.execute(sql, (
+                            date,
+                            str(row.get("代码", "") or "").strip(),
+                            str(row.get("名称", "") or "").strip(),
+                            _safe_float(row.get("涨跌幅")),
+                            _safe_float(row.get("最新价")),
+                            _safe_float(row.get("成交额")),
+                            _safe_float(row.get("换手率")),
+                            str(row.get("首次封板时间", "") or "").strip() if "首次封板时间" in row else "",
+                            str(row.get("最后封板时间", "") or "").strip() if "最后封板时间" in row else "",
+                            _safe_int(row.get("开板次数")) if "开板次数" in row else 0,
+                            str(row.get("所属行业", "") or "").strip(),
+                        ))
+                    await conn.commit()
+            logger.info(f"保存了 {len(df)} 条炸板数据到 zb_pool ({date})")
+        except Exception as e:
+            logger.error(f"炸板池数据入库失败: {e}")
+
+    async def _get_zb_pool_from_db(self, date: str) -> List[Dict[str, Any]]:
+        """从数据库读取炸板池数据"""
+        if self.db_manager is None:
+            return []
+        try:
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    query = "SELECT code, name FROM zb_pool WHERE trade_date = %s"
+                    await cursor.execute(query, (date,))
+                    rows = await cursor.fetchall()
+                    return rows
+        except Exception as e:
+            logger.error(f"从数据库读取炸板池数据失败: {e}")
+            return []
+
     # ── 3. 实时行情 ─────────────────────────────────────────
 
     async def get_realtime_spot(self) -> Optional[Dict[str, Any]]:

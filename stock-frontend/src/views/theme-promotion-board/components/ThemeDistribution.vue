@@ -29,14 +29,32 @@ function initChart() {
   if (!chartRef.value || !props.data) return
   if (!chart) chart = echarts.init(chartRef.value)
   
-  const seriesData = props.data.map(item => {
+  const coordsMap = {}
+  
+  const seriesData = props.data.map((item, index) => {
     let color = '#909399' // 默认灰色
     if (item.isCurrent) color = '#E6A23C' // 当前题材橙色
     else if (item.score >= 29) color = '#F56C6C' // Top5红色（简易判断）
     
+    // 处理重叠点 Jitter (微小偏移)
+    const key = `${item.x}_${item.y}`
+    coordsMap[key] = (coordsMap[key] || 0) + 1
+    const offsetIndex = coordsMap[key] - 1
+    
+    let jx = item.x
+    let jy = item.y
+    if (offsetIndex > 0) {
+      // 规律偏移：右，上，左，下
+      const offsetX = [0.15, 0, -0.15, 0, 0.15, -0.15]
+      const offsetY = [0, 0.15, 0, -0.15, 0.15, -0.15]
+      const mod = (offsetIndex - 1) % 6
+      jx += offsetX[mod]
+      jy += offsetY[mod]
+    }
+    
     return {
       name: item.name,
-      value: [item.x, item.y, item.score],
+      value: [jx, jy, item.score],
       itemStyle: { color, opacity: 0.8 },
       label: {
         show: true,
@@ -58,7 +76,7 @@ function initChart() {
     },
     tooltip: {
       formatter: function (param) {
-        return `${param.data.name}<br/>涨停家数: ${param.data.value[0]}<br/>龙头高度: ${param.data.value[1]}板<br/>强度分: ${param.data.value[2]}`
+        return `${param.data.name}<br/>涨停家数: ${Math.round(param.data.value[0])}<br/>龙头高度: ${Math.round(param.data.value[1])}板<br/>强度分: ${param.data.value[2]}`
       }
     },
     xAxis: {
@@ -69,7 +87,10 @@ function initChart() {
         lineStyle: { type: 'dashed', color: '#ebeef5' }
       },
       axisLine: { lineStyle: { color: '#dcdfe6' } },
-      axisLabel: { color: '#909399' }
+      axisLabel: { 
+        color: '#909399',
+        formatter: (value) => Math.round(value) // 强制显示整数
+      }
     },
     yAxis: {
       type: 'value',
@@ -79,11 +100,17 @@ function initChart() {
         lineStyle: { type: 'dashed', color: '#ebeef5' }
       },
       axisLine: { lineStyle: { color: '#dcdfe6' } },
-      axisLabel: { color: '#909399' },
+      axisLabel: { 
+        color: '#909399',
+        formatter: (value) => Math.round(value)
+      },
       minInterval: 1
     },
     series: [{
       type: 'scatter',
+      labelLayout: {
+        hideOverlap: true
+      },
       symbolSize: function (data) {
         return Math.max(20, Math.min(60, data[2] * 0.8)) // 根据分数算大小
       },

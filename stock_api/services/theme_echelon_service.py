@@ -95,18 +95,20 @@ class ThemeEchelonService:
 
     # ── 涨停数据获取（复用 zt_pool 表）──────────────────────
 
-    async def _get_today_zt_pool(self, date: str) -> pd.DataFrame:
+    async def _get_today_zt_pool(self, date: str, force_akshare: bool = False) -> pd.DataFrame:
         """
         获取今日涨停数据
         先查 zt_pool 表 → 无则调 ak.stock_zt_pool_em → 入库 → 返回 DataFrame
+        force_akshare=True 时跳过 DB 缓存，直接从 akshare 拉取并覆盖入库
         """
         ak_date = date.replace("-", "")
 
-        # 先查数据库
-        db_data = await self._get_zt_pool_from_db(date)
-        if db_data:
-            logger.info(f"从 zt_pool 表获取到 {len(db_data)} 条涨停数据 ({date})")
-            return pd.DataFrame(db_data)
+        if not force_akshare:
+            # 先查数据库
+            db_data = await self._get_zt_pool_from_db(date)
+            if db_data:
+                logger.info(f"从 zt_pool 表获取到 {len(db_data)} 条涨停数据 ({date})")
+                return pd.DataFrame(db_data)
 
         # 调用 AkShare
         logger.info(f"调用 ak.stock_zt_pool_em: date={ak_date}")
@@ -136,8 +138,9 @@ class ThemeEchelonService:
                         INSERT INTO zt_pool
                         (trade_date, `rank`, code, name, change_pct, latest_price, amount,
                          circulating_value, total_value, turnover_rate, seal_amount,
-                         first_seal_time, last_seal_time, bomb_count, zt_stat, board_count, industry)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                         first_seal_time, last_seal_time, bomb_count, zt_stat, board_count,
+                         industry, volume_ratio)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         ON DUPLICATE KEY UPDATE
                         change_pct=VALUES(change_pct), latest_price=VALUES(latest_price),
                         amount=VALUES(amount), circulating_value=VALUES(circulating_value),
@@ -145,7 +148,7 @@ class ThemeEchelonService:
                         seal_amount=VALUES(seal_amount), first_seal_time=VALUES(first_seal_time),
                         last_seal_time=VALUES(last_seal_time), bomb_count=VALUES(bomb_count),
                         zt_stat=VALUES(zt_stat), board_count=VALUES(board_count),
-                        industry=VALUES(industry)
+                        industry=VALUES(industry), volume_ratio=VALUES(volume_ratio)
                     """
 
                     count = 0
@@ -168,6 +171,7 @@ class ThemeEchelonService:
                             str(row.get("涨停统计", "") or "").strip(),
                             _safe_int(row.get("连板数")),
                             str(row.get("所属行业", "") or "").strip(),
+                            _safe_float(row.get("量比")),
                         ))
                         count += 1
 
@@ -185,7 +189,7 @@ class ThemeEchelonService:
                         SELECT `rank`, code, name, change_pct, latest_price, amount,
                                circulating_value, total_value, turnover_rate, seal_amount,
                                first_seal_time, last_seal_time, bomb_count, zt_stat,
-                               board_count, industry
+                               board_count, industry, volume_ratio
                         FROM zt_pool
                         WHERE trade_date = %s
                         ORDER BY `rank` ASC
@@ -212,6 +216,7 @@ class ThemeEchelonService:
                     "ztStat": str(row.get("zt_stat", "") or ""),
                     "boardCount": _safe_int(row.get("board_count")),
                     "industry": str(row.get("industry", "") or ""),
+                    "volumeRatio": round(_safe_float(row.get("volume_ratio")), 4),
                 })
             return result
         except Exception as e:

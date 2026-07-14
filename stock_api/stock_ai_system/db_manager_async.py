@@ -106,13 +106,17 @@ class AsyncDatabaseManager:
                 charset="utf8mb4",
                 connect_timeout=10,
             )
-            logger.info("conn_for_init 创建成功，准备执行数据库创建语句")
+            logger.info("conn_for_init 创建成功，准备检查并创建数据库")
             async with conn_for_init.cursor(asyncmy.cursors.DictCursor) as cursor:
-                await cursor.execute(
-                    f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
-                    f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                )
-            logger.info("数据库创建语句执行完毕，准备关闭 conn_for_init")
+                # 检查是否存在，避免触发 Schema Metadata Lock
+                await cursor.execute(f"SHOW DATABASES LIKE '{self.config['database']}'")
+                db_exists = await cursor.fetchone()
+                if not db_exists:
+                    await cursor.execute(
+                        f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
+                        f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                    )
+            logger.info("数据库检查完毕，准备关闭 conn_for_init")
             conn_for_init.close()
             logger.info("conn_for_init 已关闭，准备创建表结构")
 
@@ -124,14 +128,23 @@ class AsyncDatabaseManager:
                     logger.info("_create_tables 执行完毕，准备执行 ALTER TABLE 迁移")
                     # 迁移: 为已有表添加 north_trend_json 列
                     try:
+                        # 先检查列是否存在，避免触发 Table Metadata Lock
                         await cursor.execute(
-                            "ALTER TABLE market_volume_data "
-                            "ADD COLUMN north_trend_json JSON NULL "
-                            "AFTER main_net"
+                            "SELECT COUNT(*) as cnt FROM information_schema.COLUMNS "
+                            "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='market_volume_data' "
+                            "AND COLUMN_NAME='north_trend_json'", 
+                            (self.config['database'],)
                         )
-                        logger.info("已添加 market_volume_data.north_trend_json 列")
-                    except Exception:
-                        pass  # 列已存在
+                        res = await cursor.fetchone()
+                        if res and res['cnt'] == 0:
+                            await cursor.execute(
+                                "ALTER TABLE market_volume_data "
+                                "ADD COLUMN north_trend_json JSON NULL "
+                                "AFTER main_net"
+                            )
+                            logger.info("已添加 market_volume_data.north_trend_json 列")
+                    except Exception as e:
+                        logger.warning(f"ALTER TABLE 检查失败: {e}")
                 await conn.commit()
             return True
         except Exception as e:

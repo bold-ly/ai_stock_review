@@ -2,7 +2,7 @@
   <div class="panel-card limit-timeline">
     <div class="panel-header">
       <el-icon class="panel-icon"><Clock /></el-icon>
-      航天 · 封板时间线
+      {{ themeName }} · 封板时间线
       <span class="sub-desc">按首次封板时间排序</span>
     </div>
     
@@ -16,10 +16,8 @@ import { Clock } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 
 const props = defineProps({
-  data: {
-    type: Array,
-    default: () => []
-  }
+  data: { type: Array, default: () => [] },
+  themeName: { type: String, default: '航天' },
 })
 
 const chartRef = ref(null)

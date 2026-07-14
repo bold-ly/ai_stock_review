@@ -3,7 +3,7 @@
     <div class="panel-header">
       <el-icon class="panel-icon" color="#67C23A"><DataLine /></el-icon>
       盘口关键指标
-      <span class="sub-link text-blue">星网宇达</span>
+      <span class="sub-link text-blue">{{ stockName }}</span>
     </div>
     
     <div class="metrics-list" v-if="data && data.length">
@@ -22,6 +22,10 @@ defineProps({
   data: {
     type: Array,
     default: () => []
+  },
+  stockName: {
+    type: String,
+    default: '--'
   }
 })
 

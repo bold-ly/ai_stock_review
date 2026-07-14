@@ -242,8 +242,8 @@ defineExpose({ refreshData })
   background: var(--card-bg-color);
   transition: box-shadow 0.3s ease;
   /* 表格列：题材 | 涨跌幅 | 涨停家数 | 龙头股 | 强度 */
-  --sector-cols: minmax(0, 1.4fr) 96px 96px minmax(0, 1.1fr) 80px;
-  --sector-col-gap: 16px;
+  --sector-cols: minmax(80px, 2fr) minmax(70px, 1.2fr) minmax(70px, 1.2fr) minmax(90px, 1.8fr) minmax(60px, 1fr);
+  --sector-col-gap: 12px;
 }
 
 .hot-sectors-card:hover {
@@ -648,7 +648,7 @@ defineExpose({ refreshData })
 
 @media (max-width: 1200px) {
   .hot-sectors-card {
-    --sector-cols: minmax(0, 1.5fr) 88px 88px 80px;
+    --sector-cols: minmax(80px, 2fr) minmax(70px, 1.2fr) minmax(70px, 1.2fr) minmax(60px, 1fr);
   }
   .th-leader,
   .td-leader {
