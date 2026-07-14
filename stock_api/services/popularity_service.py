@@ -253,10 +253,13 @@ class PopularityService:
             return False
 
     def concept_map_exists(self) -> bool:
-        """检查当日概念映射缓存文件是否存在"""
+        """检查当日概念映射缓存文件是否存在，并且是否是今天的缓存"""
         try:
-            from stock_ai_system.concept_map_cache import CACHE_FILE
-            return os.path.exists(CACHE_FILE)
+            from stock_ai_system.concept_map_cache import get_concept_map_age
+            from datetime import datetime
+            cache_date = get_concept_map_age()
+            today = datetime.now().strftime("%Y-%m-%d")
+            return cache_date == today
         except Exception:
             return False
 

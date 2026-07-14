@@ -192,7 +192,10 @@ const emitRefresh = () => {
   emit('refresh')
 }
 
+let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
+  if (val === lastPageSize) return
+  lastPageSize = val
   pageSize.value = val
   currentPage.value = 1
 }

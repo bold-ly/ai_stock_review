@@ -23,3 +23,17 @@ export function getDefaultDateRange(spanDays = 30) {
   start.setDate(start.getDate() - spanDays)
   return [formatDateYMD(start), formatDateYMD(end)]
 }
+
+/** 龙虎榜相关默认最新日期：取前一个交易日 */
+export function getLhbLatestDate() {
+  const d = new Date()
+  const day = d.getDay()
+  if (day === 1) { // 周一
+    d.setDate(d.getDate() - 3)
+  } else if (day === 0) { // 周日
+    d.setDate(d.getDate() - 2)
+  } else { // 其他
+    d.setDate(d.getDate() - 1)
+  }
+  return formatDateYMD(d)
+}

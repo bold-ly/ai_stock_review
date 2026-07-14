@@ -44,8 +44,26 @@ def _safe_float(val, default: float = 0.0) -> float:
 class LhbYybService:
     """龙虎榜营业部服务"""
 
+    _fetched_yyb_history = set()
+    _snapshot_cache = {}
+    _snapshot_time = 0.0
+
     def __init__(self):
         pass
+
+    async def _get_snapshot_with_cache(self) -> Dict[str, dict]:
+        import time
+        from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot
+        now = time.time()
+        if now - self.__class__._snapshot_time > 60:
+            try:
+                snapshot = await fetch_all_stocks_snapshot()
+                if snapshot:
+                    self.__class__._snapshot_cache = snapshot
+                    self.__class__._snapshot_time = now
+            except Exception as e:
+                logger.error(f"获取最新价快照失败: {e}")
+        return self.__class__._snapshot_cache
 
     # ── 营业部列表 ──────────────────────────────────────────
 
@@ -122,6 +140,8 @@ class LhbYybService:
 
         from stock_ai_system.get_lhb_yyb import get_yyb_detail_from_db_async, save_yyb_detail_to_db_async
         import asyncio
+        import datetime
+        import httpx
 
         raw_records = []
         if not force_refresh:
@@ -130,45 +150,95 @@ class LhbYybService:
                 raw_records = db_records
 
         if not raw_records:
-            # 1. 从 AkShare 获取明细数据
-            try:
-                df = await asyncio.to_thread(ak.stock_lhb_yyb_detail_em, symbol=yyb_code)
-            except Exception as e:
-                if isinstance(e, TypeError) and "'NoneType' object is not subscriptable" in str(e):
-                    logger.info(f"AkShare 未找到营业部 [{yyb_code}] 的明细数据")
-                else:
-                    logger.error(f"AkShare stock_lhb_yyb_detail_em 调用失败: {e}")
-                df = None
+            # 1. 从东方财富接口直接获取明细数据 (按需获取，遇到比目标日期早的日期即停止翻页，避免拉取全部历史导致超时)
+            fetch_key = f"{date}_{yyb_code}"
+            if fetch_key in self._fetched_yyb_history:
+                logger.info(f"营业部 [{yyb_code}] 在 {date} 已拉取过，无更多数据")
+            else:
+                try:
+                    target_dt = datetime.datetime.strptime(date.replace("-", ""), "%Y%m%d").date()
+                    url = "https://datacenter-web.eastmoney.com/api/data/v1/get"
+                    params = {
+                        "sortColumns": "TRADE_DATE,SECURITY_CODE",
+                        "sortTypes": "-1,1",
+                        "pageSize": "100",
+                        "pageNumber": "1",
+                        "reportName": "RPT_OPERATEDEPT_TRADE_DETAILSNEW",
+                        "columns": "ALL",
+                        "source": "WEB",
+                        "client": "WEB",
+                        "filter": f'(OPERATEDEPT_CODE="{yyb_code}")',
+                    }
+                    
+                    page = 1
+                    should_stop = False
+                    fetched_records = []
+                    
+                    async with httpx.AsyncClient() as client:
+                        while not should_stop:
+                            params["pageNumber"] = str(page)
+                            r = await client.get(url, params=params, timeout=10)
+                            data_json = r.json()
+                            logger.info(f"Custom Fetch Page {page}: status={r.status_code}, data_json has result? {'result' in data_json}")
+                            if not data_json or not data_json.get("result") or not data_json["result"].get("data"):
+                                break
+                                
+                            page_data = data_json["result"]["data"]
+                            for row in page_data:
+                                row_date_str = row.get("TRADE_DATE", "").split(" ")[0]
+                                if not row_date_str:
+                                    continue
+                                row_dt = datetime.datetime.strptime(row_date_str, "%Y-%m-%d").date()
+                                if row_dt == target_dt:
+                                    fetched_records.append(row)
+                                elif row_dt < target_dt:
+                                    logger.info(f"Custom Fetch: Found older date {row_dt} < {target_dt}, stopping.")
+                                    should_stop = True
+                                    
+                            logger.info(f"Custom Fetch Page {page} done: fetched {len(fetched_records)} records so far.")
+                                    
+                            if should_stop or page >= data_json["result"].get("pages", 1):
+                                break
+                            page += 1
+                        
+                    self._fetched_yyb_history.add(fetch_key)
+                    
+                    if fetched_records:
+                        column_map = {
+                            "OPERATEDEPT_CODE": "营业部代码",
+                            "OPERATEDEPT_NAME": "营业部名称",
+                            "TRADE_DATE": "交易日期",
+                            "SECURITY_CODE": "股票代码",
+                            "SECURITY_NAME_ABBR": "股票名称",
+                            "ACT_BUY": "买入金额",
+                            "ACT_SELL": "卖出金额",
+                            "NET_AMT": "净额",
+                            "EXPLANATION": "上榜原因",
+                            "CHANGE_RATE": "涨跌幅",
+                        }
+                        for i in [1, 2, 3, 5, 10, 20, 30]:
+                            column_map[f"D{i}_CLOSE_ADJCHRATE"] = f"{i}日后涨跌幅"
+                            
+                        for r in fetched_records:
+                            mapped = {"yyb_code": yyb_code}
+                            for k, v in r.items():
+                                if k in column_map:
+                                    mapped[column_map[k]] = v
+                            if "交易日期" in mapped and mapped["交易日期"]:
+                                mapped["交易日期"] = mapped["交易日期"].split(" ")[0]
+                            raw_records.append(mapped)
+                            
+                        await save_yyb_detail_to_db_async(raw_records)
+                        
+                except Exception as e:
+                    logger.error(f"获取营业部 [{yyb_code}] 明细数据失败: {e}")
 
-            if df is not None and not df.empty:
-                raw_records = df.to_dict(orient="records")
-                for r in raw_records:
-                    # 保留原有的交易日期，只补充营业部代码
-                    r["yyb_code"] = yyb_code
-                
-                await save_yyb_detail_to_db_async(raw_records)
+        # 2. 获取最新价快照和板块概念映射
+        snapshot = await self._get_snapshot_with_cache()
+        from stock_ai_system.concept_map_cache import load_concept_map
+        concept_map = load_concept_map() or {}
 
-        # 这里我们需要只过滤出选中日期（date）当天的明细返回给前端
-        # 因为无论从 DB 还是 AKShare 获取，都可能含有该营业部的其它历史交易（如果全量返回了的话）
-        # 从 DB 获取时已经是精确 WHERE trade_date = %s，但过滤一下更安全
-        filtered_records = []
-        target_date_str = date.replace("-", "")
-        for r in raw_records:
-            r_date = str(r.get("trade_date") or r.get("交易日期") or "").replace("-", "")
-            if r_date == target_date_str:
-                filtered_records.append(r)
-        
-        raw_records = filtered_records
-
-        if not raw_records:
-            logger.warning(f"营业部 [{yyb_code}] 在 {date} 无明细数据")
-            return {
-                "summary": {"buy": "0.00千万", "sell": "0.00千万", "net": "0.00千万"},
-                "list": [],
-                "total": 0,
-            }
-
-        # 2. 构建明细行（买入/卖出拆分）
+        # 3. 构建明细行（使用净额，不再拆分买卖记录）
         detail_rows = []
         total_buy = 0.0
         total_sell = 0.0
@@ -176,6 +246,7 @@ class LhbYybService:
         for record in raw_records:
             buy_amount = _safe_float(record.get("买入金额") or record.get("buy_amount"))
             sell_amount = _safe_float(record.get("卖出金额") or record.get("sell_amount"))
+            net_amount = _safe_float(record.get("净额") or record.get("net_amount") or (buy_amount - sell_amount))
             stock_code = str(record.get("股票代码") or record.get("stock_code") or "")
             stock_name = str(record.get("股票名称") or record.get("stock_name") or "")
             reason = str(record.get("上榜原因") or record.get("reason") or "")
@@ -185,27 +256,25 @@ class LhbYybService:
             total_buy += buy_amount
             total_sell += sell_amount
 
-            base = {
+            # 涨停信息
+            concept = concept_map.get(stock_code, reason)
+            if isinstance(concept, list):
+                concept = " ".join(concept)
+            
+            # 最新价
+            spot_info = snapshot.get(stock_code, {})
+            price = spot_info.get("price", "")
+
+            detail_rows.append({
                 "stockCode": stock_code,
                 "stockName": stock_name,
-                "limitInfo": reason,
+                "limitInfo": concept,
                 "department": yyb_short,
-                "price": "",
+                "price": f"{price:.2f}" if isinstance(price, (int, float)) and price > 0 else "-",
                 "change": f"{change_pct:.2f}%",
-            }
-
-            if buy_amount > 0:
-                detail_rows.append({
-                    **base,
-                    "type": "买入",
-                    "amount": f"{buy_amount / YUAN_TO_QIANWAN:.2f}",
-                })
-            if sell_amount > 0:
-                detail_rows.append({
-                    **base,
-                    "type": "卖出",
-                    "amount": f"{sell_amount / YUAN_TO_QIANWAN:.2f}",
-                })
+                "type": "买入" if net_amount >= 0 else "卖出",
+                "amount": f"{abs(net_amount) / YUAN_TO_QIANWAN:.2f}",
+            })
 
         # 分配 ID
         for i, row in enumerate(detail_rows):
@@ -359,18 +428,16 @@ class LhbYybService:
         # 2. 加载板块映射
         concept_map = self._load_concept_map()
 
-        # 3. 获取统计周期内该营业部涉及的股票集合（用于过滤历史数据）
-        period_stocks = await self._get_period_stock_codes(start_date, end_date, yyb_code)
-
-        # 4. 按 (stock_code, stock_name) 聚合买卖金额
+        # 3. 遍历明细，按交易日期严格过滤
         stock_agg: Dict[str, Dict[str, Any]] = {}
         for _, row in df.iterrows():
+            trade_date_raw = str(row.get("交易日期", "") or "").replace("-", "").strip()
+            if not trade_date_raw or not (start_date <= trade_date_raw <= end_date):
+                continue
+                
             stock_code = str(row.get("股票代码", "") or "").strip()
             stock_name = str(row.get("股票名称", "") or "").strip()
             if not stock_code:
-                continue
-            # 如果统计周期股票集合不为空，只保留周期内的股票
-            if period_stocks and stock_code not in period_stocks:
                 continue
 
             buy_amount = _safe_float(row.get("买入金额"))
@@ -448,9 +515,19 @@ class LhbYybService:
 
     @staticmethod
     def _calc_date_range(base_date: str, days: int):
-        """根据基准日和天数计算 start_date / end_date (YYYYMMDD)"""
+        """根据基准日和天数计算 start_date / end_date (YYYYMMDD) - 排除周末"""
         end_dt = datetime.strptime(base_date, "%Y-%m-%d")
-        start_dt = end_dt - timedelta(days=days - 1)
+        
+        current = end_dt
+        dates = []
+        max_days = 60
+        while len(dates) < days and max_days > 0:
+            if current.weekday() < 5:
+                dates.append(current)
+            current -= timedelta(days=1)
+            max_days -= 1
+            
+        start_dt = dates[-1] if dates else end_dt
         return start_dt.strftime("%Y%m%d"), end_dt.strftime("%Y%m%d")
 
     @staticmethod
@@ -482,21 +559,3 @@ class LhbYybService:
         except Exception as e:
             logger.error(f"加载板块映射失败: {e}")
         return concept_map
-
-    async def _get_period_stock_codes(self, start_date: str, end_date: str, yyb_code: str) -> Set[str]:
-        """获取统计周期内该营业部涉及的股票代码集合（用于过滤历史明细）"""
-        codes: Set[str] = set()
-        import asyncio
-        try:
-            df = await asyncio.to_thread(ak.stock_lhb_hyyyb_em, start_date=start_date, end_date=end_date)
-            if df is None or df.empty:
-                return codes
-            for _, row in df.iterrows():
-                code = str(row.get("营业部代码", "") or "").strip()
-                if code != yyb_code:
-                    continue
-                buy_stocks_raw = str(row.get("买入股票", "") or "")
-                codes.update(self._extract_codes_from_buy_stocks(buy_stocks_raw))
-        except Exception as e:
-            logger.error(f"获取周期股票失败: {e}")
-        return codes

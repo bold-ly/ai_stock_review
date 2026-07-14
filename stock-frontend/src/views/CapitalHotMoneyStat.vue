@@ -66,10 +66,10 @@ import { getDepartmentList, getDepartmentStats, getDepartmentDetails } from '@/a
 import HotMoneyStatSidebar from '@/components/capital/HotMoneyStatSidebar.vue'
 import HotMoneyStatCards from '@/components/capital/HotMoneyStatCards.vue'
 import HotMoneyStatDetail from '@/components/capital/HotMoneyStatDetail.vue'
-import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
+import { getLhbLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
 // ----- State -----
-const currentDate = ref(getLatestDate())
+const currentDate = ref(getLhbLatestDate())
 const statDays = ref(DEFAULT_QUERY_DAYS)
 
 const departmentList = ref([])
