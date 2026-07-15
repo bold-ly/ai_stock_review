@@ -66,7 +66,7 @@
                   size="default"
                   :clearable="true"
                   class="modern-input"
-                  style="width: 150px"
+                  style="min-width: 160px; flex-shrink: 0"
                   @change="onDateChange"
                 />
                 <el-input
@@ -420,7 +420,7 @@ function renderWordcloud(keywords, topLimit = topN.value) {
 async function refreshWordcloud() {
   wordcloudLoading.value = true
   try {
-    const res = await getNewsKeywords({ top_n: Math.max(topN.value, 300) })
+    const res = await getNewsKeywords({ top_n: Math.max(topN.value, 300), trade_date: queryDate.value })
     if (res.success && res.data) {
       allKeywords.value = res.data
       keywordSearch.value = ''

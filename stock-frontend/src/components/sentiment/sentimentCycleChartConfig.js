@@ -223,7 +223,7 @@ function buildDataZoom(showSlider) {
       type: 'slider',
       xAxisIndex: 0,
       height: 22,
-      bottom: 4,
+      bottom: 16,
       borderColor: 'transparent',
       fillerColor: 'rgba(88, 166, 255, 0.15)',
       handleSize: '80%',
@@ -633,7 +633,7 @@ export function buildVolumeOption(data, bounds) {
   return {
     ...baseChartOption({
       dates,
-      gridBottom: 72,
+      gridBottom: 84,
       showXLabel: true,
       showSlider: true,
       legendData: ['成交量'],

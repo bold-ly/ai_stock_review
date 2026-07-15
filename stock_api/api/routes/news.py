@@ -217,12 +217,13 @@ async def get_news_limit_stocks(
 
 @router.get("/keywords", response_model=BaseResponse)
 async def get_news_keywords(
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     top_n: int = Query(150, description="返回热词数量", ge=10, le=500),
 ):
     """获取热词云图数据"""
     try:
-        data = await news_service.get_news_overview(retry_count=retry_count)
+        data = await news_service.get_news_overview(trade_date=trade_date, retry_count=retry_count)
 
         if not data:
             raise HTTPException(status_code=500, detail="获取热词数据失败")

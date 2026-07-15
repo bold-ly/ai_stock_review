@@ -7,6 +7,7 @@ export function getShortTermSentimentData(params) {
   return request({
     url: '/api/v1/limit-board/sentiment/short-term',
     method: 'get',
+    timeout: 60000,
     params
   })
 }
@@ -18,6 +19,7 @@ export function getPromotionRateData(params) {
   return request({
     url: '/api/v1/limit-board/sentiment/promotion-rate',
     method: 'get',
+    timeout: 60000,
     params
   })
 }

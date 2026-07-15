@@ -77,8 +77,8 @@
           </div>
 
           <div class="pay-action">
-            <el-button class="pay-btn" color="#f56c6c">
-              <el-icon><Trophy /></el-icon> {{ activePlan.title }}会员开通
+            <el-button class="pay-btn" color="#f56c6c" @click="handleMockPayment">
+              <el-icon><Trophy /></el-icon> {{ activePlan.title }}会员开通 (模拟支付)
             </el-button>
             <div class="price-info">
               <span class="agree-text">同意并支付</span>
@@ -86,7 +86,10 @@
               <span class="price-amount">{{ activePlan.price }}</span>
             </div>
             <div class="terms">
-              已经阅读并同意 <a>续费协议</a> | <a>会员协议</a> | <a>付费协议</a>
+              已经阅读并同意 
+              <a style="cursor: pointer" @click="handleProtocolClick">续费协议</a> | 
+              <a style="cursor: pointer" @click="handleProtocolClick">会员协议</a> | 
+              <a style="cursor: pointer" @click="handleProtocolClick">付费协议</a>
             </div>
           </div>
         </div>
@@ -98,7 +101,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue'
 import { Platform, ChatDotRound, Monitor, Promotion, Service, Trophy, UserFilled } from '@element-plus/icons-vue'
-import { createPaymentOrder } from '@/api/member'
+import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -147,14 +150,29 @@ const updateActivePlan = () => {
   activePlan.value = props.plans.find(p => String(p.id) === String(activeTab.value)) || null
 }
 
+let protocolTimer = null
+const handleProtocolClick = () => {
+  if (protocolTimer) clearTimeout(protocolTimer)
+  protocolTimer = setTimeout(() => {
+    ElMessage.info('相关协议内容正在起草中...')
+  }, 300)
+}
+
+const handleMockPayment = () => {
+  if (qrLoading.value) return
+  ElMessage.success('模拟支付成功，会员权益已开通！')
+  setTimeout(() => {
+    handleClose()
+  }, 1000)
+}
+
 const generateQr = async () => {
   if (!activeTab.value) return
   qrLoading.value = true
   try {
-    const res = await createPaymentOrder(activeTab.value, payMethod.value)
-    if (res.success) {
-      qrUrl.value = res.data.qrCodeUrl
-    }
+    // 模拟网络请求和扫码占位图 (Mock)
+    await new Promise(resolve => setTimeout(resolve, 600))
+    qrUrl.value = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=MockPaymentFlow'
   } catch (e) {
     console.error(e)
   } finally {

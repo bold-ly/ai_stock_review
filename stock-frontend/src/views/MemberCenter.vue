@@ -51,7 +51,7 @@
       <div class="right-section">
         <div class="rights-header">
           <h3 class="rights-title">当前会员权益</h3>
-          <div class="history-link">
+          <div class="history-link" @click="handleHistoryClick" style="cursor: pointer;">
             <el-icon><InfoFilled /></el-icon> 购买记录
           </div>
         </div>
@@ -104,6 +104,7 @@ import { UserFilled, Trophy, Calendar, Message, Clock, InfoFilled, Bell } from '
 import PlanCard from '@/components/Member/PlanCard.vue'
 import PaymentModal from '@/components/Member/PaymentModal.vue'
 import { getUserMemberInfo, getMemberPlans } from '@/api/member'
+import { ElMessage } from 'element-plus'
 
 const loading = ref(true)
 const userInfo = ref({})
@@ -153,6 +154,10 @@ function openDefaultPlan() {
   const recommend = plans.value.find(p => p.isRecommend)
   const target = recommend || plans.value[0]
   if (target) handleBuy(target)
+}
+
+const handleHistoryClick = () => {
+  ElMessage.info('购买记录功能正在开发中...')
 }
 </script>
 

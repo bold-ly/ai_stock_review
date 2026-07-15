@@ -234,28 +234,25 @@
             <button :class="{ active: limitFlowMetric === 'window' }" @click="limitFlowMetric = 'window'">窗口累计</button>
           </div>
 
-          <div class="limit-date-picker">
-            <span>日期</span>
-            <el-date-picker
-              v-model="limitQuery.baseDate"
-              type="date"
-              value-format="YYYY-MM-DD"
-              format="YYYY-MM-DD"
-              :clearable="false"
-              :editable="false"
-              :disabled="loading.bootstrap"
-              :disabled-date="disableUnavailableDate"
-              placeholder="选择日期"
-            />
-          </div>
+          <el-date-picker
+            v-model="limitQuery.baseDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            format="YYYY-MM-DD"
+            :clearable="false"
+            :editable="false"
+            :disabled="loading.bootstrap"
+            :disabled-date="disableLimitDate"
+            size="small"
+            class="flow-date-picker"
+            placeholder="选择日期"
+          />
 
           <button class="limit-soft-btn" @click="syncLimitToBase">跟随基准日</button>
           <el-segmented v-model="limitQuery.window" :options="windowOptions" class="limit-window-switch" />
           <div class="limit-toolbar-spacer"></div>
           <el-button class="limit-refresh-btn" round :icon="Refresh" :loading="loading.limitFlow" @click="refreshLimitFlow">刷新</el-button>
-          <button class="limit-setting-btn" aria-label="模块设置">
-            <el-icon><Setting /></el-icon>
-          </button>
+
         </div>
 
         <div v-if="pagedLimitFlowCards.length" class="limit-sector-grid">
@@ -300,7 +297,7 @@
             </div>
           </article>
         </div>
-        <div v-else class="limit-card-empty">当前基准日暂无可复用的涨停板块资金流向数据</div>
+        <div v-else class="limit-card-empty">当前日期暂无涨停板块资金流向数据</div>
 
         <div class="limit-pagination">
           <span>共{{ limitFlowCards.length }}条</span>
@@ -329,9 +326,7 @@
         </div>
         <div class="detail-date">基准日 {{ query.baseDate || '--' }}</div>
         <div class="threshold-note">缺口字段：个股主力净额待接入</div>
-        <button class="setting-btn" aria-label="表格设置">
-          <el-icon><Setting /></el-icon>
-        </button>
+
       </div>
 
       <div class="detail-table-wrap">
@@ -451,6 +446,10 @@ import { ElMessage } from 'element-plus'
 import { Refresh, Setting } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
+
+
+
+
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
@@ -750,7 +749,7 @@ const lineLegend = computed(() => mockData.value.lineSeries.map(({ name, color }
 const limitFlowCards = computed(() => {
   const baseCards = limitFlowGroups.value.map((group, index) => {
     const matchedSector = findLimitSectorRowByName(group.name)
-    const dailyNet = matchedSector ? matchedSector.dailyNet : yuanToWan(group.netMoneyFlow)
+    const dailyNet = matchedSector ? matchedSector.dailyNet : (group.netMoneyFlow * 10000)
     const windowNet = matchedSector ? matchedSector.windowNet : dailyNet
     const metricNet = limitFlowMetric.value === 'window' ? windowNet : dailyNet
     const stocks = Array.isArray(group.stocks) ? group.stocks : []
@@ -830,6 +829,18 @@ function formatLocalDate(date) {
 function disableUnavailableDate(date) {
   if (!availableDates.value.length) return false
   return !availableDateSet.value.has(formatLocalDate(date))
+}
+
+function disableFutureDate(date) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return date.getTime() > today.getTime()
+}
+
+function disableLimitDate(date) {
+  if (disableFutureDate(date)) return true
+  const day = date.getDay()
+  return day === 0 || day === 6
 }
 
 function toNumber(value) {
@@ -1326,6 +1337,7 @@ function renderLineChart() {
       type: 'line',
       smooth: true,
       showSymbol: false,
+      itemStyle: { color: item.color },
       lineStyle: { width: 3, color: item.color },
       areaStyle: {
         color: {
@@ -2300,7 +2312,6 @@ onBeforeUnmount(() => {
 }
 
 .limit-mode-switch,
-.limit-date-picker,
 .limit-soft-btn,
 .limit-refresh-btn {
   height: 34px;
@@ -2332,30 +2343,6 @@ onBeforeUnmount(() => {
   color: #ffffff;
 }
 
-.limit-date-picker {
-  display: grid;
-  grid-template-columns: 38px 1fr;
-  align-items: center;
-  padding: 0 10px;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
-}
-
-.limit-date-picker :deep(.el-date-editor.el-input) {
-  width: 112px;
-}
-
-.limit-date-picker :deep(.el-input__wrapper) {
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.limit-date-picker :deep(.el-input__inner) {
-  color: var(--dash-text-label);
-  font-weight: 700;
-  font-size: var(--dash-content-sm);
-}
 
 .limit-window-switch {
   height: 34px;

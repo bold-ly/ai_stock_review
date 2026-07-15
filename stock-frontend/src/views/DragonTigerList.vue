@@ -26,14 +26,20 @@
             <el-icon><Refresh /></el-icon>
             刷新
           </button>
-          <button
-            class="header-action-btn primary"
-            :disabled="loading"
-            @click="forceSync"
+          <el-tooltip
+            content="从外部数据源强制重新抓取最新龙虎榜数据，覆盖当前缓存"
+            placement="bottom"
+            effect="dark"
           >
-            <el-icon><Download /></el-icon>
-            强制同步
-          </button>
+            <button
+              class="header-action-btn primary"
+              :disabled="loading"
+              @click="forceSync"
+            >
+              <el-icon><Download /></el-icon>
+              强制同步
+            </button>
+          </el-tooltip>
         </div>
       </div>
     </header>

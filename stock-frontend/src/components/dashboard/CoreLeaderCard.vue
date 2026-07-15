@@ -239,8 +239,11 @@ onUnmounted(() => {
   stopAutoRefresh()
 })
 
+import { useRouter } from 'vue-router'
+const router = useRouter()
+
 function viewDetails() {
-  window.open('https://data.eastmoney.com/zdt/', '_blank')
+  router.push('/leader-consecutive')
 }
 
 defineExpose({ refreshData: fetchData })

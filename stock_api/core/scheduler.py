@@ -1137,7 +1137,7 @@ def start_scheduler():
 
     scheduler.add_job(
         _job_hot_money_stat_aggregate,
-        trigger=CronTrigger(hour=15, minute=30),
+        trigger=CronTrigger(hour=17, minute=0),
         id='job_hot_money_stat_aggregate',
         name='游资统计聚合预热',
         replace_existing=True
@@ -1145,7 +1145,7 @@ def start_scheduler():
 
     scheduler.add_job(
         _job_listed_stat_aggregate,
-        trigger=CronTrigger(hour=15, minute=30),
+        trigger=CronTrigger(hour=17, minute=0),
         id='job_listed_stat_aggregate',
         name='上榜统计聚合预热',
         replace_existing=True

@@ -18,6 +18,7 @@ from stock_ai_system.get_limit_board_data import (
 )
 import asyncio
 from core.cache_utils import dashboard_cache
+from core.cache import async_cache
 
 
 class LimitBoardService:
@@ -286,6 +287,7 @@ class LimitBoardService:
         """从数据库获取涨停板统计数据"""
         return await self.db_manager.get_limit_board_statistics(trade_date)
 
+    @async_cache(ttl_seconds=60)
     async def get_short_term_sentiment_history(self, days: int = 20, end_date: str = None) -> list:
         """
         获取短线交易情绪历史数据 (用于前端图1)
@@ -371,6 +373,7 @@ class LimitBoardService:
             cache[trade_date] = self._board_counts_from_stocks(stocks)
         return cache[trade_date]
 
+    @async_cache(ttl_seconds=60)
     async def get_promotion_rate_history(self, days: int = 20, end_date: str = None) -> list:
         """
         获取板数晋级率分析数据 (用于前端图2)
@@ -382,6 +385,14 @@ class LimitBoardService:
             return []
         
         board_cache: Dict[Any, Dict[int, int]] = {}
+        
+        # 并发预加载所有需要日期的连板数据，防止串行查询导致超时
+        all_dates = [day['trade_date'] for day in stats_history]
+        async def _preload(trade_date):
+            await self._board_counts_for_date(trade_date, board_cache)
+            
+        await asyncio.gather(*[_preload(d) for d in all_dates], return_exceptions=True)
+
         data = []
         for i in range(1, len(stats_history)):
             prev_day = stats_history[i - 1]
@@ -391,8 +402,8 @@ class LimitBoardService:
             curr_date = curr_day['trade_date']
             date_str = curr_date.strftime('%m-%d') if hasattr(curr_date, 'strftime') else str(curr_date)[5:10]
             
-            prev_counts = await self._board_counts_for_date(prev_date, board_cache)
-            curr_counts = await self._board_counts_for_date(curr_date, board_cache)
+            prev_counts = board_cache.get(prev_date, {})
+            curr_counts = board_cache.get(curr_date, {})
             
             prev_1 = prev_counts.get(1, 0)
             prev_2 = prev_counts.get(2, 0)

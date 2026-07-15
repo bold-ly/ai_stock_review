@@ -95,16 +95,21 @@ const chartTitle = computed(() => {
 })
 
 const disableInvalidDate = (date) => {
-  const time = date.getTime()
-  if (dateBounds.value.min) {
-    const minTime = new Date(dateBounds.value.min).getTime()
-    if (time < minTime) return true
-  }
-  if (dateBounds.value.max) {
-    const maxTime = new Date(dateBounds.value.max).getTime()
-    if (time > maxTime) return true
-  }
-  return time > Date.now()
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  const dateStr = `${y}-${m}-${d}`
+
+  if (dateBounds.value.min && dateStr < dateBounds.value.min) return true
+  if (dateBounds.value.max && dateStr > dateBounds.value.max) return true
+  
+  const today = new Date()
+  const ty = today.getFullYear()
+  const tm = String(today.getMonth() + 1).padStart(2, '0')
+  const td = String(today.getDate()).padStart(2, '0')
+  const todayStr = `${ty}-${tm}-${td}`
+  
+  return dateStr > todayStr
 }
 
 const applyDateBounds = (bounds, resetSelection = false) => {
