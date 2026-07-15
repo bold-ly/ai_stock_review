@@ -69,7 +69,11 @@ async def get_news_overview(
         )
 
         if not data:
-            raise HTTPException(status_code=500, detail="获取新闻数据失败")
+            return BaseResponse(
+                success=True,
+                message=f"{trade_date or '今日'} 无新闻数据",
+                data=None
+            )
 
         # 今日数据返回的是缓存 → 后台异步拉取新数据更新缓存
         if data.get("from_cache") and background_tasks and not trade_date:

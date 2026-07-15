@@ -7,10 +7,7 @@
     <div class="header-right">
       <ThemeSwitcher variant="header" />
 
-      <!-- 铃铛图标 -->
-      <el-badge :value="3" class="notification-badge" type="danger">
-        <el-icon :size="20" class="action-icon"><Bell /></el-icon>
-      </el-badge>
+
 
       <!-- 用户信息与下拉 -->
       <el-dropdown trigger="click" @command="handleCommand">
@@ -32,7 +29,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Bell, ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
@@ -94,21 +91,7 @@ const handleCommand = (command) => {
   gap: 16px;
 }
 
-.notification-badge {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  margin-top: 4px; /* 微调铃铛位置对齐 */
-}
 
-.action-icon {
-  color: var(--text-color-regular);
-  transition: color 0.3s;
-}
-
-.action-icon:hover {
-  color: var(--el-color-primary);
-}
 
 .user-info {
   display: flex;

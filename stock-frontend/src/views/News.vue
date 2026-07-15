@@ -318,14 +318,26 @@ async function fetchData() {
     ensureQueryDate()
     const params = { trade_date: queryDate.value }
     const res = await getNewsOverview(params)
-    if (res.success && res.data) {
-      overview.value = res.data
-      topNegative.value = res.data.topNegative || []
-      allKeywords.value = res.data.keywords || []
-      displayKeywords.value = allKeywords.value.slice(0, topN.value)
-      await nextTick()
-      renderWordcloud(displayKeywords.value, topN.value)
-      renderTrend(res.data.trend || [])
+    if (res.success) {
+      if (res.data) {
+        overview.value = res.data
+        topNegative.value = res.data.topNegative || []
+        allKeywords.value = res.data.keywords || []
+        displayKeywords.value = allKeywords.value.slice(0, topN.value)
+        await nextTick()
+        renderWordcloud(displayKeywords.value, topN.value)
+        renderTrend(res.data.trend || [])
+      } else {
+        // 无数据，清空展示
+        overview.value = { totalCount: 0, positiveCount: 0, neutralCount: 0, negativeCount: 0 }
+        topNegative.value = []
+        allKeywords.value = []
+        displayKeywords.value = []
+        await nextTick()
+        renderWordcloud([], topN.value)
+        renderTrend([])
+        ElMessage.info(res.message || '该日期无新闻数据')
+      }
     } else {
       ElMessage.warning(res.message || '获取新闻数据失败')
     }
