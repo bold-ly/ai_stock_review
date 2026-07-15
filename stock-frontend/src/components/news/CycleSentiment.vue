@@ -114,7 +114,18 @@ function renderRadar() {
       backgroundColor: t.backgroundColor,
       borderColor: t.axisLineColor,
       textStyle: { color: t.textColor },
-      formatter: (p) => `${p.name}: <b>${p.value}</b>`,
+      formatter: (p) => {
+        if (Array.isArray(p.value)) {
+          let html = `<div style="font-weight:bold;margin-bottom:4px;">${p.name}</div>`;
+          p.value.forEach((v, idx) => {
+            const val = typeof v === 'number' ? v.toFixed(2) : v;
+            const indicatorName = indicators[idx]?.name || '';
+            html += `<div>${indicatorName}: <b style="float:right;margin-left:15px;">${val}</b></div>`;
+          });
+          return html;
+        }
+        return `${p.name}: <b>${typeof p.value === 'number' ? p.value.toFixed(2) : p.value}</b>`
+      },
     },
     radar: {
       center: ['50%', '55%'],

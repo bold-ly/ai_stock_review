@@ -39,7 +39,7 @@
           <span class="ai-icon">AI</span>
           <span class="ai-title">AI 研判结论</span>
         </div>
-        <p class="ai-text">{{ marketProfile?.conclusion || '暂无分析结论' }}</p>
+        <p class="ai-text">{{ displayConclusion || '暂无分析结论' }}<span v-if="typingConclusion" class="cursor-blink">|</span></p>
       </div>
 
       <div class="risk-card">
@@ -47,7 +47,7 @@
           <span class="risk-icon">⚡</span>
           <span class="risk-title">风险提示</span>
         </div>
-        <p class="risk-text">{{ marketProfile?.riskNote || '暂无风险提示' }}</p>
+        <p class="risk-text">{{ displayRiskNote || '暂无风险提示' }}<span v-if="typingRiskNote" class="cursor-blink">|</span></p>
       </div>
     </div>
   </div>
@@ -138,7 +138,41 @@ function animateNumber(target) {
 
 watch(() => props.marketProfile?.newsCount, (val) => {
   if (val != null) animateNumber(val)
-})
+}, { immediate: true })
+
+const displayConclusion = ref('')
+const displayRiskNote = ref('')
+const typingConclusion = ref(false)
+const typingRiskNote = ref(false)
+
+function typeWriterEffect(targetRef, typingRef, text, speed = 30) {
+  targetRef.value = ''
+  if (!text) return
+  typingRef.value = true
+  let i = 0
+  
+  function type() {
+    if (i < text.length) {
+      targetRef.value += text.charAt(i)
+      i++
+      setTimeout(type, Math.random() * speed + speed)
+    } else {
+      typingRef.value = false
+    }
+  }
+  type()
+}
+
+watch(() => props.marketProfile, (val) => {
+  if (val?.conclusion) {
+    typeWriterEffect(displayConclusion, typingConclusion, val.conclusion, 30)
+  }
+  if (val?.riskNote) {
+    setTimeout(() => {
+      typeWriterEffect(displayRiskNote, typingRiskNote, val.riskNote, 30)
+    }, val?.conclusion ? val.conclusion.length * 40 + 300 : 0)
+  }
+}, { immediate: true })
 
 onMounted(() => {
   if (props.marketProfile?.newsCount) {
@@ -461,6 +495,16 @@ onMounted(() => {
   .risk-card::before {
     display: none;
   }
+}
+
+.cursor-blink {
+  animation: blink 1s step-end infinite;
+  font-weight: bold;
+  color: #409EFF;
+  margin-left: 2px;
+}
+@keyframes blink {
+  50% { opacity: 0; }
 }
 
 @media (max-width: 900px) {

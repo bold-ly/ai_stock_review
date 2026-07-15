@@ -1316,28 +1316,112 @@ class NewsService:
         # --- 较昨日新闻数量变化 ---
         news_count_change = await self._calc_news_count_change(analysis_date, total, trend)
 
-        # --- 市场特征分析 ---
+        # --- 默认调用原生构建逻辑获取基础数据架构 ---
         market_profile = self._analyze_market_profile(
             overview,
             trend,
             analysis_date=analysis_date,
             news_count_change=news_count_change,
         )
-
-        # --- 热点聚焦 ---
         hot_focus = self._build_hot_focus(keywords, overview)
-
-        # --- 事件链与逻辑推演 ---
         event_chain = self._build_event_chain(overview)
-
-        # --- 周期定位与情绪监控 ---
         cycle_sentiment = self._build_cycle_sentiment(overview, trend)
 
-        # --- 产业趋势 ---
-        industry_trends = self._build_industry_trends(keywords)
+        # --- 读取大模型分析结果并深度覆盖 ---
+        ai_data = overview.get("ai_analysis_json", {})
+        if ai_data:
+            # 1. 覆盖市场特征和风险提示
+            ai_char = ai_data.get("market_characteristics", "")
+            if ai_char:
+                market_profile["conclusion"] = ai_char
+                market_profile["features"] = ["基于大语言模型深度提炼", "实时市场情绪解析"]
+            
+            ai_risk = ai_data.get("risk_warning", "")
+            if ai_risk:
+                market_profile["riskNote"] = ai_risk
+
+            # 2. 覆盖热点聚焦
+            ai_hot = ai_data.get("hot_labels", {})
+            if ai_hot:
+                # 重新映射行业板块
+                if "industry" in ai_hot and isinstance(ai_hot["industry"], list):
+                    hot_focus["hotIndustries"] = [{"name": n, "heat": 90 + i} for i, n in enumerate(ai_hot["industry"][:5])]
+                # 重新映射概念主题
+                if "concept" in ai_hot and isinstance(ai_hot["concept"], list):
+                    hot_focus["conceptThemes"] = [{"name": n, "heat": 85 + i, "trend": "up"} for i, n in enumerate(ai_hot["concept"][:5])]
+                # 重新映射风格板块
+                if "style" in ai_hot and isinstance(ai_hot["style"], list):
+                    hot_focus["styleSectors"] = [{"name": n, "performance": round(2.0 - i*0.5, 1)} for i, n in enumerate(ai_hot["style"][:4])]
+
+            # 3. 覆盖事件链与逻辑推演
+            ai_events = ai_data.get("core_events", [])
+            if ai_events:
+                event_chain["events"] = [
+                    {
+                        "time": datetime.now().strftime("%H:%M"),
+                        "title": e.get("title", ""),
+                        "level": "high",
+                        "impact": "positive" if i % 2 == 0 else "neutral"
+                    } for i, e in enumerate(ai_events[:5])
+                ]
+            
+            ai_deduction = ai_data.get("logical_deduction", {})
+            if ai_deduction:
+                event_chain["deduction"] = {
+                    "macro": {"title": "宏观影响", "content": ai_deduction.get("macro", ""), "indicators": event_chain.get("deduction", {}).get("macro", {}).get("indicators", [])},
+                    "meso": {"title": "中观影响", "content": ai_deduction.get("mid", ""), "indicators": event_chain.get("deduction", {}).get("meso", {}).get("indicators", [])},
+                    "micro": {"title": "微观影响", "content": ai_deduction.get("micro", ""), "indicators": event_chain.get("deduction", {}).get("micro", {}).get("indicators", [])},
+                }
+
+            ai_invest = ai_data.get("investment_directions", {})
+            if ai_invest:
+                pos = ai_invest.get("positive", [])
+                neg = ai_invest.get("negative", [])
+                event_chain["allocation"] = {
+                    "title": "大模型建议配置",
+                    "items": [item.get("name", "") for item in pos] if pos else ["无明确建议"]
+                }
+                event_chain["riskAvoidance"] = {
+                    "title": "大模型建议规避",
+                    "items": [item.get("name", "") for item in neg] if neg else ["无明确建议"]
+                }
+
+            # 4. 覆盖周期定位
+            ai_cycle = ai_data.get("cycle_position", {})
+            if ai_cycle:
+                stage = ai_cycle.get("stage", "")
+                if stage:
+                    cycle_sentiment["cyclePhase"] = stage
+                sentiment = ai_cycle.get("sentiment", "")
+                if sentiment:
+                    cycle_sentiment["behaviorFeatures"] = [{"label": "大模型感知", "value": sentiment}]
+
+            # 5. 覆盖产业趋势
+            ai_industry_trends = ai_data.get("industry_trends", [])
+            if ai_industry_trends and isinstance(ai_industry_trends, list):
+                color_map = {
+                    "growth": "#409EFF",
+                    "mature": "#909399",
+                    "sentiment": "#F56C6C"
+                }
+                new_trends = []
+                for item in ai_industry_trends:
+                    lc = item.get("lifecycle", "mature")
+                    new_trends.append({
+                        "name": item.get("name", ""),
+                        "lifecycle": lc,
+                        "lifecycleLabel": item.get("lifecycleLabel", ""),
+                        "tags": item.get("tags", []),
+                        "phaseFeature": item.get("phaseFeature", ""),
+                        "insight": item.get("insight", ""),
+                        "color": color_map.get(lc, "#409EFF")
+                    })
+                if new_trends:
+                    industry_trends = new_trends
 
         return {
             "marketProfile": market_profile,
+
             "sentimentIndex": {
                 "score": sentiment_score,
                 "level": self._sentiment_level(sentiment_score),
@@ -1753,3 +1837,147 @@ class NewsService:
                     pass
 
         return industries
+
+    async def generate_daily_ai_report(self, trade_date: str = None) -> bool:
+        """每日收盘后生成 AI 深度新闻概览并入库"""
+        from services.ai_llm_service import ai_llm_service
+        import json
+        
+        target_date = self._parse_optional_trade_date(trade_date)
+        news_list = await self.db_manager.get_news_list(trade_date=target_date)
+        if not news_list:
+            logger.warning(f"{target_date} 没有新闻数据，跳过 AI 生成")
+            return False
+            
+        # 数据瘦身策略
+        # 1. 过滤掉极短的废话新闻
+        valid_news = [n for n in news_list if len(n.get("title", "")) > 5]
+        # 2. 选取重要新闻: 按情感分绝对值降序，取前100条
+        valid_news = sorted(valid_news, key=lambda x: abs(float(x.get("sentiment_score", 0))), reverse=True)[:100]
+        
+        news_text_lines = []
+        for n in valid_news:
+            t = n.get("publish_time", "")
+            title = n.get("title", "")
+            content = n.get("content", "")
+            # 取摘要前50字
+            summary = content[:50].replace("\n", " ") if content else ""
+            news_text_lines.append(f"[{t}] {title} - {summary}")
+            
+        news_text = "\n".join(news_text_lines)
+        
+        logger.info(f"开始向大模型请求 {target_date} 的新闻深度分析, 数据量: {len(valid_news)}条")
+        ai_result = await ai_llm_service.analyze_daily_news(news_text)
+        
+        if not ai_result:
+            logger.error(f"{target_date} 大模型返回结果为空")
+            return False
+            
+        # 存入数据库
+        ai_json_str = json.dumps(ai_result, ensure_ascii=False)
+        try:
+            from core.config import settings
+            import asyncmy
+            conn = await asyncmy.connect(
+                host=settings.DB_HOST,
+                port=settings.DB_PORT,
+                user=settings.DB_USER,
+                password=settings.DB_PASSWORD,
+                database=settings.DB_NAME,
+                charset="utf8mb4"
+            )
+            async with conn.cursor() as cursor:
+                update_sql = "UPDATE news_overview SET ai_analysis_json = %s WHERE trade_date = %s"
+                await cursor.execute(update_sql, (ai_json_str, target_date))
+                await conn.commit()
+            conn.close()
+            logger.info(f"{target_date} AI 深度新闻分析报告已生成并入库")
+            
+            # 清除缓存
+            from core.cache_utils import dashboard_cache
+            cache_key = f"news_overview_{target_date.strftime('%Y-%m-%d')}"
+            dashboard_cache._cache.pop(cache_key, None)
+            return True
+        except Exception as e:
+            logger.error(f"保存 AI 结果到数据库失败: {e}")
+            return False
+
+    async def refine_keywords_sentiment_by_ai(self, trade_date: str = None) -> Dict[str, Any]:
+        """拉取当天的词云热词及新闻，使用大模型对词汇情绪进行重分类"""
+        from services.ai_llm_service import ai_llm_service
+        import json
+        
+        target_date = self._parse_optional_trade_date(trade_date)
+        
+        # 1. 检查数据库是否已经有当天的 AI 词云结果
+        try:
+            import asyncmy
+            from core.config import settings
+            conn = await asyncmy.connect(
+                host=settings.DB_HOST, port=settings.DB_PORT,
+                user=settings.DB_USER, password=settings.DB_PASSWORD,
+                database=settings.DB_NAME, charset="utf8mb4"
+            )
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute("SELECT ai_keywords_json FROM news_overview WHERE trade_date = %s", (target_date,))
+                row = await cursor.fetchone()
+                if row and row.get("ai_keywords_json"):
+                    cached_json = row["ai_keywords_json"]
+                    conn.close()
+                    if isinstance(cached_json, str):
+                        try:
+                            return json.loads(cached_json)
+                        except Exception:
+                            pass
+                    elif isinstance(cached_json, dict):
+                        return cached_json
+            conn.close()
+        except Exception as e:
+            logger.error(f"读取 AI 词云缓存失败: {e}")
+
+        # 2. 如果没有缓存，则获取当天基础数据
+        overview = await self.get_news_overview(retry_count=1, trade_date=target_date.strftime("%Y-%m-%d"))
+        if not overview or not overview.get("keywords"):
+            return {}
+
+        keywords_list = overview["keywords"][:100] # 取前100个最重要的热词
+        keyword_names = [k["name"] for k in keywords_list]
+
+        # 拉取关联新闻标题 (数据瘦身)
+        news_list = await self.db_manager.get_news_list(trade_date=target_date)
+        if not news_list:
+            return {}
+        
+        # 选取带有热词的新闻标题，组成上下文（限制在50条以内避免超长）
+        import random
+        selected_news = random.sample(news_list, min(len(news_list), 50))
+        news_text = "\n".join([n.get("title", "") for n in selected_news if len(n.get("title", "")) > 5])
+
+        logger.info(f"开始向大模型请求 {target_date} 词云情感重塑, 词数: {len(keyword_names)}")
+        ai_result = await ai_llm_service.refine_keywords_sentiment(keyword_names, news_text)
+        
+        if not ai_result:
+            logger.error("大模型返回的词云情感结果为空")
+            return {}
+
+        # 3. 将 AI 的分析结果落库缓存
+        try:
+            ai_json_str = json.dumps(ai_result, ensure_ascii=False)
+            conn = await asyncmy.connect(
+                host=settings.DB_HOST, port=settings.DB_PORT,
+                user=settings.DB_USER, password=settings.DB_PASSWORD,
+                database=settings.DB_NAME, charset="utf8mb4"
+            )
+            async with conn.cursor() as cursor:
+                # 兼容旧表可能没有这条记录，用 INSERT ON DUPLICATE KEY UPDATE 或直接 UPDATE
+                await cursor.execute(
+                    "UPDATE news_overview SET ai_keywords_json = %s WHERE trade_date = %s",
+                    (ai_json_str, target_date)
+                )
+                await conn.commit()
+            conn.close()
+            logger.info(f"{target_date} AI 词云情感重塑完毕，已入库")
+        except Exception as e:
+            logger.error(f"保存 AI 词云情感结果失败: {e}")
+
+        return ai_result

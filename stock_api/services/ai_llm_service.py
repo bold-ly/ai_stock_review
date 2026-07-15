@@ -1,0 +1,190 @@
+import httpx
+import json
+import logging
+from typing import Dict, Any
+from core.config import settings
+
+logger = logging.getLogger(__name__)
+
+class AILLMService:
+    """大模型统一服务接口"""
+    def __init__(self):
+        self.api_key = settings.MIMO_API_KEY
+        self.base_url = settings.MIMO_BASE_URL
+        self.model = settings.MIMO_MODEL
+        
+        self.headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+        # 如果没有 key，仅报错不阻断初始化
+        if not self.api_key:
+            logger.warning("MIMO_API_KEY 未设置，AI 分析功能将无法正常使用。")
+            
+    async def analyze_daily_news(self, news_text: str) -> Dict[str, Any]:
+        """向大模型发送今日新闻摘要并获取深度分析 JSON"""
+        if not self.api_key:
+            return {}
+
+        prompt = (
+            "你是一个资深的A股市场策略分析师。请根据我提供的今日财经新闻列表，深度提炼市场核心事件与投资逻辑。\n"
+            "请严格输出为以下 JSON 格式，不要包含任何额外的 Markdown 标记（如 ```json 等）：\n"
+            "{\n"
+            "  \"market_characteristics\": \"对当日市场核心特征和投资逻辑的综合研判结论（100字以内）\",\n"
+            "  \"risk_warning\": \"对当前市场的核心风险提示（50字以内）\",\n"
+            "  \"hot_labels\": {\n"
+            "    \"industry\": [\"行业1\", \"行业2\"],\n"
+            "    \"concept\": [\"概念1\", \"概念2\"],\n"
+            "    \"style\": [\"风格1\", \"风格2\"]\n"
+            "  },\n"
+            "  \"core_events\": [\n"
+            "    {\n"
+            "      \"title\": \"事件标题\",\n"
+            "      \"category\": \"事件分类\",\n"
+            "      \"description\": \"详细描述（50字以内）\",\n"
+            "      \"related_assets\": [\"关联资产1\"]\n"
+            "    }\n"
+            "  ],\n"
+            "  \"logical_deduction\": {\n"
+            "    \"macro\": \"宏观影响（50字以内）\",\n"
+            "    \"mid\": \"中观影响（50字以内）\",\n"
+            "    \"micro\": \"微观影响（50字以内）\"\n"
+            "  },\n"
+            "  \"investment_directions\": {\n"
+            "    \"positive\": [{\"name\": \"看好方向\", \"reason\": \"理由\"}],\n"
+            "    \"negative\": [{\"name\": \"规避方向\", \"reason\": \"理由\"}]\n"
+            "  },\n"
+            "  \"cycle_position\": {\n"
+            "    \"stage\": \"当前阶段(如衰退过渡期)\",\n"
+            "    \"sentiment\": \"情绪特征\"\n"
+            "  },\n"
+            "  \"industry_trends\": [\n"
+            "    // 注意：这里必须且仅输出正好6条产业趋势，不可多也不可少\n"
+            "    {\n"
+            "      \"name\": \"产业名称\",\n"
+            "      \"lifecycle\": \"生命周期标识(仅限growth/mature/sentiment)\",\n"
+            "      \"lifecycleLabel\": \"生命周期中文(成长期/成熟期/情绪驱动)\",\n"
+            "      \"tags\": [\"关联标签1\", \"关联标签2\"],\n"
+            "      \"phaseFeature\": \"阶段特征描述(20字以内)\",\n"
+            "      \"insight\": \"核心投资洞察(50字以内)\"\n"
+            "    }\n"
+            "  ]\n"
+            "}\n\n"
+            f"以下是今日核心新闻摘要：\n{news_text}"
+        )
+
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": prompt}
+            ],
+            "temperature": 0.3,
+            "response_format": {"type": "json_object"}
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=self.headers,
+                    json=payload
+                )
+                response.raise_for_status()
+                result = response.json()
+                
+                content = result['choices'][0]['message']['content']
+                # 尝试清洗 markdown 标记
+                content = content.strip()
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.startswith("```"):
+                    content = content[3:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                
+                content = content.strip()
+                
+                try:
+                    return json.loads(content)
+                except Exception as json_e:
+                    logger.error(f"JSON 解析失败，错误: {json_e}")
+                    logger.error(f"大模型原始返回结果:\n{content}")
+                    # 尝试寻找有效的 json 边界
+                    start_idx = content.find('{')
+                    end_idx = content.rfind('}')
+                    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
+                        try:
+                            return json.loads(content[start_idx:end_idx+1])
+                        except Exception:
+                            pass
+                    return {}
+                    
+        except Exception as e:
+            logger.error(f"大模型 API 调用失败: {e}")
+            return {}
+
+    async def refine_keywords_sentiment(self, keywords: list, news_text: str) -> dict:
+        """向大模型发送热词列表和相关新闻，进行精准情感研判"""
+        if not self.api_key:
+            return {}
+
+        prompt = (
+            "你是一个资深的A股市场量化策略分析师。我将提供一组今天市场的高频热词（词云），以及关联的新闻摘要。\n"
+            "请结合这些新闻语境，判断这些热词今天真正的情感色彩（比如'降息'通常是积极的，但如果语境是'降息不及预期'则可能是消极的）。\n"
+            "请严格返回以下JSON格式（不要输出任何其他多余文本或markdown）：\n"
+            "{\n"
+            "  \"keyword1\": \"positive\",\n"
+            "  \"keyword2\": \"negative\",\n"
+            "  \"keyword3\": \"neutral\"\n"
+            "}\n"
+            "可选的情感色彩必须是：positive, negative, neutral 之一。\n"
+            f"需要判断的热词列表：\n{', '.join(keywords)}\n\n"
+            f"参考的新闻摘要：\n{news_text}"
+        )
+
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": prompt}],
+            "temperature": 0.1,
+            "response_format": {"type": "json_object"}
+        }
+
+        try:
+            import httpx
+            import json
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=self.headers,
+                    json=payload
+                )
+                response.raise_for_status()
+                result = response.json()
+                
+                content = result['choices'][0]['message']['content']
+                content = content.strip()
+                if content.startswith("```json"):
+                    content = content[7:]
+                if content.startswith("```"):
+                    content = content[3:]
+                if content.endswith("```"):
+                    content = content[:-3]
+                
+                content = content.strip()
+                
+                try:
+                    return json.loads(content)
+                except Exception:
+                    start_idx = content.find('{')
+                    end_idx = content.rfind('}')
+                    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
+                        try:
+                            return json.loads(content[start_idx:end_idx+1])
+                        except Exception:
+                            pass
+                    return {}
+        except Exception as e:
+            logger.error(f"词云情感重判 API 调用失败: {e}")
+            return {}
+
+ai_llm_service = AILLMService()

@@ -148,6 +148,30 @@ async def lifespan(app: FastAPI):
             key_cnt = await macro_service.db.count_macro_indicator_keys()
             if key_cnt < 10:
                 await macro_service.schedule_sync(force=True)
+                
+        # 7. 启动 AI 新闻深度分析定时任务 (每天 11:30 和 15:30 执行)
+        async def _ai_news_scheduler():
+            await _asyncio.sleep(120) # 延迟启动
+            from services.news_service import NewsService
+            news_service_instance = NewsService()
+            last_run_time = ""
+            
+            while True:
+                now = datetime.now()
+                if now.minute == 30 and now.hour in (11, 15):
+                    current_run = now.strftime("%Y-%m-%d %H:%M")
+                    if last_run_time != current_run:
+                        try:
+                            logger.info(f"到达指定时间({current_run})，触发定时 AI 新闻分析...")
+                            await news_service_instance.generate_daily_ai_report()
+                            last_run_time = current_run
+                        except Exception as e:
+                            logger.error(f"AI新闻定时任务执行失败: {e}")
+                # 间隔 30 秒检查一次
+                await _asyncio.sleep(30)
+                
+        _asyncio.create_task(_ai_news_scheduler())
+
 
         _asyncio.create_task(_delayed_macro_sync())
     except Exception as e:

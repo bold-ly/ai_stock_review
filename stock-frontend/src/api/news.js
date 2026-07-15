@@ -42,6 +42,20 @@ export function getNewsKeywords(params = {}) {
 }
 
 /**
+ * 触发词云情感 AI 重判
+ * @param {Object} params - 查询参数
+ * @returns {Promise}
+ */
+export function getAiKeywordsRefine(params = {}) {
+  return request({
+    url: '/api/v1/news/ai-keywords-refine',
+    method: 'get',
+    params,
+    timeout: 120000
+  })
+}
+
+/**
  * 获取情绪趋势
  * @param {Object} params - 查询参数
  * @returns {Promise}
@@ -78,5 +92,17 @@ export function getAiOverview(params = {}) {
     method: 'get',
     params,
     timeout: 120000
+  })
+}
+
+/**
+ * 强制触发 AI 重新生成深度分析概览
+ * @returns {Promise}
+ */
+export function generateAiOverview() {
+  return request({
+    url: '/api/v1/news/ai-overview/generate',
+    method: 'post',
+    timeout: 300000
   })
 }

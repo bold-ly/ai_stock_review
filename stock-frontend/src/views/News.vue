@@ -98,6 +98,16 @@
                 >
                   刷新
                 </el-button>
+                <el-button
+                  type="warning"
+                  size="default"
+                  :loading="aiRefining"
+                  @click="triggerAiRefine"
+                  class="modern-btn ai-btn"
+                  style="background: linear-gradient(90deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%); border: none; color: #333; font-weight: bold; margin-left: 10px;"
+                >
+                  ✨ AI 深度语义重塑
+                </el-button>
               </div>
             </div>
           </template>
@@ -213,6 +223,7 @@ const queryDate = ref(getLatestDate())
 const keywordSearch = ref('')
 const topN = ref(150)
 const wordcloudLoading = ref(false)
+const aiRefining = ref(false)
 const allKeywords = ref([])
 const displayKeywords = ref([])
 
@@ -374,7 +385,13 @@ function renderWordcloud(keywords, topLimit = topN.value) {
       textStyle: {
         fontFamily: 'sans-serif',
         fontWeight: 'bold',
-        color: function () {
+        color: function (params) {
+          // 如果大模型返回了情感极性
+          if (params?.data?.sentiment === 'positive') return '#F56C6C'
+          if (params?.data?.sentiment === 'negative') return '#67C23A'
+          if (params?.data?.sentiment === 'neutral') return '#E6A23C'
+          
+          // 兜底：随机色
           const colors = [
             '#F56C6C', '#E6A23C', '#67C23A', '#409EFF', '#58a6ff',
             '#e74c3c', '#f39c12', '#2ecc71', '#3498db', '#9b59b6',
@@ -416,6 +433,40 @@ async function refreshWordcloud() {
     ElMessage.warning('刷新词云失败')
   } finally {
     wordcloudLoading.value = false
+  }
+}
+
+import { getAiKeywordsRefine } from '@/api/news'
+
+async function triggerAiRefine() {
+  if (displayKeywords.value.length === 0) {
+    ElMessage.warning('当前没有热词可以分析')
+    return
+  }
+  aiRefining.value = true
+  try {
+    const res = await getAiKeywordsRefine({ trade_date: selectedDate.value })
+    if (res.success && res.data) {
+      // res.data 是 { "keyword1": "positive", "keyword2": "negative" } 格式
+      const aiMap = res.data
+      
+      // 合并到全量词库中
+      allKeywords.value.forEach(kw => {
+        if (aiMap[kw.name]) {
+          kw.sentiment = aiMap[kw.name]
+        }
+      })
+      
+      ElMessage.success('✨ AI 深度情感分析完成！词云已重绘')
+      applyWordcloudDisplay()
+    } else {
+      ElMessage.warning(res.message || 'AI 分析失败')
+    }
+  } catch (err) {
+    console.error('AI 解析失败:', err)
+    ElMessage.error('AI 解析超时或失败，请稍后重试')
+  } finally {
+    aiRefining.value = false
   }
 }
 

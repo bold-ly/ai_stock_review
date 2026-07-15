@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
+    
+    # 大模型 API 配置 (小米 MIMO)
+    MIMO_API_KEY: str = ""
+    MIMO_BASE_URL: str = "https://api.xiaomimimo.com/v1"
+    MIMO_MODEL: str = "mi-lm-pro" # 默认模型名称，可调整
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)

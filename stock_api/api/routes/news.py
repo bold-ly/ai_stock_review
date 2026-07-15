@@ -28,9 +28,30 @@ async def get_news_info():
                 "GET /keywords - 获取热词云图数据",
                 "GET /trend - 获取近7天情绪趋势",
                 "GET /top-negative - 获取消极情绪TOP新闻",
+                "GET /ai-overview - 获取 AI 深度分析聚合数据",
+                "GET /ai-keywords-refine - 词云情感 AI 重判"
             ],
         },
     )
+
+@router.get("/ai-keywords-refine", response_model=BaseResponse)
+async def get_ai_keywords_refine(
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据")
+):
+    """词云情感 AI 重判"""
+    try:
+        data = await news_service.refine_keywords_sentiment_by_ai(trade_date=trade_date)
+        if not data:
+            return BaseResponse(success=False, message="AI 重判失败或暂无数据")
+            
+        return BaseResponse(
+            success=True,
+            message="AI 词云分析完成",
+            data=data
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 
 @router.get("/overview", response_model=BaseResponse)
@@ -313,6 +334,32 @@ async def get_ai_overview(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取AI分析数据失败: {str(e)}")
+
+
+@router.post("/ai-overview/generate", response_model=BaseResponse)
+async def generate_ai_overview():
+    """强制重新调用大模型生成当天的 AI 深度分析报告"""
+    try:
+        # 1. 触发大模型生成
+        success = await news_service.generate_daily_ai_report()
+        if not success:
+            raise HTTPException(status_code=500, detail="触发大模型生成失败")
+
+        # 2. 生成成功后，直接返回最新的聚合数据
+        data = await news_service.get_ai_overview(retry_count=3, trade_date=None)
+        if not data:
+            raise HTTPException(status_code=500, detail="生成成功，但读取最新数据失败")
+
+        return BaseResponse(
+            success=True,
+            message="强制生成AI分析数据成功",
+            data=data,
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"强制生成AI分析数据失败: {str(e)}")
 
 
 @router.get("/expected-hotspots", response_model=BaseResponse)

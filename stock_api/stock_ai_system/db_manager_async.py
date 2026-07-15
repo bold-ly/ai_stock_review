@@ -389,6 +389,7 @@ class AsyncDatabaseManager:
                 negative_count INT DEFAULT 0, positive_pct DECIMAL(5,1) DEFAULT 0,
                 neutral_pct DECIMAL(5,1) DEFAULT 0, negative_pct DECIMAL(5,1) DEFAULT 0,
                 keywords_json JSON, top_negative_json JSON, trend_json JSON,
+                ai_analysis_json JSON, ai_keywords_json JSON,
                 update_time DATETIME, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_trade_date (trade_date),
                 INDEX idx_trade_date (trade_date)
@@ -1815,9 +1816,15 @@ class AsyncDatabaseManager:
             kw = result.get('keywords_json', '[]')
             tn = result.get('top_negative_json', '[]')
             tr = result.get('trend_json', '[]')
+            ai_json = result.get('ai_analysis_json', '{}')
             if isinstance(kw, str): kw = _json.loads(kw)
             if isinstance(tn, str): tn = _json.loads(tn)
             if isinstance(tr, str): tr = _json.loads(tr)
+            if isinstance(ai_json, str) and ai_json.strip():
+                try: ai_json = _json.loads(ai_json)
+                except Exception: ai_json = {}
+            elif not ai_json: ai_json = {}
+            
             return {
                 'total_count': int(result.get('total_count', 0)),
                 'positive_count': int(result.get('positive_count', 0)),
@@ -1829,6 +1836,7 @@ class AsyncDatabaseManager:
                 'keywords': kw or [],
                 'top_negative': tn or [],
                 'trend': tr or [],
+                'ai_analysis_json': ai_json,
                 'update_time': str(result.get('update_time', '')),
                 'from_database': True,
             }
