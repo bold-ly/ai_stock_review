@@ -2,7 +2,8 @@
 FastAPI应用配置
 """
 from pydantic_settings import BaseSettings
-from typing import List
+from pydantic import field_validator
+from typing import List, Union
 
 
 class Settings(BaseSettings):
@@ -18,12 +19,21 @@ class Settings(BaseSettings):
     # CORS配置
     ALLOWED_ORIGINS: List[str] = ["*"]
 
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> Union[List[str], str]:
+        if isinstance(v, str) and not v.startswith("["):
+            return [i.strip() for i in v.split(",") if i.strip()]
+        elif isinstance(v, (list, str)):
+            return v
+        raise ValueError(v)
+
     # 数据库配置
-    DB_HOST: str = "192.168.2.111"
+    DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306
     DB_NAME: str = "stock_db"
     DB_USER: str = "root"
-    DB_PASSWORD: str = "123456"
+    DB_PASSWORD: str = ""
 
     # QMT 远程服务器地址（为空则使用本地 xtquant）
     QMT_SERVER_URL: str = ""

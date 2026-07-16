@@ -6,10 +6,10 @@
 import os
 
 DB_CONFIG = {
-    'host': os.getenv('DB_HOST', '192.168.2.111'),
+    'host': os.getenv('DB_HOST', '127.0.0.1'),
     'port': int(os.getenv('DB_PORT', '3306')),
     'database': os.getenv('DB_NAME', 'stock_db'),
     'user': os.getenv('DB_USER', 'root'),
-    'password': os.getenv('DB_PASSWORD', '123456'),
+    'password': os.getenv('DB_PASSWORD', ''),
     'charset': 'utf8mb4',
 }
