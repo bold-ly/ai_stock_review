@@ -41,6 +41,32 @@ async def get_ai_keywords_refine(
     current_user: dict = Depends(_get_current_user)
 ):
     """词云情感 AI 重判"""
+    # 1. 权限与额度校验
+    if not current_user.get("is_admin", False):
+        import datetime
+        from stock_ai_system.db_manager_async import get_async_db
+        db = get_async_db()
+        
+        today_str = datetime.date.today().isoformat()
+        quota_date = current_user.get("ai_quota_date")
+        quota_used = current_user.get("ai_quota_used", 0)
+
+        # 跨天重置
+        if str(quota_date) != today_str:
+            quota_used = 0
+            quota_date = today_str
+            
+        if quota_used >= 10:
+            raise HTTPException(status_code=403, detail="您今日的 AI 词云重判额度已耗尽 (10/10)，请明日再试。")
+            
+        # 额度内，进行扣减
+        quota_used += 1
+        await db.update_user(current_user["username"], {
+            "ai_quota_used": quota_used,
+            "ai_quota_date": quota_date
+        })
+
+    # 2. 执行大模型任务
     try:
         data = await news_service.refine_keywords_sentiment_by_ai(trade_date=trade_date)
         if not data:

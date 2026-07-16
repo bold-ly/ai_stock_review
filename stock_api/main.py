@@ -149,7 +149,7 @@ async def lifespan(app: FastAPI):
             if key_cnt < 10:
                 await macro_service.schedule_sync(force=True)
                 
-        # 7. 启动 AI 新闻深度分析定时任务 (每天 11:30 和 15:30 执行)
+        # 7. 启动 AI 新闻深度分析定时任务 (交易时段每小时执行)
         async def _ai_news_scheduler():
             await _asyncio.sleep(120) # 延迟启动
             from services.news_service import NewsService
@@ -158,8 +158,9 @@ async def lifespan(app: FastAPI):
             
             while True:
                 now = datetime.now()
-                if now.minute == 30 and now.hour in (11, 15):
-                    current_run = now.strftime("%Y-%m-%d %H:%M")
+                # 交易时段 (9:00 - 15:00) 的整点执行
+                if now.minute == 0 and 9 <= now.hour <= 15:
+                    current_run = now.strftime("%Y-%m-%d %H")
                     if last_run_time != current_run:
                         try:
                             logger.info(f"到达指定时间({current_run})，触发定时 AI 新闻分析...")

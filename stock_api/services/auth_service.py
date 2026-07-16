@@ -206,6 +206,9 @@ class AuthService:
             "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
             "is_active": bool(user.get("is_active", 1)),
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+            "is_admin": bool(user.get("is_admin", 0)),
+            "ai_quota_used": user.get("ai_quota_used", 0),
+            "ai_quota_date": str(user.get("ai_quota_date")) if user.get("ai_quota_date") else None,
         }
 
     # ── 获取会员信息 ──────────────────────────────────────

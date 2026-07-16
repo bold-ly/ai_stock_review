@@ -38,15 +38,6 @@
         />
         <span v-if="analysisStamp" class="analysis-stamp">{{ analysisStamp }}</span>
         <el-button
-          type="primary"
-          size="small"
-          class="ai-generate-btn"
-          :loading="generatingAi"
-          @click="triggerAiGenerate"
-        >
-          <span class="ai-icon">✨</span> 重新生成 AI 报告
-        </el-button>
-        <el-button
           :icon="Refresh"
           circle
           size="small"
@@ -64,40 +55,6 @@
     </div>
     <template v-else>
       <div class="modules-stack">
-        <!-- AI 沉浸式思考遮罩层 -->
-        <div v-if="generatingAi" class="ai-thinking-overlay">
-          <div class="ai-brain-container">
-            <div class="ai-brain-ring"></div>
-            <div class="ai-brain-core"></div>
-          </div>
-          <h3 class="ai-generating-title">✨ AI 深度分析中</h3>
-          <div class="ai-steps">
-            <div class="ai-step" :class="{active: aiStep >= 1}">
-              <span class="step-icon">
-                <el-icon class="is-loading" v-if="aiStep === 1"><RefreshRight /></el-icon>
-                <el-icon v-else-if="aiStep > 1"><Check /></el-icon>
-                <span v-else class="pending-dot"></span>
-              </span>
-              <span class="step-text">提取全网财经新闻并构建上下文...</span>
-            </div>
-            <div class="ai-step" :class="{active: aiStep >= 2}">
-              <span class="step-icon">
-                <el-icon class="is-loading" v-if="aiStep === 2"><RefreshRight /></el-icon>
-                <el-icon v-else-if="aiStep > 2"><Check /></el-icon>
-                <span v-else class="pending-dot"></span>
-              </span>
-              <span class="step-text">注入大语言模型，进行多维深度推理...</span>
-            </div>
-            <div class="ai-step" :class="{active: aiStep >= 3}">
-              <span class="step-icon">
-                <el-icon class="is-loading" v-if="aiStep === 3"><RefreshRight /></el-icon>
-                <el-icon v-else-if="aiStep > 3"><Check /></el-icon>
-                <span v-else class="pending-dot"></span>
-              </span>
-              <span class="step-text">提炼核心逻辑，正在重绘图表与大屏...</span>
-            </div>
-          </div>
-        </div>
       <div class="module-block">
         <div class="module-header" @click="toggleModule('overview')">
           <div class="module-title">
@@ -198,8 +155,8 @@ const props = defineProps({
     default: false
   }
 })
-import { Refresh, ArrowDown, Calendar, RefreshRight, Check } from '@element-plus/icons-vue'
-import { getAiOverview, generateAiOverview } from '@/api/news'
+import { Refresh, ArrowDown, Calendar } from '@element-plus/icons-vue'
+import { getAiOverview } from '@/api/news'
 import { ElMessage } from 'element-plus'
 import OverviewBar from '@/components/news/OverviewBar.vue'
 import HotFocus from '@/components/news/HotFocus.vue'
@@ -224,42 +181,6 @@ const expandedModules = reactive({
   industryTrends: true,
 })
 
-const generatingAi = ref(false)
-const aiStep = ref(0)
-let stepTimer2 = null
-let stepTimer3 = null
-
-async function triggerAiGenerate() {
-  if (generatingAi.value) return;
-  generatingAi.value = true;
-  loading.value = true;
-  aiStep.value = 1;
-  
-  // 模拟进度流转
-  stepTimer2 = setTimeout(() => { if(generatingAi.value) aiStep.value = 2; }, 3000);
-  stepTimer3 = setTimeout(() => { if(generatingAi.value) aiStep.value = 3; }, 10000);
-
-  try {
-    const res = await generateAiOverview();
-    pageError.value = false;
-    if (res.success && res.data) {
-      aiData.value = res.data;
-      updateTime.value = res.data.updateTime || fmtTime();
-      ElMessage.success("✨ AI 深度复盘报告已重新生成！");
-    } else {
-      ElMessage.error(res.message || "生成失败");
-    }
-  } catch (err) {
-    console.error('重新生成AI分析数据失败:', err);
-    ElMessage.error("大模型生成报告超时或失败，请稍后重试");
-  } finally {
-    clearTimeout(stepTimer2);
-    clearTimeout(stepTimer3);
-    aiStep.value = 0;
-    generatingAi.value = false;
-    loading.value = false;
-  }
-}
 
 let silentTimer = null
 
@@ -320,8 +241,12 @@ async function loadAiData({ silent = false } = {}) {
     const res = await getAiOverview(buildQueryParams())
     pageError.value = false
     if (res.success && res.data) {
+      const newTime = res.data.updateTime || fmtTime()
+      if (silent && updateTime.value && newTime !== updateTime.value) {
+        ElMessage.success('✨ 发现最新的 AI 大盘研判报告，已为您自动更新！')
+      }
       aiData.value = res.data
-      updateTime.value = res.data.updateTime || fmtTime()
+      updateTime.value = newTime
     }
   } catch (err) {
     console.error('获取AI分析数据失败:', err)

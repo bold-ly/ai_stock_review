@@ -42,6 +42,9 @@ class UserResponse(BaseModel):
     vip_expire_at: Optional[str] = None
     is_active: bool = True
     created_at: Optional[str] = None
+    is_admin: bool = False
+    ai_quota_used: int = 0
+    ai_quota_date: Optional[str] = None
 
 
 class TokenResponse(BaseModel):
