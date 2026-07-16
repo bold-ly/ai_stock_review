@@ -13,13 +13,13 @@
           format="YYYY-MM-DD"
           value-format="YYYY-MM-DD"
           class="date-picker"
-          @change="fetchData"
+          @change="() => fetchData(false)"
         />
-        <div class="auto-refresh-wrapper">
+        <div class="auto-refresh-wrapper" v-show="false">
           <span class="label field-label" :class="{ 'label-active': autoRefresh }">自动刷新</span>
           <el-switch v-model="autoRefresh" @change="handleAutoRefresh" />
         </div>
-        <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading" round>
+        <el-button type="primary" @click="() => fetchData(false)" class="refresh-btn" :loading="loading" round>
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
       </div>

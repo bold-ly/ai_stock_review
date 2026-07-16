@@ -111,7 +111,31 @@
               </div>
             </div>
           </template>
-          <div ref="wordcloudRef" class="wordcloud-chart"></div>
+          <div class="wordcloud-container">
+            <div ref="wordcloudRef" class="wordcloud-chart" :class="{'chart-dimmed': aiScanning}"></div>
+            
+            <!-- AI 扫描动效层 -->
+            <div v-if="aiScanning" class="ai-scanner-overlay">
+              <div class="scanner-line"></div>
+              <div class="scanner-text">
+                <el-icon class="is-loading"><Loading /></el-icon>
+                AI 正在深度语义解析全量热词...
+              </div>
+            </div>
+
+            <!-- AI 研判结果图例与简报 -->
+            <div v-if="isAiMode && !aiScanning" class="ai-result-overlay">
+              <div class="ai-summary-bar">
+                <span class="ai-icon">✨</span>
+                <span class="typewriter-text">{{ aiSummary }}</span>
+              </div>
+              <div class="ai-legend">
+                <span class="legend-item"><span class="color-dot pos"></span>积极 (看多)</span>
+                <span class="legend-item"><span class="color-dot neu"></span>中性 (观望)</span>
+                <span class="legend-item"><span class="color-dot neg"></span>消极 (看空)</span>
+              </div>
+            </div>
+          </div>
         </el-card>
       </div>
 
@@ -202,7 +226,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Document, TrendCharts, Minus, Bottom, Refresh, Search, DataBoard } from '@element-plus/icons-vue'
+import { Document, TrendCharts, Minus, Bottom, Search, Refresh, DataBoard, Loading } from '@element-plus/icons-vue'
 import { getNewsOverview, getNewsKeywords, getNewsList } from '@/api/news'
 import * as echarts from 'echarts'
 import 'echarts-wordcloud'
@@ -224,6 +248,9 @@ const keywordSearch = ref('')
 const topN = ref(150)
 const wordcloudLoading = ref(false)
 const aiRefining = ref(false)
+const isAiMode = ref(false)
+const aiScanning = ref(false)
+const aiSummary = ref('')
 const allKeywords = ref([])
 const displayKeywords = ref([])
 
@@ -343,7 +370,7 @@ async function fetchData() {
     }
   } catch (err) {
     console.error('获取新闻数据失败:', err)
-    ElMessage.warning('获取新闻数据失败，请检查后端服务')
+    ElMessage.warning('获取新闻数据失败')
   } finally {
     isLoading.value = false
   }
@@ -456,29 +483,45 @@ async function triggerAiRefine() {
     return
   }
   aiRefining.value = true
+  aiScanning.value = true
+  isAiMode.value = false
+  aiSummary.value = ''
+  
   try {
-    const res = await getAiKeywordsRefine({ trade_date: selectedDate.value })
+    // 强制至少展示 2.5 秒的扫描动画，提升 AI 感知
+    const [res] = await Promise.all([
+      getAiKeywordsRefine({ trade_date: selectedDate.value }),
+      new Promise(resolve => setTimeout(resolve, 2500))
+    ])
+    
     if (res.success && res.data) {
-      // res.data 是 { "keyword1": "positive", "keyword2": "negative" } 格式
       const aiMap = res.data
+      let posCount = 0
+      let negCount = 0
       
-      // 合并到全量词库中
       allKeywords.value.forEach(kw => {
         if (aiMap[kw.name]) {
           kw.sentiment = aiMap[kw.name]
+          if (kw.sentiment === 'positive') posCount++
+          if (kw.sentiment === 'negative') negCount++
         }
       })
       
+      aiSummary.value = `AI 研判完成：发现强烈看涨热词 ${posCount} 个，潜在看空风险 ${negCount} 个`
+      isAiMode.value = true
       ElMessage.success('✨ AI 深度情感分析完成！词云已重绘')
       applyWordcloudDisplay()
     } else {
       ElMessage.warning(res.message || 'AI 分析失败')
+      isAiMode.value = false
     }
   } catch (err) {
     console.error('AI 解析失败:', err)
     ElMessage.error('AI 解析超时或失败，请稍后重试')
+    isAiMode.value = false
   } finally {
     aiRefining.value = false
+    aiScanning.value = false
   }
 }
 
@@ -1003,6 +1046,158 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+/* ========== AI 词云图深度解析动效 ========== */
+.wordcloud-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-dimmed {
+  opacity: 0.3;
+  filter: grayscale(80%);
+  transition: all 0.5s;
+}
+
+.ai-scanner-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scanner-line {
+  position: absolute;
+  width: 100%;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, #ff9a9e, #fecfef, transparent);
+  box-shadow: 0 0 15px #fecfef, 0 0 30px #ff9a9e;
+  animation: scan 2.5s ease-in-out infinite;
+}
+
+@keyframes scan {
+  0% { top: 5%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { top: 95%; opacity: 0; }
+}
+
+.scanner-text {
+  position: relative;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  padding: 12px 24px;
+  border-radius: 30px;
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.05); opacity: 1; }
+}
+
+.ai-result-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.ai-summary-bar {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #ff9a9e, #fecfef);
+  color: #333;
+  padding: 8px 24px;
+  border-radius: 30px;
+  font-size: 14px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 6px 16px rgba(255, 154, 158, 0.3);
+  animation: slideDown 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes slideDown {
+  from { top: -30px; opacity: 0; transform: translate(-50%, -20px); }
+  to { top: 15px; opacity: 1; transform: translate(-50%, 0); }
+}
+
+.ai-legend {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  background: var(--card-bg-color);
+  border: 1px solid var(--dash-grid-border);
+  padding: 12px 20px;
+  border-radius: 16px;
+  display: flex;
+  gap: 20px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  animation: fadeInLegend 0.8s ease-out;
+  backdrop-filter: blur(10px);
+}
+
+@keyframes fadeInLegend {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-color-primary);
+  font-weight: 600;
+}
+
+.color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.color-dot.pos { background-color: #F56C6C; box-shadow: 0 0 6px rgba(245, 108, 108, 0.6); }
+.color-dot.neu { background-color: #E6A23C; box-shadow: 0 0 6px rgba(230, 162, 60, 0.6); }
+.color-dot.neg { background-color: #67C23A; box-shadow: 0 0 6px rgba(103, 194, 58, 0.6); }
+
+.typewriter-text {
+  overflow: hidden;
+  white-space: nowrap;
+  display: inline-block;
+  animation: typing 2s steps(50, end);
+}
+
+@keyframes typing {
+  from { max-width: 0; }
+  to { max-width: 100%; }
 }
 
 /* ========== 响应式 ========== */

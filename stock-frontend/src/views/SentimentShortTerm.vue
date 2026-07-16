@@ -34,6 +34,7 @@
           active-text="自动刷新"
           inactive-text="自动刷新"
           @change="handleAutoRefreshChange"
+          v-show="false"
         />
         <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
           <el-icon><Refresh /></el-icon> 刷新

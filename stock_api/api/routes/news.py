@@ -1,10 +1,11 @@
 """
 新闻情绪分析API路由
 """
-from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
 from typing import Optional
 from models.common import BaseResponse
 from services.news_service import NewsService
+from api.routes.auth import _get_current_user
 
 
 router = APIRouter()
@@ -36,7 +37,8 @@ async def get_news_info():
 
 @router.get("/ai-keywords-refine", response_model=BaseResponse)
 async def get_ai_keywords_refine(
-    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据")
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    current_user: dict = Depends(_get_current_user)
 ):
     """词云情感 AI 重判"""
     try:
@@ -230,7 +232,11 @@ async def get_news_keywords(
         data = await news_service.get_news_overview(trade_date=trade_date, retry_count=retry_count)
 
         if not data:
-            raise HTTPException(status_code=500, detail="获取热词数据失败")
+            return BaseResponse(
+                success=True,
+                message="获取热词数据成功，但该日期无数据",
+                data=[]
+            )
 
         keywords = data.get("keywords", [])[:top_n]
 
@@ -321,6 +327,7 @@ async def get_top_negative_news(
 async def get_ai_overview(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    current_user: dict = Depends(_get_current_user)
 ):
     """获取AI新闻分析聚合数据（市场特征+事件链+周期定位+产业趋势）"""
     try:
@@ -342,7 +349,7 @@ async def get_ai_overview(
 
 
 @router.post("/ai-overview/generate", response_model=BaseResponse)
-async def generate_ai_overview():
+async def generate_ai_overview(current_user: dict = Depends(_get_current_user)):
     """强制重新调用大模型生成当天的 AI 深度分析报告"""
     try:
         # 1. 触发大模型生成

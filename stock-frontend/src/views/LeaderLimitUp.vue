@@ -18,20 +18,20 @@
             format="YYYY-MM-DD"
             value-format="YYYY-MM-DD"
             class="date-picker-single"
-            @change="fetchData"
+            @change="() => fetchData(false)"
           />
 
           <span class="label field-label">股票类型</span>
-          <el-select v-model="stockType" placeholder="股票类型" class="stock-type-select" @change="fetchData">
+          <el-select v-model="stockType" placeholder="股票类型" class="stock-type-select" @change="() => fetchData(false)">
             <el-option label="全部股票" value="all" />
             <el-option label="300/688/301" value="300" />
           </el-select>
 
-          <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading">
+          <el-button type="primary" @click="() => fetchData(false)" class="refresh-btn" :loading="loading">
             <el-icon><Refresh /></el-icon> 刷新
           </el-button>
 
-          <div class="auto-refresh-wrapper">
+          <div class="auto-refresh-wrapper" v-show="false">
             <span class="label field-label" :class="{ 'label-active': autoRefresh }">自动刷新</span>
             <el-switch v-model="autoRefresh" @change="handleAutoRefresh" />
           </div>

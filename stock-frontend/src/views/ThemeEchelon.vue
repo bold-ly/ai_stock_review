@@ -70,6 +70,7 @@
                   placeholder="选择日期"
                   format="YYYY-MM-DD"
                   value-format="YYYY-MM-DD"
+                  :clearable="false"
                   class="date-picker"
                   @change="fetchData"
                 />
@@ -222,6 +223,10 @@ const fetchList = async (forceRefresh = false) => {
 }
 
 const fetchData = (forceRefresh = false) => {
+  // 如果输入框被清空或异常导致无日期，自动回退到最新有效日期
+  if (!currentDate.value) {
+    currentDate.value = getLatestDate()
+  }
   fetchStats(forceRefresh)
   fetchList(forceRefresh)
 }

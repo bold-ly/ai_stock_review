@@ -1326,6 +1326,7 @@ class NewsService:
         hot_focus = self._build_hot_focus(keywords, overview)
         event_chain = self._build_event_chain(overview)
         cycle_sentiment = self._build_cycle_sentiment(overview, trend)
+        industry_trends = self._build_industry_trends(keywords)
 
         # --- 读取大模型分析结果并深度覆盖 ---
         ai_data = overview.get("ai_analysis_json", {})

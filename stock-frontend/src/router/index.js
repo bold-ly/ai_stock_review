@@ -149,12 +149,12 @@ const routes = [
         meta: { title: '多题材连板晋级看板', icon: 'Rank', category: '题材' },
       },
       // 热点板块涨幅数据：已暂时下线，页面与 API 保留
-      // {
-      //   path: 'theme-hot-sector-growth',
-      //   name: 'ThemeHotSectorGrowth',
-      //   component: () => import('@/views/ThemeHotSectorGrowth.vue'),
-      //   meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材' },
-      // },
+      {
+        path: 'theme-hot-sector-growth',
+        name: 'ThemeHotSectorGrowth',
+        component: () => import('@/views/ThemeHotSectorGrowth.vue'),
+        meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材' },
+      },
       // 题材搜索：已暂时下线，页面与 API 保留
       // {
       //   path: 'theme-search',
