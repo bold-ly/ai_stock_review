@@ -776,6 +776,7 @@ class NewsService:
             seen_titles.add(title)
             results.append({
                 "summary": title,
+                "fullContent": content,
                 "eventDate": str(event_date),
                 "relatedTheme": related_theme,
             })

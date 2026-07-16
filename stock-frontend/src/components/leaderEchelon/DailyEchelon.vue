@@ -14,6 +14,7 @@
           format="YYYY-MM-DD"
           value-format="YYYY-MM-DD"
           class="date-picker mr-4"
+          :clearable="false"
         />
         <span class="filter-label ml-4">排序</span>
         <el-select v-model="queryParams.sort" class="sort-select mr-4" placeholder="封单额">
@@ -169,6 +170,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { Filter, CaretBottom } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { getDailyEchelon } from '@/api/leaderEchelon'
 import { getLatestDate } from '@/utils/dateDefaults'
 
@@ -187,6 +189,10 @@ const getBoardNum = (level) => {
 }
 
 const fetchData = async () => {
+  if (!queryParams.date) {
+    ElMessage.warning('请选择日期')
+    return
+  }
   loading.value = true
   try {
     const res = await getDailyEchelon(queryParams)

@@ -16,6 +16,7 @@
           format="YYYY-MM-DD"
           value-format="YYYY-MM-DD"
           class="date-picker"
+          :clearable="false"
         />
         <span class="filter-label ml-4">查询天数</span>
         <el-radio-group v-model="queryParams.days" class="days-group">
@@ -85,6 +86,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { Filter } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 
@@ -118,6 +120,10 @@ const isTypeActive = (boardLevel) => {
 }
 
 const fetchData = async () => {
+  if (!queryParams.date) {
+    ElMessage.warning('请选择日期')
+    return
+  }
   loading.value = true
   try {
     const res = await getEchelonMatrix(queryParams)

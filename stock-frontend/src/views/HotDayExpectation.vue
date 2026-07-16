@@ -40,11 +40,24 @@
           style="width: 100%"
           v-loading="loadingExpected"
           class="custom-table"
-          :cell-class-name="summaryCellClassName"
         >
           <el-table-column prop="summary" label="摘要" min-width="500">
             <template #default="scope">
-              <div class="summary-cell">{{ scope.row.summary }}</div>
+              <el-tooltip
+                effect="dark"
+                placement="top"
+                :show-after="200"
+                trigger="hover"
+              >
+                <template #content>
+                  <div style="max-width: 600px; max-height: 400px; overflow-y: auto; white-space: normal; line-height: 1.5;">
+                    {{ scope.row.fullContent || scope.row.summary }}
+                  </div>
+                </template>
+                <div class="summary-cell-content" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                  {{ scope.row.summary }}
+                </div>
+              </el-tooltip>
             </template>
           </el-table-column>
           <el-table-column prop="eventDate" label="事件时间" width="200" align="center" />
@@ -528,16 +541,5 @@ onMounted(() => {
 </style>
 
 <style>
-/* 摘要列：覆盖 Element Plus .cell 的 nowrap / ellipsis 截断 */
-td.col-summary .cell,
-.el-table td.col-summary .cell,
-.el-table__body td.col-summary .cell {
-  white-space: normal !important;
-  word-break: break-word;
-  overflow: visible !important;
-  text-overflow: unset !important;
-  line-height: 1.8;
-  height: auto !important;
-  display: block !important;
-}
+/* 摘要列：不再覆盖 Element Plus .cell 的截断，依赖 show-overflow-tooltip */
 </style>

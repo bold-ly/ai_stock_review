@@ -334,23 +334,24 @@ class SectorLimitUpService:
         if not any(any(v > 0 for v in sectors.values()) for sectors in date_sector_data.values()):
             return {"dates": [d[-5:] for d in all_dates], "series": []}
 
-        # 找出累计涨停数 Top 5
+        # 找出累计涨停数 Top 5 (当无关键字时)
         top_sectors = sorted(sector_total.items(), key=lambda x: x[1], reverse=True)
         top5 = [s[0] for s in top_sectors[:5]]
 
-        # 关键词匹配
-        matched_sector = ""
+        series_names = []
         if keyword:
             keyword_lower = keyword.strip().lower()
-            for sector_name in sector_total:
-                if keyword_lower in sector_name.lower():
-                    matched_sector = sector_name
-                    break
-
-        # 构建 series（去重）
-        series_names = top5[:]
-        if matched_sector and matched_sector not in series_names:
-            series_names.append(matched_sector)
+            # 找到所有匹配的板块
+            matched_sectors = [sn for sn in sector_total if keyword_lower in sn.lower()]
+            if not matched_sectors:
+                # 即使没找到，也返回该搜索词的一条空曲线，以便前端真实展示 0 涨停
+                series_names = [keyword]
+            else:
+                # 最多展示匹配的前5个板块（按累计涨停数排序）
+                matched_sectors.sort(key=lambda x: sector_total[x], reverse=True)
+                series_names = matched_sectors[:5]
+        else:
+            series_names = top5
 
         series = []
         for sn in series_names:

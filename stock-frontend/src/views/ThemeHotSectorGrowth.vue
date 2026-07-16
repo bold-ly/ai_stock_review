@@ -20,9 +20,9 @@
             />
           </div>
 
-          <div class="auto-refresh-pill">
+          <div class="auto-refresh-wrapper" v-show="false">
             <span class="field-label">自动刷新</span>
-            <el-switch v-model="autoRefresh" />
+            <el-switch v-model="autoRefresh" class="ml-2" @change="handleAutoRefresh" />
           </div>
 
           <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">

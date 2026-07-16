@@ -27,10 +27,6 @@
         <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading">
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
-
-        <span class="hint-text" v-if="dataSource">
-          数据来源: {{ dataSource }}
-        </span>
       </div>
     </div>
 
