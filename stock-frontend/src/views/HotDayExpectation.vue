@@ -277,7 +277,6 @@ const formatIncrease = (val) => {
 }
 
 onMounted(() => {
-  if (props.isPreview) return
   handleRefresh()
 })
 </script>

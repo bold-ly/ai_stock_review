@@ -139,7 +139,6 @@ const onRefreshRequest = async (e) => {
 
 // 生命周期
 onMounted(() => {
-  if (props.isPreview) return
   initializeData()
   window.addEventListener('dashboard-refresh', onRefreshRequest)
 })

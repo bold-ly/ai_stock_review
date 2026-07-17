@@ -110,12 +110,18 @@ const formattedVolumeChange = computed(() => {
 })
 
 const formattedNorthNet = computed(() => {
-  const val = Number(volumeData.value.northNet || 0)
+  let val = Number(volumeData.value.northNet || 0)
+  if (Math.abs(val) > 100000) {
+    val = val / 100000000
+  }
   return `${val > 0 ? '+' : ''}${val.toFixed(1)}亿`
 })
 
 const formattedMainNet = computed(() => {
-  const val = Number(volumeData.value.mainNet || 0)
+  let val = Number(volumeData.value.mainNet || 0)
+  if (Math.abs(val) > 100000) {
+    val = val / 100000000
+  }
   return `${val > 0 ? '+' : ''}${val.toFixed(1)}亿`
 })
 

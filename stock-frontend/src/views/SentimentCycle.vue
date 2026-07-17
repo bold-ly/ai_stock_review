@@ -145,7 +145,6 @@ let removeThemeListener = null
 let resizeObserver = null
 
 onMounted(async () => {
-  if (props.isPreview) return
   await fetchData()
   await nextTick()
   window.addEventListener('resize', handleResize)

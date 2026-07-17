@@ -26,7 +26,10 @@ class QMTMarketService:
         self._instrument_detail_cache = {}
         self._zt_pool_cache = {}
 
-        self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
+        remote_url = settings.QMT_SERVER_URL.strip() if settings.QMT_SERVER_URL else ""
+        if remote_url and not remote_url.startswith(("http://", "https://")):
+            remote_url = "http://" + remote_url
+        self._remote_url = remote_url.rstrip("/") if remote_url else ""
         self._http_client = None
 
         if self._remote_url:

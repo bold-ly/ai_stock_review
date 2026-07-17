@@ -280,7 +280,6 @@ const onNewsRefresh = async (e) => {
 }
 
 onMounted(() => {
-  if (props.isPreview) return
   refreshAll()
   silentTimer = setInterval(silentRefresh, 300000)
   window.addEventListener('news-refresh', onNewsRefresh)

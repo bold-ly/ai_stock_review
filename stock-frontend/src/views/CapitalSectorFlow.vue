@@ -1452,7 +1452,6 @@ watch(
 )
 
 onMounted(async () => {
-  if (props.isPreview) return
   await bootstrapPage()
   await nextTick()
   renderLineChart()

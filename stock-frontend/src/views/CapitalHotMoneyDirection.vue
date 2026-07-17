@@ -192,9 +192,8 @@ const refreshData = () => {
   fetchSectors()
 }
 
-onMounted(() => {
-  if (props.isPreview) return
-  refreshData()
+onMounted(async () => {
+  await refreshData()
 })
 </script>
 

@@ -115,19 +115,19 @@
                 <div class="auth-tab active">注册</div>
               </div>
 
-              <el-form :model="registerForm" class="auth-form" @submit.prevent="handleRegister">
+              <el-form ref="registerFormRef" :model="registerForm" :rules="registerRules" class="auth-form" @submit.prevent="handleRegister">
                 <div class="form-label">手机号</div>
-                <el-form-item>
+                <el-form-item prop="phone">
                   <el-input v-model="registerForm.phone" placeholder="请输入手机号" size="large" />
                 </el-form-item>
                 
                 <div class="form-label">邮箱</div>
-                <el-form-item>
+                <el-form-item prop="email">
                   <el-input v-model="registerForm.email" placeholder="请输入邮箱" size="large" />
                 </el-form-item>
 
                 <div class="form-label">密码 (6~20位)</div>
-                <el-form-item>
+                <el-form-item prop="password">
                   <el-input
                     v-model="registerForm.password"
                     type="password"
@@ -138,7 +138,7 @@
                 </el-form-item>
 
                 <div class="form-label">确认密码 (6~20位)</div>
-                <el-form-item>
+                <el-form-item prop="confirmPassword">
                   <el-input
                     v-model="registerForm.confirmPassword"
                     type="password"
@@ -201,7 +201,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, defineAsyncComponent, computed } from 'vue'
+import { ref, reactive, defineAsyncComponent, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { TrendCharts, Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -292,6 +292,7 @@ const handleLogin = async () => {
 }
 
 // Register Form
+const registerFormRef = ref(null)
 const registerForm = reactive({
   phone: '',
   email: '',
@@ -300,18 +301,55 @@ const registerForm = reactive({
   inviteCode: ''
 })
 
+const validatePhoneOrEmail = (rule, value, callback) => {
+  if (!registerForm.phone && !registerForm.email) {
+    callback(new Error('手机号或邮箱至少填写一项'))
+  } else {
+    // 触发另一个字段的校验，以消除错误提示
+    if (registerForm.phone && rule.field === 'email') {
+      registerFormRef.value?.validateField('phone', () => {})
+    }
+    if (registerForm.email && rule.field === 'phone') {
+      registerFormRef.value?.validateField('email', () => {})
+    }
+    callback()
+  }
+}
+
+const registerRules = reactive({
+  phone: [
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' },
+    { validator: validatePhoneOrEmail, trigger: 'blur' }
+  ],
+  email: [
+    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' },
+    { validator: validatePhoneOrEmail, trigger: 'blur' }
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '密码长度需在6~20位之间', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请确认密码', trigger: 'blur' },
+    { validator: (rule, value, callback) => {
+        if (value !== registerForm.password) {
+          callback(new Error('两次输入密码不一致'))
+        } else {
+          callback()
+        }
+      }, trigger: 'blur' 
+    }
+  ]
+})
+
 const registerLoading = ref(false)
 
 const handleRegister = async () => {
-  if (!registerForm.phone && !registerForm.email) {
-    ElMessage.warning('请输入手机号或邮箱')
-    return
-  }
-  if (!registerForm.password || registerForm.password !== registerForm.confirmPassword) {
-    ElMessage.warning('两次输入密码不一致')
-    return
-  }
-  registerLoading.value = true
+  if (!registerFormRef.value) return
+  
+  await registerFormRef.value.validate(async (valid) => {
+    if (valid) {
+      registerLoading.value = true
   try {
     const res = await registerApi({
       username: registerForm.phone || registerForm.email,
@@ -332,10 +370,16 @@ const handleRegister = async () => {
   } finally {
     registerLoading.value = false
   }
+    }
+  })
 }
 
 // Preview Modal State
 const previewVisible = ref(false)
+
+watch(previewVisible, (newVal) => {
+  window.__PREVIEW_MODE__ = newVal
+}, { flush: 'sync' })
 const currentPreview = ref(null)
 
 const currentPreviewComponent = computed(() => {

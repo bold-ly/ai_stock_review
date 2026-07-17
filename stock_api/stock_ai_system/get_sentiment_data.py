@@ -395,12 +395,8 @@ def get_limit_up_down_timeseries(retry_count: int = 3):
             up_cnt_val = _interpolate(label, prev_t, db_points[prev_t].get("up_count", 0), next_t, db_points[next_t].get("up_count", 0))
             d5_cnt_val = _interpolate(label, prev_t, db_points[prev_t].get("down_5_count", 0), next_t, db_points[next_t].get("down_5_count", 0))
         elif prev_t and not next_t:
-            # 在最后一个已知点之后（未来）→ 平推，不虚增
-            up_val = db_points[prev_t]["up"]
-            down_val = db_points[prev_t]["down"]
-            avg_price_val = db_points[prev_t].get("average_price", 0)
-            up_cnt_val = db_points[prev_t].get("up_count", 0)
-            d5_cnt_val = db_points[prev_t].get("down_5_count", 0)
+            # 在最后一个已知点之后（未来）→ 停止生成后续的平推数据，让图表在当前时间截断
+            continue
         elif next_t and not prev_t:
             # 在第一个已知点之前 → 使用第一个已知值
             up_val = db_points[next_t]["up"]

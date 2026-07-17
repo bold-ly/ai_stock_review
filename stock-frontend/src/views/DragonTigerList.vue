@@ -285,7 +285,6 @@ const formatAmountToYiRaw = (amount) => {
 }
 
 onMounted(() => {
-  if (props.isPreview) return
   refreshData()
 })
 </script>

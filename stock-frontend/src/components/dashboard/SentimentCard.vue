@@ -367,12 +367,18 @@ function updateChart(data) {
     }
   })
 
+  // 获取当前时间戳 HH:MM
+  const now = new Date()
+  const currentHHMM = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
+
   const indices = fullTimes.map(t => {
+    if (t > currentHHMM) return null // 强制截断未来的数据
     let val = indexMap[t]
     if (val === 0) return null // 过滤掉异常的 0 值掉线
     return val !== undefined ? val : null
   })
   const sentiments = fullTimes.map(t => {
+    if (t > currentHHMM) return null // 强制截断未来的数据
     let val = sentimentMap[t]
     if (val === 0) return null // 过滤掉异常的 0 值掉线
     return val !== undefined ? val : null

@@ -92,6 +92,11 @@ async def get_limit_board_effect(retry_count: int = 3) -> Optional[Dict[str, Any
         if not snap:
             continue
         change_pct = snap.get("changePct", 0)
+        # 如果是计算"今日开盘涨幅分布"，优先使用开盘价与昨收价计算
+        open_p = snap.get("open", 0)
+        pre_close = snap.get("preClose", 0)
+        if open_p and pre_close:
+            change_pct = (open_p - pre_close) / pre_close * 100
         performance_list.append({"code": code, "change_pct": change_pct})
 
     if not performance_list:

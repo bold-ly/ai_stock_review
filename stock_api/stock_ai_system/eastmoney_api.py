@@ -133,6 +133,8 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
                 "amount": _safe_float(s.get("f6")),
                 "turnoverRate": _safe_float(s.get("f8")),
                 "circulatingValue": _safe_float(s.get("f21") or s.get("f20")),
+                "open": _safe_float(s.get("f17")),
+                "preClose": _safe_float(s.get("f18")),
             }
 
     _collect(data)

@@ -4,6 +4,10 @@
 优先从环境变量读取，未设置时回退到默认值。
 """
 import os
+from dotenv import load_dotenv
+
+env_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
+load_dotenv(env_path)
 
 DB_CONFIG = {
     'host': os.getenv('DB_HOST', '127.0.0.1'),

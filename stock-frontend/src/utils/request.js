@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
+import { getMockDataForUrl } from '@/utils/previewMockData'
 
 const baseURL = import.meta.env.VITE_API_BASE_URL !== undefined
   ? import.meta.env.VITE_API_BASE_URL
@@ -15,6 +16,35 @@ const service = axios.create({
 // 请求拦截器
 service.interceptors.request.use(
   config => {
+    // 预览模式拦截
+    if (window.__PREVIEW_MODE__) {
+      const mockData = getMockDataForUrl(config.url)
+      if (mockData) {
+        config.adapter = async function () {
+          return {
+            data: { success: true, data: mockData, errorCode: null, message: 'success' },
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            request: {}
+          }
+        }
+      } else {
+        // 如果没有找到特定的 Mock 数据，也强行返回空成功，避免网络报错
+        config.adapter = async function () {
+          return {
+            data: { success: true, data: null, errorCode: null, message: 'success' },
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            request: {}
+          }
+        }
+      }
+    }
+
     // 从 localStorage 读取 token 并添加到请求头
     const token = localStorage.getItem('auth_token')
     if (token) {

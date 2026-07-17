@@ -190,7 +190,6 @@ const getCardStatus = (stock) => {
 }
 
 onMounted(() => {
-  if (props.isPreview) return
   fetchData()
 })
 

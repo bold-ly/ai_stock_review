@@ -493,7 +493,6 @@ function valueClass(value) {
 
 // ===================== 生命周期 =====================
 onMounted(() => {
-  if (props.isPreview) return
   query.value.date = getLatestDate()
   handleRefresh()
 })

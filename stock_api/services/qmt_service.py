@@ -34,11 +34,17 @@ class QMTService:
     }
 
     def __init__(self):
-        self._remote_url = settings.QMT_SERVER_URL.rstrip("/") if settings.QMT_SERVER_URL else ""
+        self._is_remote = False
+        
+        remote_url = settings.QMT_SERVER_URL.strip() if settings.QMT_SERVER_URL else ""
+        if remote_url and not remote_url.startswith(("http://", "https://")):
+            remote_url = "http://" + remote_url
+        self._remote_url = remote_url.rstrip("/") if remote_url else ""
         self._http_client = None
 
         if self._remote_url:
             self._http_client = httpx.Client(timeout=30.0)
+            self._is_remote = True
             logger.info(f"QMTService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
         else:
             if xtdata is None:

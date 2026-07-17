@@ -58,7 +58,8 @@ class Settings(BaseSettings):
             )
 
     class Config:
-        env_file = ".env"
+        import os
+        env_file = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env")
 
 
 settings = Settings()
