@@ -2185,7 +2185,7 @@ class AsyncDatabaseManager:
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    await cursor.execute("DELETE FROM concept_board_daily WHERE trade_date = %s", (trade_date,))
+                    # Remove DELETE statement to avoid concurrent issues
                     for item in items:
                         await cursor.execute(
                             """INSERT INTO concept_board_daily
@@ -2195,7 +2195,18 @@ class AsyncDatabaseManager:
                                 leader_change, laggard_stock, laggard_code, laggard_change,
                                 net_money_flow, main_inflow, main_outflow,
                                 five_day_flow, ten_day_flow, turnover, stock_count)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                               ON DUPLICATE KEY UPDATE
+                               sector_name=VALUES(sector_name), `rank`=VALUES(`rank`), change_pct=VALUES(change_pct),
+                               five_day_change=VALUES(five_day_change), ten_day_change=VALUES(ten_day_change),
+                               board_index=VALUES(board_index), up_count=VALUES(up_count), down_count=VALUES(down_count),
+                               limit_up_count=VALUES(limit_up_count), leader_stock=VALUES(leader_stock),
+                               leader_code=VALUES(leader_code), leader_change=VALUES(leader_change),
+                               laggard_stock=VALUES(laggard_stock), laggard_code=VALUES(laggard_code),
+                               laggard_change=VALUES(laggard_change), net_money_flow=VALUES(net_money_flow),
+                               main_inflow=VALUES(main_inflow), main_outflow=VALUES(main_outflow),
+                               five_day_flow=VALUES(five_day_flow), ten_day_flow=VALUES(ten_day_flow),
+                               turnover=VALUES(turnover), stock_count=VALUES(stock_count)""",
                             (trade_date, item.get("sectorCode", ""), item.get("sectorName", ""),
                              item.get("rank", 0), item.get("changePct", 0),
                              item.get("fiveDayChange", 0), item.get("tenDayChange", 0),

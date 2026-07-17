@@ -282,7 +282,7 @@ async def get_news_keywords(
 async def get_news_trend():
     """获取近7天情绪趋势"""
     try:
-        data = await news_service.get_news_overview(use_cache=True)
+        data = await news_service.get_news_overview()
 
         if not data:
             raise HTTPException(status_code=500, detail="获取情绪趋势失败")

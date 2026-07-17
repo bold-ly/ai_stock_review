@@ -196,8 +196,6 @@ class NewsService:
         if overview:
             overview["from_cache"] = True
             overview["update_time"] = overview.get("update_time", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-            # 趋势以选定日期为基准重新计算
-            overview["trend"] = await self._get_sentiment_trend(end_date=target_date)
             return overview
 
         # 2. 从 news_list 表实时计算

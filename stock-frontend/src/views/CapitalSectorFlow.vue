@@ -863,8 +863,8 @@ function normalizeSectorList(list) {
     .filter(item => item && item.sectorName)
     .map(item => ({
       sectorName: normalizeName(item.sectorName),
-      conceptCode: String(item.conceptCode || '').trim(),
-      avgChange: toNumber(item.avgChange),
+      conceptCode: String(item.conceptCode || item.sectorCode || '').trim(),
+      avgChange: toNumber(item.avgChange ?? item.changePct),
       leaderStock: String(item.leaderStock || '').trim(),
       leaderCode: String(item.leaderCode || '').trim(),
       leaderChange: toNumber(item.leaderChange),
