@@ -177,24 +177,25 @@ function saveCache(data, time) {
 }
 
 async function refreshData() {
-  const processSectorsData = (data, isFromDatabase) => {
-    const time = new Date().toLocaleString('zh-CN', {
-      hour: '2-digit', minute: '2-digit', second: '2-digit'
-    })
-    const list = data.slice(0, 5)
-    sectorList.value = list
-    updateTime.value = time
-    saveCache(list, time)
-    return list
+  if (sectorList.value.length === 0) {
+    loading.value = true
   }
-
-  return await fetchWithFallback(
-    // primaryFetch: 实时API（后台静默刷新）
-    () => getHotSectors({ limit: 5 }),
-    // fallbackFetch: 同接口（服务层内部已是DB优先 + 数据来自 concept_board_daily）
-    () => getHotSectors({ limit: 5 }),
-    processSectorsData
-  )
+  
+  try {
+    const res = await getHotSectors({ limit: 5 })
+    if (res.success && res.data) {
+      const time = new Date().toLocaleString('zh-CN', {
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      })
+      const list = res.data.slice(0, 5)
+      sectorList.value = list
+      updateTime.value = time
+      saveCache(list, time)
+      dataSourceInfo.value = '最新数据'
+    }
+  } finally {
+    loading.value = false
+  }
 }
 
 function silentLoad() {

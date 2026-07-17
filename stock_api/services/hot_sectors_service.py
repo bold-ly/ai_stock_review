@@ -72,8 +72,6 @@ class HotSectorsService:
 
                 # get_concept_board_daily 不包含 strength，需计算
                 self._enrich_strength(result)
-                # 补充动态重算涨停家数
-                await self._enrich_limit_up_counts(result)
 
             # 2. fallback: 概念板块快照 (hot_sectors 表，旧版缓存)
             if not result:
@@ -94,8 +92,8 @@ class HotSectorsService:
                                 item["leaderCode"] = item["leaderStocks"][0]["code"]
                                 item["leaderChange"] = item["leaderStocks"][0]["changePct"]
 
-                    # 补充动态重算涨停家数
-                    await self._enrich_limit_up_counts(result)
+                    # get_concept_board_snapshot 不包含 strength，需计算
+                    self._enrich_strength(result)
 
             # 3. fallback: 旧分析数据 (hot_sectors 表，同花顺数据源)
             if not result:

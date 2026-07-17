@@ -61,6 +61,10 @@ async def _job_concept_board_realtime():
             logger.warning("[定时] 题材板块行情为空，跳过")
             return
 
+        # 动态计算涨停家数（提前入库，实现前端秒读）
+        from services.hot_sectors_service import hot_sectors_service
+        await hot_sectors_service._enrich_limit_up_counts(items)
+
         trade_date = datetime.now().date()
 
         # 领涨/领跌股
