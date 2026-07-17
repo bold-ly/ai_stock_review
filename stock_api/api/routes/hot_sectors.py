@@ -33,8 +33,8 @@ async def get_hot_sectors_info():
 @router.get("/analysis", response_model=BaseResponse)
 async def get_hot_sectors_analysis(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
-    limit: int = Query(50, description="返回数量", ge=1, le=400),
-    refresh: bool = Query(False, description="是否重新获取数据"),
+    limit: int = Query(50, description="返回数量", ge=1, le=800),
+    refresh: bool = Query(False, description="是否强制刷新数据(后台拉取)"),
 ):
     """
     获取热点板块分析数据

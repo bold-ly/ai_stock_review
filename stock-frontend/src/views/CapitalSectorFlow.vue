@@ -1,5 +1,5 @@
 <template>
-  <div class="sector-flow-page">
+  <div class="sector-flow-page" v-loading="loading.bootstrap || loading.page" element-loading-text="拼命拉取板块数据中..." element-loading-background="rgba(18, 18, 18, 0.8)">
     <header class="page-header">
       <div class="page-header-inner">
         <div class="header-left">
@@ -456,7 +456,7 @@ import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 
 const HISTORY_DEPTH = 15
 const DATES_FETCH_LIMIT = 120
-const FETCH_LIMIT = 200
+const FETCH_LIMIT = 600
 const TOP_LIMIT = 20
 const CHART_LIMIT = 4
 const DETAIL_PAGE_SIZE = 10
@@ -1126,7 +1126,7 @@ async function ensureSectorSnapshots(dates, force = false) {
 
   // 1. Fetch full snapshot for baseDate
   if (force || !Array.isArray(sectorCache[baseDate])) {
-    const res = await getHotSectors({ trade_date: baseDate, limit: FETCH_LIMIT, refresh: force })
+    const res = await getHotSectors({ trade_date: baseDate, limit: FETCH_LIMIT, refresh: false })
     if (res?.success) {
       sectorCache[baseDate] = normalizeSectorList(res.data)
     } else {
@@ -1157,7 +1157,7 @@ async function ensureSectorSnapshots(dates, force = false) {
   }
 }
 
-async function loadLimitGroups(forceRefresh = false) {
+async function loadLimitGroups() {
   if (!query.baseDate) {
     limitGroups.value = []
     return
@@ -1167,12 +1167,12 @@ async function loadLimitGroups(forceRefresh = false) {
     trade_date: query.baseDate,
     group_limit: 20,
     stock_limit: 100,
-    refresh: forceRefresh,
+    refresh: false,
   })
   limitGroups.value = normalizeLimitGroupsPayload(payload)
 }
 
-async function loadLimitFlowGroups(forceRefresh = false) {
+async function loadLimitFlowGroups() {
   if (!limitQuery.baseDate) {
     limitFlowGroups.value = []
     return
@@ -1182,7 +1182,7 @@ async function loadLimitFlowGroups(forceRefresh = false) {
     trade_date: limitQuery.baseDate,
     group_limit: 20,
     stock_limit: 100,
-    refresh: forceRefresh,
+    refresh: false,
   })
   limitFlowGroups.value = normalizeLimitGroupsPayload(payload)
 }
@@ -1193,7 +1193,11 @@ async function loadLimitFlowData(force = false) {
   loading.limitFlow = true
   try {
     await ensureSectorSnapshots(limitHistoryDatesDesc.value, force)
-    await loadLimitFlowGroups(force)
+    if (limitQuery.baseDate === query.baseDate && limitGroups.value.length > 0) {
+      limitFlowGroups.value = limitGroups.value.map(group => ({ ...group, stocks: [...group.stocks] }))
+    } else {
+      await loadLimitFlowGroups()
+    }
     limitFlowPage.value = 1
     return true
   } catch (error) {
@@ -1226,7 +1230,7 @@ async function loadPageData(force = false) {
   try {
     await ensureSectorSnapshots(historyDatesDesc.value, force)
     await Promise.all([
-      loadLimitGroups(force),
+      loadLimitGroups(),
       loadCoreLeaders(),
     ])
     await nextTick()
@@ -1256,8 +1260,12 @@ async function bootstrapPage() {
       await Promise.all([
         loadLimitGroups(),
         loadCoreLeaders(),
-        loadLimitFlowGroups(),
       ])
+      if (limitQuery.baseDate === query.baseDate && limitGroups.value.length > 0) {
+        limitFlowGroups.value = limitGroups.value.map(group => ({ ...group, stocks: [...group.stocks] }))
+      } else {
+        await loadLimitFlowGroups()
+      }
       await nextTick()
       renderLineChart()
     }
