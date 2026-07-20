@@ -9,6 +9,7 @@ import asyncio
 import logging
 import math
 import re
+import time
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from io import BytesIO, StringIO
@@ -113,6 +114,9 @@ def _rows_from_df(
 class MacroService:
     def __init__(self):
         self._sync_lock = asyncio.Lock()
+        self._dashboard_cache = None
+        self._dashboard_cache_time = 0
+        self.CACHE_TTL = 3600  # 1小时缓存
 
     @property
     def db(self):
@@ -207,6 +211,8 @@ class MacroService:
             saved[key] = await self.db.upsert_macro_indicator_series(key, trimmed)
 
         logger.info(f"[宏观] P0 同步完成: fetch={fetch_stats}, saved={saved}")
+        self._dashboard_cache = None
+        self._dashboard_cache_time = 0
         return {"fetch": fetch_stats, "saved": saved}
 
     async def sync_all(self, force: bool = False) -> Dict[str, Any]:
@@ -1121,6 +1127,10 @@ class MacroService:
         return dict(pairs)
 
     async def get_p0_dashboard(self) -> Dict[str, Any]:
+        now = time.time()
+        if self._dashboard_cache and (now - self._dashboard_cache_time < self.CACHE_TTL):
+            return self._dashboard_cache
+
         # 纯读库路径：外部同步/补拉仅在 POST /sync 或定时任务中执行
         series_map = await self._load_series_map()
 
@@ -1220,7 +1230,7 @@ class MacroService:
         update_time = await self.db.get_macro_last_sync_time()
         fx_chart = self._build_fx_chart(series_map)
         has_data = any(series_map.values())
-        return {
+        result = {
             "updateTime": update_time,
             "needsSync": not has_data,
             "core": {"items": core_items},
@@ -1231,6 +1241,10 @@ class MacroService:
             "pb": {"sh": _val_block("pb_sh", "上交所PB"), "sz": _val_block("pb_sz", "深交所PB")},
             "charts": charts,
         }
+        
+        self._dashboard_cache = result
+        self._dashboard_cache_time = time.time()
+        return result
 
     async def get_series(self, key: str, limit: int = 365) -> Dict[str, Any]:
         if key not in ALL_KEYS:

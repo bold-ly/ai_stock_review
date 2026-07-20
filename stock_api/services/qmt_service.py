@@ -89,7 +89,7 @@ class QMTService:
             }
 
         if self._remote_url:
-            return self._get_index_intraday_remote(name, period, start_time, end_time, count, symbol)
+            return await self._get_index_intraday_remote(name, period, start_time, end_time, count, symbol)
 
         return await self.get_symbol_intraday(symbol, period, start_time, end_time, count, name.upper())
 
@@ -103,7 +103,10 @@ class QMTService:
             return 0.0
             
         try:
-            tick_data = xtdata.get_full_tick([symbol])
+            import asyncio
+            def _fetch_tick():
+                return xtdata.get_full_tick([symbol])
+            tick_data = await asyncio.to_thread(_fetch_tick)
             if tick_data and symbol in tick_data:
                 return float(tick_data[symbol].get('preClose', 0.0))
         except Exception as e:
@@ -111,7 +114,7 @@ class QMTService:
             
         return 0.0
 
-    def _get_index_intraday_remote(
+    async def _get_index_intraday_remote(
         self,
         name: str,
         period: str,
@@ -122,9 +125,14 @@ class QMTService:
     ) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取指数分时数据"""
         try:
+            import asyncio
             params = {"period": period, "start_time": start_time, "end_time": end_time, "count": count}
             url = f"{self._remote_url}/api/v1/qmt/index/{name}"
-            resp = self._http_client.get(url, params=params)
+            
+            def _do_request():
+                return self._http_client.get(url, params=params)
+                
+            resp = await asyncio.to_thread(_do_request)
             resp.raise_for_status()
             api_result = resp.json()
 
@@ -164,7 +172,7 @@ class QMTService:
         获取指定代码的分时数据
         """
         if self._remote_url:
-            return self._get_symbol_intraday_remote(symbol, period, start_time, end_time, count, display_name)
+            return await self._get_symbol_intraday_remote(symbol, period, start_time, end_time, count, display_name)
         return await self._get_symbol_intraday_local(symbol, period, start_time, end_time, count, display_name)
 
     def _parse_remote_intraday_response(
@@ -209,7 +217,7 @@ class QMTService:
             "pre_close": api_result.get("pre_close", 0.0)
         }
 
-    def _get_symbol_intraday_remote(
+    async def _get_symbol_intraday_remote(
         self,
         symbol: str,
         period: str,
@@ -220,9 +228,14 @@ class QMTService:
     ) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取 K 线数据"""
         try:
+            import asyncio
             params = {"period": period, "start_time": start_time, "end_time": end_time, "count": count}
             url = f"{self._remote_url}/api/v1/qmt/kline/{symbol}"
-            resp = self._http_client.get(url, params=params)
+            
+            def _do_request():
+                return self._http_client.get(url, params=params)
+                
+            resp = await asyncio.to_thread(_do_request)
             resp.raise_for_status()
             api_result = resp.json()
 
@@ -274,20 +287,24 @@ class QMTService:
         try:
             logger.info(f"正在从 QMT 获取 {symbol} ({period}) 数据...")
             
-            # 下载历史数据（同步操作，xtdata 内部处理下载）
-            xtdata.download_history_data(symbol, period=period, start_time=start_time, end_time=end_time)
+            import asyncio
+            def _fetch_kline():
+                # 下载历史数据（同步操作，xtdata 内部处理下载）
+                xtdata.download_history_data(symbol, period=period, start_time=start_time, end_time=end_time)
+                # 获取数据
+                return xtdata.get_market_data_ex(
+                    field_list=[],  # 获取所有字段
+                    stock_list=[symbol],
+                    period=period,
+                    start_time=start_time,
+                    end_time=end_time,
+                    count=count,
+                    dividend_type='front',
+                    fill_data=True
+                )
             
-            # 获取数据
-            kline_data = xtdata.get_market_data_ex(
-                field_list=[],  # 获取所有字段
-                stock_list=[symbol],
-                period=period,
-                start_time=start_time,
-                end_time=end_time,
-                count=count,
-                dividend_type='front',
-                fill_data=True
-            )
+            # 使用 asyncio.to_thread 防止阻塞 FastAPI 事件循环
+            kline_data = await asyncio.to_thread(_fetch_kline)
             
             if not kline_data or symbol not in kline_data:
                 logger.warning(f"QMT 未获取到 {symbol} 的数据")
@@ -367,7 +384,9 @@ class QMTService:
             # 获取全量tick以取得昨收价 (preClose)
             pre_close = 0.0
             try:
-                tick_data = xtdata.get_full_tick([symbol])
+                def _fetch_tick():
+                    return xtdata.get_full_tick([symbol])
+                tick_data = await asyncio.to_thread(_fetch_tick)
                 if tick_data and symbol in tick_data:
                     pre_close = float(tick_data[symbol].get('preClose', 0.0))
             except Exception as e:

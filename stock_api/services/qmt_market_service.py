@@ -304,8 +304,13 @@ class QMTMarketService:
     async def _get_market_volume_data_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取成交额数据"""
         try:
+            import asyncio
             url = f"{self._remote_url}/api/v1/qmt_market/volume"
-            resp = self._http_client.get(url)
+            
+            def _do_request():
+                return self._http_client.get(url)
+                
+            resp = await asyncio.to_thread(_do_request)
             resp.raise_for_status()
             api_result = resp.json()
 
@@ -316,7 +321,7 @@ class QMTMarketService:
 
             try:
                 db_data = {
-                    "date": data.get("date", datetime.now().strftime("%Y-%m-%d")),
+                    "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "data_source": data.get("dataSource", "QMT远程"),
                     "sh_volume": data.get("volumeData", {}).get("shVolume", 0),
                     "sz_volume": data.get("volumeData", {}).get("szVolume", 0),
@@ -585,17 +590,22 @@ class QMTMarketService:
             logger.error(f"QMTMarketService: 获取成交额数据失败: {e}", exc_info=True)
             return {"success": False, "message": str(e)}
 
-    def get_limit_up_detail(self) -> Dict[str, Any]:
+    async def get_limit_up_detail(self) -> Dict[str, Any]:
         """获取当前涨停个股的详细强度分析"""
         if self._remote_url:
-            return self._get_limit_up_detail_remote()
-        return self._get_limit_up_detail_local()
+            return await self._get_limit_up_detail_remote()
+        return await self._get_limit_up_detail_local()
 
-    def _get_limit_up_detail_remote(self) -> Dict[str, Any]:
+    async def _get_limit_up_detail_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取涨停强度分析"""
         try:
+            import asyncio
             url = f"{self._remote_url}/api/v1/qmt_market/limit_up"
-            resp = self._http_client.get(url)
+            
+            def _do_request():
+                return self._http_client.get(url)
+                
+            resp = await asyncio.to_thread(_do_request)
             resp.raise_for_status()
             api_result = resp.json()
 
@@ -609,10 +619,14 @@ class QMTMarketService:
             logger.error(f"远程 QMT 请求失败 ({url}): {e}")
             return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
 
-    def _get_limit_up_detail_local(self) -> Dict[str, Any]:
+    async def _get_limit_up_detail_local(self) -> Dict[str, Any]:
         try:
-            all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
-            full_ticks = xtdata.get_full_tick(all_stocks)
+            import asyncio
+            def _fetch_data():
+                all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
+                return xtdata.get_full_tick(all_stocks)
+                
+            full_ticks = await asyncio.to_thread(_fetch_data)
             
             limit_up_stocks = []
             for symbol, tick in full_ticks.items():

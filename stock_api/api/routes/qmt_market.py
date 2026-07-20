@@ -30,7 +30,7 @@ async def get_limit_up_analysis():
     """
     获取涨停个股强度详细分析
     """
-    result = qmt_market_service.get_limit_up_detail()
+    result = await qmt_market_service.get_limit_up_detail()
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
     
