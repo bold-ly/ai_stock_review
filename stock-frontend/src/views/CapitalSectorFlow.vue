@@ -1,5 +1,5 @@
 <template>
-  <div class="sector-flow-page" v-loading.fullscreen.lock="loading.bootstrap || loading.page" element-loading-text="拼命拉取板块数据中..." element-loading-background="var(--page-bg-color)">
+  <div class="sector-flow-page" v-loading="loading.bootstrap || loading.page" element-loading-text="拼命拉取板块数据中..." element-loading-background="var(--page-bg-color)">
     <header class="page-header">
       <div class="page-header-inner">
         <div class="header-left">
@@ -1480,6 +1480,8 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .sector-flow-page {
+  position: relative;
+  z-index: 1;
   min-height: 100%;
   padding: 24px;
   background: var(--page-bg-color);
