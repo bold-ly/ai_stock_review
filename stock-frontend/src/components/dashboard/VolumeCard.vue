@@ -222,13 +222,22 @@ const initChart = () => {
 const updateChart = (trendInfo, northTrendInfo) => {
   if (!chartInstance.value) return
 
+  // 过滤掉非工作日或无成交量的数据（剔除周末或节假日停盘造成的脏数据）
+  const isValidDate = (dateStr) => {
+    const day = new Date(dateStr).getDay()
+    return day !== 0 && day !== 6 // 排除周日(0)和周六(6)
+  }
+  
+  const validTrend = trendInfo.filter(item => isValidDate(item.date) && item.totalVolume > 0)
+  const validNorthTrend = (northTrendInfo || []).filter(item => isValidDate(item.date))
+
   // 成交额趋势
-  const dates = trendInfo.map(item => item.date)
+  const dates = validTrend.map(item => item.date)
   
   // 北向资金趋势：优先使用 northTrend，否则从 trendInfo 中取
   let northDates = []
-  if (northTrendInfo && northTrendInfo.length > 0) {
-    northDates = northTrendInfo.map(item => item.date)
+  if (validNorthTrend && validNorthTrend.length > 0) {
+    northDates = validNorthTrend.map(item => item.date)
   } else {
     northDates = dates
   }
@@ -239,15 +248,15 @@ const updateChart = (trendInfo, northTrendInfo) => {
 
   // 构造成交额数据（按日期对齐）
   const volumeMap = {}
-  trendInfo.forEach(item => { volumeMap[item.date] = item.totalVolume })
+  validTrend.forEach(item => { volumeMap[item.date] = item.totalVolume })
   const alignedVolumes = allDates.map(d => volumeMap[d] ?? null)
 
   // 构造北向资金数据（按日期对齐）
   const northMap = {}
-  if (northTrendInfo && northTrendInfo.length > 0) {
-    northTrendInfo.forEach(item => { northMap[item.date] = item.northNet ?? null })
+  if (validNorthTrend && validNorthTrend.length > 0) {
+    validNorthTrend.forEach(item => { northMap[item.date] = item.northNet ?? null })
   } else {
-    trendInfo.forEach(item => { northMap[item.date] = item.northNet ?? null })
+    validTrend.forEach(item => { northMap[item.date] = item.northNet ?? null })
   }
   const alignedNorth = allDates.map(d => northMap[d] ?? null)
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="sector-flow-page" v-loading="loading.bootstrap || loading.page" element-loading-text="拼命拉取板块数据中..." element-loading-background="rgba(18, 18, 18, 0.8)">
+  <div class="sector-flow-page" v-loading.fullscreen.lock="loading.bootstrap || loading.page" element-loading-text="拼命拉取板块数据中..." element-loading-background="var(--page-bg-color)">
     <header class="page-header">
       <div class="page-header-inner">
         <div class="header-left">
