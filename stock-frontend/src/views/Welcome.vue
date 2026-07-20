@@ -268,8 +268,8 @@ const closePanel = () => {
 
 // Login Form
 const loginForm = reactive({
-  username: '15070557429',
-  password: '123456',
+  username: '',
+  password: '',
   remember: false
 })
 
