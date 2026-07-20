@@ -71,8 +71,13 @@ class QMTMarketService:
     async def _get_full_market_metrics_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取全市场指标"""
         try:
+            import asyncio
             url = f"{self._remote_url}/api/v1/qmt_market/metrics"
-            resp = self._http_client.get(url)
+            
+            def _do_request():
+                return self._http_client.get(url)
+                
+            resp = await asyncio.to_thread(_do_request)
             resp.raise_for_status()
             api_result = resp.json()
 
