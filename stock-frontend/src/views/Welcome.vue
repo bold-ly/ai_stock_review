@@ -171,10 +171,9 @@
     <!-- ICP & Beian Footer -->
     <footer class="welcome-footer">
       <div class="footer-content">
-        <span>粤ICP备15024104号-5</span>
-        <span class="divider">|</span>
         <a href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002014639" rel="noreferrer" target="_blank" class="beian-link">
-          粤公网安备44030002014639号
+          <img src="@/assets/police_beian.png" alt="公安备案图标" class="police-icon" />
+          <span>粤公网安备44030002014639号</span>
         </a>
       </div>
     </footer>
@@ -776,6 +775,14 @@ const handlePreviewRegister = () => {
     color: #909399;
     text-decoration: none;
     transition: color 0.3s;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+
+    .police-icon {
+      width: 16px;
+      height: 16px;
+    }
 
     &:hover {
       color: #409eff;
