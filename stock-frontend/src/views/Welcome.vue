@@ -168,6 +168,17 @@
       </transition>
     </main>
 
+    <!-- ICP & Beian Footer -->
+    <footer class="welcome-footer">
+      <div class="footer-content">
+        <span>粤ICP备15024104号-5</span>
+        <span class="divider">|</span>
+        <a href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002014639" rel="noreferrer" target="_blank" class="beian-link">
+          粤公网安备44030002014639号
+        </a>
+      </div>
+    </footer>
+
     <!-- Preview Modal -->
     <el-dialog
       v-model="previewVisible"
@@ -738,6 +749,37 @@ const handlePreviewRegister = () => {
   }
   .el-dialog__body {
     padding: 0;
+  }
+}
+
+/* Footer Styles */
+.welcome-footer {
+  width: 100%;
+  padding: 20px 0;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.footer-content {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: #909399;
+
+  .divider {
+    color: #dcdfe6;
+  }
+
+  .beian-link {
+    color: #909399;
+    text-decoration: none;
+    transition: color 0.3s;
+
+    &:hover {
+      color: #409eff;
+    }
   }
 }
 </style>
