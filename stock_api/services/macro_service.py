@@ -996,11 +996,10 @@ class MacroService:
             return None
         return round((latest - prev) / abs(prev) * 100, 4)
 
-    def _axis_label(self, full_date: str, all_full_dates: List[str]) -> str:
+    def _axis_label(self, full_date: str, multi_year: bool) -> str:
         if not full_date:
             return ""
-        years = {d[:4] for d in all_full_dates if len(d) >= 4}
-        if len(years) > 1 and len(full_date) >= 10:
+        if multi_year and len(full_date) >= 10:
             return full_date[2:10].replace("-", "-")  # YY-MM-DD
         if len(full_date) >= 10:
             return full_date[5:10]
@@ -1025,13 +1024,14 @@ class MacroService:
         dates: List[str] = []
         values: List[Any] = []
         all_full = [str(pt.get("tradeDate", "")) for pt in trimmed]
+        multi_year = len({d[:4] for d in all_full if len(d) >= 4}) > 1
         for pt in trimmed:
             td = str(pt.get("tradeDate", ""))
             full_dates.append(td)
             if monthly and len(td) >= 7:
                 dates.append(td[:7])
             else:
-                dates.append(self._axis_label(td, all_full))
+                dates.append(self._axis_label(td, multi_year))
             values.append(pt.get("value"))
         return {"dates": dates, "fullDates": full_dates, "values": values}
 
@@ -1092,7 +1092,8 @@ class MacroService:
         if not all_full_dates:
             return {"dates": [], "fullDates": [], "series": []}
 
-        axis_dates = [self._axis_label(d, all_full_dates) for d in all_full_dates]
+        multi_year = len({d[:4] for d in all_full_dates if len(d) >= 4}) > 1
+        axis_dates = [self._axis_label(d, multi_year) for d in all_full_dates]
         chart_series = []
         if any(v is not None for v in cny_values):
             chart_series.append({
