@@ -30,9 +30,9 @@ class HotSectorsService:
 
     async def get_sectors(self, trade_date: str = None, limit: int = 50) -> Optional[List[Dict[str, Any]]]:
         """
-        获取热点题材板块数据（多源fallback，统一返回camelCase格式）
+        获取热点题材板块数据（强制统一使用东方财富数据源）
 
-        读取优先级: hot_sectors 表 → concept_board_snapshot → concept_board_daily
+        读取优先级: concept_board_daily → concept_board_snapshot → 实时回源(eastmoney_api)
 
         参数:
             trade_date: 日期 (YYYY-MM-DD)，不指定则用今日
@@ -56,6 +56,13 @@ class HotSectorsService:
             result = await self.db_manager.get_concept_board_daily(
                 trade_date=target_date, limit=limit
             )
+            
+            # 2. fallback: 概念板块快照 (基于东方财富)
+            if not result:
+                result = await self.db_manager.get_concept_board_snapshot(
+                    trade_date=target_date, limit=limit
+                )
+
             if result:
                 # 补充领涨/领跌股信息
                 leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
@@ -70,47 +77,35 @@ class HotSectorsService:
                             item["leaderCode"] = stocks["leaderStocks"][0]["code"]
                             item["leaderChange"] = stocks["leaderStocks"][0]["changePct"]
 
-                # get_concept_board_daily 不包含 strength，需计算
+                # 补充计算强度
                 self._enrich_strength(result)
 
-            # 2. fallback: 概念板块快照 (hot_sectors 表，旧版缓存)
-            if not result:
-                result = await self.db_manager.get_concept_board_snapshot(
-                    trade_date=target_date, limit=limit
-                )
-                if result:
-                    # 补充领涨/领跌股信息
-                    leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
-                    if leader_map:
-                        for item in result:
-                            code = item.get("sectorCode", "")
-                            stocks = leader_map.get(code, {})
-                            item["leaderStocks"] = stocks.get("leaderStocks", [])
-                            item["laggardStocks"] = stocks.get("laggardStocks", [])
-                            if item["leaderStocks"]:
-                                item["leaderStock"] = item["leaderStocks"][0]["name"]
-                                item["leaderCode"] = item["leaderStocks"][0]["code"]
-                                item["leaderChange"] = item["leaderStocks"][0]["changePct"]
+            # 3. 终极 fallback: 强制回源东方财富原生接口 (不再降级读取同花顺 hot_sectors)
+            if not result and target_date == datetime.now().date():
+                from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard
+                logger.info("本地无今日板块数据，实时穿透回源东方财富接口保证名称纯正...")
+                api_res = await fetch_board_multi_day()
+                
+                if api_res and api_res.get("items"):
+                    items = api_res["items"]
+                    # 并发补充领涨股
+                    leader_map = await fetch_all_boards_leader_laggard(items, max_workers=5)
+                    for item in items:
+                        code = item.get("sectorCode", "")
+                        stocks = leader_map.get(code, {})
+                        item["leaderStocks"] = stocks.get("leaderStocks", [])
+                        item["laggardStocks"] = stocks.get("laggardStocks", [])
+                        if item["leaderStocks"]:
+                            item["leaderStock"] = item["leaderStocks"][0]["name"]
+                            item["leaderCode"] = item["leaderStocks"][0]["code"]
+                            item["leaderChange"] = item["leaderStocks"][0]["changePct"]
+                    
+                    self._enrich_strength(items)
+                    result = items[:limit]
 
-                    # get_concept_board_snapshot 不包含 strength，需计算
-                    self._enrich_strength(result)
-
-            # 3. fallback: 旧分析数据 (hot_sectors 表，同花顺数据源)
-            if not result:
-                raw = await self.db_manager.get_hot_sectors(
-                    trade_date=target_date, limit=limit
-                )
-                if raw:
-                    result = self._normalize_from_hot_sectors(raw)
-
-                    # Fetch limit-up stocks mapping
-                    leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
-                    if leader_map:
-                        for item in result:
-                            code = item.get("sectorCode", "")
-                            stocks = leader_map.get(code, {})
-                            item["leaderStocks"] = stocks.get("leaderStocks", [])
-                            item["laggardStocks"] = stocks.get("laggardStocks", [])
+            # 动态实时重算涨停家数，避免 DB 中遗留由旧 Bug 字典算出的 0 家
+            if result:
+                await self._enrich_limit_up_counts(result)
 
             return result
         except Exception as e:

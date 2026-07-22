@@ -30,7 +30,7 @@ async def _fetch_json(params: dict) -> dict:
     return await _api_get("https://push2.eastmoney.com/webguest/api/qt/clist/get", params)
 
 
-async def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, List[str]]:
+async def build_concept_map_via_eastmoney(max_sectors: int = 2000) -> Dict[str, List[str]]:
     """通过东方财富 API 构建 股票代码→概念列表 反向映射（异步并发）"""
     logger.info("开始通过东方财富 API 构建概念板块映射...")
     start_time = time.time()
@@ -39,7 +39,7 @@ async def build_concept_map_via_eastmoney(max_sectors: int = 500) -> Dict[str, L
     FETCH_PZ = 100
     base_params = {
         "timil": 1, "np": 1, "fltt": 1, "invt": 2,
-        "fs": "m:90+t:3+f:!50",
+        "fs": "m:90+t:3,m:90+t:2,m:90+t:1",
         "fields": "f12,f14",
         "fid": "f3", "pn": 1, "pz": FETCH_PZ, "po": 1, "dect": 1,
         "ut": "fa5fd1943c7b386f172d6893dbfba10b",

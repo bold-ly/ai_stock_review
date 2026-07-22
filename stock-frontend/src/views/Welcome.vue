@@ -168,15 +168,7 @@
       </transition>
     </main>
 
-    <!-- ICP & Beian Footer -->
-    <footer class="welcome-footer">
-      <div class="footer-content">
-        <a href="https://beian.mps.gov.cn/#/query/webSearch?code=44030002014639" rel="noreferrer" target="_blank" class="beian-link">
-          <img src="@/assets/police_beian.png" alt="公安备案图标" class="police-icon" />
-          <span>粤公网安备44030002014639号</span>
-        </a>
-      </div>
-    </footer>
+
 
     <!-- Preview Modal -->
     <el-dialog
@@ -291,11 +283,13 @@ const handleLogin = async () => {
       ElMessage.success('登录成功！')
       router.push('/dashboard')
     } else {
-      ElMessage.error(res.message || '登录失败')
+      ElMessage.warning(res.message || '登录失败')
     }
   } catch (err) {
-    const msg = err.response?.data?.detail || '登录失败，请检查网络连接'
-    ElMessage.error(msg)
+    // 兼容多种错误结构，防止降级为不友好的网络提示
+    const backendData = err.response?.data
+    const msg = backendData?.detail || backendData?.message || err.message || '登录失败，请检查网络连接'
+    ElMessage.warning(msg)
   } finally {
     loginLoading.value = false
   }
@@ -315,13 +309,7 @@ const validatePhoneOrEmail = (rule, value, callback) => {
   if (!registerForm.phone && !registerForm.email) {
     callback(new Error('手机号或邮箱至少填写一项'))
   } else {
-    // 触发另一个字段的校验，以消除错误提示
-    if (registerForm.phone && rule.field === 'email') {
-      registerFormRef.value?.validateField('phone', () => {})
-    }
-    if (registerForm.email && rule.field === 'phone') {
-      registerFormRef.value?.validateField('email', () => {})
-    }
+    // 移除互调 validateField 导致的死循环，改由用户提交时全局拦截
     callback()
   }
 }
@@ -354,6 +342,13 @@ const registerRules = reactive({
 
 const registerLoading = ref(false)
 
+// 当用户修改密码时，如果确认密码已填写，则触发一致性校验
+watch(() => registerForm.password, () => {
+  if (registerForm.confirmPassword && registerFormRef.value) {
+    registerFormRef.value.validateField('confirmPassword', () => {})
+  }
+})
+
 const handleRegister = async () => {
   if (!registerFormRef.value) return
   
@@ -372,11 +367,12 @@ const handleRegister = async () => {
       ElMessage.success('注册成功，请登录！')
       showLoginPanel('login')
     } else {
-      ElMessage.error(res.message || '注册失败')
+      ElMessage.warning(res.message || '注册失败')
     }
   } catch (err) {
-    const msg = err.response?.data?.detail || '注册失败，请检查网络连接'
-    ElMessage.error(msg)
+    const backendData = err.response?.data
+    const msg = backendData?.detail || backendData?.message || err.message || '注册失败，请检查网络连接'
+    ElMessage.warning(msg)
   } finally {
     registerLoading.value = false
   }
@@ -751,42 +747,5 @@ const handlePreviewRegister = () => {
   }
 }
 
-/* Footer Styles */
-.welcome-footer {
-  width: 100%;
-  padding: 20px 0;
-  text-align: center;
-  flex-shrink: 0;
-}
 
-.footer-content {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: #909399;
-
-  .divider {
-    color: #dcdfe6;
-  }
-
-  .beian-link {
-    color: #909399;
-    text-decoration: none;
-    transition: color 0.3s;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-
-    .police-icon {
-      width: 16px;
-      height: 16px;
-    }
-
-    &:hover {
-      color: #409eff;
-    }
-  }
-}
 </style>

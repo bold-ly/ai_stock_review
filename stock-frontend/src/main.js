@@ -67,6 +67,14 @@ window.addEventListener('error', (event) => {
   if (event.target && event.target !== window) {
     return
   }
+  
+  // 忽略 ResizeObserver 相关的良性报错（常见于 ECharts / Element Plus）
+  const msg = event.message || (event.error && event.error.message) || ''
+  if (msg.includes('ResizeObserver loop limit exceeded') || msg.includes('ResizeObserver loop completed with undelivered notifications.')) {
+    event.preventDefault() // 阻止控制台飘红
+    return
+  }
+
   console.error('[Global JS Error]', event.error || event.message)
 })
 

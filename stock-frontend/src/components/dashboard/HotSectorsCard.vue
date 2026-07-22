@@ -15,8 +15,8 @@
             @click="refreshData"
             class="refresh-btn"
           />
-          <el-link type="primary" :underline="false" class="all-link" @click="goToAllSectors">
-            全部板块 >
+          <el-link type="primary" underline="never" class="all-link" @click="goToAllSectors">
+            全部题材<el-icon class="el-icon--right"><ArrowRight /></el-icon>
           </el-link>
         </div>
       </div>

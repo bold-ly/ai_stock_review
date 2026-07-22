@@ -2641,7 +2641,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
 
                 result = {}
                 for row in rows:
-                    bc = row["board_code"]
+                    bc = str(row["board_code"])
                     if bc not in result:
                         result[bc] = {"leaderStocks": [], "laggardStocks": []}
                     item = {"code": row["stock_code"], "name": row["stock_name"],

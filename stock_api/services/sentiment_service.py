@@ -50,7 +50,7 @@ class SentimentService:
         self._remote_url = remote_url.rstrip("/") if remote_url else ""
         self._http_client = None
         if self._remote_url:
-            self._http_client = httpx.Client(timeout=30.0)
+            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxies={"all://": None})
             import logging
             logger = logging.getLogger(__name__)
             logger.info(f"SentimentService: 使用远程 QMT，服务器地址: {self._remote_url}")
@@ -133,9 +133,25 @@ class SentimentService:
     def _get_yesterday_limit_up_performance_remote(self) -> Optional[Dict[str, Any]]:
         """通过 HTTP 调用远程 QMT API 获取昨日涨停表现"""
         try:
+            import time
             url = f"{self._remote_url}/api/v1/qmt_market/metrics"
-            resp = self._http_client.get(url)
-            resp.raise_for_status()
+            resp = None
+            last_err = None
+            for attempt in range(5):
+                try:
+                    resp = self._http_client.get(url)
+                    resp.raise_for_status()
+                    break
+                except httpx.RequestError as e:
+                    last_err = e
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.warning(f"远程 QMT 获取昨日涨停表现失败 ({url})，重试 {attempt+1}/5: {e}")
+                    time.sleep(5)
+            
+            if resp is None and last_err is not None:
+                raise last_err
+                
             api_result = resp.json()
 
             if not api_result.get("success"):
