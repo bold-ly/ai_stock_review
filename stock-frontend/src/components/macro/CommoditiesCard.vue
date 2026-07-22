@@ -1,5 +1,5 @@
 <template>
-  <el-card class="macro-card commodities-card" shadow="hover">
+  <el-card class="macro-card commodities-card" shadow="hover" v-loading="loading">
     <template #header>
       <div class="card-header">
         <div class="header-left">
@@ -9,79 +9,108 @@
               <rect x="5" y="1" width="8" height="2" fill="#333"/>
             </svg>
           </el-icon>
-          <span class="header-title">大宗商品</span>
+          <span class="header-title">大宗商品（日频）</span>
         </div>
-        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
       </div>
     </template>
 
-    <div class="commodities-container">
-      <div 
-        v-for="(item, index) in commodities" 
-        :key="index" 
-        class="commodity-item"
-        @click.stop="handleIndicatorClick(item)"
-      >
-        <div class="commodity-icon-wrap" v-html="item.svg"></div>
-        <div class="commodity-name">{{ item.name }}</div>
-        <div class="commodity-value">{{ item.value }}</div>
-        <div class="commodity-change" :class="item.change > 0 ? 'up' : 'down'">
-          <el-icon><CaretTop v-if="item.change > 0" /><CaretBottom v-else /></el-icon>
-          {{ Math.abs(item.change) }}%
-        </div>
+    <div class="commodities-layout">
+      <div class="macro-chart-panel">
+        <div class="panel-title">CRB 指数（日频）</div>
+        <MacroMiniChart
+          v-if="crbChart.values?.length"
+          :dates="crbChart.dates"
+          :full-dates="crbChart.fullDates"
+          :values="crbChart.values"
+          color="#e6a23c"
+          legend-name="路透CRB"
+          :show-legend="true"
+          large
+          height="260px"
+          :area="false"
+          :show-x-axis="true"
+        />
+        <div v-else class="chart-empty sm">暂无 CRB 数据</div>
+      </div>
+
+      <div class="macro-chart-panel">
+        <div class="panel-title">原油 · 沪铜（日频）</div>
+        <MacroMiniChart
+          v-if="oilCopperChart.series.length"
+          :dates="oilCopperChart.dates"
+          :full-dates="oilCopperChart.fullDates"
+          :series="oilCopperChart.series"
+          dual-y-axis
+          unit="美元"
+          right-unit="元/吨"
+          :area="false"
+          :show-legend="true"
+          :show-x-axis="true"
+          large
+          height="260px"
+        />
+        <div v-else class="chart-empty sm">暂无原油/沪铜数据</div>
       </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
 
-const emit = defineEmits(['show-detail'])
+const props = defineProps({
+  charts: { type: Object, default: () => ({}) },
+  loading: { type: Boolean, default: false },
+})
 
-const handleHeaderClick = () => {
-  emit('show-detail', {
-    type: 'commodity-detail',
-    title: '大宗商品详情',
-    icon: 'TrendCharts'
+const emptyChart = { dates: [], fullDates: [], values: [] }
+
+const crbChart = computed(() => props.charts?.crb || emptyChart)
+
+function toDateMap(chart) {
+  const m = {}
+  ;(chart?.fullDates || []).forEach((d, i) => {
+    m[d] = chart?.values?.[i]
   })
+  return m
 }
 
-const handleIndicatorClick = (item) => {
-  emit('show-detail', {
-    type: 'commodity-detail',
-    title: item.name + '详情',
-    icon: 'TrendCharts'
-  })
-}
+const oilCopperChart = computed(() => {
+  const oil = props.charts?.oil
+  const copper = props.charts?.copper
+  const fullDates = [...new Set([
+    ...(oil?.fullDates || []),
+    ...(copper?.fullDates || []),
+  ])].sort()
+  if (!fullDates.length) return { dates: [], fullDates: [], series: [] }
 
-const commodities = ref([
-  {
-    name: '石油',
-    value: '78.45',
-    change: -0.32,
-    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="6" y="4" width="12" height="16" rx="2" fill="#E63F3F"/><rect x="8" y="2" width="8" height="2" fill="#333"/></svg>`
-  },
-  {
-    name: '铜',
-    value: '9,852',
-    change: 0.18,
-    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M12 2L22 12L12 22L2 12L12 2Z" fill="#E6A23C"/></svg>`
-  },
-  {
-    name: '黄金',
-    value: '2,385',
-    change: 0.45,
-    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="6" fill="#F5C747"/><path d="M9 15L7 22L12 20L17 22L15 15" fill="#E6A23C"/></svg>`
-  },
-  {
-    name: 'CRB',
-    value: '285.6',
-    change: 0.25,
-    svg: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><rect x="4" y="14" width="4" height="6" fill="#67C23A"/><rect x="10" y="10" width="4" height="10" fill="#409EFF"/><rect x="16" y="6" width="4" height="14" fill="#F56C6C"/></svg>`
+  const oilMap = toDateMap(oil)
+  const copperMap = toDateMap(copper)
+  const oilValues = fullDates.map((d) => oilMap[d] ?? null)
+  const copperValues = fullDates.map((d) => copperMap[d] ?? null)
+  const axisDates = fullDates.map((d) => (d.length >= 10 ? d.slice(2, 10) : d))
+  const series = []
+  if (oilValues.some((v) => v != null)) {
+    series.push({
+      name: 'WTI',
+      values: oilValues,
+      color: '#f56c6c',
+      yAxisIndex: 0,
+      unit: '美元',
+    })
   }
-])
+  if (copperValues.some((v) => v != null)) {
+    series.push({
+      name: '沪铜 CU0',
+      values: copperValues,
+      color: '#409eff',
+      yAxisIndex: 1,
+      unit: '元/吨',
+    })
+  }
+  return { dates: axisDates, fullDates, series }
+})
 </script>
 
 <style scoped>
@@ -94,7 +123,6 @@ const commodities = ref([
 .card-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   font-weight: bold;
 }
 
@@ -109,81 +137,35 @@ const commodities = ref([
 }
 
 .header-title {
-  font-size: var(--macro-card-title, 22px);
+  font-size: var(--macro-card-title, 26px);
   font-weight: 700;
-  color: var(--dash-text-label);
 }
 
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 12px;
-  color: #409eff;
-  cursor: pointer;
+.commodities-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
+.panel-title {
+  font-size: var(--macro-panel-title, 26px);
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: var(--text-color-primary);
 }
 
-.commodities-container {
-  display: flex;
-  gap: 12px;
-  flex: 1;
-  align-items: stretch;
-}
-
-.commodity-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.commodity-item:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-}
-
-.commodity-icon-wrap {
-  margin-bottom: 8px;
+.chart-empty.sm {
+  height: 240px;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 24px;
+  color: var(--dash-text-muted);
+  font-size: 14px;
 }
 
-.commodity-name {
-  font-size: var(--macro-label, 16px);
-  color: var(--dash-text-sub);
-  margin-bottom: 8px;
-}
-
-.commodity-value {
-  font-size: var(--macro-value-md, 26px);
-  font-weight: 700;
-  font-family: Arial, sans-serif;
-  margin-bottom: 4px;
-  color: var(--dash-number);
-}
-
-.commodity-change {
-  font-size: var(--macro-change, 16px);
-  display: flex;
-  align-items: center;
-  font-weight: bold;
-}
-
-.up {
-  color: #f56c6c;
-}
-
-.down {
-  color: #67c23a;
+@media (max-width: 1100px) {
+  .commodities-layout {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

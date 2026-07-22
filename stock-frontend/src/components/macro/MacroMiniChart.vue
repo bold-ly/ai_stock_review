@@ -15,6 +15,11 @@ const props = defineProps({
   color: { type: String, default: '#409eff' },
   height: { type: String, default: '120px' },
   unit: { type: String, default: '' },
+  rightUnit: { type: String, default: '' },
+  dualYAxis: { type: Boolean, default: false },
+  ySplitNumber: { type: Number, default: 5 },
+  yInterval: { type: Number, default: null },
+  rightYInterval: { type: Number, default: null },
   area: { type: Boolean, default: true },
   showLegend: { type: Boolean, default: false },
   showXAxis: { type: Boolean, default: false },
@@ -69,8 +74,20 @@ const collectNumericValues = () => {
   return nums
 }
 
-const buildYAxisRange = () => {
-  const nums = collectNumericValues()
+const buildYAxisRange = (axisIndex = 0) => {
+  const nums = []
+  const push = (raw) => {
+    const num = resolveNumeric(raw)
+    if (num != null) nums.push(num)
+  }
+  if (props.dualYAxis && props.series?.length) {
+    props.series.forEach((s) => {
+      const idx = s.yAxisIndex ?? 0
+      if (idx === axisIndex) (s.values || []).forEach(push)
+    })
+  } else {
+    collectNumericValues().forEach(push)
+  }
   if (!nums.length) return {}
   let min = Math.min(...nums)
   let max = Math.max(...nums)
@@ -80,8 +97,47 @@ const buildYAxisRange = () => {
   }
   const span = max - min
   const pad = Math.max(span * 0.08, span === 0 ? 1 : 0.01)
-  return { min: min - pad, max: max + pad }
+  let rangeMin = min - pad
+  let rangeMax = max + pad
+  const targetSplits = Math.min(6, Math.max(4, Number(props.ySplitNumber) || 5))
+  let interval = axisIndex === 1 ? props.rightYInterval : props.yInterval
+  if (!(interval > 0)) {
+    interval = niceAxisInterval(rangeMax - rangeMin, targetSplits)
+  }
+  // 强制间隔过密（>8 格）则回退自动计算，避免标签重叠
+  if (interval > 0 && (rangeMax - rangeMin) / interval > 8) {
+    interval = niceAxisInterval(rangeMax - rangeMin, targetSplits)
+  }
+  if (interval > 0) {
+    rangeMin = Math.floor(rangeMin / interval) * interval
+    rangeMax = Math.ceil(rangeMax / interval) * interval
+    if (rangeMax <= rangeMin) rangeMax = rangeMin + interval
+  }
+  return { min: rangeMin, max: rangeMax, interval }
 }
+
+/** 选清晰可读的刻度间隔，控制在约 4~6 格 */
+const niceAxisInterval = (span, splitNumber = 5) => {
+  if (!(span > 0) || !Number.isFinite(span)) return undefined
+  const target = Math.min(6, Math.max(4, Number(splitNumber) || 5))
+  const raw = span / target
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)))
+  const candidates = [1, 2, 2.5, 5, 10].map((n) => n * mag)
+  let best = candidates[0]
+  let bestScore = Infinity
+  candidates.forEach((c) => {
+    if (!(c > 0)) return
+    const splits = span / c
+    const score = Math.abs(splits - target) + (splits < 3 || splits > 7 ? 10 : 0)
+    if (score < bestScore) {
+      bestScore = score
+      best = c
+    }
+  })
+  return best
+}
+
+const seriesUnit = (s) => s?.unit || ((s?.yAxisIndex === 1) ? props.rightUnit : props.unit) || ''
 
 const getAxisColors = () => {
   const theme = getChartTheme()
@@ -127,6 +183,7 @@ const buildSeriesList = () => {
       smooth: true,
       showSymbol: false,
       connectNulls: true,
+      yAxisIndex: props.dualYAxis ? (s.yAxisIndex ?? 0) : 0,
       data: normalizeSeriesValues(s.values || []),
       lineStyle: {
         width: props.large ? 3 : 2.5,
@@ -149,6 +206,7 @@ const buildSeriesList = () => {
     type: 'line',
     smooth: true,
     showSymbol: false,
+    yAxisIndex: 0,
     data: normalizeSeriesValues(props.values || []),
     lineStyle: { width: props.large ? 3 : 2.5, color: props.color },
     itemStyle: { color: props.color },
@@ -267,9 +325,53 @@ const renderChart = async () => {
   const hasLegend = props.showLegend && (props.series?.length || props.legendName)
   const top = hasLegend ? (props.large ? 44 : 38) : (props.large ? 16 : 14)
   const bottom = props.showXAxis ? (props.large ? 38 : 32) : 10
-  const gridLeft = props.large ? 58 : 52
+  const gridLeft = props.large ? (props.dualYAxis ? 12 : 58) : (props.dualYAxis ? 10 : 52)
+  const gridRight = props.dualYAxis ? (props.large ? 12 : 10) : 18
   const xLabelSize = props.large ? 13 : 12
-  const yAxisRange = buildYAxisRange()
+  const leftRange = buildYAxisRange(0)
+  const rightRange = props.dualYAxis ? buildYAxisRange(1) : {}
+  const makeYAxis = (range, unit, position) => {
+    const axisOpt = {
+      type: 'value',
+      position,
+      min: range.min,
+      max: range.max,
+      interval: range.interval,
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: position === 'right'
+            ? (props.series?.find((s) => (s.yAxisIndex ?? 0) === 1)?.color || axis.axisLine)
+            : (props.series?.find((s) => (s.yAxisIndex ?? 0) === 0)?.color || axis.axisLine),
+          width: 1.5,
+        },
+      },
+      axisTick: { show: true, lineStyle: { color: axis.axisLine } },
+      splitLine: position === 'left'
+        ? { lineStyle: { color: axis.splitLine, type: 'dashed', width: 1 } }
+        : { show: false },
+      axisLabel: {
+        color: axis.axisLabel,
+        fontSize,
+        hideOverlap: true,
+        formatter: (value) => {
+          const num = resolveNumeric(value)
+          if (num == null) return ''
+          if (Math.abs(num) >= 10000) return `${(num / 10000).toFixed(1)}万${unit || ''}`
+          if (Math.abs(num) >= 100) return `${Math.round(num)}${unit || ''}`
+          return `${num.toFixed(2)}${unit || ''}`
+        },
+      },
+    }
+    return axisOpt
+  }
+  const yAxis = props.dualYAxis
+    ? [
+        makeYAxis(leftRange, props.unit || props.series?.[0]?.unit || '', 'left'),
+        makeYAxis(rightRange, props.rightUnit || props.series?.[1]?.unit || '', 'right'),
+      ]
+    : makeYAxis(leftRange, props.unit || '', 'left')
+
   chartInstance.setOption({
     backgroundColor: 'transparent',
     legend: hasLegend ? {
@@ -280,7 +382,7 @@ const renderChart = async () => {
       itemHeight: props.large ? 11 : 10,
       itemGap: props.large ? 24 : 20
     } : undefined,
-    grid: { left: gridLeft, right: 18, top, bottom, containLabel: true },
+    grid: { left: gridLeft, right: gridRight, top, bottom, containLabel: true },
     tooltip: {
       trigger: 'axis',
       backgroundColor: theme.backgroundColor,
@@ -292,7 +394,9 @@ const renderChart = async () => {
         const lines = [tooltipDate(idx)]
         params.forEach((p) => {
           if (p.value == null || p.value === '') return
-          lines.push(`${p.marker}${p.seriesName || ''}: ${formatValue(p.value, props.unit || '')}`)
+          const s = props.series?.[p.seriesIndex]
+          const unit = seriesUnit(s) || props.unit || ''
+          lines.push(`${p.marker}${p.seriesName || ''}: ${formatValue(p.value, unit)}`)
         })
         return lines.join('<br/>')
       }
@@ -320,30 +424,14 @@ const renderChart = async () => {
         ),
       }
     },
-    yAxis: {
-      type: 'value',
-      ...yAxisRange,
-      splitNumber: 5,
-      axisLine: { show: true, lineStyle: { color: axis.axisLine, width: 1.5 } },
-      axisTick: { show: true, lineStyle: { color: axis.axisLine } },
-      splitLine: { lineStyle: { color: axis.splitLine, type: 'dashed', width: 1 } },
-      axisLabel: {
-        color: axis.axisLabel,
-        fontSize,
-        formatter: (value) => {
-          const num = resolveNumeric(value)
-          if (num == null) return ''
-          return `${num.toFixed(2)}${props.unit || ''}`
-        }
-      }
-    },
+    yAxis,
     series: buildSeriesList()
   }, true)
   chartInstance.resize()
 }
 
 watch(
-  () => [props.dates, props.fullDates, props.values, props.series, props.unit, props.showLegend, props.showXAxis, props.hideXAxisLabels, props.legendName, props.referenceLines, props.large],
+  () => [props.dates, props.fullDates, props.values, props.series, props.unit, props.rightUnit, props.dualYAxis, props.ySplitNumber, props.yInterval, props.rightYInterval, props.showLegend, props.showXAxis, props.hideXAxisLabels, props.legendName, props.referenceLines, props.large],
   renderChart,
   { deep: true }
 )

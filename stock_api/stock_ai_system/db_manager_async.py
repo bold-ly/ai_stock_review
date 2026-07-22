@@ -3224,10 +3224,28 @@ class AsyncDatabaseManager:
     #  宏观指标时序
     # ══════════════════════════════════════════════════════════
 
+    async def delete_macro_indicator_series(self, indicator_key: str) -> int:
+        """删除某指标的全部时序（用于全量替换，避免旧日频残留尖刺）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "DELETE FROM macro_indicator_series WHERE indicator_key = %s",
+                        (indicator_key,),
+                    )
+                    deleted = cursor.rowcount or 0
+                await conn.commit()
+            return int(deleted)
+        except Exception as e:
+            logger.error(f"删除宏观指标失败 ({indicator_key}): {e}")
+            return 0
+
     async def upsert_macro_indicator_series(
-        self, indicator_key: str, rows: list
+        self, indicator_key: str, rows: list, replace: bool = False
     ) -> int:
-        """批量 upsert 宏观指标时序，rows: [{trade_date, value, extra?}]"""
+        """批量 upsert 宏观指标时序，rows: [{trade_date, value, extra?}]
+        replace=True 时先删后插，避免旧数据残留形成尖刺。
+        """
         if not rows:
             return 0
         try:
@@ -3257,6 +3275,11 @@ class AsyncDatabaseManager:
                 ))
             async with self.pool.acquire() as conn:
                 async with conn.cursor() as cursor:
+                    if replace:
+                        await cursor.execute(
+                            "DELETE FROM macro_indicator_series WHERE indicator_key = %s",
+                            (indicator_key,),
+                        )
                     await cursor.executemany(sql, params)
                 await conn.commit()
             return len(params)

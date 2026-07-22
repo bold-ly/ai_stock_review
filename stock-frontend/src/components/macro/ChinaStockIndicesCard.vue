@@ -1,5 +1,5 @@
 <template>
-  <el-card class="macro-card stock-indices-card" shadow="hover">
+  <el-card class="macro-card stock-indices-card" shadow="hover" v-loading="loading">
     <template #header>
       <div class="card-header">
         <div class="header-left">
@@ -10,61 +10,77 @@
               <path d="M4 14L8 10L10 12L14 7" stroke="#f56c6c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
           </el-icon>
-          <span class="header-title">中国股市指数</span>
+          <span class="header-title">中国股市指数（日频）</span>
         </div>
-        <span class="hover-show-detail" @click.stop="handleHeaderClick">查看详情</span>
       </div>
     </template>
-    
-    <div class="indices-container">
-      <div 
-        v-for="(item, index) in indices" 
-        :key="index" 
-        class="index-item"
-        @click.stop="handleIndicatorClick(item)"
-      >
-        <div class="index-logo">{{ item.logo }}</div>
-        <div class="index-name">{{ item.name }}</div>
-        <div class="index-value">{{ item.value }}</div>
-        <div class="index-change up">
-          <el-icon><CaretTop /></el-icon> +{{ item.change }}%
-        </div>
-      </div>
+
+    <div class="macro-chart-panel chart-only">
+      <MacroMiniChart
+        v-if="indexChart.series.length"
+        :dates="indexChart.dates"
+        :full-dates="indexChart.fullDates"
+        :series="indexChart.series"
+        dual-y-axis
+        :y-split-number="5"
+        :area="false"
+        :show-legend="true"
+        :show-x-axis="true"
+        large
+        height="300px"
+      />
+      <div v-else class="chart-empty">暂无股指走势，请点击刷新同步</div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { CaretTop } from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import MacroMiniChart from '@/components/macro/MacroMiniChart.vue'
 
-const emit = defineEmits(['show-detail'])
+const props = defineProps({
+  charts: { type: Object, default: () => ({}) },
+  loading: { type: Boolean, default: false },
+})
 
-const handleHeaderClick = () => {
-  emit('show-detail', {
-    type: 'index-cn',
-    title: '中国主要指数详情',
-    icon: 'TrendCharts'
+// 深成指量级更大：右轴；上证/科创左轴，避免共轴压扁
+const SERIES_CFG = [
+  { key: 'idx_sh', name: '上证指数', color: '#409eff', yAxisIndex: 0 },
+  { key: 'idx_sz', name: '深证成指', color: '#e6a23c', yAxisIndex: 1 },
+  { key: 'idx_kc', name: '科创综指', color: '#f56c6c', yAxisIndex: 0 },
+]
+
+function toDateMap(chart) {
+  const m = {}
+  ;(chart?.fullDates || []).forEach((d, i) => {
+    m[d] = chart?.values?.[i]
   })
+  return m
 }
 
-const handleIndicatorClick = (item) => {
-  emit('show-detail', {
-    type: 'index-cn',
-    title: item.name + '详情',
-    icon: 'TrendCharts',
-    activeItem: item.name
+const indexChart = computed(() => {
+  const charts = props.charts || {}
+  const dates = new Set()
+  SERIES_CFG.forEach(({ key }) => {
+    ;(charts[key]?.fullDates || []).forEach((d) => dates.add(d))
   })
-}
+  const fullDates = [...dates].sort()
+  if (!fullDates.length) return { dates: [], fullDates: [], series: [] }
 
-const indices = ref([
-  { logo: 'CN', name: '上证指数', value: '3,125', change: '0.54' },
-  { logo: 'CN', name: '深证成指', value: '9,856', change: '0.38' },
-  { logo: 'CN', name: '科创指数', value: '1,256', change: '0.65' },
-  { logo: '◆◆', name: '创业板指', value: '1,856', change: '0.72' },
-  { logo: '◆◆', name: '中证500', value: '5,256', change: '0.45' },
-  { logo: 'N', name: '中证1000', value: '5,876', change: '0.52' }
-])
+  const axisDates = fullDates.map((d) => (d.length >= 10 ? d.slice(2, 10) : d))
+  const series = SERIES_CFG.flatMap(({ key, name, color, yAxisIndex }) => {
+    const map = toDateMap(charts[key])
+    const values = fullDates.map((d) => {
+      const v = map[d]
+      if (v == null || v === '') return null
+      const num = Number(v)
+      return Number.isFinite(num) && num > 0 ? num : null
+    })
+    if (!values.some((v) => v != null)) return []
+    return [{ name, values, color, yAxisIndex }]
+  })
+  return { dates: axisDates, fullDates, series }
+})
 </script>
 
 <style scoped>
@@ -78,6 +94,8 @@ const indices = ref([
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   font-weight: bold;
 }
 
@@ -92,82 +110,20 @@ const indices = ref([
 }
 
 .header-title {
-  font-size: var(--macro-card-title, 22px);
+  font-size: var(--macro-card-title, 26px);
   font-weight: 700;
-  color: var(--dash-text-label);
 }
 
-.hover-show-detail {
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  font-size: 12px;
-  color: #409eff;
-  cursor: pointer;
+.chart-only {
+  padding: 4px 0 8px;
 }
 
-.macro-card:hover .hover-show-detail {
-  opacity: 1;
-}
-
-.indices-container {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.index-item {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 16px 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-}
-
-.index-item:hover {
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-}
-
-.index-logo {
-  font-size: var(--macro-label, 16px);
-  color: var(--dash-text-sub);
-  margin-bottom: 8px;
-  font-weight: 700;
-  height: 16px;
+.chart-empty {
+  height: 280px;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.index-name {
-  font-size: var(--macro-label, 16px);
-  color: var(--dash-text-sub);
-  margin-bottom: 8px;
-}
-
-.index-value {
-  font-size: var(--macro-value-md, 26px);
-  font-weight: 700;
-  color: var(--dash-number);
-  margin-bottom: 8px;
-  font-family: Arial, sans-serif;
-}
-
-.index-change {
-  font-size: var(--macro-change, 16px);
-  display: flex;
-  align-items: center;
-  font-weight: bold;
-}
-
-.index-change.up {
-  color: #f56c6c;
-}
-
-.index-change.down {
-  color: #67c23a;
+  color: var(--dash-text-muted);
+  font-size: var(--macro-body, 16px);
 }
 </style>

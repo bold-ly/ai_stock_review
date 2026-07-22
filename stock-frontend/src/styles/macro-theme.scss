@@ -4,8 +4,8 @@
   --macro-page-title: 36px;
   --macro-page-desc: 22px;
   --macro-meta: 20px;
-  --macro-card-title: 26px;
-  --macro-panel-title: 22px;
+  --macro-card-title: 28px;
+  --macro-panel-title: 30px;
   --macro-label: 20px;
   --macro-body: 21px;
   --macro-value-lg: 40px;
@@ -169,8 +169,8 @@
     }
 
     .panel-title {
-      font-size: 16px;
-      font-weight: 600;
+      font-size: var(--macro-panel-title);
+      font-weight: 700;
       color: var(--text-color-primary, var(--el-text-color-primary));
       padding-bottom: 0;
       margin-bottom: 16px;

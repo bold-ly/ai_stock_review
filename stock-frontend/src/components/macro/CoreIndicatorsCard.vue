@@ -2,7 +2,7 @@
   <div class="macro-charts-block" v-loading="loading">
     <div class="charts-layout">
       <div class="macro-chart-panel">
-        <div class="panel-title">货币供应增速</div>
+        <div class="panel-title">货币供应增速（月频）</div>
         <MacroMiniChart
           v-if="moneySupplyChart.hasData"
           :dates="moneySupplyChart.dates"
@@ -19,7 +19,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">国债利率</div>
+        <div class="panel-title">国债利率（日频）</div>
         <MacroMiniChart
           v-if="bondChart.values?.length"
           :dates="bondChart.dates"
@@ -38,7 +38,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">美元指数</div>
+        <div class="panel-title">美元指数（日频）</div>
         <MacroMiniChart
           v-if="dxyChart.values?.length"
           :dates="dxyChart.dates"
@@ -56,7 +56,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">人民币汇率</div>
+        <div class="panel-title">人民币汇率（日频）</div>
         <MacroMiniChart
           v-if="fxChartBuilt.hasData"
           :dates="fxChartBuilt.dates"
@@ -72,7 +72,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">中国官方 PMI</div>
+        <div class="panel-title">中国官方 PMI（月频）</div>
         <MacroMiniChart
           v-if="pmiChart.series.length"
           :dates="pmiChart.dates"
@@ -90,7 +90,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">进出口同比 · 环比</div>
+        <div class="panel-title">进出口同比 · 环比（月频）</div>
         <MacroMiniChart
           v-if="tradeChart.series.length"
           :dates="tradeChart.dates"
@@ -109,7 +109,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">加权平均市盈率</div>
+        <div class="panel-title">加权平均市盈率（月频）</div>
         <MacroMiniChart
           v-if="peChart.series.length"
           :dates="peChart.dates"
@@ -125,7 +125,7 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">加权平均市净率</div>
+        <div class="panel-title">加权平均市净率（月频）</div>
         <MacroMiniChart
           v-if="pbChart.series.length"
           :dates="pbChart.dates"
@@ -198,18 +198,64 @@ function normalizeDateKey(d) {
   return String(d || '').slice(0, 10)
 }
 
+/** USD/CNY·CNH 合理区间；过滤错误中间价/未换算百分数导致的垂直跳水 */
+function sanitizeFxValue(v) {
+  if (v == null || v === '') return null
+  let num = Number(v)
+  if (!Number.isFinite(num) || num <= 0) return null
+  // 中间价常以「人民币/100外币」报出，如 714.xx
+  if (num > 50 && num < 2000) num = num / 100
+  if (num < 5.5 || num > 8.5) return null
+  return +num.toFixed(4)
+}
+
+function filterFxOutliers(values) {
+  const cleaned = values.map(sanitizeFxValue)
+  const valid = cleaned.filter((v) => v != null)
+  if (valid.length < 5) return cleaned
+  const sorted = [...valid].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)]
+  return cleaned.map((v) => {
+    if (v == null) return null
+    // 偏离中位数超过 12% 视为脏点（如尾部垂直下跌到 4.x）
+    if (Math.abs(v - median) / median > 0.12) return null
+    return v
+  })
+}
+
 function buildFxChart(fxChart, charts) {
+  const finish = (fullDates, cnyValues, cnhValues, dates) => {
+    const cny = filterFxOutliers(cnyValues)
+    const cnh = filterFxOutliers(cnhValues)
+    const series = []
+    if (cny.some((v) => v != null)) {
+      series.push({ name: 'USD/CNY', values: cny, color: '#409eff' })
+    }
+    if (cnh.some((v) => v != null)) {
+      series.push({ name: 'USD/CNH', values: cnh, color: '#e6a23c' })
+    }
+    return {
+      hasData: series.length > 0,
+      dates: dates || fullDates.map((d) => (d.length >= 10 ? d.slice(2, 10) : d)),
+      fullDates,
+      series,
+    }
+  }
+
   if (fxChart?.series?.length && fxChart?.dates?.length) {
     const hasCny = fxChart.series.some(
       (s) => s.name === 'USD/CNY' && s.values?.filter((v) => v != null).length > 0
     )
     if (hasCny) {
-      return {
-        hasData: true,
-        dates: fxChart.dates,
-        fullDates: (fxChart.fullDates || []).map(normalizeDateKey),
-        series: fxChart.series,
-      }
+      const fullDates = (fxChart.fullDates || []).map(normalizeDateKey)
+      const cnySeries = fxChart.series.find((s) => s.name === 'USD/CNY')
+      const cnhSeries = fxChart.series.find((s) => s.name === 'USD/CNH')
+      return finish(
+        fullDates,
+        cnySeries?.values || [],
+        cnhSeries?.values || [],
+        fxChart.dates,
+      )
     }
   }
 
@@ -220,7 +266,7 @@ function buildFxChart(fxChart, charts) {
     const list = []
     ;(chart?.fullDates || []).forEach((d, i) => {
       const key = normalizeDateKey(d)
-      const v = chart?.values?.[i]
+      const v = sanitizeFxValue(chart?.values?.[i])
       if (key.length >= 10 && v != null) list.push({ date: key, value: v })
     })
     return list
@@ -253,21 +299,7 @@ function buildFxChart(fxChart, charts) {
     cnhValues = fullDates.map((d) => cnhMap[d] ?? null)
   }
 
-  const axisDates = fullDates.map((d) => (d.length >= 10 ? d.slice(2, 10) : d))
-  const series = []
-  if (cnyValues.some((v) => v != null)) {
-    series.push({ name: 'USD/CNY', values: cnyValues, color: '#409eff' })
-  }
-  if (cnhValues.some((v) => v != null)) {
-    series.push({ name: 'USD/CNH', values: cnhValues, color: '#e6a23c' })
-  }
-
-  return {
-    hasData: series.length > 0,
-    dates: axisDates,
-    fullDates,
-    series,
-  }
+  return finish(fullDates, cnyValues, cnhValues)
 }
 
 const moneySupplyChart = computed(() => {
@@ -331,31 +363,69 @@ const pmiChart = computed(() => {
   return { dates: axisDates, fullDates, series }
 })
 
-const pbChart = computed(() => {
-  const dates = chartMap.value.pb_sh?.dates || chartMap.value.pb_sz?.dates || []
-  const fullDates = chartMap.value.pb_sh?.fullDates || chartMap.value.pb_sz?.fullDates || []
-  const series = []
-  if (chartMap.value.pb_sh?.values?.length) {
-    series.push({ name: '上证PB', values: chartMap.value.pb_sh.values, color: '#409eff' })
+function filterSpikeValues(values, maxJumpRatio = 0.35) {
+  const out = values.map((v) => (v == null || v === '' ? null : Number(v)))
+  for (let i = 1; i < out.length - 1; i += 1) {
+    const prev = out[i - 1]
+    const cur = out[i]
+    const next = out[i + 1]
+    if (prev == null || cur == null || next == null) continue
+    if (!Number.isFinite(prev) || !Number.isFinite(cur) || !Number.isFinite(next) || prev === 0) continue
+    const jumpUp = Math.abs(cur - prev) / Math.abs(prev)
+    const back = Math.abs(next - prev) / Math.abs(prev)
+    // 单点异常尖刺：相对前后跳变大，且下一点回到附近
+    if (jumpUp > maxJumpRatio && back < maxJumpRatio * 0.5) {
+      out[i] = null
+    }
   }
-  if (chartMap.value.pb_sz?.values?.length) {
-    series.push({ name: '深证PB', values: chartMap.value.pb_sz.values, color: '#67c23a' })
-  }
-  return { dates, fullDates, series }
-})
+  return out
+}
 
-const peChart = computed(() => {
-  const dates = chartMap.value.pe_sh?.dates || chartMap.value.pe_sz?.dates || []
-  const fullDates = chartMap.value.pe_sh?.fullDates || chartMap.value.pe_sz?.fullDates || []
+/** PE/PB 源为月频：按 YYYY-MM 取月末一点，去掉旧日频残留尖刺 */
+function toMonthlyMap(chart) {
+  const byMonth = {}
+  ;(chart?.fullDates || []).forEach((d, i) => {
+    const v = chart?.values?.[i]
+    if (v == null || v === '') return
+    const num = Number(v)
+    if (!Number.isFinite(num)) return
+    const key = String(d).slice(0, 7)
+    if (key.length < 7) return
+    byMonth[key] = { date: String(d).slice(0, 10), value: num }
+  })
+  return byMonth
+}
+
+function buildAlignedPairChart(leftKey, rightKey, leftName, rightName, leftColor, rightColor) {
+  const leftMonthly = toMonthlyMap(chartMap.value[leftKey])
+  const rightMonthly = toMonthlyMap(chartMap.value[rightKey])
+  const months = [...new Set([
+    ...Object.keys(leftMonthly),
+    ...Object.keys(rightMonthly),
+  ])].sort()
+  if (!months.length) return { dates: [], fullDates: [], series: [] }
+
+  const fullDates = months.map((m) => leftMonthly[m]?.date || rightMonthly[m]?.date || `${m}-01`)
+  const leftValues = filterSpikeValues(months.map((m) => leftMonthly[m]?.value ?? null))
+  const rightValues = filterSpikeValues(months.map((m) => rightMonthly[m]?.value ?? null))
+  const axisDates = fullDates.map((d) => (d.length >= 7 ? d.slice(0, 7) : d))
   const series = []
-  if (chartMap.value.pe_sh?.values?.length) {
-    series.push({ name: '上证PE', values: chartMap.value.pe_sh.values, color: '#409eff' })
+  if (leftValues.some((v) => v != null)) {
+    series.push({ name: leftName, values: leftValues, color: leftColor })
   }
-  if (chartMap.value.pe_sz?.values?.length) {
-    series.push({ name: '深证PE', values: chartMap.value.pe_sz.values, color: '#67c23a' })
+  if (rightValues.some((v) => v != null)) {
+    series.push({ name: rightName, values: rightValues, color: rightColor })
   }
-  return { dates, fullDates, series }
-})
+  return { dates: axisDates, fullDates, series }
+}
+
+const pbChart = computed(() =>
+  buildAlignedPairChart('pb_sh', 'pb_sz', '上证PB', '深证PB', '#409eff', '#67c23a')
+)
+
+const peChart = computed(() =>
+  buildAlignedPairChart('pe_sh', 'pe_sz', '上证PE', '深证PE', '#409eff', '#67c23a')
+)
 
 const tradeChart = computed(() => buildMultiSeriesChart(TRADE_SERIES_CONFIG, chartMap.value))
 </script>
@@ -369,6 +439,14 @@ const tradeChart = computed(() => buildMultiSeriesChart(TRADE_SERIES_CONFIG, cha
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+}
+
+.panel-title {
+  font-size: var(--macro-panel-title, 30px);
+  font-weight: 700;
+  line-height: 1.3;
+  margin-bottom: 16px;
+  color: var(--text-color-primary, var(--el-text-color-primary));
 }
 
 @media (max-width: 768px) {
