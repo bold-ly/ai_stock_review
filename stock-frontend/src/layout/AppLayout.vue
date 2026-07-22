@@ -1,12 +1,25 @@
 <template>
   <div class="app-layout">
-    <!-- 左侧导航栏 -->
-    <SidebarMenu />
+    <!-- 左侧导航栏 (Desktop) -->
+    <SidebarMenu v-if="!isMobile" />
+    
+    <!-- 移动端侧边栏抽屉 -->
+    <el-drawer
+      v-if="isMobile"
+      v-model="drawerVisible"
+      direction="ltr"
+      :with-header="false"
+      size="236px"
+      class="mobile-sidebar-drawer"
+      append-to-body
+    >
+      <SidebarMenu @close-drawer="drawerVisible = false" />
+    </el-drawer>
 
     <!-- 右侧内容区 -->
-    <div class="layout-right" :class="{ 'sidebar-collapsed': collapsed }">
+    <div class="layout-right" :class="{ 'sidebar-collapsed': collapsed && !isMobile, 'is-mobile': isMobile }">
       <!-- 顶部操作栏 -->
-      <TopHeader />
+      <TopHeader @toggle-drawer="drawerVisible = true" />
 
       <!-- 顶部动态标签栏 -->
       <DynamicTabs />
@@ -24,13 +37,33 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, provide, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import SidebarMenu from './SidebarMenu.vue'
 import TopHeader from './TopHeader.vue'
 import DynamicTabs from './DynamicTabs.vue'
 import { useMenu } from '@/composables/useMenu'
+import { useMobile } from '@/composables/useMobile'
 
 const { collapsed } = useMenu()
+const { isMobile } = useMobile()
+const drawerVisible = ref(false)
+const route = useRoute()
+
+// Provide isMobile to child components if they need it
+provide('isMobile', isMobile)
+
+// 全局路由拦截：解决 keep-alive 导致所有包含 ECharts 图表的页面切回时白屏的问题
+watch(
+  () => route.path,
+  async () => {
+    await nextTick()
+    // 给一点延迟确保从缓存挂载完毕
+    setTimeout(() => {
+      window.dispatchEvent(new Event('resize'))
+    }, 150)
+  }
+)
 </script>
 
 <style scoped>
@@ -56,6 +89,10 @@ const { collapsed } = useMenu()
   margin-left: 64px;
 }
 
+.layout-right.is-mobile {
+  margin-left: 0 !important;
+}
+
 .layout-content {
   flex: 1;
   min-height: 0;
@@ -66,5 +103,11 @@ const { collapsed } = useMenu()
   background: var(--page-bg-color);
   border-top: 2px solid var(--content-top-border, transparent);
   box-shadow: inset 0 3px 6px var(--content-top-highlight, transparent);
+}
+</style>
+<style>
+/* 移动端 Drawer 样式覆盖 */
+.mobile-sidebar-drawer .el-drawer__body {
+  padding: 0;
 }
 </style>

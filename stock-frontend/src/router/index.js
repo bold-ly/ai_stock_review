@@ -102,12 +102,24 @@ const routes = [
         component: () => import('@/views/CapitalDaily.vue'),
         meta: { title: '每日数据', icon: 'DataBoard', category: '资金' },
       },
-      // ===== 指数 =====
+      // ===== 周期 =====
       {
         path: 'index-sh-stocks',
         name: 'IndexShStocks',
         component: () => import('@/views/IndexShStocks.vue'),
-        meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '指数' },
+        meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '周期' },
+      },
+      {
+        path: 'cycle-index',
+        name: 'CycleIndex',
+        component: () => import('@/views/CycleIndex.vue'),
+        meta: { title: '指数周期', icon: 'Histogram', category: '周期' },
+      },
+      {
+        path: 'cycle-sentiment',
+        name: 'CycleSentiment',
+        component: () => import('@/views/CycleSentiment.vue'),
+        meta: { title: '情绪周期', icon: 'DataLine', category: '周期' },
       },
       // 市场总涨幅：已从指数菜单下线，页面与 API 保留，待迁入资金等模块时恢复路由
       // {

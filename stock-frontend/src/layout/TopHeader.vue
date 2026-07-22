@@ -1,7 +1,10 @@
 <template>
   <div class="top-header">
     <div class="header-left">
-      <!-- 占位，可后续添加面包屑或折叠按钮 -->
+      <!-- 移动端汉堡菜单按钮 -->
+      <div v-if="isMobile" class="hamburger" @click="$emit('toggle-drawer')">
+        <el-icon :size="22"><Expand /></el-icon>
+      </div>
     </div>
     
     <div class="header-right">
@@ -28,14 +31,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, inject } from 'vue'
+import { ArrowDown, Expand } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const router = useRouter()
 const user = ref({ username: '', phone: '' })
+const isMobile = inject('isMobile', false)
+
+defineEmits(['toggle-drawer'])
 
 // 从 localStorage 读取当前用户信息
 function loadUser() {
@@ -83,6 +89,15 @@ const handleCommand = (command) => {
   box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
   z-index: 10;
   border-bottom: 1px solid var(--border-color-light);
+}
+
+.hamburger {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-color-primary);
+  margin-right: 16px;
 }
 
 .header-right {

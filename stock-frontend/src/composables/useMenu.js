@@ -49,8 +49,10 @@ const menuConfig = [
     ],
   },
   {
-    id: 'index', label: '指数', icon: 'DataAnalysis', children: [
+    id: 'cycle', label: '周期', icon: 'DataAnalysis', children: [
       { id: 'index-sh-stocks', label: '上证(个股)指数', path: '/index-sh-stocks', icon: 'TrendCharts' },
+      { id: 'cycle-index', label: '指数周期', path: '/cycle-index', icon: 'Histogram' },
+      { id: 'cycle-sentiment', label: '情绪周期', path: '/cycle-sentiment', icon: 'DataLine' },
     ],
   },
   {

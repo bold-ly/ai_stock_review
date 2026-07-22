@@ -143,6 +143,7 @@ onMounted(() => {
   window.addEventListener('dashboard-refresh', onRefreshRequest)
 })
 
+
 onUnmounted(() => {
   window.removeEventListener('dashboard-refresh', onRefreshRequest)
 })
@@ -191,6 +192,8 @@ onUnmounted(() => {
   position: relative;
   border: none;
   min-height: 480px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* 竖向渐变分隔线（左列右侧） */
@@ -225,7 +228,6 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-/* 卡片填满格子 */
 .dashboard-grid-panel .grid-cell :deep(.el-card) {
   height: 100%;
   display: flex;
@@ -235,6 +237,7 @@ onUnmounted(() => {
   box-shadow: none !important;
   transform: none !important;
   min-height: 0;
+  min-width: 0;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.el-card:hover) {
@@ -252,7 +255,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: visible;
+  min-width: 0;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.card-content) {
@@ -260,6 +263,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
 }
 
 .main-grid-panel .grid-cell {
@@ -269,6 +273,7 @@ onUnmounted(() => {
 .main-grid-panel .grid-cell :deep(.chart-container) {
   flex: 1;
   min-height: 260px;
+  min-width: 0;
   height: auto !important;
   display: flex;
   align-items: center;
@@ -291,7 +296,7 @@ onUnmounted(() => {
 
 
 /* 响应式适配 */
-@media (max-width: 768px) {
+@media (max-width: 1400px) {
   .dashboard-main {
     padding: 16px;
   }

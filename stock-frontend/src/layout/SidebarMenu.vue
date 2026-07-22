@@ -76,10 +76,12 @@ const { menuConfig, collapsed, toggleCollapse, getIcon, findMenuItem } = useMenu
 const { addTab } = useTabs()
 
 const activeMenu = computed(() => route.path)
+const emit = defineEmits(['close-drawer'])
 
 function onMenuSelect(index) {
   const item = findMenuItem(index)
   addTab({ path: index, meta: { title: item?.label || index } })
+  emit('close-drawer')
 }
 </script>
 
