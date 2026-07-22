@@ -21,12 +21,33 @@
       </div>
 
       <div class="chart-body">
-        <ShCandlestickChart
-          v-if="chartData.length > 0"
-          :key="activeTab"
-          :data="chartData"
-          :ztPool="ztPool"
-        />
+        <template v-if="chartData.length > 0">
+          <AShareAvgPrice 
+            v-if="activeTab === 'a_avg'"
+            :key="activeTab"
+            :data="chartData"
+          />
+          <ShanghaiIndex
+            v-else-if="activeTab === 'sh000001'"
+            :key="activeTab"
+            :data="chartData"
+          />
+          <ShenzhenIndex
+            v-else-if="activeTab === 'sz399001'"
+            :key="activeTab"
+            :data="chartData"
+          />
+          <StarMarketIndex
+            v-else-if="activeTab === 'kc_index'"
+            :key="activeTab"
+            :data="chartData"
+          />
+          <Star50Index
+            v-else-if="activeTab === 'sh000688'"
+            :key="activeTab"
+            :data="chartData"
+          />
+        </template>
         <div v-else-if="!loading" class="empty-band">暂无数据 (开发中...)</div>
       </div>
     </div>
@@ -36,9 +57,13 @@
 <script setup>
 import { ref, onMounted, onActivated, nextTick } from 'vue'
 import { Histogram } from '@element-plus/icons-vue'
-import ShCandlestickChart from '@/components/index/ShCandlestickChart.vue'
+import AShareAvgPrice from './cycle-tabs/AShareAvgPrice.vue'
+import ShanghaiIndex from './cycle-tabs/ShanghaiIndex.vue'
+import ShenzhenIndex from './cycle-tabs/ShenzhenIndex.vue'
+import StarMarketIndex from './cycle-tabs/StarMarketIndex.vue'
+import Star50Index from './cycle-tabs/Star50Index.vue'
 
-const activeTab = ref('sh000001')
+const activeTab = ref('kc_index') // 默认打开科创指数以展示重构效果
 const loading = ref(false)
 const chartData = ref([])
 const ztPool = ref([])
@@ -106,24 +131,26 @@ onActivated(() => {
 .index-sh-stocks-page {
   padding: 24px;
   min-height: 100vh;
-  background-color: var(--page-bg-color);
+  background: linear-gradient(135deg, var(--page-bg-color) 0%, rgba(30, 40, 60, 0.05) 100%);
 }
 
 .overview-panel {
   background: var(--card-bg-color);
-  border-radius: 12px;
-  border: 1px solid var(--card-border-color);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
   height: calc(100vh - 48px);
-  box-shadow: 0 4px 20px var(--card-shadow-color);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
   overflow: hidden;
 }
 
 .overview-header {
-  padding: 20px 24px 0;
+  padding: 24px 28px 0;
   border-bottom: 1px solid var(--border-color);
-  background: var(--panel-header-bg);
+  background: rgba(var(--panel-header-bg-rgb), 0.5);
 }
 
 .overview-toolbar {
@@ -135,19 +162,19 @@ onActivated(() => {
 .toolbar-left {
   display: flex;
   align-items: flex-end;
-  gap: 24px;
+  gap: 32px;
   width: 100%;
 }
 
 .page-title {
   margin: 0;
   margin-bottom: 12px;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 700;
   color: var(--text-color-primary);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   white-space: nowrap;
 }
 
@@ -160,19 +187,26 @@ onActivated(() => {
 }
 
 .index-tabs :deep(.el-tabs__nav-wrap::after) {
-  display: none;
+  height: 1px;
+  background-color: var(--border-color);
 }
 
 .index-tabs :deep(.el-tabs__item) {
   font-size: 16px;
   height: 48px;
   line-height: 48px;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.index-tabs :deep(.el-tabs__item.is-active) {
+  font-weight: 700;
 }
 
 .chart-body {
   flex: 1;
   min-height: 0;
-  padding: 24px;
+  padding: 24px 28px;
   display: flex;
   flex-direction: column;
 }
