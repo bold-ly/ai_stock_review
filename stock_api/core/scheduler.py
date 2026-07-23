@@ -672,6 +672,261 @@ async def _job_qmt_intraday_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  P3.5.2: A股平均股价分时 — 每 3 分钟（800005 指数）
+# ══════════════════════════════════════════════════════════════
+
+async def _job_avg_price_refresh():
+    """拉取 A股平均股价(800005)分钟K线，更新 limit_timeseries.average_price"""
+    if not _is_trading_time():
+        return
+    try:
+        logger.info("[定时] 开始刷新 A股平均股价分时数据(800005)...")
+        import akshare as ak
+        import pandas as pd
+        from datetime import datetime
+        from stock_ai_system.db_manager_async import get_async_db
+
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%d")
+
+        df = await asyncio.to_thread(
+            ak.index_zh_a_hist_min_em,
+            symbol="800005", period="1",
+            start_date=f"{date_str} 09:30:00",
+            end_date=f"{date_str} 15:00:00",
+        )
+        if df is None or df.empty:
+            logger.warning("[定时] 800005 平均股价分时数据为空")
+            return
+
+        points = []
+        for _, row in df.iterrows():
+            ts = pd.to_datetime(row["时间"])
+            points.append({
+                "trade_date": ts.date(),
+                "time_point": ts.strftime("%H:%M"),
+                "average_price": float(row["收盘"]),
+            })
+
+        db = get_async_db()
+        await db.batch_update_avg_price(points)
+        logger.info(f"[定时] A股平均股价刷新完成: {len(points)} 个时间点")
+    except Exception as e:
+        logger.error(f"[定时] A股平均股价刷新失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.5.3: A股平均股价日K线 — 每日 16:00
+# ══════════════════════════════════════════════════════════════
+
+async def _job_avg_price_daily_kline():
+    """每日拉取A股平均股价(800005)日K线，存入 stock_kline_daily"""
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return
+    try:
+        import akshare as ak
+        import pandas as pd
+        from stock_ai_system.db_manager_async import get_async_db
+        logger.info("[定时] 开始拉取 A股平均股价日K线(800005)...")
+
+        end_date = now.strftime("%Y%m%d")
+        start_date = (now - timedelta(days=100)).strftime("%Y%m%d")
+
+        df = await asyncio.to_thread(
+            ak.index_zh_a_hist, symbol="800005", period="daily",
+            start_date=start_date, end_date=end_date,
+        )
+        if df is None or df.empty:
+            logger.warning("[定时] 800005 日K线数据为空")
+            return
+
+        rows = []
+        prev_close = None
+        for _, row in df.iterrows():
+            date_str = pd.to_datetime(row["日期"]).strftime("%Y-%m-%d")
+            o, h, l, c = float(row["开盘"]), float(row["最高"]), float(row["最低"]), float(row["收盘"])
+            vol = int(row["成交量"])
+            amt = float(row.get("成交额", 0))
+            chg_val = round(c - prev_close, 4) if prev_close else 0
+            chg_pct = round((c - prev_close) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
+            amplitude = round((h - l) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
+            prev_close = c
+            rows.append({
+                "date": date_str, "open": o, "high": h, "low": l, "close": c,
+                "volume": vol, "amount": amt,
+                "amplitude": amplitude, "changePct": chg_pct, "changeVal": chg_val,
+                "turnover": float(row.get("换手率", 0)),
+            })
+
+        db = get_async_db()
+        await db.save_stock_kline_daily_batch("800005", rows)
+        logger.info(f"[定时] 800005 日K线入库完成: {len(rows)} 条")
+    except Exception as e:
+        logger.error(f"[定时] 800005 日K线入库失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.5.4: 四大指数日K线(baostock) — 每日 16:10
+# ══════════════════════════════════════════════════════════════
+
+# (baostock代码, DB存储code)
+BAOSTOCK_INDEX_LIST = [
+    ("sh.000001", "sh000001"),   # 上证指数
+    ("sz.399001", "sz399001"),   # 深成指数
+]
+
+async def _job_baostock_index_kline():
+    """每日拉取四大指数日K线(baostock)，存入 stock_kline_daily"""
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return
+    try:
+        import baostock as bs
+        import pandas as pd
+        from stock_ai_system.db_manager_async import get_async_db
+        logger.info("[定时] 开始拉取四大指数日K线(baostock)...")
+
+        end_date = now.strftime("%Y-%m-%d")
+        start_date = (now - timedelta(days=100)).strftime("%Y-%m-%d")
+
+        def _fetch_all():
+            bs.login()
+            results = {}
+            for bs_code, db_code in BAOSTOCK_INDEX_LIST:
+                rs = bs.query_history_k_data_plus(
+                    code=bs_code,
+                    fields="date,open,high,low,close,volume,amount,pctChg",
+                    start_date=start_date, end_date=end_date,
+                    frequency="d", adjustflag="3",
+                )
+                data_list = []
+                while (rs.error_code == '0') and rs.next():
+                    data_list.append(rs.get_row_data())
+                df = pd.DataFrame(data_list, columns=rs.fields) if data_list else pd.DataFrame()
+                if not df.empty:
+                    for col in ['open','high','low','close','volume','amount','pctChg']:
+                        df[col] = pd.to_numeric(df[col], errors='coerce')
+                results[db_code] = df
+            bs.logout()
+            return results
+
+        all_results = await asyncio.to_thread(_fetch_all)
+        db = get_async_db()
+
+        for db_code, df in all_results.items():
+            if df is None or df.empty:
+                logger.warning(f"[定时] baostock {db_code} 日K线为空")
+                continue
+
+            rows = []
+            prev_close = None
+            for _, row in df.iterrows():
+                o, h, l, c = float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"])
+                vol = int(row.get("volume", 0) or 0)
+                amt = float(row.get("amount", 0) or 0)
+                chg_val = round(c - prev_close, 4) if prev_close else 0
+                amplitude = round((h - l) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
+                prev_close = c
+                rows.append({
+                    "date": str(row["date"]), "open": o, "high": h, "low": l, "close": c,
+                    "volume": vol, "amount": amt,
+                    "amplitude": amplitude, "changePct": float(row.get("pctChg", 0)),
+                    "changeVal": chg_val, "turnover": 0,
+                })
+
+            await db.save_stock_kline_daily_batch(db_code, rows)
+            logger.info(f"[定时] {db_code} 日K线入库完成: {len(rows)} 条")
+    except Exception as e:
+        logger.error(f"[定时] 四大指数日K线入库失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
+#  P3.5.5: 科创指数日K线(QMT) — 每日 16:15
+# ══════════════════════════════════════════════════════════════
+
+QMT_INDEX_LIST = [
+    ("000046.SH", "sh000046"),   # 科创综指
+    ("000688.SH", "sh000688"),   # 科创50
+]
+
+async def _job_qmt_index_kline():
+    """每日拉取科创指数日K线(QMT)，存入 stock_kline_daily"""
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return
+    try:
+        from xtquant import xtdata
+        from stock_ai_system.db_manager_async import get_async_db
+        logger.info("[定时] 开始拉取科创指数日K线(QMT)...")
+
+        end = now.strftime("%Y%m%d")
+        start = (now - timedelta(days=100)).strftime("%Y%m%d")
+
+        for qmt_code, db_code in QMT_INDEX_LIST:
+            try:
+                xtdata.download_history_data(qmt_code, period="1d", start_time=start, end_time=end)
+                data = xtdata.get_market_data_ex(
+                    field_list=["open", "high", "low", "close", "volume", "amount"],
+                    stock_list=[qmt_code], period="1d",
+                    start_time=start, end_time=end,
+                )
+                if not data or qmt_code not in data:
+                    continue
+
+                d = data[qmt_code]
+                closes = list(d.get("close", []))
+                if not closes:
+                    continue
+
+                opens = list(d.get("open", []))
+                highs = list(d.get("high", []))
+                lows = list(d.get("low", []))
+                vols = list(d.get("volume", []))
+                amts = list(d.get("amount", []))
+
+                # QMT 返回的日期索引
+                dates_idx = list(d.get("close", {}).keys()) if isinstance(d.get("close"), dict) else range(len(closes))
+
+                rows = []
+                prev_close = None
+                for i, date_val in enumerate(dates_idx):
+                    if isinstance(date_val, (int, float)):
+                        date_str = str(int(date_val))
+                        if len(date_str) == 8:
+                            date_str = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:]}"
+                    else:
+                        date_str = str(date_val)[:10]
+                    o = float(opens[i]) if i < len(opens) else 0
+                    h = float(highs[i]) if i < len(highs) else 0
+                    l = float(lows[i]) if i < len(lows) else 0
+                    c = float(closes[i])
+                    vol = int(vols[i]) if i < len(vols) else 0
+                    amt = float(amts[i]) if i < len(amts) else 0
+                    chg_val = round(c - prev_close, 4) if prev_close else 0
+                    chg_pct = round((c - prev_close) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
+                    amplitude = round((h - l) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
+                    prev_close = c
+                    rows.append({
+                        "date": date_str, "open": o, "high": h, "low": l, "close": c,
+                        "volume": vol, "amount": amt,
+                        "amplitude": amplitude, "changePct": chg_pct, "changeVal": chg_val,
+                        "turnover": 0,
+                    })
+
+                db = get_async_db()
+                await db.save_stock_kline_daily_batch(db_code, rows)
+                logger.info(f"[定时] QMT {db_code} 日K线入库完成: {len(rows)} 条")
+            except Exception as e:
+                logger.warning(f"[定时] QMT {qmt_code} 日K线获取失败: {e}")
+    except Exception as e:
+        logger.error(f"[定时] 科创指数日K线入库失败: {e}")
+
+
+# ══════════════════════════════════════════════════════════════
 #  P3.5.1: 板块资金博弈分时 — 每 3 分钟 + 启动预热
 # ══════════════════════════════════════════════════════════════
 
@@ -1052,6 +1307,13 @@ def _register_all_jobs():
         replace_existing=True,
     )
     scheduler.add_job(
+        _job_avg_price_refresh,
+        IntervalTrigger(minutes=3),
+        id="avg_price_refresh",
+        name="A股平均股价刷新(800005)",
+        replace_existing=True,
+    )
+    scheduler.add_job(
         _job_theme_rotation_fund_game,
         IntervalTrigger(minutes=3),
         id="theme_rotation_fund_game",
@@ -1169,6 +1431,33 @@ def start_scheduler():
         trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=0),
         id='job_stock_kline_sync',
         name='全市场个股K线入库',
+        replace_existing=True,
+    )
+
+    # A股平均股价日K线（工作日 16:05，等 stock_kline_sync 完成）
+    scheduler.add_job(
+        _job_avg_price_daily_kline,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=5),
+        id='job_avg_price_daily_kline',
+        name='A股平均股价日K线(800005)',
+        replace_existing=True,
+    )
+
+    # 上证指数日K线（工作日 16:10）
+    scheduler.add_job(
+        _job_baostock_index_kline,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=10),
+        id='job_sh_index_daily_kline',
+        name='四大指数日K线(baostock)',
+        replace_existing=True,
+    )
+
+    # 科创指数日K线 QMT（工作日 16:15）
+    scheduler.add_job(
+        _job_qmt_index_kline,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=15),
+        id='job_qmt_index_kline',
+        name='科创指数日K线(QMT)',
         replace_existing=True,
     )
 

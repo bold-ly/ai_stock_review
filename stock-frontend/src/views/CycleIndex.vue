@@ -57,67 +57,80 @@
 <script setup>
 import { ref, onMounted, onActivated, nextTick } from 'vue'
 import { Histogram } from '@element-plus/icons-vue'
+import { getIndexKline } from '@/api/cycleIndex'
 import AShareAvgPrice from './cycle-tabs/AShareAvgPrice.vue'
 import ShanghaiIndex from './cycle-tabs/ShanghaiIndex.vue'
 import ShenzhenIndex from './cycle-tabs/ShenzhenIndex.vue'
 import StarMarketIndex from './cycle-tabs/StarMarketIndex.vue'
 import Star50Index from './cycle-tabs/Star50Index.vue'
 
-const activeTab = ref('kc_index') // 默认打开科创指数以展示重构效果
+const activeTab = ref('a_avg')
 const loading = ref(false)
 const chartData = ref([])
 const ztPool = ref([])
 
-const handleTabClick = () => {
-  fetchMockData()
+const handleTabClick = (tab) => {
+  fetchData(tab.paneName)
 }
 
-const fetchMockData = async () => {
+// Tab名 → DB存储code 映射
+const TAB_TO_CODE = {
+  a_avg:     '800005',    // A股平均股价 (AKShare)
+  sh000001:  'sh000001',  // 上证指数 (baostock)
+  sz399001:  'sz399001',  // 深成指数 (baostock)
+  kc_index:  'sh000046',  // 科创综指 (QMT)
+  sh000688:  'sh000688',  // 科创50 (QMT)
+}
+
+const fetchData = async (tabName) => {
+  const tab = tabName || activeTab.value
   loading.value = true
-  
-  // 模拟网络请求延迟
-  await new Promise(resolve => setTimeout(resolve, 500))
-  
-  // 生成高度仿真的 Mock K线数据
+
+  const code = TAB_TO_CODE[tab]
+  if (code) {
+    try {
+      const res = await getIndexKline(code, 3)
+      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+        chartData.value = res.data
+        loading.value = false
+        return
+      }
+    } catch (e) {
+      console.warn(`获取${tab}K线失败:`, e)
+    }
+    chartData.value = []
+    loading.value = false
+    return
+  }
+
+  // 未匹配的 Tab: Mock 兜底
   const mockData = []
-  const basePrice = activeTab.value === 'a_avg' ? 15 : 
-                    activeTab.value === 'sh000001' ? 3000 : 
-                    activeTab.value === 'sz399001' ? 10000 : 1000;
-  
+  const basePrice = 1000
   let currentPrice = basePrice
   let date = new Date('2023-01-01')
-  
+
   for (let i = 0; i < 150; i++) {
     date.setDate(date.getDate() + 1)
-    if (date.getDay() === 0 || date.getDay() === 6) continue // 跳过周末
-    
+    if (date.getDay() === 0 || date.getDay() === 6) continue
     const open = currentPrice + (Math.random() - 0.5) * (basePrice * 0.02)
     const close = open + (Math.random() - 0.5) * (basePrice * 0.03)
     const high = Math.max(open, close) + Math.random() * (basePrice * 0.01)
     const low = Math.min(open, close) - Math.random() * (basePrice * 0.01)
     const vol = Math.floor(Math.random() * 100000000) + 50000000
-    const amt = vol * currentPrice
-    
     mockData.push({
       date: date.toISOString().split('T')[0],
-      open: open.toFixed(2),
-      close: close.toFixed(2),
-      high: high.toFixed(2),
-      low: low.toFixed(2),
-      vol: vol,
-      amt: amt
+      open: open.toFixed(2), close: close.toFixed(2),
+      high: high.toFixed(2), low: low.toFixed(2),
+      vol: vol, amt: vol * currentPrice,
     })
-    
     currentPrice = close
   }
-  
   chartData.value = mockData
-  ztPool.value = [] // 假数据暂时无需连板池
   loading.value = false
 }
 
 onMounted(() => {
-  fetchMockData()
+  fetchData(activeTab.value)
 })
 
 onActivated(() => {

@@ -226,6 +226,8 @@ class AsyncDatabaseManager:
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 trade_date DATE NOT NULL, time_point TIME NOT NULL,
                 limit_up_count INT, limit_down_count INT,
+                average_price DECIMAL(12, 4) DEFAULT 0,
+                up_count INT DEFAULT 0, down_5_count INT DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_time (trade_date, time_point),
                 INDEX idx_trade_date (trade_date)
@@ -738,6 +740,10 @@ class AsyncDatabaseManager:
             "ALTER TABLE hot_sectors ADD COLUMN main_outflow DECIMAL(20,2) DEFAULT 0 AFTER main_inflow",
             "ALTER TABLE concept_board_daily ADD COLUMN main_inflow DECIMAL(20,2) DEFAULT 0 AFTER net_money_flow",
             "ALTER TABLE concept_board_daily ADD COLUMN main_outflow DECIMAL(20,2) DEFAULT 0 AFTER main_inflow",
+            # limit_timeseries 补充列（兼容旧表结构）
+            "ALTER TABLE limit_timeseries ADD COLUMN average_price DECIMAL(12,4) DEFAULT 0",
+            "ALTER TABLE limit_timeseries ADD COLUMN up_count INT DEFAULT 0",
+            "ALTER TABLE limit_timeseries ADD COLUMN down_5_count INT DEFAULT 0",
         ]
         for stmt in alter_statements:
             try:
@@ -1231,7 +1237,7 @@ class AsyncDatabaseManager:
                            ON DUPLICATE KEY UPDATE 
                            limit_up_count=new.limit_up_count,
                            limit_down_count=new.limit_down_count,
-                           average_price=new.average_price,
+                           average_price=IF(new.average_price > 0, new.average_price, average_price),
                            up_count=new.up_count,
                            down_5_count=new.down_5_count""",
                         rows,
@@ -1240,6 +1246,30 @@ class AsyncDatabaseManager:
             return True
         except Exception as e:
             logger.error(f"保存涨跌停分时数据错误: {e}")
+            return False
+
+    async def batch_update_avg_price(self, points: list) -> bool:
+        """批量更新 limit_timeseries 的 average_price（纯 UPDATE，不碰其他列）
+
+        用于 A股平均股价定时任务(880003)，与采样器的 limit_up/down 写入互不干扰
+        """
+        if not points:
+            return False
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO limit_timeseries
+                           (trade_date, time_point, average_price)
+                           VALUES (%(trade_date)s, %(time_point)s, %(average_price)s)
+                           ON DUPLICATE KEY UPDATE
+                           average_price = VALUES(average_price)""",
+                        points,
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"批量更新平均股价失败: {e}")
             return False
 
     async def get_limit_timeseries(self, trade_date: date = None) -> list:

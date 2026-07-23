@@ -1150,5 +1150,45 @@ class ShIndexService:
             "totalDays": total_days,
         }
 
+    async def get_avg_price_kline(self, months: int = 3) -> list:
+        """获取A股平均股价(800005)日K线，用于指数周期页面"""
+        from datetime import datetime, timedelta
+        logger.info(f"获取 A股平均股价日K线: {months} 个月")
+        end = datetime.now().strftime("%Y-%m-%d")
+        start = (datetime.now() - timedelta(days=months * 31)).strftime("%Y-%m-%d")
+        db = self.db_manager
+        if not db:
+            return []
+        rows = await db.get_stock_kline_daily("800005", start, end)
+        return [{
+            "date": r.get("date", ""),
+            "open": str(r.get("open", 0)),
+            "close": str(r.get("close", 0)),
+            "high": str(r.get("high", 0)),
+            "low": str(r.get("low", 0)),
+            "vol": int(r.get("volume", 0) or 0),
+            "amt": int(r.get("amount", 0) or 0),
+        } for r in rows]
+
+    async def get_index_kline(self, code: str, months: int = 3) -> list:
+        """获取指定指数日K线（通用），用于指数周期页面"""
+        from datetime import datetime, timedelta
+        logger.info(f"获取指数日K线: code={code}, months={months}")
+        end = datetime.now().strftime("%Y-%m-%d")
+        start = (datetime.now() - timedelta(days=months * 31)).strftime("%Y-%m-%d")
+        db = self.db_manager
+        if not db:
+            return []
+        rows = await db.get_stock_kline_daily(code, start, end)
+        return [{
+            "date": r.get("date", ""),
+            "open": str(r.get("open", 0)),
+            "close": str(r.get("close", 0)),
+            "high": str(r.get("high", 0)),
+            "low": str(r.get("low", 0)),
+            "vol": int(r.get("volume", 0) or 0),
+            "amt": int(r.get("amount", 0) or 0),
+        } for r in rows]
+
 
 sh_index_service = ShIndexService()

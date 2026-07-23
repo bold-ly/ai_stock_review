@@ -573,78 +573,8 @@ class SentimentService:
             df_down = await asyncio.to_thread(fetch_down)
             down_count = len(df_down) if df_down is not None and not df_down.empty else 0
 
-            # 获取算术平均价和全市场上涨家数
-            average_price = 0.0
-            total_up_count = 0
-            down_5_count = 0
-            try:
-                # 尝试通过 QMT xtdata 获取所有股票算术平均价
-                success_qmt = False
-                try:
-                    def fetch_xtdata():
-                        from xtquant import xtdata
-                        if xtdata is not None:
-                            all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
-                            if all_stocks:
-                                return xtdata.get_full_tick(all_stocks)
-                        return None
-                    
-                    full_ticks = await asyncio.to_thread(fetch_xtdata)
-                    if full_ticks:
-                        prices = []
-                        up_cnt = 0
-                        down5 = 0
-                        for t in full_ticks.values():
-                            lp = t.get('lastPrice', 0)
-                            lc = t.get('lastClose', 0)
-                            if lp > 0:
-                                prices.append(lp)
-                            if lp > 0 and lc > 0:
-                                pct = (lp - lc) / lc * 100
-                                if pct > 0:
-                                    up_cnt += 1
-                                if pct <= -5.0:
-                                    down5 += 1
-                        
-                        if prices:
-                            average_price = round(sum(prices) / len(prices), 2)
-                            total_up_count = up_cnt
-                            down_5_count = down5
-                            success_qmt = True
-                except Exception:
-                    pass
-                
-                # 如果 QMT 没有开启，使用东方财富 API 兜底
-                if not success_qmt:
-                    try:
-                        import requests
-                        def fetch_em():
-                            headers = {
-                                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                                "Referer": "https://quote.eastmoney.com/"
-                            }
-                            url = "https://push2.eastmoney.com/api/qt/ulist.np/get?secids=1.000001&fields=f2,f104,f105"
-                            resp = requests.get(url, headers=headers, timeout=5)
-                            return resp.json()
-                        data = await asyncio.to_thread(fetch_em)
-                        diff = data.get("data", {}).get("diff", [])
-                        if diff:
-                            item = diff[0]
-                            f2_val = item.get("f2", 0)
-                            if f2_val > 100000:
-                                f2_val = f2_val / 100.0
-                            
-                            if f2_val > 0:
-                                average_price = round(f2_val, 2)
-                                
-                            f104 = item.get("f104", 0)
-                            if f104 > 0:
-                                total_up_count = int(f104)
-                    except Exception as e:
-                        logger.warning(f"东方财富 API 获取大盘数据失败: {e}")
-                    
-            except Exception as e:
-                logger.warning(f"分时采样获取大盘指标失败: {e}")
+            # average_price / up_count / down_5_count 由 _job_avg_price_refresh (3min) 独立写入
+            # 采样器只负责涨停/跌停数量（30s高频）
 
             now = datetime.now()
             time_label = now.strftime("%H:%M")
@@ -652,12 +582,12 @@ class SentimentService:
                 "time": time_label,
                 "limit_up_count": up_count,
                 "limit_down_count": down_count,
-                "average_price": average_price,
-                "up_count": total_up_count,
-                "down_5_count": down_5_count,
+                "average_price": 0,
+                "up_count": 0,
+                "down_5_count": 0,
             }
             async_db = get_async_db()
             await async_db.save_limit_timeseries([point], now.date())
-            logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count} 均价{average_price} 上涨{total_up_count} 大跌{down_5_count}")
+            logger.debug(f"分时采样: {time_label} 涨停{up_count} 跌停{down_count} (均价/上涨/大跌由定时任务独立管理)")
         except Exception as e:
             logger.warning(f"分时采样数据获取失败: {e}")

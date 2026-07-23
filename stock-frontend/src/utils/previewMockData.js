@@ -72,6 +72,29 @@ export const mockSectorFlowArray = [
   { sectorName: 'AI算力', netMoneyFlow: 9000, rank: 2, limitUpCount: 3, coreLeaders: [{name: '工业富联', changePct: 3}] },
 ]
 
+// 10. A股平均股价日K线 (800005)
+const _genAvgPriceKlineMock = () => {
+  const data = []
+  let close = 26.0
+  for (let i = 60; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i)
+    if (d.getDay() === 0 || d.getDay() === 6) continue
+    const open = close + (Math.random() - 0.5) * 0.5
+    close = open + (Math.random() - 0.5) * 0.8
+    const high = Math.max(open, close) + Math.random() * 0.3
+    const low = Math.min(open, close) - Math.random() * 0.3
+    data.push({
+      date: d.toISOString().split('T')[0],
+      open: open.toFixed(2), close: close.toFixed(2),
+      high: high.toFixed(2), low: low.toFixed(2),
+      vol: Math.floor(Math.random() * 2e9 + 5e8),
+      amt: Math.floor(Math.random() * 5e12 + 1e12),
+    })
+  }
+  return data
+}
+export const mockAvgPriceKline = _genAvgPriceKlineMock()
+
 export function getMockDataForUrl(url) {
   let mock = null
   if (url.includes('/api/v1/news/ai-overview')) mock = mockNewsAnalysis
@@ -85,7 +108,8 @@ export function getMockDataForUrl(url) {
   else if (url.includes('/api/v1/hot-sectors/dates')) mock = ['2026-07-17', '2026-07-16']
   else if (url.includes('/api/v1/hot-sectors/trend')) mock = { '2026-07-17': mockSectorFlowArray, '2026-07-16': mockSectorFlowArray }
   else if (url.includes('hot-sectors/analysis') || url.includes('sector-flow')) mock = mockSectorFlowArray
-  
+  else if (url.includes('avg-price-kline')) mock = mockAvgPriceKline
+
   if (mock) {
     return mock
   }

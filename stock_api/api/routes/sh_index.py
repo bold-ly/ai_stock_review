@@ -163,3 +163,42 @@ async def get_sh_index_spot():
     except Exception as e:
         logger.error(f"获取实时行情失败: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"获取实时行情失败: {str(e)}")
+
+
+@router.get("/avg-price-kline", response_model=BaseResponse)
+async def get_avg_price_kline(
+    months: int = Query(3, description="查询月数", ge=1, le=12),
+):
+    """获取A股平均股价(800005)日K线数据"""
+    try:
+        data = await sh_index_service.get_avg_price_kline(months=months)
+        return BaseResponse(
+            success=True,
+            message=f"获取成功，共 {len(data)} 条",
+            data=data,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取A股平均股价K线失败: {str(e)}")
+
+
+# 支持的指数代码
+INDEX_KLINE_CODES = {"sh000001", "sz399001", "sh000046", "sh000688", "800005"}
+
+
+@router.get("/kline/{code}", response_model=BaseResponse)
+async def get_index_kline(
+    code: str,
+    months: int = Query(3, description="查询月数", ge=1, le=12),
+):
+    """获取指定指数日K线数据 (sh000001/sz399001/sh000680/sh000688/800005)"""
+    if code not in INDEX_KLINE_CODES:
+        raise HTTPException(status_code=400, detail=f"不支持的指数代码: {code}")
+    try:
+        data = await sh_index_service.get_index_kline(code, months=months)
+        return BaseResponse(
+            success=True,
+            message=f"获取成功，共 {len(data)} 条",
+            data=data,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取指数K线失败: {str(e)}")
