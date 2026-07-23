@@ -476,6 +476,7 @@ class SentimentService:
             total_amount = float(r.get('total_amount') or 0)  # 单位：亿元
             items.append({
                 'date': date_str,
+                'sentimentScore': float(r.get('sentiment_score') or 0),
                 'upCount': int(r.get('limit_up_count') or 0),
                 'downCount': int(r.get('limit_down_count') or 0),
                 'heightCount': int(r.get('max_continuous_board') or 0),
@@ -483,8 +484,8 @@ class SentimentService:
                 'streakCount': two + three + high,
                 'streakSuccessRate': float(r.get('continuous_board_rate') or 0),
                 'brokenRate': float(r.get('bomb_rate') or 0),
-                'marketUpCount': int(r.get('mkt_up') or 0),
-                'marketDownCount': int(r.get('mkt_down') or 0),
+                'marketUpCount': int(r.get('dist_up') or r.get('mkt_up') or 0),
+                'marketDownCount': int(r.get('dist_down') or r.get('mkt_down') or 0),
                 'volume': round(total_amount / 1000, 2),  # 亿 -> 千亿
                 'marketUpRate': round(float(r.get('change_pct') or 0), 2),  # 上证指数日涨跌幅%
                 'sma5MarketUp': 0.0,

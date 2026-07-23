@@ -1170,11 +1170,13 @@ class AsyncDatabaseManager:
             sql = """
                 SELECT
                     ms.trade_date,
+                    ms.sentiment_score,
                     ms.limit_up_count, ms.limit_down_count,
                     ms.max_continuous_board, ms.continuous_board_rate, ms.bomb_rate,
                     lbs.bomb_count, lbs.two_board, lbs.three_board, lbs.high_board,
                     qmm.total_amount, qmm.up_count AS mkt_up, qmm.down_count AS mkt_down,
-                    sik.change_pct
+                    sik.change_pct,
+                    md.total_up AS dist_up, md.total_down AS dist_down
                 FROM (
                     SELECT trade_date, MAX(trade_time) AS mt
                     FROM market_sentiment
@@ -1199,6 +1201,11 @@ class AsyncDatabaseManager:
                 LEFT JOIN qmt_market_metrics qmm
                     ON qmm.trade_date = q.trade_date AND qmm.trade_time = q.mt
                 LEFT JOIN sh_index_kline sik ON sik.trade_date = ms.trade_date
+                LEFT JOIN market_distribution md ON md.trade_date = ms.trade_date
+                    AND md.trade_time = (
+                        SELECT MAX(trade_time) FROM market_distribution
+                        WHERE trade_date = ms.trade_date
+                    )
                 ORDER BY ms.trade_date ASC
             """
             async with self.pool.acquire() as conn:
