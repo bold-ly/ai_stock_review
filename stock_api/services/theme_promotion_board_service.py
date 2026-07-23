@@ -146,52 +146,31 @@ class ThemePromotionBoardService:
     # ── 新增构建方法 ───────────────────────────────────────────
 
     async def _build_market_sentiment(self, trade_date: str) -> dict:
-        """从涨停/跌停/炸板池计算全市场情绪（仅读本地 DB，不发起外部请求）"""
+        """读取 market_sentiment 表（唯一权威情绪分，调度器每1分钟计算）"""
         try:
-            # 涨停池（已有 zt_pool 表）
-            zt_rows = await self._echelon._get_zt_pool_from_db(trade_date)
-            limit_up = len(zt_rows) if zt_rows else 0
+            from datetime import datetime
+            from stock_ai_system.db_manager_async import get_async_db
 
-            # 跌停池 — 读 dt_pool 表（由 scheduler _job_dt_pool_refresh 维护）
-            limit_down = 0
-            try:
-                from services.sh_index_service import sh_index_service
-                dt_rows = await sh_index_service._get_dt_pool_from_db(trade_date)
-                limit_down = len(dt_rows) if dt_rows else 0
-            except Exception:
-                pass
+            date_obj = datetime.strptime(trade_date, "%Y-%m-%d").date()
+            db = get_async_db()
+            row = await db.get_market_sentiment(trade_date=date_obj)
 
-            # 炸板池 — 读 zb_pool 表（由 scheduler _job_zb_pool_refresh 维护）
-            bomb_count = 0
-            try:
-                from services.sh_index_service import sh_index_service
-                zb_rows = await sh_index_service._get_zb_pool_from_db(trade_date)
-                bomb_count = len(zb_rows) if zb_rows else 0
-            except Exception:
-                pass
+            sentiment_score = float(row.get("sentiment_score", 0)) if row else 0
+            limit_up = int(row.get("limit_up_count", 0)) if row else 0
+            limit_down = int(row.get("limit_down_count", 0)) if row else 0
+            bomb_rate_val = float(row.get("bomb_rate", 0)) if row else 0
+            max_board = int(row.get("max_continuous_board", 0)) if row else 0
 
-            total_attempts = limit_up + bomb_count
-            bomb_rate = f"{round(bomb_count / total_attempts * 100)}%" if total_attempts > 0 else "0%"
-
-            max_board = max(
-                (int(r.get("boardCount", 0) or r.get("连板数", 0) or r.get("board_count", 0) or 0) for r in (zt_rows or [])),
-                default=0,
-            )
+            text = "过热" if sentiment_score > 80 else ("偏热" if sentiment_score > 60 else ("偏冷" if sentiment_score < 30 else "适中"))
             height = f"{max_board}板" if max_board > 0 else "—"
-
-            # 情绪指数(0-100)
-            up_part = (limit_up / max(limit_up, 1)) * 50
-            bomb_part = (1 - bomb_count / max(total_attempts, 1)) * 30
-            board_part = (max_board / max(max_board, 1)) * 20
-            value = round(min(100, up_part + bomb_part + board_part), 2)
-            text = "偏热" if value > 60 else ("适中" if value > 40 else "偏冷")
+            bomb_rate = f"{bomb_rate_val:.2f}%" if bomb_rate_val else "0%"
 
             return {
-                "value": value, "text": text, "limitUpCount": limit_up,
+                "value": sentiment_score, "text": text, "limitUpCount": limit_up,
                 "limitDownCount": limit_down, "brokenRate": bomb_rate, "height": height,
             }
         except Exception as e:
-            logger.warning(f"计算市场情绪失败: {e}")
+            logger.warning(f"读取全市场情绪失败: {e}")
             return {"value": 0, "text": "—", "limitUpCount": 0, "limitDownCount": 0, "brokenRate": "0%", "height": "—"}
 
     async def _build_today_hot(self, trade_date: str, rankings: list) -> list:

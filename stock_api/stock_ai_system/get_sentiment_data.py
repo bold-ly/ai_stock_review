@@ -223,40 +223,38 @@ def get_max_continuous_board(retry_count: int = 3):
     return 0
 
 
-def calculate_sentiment_score(limit_up_count, continuous_board_rate, yesterday_change, bomb_rate):
+def calculate_sentiment_score(limit_up_count, continuous_board_rate, yesterday_change, bomb_rate, up_ratio=0.0):
     """
     计算情绪分
-    
-    公式：涨停数量 30% + 连板晋级率 25% + 昨日涨停表现 25% - 炸板率 20%
+
+    公式：涨停数 25% + 上涨占比 20% + 连板晋级率 20% + 昨日涨停表现 20% - 炸板率 15%
     映射到 0-100℃
-    
+
     参数:
         limit_up_count: 涨停数量
         continuous_board_rate: 连板晋级率 (0-100)
         yesterday_change: 昨日涨停今日平均涨跌幅 (-10 到 10)
         bomb_rate: 炸板率 (0-100)
-    
+        up_ratio: 全市场上涨家数占比 (0-100)，如78%传78
+
     返回:
         情绪分 (0-100)
     """
-    # 归一化涨停数量 (假设100只涨停为满分)
+    # 归一化涨停数量 (100只涨停为满分)
     limit_up_score = min(limit_up_count / 100 * 100, 100)
-    
-    # 归一化昨日涨停表现 (假设5%为满分)
+    # 归一化昨日涨停表现 (5%为满分)
     yesterday_score = min(max(yesterday_change / 5 * 100, 0), 100)
-    
-    # 计算加权分数
+    # 上涨占比直接使用 (已在0-100范围)
+
     score = (
-        limit_up_score * 0.30 +
-        continuous_board_rate * 0.25 +
-        yesterday_score * 0.25 -
-        bomb_rate * 0.20
+        limit_up_score * 0.25 +
+        up_ratio * 0.20 +
+        continuous_board_rate * 0.20 +
+        yesterday_score * 0.20 -
+        bomb_rate * 0.15
     )
-    
-    # 确保在0-100范围内
-    score = max(0, min(100, score))
-    
-    return round(score, 1)
+
+    return round(max(0, min(100, score)), 1)
 
 
 def get_limit_up_down_timeseries(retry_count: int = 3):
@@ -510,13 +508,24 @@ def get_market_sentiment(retry_count: int = 3):
         print(f"  无法计算连板晋级率和炸板率")
     print()
     
-    # 6. 计算情绪分
+    # 6. 获取上涨家数占比 (market_distribution 表，调度器每1分钟写入)
+    up_ratio = 0.0
+    try:
+        dist_db = db_manager.get_market_distribution()
+        if dist_db:
+            up_ratio = float(dist_db.get('up_ratio', 0))
+            print(f"  上涨占比: {up_ratio}%")
+    except Exception:
+        pass
+
+    # 7. 计算情绪分
     print("【计算】情绪分")
     sentiment_score = calculate_sentiment_score(
         limit_up_count,
         continuous_board_rate,
         yesterday_avg_change,
-        bomb_rate
+        bomb_rate,
+        up_ratio,
     )
     print(f"  情绪分: {sentiment_score}℃")
     print()
