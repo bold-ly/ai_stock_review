@@ -117,25 +117,25 @@ async def get_limit_board_effect(retry_count: int = 3) -> Optional[Dict[str, Any
 
     for _, row in df_perf.iterrows():
         chg = row["change_pct"]
-        if chg < -10:
+        if chg <= -10:
             distribution["down_10"] += 1
-        elif chg < -8:
+        elif chg <= -8:
             distribution["down_8"] += 1
-        elif chg < -6:
+        elif chg <= -6:
             distribution["down_6"] += 1
-        elif chg < -4:
+        elif chg <= -4:
             distribution["down_4"] += 1
-        elif chg < -2:
-            distribution["down_2"] += 1
         elif chg < 0:
+            distribution["down_2"] += 1
+        elif chg == 0:
             distribution["flat"] += 1
-        elif chg < 2:
+        elif chg <= 2:
             distribution["up_2"] += 1
-        elif chg < 4:
+        elif chg <= 4:
             distribution["up_4"] += 1
-        elif chg < 6:
+        elif chg <= 6:
             distribution["up_6"] += 1
-        elif chg < 8:
+        elif chg <= 8:
             distribution["up_8"] += 1
         else:
             distribution["up_10"] += 1

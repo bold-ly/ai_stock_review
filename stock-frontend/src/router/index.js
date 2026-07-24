@@ -103,12 +103,12 @@ const routes = [
         meta: { title: '每日数据', icon: 'DataBoard', category: '资金' },
       },
       // ===== 周期 =====
-      {
-        path: 'index-sh-stocks',
-        name: 'IndexShStocks',
-        component: () => import('@/views/IndexShStocks.vue'),
-        meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '周期' },
-      },
+      // {
+      //   path: 'index-sh-stocks',
+      //   name: 'IndexShStocks',
+      //   component: () => import('@/views/IndexShStocks.vue'),
+      //   meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '周期' },
+      // },
       {
         path: 'cycle-index',
         name: 'CycleIndex',

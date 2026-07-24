@@ -35,7 +35,7 @@
       <div class="main-grid">
         <div class="grid-col sector-col">
           <div class="panel-header">
-            <span class="panel-title">版块统计</span>
+            <span class="panel-title">板块统计</span>
           </div>
           <div class="col-body">
             <div v-if="sectorTags.length" class="tags-grid">

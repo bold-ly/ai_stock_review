@@ -365,9 +365,15 @@ function updateChartDaily(indexData, sentCycleData) {
   const indices = allDates.map(d => indexMap[d] !== undefined ? indexMap[d] : null)
   const sentiments = allDates.map(d => sentMap[d] !== undefined ? sentMap[d] : null)
 
-  // Calculate exactly 3 middle points to show on the x-axis, plus min/max handled by echarts natively
+  // Calculate more points to show on the x-axis, e.g. every 8-10 points
   const L = allDates.length - 1
-  const showIndices = L > 0 ? [Math.floor(L * 0.25), Math.floor(L * 0.5), Math.floor(L * 0.75)] : []
+  const step = Math.max(1, Math.floor(L / 7))
+  const showIndices = []
+  if (L > 0) {
+    for (let i = step; i < L; i += step) {
+      showIndices.push(i)
+    }
+  }
 
   chartInstance.setOption({
     xAxis: { 
@@ -376,7 +382,7 @@ function updateChartDaily(indexData, sentCycleData) {
         interval: (index) => showIndices.includes(index),
         showMinLabel: true,
         showMaxLabel: true,
-        hideOverlap: false
+        hideOverlap: true
       }
     },
     series: [{ data: indices }, { data: sentiments }]

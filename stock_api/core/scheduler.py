@@ -1307,6 +1307,7 @@ def start_scheduler():
     scheduler.add_job(
         _job_unified_indices_kline,
         trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=5),
+        misfire_grace_time=300,
         id='job_unified_indices_kline',
         name='五大指数日K线(akshare降级)',
         replace_existing=True,

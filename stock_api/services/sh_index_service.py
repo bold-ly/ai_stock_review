@@ -1061,93 +1061,40 @@ class ShIndexService:
         zt_date: Optional[str] = None,
         keyword: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """
-        获取 K 线页面完整数据（默认上证指数，支持 keyword 搜索个股）
-
-        返回:
-            {
-                "kline": [...],
-                "spot": {...},
-                "ztPool": [...],
-                "summary": {...},
-                "symbol": str,
-                "symbolName": str,
-                "symbolType": "index" | "stock",
-            }
-        """
+        """获取 K 线页面完整数据（默认上证指数，支持 keyword 搜索个股）"""
         resolved = self._resolve_keyword(keyword)
         if resolved is None:
-            return {
-                "kline": [],
-                "spot": None,
-                "ztPool": [],
-                "summary": {
-                    "latestClose": 0,
-                    "changeVal": 0,
-                    "changePct": 0,
-                    "totalDays": 0,
-                },
-                "symbol": None,
-                "symbolName": (keyword or "").strip(),
-                "symbolType": None,
-            }
+            return {"kline": [], "spot": None, "ztPool": [],
+                    "summary": {"latestClose": 0, "changeVal": 0, "changePct": 0, "totalDays": 0},
+                    "symbol": None, "symbolName": (keyword or "").strip(), "symbolType": None}
 
+        # K 线 + 实时行情并行拉取
         if resolved["use_index_api"]:
-            kline_data = await self.get_kline_history(start_date, end_date)
-            spot_data = await self.get_realtime_spot()
-        else:
-            kline_data = await self.get_stock_kline_history(
-                resolved["code"], start_date, end_date
+            kline_data, spot_data = await asyncio.gather(
+                self.get_kline_history(start_date, end_date),
+                self.get_realtime_spot(),
             )
+        else:
+            kline_data = await self.get_stock_kline_history(resolved["code"], start_date, end_date)
             spot_data = None
 
-        # 涨停热点默认用最新 K 线日期（市场维度，与个股无关）
-        if zt_date is None:
-            if kline_data:
-                zt_date = kline_data[-1]["date"]
-            else:
-                zt_date = datetime.now().strftime("%Y-%m-%d")
-        zt_pool = await self.get_zt_pool(zt_date)
+        # 涨停热点（默认 end_date）
+        zt_pool = await self.get_zt_pool(zt_date or end_date)
 
-        summary = self._build_summary(kline_data, spot_data)
-
-        return {
-            "kline": kline_data,
-            "spot": spot_data,
-            "ztPool": zt_pool,
-            "summary": summary,
-            "symbol": resolved["code"],
-            "symbolName": resolved["name"],
-            "symbolType": resolved["type"],
-        }
-
-    def _build_summary(
-        self,
-        kline_data: List[Dict[str, Any]],
-        spot_data: Optional[Dict[str, Any]],
-    ) -> Dict[str, Any]:
-        """构建顶部卡片统计摘要"""
+        # 内联构建摘要
         total_days = len(kline_data)
-
         if spot_data:
-            latest_close = spot_data.get("latestPrice", 0)
-            change_val = spot_data.get("changeVal", 0)
-            change_pct = spot_data.get("changePct", 0)
+            latest_close, change_val, change_pct = spot_data.get("latestPrice", 0), spot_data.get("changeVal", 0), spot_data.get("changePct", 0)
         elif kline_data:
             latest = kline_data[-1]
-            latest_close = latest.get("close", 0)
-            change_val = latest.get("changeVal", 0)
-            change_pct = latest.get("changePct", 0)
+            latest_close, change_val, change_pct = latest.get("close", 0), latest.get("changeVal", 0), latest.get("changePct", 0)
         else:
-            latest_close = 0
-            change_val = 0
-            change_pct = 0
+            latest_close = change_val = change_pct = 0
 
         return {
-            "latestClose": latest_close,
-            "changeVal": change_val,
-            "changePct": change_pct,
-            "totalDays": total_days,
+            "kline": kline_data, "spot": spot_data, "ztPool": zt_pool,
+            "summary": {"latestClose": latest_close, "changeVal": change_val, "changePct": change_pct, "totalDays": total_days},
+            "symbol": resolved["code"], "symbolName": resolved["name"], "symbolType": resolved["type"],
         }
 
     async def get_avg_price_kline(self, months: int = 3) -> list:

@@ -171,6 +171,8 @@ function buildXAxis(dates, { showLabel = true } = {}) {
       fontSize: 13,
       fontWeight: 600,
       margin: 12,
+      interval: Math.max(1, Math.floor(dates.length / 8)), // 强制显示约 8 个日期标签
+      hideOverlap: true,
     },
     axisLine: buildSentimentAxisLine(axisStyle),
     axisTick: {
