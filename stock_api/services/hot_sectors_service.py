@@ -56,15 +56,15 @@ class HotSectorsService:
             result = await self.db_manager.get_concept_board_daily(
                 trade_date=target_date, limit=limit
             )
-            
-            # 2. fallback: 概念板块快照 (基于东方财富)
+
+            # 2. fallback: concept_board_snapshot（旧版DB缓存）
             if not result:
                 result = await self.db_manager.get_concept_board_snapshot(
                     trade_date=target_date, limit=limit
                 )
 
+            # 补充领涨/领跌股 + 强度（纯DB读，不触发外部API）
             if result:
-                # 补充领涨/领跌股信息
                 leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
                 if leader_map:
                     for item in result:
@@ -76,36 +76,8 @@ class HotSectorsService:
                             item["leaderStock"] = stocks["leaderStocks"][0]["name"]
                             item["leaderCode"] = stocks["leaderStocks"][0]["code"]
                             item["leaderChange"] = stocks["leaderStocks"][0]["changePct"]
-
-                # 补充计算强度
                 self._enrich_strength(result)
-
-            # 3. 终极 fallback: 强制回源东方财富原生接口 (不再降级读取同花顺 hot_sectors)
-            if not result and target_date == datetime.now().date():
-                from stock_ai_system.eastmoney_api import fetch_board_multi_day, fetch_all_boards_leader_laggard
-                logger.info("本地无今日板块数据，实时穿透回源东方财富接口保证名称纯正...")
-                api_res = await fetch_board_multi_day()
-                
-                if api_res and api_res.get("items"):
-                    items = api_res["items"]
-                    # 并发补充领涨股
-                    leader_map = await fetch_all_boards_leader_laggard(items, max_workers=5)
-                    for item in items:
-                        code = item.get("sectorCode", "")
-                        stocks = leader_map.get(code, {})
-                        item["leaderStocks"] = stocks.get("leaderStocks", [])
-                        item["laggardStocks"] = stocks.get("laggardStocks", [])
-                        if item["leaderStocks"]:
-                            item["leaderStock"] = item["leaderStocks"][0]["name"]
-                            item["leaderCode"] = item["leaderStocks"][0]["code"]
-                            item["leaderChange"] = item["leaderStocks"][0]["changePct"]
-                    
-                    self._enrich_strength(items)
-                    result = items[:limit]
-
-            # 动态实时重算涨停家数，避免 DB 中遗留由旧 Bug 字典算出的 0 家
-            if result:
-                await self._enrich_limit_up_counts(result)
+            # 无数据时直接返回空，不再回源实时API（调度器每3分钟自动入库）
 
             return result
         except Exception as e:
@@ -396,18 +368,7 @@ class HotSectorsService:
             except Exception as e:
                 logger.warning(f"从 DB 获取涨停股失败: {e}")
 
-            # 2. DB 为空时回退到 AKShare
-            if not zt_codes:
-                import asyncio as _asyncio
-                zt_stocks = await _asyncio.to_thread(get_ztgc_today)
-                if not zt_stocks:
-                    logger.info("涨停池为空（非交易时间或API异常），涨停家数均为 0")
-                    for item in items:
-                        item["limitUpCount"] = 0
-                    return
-                zt_codes = [str(s.get("代码", "")).strip() for s in zt_stocks if s.get("代码")]
-                logger.info(f"涨停家数聚合: 从 AKShare 获取 {len(zt_codes)} 只涨停股")
-
+            # DB 为空说明涨停池尚未入库（调度器 _job_hot_sector_growth 每5分钟写入）
             if not zt_codes:
                 for item in items:
                     item["limitUpCount"] = 0

@@ -43,7 +43,7 @@ class QMTService:
         self._http_client = None
 
         if self._remote_url:
-            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxies={"all://": None})
+            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxy=None)
             self._is_remote = True
             logger.info(f"QMTService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
         else:

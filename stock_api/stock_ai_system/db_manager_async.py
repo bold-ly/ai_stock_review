@@ -1244,7 +1244,7 @@ class AsyncDatabaseManager:
                            ON DUPLICATE KEY UPDATE 
                            limit_up_count=new.limit_up_count,
                            limit_down_count=new.limit_down_count,
-                           average_price=IF(new.average_price > 0, new.average_price, average_price),
+                           average_price=IF(new.average_price > 0, new.average_price, limit_timeseries.average_price),
                            up_count=new.up_count,
                            down_5_count=new.down_5_count""",
                         rows,

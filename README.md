@@ -1,4 +1,4 @@
-# 股市复盘系统 (A-Stock Market Dashboard)
+# 开宝乐 (A-Stock Market Dashboard)
 
 基于 Vue3 + Element Plus + FastAPI 技术栈开发的专业A股市场复盘系统，提供实时市场数据分析、情绪监控和投资决策支持。
 

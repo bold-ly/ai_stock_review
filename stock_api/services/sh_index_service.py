@@ -1186,7 +1186,7 @@ class ShIndexService:
             "close": str(r.get("close", 0)),
             "high": str(r.get("high", 0)),
             "low": str(r.get("low", 0)),
-            "vol": int(r.get("volume", 0) or 0),
+            "vol": int(r.get("volume") or r.get("amount") or 0),
             "amt": int(r.get("amount", 0) or 0),
         } for r in rows]
 

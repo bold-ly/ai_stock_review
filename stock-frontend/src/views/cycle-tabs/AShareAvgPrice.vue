@@ -60,7 +60,7 @@ const renderChart = () => {
       parseFloat(item.low),
       parseFloat(item.high)
     ])
-    volumes.push([index, item.vol, item.close > item.open ? 1 : -1])
+    volumes.push([index, (item.vol || item.volume || 0), item.close > item.open ? 1 : -1])
   })
 
   const option = {
@@ -182,7 +182,7 @@ const renderChart = () => {
         show: true,
         xAxisIndex: [0, 1],
         type: 'slider',
-        top: '94%',
+        bottom: '2%',
         height: 16,
         borderColor: 'transparent',
         backgroundColor: 'rgba(255,255,255,0.02)',
@@ -287,7 +287,6 @@ onBeforeUnmount(() => {
 .premium-chart-container {
   width: 100%;
   height: 100%;
-  min-height: 500px;
   background: radial-gradient(circle at center, rgba(30, 40, 60, 0.8) 0%, rgba(10, 15, 25, 0.95) 100%);
   border-radius: 12px;
   border: 1px solid rgba(0, 229, 255, 0.1);

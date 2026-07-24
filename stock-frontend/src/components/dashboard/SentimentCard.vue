@@ -80,7 +80,7 @@
       </div>
 
       <!-- 分时趋势图 -->
-      <div class="chart-container">
+      <div class="chart-container" v-loading="chartLoading">
         <div ref="chartRef" class="sentiment-chart"></div>
       </div>
 
@@ -98,12 +98,14 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Refresh, HelpFilled, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
-import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
+import { getSentimentData, getSentimentDataFromDB, getSentimentCycleData } from '@/api/sentiment'
+import { getIndexKline } from '@/api/cycleIndex'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)
+const chartLoading = ref(false)
 
 const chartRef = ref(null)
 let chartInstance = null
@@ -117,9 +119,11 @@ const sentimentData = ref({
   continuousBoardRate: 0,
   bombRate: 0,
   yesterdayUpCount: 0,
-  yesterdayDownCount: 0,
-  timeseriesData: []
+  yesterdayDownCount: 0
 })
+
+const dailyIndexData = ref([])
+const dailySentData = ref([])
 
 // 温度数字滚动动画
 const animatedTemp = ref(0)
@@ -266,10 +270,8 @@ function initChart() {
         showMaxLabel: true,
         alignMinLabel: 'left',
         alignMaxLabel: 'right',
-        // 精确渲染对应的刻度，隐藏其它自动生成的标签
-        interval: (index) => [0, 60, 120, 180, 240].includes(index),
-        formatter: (value, index) => {
-          if (index === 120) return '11:30/13:00'
+        hideOverlap: true,
+        formatter: (value) => {
           return value
         }
       }
@@ -296,7 +298,7 @@ function initChart() {
     ],
     series: [
       {
-        name: '均价(指数周期)',
+        name: 'A股平均股价(指数周期)',
         type: 'line',
         yAxisIndex: 0,
         data: [],
@@ -312,7 +314,7 @@ function initChart() {
         }
       },
       {
-        name: '上涨家数(情绪周期)',
+        name: '情绪分数(情绪周期)',
         type: 'line',
         yAxisIndex: 1,
         data: [],
@@ -331,61 +333,52 @@ function initChart() {
   })
 }
 
-function updateChart(data) {
+function updateChartDaily(indexData, sentCycleData) {
   if (!chartInstance) return
-  if (!data || !data.length) {
+  if (!indexData.length && !sentCycleData.length) {
     chartInstance.clear()
     initChart()
     return
   }
 
-  // 1. 生成标准的 A 股分时时间轴 (共241个点)
-  const fullTimes = []
-  for (let h = 9; h <= 11; h++) {
-    for (let m = 0; m < 60; m++) {
-      if (h === 9 && m < 30) continue
-      if (h === 11 && m > 30) break
-      fullTimes.push(`${h < 10 ? '0'+h : h}:${m < 10 ? '0'+m : m}`)
+  // 统一日期格式：将情绪分数的 MM-DD 格式补全为 YYYY-MM-DD
+  const currentYear = new Date().getFullYear()
+  const standardizedSent = sentCycleData.map(d => {
+    let dDate = d.date || ''
+    if (dDate.length === 5) { // 类似 '07-21'
+      dDate = `${currentYear}-${dDate}`
     }
-  }
-  for (let h = 13; h <= 15; h++) {
-    for (let m = 0; m < 60; m++) {
-      if (h === 13 && m === 0) continue // 11:30 和 13:00 等位
-      if (h === 15 && m > 0) break
-      fullTimes.push(`${h}:${m < 10 ? '0'+m : m}`)
-    }
-  }
+    return { ...d, date: dDate }
+  })
 
-  // 2. 将数据按时间映射，未到达时间留 null，确保图表线延伸准确
+  const dateSet = new Set()
+  indexData.forEach(d => dateSet.add(d.date))
+  standardizedSent.forEach(d => dateSet.add(d.date))
+  const allDates = Array.from(dateSet).sort()
+
   const indexMap = {}
-  const sentimentMap = {}
-  data.forEach(item => {
-    const t = item.time ? item.time.substring(0, 5) : ''
-    if (t) {
-      indexMap[t] = item.indexCycle
-      sentimentMap[t] = item.sentimentCycle
-    }
-  })
+  indexData.forEach(d => indexMap[d.date] = d.close)
+  
+  const sentMap = {}
+  standardizedSent.forEach(d => sentMap[d.date] = d.sentimentScore)
 
-  // 获取当前时间戳 HH:MM
-  const now = new Date()
-  const currentHHMM = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
+  const indices = allDates.map(d => indexMap[d] !== undefined ? indexMap[d] : null)
+  const sentiments = allDates.map(d => sentMap[d] !== undefined ? sentMap[d] : null)
 
-  const indices = fullTimes.map(t => {
-    if (t > currentHHMM) return null // 强制截断未来的数据
-    let val = indexMap[t]
-    if (val === 0) return null // 过滤掉异常的 0 值掉线
-    return val !== undefined ? val : null
-  })
-  const sentiments = fullTimes.map(t => {
-    if (t > currentHHMM) return null // 强制截断未来的数据
-    let val = sentimentMap[t]
-    if (val === 0) return null // 过滤掉异常的 0 值掉线
-    return val !== undefined ? val : null
-  })
+  // Calculate exactly 3 middle points to show on the x-axis, plus min/max handled by echarts natively
+  const L = allDates.length - 1
+  const showIndices = L > 0 ? [Math.floor(L * 0.25), Math.floor(L * 0.5), Math.floor(L * 0.75)] : []
 
   chartInstance.setOption({
-    xAxis: { data: fullTimes },
+    xAxis: { 
+      data: allDates,
+      axisLabel: {
+        interval: (index) => showIndices.includes(index),
+        showMinLabel: true,
+        showMaxLabel: true,
+        hideOverlap: false
+      }
+    },
     series: [{ data: indices }, { data: sentiments }]
   })
   requestAnimationFrame(() => chartInstance?.resize())
@@ -393,7 +386,7 @@ function updateChart(data) {
 
 // 数据获取
 async function fetchData() {
-  const processSentimentData = (data) => {
+  const processSentimentData = async (data) => {
     sentimentData.value = {
       sentimentScore: data.sentimentScore || 0,
       yesterdayAvgChange: data.yesterdayAvgChange || 0,
@@ -403,11 +396,35 @@ async function fetchData() {
       continuousBoardRate: data.continuousBoardRate || 0,
       bombRate: data.bombRate || 0,
       yesterdayUpCount: data.yesterdayUpCount || 0,
-      yesterdayDownCount: data.yesterdayDownCount || 0,
-      timeseriesData: data.timeseriesData || []
+      yesterdayDownCount: data.yesterdayDownCount || 0
     }
     animateTemp(data.sentimentScore || 0)
-    updateChart(data.timeseriesData || [])
+    
+    // Fetch daily data for chart
+    chartLoading.value = true
+    try {
+      const end = new Date()
+      const start = new Date()
+      start.setDate(start.getDate() - 90) // Last 90 days matching 3 months
+      
+      const [indexRes, sentRes] = await Promise.all([
+        getIndexKline('800005', 3),
+        getSentimentCycleData({
+          startDate: start.toISOString().split('T')[0],
+          endDate: end.toISOString().split('T')[0]
+        })
+      ])
+      
+      if (indexRes?.success) dailyIndexData.value = indexRes.data || []
+      if (sentRes?.success) dailySentData.value = sentRes.data || []
+      
+      updateChartDaily(dailyIndexData.value, dailySentData.value)
+    } catch (e) {
+      console.warn('获取日线数据失败', e)
+    } finally {
+      chartLoading.value = false
+    }
+    
     return sentimentData.value
   }
 
@@ -451,8 +468,8 @@ function handleResize() {
 
 function handleThemeChange() {
   initChart()
-  if (sentimentData.value.timeseriesData?.length) {
-    updateChart(sentimentData.value.timeseriesData)
+  if (dailyIndexData.value.length || dailySentData.value.length) {
+    updateChartDaily(dailyIndexData.value, dailySentData.value)
   }
 }
 

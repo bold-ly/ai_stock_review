@@ -64,7 +64,7 @@ const renderChart = () => {
       parseFloat(item.low).toFixed(2), 
       parseFloat(item.high).toFixed(2)
     ])
-    volumes.push([index, item.vol, parseFloat(item.close) > parseFloat(item.open) ? 1 : -1])
+    volumes.push([index, (item.vol || item.volume || 0), parseFloat(item.close) > parseFloat(item.open) ? 1 : -1])
   })
 
   const ma5Data = calculateMA(5, props.data)
@@ -190,7 +190,7 @@ const renderChart = () => {
         show: true,
         xAxisIndex: [0, 1],
         type: 'slider',
-        top: '94%',
+        bottom: '2%',
         height: 16,
         borderColor: 'transparent',
         backgroundColor: 'rgba(255,255,255,0.02)',
@@ -295,7 +295,6 @@ onBeforeUnmount(() => {
 .premium-chart-container.sh-theme {
   width: 100%;
   height: 100%;
-  min-height: 500px;
   /* 专属上证背景：经典深蓝灰底色，凸显庄重金/红色调 */
   background: radial-gradient(circle at bottom left, rgba(20, 25, 45, 0.9) 0%, rgba(5, 10, 20, 0.98) 100%);
   border-radius: 12px;

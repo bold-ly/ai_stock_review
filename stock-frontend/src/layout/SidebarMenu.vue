@@ -7,7 +7,7 @@
       </div>
       <transition name="logo-text">
         <div v-show="!collapsed" class="logo-text">
-          <span class="logo-title">股市复盘系统</span>
+          <span class="logo-title">开宝乐</span>
         </div>
       </transition>
     </div>

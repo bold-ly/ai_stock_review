@@ -4,7 +4,7 @@
     <header class="welcome-header">
       <div class="logo">
         <el-icon :size="24" color="#409eff"><TrendCharts /></el-icon>
-        <span class="logo-text">股市复盘系统</span>
+        <span class="logo-text">开宝乐</span>
       </div>
       <div class="header-actions">
         <el-button round class="action-btn" @click="showLoginPanel('login')">登录</el-button>
@@ -18,7 +18,7 @@
     <main class="welcome-main">
       <!-- Left Content -->
       <div class="left-content">
-        <div class="badge">AI 智能驱动的股市复盘平台</div>
+        <div class="badge">AI 智能驱动的开宝乐平台</div>
         <h1 class="main-title">
           让复盘更简单<br />
           让投资更<span class="highlight">智能</span>

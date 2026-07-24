@@ -64,7 +64,7 @@
           <div class="yizi-text">昨日非一字涨停: {{ effectData.nonYiziCount }}只</div>
         </div>
 
-        <div class="chart-box">
+        <div class="chart-box" v-loading="chartLoading">
           <div class="chart-title">今日开盘涨幅分布</div>
           <div ref="chartRef" class="echart-container"></div>
         </div>
@@ -92,7 +92,7 @@
           </div>
         </div>
 
-        <div class="chart-box">
+        <div class="chart-box" v-loading="chartLoading">
           <div class="chart-title">今日跌幅分布(0%及以下)</div>
           <div ref="loseChartRef" class="echart-container"></div>
         </div>
@@ -117,6 +117,7 @@ import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)
+const chartLoading = ref(false)
 const activeTab = ref('makeMoney')
 
 // refs
@@ -219,27 +220,32 @@ function updateCharts() {
 }
 
 async function fetchData() {
-  const p1 = fetchWithFallback(() => getLimitBoardEffectData({ t: Date.now() }), () => getLimitBoardEffectDataFromDB({ t: Date.now() }), (data) => {
-    effectData.value = {
-      successRate: data.successRate || 0, profitRate: data.profitRate || 0, comprehensiveScore: data.comprehensiveScore || 0, nonYiziCount: data.nonYiziCount || 0,
-      distribution: {
-        down10: data.distDown10||0, down8: data.distDown8||0, down6: data.distDown6||0, down4: data.distDown4||0, down2: data.distDown2||0,
-        flat: data.distFlat||0, up2: data.distUp2||0, up4: data.distUp4||0, up6: data.distUp6||0, up8: data.distUp8||0, up10: data.distUp10||0
+  chartLoading.value = true
+  try {
+    const p1 = fetchWithFallback(() => getLimitBoardEffectData({ t: Date.now() }), () => getLimitBoardEffectDataFromDB({ t: Date.now() }), (data) => {
+      effectData.value = {
+        successRate: data.successRate || 0, profitRate: data.profitRate || 0, comprehensiveScore: data.comprehensiveScore || 0, nonYiziCount: data.nonYiziCount || 0,
+        distribution: {
+          down10: data.distDown10||0, down8: data.distDown8||0, down6: data.distDown6||0, down4: data.distDown4||0, down2: data.distDown2||0,
+          flat: data.distFlat||0, up2: data.distUp2||0, up4: data.distUp4||0, up6: data.distUp6||0, up8: data.distUp8||0, up10: data.distUp10||0
+        }
       }
-    }
-  })
-  
-  const p2 = fetchWithFallback(() => getSentimentData({ t: Date.now() }), () => getSentimentDataFromDB({ t: Date.now() }), (data) => {
-    sentimentData.value = {
-      limitDownCount: data.limitDownCount || 0,
-      bombRate: data.bombRate || 0,
-      down5Count: data.down5Count || 0,
-      timeseriesData: data.timeseriesData || []
-    }
-  })
+    })
+    
+    const p2 = fetchWithFallback(() => getSentimentData({ t: Date.now() }), () => getSentimentDataFromDB({ t: Date.now() }), (data) => {
+      sentimentData.value = {
+        limitDownCount: data.limitDownCount || 0,
+        bombRate: data.bombRate || 0,
+        down5Count: data.down5Count || 0,
+        timeseriesData: data.timeseriesData || []
+      }
+    })
 
-  await Promise.all([p1, p2])
-  updateCharts()
+    await Promise.all([p1, p2])
+    updateCharts()
+  } finally {
+    chartLoading.value = false
+  }
 }
 
 async function handleRefresh() {

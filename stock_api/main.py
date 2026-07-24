@@ -122,7 +122,7 @@ async def lifespan(app: FastAPI):
 
     # 4. 启动后台定时调度器（预计算热点数据）
     try:
-        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync, _job_avg_price_daily_kline, _job_baostock_index_kline, _job_qmt_index_kline, _job_theme_rotation_fund_game
+        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync, _job_unified_indices_kline, _job_theme_rotation_fund_game
         start_scheduler()
 
         # 5. 启动时主动预热触发一次 QMT 分时拉取 & 板块资金博弈分时缓存
@@ -141,20 +141,10 @@ async def lifespan(app: FastAPI):
         _asyncio.create_task(_job_qmt_intraday_refresh())
         _asyncio.create_task(_delayed_fund_game_refresh())
 
-        async def _delayed_avg_price_daily_kline():
+        async def _delayed_unified_indices_kline():
             await _asyncio.sleep(310)
-            await _job_avg_price_daily_kline()
-        _asyncio.create_task(_delayed_avg_price_daily_kline())
-
-        async def _delayed_sh_index_daily_kline():
-            await _asyncio.sleep(320)
-            await _job_baostock_index_kline()
-        _asyncio.create_task(_delayed_sh_index_daily_kline())
-
-        async def _delayed_qmt_index_kline():
-            await _asyncio.sleep(330)
-            await _job_qmt_index_kline()
-        _asyncio.create_task(_delayed_qmt_index_kline())
+            await _job_unified_indices_kline()
+        _asyncio.create_task(_delayed_unified_indices_kline())
         # 6. 启动 5 分钟后后台同步全市场个股 K 线（盘后 16:00 另有定时任务）
         _asyncio.create_task(_delayed_stock_kline_sync())
 

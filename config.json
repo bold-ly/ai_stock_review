@@ -1,6 +1,6 @@
 {
   "system": {
-    "name": "股市复盘系统",
+    "name": "开宝乐",
     "version": "1.0.0",
     "description": "基于Vue3+Element Plus+FastAPI的专业A股市场复盘系统"
   },

@@ -64,7 +64,7 @@ const renderChart = () => {
     const high = (parseFloat(item.high) * multiplier).toFixed(2)
     
     values.push([open, close, low, high])
-    volumes.push([index, item.vol, parseFloat(close) > parseFloat(open) ? 1 : -1])
+    volumes.push([index, (item.vol || item.volume || 0), parseFloat(close) > parseFloat(open) ? 1 : -1])
   })
 
   const ma5Data = calculateMA(5, props.data).map(v => v !== '-' ? (v * multiplier).toFixed(2) : '-')
@@ -190,7 +190,7 @@ const renderChart = () => {
         show: true,
         xAxisIndex: [0, 1],
         type: 'slider',
-        top: '94%',
+        bottom: '2%',
         height: 16,
         borderColor: 'transparent',
         backgroundColor: 'rgba(255,255,255,0.02)',
@@ -295,7 +295,6 @@ onBeforeUnmount(() => {
 .premium-chart-container.sz-theme {
   width: 100%;
   height: 100%;
-  min-height: 500px;
   /* 专属深成指背景：深紫蓝过渡至近黑，带有神秘赛博感 */
   background: radial-gradient(circle at center, rgba(35, 20, 50, 0.85) 0%, rgba(10, 5, 20, 0.95) 100%);
   border-radius: 12px;

@@ -50,7 +50,7 @@ class SentimentService:
         self._remote_url = remote_url.rstrip("/") if remote_url else ""
         self._http_client = None
         if self._remote_url:
-            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxies={"all://": None})
+            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxy=None)
             import logging
             logger = logging.getLogger(__name__)
             logger.info(f"SentimentService: 使用远程 QMT，服务器地址: {self._remote_url}")

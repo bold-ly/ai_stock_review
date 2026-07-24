@@ -273,7 +273,7 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
   if (to.meta.title) {
-    document.title = `${to.meta.title} - 股市复盘系统`
+    document.title = `${to.meta.title} - 开宝乐`
   }
 
   // public 路由（登录页、404页）无需鉴权
