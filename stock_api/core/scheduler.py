@@ -659,6 +659,7 @@ async def _job_avg_price_refresh():
 
             avg = await asyncio.to_thread(_qmt_avg)
             if avg and avg > 0:
+                from stock_ai_system.db_manager_async import get_async_db
                 time_label = now.strftime("%H:%M")
                 point = {"trade_date": now.date(), "time_point": time_label, "average_price": avg}
                 db = get_async_db()
