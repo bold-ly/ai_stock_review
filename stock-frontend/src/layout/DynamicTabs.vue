@@ -221,15 +221,11 @@ onUnmounted(() => {
   color: var(--tab-inactive-color, var(--text-color-regular));
   background: var(--tab-bg-color);
   border: 1px solid var(--tab-border-color);
-  cursor: pointer;
+  cursor: default;
   white-space: nowrap;
   user-select: none;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   flex-shrink: 0;
-}
-
-.tab-item:not(.pinned) {
-  cursor: grab;
 }
 
 .tab-item:not(.pinned):active {

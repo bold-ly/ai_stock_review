@@ -165,6 +165,21 @@ async def get_sh_index_spot():
         raise HTTPException(status_code=500, detail=f"获取实时行情失败: {str(e)}")
 
 
+@router.get("/topbar-indices", response_model=BaseResponse)
+async def get_topbar_indices():
+    """获取顶部导航栏核心指数（三源混合）"""
+    try:
+        data = await sh_index_service.get_topbar_indices()
+        return BaseResponse(
+            success=True,
+            message="获取导航栏核心指数成功",
+            data=data,
+        )
+    except Exception as e:
+        logger.error(f"获取导航栏核心指数失败: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"获取导航栏核心指数失败: {str(e)}")
+
+
 @router.get("/avg-price-kline", response_model=BaseResponse)
 async def get_avg_price_kline(
     months: int = Query(3, description="查询月数", ge=1, le=12),

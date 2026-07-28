@@ -220,27 +220,39 @@ async def get_intraday_by_code(
         # 构造响应数据，确保格式正确
         data_list = result.get('data', [])
         
-        # 尝试获取真实的 pre_close (昨收)
-        pre_close = 0.0
-        qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_mapping.get(index_code, ""), "")
-        if qmt_symbol_full:
-            pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
-
-        # 计算当前价格和涨跌幅
+        # ==========================================
+        # 计算当前价格和涨跌幅 (改为直接读取顶部导航栏的实时精准数据)
+        # ==========================================
         current_price = 0
         change = 0
         change_percent = 0
         
-        if data_list:
-            # QMT 数据源返回的是 close_price，原有逻辑可能返回 close_price (如果是 dict 列表)
+        from services.sh_index_service import sh_index_service
+        try:
+            topbar_data = await sh_index_service.get_topbar_indices()
+            for item in topbar_data:
+                if item.get("name") == index_name:
+                    current_price = item.get("price", 0)
+                    change = item.get("change", 0)
+                    change_percent = item.get("changePct", 0)
+                    break
+        except Exception as e:
+            pass
+
+        # 降级方案：如果调用失败或没找到，回退到原有逻辑
+        if current_price == 0 and data_list:
             last_item = data_list[-1]
             current_price = last_item.get('close_price', 0)
             
+            pre_close = 0.0
+            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_mapping.get(index_code, ""), "")
+            if qmt_symbol_full:
+                pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
+                
             if pre_close > 0:
                 change = current_price - pre_close
                 change_percent = (change / pre_close) * 100
             elif len(data_list) > 1:
-                # 降级：如果没拿到 pre_close，再用今日开盘价作为 fallback
                 open_price = data_list[0].get('open_price', 0)
                 if open_price > 0:
                     change = current_price - open_price
@@ -375,22 +387,35 @@ async def get_intraday_from_db(
                 "trade_date": date.today()
             }
 
-        # 尝试获取真实的 pre_close (昨收)
-        pre_close = 0.0
-        if qmt_symbol:
-            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
-            if qmt_symbol_full:
-                pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
-
-        # 构造响应数据
-        data_list = result.get('data', [])
+        # ==========================================
+        # 计算当前价格和涨跌幅 (改为直接读取顶部导航栏的实时精准数据)
+        # ==========================================
         current_price = 0
         change = 0
         change_percent = 0
+        
+        from services.sh_index_service import sh_index_service
+        try:
+            topbar_data = await sh_index_service.get_topbar_indices()
+            for item in topbar_data:
+                if item.get("name") == index_name:
+                    current_price = item.get("price", 0)
+                    change = item.get("change", 0)
+                    change_percent = item.get("changePct", 0)
+                    break
+        except Exception as e:
+            pass
 
-        if data_list:
+        # 降级方案：如果调用失败或没找到，回退到原有逻辑
+        if current_price == 0 and data_list:
             current_price = data_list[-1].get('close_price', 0)
             
+            pre_close = 0.0
+            if qmt_symbol:
+                qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
+                if qmt_symbol_full:
+                    pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
+                    
             if pre_close > 0:
                 change = current_price - pre_close
                 change_percent = (change / pre_close) * 100

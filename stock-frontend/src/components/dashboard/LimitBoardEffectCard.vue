@@ -57,6 +57,11 @@
             <div class="m-label">综合评分</div>
             <div class="m-progress"><div class="m-fill" :class="getScoreProgressClass()" :style="{ width: effectData.comprehensiveScore + '%' }"></div></div>
           </div>
+          <div class="metric-box">
+            <div class="m-val" style="color: #E6A23C">{{ (sentimentData.bombRate || 0).toFixed(1) }}%</div>
+            <div class="m-label">炸板率</div>
+            <div class="m-progress"><div class="m-fill bg-orange" :style="{ width: (sentimentData.bombRate || 0) + '%' }"></div></div>
+          </div>
         </div>
 
         <div class="effect-level-row">

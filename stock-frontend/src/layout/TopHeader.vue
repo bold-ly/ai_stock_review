@@ -7,6 +7,27 @@
       </div>
     </div>
     
+    <!-- 顶部核心指数行情跑马灯 / 水平列表 -->
+    <div class="top-indices-container">
+      <div class="top-indices-scroll">
+        <div 
+          v-for="(item, index) in indicesData" 
+          :key="index"
+          class="index-item"
+          @click="goToTHS(item.name)"
+          title="点击查看同花顺行情"
+        >
+          <span class="index-name">{{ item.name }}</span>
+          <span class="index-price" :class="getPriceColor(item.change)">
+            {{ item.price ? item.price : '--' }}
+          </span>
+          <span class="index-change" :class="getPriceColor(item.change)">
+            {{ item.changePct > 0 ? '+' : '' }}{{ item.changePct }}%
+          </span>
+        </div>
+      </div>
+    </div>
+
     <div class="header-right">
       <ThemeSwitcher variant="header" />
 
@@ -31,15 +52,18 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, inject } from 'vue'
+import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
 import { ArrowDown, Expand } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
+import axios from 'axios'
 
 const router = useRouter()
 const user = ref({ username: '', phone: '' })
 const isMobile = inject('isMobile', false)
+const indicesData = ref([])
+let timer = null
 
 defineEmits(['toggle-drawer'])
 
@@ -64,7 +88,51 @@ const avatarText = computed(() => {
   return name.charAt(0).toUpperCase()
 })
 
-onMounted(loadUser)
+const getPriceColor = (change) => {
+  if (change > 0) return 'text-red'
+  if (change < 0) return 'text-green'
+  return 'text-gray'
+}
+
+const goToTHS = (name) => {
+  const urlMap = {
+    '上证指数': 'http://q.10jqka.com.cn/zs/detail/code/1A0001/',
+    '深证成指': 'http://q.10jqka.com.cn/zs/detail/code/399001/',
+    '创业板指': 'http://q.10jqka.com.cn/zs/detail/code/399006/',
+    '上证50': 'http://q.10jqka.com.cn/zs/detail/code/1A0016/',
+    '沪深300': 'http://q.10jqka.com.cn/zs/detail/code/1A0300/',
+    '科创50': 'http://q.10jqka.com.cn/zs/detail/code/000688/',
+    '北证50': 'http://q.10jqka.com.cn/zs/detail/code/899050/',
+    '恒生指数': 'https://hk.10jqka.com.cn/HSI/',
+    '微盘股': 'http://q.10jqka.com.cn/thshy/detail/code/883418/'
+  }
+  const url = urlMap[name]
+  if (url) {
+    window.open(url, '_blank')
+  }
+}
+
+const fetchIndices = async () => {
+  try {
+    const res = await axios.get('/api/v1/sh-index/topbar-indices')
+    if (res.data && res.data.success) {
+      indicesData.value = res.data.data
+    }
+  } catch (error) {
+    console.error('获取顶部导航指数失败:', error)
+  }
+}
+
+onMounted(() => {
+  loadUser()
+  fetchIndices()
+  // 10秒轮询，后端有60秒强缓存，不怕并发
+  timer = setInterval(fetchIndices, 10000)
+})
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
 
 const handleCommand = (command) => {
   if (command === 'logout') {
@@ -98,6 +166,79 @@ const handleCommand = (command) => {
   justify-content: center;
   color: var(--text-color-primary);
   margin-right: 16px;
+}
+
+/* 顶部指数条样式 */
+.top-indices-container {
+  flex: 1;
+  overflow: hidden;
+  margin: 0 20px;
+  display: flex;
+  align-items: center;
+}
+
+.top-indices-scroll {
+  display: flex;
+  gap: 20px;
+  white-space: nowrap;
+  animation: scroll 30s linear infinite;
+  align-items: center;
+}
+
+.top-indices-scroll:hover {
+  animation-play-state: paused;
+}
+
+.index-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg-color-secondary, rgba(0,0,0,0.03));
+  padding: 4px 12px;
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.index-item:hover {
+  transform: translateY(-1px);
+  background: var(--bg-color-hover, rgba(0,0,0,0.06));
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+}
+
+.index-name {
+  color: var(--text-color-regular);
+  font-weight: 500;
+}
+
+.index-price {
+  font-weight: bold;
+}
+
+.index-change {
+  font-weight: bold;
+}
+
+.text-red {
+  color: #f56c6c;
+}
+.text-green {
+  color: #67c23a;
+}
+.text-gray {
+  color: #909399;
+}
+
+@keyframes scroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
 }
 
 .header-right {

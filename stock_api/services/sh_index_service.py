@@ -1052,6 +1052,118 @@ class ShIndexService:
             logger.error(f"从数据库读取实时行情失败: {e}")
             return None
 
+    async def get_topbar_indices(self) -> List[Dict[str, Any]]:
+        """获取顶部导航栏 9 大核心指数（混合数据源）"""
+        from core.cache_utils import dashboard_cache
+        from xtquant import xtdata
+        import asyncio
+        import akshare as ak
+        
+        cache_key = "topbar_indices_60s"
+        cached = dashboard_cache.get(cache_key)
+        if cached:
+            return cached
+
+        qmt_codes = {
+            '000001.SH': '上证指数',
+            '399001.SZ': '深证成指',
+            '399006.SZ': '创业板指',
+            '000016.SH': '上证50',
+            '000300.SH': '沪深300',
+            '000688.SH': '科创50',
+            '899050.BJ': '北证50'
+        }
+        
+        async def fetch_qmt():
+            codes = list(qmt_codes.keys())
+            try:
+                # 订阅并获取
+                for code in codes:
+                    xtdata.subscribe_quote(code, period='tick', start_time='', end_time='', count=0, callback=None)
+                await asyncio.sleep(0.5)
+                ticks = xtdata.get_full_tick(codes)
+                res = []
+                for code, name in qmt_codes.items():
+                    tick = ticks.get(code, {})
+                    last = _safe_float(tick.get("lastPrice", 0))
+                    pre = _safe_float(tick.get("lastClose", 0))
+                    change_val = last - pre if pre > 0 else 0
+                    change_pct = (change_val / pre * 100) if pre > 0 else 0
+                    res.append({
+                        "name": name,
+                        "price": round(last, 2),
+                        "change": round(change_val, 2),
+                        "changePct": round(change_pct, 2)
+                    })
+                return res
+            except Exception as e:
+                logger.error(f"QMT获取核心指数失败: {e}")
+                return [{"name": name, "price": 0, "change": 0, "changePct": 0} for name in qmt_codes.values()]
+
+        async def fetch_sina_hk():
+            try:
+                df = await asyncio.to_thread(ak.stock_hk_index_spot_sina)
+                target = df[df["名称"] == "恒生指数"]
+                if not target.empty:
+                    row = target.iloc[0]
+                    return {
+                        "name": "恒生指数",
+                        "price": round(_safe_float(row.get("最新价", 0)), 2),
+                        "change": round(_safe_float(row.get("涨跌额", 0)), 2),
+                        "changePct": round(_safe_float(row.get("涨跌幅", 0)), 2)
+                    }
+            except Exception as e:
+                logger.error(f"Sina获取恒生指数失败: {e}")
+            return {"name": "恒生指数", "price": 0, "change": 0, "changePct": 0}
+
+        async def fetch_micro_cap():
+            if not self.db_manager:
+                return {"name": "微盘股", "price": 0, "change": 0, "changePct": 0}
+            try:
+                # 复用同花顺热点板块落库的数据，直接读最新一条微盘股
+                async with self.db_manager.pool.acquire() as conn:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        query = """
+                            SELECT change_pct, board_index FROM concept_board_daily 
+                            WHERE sector_name = '微盘股' 
+                            ORDER BY trade_date DESC LIMIT 1
+                        """
+                        await cursor.execute(query)
+                        row = await cursor.fetchone()
+                        if row:
+                            price = _safe_float(row.get("board_index", 0))
+                            change_pct = _safe_float(row.get("change_pct", 0))
+                            
+                            denominator = 1 + (change_pct / 100)
+                            pre_close = price / denominator if denominator != 0 else price
+                            change = price - pre_close
+                            
+                            return {
+                                "name": "微盘股",
+                                "price": round(price, 2),
+                                "change": round(change, 2),
+                                "changePct": round(change_pct, 2)
+                            }
+            except Exception as e:
+                logger.error(f"数据库获取微盘股失败: {e}")
+            return {"name": "微盘股", "price": 0, "change": 0, "changePct": 0}
+
+        # 异步并发执行三个获取任务
+        qmt_res, hk_res, micro_res = await asyncio.gather(
+            fetch_qmt(),
+            fetch_sina_hk(),
+            fetch_micro_cap()
+        )
+
+        final_indices = []
+        final_indices.extend(qmt_res)
+        final_indices.append(hk_res)
+        final_indices.append(micro_res)
+
+        # 写入 60 秒强缓存
+        dashboard_cache.set(cache_key, final_indices, ttl_seconds=60)
+        return final_indices
+
     # ── 4. 组合数据 ─────────────────────────────────────────
 
     async def get_full_data(
