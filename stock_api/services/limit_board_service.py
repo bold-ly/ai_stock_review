@@ -918,7 +918,40 @@ class LimitBoardService:
                     # 多只，显示 "X板(N只)"
                     text = f"{level}板({count_at_level}只)"
 
-                rows_cells[idx].append({"text": text})
+                stock_list = []
+                for s in group:
+                    c = str(s.get("code", "")).strip()
+                    r = self._get_concept_reason(c, concept_map) or s.get("industry", "") or ""
+                    
+                    # 尝试从 concept_map 取出所有的概念列表，如果没有则回退到 industry
+                    raw_concepts = concept_map.get(c, [])
+                    if raw_concepts:
+                        from core.concept_display_filter import resolve_theme_echelon_concepts
+                        resolved = resolve_theme_echelon_concepts(raw_concepts)
+                        concept_list = resolved if resolved else [s.get("industry", "未分类")]
+                    else:
+                        concept_list = [s.get("industry", "未分类")]
+
+                    primary_concept = concept_list[0] if concept_list else "未分类"
+
+                    raw_time = str(s.get("first_limit_time", "")).strip()
+                    digits = "".join(c for c in raw_time if c.isdigit())
+                    formatted_time = f"{digits[:2]}:{digits[2:4]}:{digits[4:]}" if len(digits) == 6 else raw_time
+
+                    stock_list.append({
+                        "code": c,
+                        "name": str(s.get("name", "")).strip(),
+                        "firstSealTime": formatted_time,
+                        "latestPrice": float(s.get("latest_price", 0.0) or 0.0),
+                        "changePct": float(s.get("change_pct", 0.0) or 0.0),
+                        "circulatingValue": float(s.get("circulation_value", 0.0) or 0.0),
+                        "ztStat": str(s.get("limit_stat", "")).strip(),
+                        "boardCount": int(s.get("board_count", 1) or 1),
+                        "reason": r, # 完整的 + 拼接的原因
+                        "primaryConcept": primary_concept # 用于前端分组
+                    })
+
+                rows_cells[idx].append({"text": text, "stocks": stock_list})
 
         rows = []
         for idx, label in enumerate(level_labels):

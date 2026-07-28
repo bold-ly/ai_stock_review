@@ -51,35 +51,74 @@
           <thead>
             <tr>
               <th class="sticky-col">日期</th>
-              <th v-for="date in matrixData.dates" :key="date">| {{ date }}</th>
+              <template v-for="(row, rIndex) in matrixData.rows" :key="rIndex">
+                <th v-if="isTypeActive(rIndex + 1)">{{ row.level }}</th>
+                <th v-else class="collapsed-col">{{ row.level }} 已折叠</th>
+              </template>
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="(row, rIndex) in matrixData.rows"
-              :key="rIndex"
-              :class="{ 'collapsed-row': !isTypeActive(rIndex + 1) }"
-            >
-              <td class="sticky-col font-bold">
-                <template v-if="!isTypeActive(rIndex + 1)">
-                  <span class="collapsed-label">{{ row.level }} 已折叠</span>
-                </template>
-                <template v-else>
-                  {{ row.level }}
-                </template>
-              </td>
-              <td v-for="(cell, cIndex) in row.cells" :key="cIndex">
-                <div v-if="!isTypeActive(rIndex + 1)" class="cell-dashed">—</div>
-                <div v-else-if="cell" class="cell-box" :class="getCellClass(cell, rIndex + 1)" :title="cell.text">
-                  {{ cell.text }}
-                </div>
-                <div v-else class="cell-empty"></div>
-              </td>
+            <tr v-for="(date, dIndex) in matrixData.dates" :key="date">
+              <td class="sticky-col font-bold">{{ date }}</td>
+              <template v-for="(row, rIndex) in matrixData.rows" :key="rIndex">
+                <td v-if="!isTypeActive(rIndex + 1)" class="collapsed-row-cell">
+                  <div class="cell-dashed">—</div>
+                </td>
+                <td v-else>
+                  <div 
+                    v-if="row.cells[dIndex]" 
+                    class="cell-box" 
+                    :class="getCellClass(row.cells[dIndex], rIndex + 1)" 
+                    :title="row.cells[dIndex].text"
+                    @click="showStocksDialog(row.cells[dIndex].stocks, date, row.level)"
+                  >
+                    {{ row.cells[dIndex].text }}
+                  </div>
+                  <div v-else class="cell-empty"></div>
+                </td>
+              </template>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
+
+    <!-- 股票详情弹窗 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="700px"
+      class="echelon-dialog"
+      destroy-on-close
+    >
+      <div class="dialog-total">共 {{ dialogTotalStocks }} 只股票</div>
+      <div class="dialog-content">
+        <div v-for="(group, key) in dialogGroupedStocks" :key="key" class="stock-group">
+          <div class="group-title">{{ key }} ({{ group.length }}只)</div>
+          <div class="stock-cards">
+            <div 
+              v-for="stock in group" 
+              :key="stock.code" 
+              class="stock-card"
+              @click="jumpToTonghuashun(stock.code)"
+            >
+              <div class="card-header">
+                <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
+              </div>
+              <div class="card-reason">
+                <span class="reason-text">{{ stock.reason }}</span>
+                <span class="zt-stat">[{{ stock.ztStat }}]</span>
+              </div>
+              <div class="card-footer">
+                <span class="time">{{ stock.firstSealTime }}</span>
+                <span class="price">¥{{ stock.latestPrice.toFixed(2) }}</span>
+                <span class="value">{{ (stock.circulatingValue / 100000000).toFixed(1) }}亿</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -98,6 +137,32 @@ const queryParams = reactive({
 const loading = ref(false)
 const matrixData = ref({ dates: [], rows: [] })
 const activeTypes = ref([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const dialogGroupedStocks = ref({})
+const dialogTotalStocks = ref(0)
+
+const showStocksDialog = (stocks, date, level) => {
+  if (!stocks || stocks.length === 0) return
+  dialogTitle.value = `${date} ${level} 股票详情`
+  dialogTotalStocks.value = stocks.length
+  
+  // Group by primaryConcept
+  const groups = {}
+  stocks.forEach(stock => {
+    const concept = stock.primaryConcept || '未分类'
+    if (!groups[concept]) groups[concept] = []
+    groups[concept].push(stock)
+  })
+  dialogGroupedStocks.value = groups
+  dialogVisible.value = true
+}
+
+const jumpToTonghuashun = (code) => {
+  if (!code) return
+  window.open(`http://stockpage.10jqka.com.cn/${code}/`, '_blank')
+}
 
 const toggleType = (type) => {
   const index = activeTypes.value.indexOf(type)
@@ -388,4 +453,102 @@ onMounted(() => {
 .cell-empty {
   min-height: 36px;
 }
+
+/* Dialog Styles */
+.collapsed-col {
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  font-style: italic;
+  font-weight: 600;
+  width: 60px;
+}
+
+.collapsed-row-cell {
+  background-color: var(--card-bg-color);
+}
+
+.echelon-dialog :deep(.el-dialog__body) {
+  padding: 10px 20px 20px;
+}
+.dialog-total {
+  font-size: 14px;
+  font-weight: bold;
+  margin-bottom: 12px;
+  color: var(--text-color-primary);
+}
+.dialog-content {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+/* 自定义滚动条 */
+.dialog-content::-webkit-scrollbar {
+  width: 6px;
+}
+.dialog-content::-webkit-scrollbar-thumb {
+  background: var(--dash-grid-border);
+  border-radius: 4px;
+}
+.dialog-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stock-group {
+  margin-bottom: 16px;
+}
+.group-title {
+  background-color: #f56c6c;
+  color: white;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+.stock-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.stock-card {
+  border: 1px solid #f56c6c;
+  border-radius: 4px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background-color: var(--card-bg-color);
+}
+.stock-card:hover {
+  background-color: var(--dash-tab-bg);
+  box-shadow: 0 2px 8px rgba(245, 108, 108, 0.2);
+}
+.card-header .stock-info {
+  font-size: 14px;
+  font-weight: bold;
+  color: #f56c6c;
+}
+.card-reason {
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.reason-text {
+  color: var(--dash-link);
+}
+.zt-stat {
+  color: #f56c6c;
+  font-weight: bold;
+  margin-left: 4px;
+}
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--dash-text-label);
+}
+.card-footer .time { color: var(--text-color-primary); }
+.card-footer .price { font-weight: bold; color: var(--text-color-primary); }
+.card-footer .value { color: var(--text-color-primary); }
 </style>
