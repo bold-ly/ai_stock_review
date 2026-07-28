@@ -87,3 +87,22 @@ async def get_symbol_kline(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取 QMT K线数据失败: {str(e)}")
+
+@router.get("/full_tick", response_model=BaseResponse)
+async def get_qmt_full_tick(
+    symbols: str = Query(..., description="股票代码，逗号分隔，如 000001.SH,399001.SZ")
+):
+    """批量获取盘口实时最新价 (full_tick)"""
+    try:
+        symbol_list = [s.strip() for s in symbols.split(",") if s.strip()]
+        if not symbol_list:
+            return BaseResponse(success=False, message="未提供有效的代码")
+            
+        ticks = await qmt_service.get_full_tick(symbol_list)
+        return BaseResponse(
+            success=True,
+            message="获取 full_tick 成功",
+            data=ticks
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"获取 full_tick 失败: {str(e)}")

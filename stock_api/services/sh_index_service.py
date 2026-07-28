@@ -1055,7 +1055,10 @@ class ShIndexService:
     async def get_topbar_indices(self) -> List[Dict[str, Any]]:
         """获取顶部导航栏 9 大核心指数（混合数据源）"""
         from core.cache_utils import dashboard_cache
-        from xtquant import xtdata
+        try:
+            from xtquant import xtdata
+        except ImportError:
+            xtdata = None
         import asyncio
         import akshare as ak
         
@@ -1076,12 +1079,15 @@ class ShIndexService:
         
         async def fetch_qmt():
             codes = list(qmt_codes.keys())
+            from services.qmt_service import QMTService
+            qmt_service_instance = QMTService()
+            
             try:
-                # 订阅并获取
-                for code in codes:
-                    xtdata.subscribe_quote(code, period='tick', start_time='', end_time='', count=0, callback=None)
-                await asyncio.sleep(0.5)
-                ticks = xtdata.get_full_tick(codes)
+                # 统一调用 qmt_service_instance 获取 full_tick（自动处理本地/远程架构）
+                ticks = await qmt_service_instance.get_full_tick(codes)
+                if not ticks:
+                    logger.warning("获取核心指数 full_tick 返回为空")
+                    
                 res = []
                 for code, name in qmt_codes.items():
                     tick = ticks.get(code, {})
@@ -1097,7 +1103,7 @@ class ShIndexService:
                     })
                 return res
             except Exception as e:
-                logger.error(f"QMT获取核心指数失败: {e}")
+                logger.error(f"通过QMT服务获取核心指数失败: {e}")
                 return [{"name": name, "price": 0, "change": 0, "changePct": 0} for name in qmt_codes.values()]
 
         async def fetch_sina_hk():

@@ -439,3 +439,45 @@ class QMTService:
                 "symbol": symbol,
                 "total_count": 0
             }
+
+    async def get_full_tick(self, symbols: List[str]) -> Dict[str, Any]:
+        """获取指定代码列表的全量 tick 数据"""
+        if self._remote_url:
+            return await self._get_full_tick_remote(symbols)
+        return await self._get_full_tick_local(symbols)
+
+    async def _get_full_tick_local(self, symbols: List[str]) -> Dict[str, Any]:
+        if xtdata is None:
+            return {}
+        try:
+            import asyncio
+            def _fetch():
+                for code in symbols:
+                    xtdata.subscribe_quote(code, period='tick', count=0, callback=None)
+                import time
+                time.sleep(0.5)
+                return xtdata.get_full_tick(symbols)
+            return await asyncio.to_thread(_fetch)
+        except Exception as e:
+            logger.error(f"本地获取 full_tick 失败: {e}")
+            return {}
+
+    async def _get_full_tick_remote(self, symbols: List[str]) -> Dict[str, Any]:
+        try:
+            import asyncio
+            symbols_str = ",".join(symbols)
+            url = f"{self._remote_url}/api/v1/qmt/full_tick"
+            
+            def _do_request():
+                return self._http_client.get(url, params={"symbols": symbols_str})
+                
+            resp = await asyncio.to_thread(_do_request)
+            resp.raise_for_status()
+            
+            api_result = resp.json()
+            if api_result.get("success"):
+                return api_result.get("data", {})
+            return {}
+        except Exception as e:
+            logger.error(f"远程获取 full_tick 失败 ({url}): {e}")
+            return {}
