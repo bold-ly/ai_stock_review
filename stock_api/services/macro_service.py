@@ -1,7 +1,8 @@
 """
 宏观数据 P0 服务
-指标：M1/M2 同比、PMI、进出口同比、10Y 国债、DXY、USD/CNY、USD/CNH、上证/深证 PE/PB
-数据源：AKShare（同步接口在线程池执行）→ macro_indicator_series 表
+指标：M1/M2 同比、PMI、进出口、10Y 国债、DXY、USD/CNY/CNH、PE/PB、
+     股指、CRB、公募仓位、原油/铜
+数据源：AKShare / 东财 → macro_indicator_series 表
 """
 from __future__ import annotations
 
@@ -23,11 +24,14 @@ logger = logging.getLogger(__name__)
 
 DAILY_KEYS = (
     "bond_10y", "dxy", "usd_cny", "usd_cnh",
-    "pe_sh", "pe_sz", "pb_sh", "pb_sz",
+    "crb", "idx_sh", "idx_sz", "idx_kc",
+    "oil", "copper",
+    "fund_pos_stock", "fund_pos_mix",
 )
 MONTHLY_KEYS = (
     "m1_yoy", "m2_yoy", "pmi_man", "pmi_nman",
     "export_yoy", "import_yoy", "export_mom", "import_mom",
+    "pe_sh", "pe_sz", "pb_sh", "pb_sz",
 )
 ALL_KEYS = DAILY_KEYS + MONTHLY_KEYS
 
@@ -68,10 +72,16 @@ def _safe_float(val, default: float = 0.0) -> float:
 def _parse_date_cell(val) -> Optional[date]:
     if val is None:
         return None
-    if isinstance(val, date):
-        return val
+    # Timestamp 同时是 datetime / date 子类，必须先转成纯 date，避免比较报错
     if isinstance(val, datetime):
         return val.date()
+    if isinstance(val, date):
+        return val
+    if hasattr(val, "to_pydatetime"):
+        try:
+            return val.to_pydatetime().date()
+        except Exception:
+            pass
     s = str(val).strip()
     if not s:
         return None
@@ -183,7 +193,11 @@ class MacroService:
                 saved[key] = 0
                 continue
             trimmed = self._trim_payload_rows(key, rows)
-            saved[key] = await self.db.upsert_macro_indicator_series(key, trimmed)
+            # PE/PB 全量替换，清掉历史日频残留尖刺
+            replace = key in ("pe_sh", "pe_sz", "pb_sh", "pb_sz")
+            saved[key] = await self.db.upsert_macro_indicator_series(
+                key, trimmed, replace=replace
+            )
         logger.info(f"[宏观] 月频指标已入库: { {k: saved.get(k, 0) for k in monthly_payload} }")
 
         daily_payload, daily_stats = await asyncio.to_thread(self._sync_daily_sync)
@@ -895,6 +909,114 @@ class MacroService:
                 result[key] = []
         return result
 
+    def _fetch_cn_indices(self) -> Dict[str, List[Dict[str, Any]]]:
+        """上证 / 深成 / 科创综指日线"""
+        import akshare as ak
+
+        mapping = (
+            ("idx_sh", "sh000001"),
+            ("idx_sz", "sz399001"),
+            ("idx_kc", "sh000688"),
+        )
+        result: Dict[str, List[Dict[str, Any]]] = {}
+        for key, symbol in mapping:
+            try:
+                df = ak.stock_zh_index_daily(symbol=symbol)
+                date_col = _find_col(df, "date") or _find_col(df, "日期") or df.columns[0]
+                close_col = _find_col(df, "close") or _find_col(df, "收盘") or df.columns[4]
+                result[key] = self._filter_history_rows(_rows_from_df(df, date_col, close_col))
+            except Exception as e:
+                logger.warning(f"拉取 {key}({symbol}) 失败: {e}")
+                result[key] = []
+        return result
+
+    def _fetch_crb(self) -> List[Dict[str, Any]]:
+        import akshare as ak
+        import time as _time
+
+        last_err = None
+        for attempt in range(3):
+            try:
+                if attempt:
+                    _time.sleep(attempt * 1.5)
+                df = ak.index_global_hist_em(symbol="路透CRB商品指数")
+                date_col = _find_col(df, "日期") or df.columns[0]
+                close_col = (
+                    _find_col(df, "收盘")
+                    or _find_col(df, "最新")
+                    or (df.columns[4] if len(df.columns) > 4 else df.columns[-1])
+                )
+                rows = self._filter_history_rows(_rows_from_df(df, date_col, close_col))
+                if rows:
+                    return rows
+            except Exception as e:
+                last_err = e
+                logger.debug(f"拉取 CRB 第 {attempt + 1} 次失败: {e}")
+        logger.warning(f"拉取 CRB 失败: {last_err}")
+        return []
+
+    def _fetch_oil(self) -> List[Dict[str, Any]]:
+        """WTI 原油连续（新浪外盘 CL）"""
+        import akshare as ak
+
+        try:
+            df = ak.futures_foreign_hist(symbol="CL")
+            if df is None or df.empty:
+                return []
+            # 统一列名，避免 Timestamp 与 date 比较问题
+            df = df.copy()
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.date
+            date_col = "date" if "date" in df.columns else (_find_col(df, "日期") or df.columns[0])
+            close_col = "close" if "close" in df.columns else (
+                _find_col(df, "收盘") or _find_col(df, "最新") or df.columns[-1]
+            )
+            return self._filter_history_rows(_rows_from_df(df, date_col, close_col))
+        except Exception as e:
+            logger.warning(f"拉取原油 CL 失败: {e}")
+            return []
+
+    def _fetch_copper(self) -> List[Dict[str, Any]]:
+        """沪铜主力 CU0"""
+        import akshare as ak
+
+        try:
+            df = ak.futures_main_sina(
+                symbol="CU0",
+                start_date=HISTORY_START_STR,
+                end_date=datetime.now().strftime("%Y%m%d"),
+            )
+            date_col = _find_col(df, "日期") or _find_col(df, "date") or df.columns[0]
+            close_col = _find_col(df, "收盘") or _find_col(df, "close") or df.columns[4]
+            return self._filter_history_rows(_rows_from_df(df, date_col, close_col))
+        except Exception as e:
+            logger.warning(f"拉取沪铜 CU0 失败: {e}")
+            return []
+
+    def _fetch_fund_positions(self) -> Dict[str, List[Dict[str, Any]]]:
+        """公募仓位：股票型 + 灵活配置型（乐咕乐股）"""
+        import akshare as ak
+
+        mapping = (
+            ("fund_pos_stock", "fund_stock_position_lg"),
+            ("fund_pos_mix", "fund_linghuo_position_lg"),
+        )
+        result: Dict[str, List[Dict[str, Any]]] = {}
+        for key, func_name in mapping:
+            try:
+                df = getattr(ak, func_name)()
+                date_col = _find_col(df, "date") or _find_col(df, "日期") or df.columns[0]
+                val_col = (
+                    _find_col(df, "position")
+                    or _find_col(df, "仓位")
+                    or (df.columns[2] if len(df.columns) > 2 else df.columns[-1])
+                )
+                result[key] = self._filter_history_rows(_rows_from_df(df, date_col, val_col))
+            except Exception as e:
+                logger.warning(f"拉取 {key} 失败: {e}")
+                result[key] = []
+        return result
+
     def _sync_monthly_sync(self) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, int]]:
         stats: Dict[str, int] = {}
         payloads: Dict[str, List[Dict[str, Any]]] = {
@@ -938,6 +1060,14 @@ class MacroService:
         except Exception as e:
             logger.error(f"拉取进出口同比 失败: {e}")
 
+        try:
+            pe_pb = self._fetch_market_pe_pb()
+            payloads.update(pe_pb)
+            for k in ("pe_sh", "pe_sz", "pb_sh", "pb_sz"):
+                stats[k] = len(pe_pb.get(k, []))
+        except Exception as e:
+            logger.error(f"拉取 PE/PB 失败: {e}")
+
         return payloads, stats
 
     def _sync_daily_sync(self) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, int]]:
@@ -949,6 +1079,9 @@ class MacroService:
             ("dxy", self._fetch_dxy),
             ("usd_cny", self._fetch_usd_cny),
             ("usd_cnh", self._fetch_usd_cnh),
+            ("crb", self._fetch_crb),
+            ("oil", self._fetch_oil),
+            ("copper", self._fetch_copper),
         )
         for key, fn in fetchers:
             try:
@@ -960,12 +1093,20 @@ class MacroService:
                 stats[key] = 0
 
         try:
-            pe_pb = self._fetch_market_pe_pb()
-            payloads.update(pe_pb)
-            for k in ("pe_sh", "pe_sz", "pb_sh", "pb_sz"):
-                stats[k] = len(pe_pb.get(k, []))
+            indices = self._fetch_cn_indices()
+            payloads.update(indices)
+            for k in ("idx_sh", "idx_sz", "idx_kc"):
+                stats[k] = len(indices.get(k, []))
         except Exception as e:
-            logger.error(f"拉取 PE/PB 失败: {e}")
+            logger.error(f"拉取股指失败: {e}")
+
+        try:
+            funds = self._fetch_fund_positions()
+            payloads.update(funds)
+            for k in ("fund_pos_stock", "fund_pos_mix"):
+                stats[k] = len(funds.get(k, []))
+        except Exception as e:
+            logger.error(f"拉取公募仓位失败: {e}")
 
         return payloads, stats
 
@@ -1062,6 +1203,20 @@ class MacroService:
             })
         return out
 
+    def _sanitize_fx_value(self, val: Any) -> Optional[float]:
+        """清洗汇率脏点（百分报价未换算、异常跳水等）"""
+        try:
+            num = float(val)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(num) or num <= 0:
+            return None
+        if num > 50 and num < 2000:
+            num = round(num / 100.0, 6)
+        if num < 5.5 or num > 8.5:
+            return None
+        return round(num, 4)
+
     def _build_fx_chart(
         self, series_map: Dict[str, List[Dict[str, Any]]]
     ) -> Dict[str, Any]:
@@ -1072,6 +1227,18 @@ class MacroService:
         cnh_list = self._normalize_series_list(
             self._trim_series(series_map.get("usd_cnh", []), FX_CHART_AUTO_DAYS)
         )
+
+        def _clean_points(points: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+            out = []
+            for p in points:
+                v = self._sanitize_fx_value(p.get("value"))
+                if v is None:
+                    continue
+                out.append({**p, "value": v})
+            return out
+
+        cny_list = _clean_points(cny_list)
+        cnh_list = _clean_points(cnh_list)
 
         if len(cny_list) >= 30:
             all_full_dates = [p["tradeDate"] for p in cny_list]

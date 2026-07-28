@@ -56,11 +56,30 @@
         :sync-in-progress="dashboard?.syncInProgress"
       />
 
-      <!-- 演示数据区块，接入真实数据后改为 true 即可恢复显示 -->
-      <el-row v-if="showChinaStockIndices || showCommodities" :gutter="20" class="macro-row">
-        <el-col :xs="24" :lg="12" class="col-flex">
-          <ChinaStockIndicesCard v-if="showChinaStockIndices" @show-detail="handleShowDetail" />
-          <CommoditiesCard v-if="showCommodities" @show-detail="handleShowDetail" />
+      <el-row :gutter="20" class="macro-row">
+        <el-col :span="24" class="col-flex">
+          <ChinaStockIndicesCard
+            :charts="dashboard?.charts"
+            :loading="loading"
+          />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20" class="macro-row">
+        <el-col :span="24" class="col-flex">
+          <CommoditiesCard
+            :charts="dashboard?.charts"
+            :loading="loading"
+          />
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="20" class="macro-row">
+        <el-col :span="24" class="col-flex">
+          <FundPositionCard
+            :charts="dashboard?.charts"
+            :loading="loading"
+          />
         </el-col>
       </el-row>
 
@@ -79,13 +98,12 @@ import MacroInsightsCard from '@/components/macro/MacroInsightsCard.vue'
 import CoreIndicatorsCard from '@/components/macro/CoreIndicatorsCard.vue'
 import ChinaStockIndicesCard from '@/components/macro/ChinaStockIndicesCard.vue'
 import CommoditiesCard from '@/components/macro/CommoditiesCard.vue'
+import FundPositionCard from '@/components/macro/FundPositionCard.vue'
 import MacroPopup from '@/components/macro/MacroPopup.vue'
 import { getMacroP0Dashboard, syncMacroData } from '@/api/macro'
 
 /** 演示数据区块开关（暂隐藏，不删代码） */
 const showMacroInsights = false
-const showChinaStockIndices = false
-const showCommodities = false
 
 const loading = ref(false)
 const rawDashboard = ref(null)

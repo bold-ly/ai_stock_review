@@ -25,6 +25,8 @@ async def macro_info():
                 "export_yoy", "import_yoy", "export_mom", "import_mom",
                 "bond_10y", "dxy",
                 "usd_cny", "usd_cnh", "pe_sh", "pe_sz", "pb_sh", "pb_sz",
+                "crb", "idx_sh", "idx_sz", "idx_kc",
+                "oil", "copper", "fund_pos_stock", "fund_pos_mix",
             ],
         },
     )
