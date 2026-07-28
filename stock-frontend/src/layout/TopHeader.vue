@@ -22,7 +22,7 @@
             {{ item.price ? item.price : '--' }}
           </span>
           <span class="index-change" :class="getPriceColor(item.change)">
-            {{ item.changePct > 0 ? '+' : '' }}{{ item.changePct }}%
+            {{ item.change > 0 ? '+' : '' }}{{ item.change }} {{ item.changePct > 0 ? '+' : '' }}{{ item.changePct }}%
           </span>
         </div>
       </div>
@@ -191,14 +191,15 @@ const handleCommand = (command) => {
 
 .index-item {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 2px;
   font-size: 14px;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: var(--bg-color-secondary, rgba(0,0,0,0.03));
+  background: transparent;
   padding: 4px 12px;
   border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -206,20 +207,23 @@ const handleCommand = (command) => {
 .index-item:hover {
   transform: translateY(-1px);
   background: var(--bg-color-hover, rgba(0,0,0,0.06));
-  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
 }
 
 .index-name {
   color: var(--text-color-regular);
+  font-size: 13px;
   font-weight: 500;
 }
 
 .index-price {
   font-weight: bold;
+  font-size: 16px;
+  line-height: 1.2;
 }
 
 .index-change {
-  font-weight: bold;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .text-red {
