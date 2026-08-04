@@ -497,8 +497,14 @@ def get_market_sentiment(retry_count: int = 3):
         continuous_boards = df_limit_up[df_limit_up['连板数'] >= 2]
         continuous_board_rate = len(continuous_boards) / len(df_limit_up) * 100 if len(df_limit_up) > 0 else 0
         
-        # 炸板率：简化为跌停数量占涨停数量的比例
-        bomb_rate = limit_down_count / limit_up_count * 100 if limit_up_count > 0 else 0
+        # 炸板率：调用 AkShare 获取真实炸板池进行精准计算
+        try:
+            today_str = datetime.now().strftime("%Y%m%d")
+            df_bomb = get_cached_akshare_data(("stock_zt_pool_zbgc_em", today_str), lambda: ak.stock_zt_pool_zbgc_em(date=today_str))
+            bomb_count = len(df_bomb) if (df_bomb is not None and not df_bomb.empty) else 0
+            bomb_rate = (bomb_count / (limit_up_count + bomb_count) * 100) if (limit_up_count + bomb_count) > 0 else 0
+        except Exception:
+            bomb_rate = 0
         
         print(f"  连板晋级率: {continuous_board_rate:.1f}%")
         print(f"  炸板率: {bomb_rate:.1f}%")
