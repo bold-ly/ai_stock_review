@@ -165,13 +165,21 @@ async def get_market_volume(
 
 @router.get("/trend", response_model=BaseResponse)
 async def get_volume_trend(
-    days: int = Query(10, description="获取天数", ge=1, le=30)
+    days: int = Query(10, description="获取天数", ge=1, le=120)
 ):
     """获取成交额趋势数据"""
     try:
-        trend_data = volume_service.get_volume_trend(days=days)
+        from stock_ai_system.db_manager_async import get_async_db
+        db_manager = get_async_db()
+        
+        # 优先从数据库中获取真实的每天两市成交额总计（存的才是真正的金额而不是股数）
+        trend_data = await db_manager._get_volume_trend_from_market(days=days)
+        
         if not trend_data:
-            raise HTTPException(status_code=500, detail="获取趋势数据失败")
+            # 回退到实时抓取
+            trend_data = volume_service.get_volume_trend(days=days)
+            if not trend_data:
+                raise HTTPException(status_code=500, detail="获取趋势数据失败")
         
         trend_items = [VolumeTrendItem(**item) for item in trend_data]
         

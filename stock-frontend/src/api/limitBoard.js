@@ -163,3 +163,16 @@ export function getOpeningDistribution(params = {}) {
     params
   })
 }
+
+/**
+ * 获取短线交易情绪历史数据
+ * @param {Object} params - 查询参数 (days, end_date)
+ * @returns {Promise}
+ */
+export function getShortTermSentiment(params = {}) {
+  return request({
+    url: '/api/v1/limit-board/sentiment/short-term',
+    method: 'get',
+    params
+  })
+}

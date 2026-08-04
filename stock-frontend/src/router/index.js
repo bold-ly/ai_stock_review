@@ -20,6 +20,12 @@ const routes = [
         component: () => import('@/views/Dashboard.vue'),
         meta: { title: '首页', icon: 'HomeFilled' },
       },
+      {
+        path: 'admin-dashboard',
+        name: 'AdminDashboard',
+        component: () => import('@/views/AdminDashboard.vue'),
+        meta: { title: '站长自用', icon: 'Monitor' },
+      },
       // ===== 宏观 =====
       {
         path: 'macro-data',

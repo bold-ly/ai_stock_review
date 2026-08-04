@@ -338,15 +338,29 @@ class LimitBoardService:
                 ma5 = sum(earn_effect_history_for_ma) / len(earn_effect_history_for_ma) if earn_effect_history_for_ma else 0
             supportLine.append(round(ma5, 2))
             
-        # 组装返回数据，与前端 mock 保持兼容
+        # 组装返回数据，与前端 mock 保持兼容并加入完整原始数据
         data = []
         for i in range(len(dates)):
+            item = stats_history[i]
+            date_key = item['trade_date'].strftime('%Y-%m-%d')
+            effect_item = effect_map.get(date_key, {})
+            
             data.append({
-                'date': dates[i],
+                'date': date_key, # Use standard YYYY-MM-DD
                 'earnEffect': earnEffect[i],
                 'dumpFactor': dumpFactor[i],
                 'supportLine': supportLine[i],
-                'sealAmount': sealAmount[i]
+                'sealAmount': sealAmount[i],
+                
+                # Raw fields for new dashboard
+                'limit_up_count': item.get('limit_up_count', 0),
+                'limit_down_count': item.get('limit_down_count', 0),
+                'bomb_count': item.get('bomb_count', 0),
+                'seal_rate': round((item.get('limit_up_count', 0) / (item.get('limit_up_count', 0) + item.get('bomb_count', 0)) * 100), 1) if (item.get('limit_up_count', 0) + item.get('bomb_count', 0)) > 0 else 0,
+                'bomb_rate': item.get('bomb_rate', 0),
+                'max_continuous_board': item.get('max_board_count', 0),
+                'yesterday_performance': effect_item.get('profit_rate', 0), # Profit rate as yesterday performance
+                'continuous_board_count': sum([item.get('two_board',0), item.get('three_board',0), item.get('high_board',0)])
             })
             
         return data

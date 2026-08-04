@@ -469,7 +469,7 @@ class SentimentService:
         items = []
         for r in rows:
             td = r.get('trade_date')
-            date_str = td.strftime('%m-%d') if hasattr(td, 'strftime') else str(td)
+            date_str = td.strftime('%Y-%m-%d') if hasattr(td, 'strftime') else str(td)
             two = int(r.get('two_board') or 0)
             three = int(r.get('three_board') or 0)
             high = int(r.get('high_board') or 0)

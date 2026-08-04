@@ -84,10 +84,10 @@
               <div class="l-cell">高度板</div>
             </div>
             <div class="l-row l-counts">
-              <div class="l-cell">{{ limitBoardData.oneBoard }}</div>
-              <div class="l-cell">{{ limitBoardData.twoBoard }}</div>
-              <div class="l-cell">{{ limitBoardData.threeBoard }}</div>
-              <div class="l-cell">{{ limitBoardData.highBoard }}</div>
+              <div class="l-cell count-clickable" @click="handleBoardClick('1板')">{{ limitBoardData.oneBoard }}</div>
+              <div class="l-cell count-clickable" @click="handleBoardClick('2板')">{{ limitBoardData.twoBoard }}</div>
+              <div class="l-cell count-clickable" @click="handleBoardClick('3板')">{{ limitBoardData.threeBoard }}</div>
+              <div class="l-cell count-clickable" @click="handleBoardClick('高度板')">{{ limitBoardData.highBoard }}</div>
             </div>
             <div class="l-row l-rates">
               <div class="l-cell rate-label">连板率</div>
@@ -105,21 +105,131 @@
         <span class="ai-text">{{ aiAnalysisText }}</span>
       </div>
     </div>
+
+    <!-- 股票详情弹窗 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="700px"
+      class="echelon-dialog"
+      destroy-on-close
+    >
+      <div class="dialog-body-container" :style="{ '--theme-color': dialogThemeColor, '--theme-shadow': dialogThemeShadow }">
+        <div class="dialog-total" :style="{ color: dialogThemeColor }">共 {{ dialogTotalStocks }} 只股票</div>
+        <div class="dialog-content">
+          <div v-for="(group, key) in dialogGroupedStocks" :key="key" class="stock-group">
+            <div class="group-title">{{ key }} ({{ group.length }}只)</div>
+            <div class="stock-cards">
+              <a 
+                v-for="stock in group" 
+                :key="stock.code" 
+                class="stock-card stock-link"
+                :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                target="_blank"
+                style="text-decoration: none; color: inherit; display: block;"
+              >
+                <div class="card-header">
+                  <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
+                </div>
+                <div class="card-reason">
+                  <span class="reason-text">{{ stock.reason }}</span>
+                  <span class="zt-stat">[{{ stock.ztStat }}]</span>
+                </div>
+                <div class="card-footer">
+                  <span class="time">{{ stock.firstSealTime }}</span>
+                  <span class="price">¥{{ stock.latestPrice.toFixed(2) }}</span>
+                  <span class="value">{{ (stock.circulatingValue / 100000000).toFixed(1) }}亿</span>
+                </div>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts, Refresh, Opportunity } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
+import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import { getLatestDate } from '@/utils/dateDefaults'
 
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)
 
 const gaugeChartRef = ref(null)
 let gaugeChartInstance = null
+
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const dialogGroupedStocks = ref({})
+const dialogTotalStocks = ref(0)
+const dialogThemeColor = ref('#f56c6c')
+const dialogThemeShadow = ref('rgba(245,108,108,0.2)')
+
+const themeColors = ['#f56c6c', '#8e44ad', '#e6a23c', '#3498db', '#2ecc71', '#1abc9c', '#1e3a5f', '#e91e63', '#34495e', '#e67e22']
+const themeShadows = [
+  'rgba(245,108,108,0.2)', 'rgba(142,68,173,0.2)', 'rgba(230,162,60,0.2)', 
+  'rgba(52,152,219,0.2)', 'rgba(46,204,113,0.2)', 'rgba(26,188,156,0.2)', 
+  'rgba(30,58,95,0.2)', 'rgba(233,30,99,0.2)', 'rgba(52,73,94,0.2)', 'rgba(230,126,34,0.2)'
+]
+
+const showStocksDialog = (stocks, date, level) => {
+  if (!stocks || stocks.length === 0) {
+    ElMessage.info('暂无股票明细')
+    return
+  }
+  dialogTitle.value = `${date} ${level} 股票详情`
+  dialogTotalStocks.value = stocks.length
+  
+  let levelNum = parseInt(level) || 1
+  if (level === '高度板') levelNum = 4
+  const themeIndex = Math.min(levelNum, 10)
+  dialogThemeColor.value = themeColors[themeIndex - 1] || themeColors[0]
+  dialogThemeShadow.value = themeShadows[themeIndex - 1] || themeShadows[0]
+  
+  const groups = {}
+  stocks.forEach(stock => {
+    const concept = stock.primaryConcept || '未分类'
+    if (!groups[concept]) groups[concept] = []
+    groups[concept].push(stock)
+  })
+  dialogGroupedStocks.value = groups
+  dialogVisible.value = true
+}
+
+const handleBoardClick = async (levelName) => {
+  try {
+    const dateToFetch = limitBoardData.value.date || getLatestDate()
+    const res = await getEchelonMatrix({ date: dateToFetch, days: 1 })
+    if (res.success && res.data && res.data.rows) {
+      let targetStocks = []
+      if (levelName === '高度板') {
+        res.data.rows.forEach(row => {
+          const lv = parseInt(row.level) || 0
+          if (lv >= 4 && row.cells && row.cells.length > 0 && row.cells[0]) {
+            targetStocks = targetStocks.concat(row.cells[0].stocks || [])
+          }
+        })
+      } else {
+        const targetRow = res.data.rows.find(r => r.level === levelName)
+        if (targetRow && targetRow.cells && targetRow.cells.length > 0 && targetRow.cells[0]) {
+          targetStocks = targetRow.cells[0].stocks || []
+        }
+      }
+      
+      showStocksDialog(targetStocks, dateToFetch, levelName)
+    }
+  } catch (error) {
+    console.error(error)
+    ElMessage.error('获取股票明细失败')
+  }
+}
 
 const limitBoardData = ref({
   strengthScore: 0,
@@ -216,7 +326,7 @@ function initGaugeChart() {
         axisTick: { show: false },
         splitLine: { show: true, length: 22, lineStyle: { color: '#fff', width: 2 } },
         axisLabel: {
-          distance: -28,
+          distance: -45,
           color: '#909399',
           fontSize: 14,
           formatter: function (value) {
@@ -617,4 +727,35 @@ defineExpose({ refreshData: fetchData })
     flex: 48%;
   }
 }
+
+.count-clickable {
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.count-clickable:hover {
+  color: var(--el-color-primary, #3B71FF);
+  font-weight: bold;
+  transform: scale(1.1);
+}
+
+/* Dialog Styles */
+.echelon-dialog :deep(.el-dialog__body) { padding: 10px 20px 20px; }
+.dialog-total { font-size: 14px; font-weight: bold; margin-bottom: 12px; }
+.dialog-content { max-height: 60vh; overflow-y: auto; padding-right: 8px; }
+.dialog-content::-webkit-scrollbar { width: 6px; }
+.dialog-content::-webkit-scrollbar-thumb { background: var(--dash-grid-border); border-radius: 4px; }
+.dialog-content::-webkit-scrollbar-track { background: transparent; }
+.stock-group { margin-bottom: 16px; }
+.group-title { background-color: var(--theme-color, #f56c6c); color: white; display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+.stock-cards { display: flex; flex-direction: column; gap: 8px; }
+.stock-card { border: 1px solid var(--theme-color, #f56c6c); border-radius: 4px; padding: 8px 12px; cursor: pointer; transition: all 0.2s; background-color: var(--card-bg-color); }
+.stock-card:hover { background-color: var(--dash-tab-bg); box-shadow: 0 2px 8px var(--theme-shadow, rgba(245, 108, 108, 0.2)); }
+.card-header .stock-info { font-size: 14px; font-weight: bold; color: var(--theme-color, #f56c6c); }
+.card-reason { margin: 6px 0; font-size: 12px; line-height: 1.4; }
+.reason-text { color: var(--dash-link); }
+.zt-stat { color: var(--theme-color, #f56c6c); font-weight: bold; margin-left: 4px; }
+.card-footer { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dash-text-label); }
+.card-footer .time { color: var(--text-color-primary); }
+.card-footer .price { font-weight: bold; color: var(--text-color-primary); }
+.card-footer .value { color: var(--text-color-primary); }
 </style>
