@@ -91,32 +91,34 @@
       class="echelon-dialog"
       destroy-on-close
     >
-      <div class="dialog-total">共 {{ dialogTotalStocks }} 只股票</div>
-      <div class="dialog-content">
-        <div v-for="(group, key) in dialogGroupedStocks" :key="key" class="stock-group">
-          <div class="group-title">{{ key }} ({{ group.length }}只)</div>
-          <div class="stock-cards">
-            <a 
-              v-for="stock in group" 
-              :key="stock.code" 
-              class="stock-card stock-link"
-              :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
-              target="_blank"
-              style="text-decoration: none; color: inherit; display: block;"
-            >
-              <div class="card-header">
-                <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
-              </div>
-              <div class="card-reason">
-                <span class="reason-text">{{ stock.reason }}</span>
-                <span class="zt-stat">[{{ stock.ztStat }}]</span>
-              </div>
-              <div class="card-footer">
-                <span class="time">{{ stock.firstSealTime }}</span>
-                <span class="price">¥{{ stock.latestPrice.toFixed(2) }}</span>
-                <span class="value">{{ (stock.circulatingValue / 100000000).toFixed(1) }}亿</span>
-              </div>
-            </a>
+      <div class="dialog-body-container" :style="{ '--theme-color': dialogThemeColor, '--theme-shadow': dialogThemeShadow }">
+        <div class="dialog-total" :style="{ color: dialogThemeColor }">共 {{ dialogTotalStocks }} 只股票</div>
+        <div class="dialog-content">
+          <div v-for="(group, key) in dialogGroupedStocks" :key="key" class="stock-group">
+            <div class="group-title">{{ key }} ({{ group.length }}只)</div>
+            <div class="stock-cards">
+              <a 
+                v-for="stock in group" 
+                :key="stock.code" 
+                class="stock-card stock-link"
+                :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                target="_blank"
+                style="text-decoration: none; color: inherit; display: block;"
+              >
+                <div class="card-header">
+                  <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
+                </div>
+                <div class="card-reason">
+                  <span class="reason-text">{{ stock.reason }}</span>
+                  <span class="zt-stat">[{{ stock.ztStat }}]</span>
+                </div>
+                <div class="card-footer">
+                  <span class="time">{{ stock.firstSealTime }}</span>
+                  <span class="price">¥{{ stock.latestPrice.toFixed(2) }}</span>
+                  <span class="value">{{ (stock.circulatingValue / 100000000).toFixed(1) }}亿</span>
+                </div>
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -144,11 +146,24 @@ const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const dialogGroupedStocks = ref({})
 const dialogTotalStocks = ref(0)
+const dialogThemeColor = ref('#f56c6c')
+const dialogThemeShadow = ref('rgba(245,108,108,0.2)')
+
+const themeColors = ['#f56c6c', '#8e44ad', '#e6a23c', '#3498db', '#2ecc71', '#1abc9c', '#1e3a5f', '#e91e63', '#34495e', '#e67e22']
+const themeShadows = [
+  'rgba(245,108,108,0.2)', 'rgba(142,68,173,0.2)', 'rgba(230,162,60,0.2)', 
+  'rgba(52,152,219,0.2)', 'rgba(46,204,113,0.2)', 'rgba(26,188,156,0.2)', 
+  'rgba(30,58,95,0.2)', 'rgba(233,30,99,0.2)', 'rgba(52,73,94,0.2)', 'rgba(230,126,34,0.2)'
+]
 
 const showStocksDialog = (stocks, date, level) => {
   if (!stocks || stocks.length === 0) return
   dialogTitle.value = `${date} ${level} 股票详情`
   dialogTotalStocks.value = stocks.length
+  
+  const levelNum = Math.min(parseInt(level) || 1, 10)
+  dialogThemeColor.value = themeColors[levelNum - 1] || themeColors[0]
+  dialogThemeShadow.value = themeShadows[levelNum - 1] || themeShadows[0]
   
   // Group by primaryConcept
   const groups = {}
@@ -499,7 +514,7 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 .group-title {
-  background-color: #f56c6c;
+  background-color: var(--theme-color, #f56c6c);
   color: white;
   display: inline-block;
   padding: 2px 8px;
@@ -514,7 +529,7 @@ onMounted(() => {
   gap: 8px;
 }
 .stock-card {
-  border: 1px solid #f56c6c;
+  border: 1px solid var(--theme-color, #f56c6c);
   border-radius: 4px;
   padding: 8px 12px;
   cursor: pointer;
@@ -523,12 +538,12 @@ onMounted(() => {
 }
 .stock-card:hover {
   background-color: var(--dash-tab-bg);
-  box-shadow: 0 2px 8px rgba(245, 108, 108, 0.2);
+  box-shadow: 0 2px 8px var(--theme-shadow, rgba(245, 108, 108, 0.2));
 }
 .card-header .stock-info {
   font-size: 14px;
   font-weight: bold;
-  color: #f56c6c;
+  color: var(--theme-color, #f56c6c);
 }
 .card-reason {
   margin: 6px 0;
@@ -539,7 +554,7 @@ onMounted(() => {
   color: var(--dash-link);
 }
 .zt-stat {
-  color: #f56c6c;
+  color: var(--theme-color, #f56c6c);
   font-weight: bold;
   margin-left: 4px;
 }

@@ -7,23 +7,6 @@
           <span class="card-title">赚亏钱效应</span>
         </div>
         <div class="header-right-wrapper">
-          <div class="tab-switcher">
-            <div 
-              class="tab-item" 
-              :class="{ active: activeTab === 'makeMoney' }" 
-              @click="switchTab('makeMoney')"
-            >
-              赚钱效应
-            </div>
-            <div 
-              class="tab-item" 
-              :class="{ active: activeTab === 'loseMoney' }" 
-              @click="switchTab('loseMoney')"
-            >
-              亏钱效应
-            </div>
-            <div class="tab-slider" :class="'slider-' + activeTab"></div>
-          </div>
           <div class="header-right">
             <el-button
               :icon="Refresh"
@@ -39,8 +22,7 @@
     </template>
 
     <div class="card-inner">
-      <!-- 赚钱效应视图 -->
-      <div v-if="activeTab === 'makeMoney'" class="card-content make-money-view" key="makeMoney">
+      <div class="card-content make-money-view">
         <div class="metrics-row">
           <div class="metric-box">
             <div class="m-val" style="color: #E6A23C">{{ (sentimentData.bombRate || 0).toFixed(1) }}%</div>
@@ -66,45 +48,23 @@
 
         <div class="effect-level-row">
           <div class="level-tag" :class="getEffectLevelClass()">{{ getEffectLevel() }} · {{ getRiskLevel() }}风险</div>
-          <div class="yizi-text">昨日非一字涨停: {{ effectData.nonYiziCount }}只</div>
+          <div class="secondary-metrics">
+            <span class="s-metric">跌停: <span class="s-val green">{{ sentimentData.limitDownCount }}</span></span>
+            <span class="divider">|</span>
+            <span class="s-metric">大跌(&lt;-5%): <span class="s-val green">{{ sentimentData.down5Count }}</span></span>
+            <span class="divider">|</span>
+            <span class="s-metric">昨日非一字: <span class="s-val">{{ effectData.nonYiziCount }}</span></span>
+          </div>
         </div>
 
         <div class="chart-box" v-loading="chartLoading">
-          <div class="chart-title">今日开盘涨幅分布</div>
+          <div class="chart-title">今日跌幅分布(0%及以下)</div>
           <div ref="chartRef" class="echart-container"></div>
         </div>
 
         <div class="ai-analysis-box">
           <el-icon class="ai-icon"><Opportunity /></el-icon>
           <span class="ai-text">{{ aiAnalysisText }}</span>
-        </div>
-      </div>
-
-      <!-- 亏钱效应视图 (统一简约风格) -->
-      <div v-if="activeTab === 'loseMoney'" class="card-content lose-money-view" key="loseMoney">
-        <div class="metrics-row">
-          <div class="metric-box">
-            <div class="m-val green">{{ sentimentData.limitDownCount }}</div>
-            <div class="m-label">全市场跌停家数</div>
-          </div>
-          <div class="metric-box">
-            <div class="m-val green">{{ sentimentData.down5Count || 0 }}</div>
-            <div class="m-label">大跌家数(>-5%)</div>
-          </div>
-          <div class="metric-box">
-            <div class="m-val blue">{{ (sentimentData.bombRate || 0).toFixed(1) }}%</div>
-            <div class="m-label">打板炸板率</div>
-          </div>
-        </div>
-
-        <div class="chart-box" v-loading="chartLoading">
-          <div class="chart-title">今日跌幅分布(0%及以下)</div>
-          <div ref="loseChartRef" class="echart-container"></div>
-        </div>
-        
-        <div class="ai-analysis-box">
-          <el-icon class="ai-icon"><Opportunity /></el-icon>
-          <span class="ai-text">💡 亏钱效应放大时，请注意规避高位连板个股，控制仓位。</span>
         </div>
       </div>
     </div>
@@ -123,13 +83,10 @@ import { useDataSource } from '@/components/common/DataSourceMixin.js'
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)
 const chartLoading = ref(false)
-const activeTab = ref('makeMoney')
 
 // refs
 const chartRef = ref(null)
-const loseChartRef = ref(null)
-let makeChartInstance = null
-let loseChartInstance = null
+let chartInstance = null
 
 // data
 const effectData = ref({
@@ -170,38 +127,27 @@ const formatPercent = (v) => v > 0 ? `+${v.toFixed(2)}%` : `${v.toFixed(2)}%`
 
 const aiAnalysisText = computed(() => {
   const d = effectData.value
+  const s = sentimentData.value
   const p1 = d.comprehensiveScore >= 60 ? '赚钱效应较好' : '赚钱效应较弱'
   const p2 = d.successRate >= 50 ? '打板成功率较高' : '打板成功率偏低'
   const p3 = d.profitRate > 0 ? `平均盈利${d.profitRate.toFixed(2)}%` : `平均亏损${Math.abs(d.profitRate).toFixed(2)}%`
+  
+  let riskWarning = ''
+  if (s.limitDownCount > 10 || s.down5Count > 50) {
+    riskWarning = `当前跌停${s.limitDownCount}家，大跌${s.down5Count}家，市场局部亏钱效应显著，请严格规避高位连板。`
+  }
+  
   const p4 = d.comprehensiveScore >= 60 ? '建议积极寻找接力机会。' : '接力风险较高，建议观望或控制仓位。'
-  return `💡 市场${p1}，${p2}，打板${p3}，${p4}`
+  return `💡 市场${p1}，${p2}，打板${p3}。${riskWarning}${p4}`
 })
 
 // === Charts ===
-function initMakeChart() {
+function initChart() {
   if (!chartRef.value) return
-  if (makeChartInstance) { makeChartInstance.dispose(); makeChartInstance = null; }
-  makeChartInstance = echarts.init(chartRef.value)
+  if (chartInstance) { chartInstance.dispose(); chartInstance = null; }
+  chartInstance = echarts.init(chartRef.value)
   const t = getChartTheme()
-  makeChartInstance.setOption({
-    tooltip: { trigger: 'axis', backgroundColor: t.backgroundColor, borderColor: t.axisLineColor, textStyle: { color: t.textColor }, axisPointer: { type: 'shadow' } },
-    grid: { ...chartGrid('category'), bottom: '28%' },
-    xAxis: { type: 'category', data: ['-10%', '-8%', '-6%', '-4%', '-2%', '0%', '+2%', '+4%', '+6%', '+8%', '+10%'], axisLine: { lineStyle: { color: t.axisLineColor } }, axisTick: { show: false }, axisLabel: { color: t.textColor, interval: 0, rotate: 40 } },
-    yAxis: { type: 'value', minInterval: 1, splitNumber: 2, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: t.textColor }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } } },
-    series: [{
-      type: 'bar', data: [], barWidth: '40%',
-      itemStyle: { borderRadius: [2, 2, 0, 0], color: (p) => ['#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6', '#909399', '#FBC4C4', '#F56C6C', '#F56C6C', '#E6A23C', '#E11B1B'][p.dataIndex] || '#409eff' },
-      label: { show: true, position: 'top', formatter: (p) => p.value > 0 ? p.value : '', color: t.textColor, fontWeight: 'bold' }
-    }]
-  })
-}
-
-function initLoseChart() {
-  if (!loseChartRef.value) return
-  if (loseChartInstance) { loseChartInstance.dispose(); loseChartInstance = null; }
-  loseChartInstance = echarts.init(loseChartRef.value)
-  const t = getChartTheme()
-  loseChartInstance.setOption({
+  chartInstance.setOption({
     tooltip: { trigger: 'axis', backgroundColor: t.backgroundColor, borderColor: t.axisLineColor, textStyle: { color: t.textColor }, axisPointer: { type: 'shadow' } },
     grid: { ...chartGrid('category'), bottom: '28%' },
     xAxis: { type: 'category', data: ['-10%', '-8%', '-6%', '-4%', '-2%', '0%'], axisLine: { lineStyle: { color: t.axisLineColor } }, axisTick: { show: false }, axisLabel: { color: t.textColor, interval: 0 } },
@@ -215,12 +161,9 @@ function initLoseChart() {
 }
 
 function updateCharts() {
-  if (activeTab.value === 'makeMoney' && makeChartInstance) {
+  if (chartInstance) {
     const d = effectData.value.distribution
-    makeChartInstance.setOption({ series: [{ data: [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat, d.up2, d.up4, d.up6, d.up8, d.up10] }] })
-  } else if (activeTab.value === 'loseMoney' && loseChartInstance) {
-    const d = effectData.value.distribution
-    loseChartInstance.setOption({ series: [{ data: [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat] }] })
+    chartInstance.setOption({ series: [{ data: [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat] }] })
   }
 }
 
@@ -264,35 +207,16 @@ async function handleRefresh() {
   }
 }
 
-function switchTab(tab) {
-  if (activeTab.value === tab) return
-  activeTab.value = tab
-  // 移除 transition 后，DOM 切换会立即完成，因此 nextTick 即可拿到最新的 ref
-  nextTick(() => {
-    if (tab === 'makeMoney') {
-      initMakeChart()
-    } else {
-      initLoseChart()
-    }
-    updateCharts()
-  })
-}
-
 function handleResize() {
-  makeChartInstance?.resize()
-  loseChartInstance?.resize()
+  chartInstance?.resize()
 }
 
 let removeThemeListener = null
 onMounted(async () => {
   await nextTick()
-  initMakeChart()
+  initChart()
   removeThemeListener = onChartThemeChange(() => {
-    if (activeTab.value === 'makeMoney') {
-      if (makeChartInstance) { makeChartInstance.dispose(); makeChartInstance = null; initMakeChart() }
-    } else {
-      if (loseChartInstance) { loseChartInstance.dispose(); loseChartInstance = null; initLoseChart() }
-    }
+    if (chartInstance) { chartInstance.dispose(); chartInstance = null; initChart() }
     updateCharts()
   })
   window.addEventListener('resize', handleResize)
@@ -300,8 +224,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   removeThemeListener?.()
-  makeChartInstance?.dispose()
-  loseChartInstance?.dispose()
+  chartInstance?.dispose()
   window.removeEventListener('resize', handleResize)
 })
 
@@ -318,13 +241,6 @@ defineExpose({ refreshData: fetchData })
 .card-title { font-size: 16px; font-weight: bold; color: var(--text-color-primary); }
 
 .header-right-wrapper { display: flex; align-items: center; gap: 16px; }
-.tab-switcher { position: relative; display: flex; background: var(--dash-box-bg); border-radius: 20px; padding: 4px; gap: 8px; }
-.tab-item { padding: 4px 16px; font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 16px; transition: color 0.3s; z-index: 2; color: var(--dash-text-sub); }
-.tab-item.active { color: var(--text-color-primary); }
-
-.tab-slider { position: absolute; top: 4px; bottom: 4px; width: calc(50% - 8px); background: var(--dash-card-bg); border-radius: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1; }
-.slider-makeMoney { transform: translateX(0); }
-.slider-loseMoney { transform: translateX(calc(100% + 8px)); }
 
 .header-right { display: flex; align-items: center; }
 .refresh-btn { border: none; background: transparent; color: var(--dash-text-sub); }
@@ -347,7 +263,10 @@ defineExpose({ refreshData: fetchData })
 .level-danger { background-color: #FEF0F0; color: #F56C6C; border: 1px solid #FBC4C4; }
 .level-warn { background-color: #FDF6EC; color: #E6A23C; border: 1px solid #F5DAB1; }
 .level-safe { background-color: #F0F9EB; color: #67C23A; border: 1px solid #C2E7B0; }
-.yizi-text { font-size: var(--dash-content); color: var(--dash-text-sub); }
+.secondary-metrics { display: flex; align-items: center; gap: 12px; font-size: var(--dash-content); color: var(--dash-text-sub); }
+.s-val { font-weight: bold; margin-left: 4px; font-family: 'DIN', sans-serif; }
+.s-val.green { color: #67C23A; }
+.divider { color: var(--border-color-lighter); font-size: 12px; }
 
 /* Charts */
 .chart-box { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
