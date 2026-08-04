@@ -41,8 +41,11 @@
     <!-- Leader List -->
     <div v-else class="card-content">
       <div class="leader-list">
-        <div
-          class="leader-item"
+        <a
+          class="leader-item stock-link"
+          style="text-decoration: none; color: inherit; display: flex;"
+          :href="`http://stockpage.10jqka.com.cn/${item.code}/`"
+          target="_blank"
           v-for="item in leaders.slice(0, 5)"
           :key="item.code"
           :class="[
@@ -100,7 +103,7 @@
             一字板
           </span>
         </div>
-        </div>
+        </a>
       </div>
 
       <!-- Review -->

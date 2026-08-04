@@ -108,8 +108,10 @@
               <tbody>
                 <tr v-for="stock in sector.stocks" :key="`${sector.id}-${stock.code}`">
                   <td class="stock-name">
-                    <strong>{{ stock.name }}</strong>
-                    <span>{{ stock.code }}</span>
+                    <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
+                      <strong>{{ stock.name }}</strong>
+                      <span>{{ stock.code }}</span>
+                    </a>
                   </td>
                   <td>{{ stock.price }}</td>
                   <td class="rise">{{ stock.seal }}</td>

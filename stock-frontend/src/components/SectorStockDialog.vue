@@ -69,7 +69,13 @@
             </tr>
             <tr v-for="row in pagedStockList" :key="row.code" class="stock-row">
               <td class="td-name">
-                <div class="name-cell-inner">
+                <a
+                  :href="`http://stockpage.10jqka.com.cn/${row.code}/`"
+                  target="_blank"
+                  class="name-cell-inner stock-link"
+                  @click.stop
+                  style="text-decoration: none; color: inherit; display: block;"
+                >
                   <div class="name-line">
                     <span class="stock-name-text">{{ row.name }}</span>
                     <span class="stock-code-text">{{ row.code }}</span>
@@ -78,7 +84,7 @@
                     <span v-else class="role-tag flat-tag">平盘</span>
                   </div>
                   <div v-if="row.desc && row.desc !== '--'" class="desc-line">{{ row.desc }}</div>
-                </div>
+                </a>
               </td>
               <td class="td-num">
                 <span class="price-prefix">¥</span>{{ formatPrice(row.latestPrice) }}

@@ -31,10 +31,14 @@
         </el-table-column>
         <el-table-column prop="stockCode" label="股票代码" width="100" align="center">
            <template #default="scope">
-              <span class="is-positive">{{ scope.row.stockCode }}</span>
+              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="is-positive stock-link" @click.stop>{{ scope.row.stockCode }}</a>
            </template>
         </el-table-column>
-        <el-table-column prop="stockName" label="股票名称" width="120" align="center"/>
+        <el-table-column prop="stockName" label="股票名称" width="120" align="center">
+           <template #default="scope">
+              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-link" @click.stop>{{ scope.row.stockName }}</a>
+           </template>
+        </el-table-column>
         <el-table-column prop="limitInfo" label="涨停信息" min-width="280">
            <template #default="scope">
             <span class="limit-info-text">{{ scope.row.limitInfo }}</span>

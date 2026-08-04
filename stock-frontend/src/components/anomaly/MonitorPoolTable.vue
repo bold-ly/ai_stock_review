@@ -28,12 +28,12 @@
       >
         <el-table-column prop="code" label="股票代码" min-width="90" align="center">
           <template #default="{ row }">
-            <span class="col-code">{{ row.code }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="col-code stock-link" @click.stop>{{ row.code }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" min-width="90" align="center" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="col-name">{{ row.name }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="col-name stock-link" @click.stop>{{ row.name }}</a>
           </template>
         </el-table-column>
         <el-table-column label="监控区间" min-width="160" align="center" show-overflow-tooltip>
@@ -67,12 +67,12 @@
         >
           <el-table-column prop="code" label="股票代码" min-width="100" align="center">
             <template #default="{ row }">
-              <span class="col-code">{{ row.code }}</span>
+              <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="col-code stock-link" @click.stop>{{ row.code }}</a>
             </template>
           </el-table-column>
           <el-table-column prop="name" label="股票名称" min-width="100" align="center" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="col-name">{{ row.name }}</span>
+              <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="col-name stock-link" @click.stop>{{ row.name }}</a>
             </template>
           </el-table-column>
           <el-table-column label="监控区间" min-width="200" align="center" show-overflow-tooltip>

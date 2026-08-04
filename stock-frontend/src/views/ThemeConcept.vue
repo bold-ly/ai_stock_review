@@ -143,25 +143,29 @@
               <td class="cell-limit rise">{{ row.limitUpCount }}</td>
               <td class="cell-leader">
                 <div class="stock-tags">
-                  <span
+                  <a
+                    :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank"
                     v-for="stock in row.leaderStocks"
                     :key="`${row.code}-leader-${stock.name}`"
-                    class="stock-tag rise-tag"
+                    class="stock-tag rise-tag stock-link"
+                    style="text-decoration: none;"
                   >
                     {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
-                  </span>
+                  </a>
                   <span v-if="row.leaderStocks.length === 0" class="stock-empty">--</span>
                 </div>
               </td>
               <td class="cell-laggard">
                 <div class="stock-tags">
-                  <span
+                  <a
+                    :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank"
                     v-for="stock in row.laggardStocks"
                     :key="`${row.code}-laggard-${stock.name}`"
-                    class="stock-tag fall-tag"
+                    class="stock-tag fall-tag stock-link"
+                    style="text-decoration: none;"
                   >
                     {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
-                  </span>
+                  </a>
                   <span v-if="row.laggardStocks.length === 0" class="stock-empty">--</span>
                 </div>
               </td>

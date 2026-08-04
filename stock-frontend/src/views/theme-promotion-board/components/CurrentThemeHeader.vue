@@ -26,7 +26,13 @@
 
     <div class="role-list" v-if="data">
       <!-- 龙头 -->
-      <div class="role-card role-leader" v-if="data.leaderInfo">
+      <a 
+        class="role-card role-leader stock-link" 
+        v-if="data.leaderInfo"
+        :href="`http://stockpage.10jqka.com.cn/${data.leaderInfo.code}/`"
+        target="_blank"
+        style="text-decoration: none; color: inherit; display: block;"
+      >
         <div class="role-header">
           <span class="role-name"><el-icon><StarFilled /></el-icon> {{ data.leaderInfo.name }}</span>
           <div class="role-tags">
@@ -37,10 +43,16 @@
         <div class="role-desc">
           封板: {{ data.leaderInfo.time }} | 封单: {{ data.leaderInfo.seal }} | 换手: {{ data.leaderInfo.turnover }} | 特大单: {{ data.leaderInfo.bigOrder }}
         </div>
-      </div>
+      </a>
 
       <!-- 中军 -->
-      <div class="role-card role-main" v-if="data.mainInfo">
+      <a 
+        class="role-card role-main stock-link" 
+        v-if="data.mainInfo"
+        :href="`http://stockpage.10jqka.com.cn/${data.mainInfo.code}/`"
+        target="_blank"
+        style="text-decoration: none; color: inherit; display: block;"
+      >
         <div class="role-header">
           <span class="role-name"><el-icon><OfficeBuilding /></el-icon> {{ data.mainInfo.name }}</span>
           <div class="role-tags">
@@ -50,10 +62,16 @@
         <div class="role-desc">
           涨幅: {{ data.mainInfo.change }} | 流入: {{ data.mainInfo.flow }} | 换手: {{ data.mainInfo.turnover }}
         </div>
-      </div>
+      </a>
 
       <!-- 核心 -->
-      <div class="role-card role-core" v-if="data.coreInfo">
+      <a 
+        class="role-card role-core stock-link" 
+        v-if="data.coreInfo"
+        :href="`http://stockpage.10jqka.com.cn/${data.coreInfo.code}/`"
+        target="_blank"
+        style="text-decoration: none; color: inherit; display: block;"
+      >
         <div class="role-header">
           <span class="role-name"><el-icon><Star /></el-icon> {{ data.coreInfo.name }}</span>
           <div class="role-tags">
@@ -63,7 +81,7 @@
         <div class="role-desc">
           5日 {{ data.coreInfo.d5 }} · 10日 {{ data.coreInfo.d10 }} · 20日 {{ data.coreInfo.d20 }} | 涨停 {{ data.coreInfo.limitUpStr }} | 换手: {{ data.coreInfo.turnover }}
         </div>
-      </div>
+      </a>
     </div>
   </div>
 </template>

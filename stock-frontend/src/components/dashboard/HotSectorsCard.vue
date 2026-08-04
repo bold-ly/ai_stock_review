@@ -57,9 +57,17 @@
             </div>
 
             <!-- Leader stock -->
-            <div class="td td-leader">
-              <span class="leader-name">{{ item.leaderStock || '-' }}</span>
-              <span v-if="item.leaderCode" class="leader-code">{{ formatCode(item.leaderCode) }}</span>
+            <a
+              v-if="item.leaderStock && item.leaderCode"
+              :href="`http://stockpage.10jqka.com.cn/${item.leaderCode}/`" target="_blank"
+              class="td td-leader stock-link"
+              style="text-decoration: none; color: inherit; display: flex; flex-direction: column;"
+            >
+              <span class="leader-name">{{ item.leaderStock }}</span>
+              <span class="leader-code">{{ formatCode(item.leaderCode) }}</span>
+            </a>
+            <div v-else class="td td-leader">
+              <span class="leader-name">-</span>
             </div>
 
             <!-- Strength tag -->

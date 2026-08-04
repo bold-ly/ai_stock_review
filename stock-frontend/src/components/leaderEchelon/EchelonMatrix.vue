@@ -96,11 +96,13 @@
         <div v-for="(group, key) in dialogGroupedStocks" :key="key" class="stock-group">
           <div class="group-title">{{ key }} ({{ group.length }}只)</div>
           <div class="stock-cards">
-            <div 
+            <a 
               v-for="stock in group" 
               :key="stock.code" 
-              class="stock-card"
-              @click="jumpToTonghuashun(stock.code)"
+              class="stock-card stock-link"
+              :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+              target="_blank"
+              style="text-decoration: none; color: inherit; display: block;"
             >
               <div class="card-header">
                 <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
@@ -114,7 +116,7 @@
                 <span class="price">¥{{ stock.latestPrice.toFixed(2) }}</span>
                 <span class="value">{{ (stock.circulatingValue / 100000000).toFixed(1) }}亿</span>
               </div>
-            </div>
+            </a>
           </div>
         </div>
       </div>

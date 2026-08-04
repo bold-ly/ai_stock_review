@@ -14,7 +14,7 @@
       </div>
     </div>
     
-    <el-table :data="filteredData" height="100%" stripe style="width: 100%" class="echelon-table" size="small" highlight-current-row @row-click="handleRowClick">
+    <el-table :data="filteredData" height="100%" stripe style="width: 100%" class="echelon-table" size="small" highlight-current-row @row-click="handleRowClick" @row-dblclick="handleRowDblclick">
       <el-table-column prop="code" label="代码" width="70">
         <template #default="{ row }">
           <span class="text-blue">{{ row.code }}</span>
@@ -22,7 +22,7 @@
       </el-table-column>
       <el-table-column prop="name" label="股票" width="80">
         <template #default="{ row }">
-          <span class="text-blue font-bold">{{ row.name }}</span>
+          <span class="text-blue font-bold stock-link">{{ row.name }}</span>
         </template>
       </el-table-column>
       <el-table-column prop="height" label="连板" width="55" align="center" />
@@ -64,6 +64,12 @@ const filterType = ref('全部')
 
 function handleRowClick(row) {
   if (row) emit('stockSelect', row)
+}
+
+function handleRowDblclick(row) {
+  if (row && row.code) {
+    window.open(`http://stockpage.10jqka.com.cn/${row.code}/`, '_blank')
+  }
 }
 
 const filteredData = computed(() => {

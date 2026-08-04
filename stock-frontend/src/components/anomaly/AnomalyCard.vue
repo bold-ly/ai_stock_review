@@ -2,8 +2,8 @@
   <div class="anomaly-card" @click="$emit('click', card)">
     <div class="anomaly-card-header">
       <div class="header-left">
-        <span class="stock-name">{{ card.name }}</span>
-        <span class="stock-code">{{ card.code }}</span>
+        <a :href="`http://stockpage.10jqka.com.cn/${card.code}/`" target="_blank" class="stock-name stock-link" @click.stop>{{ card.name }}</a>
+        <a :href="`http://stockpage.10jqka.com.cn/${card.code}/`" target="_blank" class="stock-code stock-link" @click.stop>{{ card.code }}</a>
       </div>
       <el-tag
         class="status-tag"

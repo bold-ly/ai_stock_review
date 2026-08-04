@@ -66,9 +66,12 @@
                   <span class="cell-stat-text">晋级率{{ cell.rate }}</span>
                 </div>
                 <div class="stock-list">
-                  <div 
+                  <a
                     v-for="stock in cell.stocks" :key="stock.code"
-                    class="echelon-stock-row"
+                    :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                    target="_blank"
+                    class="echelon-stock-row stock-link"
+                    style="text-decoration: none; color: inherit;"
                   >
                     <div class="stock-name-col">
                       <div class="stock-name level-name-tag" :title="stock.name">{{ stock.name }}</div>
@@ -83,7 +86,7 @@
                       <div class="reason-title">{{ stock.reason }}</div>
                       <div class="reason-desc" :title="stock.desc">{{ stock.desc }}</div>
                     </div>
-                  </div>
+                  </a>
                 </div>
               </td>
             </tr>
@@ -129,10 +132,13 @@
 
               <!-- 股票卡片网格 -->
               <div class="single-stock-grid" v-if="row.cells[0]?.stocks?.length > 0">
-                <div 
+                <a 
                   v-for="stock in row.cells[0].stocks" 
                   :key="stock.code"
-                  class="single-stock-card"
+                  :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                  target="_blank"
+                  class="single-stock-card stock-link"
+                  style="text-decoration: none; color: inherit; display: block;"
                 >
                   <div class="single-card-top">
                     <span class="level-name-tag single-card-name" :title="stock.name">{{ stock.name }}</span>
@@ -150,7 +156,7 @@
                     <span class="single-reason-title">{{ stock.reason || '--' }}</span>
                     <span class="single-reason-desc">{{ stock.desc }}</span>
                   </div>
-                </div>
+                </a>
               </div>
 
               <!-- 无股票 -->

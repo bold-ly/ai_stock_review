@@ -66,10 +66,10 @@
           <el-table-column prop="id" label="序号" width="60" />
           <el-table-column label="股票信息" width="200">
             <template #default="scope">
-              <div class="stock-info">
+              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-info stock-link" @click.stop>
                 <span class="stock-name">{{ scope.row.stockName }}</span>
                 <span class="stock-code">{{ scope.row.stockCode }}</span>
-              </div>
+              </a>
             </template>
           </el-table-column>
           <el-table-column label="买入席位" min-width="300">

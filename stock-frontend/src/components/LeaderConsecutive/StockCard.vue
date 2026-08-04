@@ -1,5 +1,5 @@
 <template>
-  <div class="stock-card" :class="`card-${stock.type}`">
+  <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-card stock-link" :class="`card-${stock.type}`" style="text-decoration: none; color: inherit; display: block;">
     <div class="card-header">
       <div class="stock-info">
         <span class="stock-name">{{ stock.name }}</span>
@@ -39,7 +39,7 @@
         {{ stock.tag }}
       </div>
     </div>
-  </div>
+  </a>
 </template>
 
 <script setup>

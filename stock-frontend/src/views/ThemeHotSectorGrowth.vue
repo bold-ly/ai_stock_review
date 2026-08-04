@@ -64,8 +64,10 @@
             </tr>
             <tr v-for="row in dataList" :key="row.stockCode" class="data-row">
               <td class="cell-name">
-                <span class="stock-link">{{ row.stockName }}</span>
-                <span class="stock-code-sub">({{ row.stockCode }})</span>
+                <a :href="`http://stockpage.10jqka.com.cn/${row.stockCode}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; display: flex; flex-direction: column;">
+                  <span>{{ row.stockName }}</span>
+                  <span class="stock-code-sub">({{ row.stockCode }})</span>
+                </a>
               </td>
               <td class="cell-sector">
                 <div class="sector-tags">

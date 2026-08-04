@@ -279,9 +279,9 @@
             <div class="limit-stock-section">
               <div class="limit-stock-title hot">Top个股封单</div>
               <div v-if="card.topSealStocks.length" class="limit-stock-tags">
-                <span v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg">
+                <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg stock-link" style="text-decoration: none;">
                   {{ stock.name }} {{ formatRawMoneyWan(stock.sealAmount) }}
-                </span>
+                </a>
               </div>
               <div v-else class="limit-empty">暂无封单资金</div>
             </div>
@@ -289,9 +289,9 @@
             <div class="limit-stock-section">
               <div class="limit-stock-title cool">Top个股成交额</div>
               <div v-if="card.topAmountStocks.length" class="limit-stock-tags">
-                <span v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg">
+                <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg stock-link" style="text-decoration: none;">
                   {{ stock.name }} {{ formatRawMoneyWan(stock.amount) }}
-                </span>
+                </a>
               </div>
               <div v-else class="limit-empty">暂无成交额数据</div>
             </div>
@@ -395,8 +395,10 @@
                       <tbody>
                         <tr v-for="stock in row.stocks" :key="`${row.name}-${stock.code}`">
                           <td class="stock-name">
-                            <strong>{{ stock.name }}</strong>
-                            <span>{{ stock.code }}</span>
+                            <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
+                              <strong>{{ stock.name }}</strong>
+                              <span>{{ stock.code }}</span>
+                            </a>
                           </td>
                           <td>{{ formatPrice(stock.latestPrice) }}</td>
                           <td :class="valueClass(stock.changePct)">{{ fmtSigned(stock.changePct, 2) }}%</td>

@@ -24,12 +24,12 @@
         </el-table-column>
         <el-table-column prop="code" label="股票代码" min-width="88" align="center">
           <template #default="{ row }">
-            <span class="col-code">{{ row.code }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="col-code stock-link" @click.stop>{{ row.code }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" min-width="88" align="center" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="col-name">{{ row.name }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="col-name stock-link" @click.stop>{{ row.name }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="gain" label="涨幅" min-width="72" align="center" sortable>

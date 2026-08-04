@@ -220,3 +220,16 @@ html, body {
     font-size: var(--font-size-base);
   }
 }
+
+// 个股跳转链接样式
+a.stock-link {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: color 0.2s ease;
+
+  &:hover {
+    color: var(--el-color-primary, #409eff) !important;
+    text-decoration: underline;
+  }
+}

@@ -43,9 +43,9 @@
       <div v-if="activeTab === 'makeMoney'" class="card-content make-money-view" key="makeMoney">
         <div class="metrics-row">
           <div class="metric-box">
-            <div class="m-val green">{{ effectData.successRate.toFixed(1) }}%</div>
-            <div class="m-label">打板成功率</div>
-            <div class="m-progress"><div class="m-fill bg-green" :style="{ width: effectData.successRate + '%' }"></div></div>
+            <div class="m-val" style="color: #E6A23C">{{ (sentimentData.bombRate || 0).toFixed(1) }}%</div>
+            <div class="m-label">炸板率</div>
+            <div class="m-progress"><div class="m-fill bg-orange" :style="{ width: (sentimentData.bombRate || 0) + '%' }"></div></div>
           </div>
           <div class="metric-box">
             <div class="m-val red">{{ formatPercent(effectData.profitRate) }}</div>
@@ -58,9 +58,9 @@
             <div class="m-progress"><div class="m-fill" :class="getScoreProgressClass()" :style="{ width: effectData.comprehensiveScore + '%' }"></div></div>
           </div>
           <div class="metric-box">
-            <div class="m-val" style="color: #E6A23C">{{ (sentimentData.bombRate || 0).toFixed(1) }}%</div>
-            <div class="m-label">炸板率</div>
-            <div class="m-progress"><div class="m-fill bg-orange" :style="{ width: (sentimentData.bombRate || 0) + '%' }"></div></div>
+            <div class="m-val green">{{ effectData.successRate.toFixed(1) }}%</div>
+            <div class="m-label">打板成功率</div>
+            <div class="m-progress"><div class="m-fill bg-green" :style="{ width: effectData.successRate + '%' }"></div></div>
           </div>
         </div>
 

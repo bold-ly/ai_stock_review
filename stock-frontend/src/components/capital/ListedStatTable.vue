@@ -42,13 +42,13 @@
       >
         <el-table-column prop="stockCode" label="股票代码" width="92" align="center">
           <template #default="scope">
-            <span class="stock-code">{{ scope.row.stockCode }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-code stock-link" @click.stop>{{ scope.row.stockCode }}</a>
           </template>
         </el-table-column>
 
         <el-table-column prop="stockName" label="股票名称" width="100" show-overflow-tooltip>
           <template #default="scope">
-            <span class="stock-name ellipsis-text">{{ scope.row.stockName }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-name ellipsis-text stock-link" @click.stop>{{ scope.row.stockName }}</a>
           </template>
         </el-table-column>
 

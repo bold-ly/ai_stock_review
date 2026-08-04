@@ -130,7 +130,7 @@ function buildCurrentTheme(ranking) {
   function card(r, type) {
     if (!r) return null
     const c = {
-      name: r.name, role: type,
+      name: r.name, role: type, code: r.code,
       height: r.boardLabel || '—', time: r.firstSealTime || '—',
       seal: r.sealAmountYi ? `${r.sealAmountYi.toFixed(2)}亿` : '—',
       turnover: `${(r.turnoverRate || 0).toFixed(1)}%`,

@@ -120,12 +120,12 @@
       <el-table :data="dialogData" border stripe v-loading="dialogLoading">
         <el-table-column prop="code" label="股票代码" align="center" width="100">
           <template #default="{ row }">
-            <span class="stock-link">{{ row.code }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none;">{{ row.code }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" align="center" width="120">
           <template #default="{ row }">
-            <span class="stock-link">{{ row.name }}</span>
+            <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none;">{{ row.name }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="sector" label="板块名称" align="center" />

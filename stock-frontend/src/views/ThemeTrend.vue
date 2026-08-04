@@ -93,8 +93,16 @@
           <template #default="props">
             <div class="sub-table-container" v-loading="props.row._stocksLoading">
               <el-table :data="props.row.stocks || []" :border="false" style="width: 100%" class="inner-table">
-                <el-table-column prop="code" label="股票代码" width="100" class-name="text-blue" />
-                <el-table-column prop="name" label="股票名称" width="120" class-name="text-blue" />
+                <el-table-column prop="code" label="股票代码" width="100">
+                  <template #default="scope">
+                    <a :href="`http://stockpage.10jqka.com.cn/${scope.row.code}/`" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.code }}</a>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="name" label="股票名称" width="120">
+                  <template #default="scope">
+                    <a :href="`http://stockpage.10jqka.com.cn/${scope.row.code}/`" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.name }}</a>
+                  </template>
+                </el-table-column>
                 <el-table-column prop="price" label="最新价" width="100" />
                 <el-table-column prop="turnoverRate" label="换手率" width="100" />
                 <el-table-column prop="floatMarketCap" label="流通市值" width="120" />

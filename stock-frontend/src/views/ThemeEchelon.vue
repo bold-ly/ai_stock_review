@@ -97,7 +97,7 @@
               <div class="stocks-scroll-wrapper">
                 <div class="stock-col" v-for="(pair, idx) in sector.stockPairs" :key="idx">
                   <template v-if="pair.today">
-                    <div class="stock-card" :class="getStockTypeClass(pair.today.type)">
+                    <a :href="`http://stockpage.10jqka.com.cn/${pair.today.code}/`" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.today.type)" style="text-decoration: none; color: inherit; display: block;">
                       <div class="stock-card-body">
                         <div class="stock-card-top">
                           <div class="stock-name">{{ pair.today.name }}</div>
@@ -109,14 +109,14 @@
                           <span v-if="pair.today.time" class="stock-time">首封 {{ pair.today.time }}</span>
                         </div>
                       </div>
-                    </div>
+                    </a>
                   </template>
                   <template v-else>
                     <div class="stock-card-empty"></div>
                   </template>
 
                   <template v-if="pair.today && pair.yesterday">
-                    <div class="stock-card" :class="getStockTypeClass(pair.yesterday.type)">
+                    <a :href="`http://stockpage.10jqka.com.cn/${pair.yesterday.code}/`" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.yesterday.type)" style="text-decoration: none; color: inherit; display: block;">
                       <div class="stock-card-body">
                         <div class="stock-card-top">
                           <div class="stock-name">{{ pair.yesterday.name }}</div>
@@ -128,7 +128,7 @@
                           <span v-if="pair.yesterday.time" class="stock-time">首封 {{ pair.yesterday.time }}</span>
                         </div>
                       </div>
-                    </div>
+                    </a>
                   </template>
                 </div>
               </div>

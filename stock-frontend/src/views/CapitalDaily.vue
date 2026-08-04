@@ -66,7 +66,7 @@
           </div>
           <div class="col-body">
             <div v-if="stockCards.length" class="stocks-grid">
-              <article v-for="stock in stockCards" :key="stock.id" class="stock-card">
+              <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in stockCards" :key="stock.id" class="stock-card stock-link" style="text-decoration: none; color: inherit; display: block;">
                 <div class="card-head">
                   <div class="stock-code-sm">{{ stock.code }}</div>
                   <div class="stock-time">涨停时间 {{ stock.time }}</div>
@@ -80,7 +80,7 @@
                   <span class="info-label">流通市值</span>
                   <span class="info-val value-blue">{{ stock.value }}</span>
                 </div>
-              </article>
+              </a>
             </div>
             <div v-else class="empty-band">请选择左侧版块查看成分股</div>
           </div>
@@ -97,10 +97,10 @@
           <el-table-column prop="id" label="序号" width="60" />
           <el-table-column label="股票信息" width="200">
             <template #default="scope">
-              <div class="stock-info">
+              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-info stock-link" @click.stop style="text-decoration: none;">
                 <span class="stock-name">{{ scope.row.stockName }}</span>
                 <span class="stock-code">{{ scope.row.stockCode }}</span>
-              </div>
+              </a>
             </template>
           </el-table-column>
           <el-table-column label="逻辑分析" min-width="500">

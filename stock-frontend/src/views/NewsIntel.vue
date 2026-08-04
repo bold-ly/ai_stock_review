@@ -62,11 +62,11 @@
                 <span>龙头个股</span>
               </div>
               <div class="stock-chip-row">
-                <div v-for="stock in item.stocks" :key="stock.code" class="stock-chip">
+                <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in item.stocks" :key="stock.code" class="stock-chip stock-link" @click.stop style="text-decoration: none;">
                   <span>{{ stock.name }}</span>
                   <small>{{ stock.code }}</small>
                   <b>{{ stock.change }}</b>
-                </div>
+                </a>
               </div>
             </article>
           </div>
@@ -168,10 +168,10 @@
                 <tbody>
                   <tr v-for="stock in group.stocks" :key="`${group.id}-${stock.code}`">
                     <td>
-                      <div class="stock-name-cell">
+                      <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-name-cell stock-link" @click.stop style="text-decoration: none;">
                         <strong>{{ stock.name }}</strong>
                         <small>{{ stock.code }}</small>
-                      </div>
+                      </a>
                     </td>
                     <td><span class="time-pill">{{ stock.firstTime }}</span></td>
                     <td>{{ formatOpenTimes(stock.openTimes) }}</td>

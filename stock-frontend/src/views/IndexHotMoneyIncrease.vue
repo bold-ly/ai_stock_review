@@ -76,10 +76,14 @@
                 <el-table :data="props.row.stocks" border class="inner-table">
                   <el-table-column prop="stockCode" label="股票代码" min-width="90">
                     <template #default="scope">
-                      <span class="stock-code-clickable">{{ scope.row.stockCode }}</span>
+                      <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-code-clickable stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockCode }}</a>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="stockName" label="股票名称" min-width="100" />
+                  <el-table-column prop="stockName" label="股票名称" min-width="100">
+                    <template #default="scope">
+                      <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit;">{{ scope.row.stockName }}</a>
+                    </template>
+                  </el-table-column>
                   <el-table-column prop="increasePct" label="区间涨幅" min-width="90">
                     <template #default="scope">
                       <span :class="getPriceColorClass(scope.row.increasePct)">{{ scope.row.increasePct }}</span>
@@ -136,10 +140,14 @@
           <el-table-column prop="rank" label="排名" width="80" align="center" />
           <el-table-column prop="stockCode" label="股票代码" width="120">
             <template #default="scope">
-              <span class="stock-code-clickable">{{ scope.row.stockCode }}</span>
+              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-code-clickable stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockCode }}</a>
             </template>
           </el-table-column>
-          <el-table-column prop="stockName" label="股票名称" width="120" />
+          <el-table-column prop="stockName" label="股票名称" width="120">
+            <template #default="scope">
+              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit;">{{ scope.row.stockName }}</a>
+            </template>
+          </el-table-column>
           <el-table-column prop="sectorName" label="所属板块" min-width="180" />
           <el-table-column prop="increasePct" label="区间涨幅" width="110">
             <template #default="scope">
