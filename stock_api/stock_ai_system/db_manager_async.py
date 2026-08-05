@@ -710,6 +710,16 @@ class AsyncDatabaseManager:
                 INDEX idx_code (code),
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 概念板块资金分时流向 ---
+            """CREATE TABLE IF NOT EXISTS sector_fund_flow_timeseries (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                snapshot_time VARCHAR(10) NOT NULL COMMENT 'e.g. 09:30',
+                data_json JSON NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_time (trade_date, snapshot_time)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -2474,6 +2484,66 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"读取板块领涨/领跌股失败: {e}")
             return {} if board_code else {}
+
+    # ══════════════════════════════════════════════════════════
+    #  概念板块资金分时流向
+    # ══════════════════════════════════════════════════════════
+
+    async def save_sector_fund_flow_snapshot(self, snapshot_time: str, data: list) -> bool:
+        """保存概念板块资金流向快照"""
+        import json as _json
+        try:
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            data_json = _json.dumps(data, ensure_ascii=False)
+            
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        INSERT INTO sector_fund_flow_timeseries 
+                        (trade_date, snapshot_time, data_json)
+                        VALUES (%s, %s, %s)
+                        ON DUPLICATE KEY UPDATE 
+                        data_json = VALUES(data_json)
+                        """,
+                        (today_str, snapshot_time, data_json)
+                    )
+            return True
+        except Exception as e:
+            logger.error(f"保存概念板块资金快照失败: {e}")
+            return False
+
+    async def get_sector_fund_flow_timeseries(self, date_str: str) -> list:
+        """获取某日的概念板块资金分时流向快照序列"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT snapshot_time, data_json
+                        FROM sector_fund_flow_timeseries
+                        WHERE trade_date = %s
+                        ORDER BY snapshot_time ASC
+                        """,
+                        (date_str,)
+                    )
+                    rows = await cursor.fetchall()
+            
+            result = []
+            for row in rows:
+                try:
+                    data = _json.loads(row['data_json'])
+                    result.append({
+                        "time": row['snapshot_time'],
+                        "data": data
+                    })
+                except Exception as e:
+                    pass
+            return result
+        except Exception as e:
+            logger.error(f"读取概念板块资金快照失败: {e}")
+            return []
 
     # ══════════════════════════════════════════════════════════
     #  板块分钟分时缓存

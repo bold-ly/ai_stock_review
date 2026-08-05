@@ -504,7 +504,41 @@ async def _job_theme_promotion_board_after_close():
 
 
 # ══════════════════════════════════════════════════════════════
-#  P3.4.4: 个股资金流向同步 — 每 10 分钟（Phase B 新增）
+#  P3.4.4: 概念板块资金分时流向 — 每 3 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_sector_fund_flow_intraday():
+    """抓取全量概念板块资金流排名（作为分时节点），存入 sector_fund_flow_timeseries"""
+    if not _is_trading_time():
+        return
+    try:
+        from datetime import datetime
+        import akshare as ak
+        from stock_ai_system.db_manager_async import get_async_db
+        import asyncio
+
+        now = datetime.now()
+        snapshot_time = now.strftime("%H:%M")
+        
+        # 使用 akshare 获取当日概念资金流向
+        logger.info(f"[定时] 抓取概念板块资金流向快照 ({snapshot_time})...")
+        loop = asyncio.get_event_loop()
+        df = await loop.run_in_executor(None, lambda: ak.stock_sector_fund_flow_rank(indicator="今日", sector_type="概念资金流"))
+        
+        if df.empty:
+            logger.warning("[定时] 获取到的概念板块资金流向数据为空")
+            return
+            
+        data = df.to_dict(orient="records")
+        db = get_async_db()
+        await db.save_sector_fund_flow_snapshot(snapshot_time, data)
+        logger.info(f"[定时] 概念板块资金流向快照保存成功: {len(data)} 条记录")
+        
+    except Exception as e:
+        logger.error(f"[定时] 概念板块资金流向快照抓取失败: {e}")
+
+# ══════════════════════════════════════════════════════════════
+#  P3.4.5: 个股资金流向同步 — 每 10 分钟（Phase B 新增）
 # ══════════════════════════════════════════════════════════════
 
 async def _job_stock_fund_flow_sync():
@@ -1076,6 +1110,26 @@ def _register_all_jobs():
         replace_existing=True,
     )
     # Phase B: 个股资金流向 + 涨停股K线同步
+    scheduler.add_job(
+        _job_sector_fund_flow_intraday,
+        'cron',
+        day_of_week='0-4',
+        hour='9-14',
+        minute='*/3',
+        id='job_sector_fund_flow_intraday',
+        name='概念板块资金分时流向',
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_sector_fund_flow_intraday,
+        'cron',
+        day_of_week='0-4',
+        hour='15',
+        minute='0',
+        id='job_sector_fund_flow_intraday_1500',
+        name='概念板块资金分时流向收盘',
+        replace_existing=True,
+    )
     scheduler.add_job(
         _job_stock_fund_flow_sync,
         'cron',

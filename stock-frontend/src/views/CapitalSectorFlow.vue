@@ -73,6 +73,8 @@
       </div>
     </div>
 
+    <SectorIntradayFlow :baseDate="query.baseDate" />
+
     <section class="analysis-panel">
       <div class="analysis-toolbar">
         <div class="toolbar-pill draw-pill">
@@ -449,8 +451,7 @@ import { Refresh, Setting } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
 
-
-
+import SectorIntradayFlow from '@/components/SectorIntradayFlow.vue'
 
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'

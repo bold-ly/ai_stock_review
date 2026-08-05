@@ -717,7 +717,7 @@ onUnmounted(() => {
 /* Indicator Wall (10 Cards Grid) */
 .indicator-wall {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
   flex-shrink: 0;
 }
@@ -800,12 +800,12 @@ onUnmounted(() => {
 
 @media (max-width: 1400px) {
   .indicator-wall {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 @media (max-width: 1100px) {
   .indicator-wall {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 </style>

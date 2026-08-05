@@ -27,7 +27,7 @@ const iconMap = {
 
 const menuConfig = [
   { id: 'home', label: '首页', path: '/dashboard', icon: 'HomeFilled' },
-  { id: 'admin-dashboard', label: '站长自用', path: '/admin-dashboard', icon: 'Monitor' },
+  // { id: 'admin-dashboard', label: '站长自用', path: '/admin-dashboard', icon: 'Monitor' },
   { id: 'macro-data', label: '宏观', path: '/macro-data', icon: 'DataAnalysis' },
   {
     id: 'news', label: '新闻', icon: 'DataBoard', children: [
