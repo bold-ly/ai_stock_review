@@ -85,27 +85,26 @@ async def sector_intraday_flow(
         # 提取最新一个快照
         latest_snapshot = snapshots[-1]["data"]
         
-        # 按照“今日主力净流入-净额”降序排序，取前 50 名
+        # 按照“mainNetFlow”降序排序，取前 50 名
         sorted_latest = sorted(
             latest_snapshot, 
-            key=lambda x: float(x.get("今日主力净流入-净额", 0) or 0), 
+            key=lambda x: float(x.get("mainNetFlow", 0) or 0), 
             reverse=True
         )
         top_50 = sorted_latest[:50]
-        top_50_names = [item.get("名称") for item in top_50]
+        top_50_names = [item.get("sectorName") for item in top_50]
         
-        # 组装 latest_ranking (保留前50名，单位转为亿)
+        # 组装 latest_ranking (直接使用已是亿元的 mainNetFlow)
         latest_ranking = []
         for item in top_50:
-            net_amount = float(item.get("今日主力净流入-净额", 0) or 0) / 100000000.0
             latest_ranking.append({
-                "sector_name": item.get("名称", ""),
-                "change_pct": float(item.get("今日涨跌幅", 0) or 0),
-                "net_amount": round(net_amount, 2),
-                # akshare该接口没有主买和成交额，前端可置为空或隐藏
+                "sector_name": item.get("sectorName", ""),
+                "sector_code": item.get("sectorCode", ""),
+                "change_pct": float(item.get("changePct", 0) or 0),
+                "net_amount": round(float(item.get("mainNetFlow", 0) or 0), 2),
                 "main_buy": 0,
                 "turnover": 0, 
-                "leader_stock": item.get("今日主力净流入最大股", "")
+                "leader_stock": item.get("leaderStock", "")
             })
             
         # 组装 ECharts Series 时序数据
@@ -114,7 +113,7 @@ async def sector_intraday_flow(
         
         for s in snapshots:
             # 建立 name -> net_amount(亿) 的映射
-            snapshot_data = {item.get("名称"): float(item.get("今日主力净流入-净额", 0) or 0) / 100000000.0 for item in s["data"]}
+            snapshot_data = {item.get("sectorName"): float(item.get("mainNetFlow", 0) or 0) for item in s["data"]}
             for name in top_50_names:
                 series_map[name].append(round(snapshot_data.get(name, 0.0), 2))
                 

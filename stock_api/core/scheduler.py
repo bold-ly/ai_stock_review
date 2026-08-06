@@ -513,23 +513,20 @@ async def _job_sector_fund_flow_intraday():
         return
     try:
         from datetime import datetime
-        import akshare as ak
         from stock_ai_system.db_manager_async import get_async_db
-        import asyncio
+        from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
 
         now = datetime.now()
         snapshot_time = now.strftime("%H:%M")
         
-        # 使用 akshare 获取当日概念资金流向
         logger.info(f"[定时] 抓取概念板块资金流向快照 ({snapshot_time})...")
-        loop = asyncio.get_event_loop()
-        df = await loop.run_in_executor(None, lambda: ak.stock_sector_fund_flow_rank(indicator="今日", sector_type="概念资金流"))
+        snapshot = await fetch_concept_board_snapshot()
+        data = snapshot.get("items", [])
         
-        if df.empty:
+        if not data:
             logger.warning("[定时] 获取到的概念板块资金流向数据为空")
             return
             
-        data = df.to_dict(orient="records")
         db = get_async_db()
         await db.save_sector_fund_flow_snapshot(snapshot_time, data)
         logger.info(f"[定时] 概念板块资金流向快照保存成功: {len(data)} 条记录")

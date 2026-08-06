@@ -27,7 +27,7 @@
           >
             <el-table-column prop="sector_name" label="板块" width="90" fixed show-overflow-tooltip>
               <template #default="{ row }">
-                <span class="sector-name">{{ row.sector_name }}</span>
+                <span class="sector-name clickable" @click="openSectorDialog(row)">{{ row.sector_name }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="change_pct" label="涨幅%" width="70" align="right">
@@ -49,6 +49,11 @@
         </div>
       </div>
     </div>
+    <SectorStockDialog
+      v-model:visible="dialogVisible"
+      :sector-name="selectedSectorName"
+      :sector-code="selectedSectorCode"
+    />
   </section>
 </template>
 
@@ -57,6 +62,17 @@ import { ref, reactive, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import * as echarts from 'echarts'
 import { getChartTheme, chartTooltip, chartXAxis, chartYAxis, onChartThemeChange } from '@/utils/chartTheme'
 import request from '@/utils/request'
+import SectorStockDialog from '@/components/SectorStockDialog.vue'
+
+const dialogVisible = ref(false)
+const selectedSectorName = ref('')
+const selectedSectorCode = ref('')
+
+const openSectorDialog = (row) => {
+  selectedSectorName.value = row.sector_name
+  selectedSectorCode.value = row.sector_code || ''
+  dialogVisible.value = true
+}
 
 const props = defineProps({
   baseDate: {
@@ -120,6 +136,8 @@ const initChart = () => {
       ...chartYAxis,
       type: 'value',
       name: '亿元',
+      scale: true,
+      interval: 50,
       nameTextStyle: {
         color: 'var(--text-secondary)',
         padding: [0, 25, 0, 0]
@@ -323,6 +341,15 @@ onUnmounted(() => {
 .sector-name {
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.sector-name.clickable {
+  cursor: pointer;
+  color: var(--el-color-primary);
+}
+
+.sector-name.clickable:hover {
+  text-decoration: underline;
 }
 
 .leader-name {
