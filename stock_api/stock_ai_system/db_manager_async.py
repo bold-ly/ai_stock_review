@@ -249,6 +249,24 @@ class AsyncDatabaseManager:
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 明天炒什么(财联社电报) ---
+            """CREATE TABLE IF NOT EXISTS hot_tomorrow_news (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                news_id VARCHAR(50) NOT NULL,
+                date DATE NOT NULL,
+                time DATETIME NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                content TEXT,
+                heat DECIMAL(10, 2) DEFAULT 0,
+                fires INT DEFAULT 1,
+                source VARCHAR(50) DEFAULT '财联社',
+                stock_list JSON,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_news_id (news_id),
+                INDEX idx_date (date),
+                INDEX idx_heat (heat)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
             # --- 每日涨停股完整明细表 ---
             """CREATE TABLE IF NOT EXISTS limit_up_stocks (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -3468,3 +3486,110 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"统计宏观指标数量失败: {e}")
             return 0
+
+    # -------------------------------------------------------------------------
+    # 明天炒什么(财联社电报)
+    # -------------------------------------------------------------------------
+
+    async def save_hot_tomorrow_news(self, news_list: List[Dict[str, Any]]) -> bool:
+        """批量保存或更新财联社电报新闻"""
+        if not news_list:
+            return True
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """
+                        INSERT INTO hot_tomorrow_news 
+                        (news_id, date, time, title, content, heat, fires, source, stock_list)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE 
+                            title = VALUES(title),
+                            heat = VALUES(heat),
+                            fires = VALUES(fires),
+                            stock_list = VALUES(stock_list)
+                    """
+                    values = []
+                    for item in news_list:
+                        stock_list_str = json.dumps(item.get("stock_list", []), ensure_ascii=False)
+                        values.append((
+                            item["news_id"],
+                            item["date"],
+                            item["time"],
+                            item["title"],
+                            item["content"],
+                            item.get("heat", 0),
+                            item.get("fires", 1),
+                            item.get("source", "财联社"),
+                            stock_list_str
+                        ))
+                    await cursor.executemany(sql, values)
+                    await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存明天炒什么新闻失败: {e}")
+            return False
+
+    async def get_hot_tomorrow_news_grouped(self, days: int = 5, target_date: str = None) -> List[Dict[str, Any]]:
+        """获取最近几天的明天炒什么数据并按日期分组，同日内按热度倒序排列。可传入 target_date 查询特定日期"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if target_date:
+                        await cursor.execute(
+                            """
+                            SELECT * FROM hot_tomorrow_news
+                            WHERE date = %s
+                            ORDER BY heat DESC
+                            """,
+                            (target_date,)
+                        )
+                    else:
+                        await cursor.execute(
+                            """
+                            SELECT * FROM hot_tomorrow_news
+                            WHERE date >= DATE_SUB(CURDATE(), INTERVAL %s DAY)
+                            ORDER BY date DESC, heat DESC
+                            """,
+                            (days,)
+                        )
+                    rows = await cursor.fetchall()
+
+            grouped = {}
+            for row in rows:
+                dt_str = row["date"].strftime("%Y-%m-%d") if isinstance(row["date"], date) else str(row["date"])
+                if dt_str not in grouped:
+                    grouped[dt_str] = []
+                
+                stock_list = []
+                if row.get("stock_list"):
+                    try:
+                        stock_list = json.loads(row["stock_list"])
+                    except:
+                        pass
+
+                grouped[dt_str].append({
+                    "id": row["id"],
+                    "news_id": row["news_id"],
+                    "title": row["title"],
+                    "content": row["content"],
+                    "heat": float(row["heat"]),
+                    "fires": row["fires"],
+                    "source": row["source"],
+                    "time": row["time"].strftime("%Y-%m-%d %H:%M:%S") if isinstance(row["time"], datetime) else str(row["time"]),
+                    "stock_list": stock_list
+                })
+
+            result = []
+            for dt_str, items in grouped.items():
+                for i, item in enumerate(items):
+                    item["rank"] = i + 1
+                result.append({
+                    "date": dt_str,
+                    "items": items
+                })
+            
+            return result
+        except Exception as e:
+            logger.error(f"获取明天炒什么新闻分组失败: {e}")
+            return []
+

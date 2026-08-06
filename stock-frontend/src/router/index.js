@@ -208,6 +208,12 @@ const routes = [
         component: () => import('@/views/HotDayExpectation.vue'),
         meta: { title: '当日 & 预期热点股', icon: 'Document', category: '热点' },
       },
+      {
+        path: 'hot-tomorrow',
+        name: 'HotTomorrow',
+        component: () => import('@/views/HotTomorrow.vue'),
+        meta: { title: '明天炒什么', icon: 'Aim', category: '热点' },
+      },
 
       // ===== 龙头 =====
       {

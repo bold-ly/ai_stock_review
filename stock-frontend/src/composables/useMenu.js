@@ -78,6 +78,7 @@ const menuConfig = [
     id: 'hot', label: '热点', icon: 'MagicStick', children: [
       { id: 'popularity-rank', label: 'A股排行榜', path: '/popularity-rank', icon: 'User' },
       { id: 'hot-day-expectation', label: '当日 & 预期热点股', path: '/hot-day-expectation', icon: 'Document' },
+      { id: 'hot-tomorrow', label: '明天炒什么', path: '/hot-tomorrow', icon: 'Aim' },
     ],
   },
   {

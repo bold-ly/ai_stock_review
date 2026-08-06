@@ -136,6 +136,9 @@ const initChart = () => {
       ...chartYAxis,
       type: 'value',
       name: '亿元',
+      scale: true,
+      min: 'dataMin',
+      max: 'dataMax',
       nameTextStyle: {
         color: 'var(--text-secondary)',
         padding: [0, 25, 0, 0]
@@ -243,7 +246,8 @@ onUnmounted(() => {
   box-shadow: 0 1px 3px rgba(0,0,0,0.05);
   display: flex;
   flex-direction: column;
-  height: 400px;
+  /* 使用 clamp 函数让高度自适应：最小450px，通常占屏幕一半，最大800px */
+  height: clamp(450px, 55vh, 800px);
 }
 
 .panel-header {
@@ -299,7 +303,7 @@ onUnmounted(() => {
 }
 
 .table-container {
-  width: 360px;
+  width: 420px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;

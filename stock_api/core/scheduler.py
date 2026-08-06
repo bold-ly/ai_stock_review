@@ -25,12 +25,12 @@ scheduler = AsyncIOScheduler()
 # ── 工具函数 ────────────────────────────────────────────────
 
 def _is_trading_time() -> bool:
-    """判断当前是否在 A 股交易时段 (周一至周五 9:25-15:05)"""
+    """判断当前是否在 A 股交易时段 (周一至周五 9:25-11:30, 13:00-15:05)"""
     now = datetime.now()
     if now.weekday() >= 5:  # 周六/日
         return False
     minutes = now.hour * 60 + now.minute
-    return 565 <= minutes <= 905  # 9:25 ~ 15:05
+    return (565 <= minutes <= 690) or (780 <= minutes <= 905)
 
 
 def _is_extended_hours() -> bool:
@@ -1295,6 +1295,32 @@ def _register_all_jobs():
     logger.info("所有定时任务已注册")
 
 
+# ==========================================
+# 财联社电报爬虫 (明天炒什么)
+# ==========================================
+async def _job_fetch_telegraph_news():
+    """抓取财联社电报数据并存入数据库"""
+    try:
+        from stock_ai_system.cailianpress_api import fetch_telegraph_news
+        from stock_ai_system.db_manager_async import get_async_db
+        
+        # 即使在非交易时间也建议抓取，因为新闻可以随时发生
+        # 如果只想在有市时抓取，可以加上 _is_extended_hours() 判断
+        
+        news_list = await fetch_telegraph_news()
+        if news_list:
+            db = get_async_db()
+            success = await db.save_hot_tomorrow_news(news_list)
+            if success:
+                logger.info(f"成功保存 {len(news_list)} 条明天炒什么新闻")
+            else:
+                logger.error("保存明天炒什么新闻失败")
+    except Exception as e:
+        logger.error(f"财联社电报任务执行失败: {e}")
+
+# ==========================================
+# 调度器控制
+# ==========================================
 def start_scheduler():
     """启动调度器"""
     _register_all_jobs()
@@ -1303,6 +1329,15 @@ def start_scheduler():
         trigger=IntervalTrigger(minutes=10),
         id='job_market_increase_aggregate',
         name='市场总涨幅数据计算与缓存(10分钟)',
+        replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_fetch_telegraph_news,
+        trigger=IntervalTrigger(minutes=10),
+        id='job_fetch_telegraph_news',
+        name='财联社电报数据抓取',
+        next_run_time=datetime.now(),
         replace_existing=True
     )
 

@@ -18,7 +18,8 @@ from api.routes import (
     lhb_yyb, daily_funds, news_cycle, anomaly, fund_direction,
     capital, index_hot_money, sh_index, theme_echelon, theme_trend,
     hot_sector_growth, theme_search, intraday, auth, trend_increase,
-    sentiment_limit_switch, theme_rotation, macro, theme_promotion_board
+    sentiment_limit_switch, theme_rotation, macro, theme_promotion_board,
+    hot_tomorrow
 )
 from core.config import settings
 from core.limiter import limiter
@@ -295,6 +296,7 @@ app.include_router(
 app.include_router(theme_search.router, prefix="/api/v1/theme", tags=["题材搜索"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
 app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅分析"])
+app.include_router(hot_tomorrow.router, prefix="/api/v1/hot", tags=["热点"])
 
 logger.info("所有API路由已注册")
 

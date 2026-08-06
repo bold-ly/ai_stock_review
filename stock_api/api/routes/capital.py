@@ -82,6 +82,22 @@ async def sector_intraday_flow(
                 data={"times": [], "series": [], "latest_ranking": []}
             )
             
+        # 过滤掉中午休盘期间的数据 (11:31 - 12:59)
+        filtered_snapshots = []
+        for s in snapshots:
+            t = s.get("time", "")
+            if "11:30" < t < "13:00":
+                continue
+            filtered_snapshots.append(s)
+        snapshots = filtered_snapshots
+
+        if not snapshots:
+            return BaseResponse(
+                success=True,
+                message="暂无当天资金分时数据",
+                data={"times": [], "series": [], "latest_ranking": []}
+            )
+
         # 提取最新一个快照
         latest_snapshot = snapshots[-1]["data"]
         
