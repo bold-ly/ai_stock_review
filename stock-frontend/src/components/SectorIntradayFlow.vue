@@ -136,8 +136,6 @@ const initChart = () => {
       ...chartYAxis,
       type: 'value',
       name: '亿元',
-      scale: true,
-      interval: 50,
       nameTextStyle: {
         color: 'var(--text-secondary)',
         padding: [0, 25, 0, 0]
