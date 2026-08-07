@@ -17,6 +17,9 @@ from datetime import datetime
 # 引入 LHB 服务
 from services.lhb_detail_service import force_refresh_lhb_data
 
+# 引入 THS 爬虫
+from stock_ai_system.ths_hot_api import THSHotCrawler
+
 logger = logging.getLogger(__name__)
 
 scheduler = AsyncIOScheduler()
@@ -109,6 +112,28 @@ async def _job_hot_sector_growth():
     except Exception as e:
         logger.error(f"[定时] 涨停股池刷新失败: {e}")
 
+# ══════════════════════════════════════════════════════════════
+#  P1.6: 同花顺热点（1小时/24小时热股、热门板块）— 每 10 分钟
+# ══════════════════════════════════════════════════════════════
+
+async def _job_ths_hot_crawler():
+    """定时抓取同花顺最新热点数据，每 10 分钟执行一次"""
+    if not _is_extended_hours():
+        return
+    try:
+        logger.info("[定时] 开始同花顺热点数据抓取任务...")
+        db = get_async_db()
+        crawler = THSHotCrawler(db)
+        
+        # 抓取并保存 hour 热点
+        await crawler.fetch_and_save_data('hour')
+        
+        # 抓取并保存 day 热点
+        await crawler.fetch_and_save_data('day')
+        
+        logger.info("[定时] 同花顺热点数据抓取任务完成")
+    except Exception as e:
+        logger.error(f"[定时] 同花顺热点数据抓取失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
 #  P2: 新闻抓取 — 每 5 分钟
@@ -1398,6 +1423,15 @@ def start_scheduler():
         id='job_unified_indices_kline',
         name='五大指数日K线(akshare降级)',
         replace_existing=True,
+    )
+
+    # 同花顺热点爬虫（每 10 分钟执行一次）
+    scheduler.add_job(
+        _job_ths_hot_crawler,
+        trigger=IntervalTrigger(minutes=10),
+        id='job_ths_hot_crawler',
+        name='同花顺热点数据抓取',
+        replace_existing=True
     )
 
     scheduler.start()

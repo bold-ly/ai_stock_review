@@ -27,3 +27,46 @@ async def get_hot_tomorrow_news(date: Optional[str] = None):
             "message": f"获取失败: {e}",
             "data": []
         }
+
+@router.get("/ths/stocks")
+async def get_ths_stocks(type: str = 'hour', limit: int = 50, date: Optional[str] = None):
+    """
+    获取同花顺热点股票排行
+    type: 'hour' 1小时热点，'day' 24小时热点
+    """
+    try:
+        db = get_async_db()
+        data = await db.get_ths_hot_stocks(query_type=type, limit=limit, target_date=date)
+        return {
+            "success": True,
+            "message": "获取成功",
+            "data": data
+        }
+    except Exception as e:
+        logger.error(f"获取同花顺热点股票失败: {e}")
+        return {
+            "success": False,
+            "message": f"获取失败: {e}",
+            "data": []
+        }
+
+@router.get("/ths/sectors")
+async def get_ths_sectors(limit: int = 20, date: Optional[str] = None):
+    """
+    获取同花顺热门板块排行
+    """
+    try:
+        db = get_async_db()
+        data = await db.get_ths_hot_sectors(limit=limit, target_date=date)
+        return {
+            "success": True,
+            "message": "获取成功",
+            "data": data
+        }
+    except Exception as e:
+        logger.error(f"获取同花顺热门板块失败: {e}")
+        return {
+            "success": False,
+            "message": f"获取失败: {e}",
+            "data": []
+        }

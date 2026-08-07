@@ -1,7 +1,10 @@
 <template>
   <div class="hot-tomorrow-page">
     <div class="page-header">
-      <h2 class="page-title">明天炒什么</h2>
+      <div class="header-left">
+        <el-icon class="title-icon"><DataLine /></el-icon>
+        <h2 class="page-title">明天炒什么</h2>
+      </div>
       <div class="header-actions">
         <el-date-picker
           v-model="filterDate"
@@ -17,51 +20,72 @@
           circle
           icon="Refresh"
           size="small"
-          @click="fetchData"
+          @click="handleRefreshClick"
           :loading="loading"
           class="refresh-btn"
         />
       </div>
     </div>
 
-    <div class="content-wrapper" v-loading="loading">
-      <div v-if="!groupedData || groupedData.length === 0" class="empty-state">
-        <el-empty description="暂无预期热点数据" />
-      </div>
+    <el-tabs v-model="activeTab" class="hot-tabs" @tab-click="handleTabClick">
+      
+      <!-- 财联社电报 Tab -->
+      <el-tab-pane label="预期热点(财联社)" name="telegraph">
+        <div class="content-wrapper telegraph-wrapper" v-loading="loading">
+          <div v-if="!groupedData || groupedData.length === 0" class="empty-state">
+            <el-empty description="暂无预期热点数据" />
+          </div>
 
-      <div class="date-group" v-for="(group, gIndex) in groupedData" :key="gIndex">
-        <div class="date-header">
-          <span class="date-text">{{ group.date }}</span>
-        </div>
-        
-        <div class="news-list">
-          <div 
-            class="news-item" 
-            v-for="(item, iIndex) in group.items" 
-            :key="item.id || iIndex"
-            @click="handleItemClick(item)"
-          >
-            <div class="item-rank" :class="{ 'top-3': item.rank <= 3 }">
-              {{ item.rank }}
+          <div class="date-group" v-for="(group, gIndex) in groupedData" :key="gIndex">
+            <div class="date-header">
+              <span class="date-text">{{ group.date }}</span>
             </div>
             
-            <div class="item-title">
-              {{ item.title }}
-            </div>
-            
-            <div class="item-heat">
-              <div class="heat-value">{{ item.heat }}万</div>
-              <div class="heat-icons">
-                <el-icon v-for="n in item.fires" :key="n" class="fire-icon"><i-ep-hot-water /></el-icon>
-                <svg v-for="n in item.fires" :key="'svg'+n" class="fire-svg" viewBox="0 0 1024 1024" width="14" height="14">
-                  <path d="M512 85.333333c-38.4 140.8-213.333333 285.866667-213.333333 512 0 125.866667 98.133333 226.133333 213.333333 226.133333s213.333333-100.266667 213.333333-226.133333c0-226.133333-174.933333-371.2-213.333333-512zM512 733.866667c-47.786667 0-85.333333-38.4-85.333333-85.333333 0-59.733333 85.333333-157.866667 85.333333-157.866667s85.333333 98.133333 85.333333 157.866667c0 46.933333-37.546667 85.333333-85.333333 85.333333z" fill="#f56c6c"></path>
-                </svg>
+            <div class="news-list">
+              <div 
+                class="news-item" 
+                v-for="(item, iIndex) in group.items" 
+                :key="item.id || iIndex"
+                @click="handleItemClick(item)"
+              >
+                <div class="item-rank" :class="{ 'top-3': item.rank <= 3 }">
+                  {{ item.rank }}
+                </div>
+                
+                <div class="item-title">
+                  {{ item.title }}
+                </div>
+                
+                <div class="item-heat">
+                  <div class="heat-value">{{ item.heat }}万</div>
+                  <div class="heat-icons">
+                    <el-icon v-for="n in item.fires" :key="n" class="fire-icon"><i-ep-hot-water /></el-icon>
+                    <svg v-for="n in item.fires" :key="'svg'+n" class="fire-svg" viewBox="0 0 1024 1024" width="14" height="14">
+                      <path d="M512 85.333333c-38.4 140.8-213.333333 285.866667-213.333333 512 0 125.866667 98.133333 226.133333 213.333333 226.133333s213.333333-100.266667 213.333333-226.133333c0-226.133333-174.933333-371.2-213.333333-512zM512 733.866667c-47.786667 0-85.333333-38.4-85.333333-85.333333 0-59.733333 85.333333-157.866667 85.333333-157.866667s85.333333 98.133333 85.333333 157.866667c0 46.933333-37.546667 85.333333-85.333333 85.333333z" fill="#f56c6c"></path>
+                    </svg>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </el-tab-pane>
+
+      <!-- 同花顺热股排行 Tab -->
+      <el-tab-pane label="热股排行(同花顺)" name="stocks">
+        <div class="content-wrapper">
+          <HotStockRanking ref="stockRankingRef" :date="filterDate" />
+        </div>
+      </el-tab-pane>
+
+      <!-- 热门板块排行 Tab -->
+      <el-tab-pane label="热门板块(同花顺)" name="sectors">
+        <div class="content-wrapper">
+          <HotSectorRanking ref="sectorRankingRef" :date="filterDate" />
+        </div>
+      </el-tab-pane>
+
+    </el-tabs>
 
     <HotTomorrowDetailModal 
       v-model:visible="detailVisible" 
@@ -73,15 +97,31 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { DataLine } from '@element-plus/icons-vue'
 import { getHotTomorrowList } from '@/api/hotTomorrow'
 import HotTomorrowDetailModal from '@/components/hot/HotTomorrowDetailModal.vue'
+import HotStockRanking from '@/components/hot/HotStockRanking.vue'
+import HotSectorRanking from '@/components/hot/HotSectorRanking.vue'
 
+const activeTab = ref('telegraph')
 const loading = ref(false)
 const groupedData = ref([])
 const filterDate = ref('')
 
 const detailVisible = ref(false)
 const currentSelectedItem = ref(null)
+const stockRankingRef = ref(null)
+const sectorRankingRef = ref(null)
+
+const handleRefreshClick = () => {
+  fetchData()
+  if (stockRankingRef.value) {
+    stockRankingRef.value.fetchHotStocks()
+  }
+  if (sectorRankingRef.value) {
+    sectorRankingRef.value.fetchHotSectors()
+  }
+}
 
 const fetchData = async () => {
   loading.value = true
@@ -108,6 +148,10 @@ const handleDateChange = () => {
   fetchData()
 }
 
+const handleTabClick = (tab) => {
+  // If tab needs specific refresh logic it can go here
+}
+
 const handleItemClick = (item) => {
   currentSelectedItem.value = item
   detailVisible.value = true
@@ -129,15 +173,30 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
-  padding: 0 20%; /* 为了配合原型的居中布局，两边留白 */
+  margin: 0 auto 24px;
+  max-width: 1000px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.title-icon {
+  font-size: 26px;
+  color: var(--el-color-primary);
+  background: rgba(var(--el-color-primary-rgb), 0.1);
+  padding: 6px;
+  border-radius: 8px;
 }
 
 .page-title {
-  font-size: 20px;
-  font-weight: bold;
-  color: var(--text-primary);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--el-text-color-primary);
   margin: 0;
+  letter-spacing: 1px;
 }
 
 .header-actions {
@@ -150,13 +209,31 @@ onMounted(() => {
   width: 150px;
 }
 
-.content-wrapper {
-  max-width: 800px;
+.hot-tabs {
+  max-width: 1000px;
   margin: 0 auto;
-  background: var(--bg-color-overlay);
+}
+
+:deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+  background-color: var(--border-color-lighter);
+}
+
+:deep(.el-tabs__item) {
+  font-size: 16px;
+}
+
+.content-wrapper {
+  max-width: 1000px;
+  margin: 0 auto;
+  background: var(--el-bg-color-overlay, #ffffff);
   border-radius: 8px;
-  box-shadow: var(--el-box-shadow-light);
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
   overflow: hidden;
+}
+
+.telegraph-wrapper {
+  /* 移除单独限制，使用外层的 1000px */
 }
 
 .date-group {

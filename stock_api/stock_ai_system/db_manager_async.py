@@ -738,6 +738,44 @@ class AsyncDatabaseManager:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_time (trade_date, snapshot_time)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 同花顺热股排行 ---
+            """CREATE TABLE IF NOT EXISTS ths_hot_stocks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                update_time DATETIME NOT NULL,
+                type ENUM('hour', 'day') NOT NULL DEFAULT 'hour',
+                `rank` INT DEFAULT 0,
+                code VARCHAR(20) NOT NULL,
+                name VARCHAR(50) NOT NULL,
+                tags_json JSON,
+                reason TEXT,
+                change_rate DECIMAL(10,4) DEFAULT 0,
+                heat DECIMAL(15,2) DEFAULT 0,
+                raw_json JSON,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_time_type_code (trade_date, update_time, type, code),
+                INDEX idx_trade_date (trade_date),
+                INDEX idx_type (type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 同花顺热门板块排行 ---
+            """CREATE TABLE IF NOT EXISTS ths_hot_sectors (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                update_time DATETIME NOT NULL,
+                `rank` INT DEFAULT 0,
+                code VARCHAR(20) NOT NULL,
+                name VARCHAR(100) NOT NULL,
+                tags_json JSON,
+                etf_info VARCHAR(100),
+                change_rate DECIMAL(10,4) DEFAULT 0,
+                heat DECIMAL(15,2) DEFAULT 0,
+                raw_json JSON,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_time_code (trade_date, update_time, code),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -3591,5 +3629,178 @@ class AsyncDatabaseManager:
             return result
         except Exception as e:
             logger.error(f"获取明天炒什么新闻分组失败: {e}")
+            return []
+
+    # ══════════════════════════════════════════════════════════
+    #  同花顺热股与热门板块
+    # ══════════════════════════════════════════════════════════
+
+    async def save_ths_hot_stocks(self, stocks_data: List[Dict[str, Any]]) -> bool:
+        """批量保存同花顺热股排行数据"""
+        if not stocks_data:
+            return False
+        try:
+            sql = """
+                INSERT INTO ths_hot_stocks 
+                (trade_date, update_time, type, `rank`, code, name, tags_json, reason, change_rate, heat, raw_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                `rank` = VALUES(`rank`),
+                name = VALUES(name),
+                tags_json = VALUES(tags_json),
+                reason = VALUES(reason),
+                change_rate = VALUES(change_rate),
+                heat = VALUES(heat),
+                raw_json = VALUES(raw_json)
+            """
+            values = []
+            for item in stocks_data:
+                values.append((
+                    item["trade_date"],
+                    item["update_time"],
+                    item.get("type", "hour"),
+                    item.get("rank", 0),
+                    item["code"],
+                    item["name"],
+                    json.dumps(item.get("tags", []), ensure_ascii=False) if isinstance(item.get("tags"), list) else item.get("tags_json"),
+                    item.get("reason", ""),
+                    item.get("change_rate", 0),
+                    item.get("heat", 0),
+                    json.dumps(item.get("raw", {}), ensure_ascii=False)
+                ))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(sql, values)
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存同花顺热股失败: {e}")
+            return False
+
+    async def save_ths_hot_sectors(self, sectors_data: List[Dict[str, Any]]) -> bool:
+        """批量保存同花顺热门板块排行数据"""
+        if not sectors_data:
+            return False
+        try:
+            sql = """
+                INSERT INTO ths_hot_sectors 
+                (trade_date, update_time, `rank`, code, name, tags_json, etf_info, change_rate, heat, raw_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE
+                `rank` = VALUES(`rank`),
+                name = VALUES(name),
+                tags_json = VALUES(tags_json),
+                etf_info = VALUES(etf_info),
+                change_rate = VALUES(change_rate),
+                heat = VALUES(heat),
+                raw_json = VALUES(raw_json)
+            """
+            values = []
+            for item in sectors_data:
+                values.append((
+                    item["trade_date"],
+                    item["update_time"],
+                    item.get("rank", 0),
+                    item["code"],
+                    item["name"],
+                    json.dumps(item.get("tags", []), ensure_ascii=False) if isinstance(item.get("tags"), list) else item.get("tags_json"),
+                    item.get("etf_info", ""),
+                    item.get("change_rate", 0),
+                    item.get("heat", 0),
+                    json.dumps(item.get("raw", {}), ensure_ascii=False)
+                ))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(sql, values)
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存同花顺热门板块失败: {e}")
+            return False
+
+    async def get_ths_hot_stocks(self, query_type: str = 'hour', limit: int = 50, target_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """获取最新时间的同花顺热股排行"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 先查最近的 update_time
+                    if target_date:
+                        await cursor.execute(
+                            "SELECT MAX(update_time) as max_time FROM ths_hot_stocks WHERE type = %s AND trade_date = %s", 
+                            (query_type, target_date)
+                        )
+                    else:
+                        await cursor.execute(
+                            "SELECT MAX(update_time) as max_time FROM ths_hot_stocks WHERE type = %s", 
+                            (query_type,)
+                        )
+                    res = await cursor.fetchone()
+                    if not res or not res["max_time"]:
+                        return []
+                    
+                    max_time = res["max_time"]
+                    await cursor.execute(
+                        """
+                        SELECT * FROM ths_hot_stocks
+                        WHERE type = %s AND update_time = %s
+                        ORDER BY `rank` ASC
+                        LIMIT %s
+                        """,
+                        (query_type, max_time, limit)
+                    )
+                    rows = await cursor.fetchall()
+                    
+                    # 格式化处理
+                    for row in rows:
+                        if row.get("tags_json"):
+                            try:
+                                row["tags"] = json.loads(row["tags_json"])
+                            except:
+                                row["tags"] = []
+                        else:
+                            row["tags"] = []
+                    return rows
+        except Exception as e:
+            logger.error(f"获取同花顺热股失败: {e}")
+            return []
+
+    async def get_ths_hot_sectors(self, limit: int = 20, target_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """获取最新时间的同花顺热门板块排行"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 先查最近的 update_time
+                    if target_date:
+                        await cursor.execute("SELECT MAX(update_time) as max_time FROM ths_hot_sectors WHERE trade_date = %s", (target_date,))
+                    else:
+                        await cursor.execute("SELECT MAX(update_time) as max_time FROM ths_hot_sectors")
+                    res = await cursor.fetchone()
+                    if not res or not res["max_time"]:
+                        return []
+                    
+                    max_time = res["max_time"]
+                    await cursor.execute(
+                        """
+                        SELECT * FROM ths_hot_sectors
+                        WHERE update_time = %s
+                        ORDER BY `rank` ASC
+                        LIMIT %s
+                        """,
+                        (max_time, limit)
+                    )
+                    rows = await cursor.fetchall()
+                    
+                    # 格式化处理
+                    for row in rows:
+                        if row.get("tags_json"):
+                            try:
+                                row["tags"] = json.loads(row["tags_json"])
+                            except:
+                                row["tags"] = []
+                        else:
+                            row["tags"] = []
+                    return rows
+        except Exception as e:
+            logger.error(f"获取同花顺热门板块失败: {e}")
             return []
 
