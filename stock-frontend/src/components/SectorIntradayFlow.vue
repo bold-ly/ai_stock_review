@@ -104,24 +104,56 @@ const tableRowClassName = ({ rowIndex }) => {
   return rowIndex % 2 === 0 ? '' : 'stripe-row'
 }
 
+let hoveredSeriesName = null;
+
 const initChart = () => {
   if (!chartRef.value) return
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value, getChartTheme())
+    
+    chartInstance.on('mouseover', 'series', (params) => {
+      hoveredSeriesName = params.seriesName;
+    });
+    chartInstance.on('mouseout', 'series', () => {
+      hoveredSeriesName = null;
+    });
   }
   
   const option = {
     tooltip: {
       ...chartTooltip,
       trigger: 'axis',
-      valueFormatter: (value) => {
-        if (value === undefined || value === null) return '-'
-        return value.toFixed(2) + '亿'
+      formatter: (params) => {
+        if (!params || !params.length) return '';
+        let html = `<div style="font-size: 13px; color: #666; margin-bottom: 6px;">${params[0].axisValue}</div>`;
+        
+        let displayParams = params;
+        if (hoveredSeriesName) {
+           displayParams = params.filter(p => p.seriesName === hoveredSeriesName);
+        } else {
+           displayParams = [...params].sort((a, b) => Math.abs(b.value || 0) - Math.abs(a.value || 0)).slice(0, 10);
+           html += `<div style="font-size: 11px; color: #999; margin-bottom: 6px;">(仅显示波动前10板块，悬浮曲线可查看对应板块)</div>`;
+        }
+        
+        displayParams.forEach(p => {
+           let valStr = p.value !== undefined && p.value !== null ? p.value.toFixed(2) + '亿' : '-';
+           let valColor = p.value > 0 ? '#f56c6c' : (p.value < 0 ? '#5cb85c' : '#999');
+           let sign = p.value > 0 ? '+' : '';
+           html += `
+             <div style="display:flex; justify-content:space-between; align-items:center; gap:24px; margin-top:4px; font-size:13px;">
+               <div style="display:flex; align-items:center;">
+                 ${p.marker} <span style="margin-left:4px; color:#333;">${p.seriesName}</span>
+               </div>
+               <div style="color: ${valColor}; font-weight: 600;">${sign}${valStr}</div>
+             </div>
+           `;
+        });
+        return html;
       }
     },
     grid: {
       top: 30,
-      right: 20,
+      right: 120, // 增加右侧间距以容纳 endLabel
       bottom: 20,
       left: 60,
       containLabel: false
@@ -151,12 +183,31 @@ const initChart = () => {
     series: chartData.series.map(item => ({
       name: item.name,
       type: 'line',
+      triggerLineEvent: true,
       data: item.data,
       smooth: true,
       symbol: 'none',
+      endLabel: {
+        show: true,
+        formatter: (p) => {
+          let val = p.value;
+          if (val === undefined || val === null) return '';
+          return `${p.seriesName} ${val > 0 ? '+' : ''}${val.toFixed(1)}`;
+        },
+        fontSize: 10,
+        distance: 8
+      },
       lineStyle: {
         width: 1.5,
         opacity: 0.8
+      },
+      emphasis: {
+        focus: 'series',
+        blurScope: 'coordinateSystem',
+        lineStyle: {
+          width: 3,
+          opacity: 1
+        }
       }
     }))
   }

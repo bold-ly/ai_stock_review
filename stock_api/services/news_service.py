@@ -1940,7 +1940,7 @@ class NewsService:
         if not overview or not overview.get("keywords"):
             return {}
 
-        keywords_list = overview["keywords"][:100] # 取前100个最重要的热词
+        keywords_list = overview["keywords"][:40] # 取前40个最重要的热词，避免大模型生成时间过长导致超时
         keyword_names = [k["name"] for k in keywords_list]
 
         # 拉取关联新闻标题 (数据瘦身)
@@ -1948,9 +1948,9 @@ class NewsService:
         if not news_list:
             return {}
         
-        # 选取带有热词的新闻标题，组成上下文（限制在50条以内避免超长）
+        # 选取带有热词的新闻标题，组成上下文（限制在30条以内避免超长）
         import random
-        selected_news = random.sample(news_list, min(len(news_list), 50))
+        selected_news = random.sample(news_list, min(len(news_list), 30))
         news_text = "\n".join([n.get("title", "") for n in selected_news if len(n.get("title", "")) > 5])
 
         logger.info(f"开始向大模型请求 {target_date} 词云情感重塑, 词数: {len(keyword_names)}")
