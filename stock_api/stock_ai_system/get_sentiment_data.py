@@ -468,6 +468,8 @@ def get_market_sentiment(retry_count: int = 3):
     print("=" * 60)
     print()
     
+    db_manager = DatabaseManager()
+    
     # 1. 获取涨停数据
     print("【1/5】获取涨停板数据")
     df_limit_up = get_limit_up_data_today(retry_count)
@@ -511,7 +513,23 @@ def get_market_sentiment(retry_count: int = 3):
     else:
         continuous_board_rate = 0
         bomb_rate = 0
-        print(f"  无法计算连板晋级率和炸板率")
+        print(f"  无法通过实盘计算连板晋级率和炸板率")
+        
+    # 针对容灾降级：如果涨停池为空，从数据库读取上一交易日已有的真实容灾数据来填充缺失项
+    if df_limit_up.empty or limit_up_count == 0:
+        print("  → 触发终极降级保护：从数据库拉取历史情绪数据进行兜底")
+        try:
+            historical_sentiment = db_manager.get_market_sentiment()
+            if historical_sentiment:
+                limit_up_count = limit_up_count or historical_sentiment.get('limit_up_count', 0)
+                limit_down_count = limit_down_count or historical_sentiment.get('limit_down_count', 0)
+                continuous_board_rate = continuous_board_rate or float(historical_sentiment.get('continuous_board_rate') or 0)
+                bomb_rate = bomb_rate or float(historical_sentiment.get('bomb_rate') or 0)
+                max_continuous_board = max_continuous_board or historical_sentiment.get('max_continuous_board', 0)
+                print(f"  [OK] 兜底成功! 历史涨停: {limit_up_count}, 炸板率: {bomb_rate}%")
+        except Exception as e:
+            print(f"  [FAIL] 容灾兜底失败: {e}")
+
     print()
     
     # 6. 获取上涨家数占比 (market_distribution 表，调度器每1分钟写入)
@@ -521,8 +539,8 @@ def get_market_sentiment(retry_count: int = 3):
         if dist_db:
             up_ratio = float(dist_db.get('up_ratio', 0))
             print(f"  上涨占比: {up_ratio}%")
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"  获取上涨占比失败: {e}")
 
     # 7. 计算情绪分
     print("【计算】情绪分")
@@ -572,7 +590,6 @@ def get_market_sentiment(retry_count: int = 3):
     print("=" * 60)
     
     # 保存到数据库
-    db_manager = DatabaseManager()
     if db_manager.save_market_sentiment(result):
         print("\n[OK] 市场情绪数据已保存到数据库")
     else:

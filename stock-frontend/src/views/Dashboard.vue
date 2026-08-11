@@ -83,26 +83,8 @@ const updateCurrentTime = () => {
   })
 }
 
-// 校验当前是否处于交易时段 (工作日 09:25 - 11:30, 13:00 - 15:05)
-const isTradingTime = () => {
-  const now = new Date()
-  const day = now.getDay()
-  // 周末不刷新
-  if (day === 0 || day === 6) return false
-  
-  const hour = now.getHours()
-  const minute = now.getMinutes()
-  const time = hour * 100 + minute
-  
-  // 交易时段: 09:25-11:30 (925-1130) 或者 13:00-15:05 (1300-1505)
-  if ((time >= 925 && time <= 1130) || (time >= 1300 && time <= 1505)) {
-    return true
-  }
-  return false
-}
-
 // 刷新所有数据（DB优先策略下响应极快，全部并行加载）
-const refreshAllData = async (isAutoRefresh = false) => {
+const refreshAllData = async () => {
   try {
     const components = [
       { ref: indexCardRef, name: '指数数据' },
@@ -130,24 +112,18 @@ const refreshAllData = async (isAutoRefresh = false) => {
 
     if (successCount > 0) {
       updateCurrentTime()
-      if (!isAutoRefresh) {
-        if (failCount > 0) {
-          ElMessage.warning(`部分数据刷新成功 (${successCount}/${components.length})`)
-        } else {
-          ElMessage.success('数据刷新成功')
-        }
+      if (failCount > 0) {
+        ElMessage.warning(`部分数据刷新成功 (${successCount}/${components.length})`)
+      } else {
+        ElMessage.success('数据刷新成功')
       }
-    } else if (failCount > 0 && !isAutoRefresh) {
+    } else if (failCount > 0) {
       ElMessage.warning('数据刷新失败，请检查后端服务')
     }
   } catch (error) {
-    if (!isAutoRefresh) {
-      ElMessage.warning('数据刷新异常，请稍后重试')
-    }
+    ElMessage.warning('数据刷新异常，请稍后重试')
   }
 }
-
-let autoRefreshTimer = null;
 
 // 初始化加载数据
 const initializeData = async () => {
@@ -165,22 +141,10 @@ const onRefreshRequest = async (e) => {
 onMounted(() => {
   initializeData()
   window.addEventListener('dashboard-refresh', onRefreshRequest)
-  
-  // 3分钟自动静默刷新
-  autoRefreshTimer = setInterval(() => {
-    // 仅在页面可见且处于交易时段时自动刷新
-    if (document.visibilityState === 'visible' && isTradingTime()) {
-      refreshAllData(true)
-    }
-  }, 180000)
 })
 
 onUnmounted(() => {
   window.removeEventListener('dashboard-refresh', onRefreshRequest)
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer)
-    autoRefreshTimer = null
-  }
 })
 </script>
 
