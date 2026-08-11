@@ -71,6 +71,12 @@ const routes = [
         component: () => import('@/views/CapitalSealFund.vue'),
         meta: { title: '封板资金', icon: 'Top', category: '资金' },
       },
+      {
+        path: 'capital-dark-pool',
+        name: 'CapitalDarkPool',
+        component: () => import('@/views/CapitalDarkPool.vue'),
+        meta: { title: '暗盘资金', icon: 'Money', category: '资金' },
+      },
 
       {
         path: 'capital-lhb',
