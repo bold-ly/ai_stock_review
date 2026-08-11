@@ -63,15 +63,15 @@
           <div class="perf-cards">
             <div class="perf-card">
               <div class="perf-label">昨日连板表现</div>
-              <div class="perf-value red">{{ mockPerf.board }}%</div>
+              <div class="perf-value" :class="parseFloat(mockPerf.board) >= 0 ? 'red' : 'green'">{{ mockPerf.board }}%</div>
             </div>
             <div class="perf-card">
               <div class="perf-label">昨日涨停表现</div>
-              <div class="perf-value red">{{ mockPerf.limit }}%</div>
+              <div class="perf-value" :class="parseFloat(mockPerf.limit) >= 0 ? 'red' : 'green'">{{ mockPerf.limit }}%</div>
             </div>
             <div class="perf-card">
               <div class="perf-label">昨日破板表现</div>
-              <div class="perf-value red">{{ mockPerf.broken }}%</div>
+              <div class="perf-value" :class="parseFloat(mockPerf.broken) >= 0 ? 'red' : 'green'">{{ mockPerf.broken }}%</div>
             </div>
           </div>
 
@@ -634,6 +634,7 @@ defineExpose({ refreshData: fetchData })
 }
 
 .perf-value.red { color: #E11B1B; }
+.perf-value.green { color: #52C41A; }
 
 /* 梯队表格 */
 .ladder-table-box {
