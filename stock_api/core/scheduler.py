@@ -683,40 +683,68 @@ async def _job_promotion_trend_refresh():
 # ══════════════════════════════════════════════════════════════
 
 # ══════════════════════════════════════════════════════════════
-#  QMT A股平均股价日K收盘快照 — 工作日 15:05
+#  QMT 全市场日K收盘快照 — 工作日 15:05
+#  0.5秒完成 5200+ 只股票收盘价入库，替代 AKShare 30-60分钟逐只拉取
 # ══════════════════════════════════════════════════════════════
 
-async def _job_qmt_avg_price_daily():
-    """收盘后通过 QMT 全市场快照计算 A股平均股价，写入 stock_kline_daily(800005)"""
+async def _job_qmt_stock_kline_daily():
+    """QMT 全市场快照：5200+ 只股票收盘价批量入库 + 800005 均价"""
     now = datetime.now()
     if now.weekday() >= 5:
         return
     try:
         from xtquant import xtdata
         from stock_ai_system.db_manager_async import get_async_db
-        logger.info("[定时] QMT 收盘快照: 计算A股平均股价...")
+        logger.info("[定时] QMT 全市场日K: 获取收盘快照...")
 
-        def _compute():
-            ticks = xtdata.get_full_tick(xtdata.get_stock_list_in_sector('沪深A股'))
+        def _fetch():
+            stocks = xtdata.get_stock_list_in_sector('沪深A股')
+            ticks = xtdata.get_full_tick(stocks)
+            code_rows = []
             prices = []
-            for t in (ticks or {}).values():
+            today_str = now.strftime("%Y-%m-%d")
+            for code, t in (ticks or {}).items():
+                if not isinstance(t, dict): continue
                 lp = t.get('lastPrice', 0)
-                if lp and lp > 0: prices.append(lp)
-            return round(sum(prices) / len(prices), 2) if prices else None
+                if not lp or lp <= 0: continue
+                prices.append(lp)
+                vol = int(t.get('volume', 0) or 0)
+                amt = float(t.get('amount', 0) or 0)
+                code_rows.append((code, today_str, round(lp,4), round(lp,4), round(lp,4), round(lp,4), vol, amt))
+            avg = round(sum(prices) / len(prices), 2) if prices else None
+            return code_rows, avg
 
-        avg = await asyncio.to_thread(_compute)
-        if not avg or avg <= 0:
-            logger.warning("[定时] QMT 收盘快照: 无有效价格")
+        code_rows, avg_price = await asyncio.to_thread(_fetch)
+        if not code_rows:
+            logger.warning("[定时] QMT 全市场日K: 无有效数据")
             return
 
         db = get_async_db()
         today = now.strftime("%Y-%m-%d")
-        rows = [{"date": today, "open": avg, "high": avg, "low": avg, "close": avg,
-                 "volume": 0, "amount": 0, "amplitude": 0, "changePct": 0, "changeVal": 0, "turnover": 0}]
-        await db.save_stock_kline_daily_batch("800005", rows)
-        logger.info(f"[定时] QMT A股平均股价日K入库: {today} close={avg}")
+
+        # 批量写入所有个股日K
+        async with db.pool.acquire() as c2:
+            async with c2.cursor() as cur:
+                await cur.executemany(
+                    """INSERT INTO stock_kline_daily (code, trade_date, open_price, high_price, low_price, close_price, volume, amount)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                       ON DUPLICATE KEY UPDATE close_price=VALUES(close_price), volume=VALUES(volume), amount=VALUES(amount)""",
+                    code_rows)
+            await c2.commit()
+        logger.info(f"[定时] QMT 全市场日K入库: {len(code_rows)} 只股票")
+
+        # 800005 均价
+        async with db.pool.acquire() as c2:
+            async with c2.cursor() as cur:
+                await cur.execute("SELECT SUM(volume) as v, SUM(amount) as a FROM stock_kline_daily WHERE trade_date = %s", (today,))
+                row = await cur.fetchone()
+                tv, ta = (int(row[0] or 0), float(row[1] or 0)) if row else (0, 0.0)
+        await db.save_stock_kline_daily_batch("800005", [
+            {"date": today, "open": avg_price, "high": avg_price, "low": avg_price, "close": avg_price,
+             "volume": tv, "amount": ta, "amplitude": 0, "changePct": 0, "changeVal": 0, "turnover": 0}])
+        logger.info(f"[定时] QMT 800005均价入库: {today} close={avg_price} stocks={len(rows)}")
     except Exception as e:
-        logger.error(f"[定时] QMT 收盘快照失败: {e}")
+        logger.error(f"[定时] QMT 全市场日K失败: {e}")
 
 
 async def _job_qmt_intraday_refresh():
@@ -1296,11 +1324,11 @@ def _register_all_jobs():
         replace_existing=True,
     )
     scheduler.add_job(
-        _job_qmt_avg_price_daily,
+        _job_qmt_stock_kline_daily,
         trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=5),
         misfire_grace_time=300,
-        id="qmt_avg_price_daily",
-        name="QMT A股平均股价日K(800005)",
+        id="qmt_stock_kline_daily",
+        name="QMT全市场日K收盘快照+800005均价",
         replace_existing=True,
     )
     scheduler.add_job(

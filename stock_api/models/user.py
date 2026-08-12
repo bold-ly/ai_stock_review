@@ -22,6 +22,14 @@ class UserLoginRequest(BaseModel):
     username: str = Field(..., description="用户名/手机号/邮箱")
     password: str = Field(..., description="密码")
 
+class SmsSendRequest(BaseModel):
+    """发送验证码请求"""
+    phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
+
+class SmsLoginRequest(BaseModel):
+    """短信验证码登录请求"""
+    phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
+    code: str = Field(..., min_length=6, max_length=6, description="6位验证码")
 
 class UserUpdateRequest(BaseModel):
     """更新用户信息"""

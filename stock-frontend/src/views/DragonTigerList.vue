@@ -66,7 +66,7 @@
           <el-table-column prop="id" label="序号" width="60" />
           <el-table-column label="股票信息" width="200">
             <template #default="scope">
-              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-info stock-link" @click.stop>
+              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-info stock-link" @click.stop>
                 <span class="stock-name">{{ scope.row.stockName }}</span>
                 <span class="stock-code">{{ scope.row.stockCode }}</span>
               </a>
@@ -146,6 +146,7 @@ import { Refresh, Download } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
 import { getLhbLatestDate } from '@/utils/dateDefaults'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const currentDate = ref(getLhbLatestDate())
 const loading = ref(false)

@@ -1,5 +1,5 @@
 <template>
-  <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-card stock-link" :class="`card-${stock.type}`" style="text-decoration: none; color: inherit; display: block;">
+  <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-card stock-link" :class="`card-${stock.type}`" style="text-decoration: none; color: inherit; display: block;">
     <div class="card-header">
       <div class="stock-info">
         <span class="stock-name">{{ stock.name }}</span>
@@ -45,6 +45,7 @@
 <script setup>
 import { computed } from 'vue'
 import { StarFilled, Medal, Lightning } from '@element-plus/icons-vue'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const props = defineProps({
   stock: {

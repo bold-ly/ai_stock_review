@@ -29,7 +29,7 @@
       <a 
         class="role-card role-leader stock-link" 
         v-if="data.leaderInfo"
-        :href="`http://stockpage.10jqka.com.cn/${data.leaderInfo.code}/`"
+        :href="getEastMoneyUrl(data.leaderInfo.code)"
         target="_blank"
         style="text-decoration: none; color: inherit; display: block;"
       >
@@ -49,7 +49,7 @@
       <a 
         class="role-card role-main stock-link" 
         v-if="data.mainInfo"
-        :href="`http://stockpage.10jqka.com.cn/${data.mainInfo.code}/`"
+        :href="getEastMoneyUrl(data.mainInfo.code)"
         target="_blank"
         style="text-decoration: none; color: inherit; display: block;"
       >
@@ -68,7 +68,7 @@
       <a 
         class="role-card role-core stock-link" 
         v-if="data.coreInfo"
-        :href="`http://stockpage.10jqka.com.cn/${data.coreInfo.code}/`"
+        :href="getEastMoneyUrl(data.coreInfo.code)"
         target="_blank"
         style="text-decoration: none; color: inherit; display: block;"
       >
@@ -87,6 +87,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { StarFilled, OfficeBuilding, Star } from '@element-plus/icons-vue'
 
 defineProps({

@@ -108,8 +108,8 @@
               <tbody>
                 <tr v-for="stock in sector.stocks" :key="`${sector.id}-${stock.code}`">
                   <td class="stock-name">
-                    <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
-                      <strong>{{ stock.name }}</strong>
+                    <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
+                      <span class="stock-name">{{ stock.name }}</span>
                       <span>{{ stock.code }}</span>
                     </a>
                   </td>
@@ -189,6 +189,7 @@ import {
 } from '@element-plus/icons-vue'
 
 import { getLatestDate } from '@/utils/dateDefaults'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const selectedDate = ref(getLatestDate())
 const expandedSector = ref('pc')

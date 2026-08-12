@@ -144,7 +144,7 @@
               <td class="cell-leader">
                 <div class="stock-tags">
                   <a
-                    :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank"
+                    :href="getEastMoneyUrl(stock.code)" target="_blank"
                     v-for="stock in row.leaderStocks"
                     :key="`${row.code}-leader-${stock.name}`"
                     class="stock-tag rise-tag stock-link"
@@ -158,7 +158,7 @@
               <td class="cell-laggard">
                 <div class="stock-tags">
                   <a
-                    :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank"
+                    :href="getEastMoneyUrl(stock.code)" target="_blank"
                     v-for="stock in row.laggardStocks"
                     :key="`${row.code}-laggard-${stock.name}`"
                     class="stock-tag fall-tag stock-link"
@@ -200,6 +200,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, computed, watch, onMounted } from 'vue'
 
 const props = defineProps({

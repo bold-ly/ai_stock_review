@@ -9,6 +9,7 @@ from models.common import BaseResponse
 from models.user import (
     UserRegisterRequest, UserLoginRequest, UserUpdateRequest,
     UserResponse, LoginResponse, MemberInfoResponse, MemberPlanItem,
+    SmsSendRequest, SmsLoginRequest
 )
 from services.auth_service import AuthService
 from core.security import decode_access_token
@@ -76,6 +77,34 @@ async def register(request: Request, req: UserRegisterRequest):
 async def login(request: Request, req: UserLoginRequest):
     """用户登录（限流: 5次/分钟/每IP）"""
     result = await auth_service.login(username=req.username, password=req.password)
+    if not result["success"]:
+        raise HTTPException(status_code=401, detail=result["message"])
+    return BaseResponse(
+        success=True,
+        message=result["message"],
+        data={
+            "token": result["token"],
+            "user": result["user"],
+        },
+    )
+
+
+@router.post("/send-sms", response_model=BaseResponse)
+@limiter.limit("1/minute")
+async def send_sms(request: Request, req: SmsSendRequest):
+    """发送短信验证码（限流: 1次/分钟/每IP）"""
+    from services.auth_service import AuthService
+    result = await auth_service.send_sms(phone=req.phone)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"])
+
+
+@router.post("/login-sms", response_model=BaseResponse)
+@limiter.limit("5/minute")
+async def login_sms(request: Request, req: SmsLoginRequest):
+    """短信验证码登录/自动注册（限流: 5次/分钟/每IP）"""
+    result = await auth_service.login_by_sms(phone=req.phone, code=req.code)
     if not result["success"]:
         raise HTTPException(status_code=401, detail=result["message"])
     return BaseResponse(

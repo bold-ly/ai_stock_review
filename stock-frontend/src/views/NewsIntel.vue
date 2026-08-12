@@ -62,7 +62,7 @@
                 <span>龙头个股</span>
               </div>
               <div class="stock-chip-row">
-                <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in item.stocks" :key="stock.code" class="stock-chip stock-link" @click.stop style="text-decoration: none;">
+                <a :href="getEastMoneyUrl(stock.code)" target="_blank" v-for="stock in item.stocks" :key="stock.code" class="stock-chip stock-link" @click.stop style="text-decoration: none;">
                   <span>{{ stock.name }}</span>
                   <small>{{ stock.code }}</small>
                   <b>{{ stock.change }}</b>
@@ -168,7 +168,7 @@
                 <tbody>
                   <tr v-for="stock in group.stocks" :key="`${group.id}-${stock.code}`">
                     <td>
-                      <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-name-cell stock-link" @click.stop style="text-decoration: none;">
+                      <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-name-cell stock-link" @click.stop style="text-decoration: none;">
                         <strong>{{ stock.name }}</strong>
                         <small>{{ stock.code }}</small>
                       </a>
@@ -237,6 +237,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, ArrowUp, Close, Refresh } from '@element-plus/icons-vue'

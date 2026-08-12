@@ -95,12 +95,12 @@
               <el-table :data="props.row.stocks || []" :border="false" style="width: 100%" class="inner-table">
                 <el-table-column prop="code" label="股票代码" width="100">
                   <template #default="scope">
-                    <a :href="`http://stockpage.10jqka.com.cn/${scope.row.code}/`" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.code }}</a>
+                    <a :href="getEastMoneyUrl(scope.row.code)" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.code }}</a>
                   </template>
                 </el-table-column>
                 <el-table-column prop="name" label="股票名称" width="120">
                   <template #default="scope">
-                    <a :href="`http://stockpage.10jqka.com.cn/${scope.row.code}/`" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.name }}</a>
+                    <a :href="getEastMoneyUrl(scope.row.code)" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.name }}</a>
                   </template>
                 </el-table-column>
                 <el-table-column prop="price" label="最新价" width="100" />
@@ -143,6 +143,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, onMounted, nextTick, computed, onBeforeUnmount, watch } from 'vue'
 import { Refresh, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'

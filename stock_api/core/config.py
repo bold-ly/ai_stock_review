@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     MIMO_BASE_URL: str = "https://api.xiaomimimo.com/v1"
     MIMO_MODEL: str = "mi-lm-pro" # 默认模型名称，可调整
 
+    # 短信服务配置 (SendCloud)
+    SMS_USER: str = ""
+    SMS_KEY: str = ""
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         if not self.SECRET_KEY:

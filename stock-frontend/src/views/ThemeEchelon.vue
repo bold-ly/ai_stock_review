@@ -97,7 +97,7 @@
               <div class="stocks-scroll-wrapper">
                 <div class="stock-col" v-for="(pair, idx) in sector.stockPairs" :key="idx">
                   <template v-if="pair.today">
-                    <a :href="`http://stockpage.10jqka.com.cn/${pair.today.code}/`" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.today.type)" style="text-decoration: none; color: inherit; display: block;">
+                    <a :href="getEastMoneyUrl(pair.today.code)" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.today.type)" style="text-decoration: none; color: inherit; display: block;">
                       <div class="stock-card-body">
                         <div class="stock-card-top">
                           <div class="stock-name">{{ pair.today.name }}</div>
@@ -116,7 +116,7 @@
                   </template>
 
                   <template v-if="pair.today && pair.yesterday">
-                    <a :href="`http://stockpage.10jqka.com.cn/${pair.yesterday.code}/`" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.yesterday.type)" style="text-decoration: none; color: inherit; display: block;">
+                    <a :href="getEastMoneyUrl(pair.yesterday.code)" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.yesterday.type)" style="text-decoration: none; color: inherit; display: block;">
                       <div class="stock-card-body">
                         <div class="stock-card-top">
                           <div class="stock-name">{{ pair.yesterday.name }}</div>
@@ -157,6 +157,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, onMounted } from 'vue'
 import { Refresh } from '@element-plus/icons-vue'
 import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'

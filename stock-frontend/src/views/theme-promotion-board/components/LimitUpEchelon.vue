@@ -50,6 +50,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, computed } from 'vue'
 import { List } from '@element-plus/icons-vue'
 
@@ -68,7 +69,7 @@ function handleRowClick(row) {
 
 function handleRowDblclick(row) {
   if (row && row.code) {
-    window.open(`http://stockpage.10jqka.com.cn/${row.code}/`, '_blank')
+    window.open(getEastMoneyUrl(row.code), '_blank')
   }
 }
 

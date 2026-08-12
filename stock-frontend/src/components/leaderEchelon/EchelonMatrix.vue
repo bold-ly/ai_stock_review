@@ -101,7 +101,7 @@
                 v-for="stock in group" 
                 :key="stock.code" 
                 class="stock-card stock-link"
-                :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                :href="getEastMoneyUrl(stock.code)"
                 target="_blank"
                 style="text-decoration: none; color: inherit; display: block;"
               >
@@ -132,6 +132,7 @@ import { Filter } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const queryParams = reactive({
   date: getLatestDate(),
@@ -176,9 +177,9 @@ const showStocksDialog = (stocks, date, level) => {
   dialogVisible.value = true
 }
 
-const jumpToTonghuashun = (code) => {
+const jumpToEastMoney = (code) => {
   if (!code) return
-  window.open(`http://stockpage.10jqka.com.cn/${code}/`, '_blank')
+  window.open(getEastMoneyUrl(code), '_blank')
 }
 
 const toggleType = (type) => {

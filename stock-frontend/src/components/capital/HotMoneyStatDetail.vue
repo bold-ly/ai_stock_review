@@ -21,12 +21,12 @@
             <el-table :data="item.buys" max-height="200" style="width: 100%" size="small" :show-header="true">
               <el-table-column prop="code" label="代码" width="100" align="center">
                 <template #default="{ row }">
-                  <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="stock-link" @click.stop>{{ row.code }}</a>
+                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-link" @click.stop>{{ row.code }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="name" label="股票名称" align="center">
                 <template #default="{ row }">
-                  <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="stock-name stock-link" @click.stop>{{ row.name }}</a>
+                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-name stock-link" @click.stop>{{ row.name }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="amount" label="买入金额（亿）" align="center">
@@ -42,12 +42,12 @@
             <el-table :data="item.sells" max-height="200" style="width: 100%" size="small" :show-header="true">
               <el-table-column prop="code" label="代码" width="100" align="center">
                 <template #default="{ row }">
-                  <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="stock-link" @click.stop>{{ row.code }}</a>
+                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-link" @click.stop>{{ row.code }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="name" label="股票名称" align="center">
                 <template #default="{ row }">
-                  <a :href="`http://stockpage.10jqka.com.cn/${row.code}/`" target="_blank" class="stock-name stock-link" @click.stop>{{ row.name }}</a>
+                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-name stock-link" @click.stop>{{ row.name }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="amount" label="卖出金额（亿）" align="center">
@@ -69,6 +69,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const props = defineProps({
   details: {

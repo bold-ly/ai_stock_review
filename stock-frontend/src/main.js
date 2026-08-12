@@ -14,6 +14,10 @@ import { initTheme } from '@/composables/useTheme'
 
 const app = createApp(App)
 
+import { createPinia } from 'pinia'
+const pinia = createPinia()
+app.use(pinia)
+
 initTheme()
 
 // 注册Element Plus图标

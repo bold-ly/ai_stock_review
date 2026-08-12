@@ -44,7 +44,7 @@
         <a
           class="leader-item stock-link"
           style="text-decoration: none; color: inherit; display: flex;"
-          :href="`http://stockpage.10jqka.com.cn/${item.code}/`"
+          :href="getEastMoneyUrl(item.code)"
           target="_blank"
           v-for="item in leaders.slice(0, 5)"
           :key="item.code"
@@ -120,6 +120,7 @@ import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { ArrowRight, Refresh } from '@element-plus/icons-vue'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const props = defineProps({
   tradeDate: {

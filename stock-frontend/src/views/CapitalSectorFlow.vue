@@ -281,7 +281,7 @@
             <div class="limit-stock-section">
               <div class="limit-stock-title hot">Top个股封单</div>
               <div v-if="card.topSealStocks.length" class="limit-stock-tags">
-                <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg stock-link" style="text-decoration: none;">
+                <a :href="getEastMoneyUrl(stock.code)" target="_blank" v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg stock-link" style="text-decoration: none;">
                   {{ stock.name }} {{ formatRawMoneyWan(stock.sealAmount) }}
                 </a>
               </div>
@@ -291,7 +291,7 @@
             <div class="limit-stock-section">
               <div class="limit-stock-title cool">Top个股成交额</div>
               <div v-if="card.topAmountStocks.length" class="limit-stock-tags">
-                <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg stock-link" style="text-decoration: none;">
+                <a :href="getEastMoneyUrl(stock.code)" target="_blank" v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg stock-link" style="text-decoration: none;">
                   {{ stock.name }} {{ formatRawMoneyWan(stock.amount) }}
                 </a>
               </div>
@@ -397,7 +397,7 @@
                       <tbody>
                         <tr v-for="stock in row.stocks" :key="`${row.name}-${stock.code}`">
                           <td class="stock-name">
-                            <a :href="`http://stockpage.10jqka.com.cn/${stock.code}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
+                            <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
                               <strong>{{ stock.name }}</strong>
                               <span>{{ stock.code }}</span>
                             </a>
@@ -450,6 +450,7 @@ import { ElMessage } from 'element-plus'
 import { Refresh, Setting } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 import SectorIntradayFlow from '@/components/SectorIntradayFlow.vue'
 

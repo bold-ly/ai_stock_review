@@ -776,6 +776,16 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_date_time_code (trade_date, update_time, code),
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+            # --- 验证码记录表 ---
+            """CREATE TABLE IF NOT EXISTS sms_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                phone VARCHAR(20) NOT NULL,
+                code VARCHAR(10) NOT NULL,
+                expires_at DATETIME NOT NULL,
+                is_used TINYINT(1) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_phone (phone)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -798,6 +808,12 @@ class AsyncDatabaseManager:
             # 修复 users 表 phone 字段: 允许 NULL 以支持多个用户不填手机号
             "ALTER TABLE users MODIFY phone VARCHAR(20) DEFAULT NULL",
             "UPDATE users SET phone = NULL WHERE phone = ''",
+            # 新增用户表扩展字段
+            "ALTER TABLE users ADD COLUMN nickname VARCHAR(50) DEFAULT '' AFTER phone",
+            "ALTER TABLE users ADD COLUMN avatar VARCHAR(255) DEFAULT '' AFTER nickname",
+            "ALTER TABLE users ADD COLUMN role VARCHAR(20) DEFAULT 'user' AFTER email",
+            "ALTER TABLE users ADD COLUMN wechat_openid VARCHAR(100) DEFAULT NULL AFTER vip_expire_at",
+            "ALTER TABLE users ADD UNIQUE KEY uk_wechat (wechat_openid)",
             # 安全加固：登录锁定字段
             "ALTER TABLE users ADD COLUMN failed_attempts TINYINT DEFAULT 0",
             "ALTER TABLE users ADD COLUMN locked_until DATETIME NULL",
@@ -2949,15 +2965,16 @@ class AsyncDatabaseManager:
     # ══════════════════════════════════════════════════════════
 
     async def create_user(self, username: str, password_hash: str,
-                          phone: str = "", email: str = "") -> Optional[int]:
+                          phone: str = "", email: str = "",
+                          nickname: str = "", avatar: str = "", role: str = "user") -> Optional[int]:
         """创建用户，返回新用户 ID"""
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
-                        """INSERT INTO users (username, phone, email, password_hash)
-                           VALUES (%s, %s, %s, %s)""",
-                        (username, phone, email, password_hash),
+                        """INSERT INTO users (username, phone, email, password_hash, nickname, avatar, role)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                        (username, phone if phone else None, email, password_hash, nickname, avatar, role),
                     )
                     user_id = cursor.lastrowid
                 await conn.commit()
@@ -2965,6 +2982,66 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"创建用户失败: {e}")
             return None
+
+    # ── 验证码相关 ──────────────────────────────────────────
+
+    async def create_sms_log(self, phone: str, code: str, expires_at: datetime) -> bool:
+        """记录验证码"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """INSERT INTO sms_logs (phone, code, expires_at, is_used)
+                           VALUES (%s, %s, %s, 0)""",
+                        (phone, code, expires_at),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"保存验证码记录失败: {e}")
+            return False
+
+    async def get_and_use_sms_code(self, phone: str, code: str) -> bool:
+        """验证验证码是否有效并标记为已使用（如果有效）"""
+        try:
+            now = datetime.utcnow()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT id FROM sms_logs 
+                           WHERE phone = %s AND code = %s AND is_used = 0 AND expires_at > %s
+                           ORDER BY id DESC LIMIT 1""",
+                        (phone, code, now)
+                    )
+                    row = await cursor.fetchone()
+                    if row:
+                        await cursor.execute(
+                            "UPDATE sms_logs SET is_used = 1 WHERE id = %s",
+                            (row["id"],)
+                        )
+                        await conn.commit()
+                        return True
+            return False
+        except Exception as e:
+            logger.error(f"校验验证码失败: {e}")
+            return False
+
+    async def get_recent_sms_count(self, phone: str, minutes: int = 1) -> int:
+        """获取某手机号近几分钟内的发送次数，用于防刷"""
+        try:
+            since = datetime.utcnow() - timedelta(minutes=minutes)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT COUNT(*) as cnt FROM sms_logs 
+                           WHERE phone = %s AND created_at > %s""",
+                        (phone, since)
+                    )
+                    row = await cursor.fetchone()
+            return row["cnt"] if row else 0
+        except Exception as e:
+            logger.error(f"查询验证码发送次数失败: {e}")
+            return 0
 
     async def get_user_by_username(self, username: str) -> Optional[Dict[str, Any]]:
         """根据用户名查询用户"""

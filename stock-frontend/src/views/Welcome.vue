@@ -208,6 +208,7 @@ import { useRouter } from 'vue-router'
 import { TrendCharts, Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { login as loginApi, register as registerApi } from '@/api/auth'
+import { useUserStore } from '@/stores/user'
 
 const NewsAnalysis = defineAsyncComponent(() => import('./NewsAnalysis.vue'))
 const CapitalSectorFlow = defineAsyncComponent(() => import('./CapitalSectorFlow.vue'))
@@ -278,8 +279,8 @@ const handleLogin = async () => {
       password: loginForm.password
     })
     if (res.success) {
-      localStorage.setItem('auth_token', res.data.token.access_token)
-      localStorage.setItem('auth_user', JSON.stringify(res.data.user))
+      const userStore = useUserStore()
+      userStore.login(res.data)
       ElMessage.success('登录成功！')
       router.push('/dashboard')
     } else {
@@ -361,7 +362,7 @@ const handleRegister = async () => {
       phone: registerForm.phone || undefined,
       email: registerForm.email || undefined,
       password: registerForm.password,
-      inviteCode: registerForm.inviteCode || undefined
+      invite_code: registerForm.inviteCode || undefined
     })
     if (res.success) {
       ElMessage.success('注册成功，请登录！')

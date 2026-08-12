@@ -7,6 +7,11 @@
           <span class="card-title">赚亏钱效应</span>
         </div>
         <div class="header-right-wrapper">
+          <div class="tab-switcher">
+            <div class="tab-slider" :class="'slider-' + activeTab"></div>
+            <div class="tab-item" :class="{ active: activeTab === 'makeMoney' }" @click="switchTab('makeMoney')">赚钱效应</div>
+            <div class="tab-item" :class="{ active: activeTab === 'loseMoney' }" @click="switchTab('loseMoney')">亏钱效应</div>
+          </div>
           <div class="header-right">
             <el-button
               :icon="Refresh"
@@ -57,8 +62,8 @@
           </div>
         </div>
 
-        <div class="chart-box" v-loading="chartLoading">
-          <div class="chart-title">今日跌幅分布(0%及以下)</div>
+        <div class="chart-box">
+          <div class="chart-title">{{ activeTab === 'makeMoney' ? '今日涨停板收益分布(0%及以上)' : '今日跌幅分布(0%及以下)' }}</div>
           <div ref="chartRef" class="echart-container"></div>
         </div>
 
@@ -83,6 +88,7 @@ import { useDataSource } from '@/components/common/DataSourceMixin.js'
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)
 const chartLoading = ref(false)
+const activeTab = ref('makeMoney')
 
 // refs
 const chartRef = ref(null)
@@ -147,14 +153,29 @@ function initChart() {
   if (chartInstance) { chartInstance.dispose(); chartInstance = null; }
   chartInstance = echarts.init(chartRef.value)
   const t = getChartTheme()
+  
+  const isMake = activeTab.value === 'makeMoney'
+  const xAxisData = isMake 
+    ? ['0%', '2%', '4%', '6%', '8%', '10%']
+    : ['-10%', '-8%', '-6%', '-4%', '-2%', '0%']
+
   chartInstance.setOption({
     tooltip: { trigger: 'axis', backgroundColor: t.backgroundColor, borderColor: t.axisLineColor, textStyle: { color: t.textColor }, axisPointer: { type: 'shadow' } },
     grid: { ...chartGrid('category'), bottom: '28%' },
-    xAxis: { type: 'category', data: ['-10%', '-8%', '-6%', '-4%', '-2%', '0%'], axisLine: { lineStyle: { color: t.axisLineColor } }, axisTick: { show: false }, axisLabel: { color: t.textColor, interval: 0 } },
+    xAxis: { type: 'category', data: xAxisData, axisLine: { lineStyle: { color: t.axisLineColor } }, axisTick: { show: false }, axisLabel: { color: t.textColor, interval: 0 } },
     yAxis: { type: 'value', minInterval: 1, splitNumber: 2, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: t.textColor }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } } },
     series: [{
       type: 'bar', data: [], barWidth: '40%',
-      itemStyle: { borderRadius: [2, 2, 0, 0], color: (p) => ['#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6', '#909399'][p.dataIndex] || '#67C23A' },
+      itemStyle: { 
+        borderRadius: [2, 2, 0, 0], 
+        color: (p) => {
+          if (isMake) {
+            return ['#DCDFE6', '#FDE2E2', '#FAB6B6', '#F56C6C', '#E33636', '#C21B1B'][p.dataIndex] || '#F56C6C'
+          } else {
+            return ['#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6', '#909399'][p.dataIndex] || '#67C23A'
+          }
+        }
+      },
       label: { show: true, position: 'top', formatter: (p) => p.value > 0 ? p.value : '', color: t.textColor, fontWeight: 'bold' }
     }]
   })
@@ -163,7 +184,10 @@ function initChart() {
 function updateCharts() {
   if (chartInstance) {
     const d = effectData.value.distribution
-    chartInstance.setOption({ series: [{ data: [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat] }] })
+    const seriesData = activeTab.value === 'makeMoney'
+      ? [d.flat, d.up2, d.up4, d.up6, d.up8, d.up10]
+      : [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat]
+    chartInstance.setOption({ series: [{ data: seriesData }] })
   }
 }
 
@@ -207,6 +231,15 @@ async function handleRefresh() {
   }
 }
 
+function switchTab(tab) {
+  if (activeTab.value === tab) return
+  activeTab.value = tab
+  nextTick(() => {
+    initChart()
+    updateCharts()
+  })
+}
+
 function handleResize() {
   chartInstance?.resize()
 }
@@ -242,6 +275,14 @@ defineExpose({ refreshData: fetchData })
 
 .header-right-wrapper { display: flex; align-items: center; gap: 16px; }
 
+.tab-switcher { position: relative; display: flex; background: var(--dash-box-bg); border-radius: 20px; padding: 4px; gap: 8px; }
+.tab-item { padding: 4px 16px; font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 16px; transition: color 0.3s; z-index: 2; color: var(--dash-text-sub); }
+.tab-item.active { color: var(--text-color-primary); }
+
+.tab-slider { position: absolute; top: 4px; bottom: 4px; width: calc(50% - 8px); background: var(--dash-card-bg); border-radius: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1; }
+.slider-makeMoney { transform: translateX(0); }
+.slider-loseMoney { transform: translateX(calc(100% + 8px)); }
+
 .header-right { display: flex; align-items: center; }
 .refresh-btn { border: none; background: transparent; color: var(--dash-text-sub); }
 
@@ -272,6 +313,11 @@ defineExpose({ refreshData: fetchData })
 .chart-box { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
 .chart-title { font-size: var(--dash-label); color: var(--dash-text-label); font-weight: 600; text-align: center; margin-bottom: 8px; }
 .echart-container { flex: 1; width: 100%; min-height: 180px; }
+
+/* Transition for the chart area */
+.fade-slide-enter-active, .fade-slide-leave-active { transition: all 0.3s ease; }
+.fade-slide-enter-from { opacity: 0; transform: translateX(20px); }
+.fade-slide-leave-to { opacity: 0; transform: translateX(-20px); }
 
 /* AI Analysis */
 .ai-analysis-box { background-color: var(--dash-box-bg); border-radius: 8px; padding: 12px 16px; display: flex; align-items: flex-start; gap: 8px; margin-top: auto; border-top: 3px solid var(--dash-grid-divider); }

@@ -59,7 +59,7 @@
             <!-- Leader stock -->
             <a
               v-if="item.leaderStock && item.leaderCode"
-              :href="`http://stockpage.10jqka.com.cn/${item.leaderCode}/`" target="_blank"
+              :href="getEastMoneyUrl(item.leaderCode)" target="_blank"
               class="td td-leader stock-link"
               style="text-decoration: none; color: inherit; display: flex; flex-direction: column;"
             >
@@ -97,6 +97,7 @@ import { ArrowRight, Menu, Opportunity, Refresh } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const CACHE_KEY = 'hot_sectors_cache_v2'
 const CACHE_TTL = 30 * 60 * 1000 // 30分钟过期

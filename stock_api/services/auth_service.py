@@ -188,6 +188,140 @@ class AuthService:
             "user": user_response,
         }
 
+    # ── 短信相关 ──────────────────────────────────────────
+
+    async def send_sms(self, phone: str) -> Dict[str, Any]:
+        import random
+        import os
+        import json
+        import requests
+        from datetime import datetime, timedelta
+        
+        # 1. 频控校验 (1分钟内发过不能再发，这里可以设置更严格)
+        recent_count = await self._db.get_recent_sms_count(phone, minutes=1)
+        if recent_count > 0:
+            return {"success": False, "message": "请求过于频繁，请稍后再试"}
+            
+        # 每天最多发10次
+        day_count = await self._db.get_recent_sms_count(phone, minutes=24*60)
+        if day_count >= 10:
+            return {"success": False, "message": "今日获取验证码次数已达上限"}
+
+        # 2. 生成6位验证码
+        code = "".join([str(random.randint(0, 9)) for _ in range(6)])
+        expires_at = datetime.utcnow() + timedelta(minutes=5)
+        
+        # 3. 记录到数据库
+        await self._db.create_sms_log(phone, code, expires_at)
+        
+        # 4. 调用 SendCloud
+        sms_user = os.getenv("SMS_USER", "hccx_sms_user1")
+        sms_key = os.getenv("SMS_KEY", "bBTzd2bGNT66AeC0qP4TvR7gBvUpT6Es")
+        
+        url = 'https://api.sendcloud.net/smsapi/send'
+        payload = {
+            'smsUser': sms_user,
+            'smsKey': sms_key,
+            'templateId': 928135,
+            'msgType': 0,
+            'phone': str(phone),
+            'vars': json.dumps({"%code%": str(code)})
+        }
+        
+        try:
+            # 异步请求或在线程中同步请求（这里简单用 requests，实际生产建议 httpx）
+            import httpx
+            async with httpx.AsyncClient() as client:
+                res = await client.post(url, data=payload, timeout=5.0)
+                result = res.json()
+            if not result.get('result'):
+                logger.error(f"发送短信失败: {result}")
+                return {"success": False, "message": "短信服务异常，请稍后重试"}
+        except Exception as e:
+            logger.error(f"请求短信接口失败: {e}")
+            return {"success": False, "message": "短信服务异常，请稍后重试"}
+
+        return {"success": True, "message": "验证码发送成功"}
+
+    async def login_by_sms(self, phone: str, code: str) -> Dict[str, Any]:
+        """验证码登录/自动注册"""
+        import uuid
+        
+        # 1. 校验验证码
+        is_valid = await self._db.get_and_use_sms_code(phone, code)
+        if not is_valid:
+            # 万能验证码调试用（可选，视环境而定）
+            import os
+            if os.getenv("DEBUG", "false").lower() == "true" and code == "123456":
+                pass
+            else:
+                return {"success": False, "message": "验证码错误或已过期"}
+
+        # 2. 查找用户
+        user = await self._db.get_user_by_phone(phone)
+        
+        if not user:
+            # 自动注册
+            username = f"user_{phone}"
+            nickname = f"用户_{phone[-4:]}"
+            # 生成随机密码哈希
+            random_pwd = str(uuid.uuid4())
+            pwd_hash = hash_password(random_pwd)
+            
+            user_id = await self._db.create_user(
+                username=username, 
+                password_hash=pwd_hash, 
+                phone=phone,
+                nickname=nickname
+            )
+            if not user_id:
+                return {"success": False, "message": "注册失败，请稍后重试"}
+            user = await self._db.get_user_by_phone(phone)
+
+        # 3. 检查账号是否激活/被锁定
+        if not user.get("is_active", 1):
+            return {"success": False, "message": "账号已被禁用"}
+            
+        locked_until = user.get("locked_until")
+        if locked_until:
+            now = datetime.utcnow()
+            if isinstance(locked_until, str):
+                locked_until = datetime.fromisoformat(locked_until)
+            if locked_until > now:
+                remaining = int((locked_until - now).total_seconds() / 60)
+                return {
+                    "success": False,
+                    "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
+                }
+
+        # 4. 登录成功
+        await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
+        await self._db.record_login(user["username"])
+
+        access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
+
+        vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
+        user_response = {
+            "id": user["id"],
+            "username": user["username"],
+            "phone": user.get("phone", ""),
+            "email": user.get("email", ""),
+            "vip_level": user.get("vip_level", 0),
+            "vip_name": vip_info["name"],
+            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
+            "is_active": bool(user.get("is_active", 1)),
+            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+        }
+
+        logger.info(f"短信登录成功: {phone}")
+
+        return {
+            "success": True,
+            "message": "登录成功",
+            "token": {"access_token": access_token, "token_type": "bearer"},
+            "user": user_response,
+        }
+
     # ── 获取当前用户 ──────────────────────────────────────
 
     async def get_current_user(self, username: str) -> Optional[Dict[str, Any]]:

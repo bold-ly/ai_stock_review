@@ -124,7 +124,7 @@
                 v-for="stock in group" 
                 :key="stock.code" 
                 class="stock-card stock-link"
-                :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                :href="getEastMoneyUrl(stock.code)"
                 target="_blank"
                 style="text-decoration: none; color: inherit; display: block;"
               >
@@ -158,6 +158,7 @@ import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import { getLatestDate } from '@/utils/dateDefaults'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)

@@ -70,7 +70,7 @@
             <tr v-for="row in pagedStockList" :key="row.code" class="stock-row">
               <td class="td-name">
                 <a
-                  :href="`http://stockpage.10jqka.com.cn/${row.code}/`"
+                  :href="getEastMoneyUrl(row.code)"
                   target="_blank"
                   class="name-cell-inner stock-link"
                   @click.stop
@@ -128,6 +128,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close, Sort } from '@element-plus/icons-vue'

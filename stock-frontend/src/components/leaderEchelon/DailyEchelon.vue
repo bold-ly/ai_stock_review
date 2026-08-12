@@ -68,7 +68,7 @@
                 <div class="stock-list">
                   <a
                     v-for="stock in cell.stocks" :key="stock.code"
-                    :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                    :href="getEastMoneyUrl(stock.code)"
                     target="_blank"
                     class="echelon-stock-row stock-link"
                     style="text-decoration: none; color: inherit;"
@@ -135,7 +135,7 @@
                 <a 
                   v-for="stock in row.cells[0].stocks" 
                   :key="stock.code"
-                  :href="`http://stockpage.10jqka.com.cn/${stock.code}/`"
+                  :href="getEastMoneyUrl(stock.code)"
                   target="_blank"
                   class="single-stock-card stock-link"
                   style="text-decoration: none; color: inherit; display: block;"
@@ -179,6 +179,7 @@ import { Filter, CaretBottom } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getDailyEchelon } from '@/api/leaderEchelon'
 import { getLatestDate } from '@/utils/dateDefaults'
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 const queryParams = reactive({
   date: getLatestDate(),

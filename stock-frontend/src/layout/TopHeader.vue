@@ -31,23 +31,28 @@
     <div class="header-right">
       <ThemeSwitcher variant="header" />
 
-
-
       <!-- 用户信息与下拉 -->
-      <el-dropdown trigger="click" @command="handleCommand">
-        <div class="user-info">
-          <span class="phone-number">{{ displayName }}</span>
-          <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-          <el-avatar :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
-        </div>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="member">会员中心</el-dropdown-item>
-            <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+      <template v-if="userStore.isLoggedIn">
+        <el-dropdown trigger="click" @command="handleCommand">
+          <div class="user-info">
+            <span class="phone-number">{{ displayName }}</span>
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            <el-avatar :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
+          </div>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="member">会员中心</el-dropdown-item>
+              <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </template>
+      <template v-else>
+        <el-button type="primary" plain round @click="openLoginModal">登录/注册</el-button>
+      </template>
     </div>
+
+    <LoginModal ref="loginModalRef" />
   </div>
 </template>
 
@@ -57,36 +62,33 @@ import { ArrowDown, Expand } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
+import LoginModal from '@/components/LoginModal.vue'
 import axios from 'axios'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
-const user = ref({ username: '', phone: '' })
+const userStore = useUserStore()
 const isMobile = inject('isMobile', false)
 const indicesData = ref([])
+const loginModalRef = ref(null)
 let timer = null
 
 defineEmits(['toggle-drawer'])
 
-// 从 localStorage 读取当前用户信息
-function loadUser() {
-  try {
-    const stored = localStorage.getItem('auth_user')
-    if (stored) {
-      user.value = JSON.parse(stored)
-    }
-  } catch {
-    user.value = { username: '', phone: '' }
-  }
-}
-
 const displayName = computed(() => {
-  return user.value.phone || user.value.username || '未设置'
+  return userStore.userInfo?.nickname || userStore.userInfo?.phone || userStore.userInfo?.username || '未设置'
 })
 
 const avatarText = computed(() => {
-  const name = user.value.username || '用'
+  const name = displayName.value || '用'
   return name.charAt(0).toUpperCase()
 })
+
+const openLoginModal = () => {
+  if (loginModalRef.value) {
+    loginModalRef.value.open()
+  }
+}
 
 const getPriceColor = (change) => {
   if (change > 0) return 'text-red'
@@ -124,7 +126,6 @@ const fetchIndices = async () => {
 }
 
 onMounted(() => {
-  loadUser()
   fetchIndices()
   // 10秒轮询，后端有60秒强缓存，不怕并发
   timer = setInterval(fetchIndices, 10000)
@@ -136,8 +137,7 @@ onUnmounted(() => {
 
 const handleCommand = (command) => {
   if (command === 'logout') {
-    localStorage.removeItem('auth_token')
-    localStorage.removeItem('auth_user')
+    userStore.logout()
     ElMessage.success('已退出登录')
     router.push('/login')
   } else if (command === 'member') {

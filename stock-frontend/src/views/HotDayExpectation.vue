@@ -109,12 +109,12 @@
           </el-table-column>
           <el-table-column prop="stockCode" label="股票代码" width="100" align="center">
             <template #default="scope">
-              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockCode }}</a>
+              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockCode }}</a>
             </template>
           </el-table-column>
           <el-table-column prop="stockName" label="股票名称" min-width="150" align="center">
             <template #default="scope">
-              <a :href="`http://stockpage.10jqka.com.cn/${scope.row.stockCode}/`" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockName }}</a>
+              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockName }}</a>
             </template>
           </el-table-column>
           <el-table-column prop="increasePct" label="涨幅" width="120" align="center">
@@ -151,6 +151,7 @@
 </template>
 
 <script setup>
+import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, computed, onMounted } from 'vue'
 import { Filter, Refresh, MagicStick, Document } from '@element-plus/icons-vue'
 import { getExpectedHotSpots, getDailyNewsHotStocks } from '@/api/hotDayExpectation'
