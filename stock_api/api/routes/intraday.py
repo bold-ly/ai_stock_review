@@ -239,25 +239,7 @@ async def get_intraday_by_code(
         except Exception as e:
             pass
 
-        # 降级方案：如果调用失败或没找到，回退到原有逻辑
-        if current_price == 0 and data_list:
-            last_item = data_list[-1]
-            current_price = last_item.get('close_price', 0)
-            
-            pre_close = 0.0
-            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_mapping.get(index_code, ""), "")
-            if qmt_symbol_full:
-                pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
-                
-            if pre_close > 0:
-                change = current_price - pre_close
-                change_percent = (change / pre_close) * 100
-            elif len(data_list) > 1:
-                open_price = data_list[0].get('open_price', 0)
-                if open_price > 0:
-                    change = current_price - open_price
-                    change_percent = (change / open_price) * 100
-        
+
         # 转换分时数据格式为前端期望的驼峰格式
         intraday_data = []
         for item in data_list:
@@ -406,25 +388,7 @@ async def get_intraday_from_db(
         except Exception as e:
             pass
 
-        # 降级方案：如果调用失败或没找到，回退到原有逻辑
-        if current_price == 0 and data_list:
-            current_price = data_list[-1].get('close_price', 0)
-            
-            pre_close = 0.0
-            if qmt_symbol:
-                qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
-                if qmt_symbol_full:
-                    pre_close = await qmt_service.get_pre_close(qmt_symbol_full)
-                    
-            if pre_close > 0:
-                change = current_price - pre_close
-                change_percent = (change / pre_close) * 100
-            elif len(data_list) > 1:
-                open_price = data_list[0].get('open_price', 0)
-                if open_price > 0:
-                    change = current_price - open_price
-                    change_percent = (change / open_price) * 100
-
+        data_list = result.get('data', [])
         # 转换分时数据格式为前端期望的驼峰格式
         intraday_data = []
         for item in data_list:
