@@ -1,0 +1,168 @@
+<template>
+  <el-container class="admin-layout">
+    <el-aside width="240px" class="admin-sidebar">
+      <div class="logo-area">
+        <el-icon class="logo-icon"><Platform /></el-icon>
+        <span class="logo-text">管理后台</span>
+      </div>
+      <el-menu
+        :default-active="route.path"
+        class="admin-menu"
+        background-color="#191a23"
+        text-color="#a6a8b6"
+        active-text-color="#ffffff"
+        router
+      >
+        <el-menu-item index="/admin/dashboard">
+          <el-icon><DataBoard /></el-icon>
+          <span>概览</span>
+        </el-menu-item>
+        <el-sub-menu index="user">
+          <template #title>
+            <el-icon><User /></el-icon>
+            <span>用户管理</span>
+          </template>
+          <el-menu-item index="/admin/users">用户列表</el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu index="log">
+          <template #title>
+            <el-icon><Document /></el-icon>
+            <span>系统日志</span>
+          </template>
+          <el-menu-item index="/admin/logs">登录与使用记录</el-menu-item>
+        </el-sub-menu>
+      </el-menu>
+    </el-aside>
+    <el-container class="admin-main-container">
+      <el-header class="admin-header">
+        <div class="header-left">
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ path: '/admin/dashboard' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item>{{ currentRouteTitle }}</el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
+        <div class="header-right">
+          <el-button type="primary" link @click="goHome">返回前台</el-button>
+          <el-dropdown>
+            <span class="user-dropdown">
+              <el-avatar :size="32" src="https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png" />
+              <span class="username">Admin <el-icon><CaretBottom /></el-icon></span>
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="logout">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </el-header>
+      <el-main class="admin-main">
+        <router-view />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Platform, DataBoard, User, Document, CaretBottom } from '@element-plus/icons-vue'
+
+const route = useRoute()
+const router = useRouter()
+
+const currentRouteTitle = computed(() => route.meta.title || '概览')
+
+const goHome = () => {
+  router.push('/')
+}
+
+const logout = () => {
+  localStorage.removeItem('auth_token')
+  localStorage.removeItem('auth_user')
+  router.push('/login')
+}
+</script>
+
+<style scoped>
+.admin-layout {
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  background-color: #f0f2f5;
+}
+
+.admin-sidebar {
+  background-color: #191a23;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.3s;
+}
+
+.logo-area {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: bold;
+  border-bottom: 1px solid #282a35;
+  box-sizing: border-box;
+}
+
+.logo-icon {
+  font-size: 24px;
+  margin-right: 12px;
+  color: #409eff;
+}
+
+.admin-menu {
+  border-right: none;
+  flex: 1;
+}
+
+.admin-menu :deep(.el-menu-item.is-active) {
+  background-color: #409eff;
+  color: #fff !important;
+}
+
+.admin-header {
+  height: 60px;
+  background-color: #fff;
+  box-shadow: 0 1px 4px rgba(0,21,41,0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  z-index: 10;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.user-dropdown {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: #606266;
+}
+
+.username {
+  margin-left: 8px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-main {
+  padding: 24px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+</style>

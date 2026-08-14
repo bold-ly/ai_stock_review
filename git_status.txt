@@ -1,0 +1,38 @@
+On branch master
+Your branch is up to date with 'origin/master'.
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   stock-frontend/src/components/leaderEchelon/EchelonMatrix.vue
+	modified:   stock-frontend/src/router/index.js
+	modified:   stock_api/.gitignore
+	modified:   stock_api/api/routes/auth.py
+	modified:   stock_api/cache/stock_concept_map.json
+	modified:   stock_api/main.py
+	modified:   stock_api/models/user.py
+	modified:   stock_api/services/auth_service.py
+	modified:   stock_api/stock_ai_system/db_manager_async.py
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	git_status.txt
+	stock-frontend/src/api/admin.js
+	stock-frontend/src/layout/AdminLayout.vue
+	stock-frontend/src/views/admin/
+	stock_api/api/routes/admin.py
+	stock_api/models/admin.py
+	stock_api/services/admin_service.py
+	temp_db_manager.py
+
+no changes added to commit (use "git add" and/or "git commit -a")
+ .../src/components/leaderEchelon/EchelonMatrix.vue |  48 +++--
+ stock-frontend/src/router/index.js                 |  50 ++++-
+ stock_api/.gitignore                               |   3 +
+ stock_api/api/routes/auth.py                       |  11 +-
+ stock_api/cache/stock_concept_map.json             |   2 +-
+ stock_api/main.py                                  |   3 +-
+ stock_api/models/user.py                           |   1 +
+ stock_api/services/auth_service.py                 |  19 +-
+ stock_api/stock_ai_system/db_manager_async.py      | 239 +++++++++++++++++++++
+ 9 files changed, 348 insertions(+), 28 deletions(-)

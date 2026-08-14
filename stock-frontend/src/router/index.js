@@ -275,6 +275,32 @@ const routes = [
 
     ],
   },
+  // ===== 后台管理路由 =====
+  {
+    path: '/admin',
+    component: () => import('@/layout/AdminLayout.vue'),
+    redirect: '/admin/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'AdminOverview',
+        component: () => import('@/views/admin/Overview.vue'),
+        meta: { title: '后台概览', admin: true }
+      },
+      {
+        path: 'logs',
+        name: 'AdminLogs',
+        component: () => import('@/views/admin/UserLogs.vue'),
+        meta: { title: '系统日志', admin: true }
+      },
+      {
+        path: 'users',
+        name: 'AdminUsers',
+        component: () => import('@/views/admin/Users.vue'),
+        meta: { title: '用户列表', admin: true }
+      }
+    ]
+  },
   // ===== 404 兜底路由（必须放最后）=====
   {
     path: '/:pathMatch(.*)*',
@@ -309,9 +335,29 @@ router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('auth_token')
   if (!token) {
     next('/login')
-  } else {
-    next()
+    return
   }
+
+  // 检查是否访问后台并且需要管理员权限
+  if (to.meta.admin) {
+    const userStr = localStorage.getItem('auth_user')
+    let user = null
+    try {
+      user = userStr ? JSON.parse(userStr) : null
+    } catch (e) {}
+
+    // 假设非空用户且拥有 admin 角色才能进
+    // 如果你在本地测试时 auth_user 没有 role 字段，请在 localStorage 补上 "role": "admin"
+    if (!user || user.role !== 'admin') {
+      import('element-plus').then(({ ElMessage }) => {
+        ElMessage.error('需要管理员权限才能访问该页面')
+      })
+      next('/dashboard')
+      return
+    }
+  }
+
+  next()
 })
 
 /**

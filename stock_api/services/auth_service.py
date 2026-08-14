@@ -84,7 +84,8 @@ class AuthService:
     async def register(self, username: str, password: str,
                        phone: Optional[str] = None,
                        email: Optional[str] = None,
-                       invite_code: Optional[str] = None) -> Dict[str, Any]:
+                       invite_code: Optional[str] = None,
+                       ip_address: Optional[str] = None) -> Dict[str, Any]:
         """用户注册"""
         # 1. 检查用户名是否已存在
         existing = await self._db.get_user_by_username(username)
@@ -111,6 +112,8 @@ class AuthService:
         if not user_id:
             return {"success": False, "message": "注册失败，请稍后重试"}
 
+        await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
+
         logger.info(f"新用户注册成功: {username} (id={user_id})")
 
         return {
@@ -121,11 +124,12 @@ class AuthService:
 
     # ── 登录 ──────────────────────────────────────────────
 
-    async def login(self, username: str, password: str) -> Dict[str, Any]:
+    async def login(self, username: str, password: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
         """用户登录，成功返回 token 和用户信息"""
         # 1. 查找用户（支持用户名/手机号/邮箱）
         user = await self._db.get_user_by_login(username)
         if not user:
+            await self._db.log_user_activity(user_id=None, username=username, action_type="login", ip_address=ip_address, status="failed", detail="用户不存在或密码错误")
             return {"success": False, "message": "用户名或密码错误"}
 
         # 2. 检查账号是否被锁定
@@ -152,6 +156,7 @@ class AuthService:
             elif attempts >= MAX_FAILED_ATTEMPTS:
                 await self._db.lock_user(user["username"], LOCK_DURATION_MINUTES)
                 logger.warning(f"账号临时锁定: {username} (连续失败 {attempts} 次)")
+            await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="failed", detail="密码错误")
             return {"success": False, "message": "用户名或密码错误"}
 
         # 4. 检查是否激活
@@ -161,6 +166,7 @@ class AuthService:
         # 5. 登录成功 → 重置失败计数和锁定状态
         await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
         await self._db.record_login(user["username"])
+        await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         # 6. 生成 JWT
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
@@ -177,6 +183,8 @@ class AuthService:
             "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
             "is_active": bool(user.get("is_active", 1)),
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+            "is_admin": bool(user.get("is_admin", 0)),
+            "role": user.get("role", "user"),
         }
 
         logger.info(f"用户登录成功: {username}")
@@ -243,7 +251,7 @@ class AuthService:
 
         return {"success": True, "message": "验证码发送成功"}
 
-    async def login_by_sms(self, phone: str, code: str) -> Dict[str, Any]:
+    async def login_by_sms(self, phone: str, code: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
         """验证码登录/自动注册"""
         import uuid
         
@@ -255,6 +263,7 @@ class AuthService:
             if os.getenv("DEBUG", "false").lower() == "true" and code == "123456":
                 pass
             else:
+                await self._db.log_user_activity(user_id=None, username=f"phone_{phone}", action_type="login", ip_address=ip_address, status="failed", detail="验证码错误或已过期")
                 return {"success": False, "message": "验证码错误或已过期"}
 
         # 2. 查找用户
@@ -276,6 +285,7 @@ class AuthService:
             )
             if not user_id:
                 return {"success": False, "message": "注册失败，请稍后重试"}
+            await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
             user = await self._db.get_user_by_phone(phone)
 
         # 3. 检查账号是否激活/被锁定
@@ -297,6 +307,7 @@ class AuthService:
         # 4. 登录成功
         await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
         await self._db.record_login(user["username"])
+        await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
 
@@ -311,6 +322,8 @@ class AuthService:
             "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
             "is_active": bool(user.get("is_active", 1)),
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+            "is_admin": bool(user.get("is_admin", 0)),
+            "role": user.get("role", "user"),
         }
 
         logger.info(f"短信登录成功: {phone}")

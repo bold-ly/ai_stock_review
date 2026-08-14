@@ -1,0 +1,79 @@
+"""
+后台管理业务逻辑服务层
+"""
+from typing import Dict, Any
+from core.security import hash_password
+from stock_ai_system.db_manager_async import get_async_db
+
+class AdminService:
+    @staticmethod
+    async def get_stats() -> Dict[str, Any]:
+        """获取后台概览数据"""
+        db = get_async_db()
+        return await db.get_admin_overview_stats()
+
+    @staticmethod
+    async def get_logs(limit: int, offset: int) -> Dict[str, Any]:
+        """获取用户活动日志"""
+        db = get_async_db()
+        logs = await db.get_user_activity_logs(limit=limit, offset=offset)
+        return {"list": logs, "total": len(logs)}
+
+    @staticmethod
+    async def get_users(limit: int, offset: int, keyword: str, status: str, role: str) -> Dict[str, Any]:
+        """获取用户列表"""
+        db = get_async_db()
+        return await db.get_admin_user_list(limit=limit, offset=offset, keyword=keyword, status=status, role=role)
+
+    @staticmethod
+    async def create_user(req) -> Dict[str, Any]:
+        """创建新用户"""
+        db = get_async_db()
+        
+        # 检查是否已存在
+        existing = await db.get_user_by_username(req.username)
+        if existing:
+            return {"success": False, "message": "用户名已存在"}
+            
+        hashed = hash_password(req.password)
+        user_id = await db.create_user(
+            username=req.username,
+            password_hash=hashed,
+            email=req.email,
+            phone=req.phone
+        )
+        if not user_id:
+            return {"success": False, "message": "创建用户失败"}
+            
+        # 设置额外的角色和管理权限字段
+        await db.update_admin_user(user_id, {"role": req.role, "is_admin": req.is_admin})
+        return {"success": True, "message": "创建成功"}
+
+    @staticmethod
+    async def update_user(user_id: int, req) -> Dict[str, Any]:
+        """修改用户信息"""
+        db = get_async_db()
+        updates = req.dict(exclude_unset=True)
+        if "password" in updates:
+            updates["password_hash"] = hash_password(updates.pop("password"))
+            
+        if not updates:
+            return {"success": True, "message": "无修改"}
+            
+        success = await db.update_admin_user(user_id, updates)
+        if success:
+            return {"success": True, "message": "更新成功"}
+        return {"success": False, "message": "更新失败"}
+
+    @staticmethod
+    async def delete_user(user_id: int, admin_user_id: int) -> Dict[str, Any]:
+        """硬删除用户"""
+        # 不能删除自己
+        if str(admin_user_id) == str(user_id):
+             return {"success": False, "message": "不能删除自己"}
+             
+        db = get_async_db()
+        success = await db.delete_user_hard(user_id)
+        if success:
+            return {"success": True, "message": "删除成功"}
+        return {"success": False, "message": "删除失败"}

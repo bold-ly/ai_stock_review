@@ -51,6 +51,7 @@ class UserResponse(BaseModel):
     is_active: bool = True
     created_at: Optional[str] = None
     is_admin: bool = False
+    role: str = "user"
     ai_quota_used: int = 0
     ai_quota_date: Optional[str] = None
 

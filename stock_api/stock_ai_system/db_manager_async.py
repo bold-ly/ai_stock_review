@@ -3881,3 +3881,242 @@ class AsyncDatabaseManager:
             logger.error(f"获取同花顺热门板块失败: {e}")
             return []
 
+
+    # ══════════════════════════════════════════════════════════
+    #  后台管理日志与统计
+    # ══════════════════════════════════════════════════════════
+
+    async def log_user_activity(self, user_id: Optional[int], username: Optional[str], action_type: str, ip_address: Optional[str], status: str, detail: Optional[str] = None) -> bool:
+        """记录用户活动日志 (后台管理用)"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        INSERT INTO user_activity_logs 
+                        (user_id, username, action_type, ip_address, status, detail) 
+                        VALUES (%s, %s, %s, %s, %s, %s)
+                        """,
+                        (user_id, username, action_type, ip_address, status, detail)
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"记录用户活动日志失败: {e}")
+            return False
+
+    async def get_admin_overview_stats(self) -> Dict[str, Any]:
+        """获取后台概览统计数据"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 1. 统计总用户数
+                    await cursor.execute("SELECT COUNT(*) as cnt FROM users")
+                    res_total = await cursor.fetchone()
+                    total_users = res_total["cnt"] if res_total else 0
+                    
+                    # 2. 今日活跃用户 (今日有登录动作的独立用户)
+                    today_str = datetime.now().strftime("%Y-%m-%d")
+                    await cursor.execute(
+                        """
+                        SELECT COUNT(DISTINCT user_id) as cnt 
+                        FROM user_activity_logs 
+                        WHERE action_type = 'login' AND DATE(created_at) = %s AND status = 'success'
+                        """, (today_str,)
+                    )
+                    res_active = await cursor.fetchone()
+                    active_today = res_active["cnt"] if res_active else 0
+                    
+                    # 3. 今日新增注册
+                    await cursor.execute(
+                        """
+                        SELECT COUNT(*) as cnt 
+                        FROM users 
+                        WHERE DATE(created_at) = %s
+                        """, (today_str,)
+                    )
+                    res_new = await cursor.fetchone()
+                    new_registers = res_new["cnt"] if res_new else 0
+                    
+                    # 4. 近10天登录与注册趋势 (MySQL DATE 语法)
+                    ten_days_ago = (datetime.now() - timedelta(days=9)).strftime("%Y-%m-%d")
+                    
+                    # 每天的登录次数
+                    await cursor.execute(
+                        """
+                        SELECT DATE(created_at) as date, COUNT(*) as logins
+                        FROM user_activity_logs
+                        WHERE action_type = 'login' AND status = 'success' AND DATE(created_at) >= %s
+                        GROUP BY DATE(created_at)
+                        ORDER BY date ASC
+                        """, (ten_days_ago,)
+                    )
+                    login_rows = await cursor.fetchall()
+                    
+                    # 每天的注册人数
+                    await cursor.execute(
+                        """
+                        SELECT DATE(created_at) as date, COUNT(*) as registers
+                        FROM users
+                        WHERE DATE(created_at) >= %s
+                        GROUP BY DATE(created_at)
+                        ORDER BY date ASC
+                        """, (ten_days_ago,)
+                    )
+                    register_rows = await cursor.fetchall()
+                    
+                    # 整合趋势图数据 (补全空日期)
+                    date_list = [(datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(9, -1, -1)]
+                    trend_data = {
+                        "dates": date_list,
+                        "logins": [0] * 10,
+                        "registers": [0] * 10
+                    }
+                    
+                    login_map = {str(row["date"]): row["logins"] for row in login_rows} if login_rows else {}
+                    register_map = {str(row["date"]): row["registers"] for row in register_rows} if register_rows else {}
+                    
+                    for i, d in enumerate(date_list):
+                        trend_data["logins"][i] = login_map.get(d, 0)
+                        trend_data["registers"][i] = register_map.get(d, 0)
+                        
+                    # 用户角色占比 (简化: 管理员 vs 普通用户)
+                    await cursor.execute("SELECT role, COUNT(*) as cnt FROM users GROUP BY role")
+                    role_rows = await cursor.fetchall()
+                    role_distribution = []
+                    if role_rows:
+                        for r in role_rows:
+                            role_distribution.append({"name": "管理员" if r["role"] == "admin" else "普通用户", "value": r["cnt"]})
+                    else:
+                        role_distribution = [{"name": "普通用户", "value": total_users}]
+
+            return {
+                "totalUsers": total_users,
+                "activeToday": active_today,
+                "newRegisters": new_registers,
+                "systemStatus": "健康",
+                "trendData": trend_data,
+                "roleDistribution": role_distribution
+            }
+        except Exception as e:
+            logger.error(f"获取后台统计数据失败: {e}")
+            return {
+                "totalUsers": 0, "activeToday": 0, "newRegisters": 0, "systemStatus": "异常",
+                "trendData": {"dates": [], "logins": [], "registers": []}, "roleDistribution": []
+            }
+
+    async def get_user_activity_logs(self, limit: int = 10, offset: int = 0) -> List[Dict[str, Any]]:
+        """获取最新用户活动日志"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT a.*, u.email 
+                        FROM user_activity_logs a
+                        LEFT JOIN users u ON a.user_id = u.id
+                        ORDER BY a.created_at DESC
+                        LIMIT %s OFFSET %s
+                        """,
+                        (limit, offset)
+                    )
+                    rows = await cursor.fetchall()
+                    # 格式化
+                    result = []
+                    for r in rows:
+                        result.append({
+                            "id": r["id"],
+                            "username": r["username"] or "未知用户",
+                            "email": r["email"] or "",
+                            "action_type": "登录" if r["action_type"] == "login" else ("注册" if r["action_type"] == "register" else r["action_type"]),
+                            "ip_address": r["ip_address"] or "127.0.0.1",
+                            "status": "成功" if r["status"] == "success" else f"失败({r['detail']})",
+                            "created_at": str(r["created_at"])
+                        })
+                    return result
+        except Exception as e:
+            logger.error(f"获取活动日志失败: {e}")
+            return []
+
+    async def get_admin_user_list(self, limit: int = 20, offset: int = 0, keyword: str = "", status: str = "", role: str = "") -> Dict[str, Any]:
+        """获取管理员后台用户列表"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    where_clauses = []
+                    params = []
+
+                    if keyword:
+                        where_clauses.append("(username LIKE %s OR email LIKE %s OR phone LIKE %s)")
+                        kw = f"%{keyword}%"
+                        params.extend([kw, kw, kw])
+                    
+                    if status != "":
+                        where_clauses.append("is_active = %s")
+                        params.append(1 if str(status) == "1" else 0)
+                        
+                    if role != "":
+                        if role == "admin":
+                            where_clauses.append("(role = 'admin' OR is_admin = 1)")
+                        else:
+                            where_clauses.append("(role != 'admin' AND is_admin = 0)")
+                            
+                    where_sql = " AND ".join(where_clauses)
+                    if where_sql:
+                        where_sql = f"WHERE {where_sql}"
+
+                    # Count total
+                    count_sql = f"SELECT COUNT(*) as total FROM users {where_sql}"
+                    await cursor.execute(count_sql, params)
+                    total_res = await cursor.fetchone()
+                    total = total_res["total"] if total_res else 0
+
+                    # Get data
+                    data_sql = f"SELECT id, username, nickname, email, phone, avatar, role, is_admin, is_active, vip_level, created_at, last_login_at FROM users {where_sql} ORDER BY created_at DESC LIMIT %s OFFSET %s"
+                    params.extend([limit, offset])
+                    await cursor.execute(data_sql, params)
+                    rows = await cursor.fetchall()
+                    
+                    # Convert datetimes to string
+                    for r in rows:
+                        r["created_at"] = str(r["created_at"]) if r["created_at"] else ""
+                        r["last_login_at"] = str(r["last_login_at"]) if r["last_login_at"] else ""
+
+                    return {"total": total, "list": rows}
+        except Exception as e:
+            logger.error(f"获取管理员后台用户列表失败: {e}")
+            return {"total": 0, "list": []}
+
+    async def update_admin_user(self, user_id: int, updates: Dict[str, Any]) -> bool:
+        """后台管理员修改用户信息"""
+        if not updates:
+            return True
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    set_clauses = []
+                    params = []
+                    for k, v in updates.items():
+                        set_clauses.append(f"{k} = %s")
+                        params.append(v)
+                    params.append(user_id)
+                    
+                    sql = f"UPDATE users SET {', '.join(set_clauses)} WHERE id = %s"
+                    await cursor.execute(sql, params)
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"后台修改用户信息失败 ({user_id}): {e}")
+            return False
+
+    async def delete_user_hard(self, user_id: int) -> bool:
+        """硬删除用户 (管理员用)"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"删除用户失败 ({user_id}): {e}")
+            return False

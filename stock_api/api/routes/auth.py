@@ -15,6 +15,12 @@ from services.auth_service import AuthService
 from core.security import decode_access_token
 from core.limiter import limiter
 
+def get_client_ip(request: Request) -> str:
+    x_forwarded_for = request.headers.get("X-Forwarded-For")
+    if x_forwarded_for:
+        return x_forwarded_for.split(",")[0].strip()
+    return request.client.host if request.client else "127.0.0.1"
+
 router = APIRouter()
 auth_service = AuthService()
 _bearer = HTTPBearer()
@@ -66,6 +72,7 @@ async def register(request: Request, req: UserRegisterRequest):
         phone=req.phone,
         email=req.email,
         invite_code=req.invite_code,
+        ip_address=get_client_ip(request)
     )
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
@@ -76,7 +83,7 @@ async def register(request: Request, req: UserRegisterRequest):
 @limiter.limit("5/minute")
 async def login(request: Request, req: UserLoginRequest):
     """用户登录（限流: 5次/分钟/每IP）"""
-    result = await auth_service.login(username=req.username, password=req.password)
+    result = await auth_service.login(username=req.username, password=req.password, ip_address=get_client_ip(request))
     if not result["success"]:
         raise HTTPException(status_code=401, detail=result["message"])
     return BaseResponse(
@@ -104,7 +111,7 @@ async def send_sms(request: Request, req: SmsSendRequest):
 @limiter.limit("5/minute")
 async def login_sms(request: Request, req: SmsLoginRequest):
     """短信验证码登录/自动注册（限流: 5次/分钟/每IP）"""
-    result = await auth_service.login_by_sms(phone=req.phone, code=req.code)
+    result = await auth_service.login_by_sms(phone=req.phone, code=req.code, ip_address=get_client_ip(request))
     if not result["success"]:
         raise HTTPException(status_code=401, detail=result["message"])
     return BaseResponse(
