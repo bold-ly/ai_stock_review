@@ -272,7 +272,13 @@ const routes = [
         component: () => import('@/views/MemberCenter.vue'),
         meta: { title: '会员中心', icon: 'User', category: '用户' },
       },
-
+      // ===== 个人中心 =====
+      {
+        path: 'profile',
+        name: 'Profile',
+        component: () => import('@/views/user/Profile.vue'),
+        meta: { title: '个人中心', icon: 'User', category: '用户' },
+      },
     ],
   },
   // ===== 后台管理路由 =====

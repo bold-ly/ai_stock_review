@@ -35,6 +35,13 @@ class UserUpdateRequest(BaseModel):
     """更新用户信息"""
     phone: Optional[str] = Field(None, pattern=r"^1[3-9]\d{9}$")
     email: Optional[str] = None
+    nickname: Optional[str] = None
+    avatar: Optional[str] = None
+
+class UserPasswordUpdateRequest(BaseModel):
+    """修改密码请求"""
+    old_password: str = Field(..., min_length=6, max_length=20)
+    new_password: str = Field(..., min_length=6, max_length=20)
 
 
 # ── 响应模型 ─────────────────────────────────────────────
@@ -52,6 +59,8 @@ class UserResponse(BaseModel):
     created_at: Optional[str] = None
     is_admin: bool = False
     role: str = "user"
+    nickname: Optional[str] = None
+    avatar: Optional[str] = None
     ai_quota_used: int = 0
     ai_quota_date: Optional[str] = None
 

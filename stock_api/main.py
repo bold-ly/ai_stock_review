@@ -25,7 +25,6 @@ from core.config import settings
 from core.limiter import limiter
 from models.common import BaseResponse
 from datetime import datetime
-import logging
 
 # 导入日志配置
 from logging_config import setup_logging, LoggingMiddleware
@@ -227,6 +226,9 @@ async def lifespan(app: FastAPI):
 
 # ── 应用实例 ──────────────────────────────────────────────
 
+from fastapi.staticfiles import StaticFiles
+import os
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
@@ -235,6 +237,10 @@ app = FastAPI(
     redoc_url="/redoc",
     lifespan=lifespan,
 )
+
+# 创建并挂载静态资源目录
+os.makedirs("uploads/avatars", exist_ok=True)
+app.mount("/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # 添加日志中间件
 app.add_middleware(LoggingMiddleware)

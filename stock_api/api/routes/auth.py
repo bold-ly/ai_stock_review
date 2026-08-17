@@ -2,12 +2,15 @@
 用户认证 API 路由
 提供注册、登录、用户信息查询（含限流保护）
 """
-from fastapi import APIRouter, HTTPException, Depends, Request, status
+from fastapi import APIRouter, HTTPException, Depends, Request, status, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import os
+import uuid
+import shutil
 
 from models.common import BaseResponse
 from models.user import (
-    UserRegisterRequest, UserLoginRequest, UserUpdateRequest,
+    UserRegisterRequest, UserLoginRequest, UserUpdateRequest, UserPasswordUpdateRequest,
     UserResponse, LoginResponse, MemberInfoResponse, MemberPlanItem,
     SmsSendRequest, SmsLoginRequest
 )
@@ -147,6 +150,56 @@ async def update_me(
     # 返回最新数据
     updated = await auth_service.get_current_user(current_user["username"])
     return BaseResponse(success=True, message="更新成功", data=updated)
+
+@router.put("/password", response_model=BaseResponse)
+async def update_password(
+    req: UserPasswordUpdateRequest,
+    current_user: dict = Depends(_get_current_user),
+):
+    """修改当前用户密码"""
+    result = await auth_service.update_password(
+        username=current_user["username"],
+        old_password=req.old_password,
+        new_password=req.new_password
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"])
+
+@router.post("/avatar", response_model=BaseResponse)
+async def upload_avatar(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(_get_current_user),
+):
+    """上传头像"""
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="必须上传图片类型")
+
+    upload_dir = "uploads/avatars"
+    os.makedirs(upload_dir, exist_ok=True)
+    
+    # 生成唯一文件名
+    ext = file.filename.split(".")[-1] if "." in file.filename else "jpg"
+    filename = f"{uuid.uuid4().hex}.{ext}"
+    file_path = os.path.join(upload_dir, filename)
+    
+    try:
+        with open(file_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"保存文件失败: {str(e)}")
+
+    # 完整 URL 需要考虑 Nginx 代理，通过增加 /api/v1/ 前缀，Nginx 会自动将其代理到后端
+    avatar_url = f"/api/v1/uploads/avatars/{filename}"
+    
+    # 更新数据库
+    from stock_ai_system.db_manager_async import get_async_db
+    db = get_async_db()
+    ok = await db.update_user(current_user["username"], {"avatar": avatar_url})
+    if not ok:
+        raise HTTPException(status_code=500, detail="更新用户头像失败")
+
+    return BaseResponse(success=True, message="上传成功", data={"url": avatar_url})
 
 
 # ── 会员端点 ──────────────────────────────────────────────

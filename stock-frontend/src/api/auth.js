@@ -51,3 +51,32 @@ export function updateUserInfo(data) {
     timeout: 15000
   })
 }
+
+/**
+ * 修改密码
+ * @param {Object} data - { old_password, new_password }
+ */
+export function updatePassword(data) {
+  return request({
+    url: '/api/v1/auth/password',
+    method: 'put',
+    data,
+    timeout: 15000
+  })
+}
+
+/**
+ * 上传头像
+ * @param {FormData} data - 包含文件的 FormData
+ */
+export function uploadAvatar(data) {
+  return request({
+    url: '/api/v1/auth/avatar',
+    method: 'post',
+    data,
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    },
+    timeout: 30000
+  })
+}

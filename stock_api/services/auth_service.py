@@ -185,6 +185,8 @@ class AuthService:
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
             "is_admin": bool(user.get("is_admin", 0)),
             "role": user.get("role", "user"),
+            "nickname": user.get("nickname", ""),
+            "avatar": user.get("avatar", ""),
         }
 
         logger.info(f"用户登录成功: {username}")
@@ -324,6 +326,8 @@ class AuthService:
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
             "is_admin": bool(user.get("is_admin", 0)),
             "role": user.get("role", "user"),
+            "nickname": user.get("nickname", ""),
+            "avatar": user.get("avatar", ""),
         }
 
         logger.info(f"短信登录成功: {phone}")
@@ -354,11 +358,36 @@ class AuthService:
             "is_active": bool(user.get("is_active", 1)),
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
             "is_admin": bool(user.get("is_admin", 0)),
+            "role": user.get("role", "user"),
+            "nickname": user.get("nickname", ""),
+            "avatar": user.get("avatar", ""),
             "ai_quota_used": user.get("ai_quota_used", 0),
             "ai_quota_date": str(user.get("ai_quota_date")) if user.get("ai_quota_date") else None,
         }
 
     # ── 获取会员信息 ──────────────────────────────────────
+
+    async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
+        """更新用户信息（例如更新电话、邮箱、昵称、头像）"""
+        return await self._db.update_user(username, updates)
+
+    async def update_password(self, username: str, old_password: str, new_password: str) -> Dict[str, Any]:
+        """修改密码"""
+        user = await self._db.get_user_by_username(username)
+        if not user:
+            return {"success": False, "message": "用户不存在"}
+
+        # 校验原密码
+        if not verify_password(old_password, user["password_hash"]):
+            return {"success": False, "message": "原密码错误"}
+
+        # 更新新密码
+        new_password_hash = hash_password(new_password)
+        success = await self._db.update_user(username, {"password_hash": new_password_hash})
+        if not success:
+            return {"success": False, "message": "修改密码失败，请重试"}
+
+        return {"success": True, "message": "修改密码成功"}
 
     async def get_member_info(self, username: str) -> Dict[str, Any]:
         """获取用户会员信息（含权益）"""
