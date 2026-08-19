@@ -786,6 +786,34 @@ class AsyncDatabaseManager:
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_phone (phone)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 产业链图谱：实体表 ---
+            """CREATE TABLE IF NOT EXISTS kg_entity (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                entity_id VARCHAR(100) NOT NULL,
+                name VARCHAR(255) NOT NULL,
+                type ENUM('Company', 'Industry', 'Product') NOT NULL,
+                code VARCHAR(20) DEFAULT NULL COMMENT '股票代码',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_entity_id (entity_id),
+                INDEX idx_name (name),
+                INDEX idx_type (type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 产业链图谱：关系表 ---
+            """CREATE TABLE IF NOT EXISTS kg_relation (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                source_id VARCHAR(100) NOT NULL,
+                source_name VARCHAR(255) NOT NULL,
+                target_id VARCHAR(100) NOT NULL,
+                target_name VARCHAR(255) NOT NULL,
+                relation_type VARCHAR(50) NOT NULL COMMENT 'e.g. Upstream_Material, Downstream_Product, Belongs_To, Main_Product',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_relation (source_id, target_id, relation_type),
+                INDEX idx_source (source_name),
+                INDEX idx_target (target_name),
+                INDEX idx_relation_type (relation_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:

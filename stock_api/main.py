@@ -304,6 +304,8 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
 app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅分析"])
 app.include_router(hot_tomorrow.router, prefix="/api/v1/hot", tags=["热点"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
+from api.routes import industry_chain
+app.include_router(industry_chain.router, prefix="/api/v1/industry-chain", tags=["产业链图谱"])
 
 logger.info("所有API路由已注册")
 

@@ -187,4 +187,72 @@ class AILLMService:
             logger.error(f"词云情感重判 API 调用失败: {e}")
             return {}
 
+    async def generate_chain_research_report(self, keyword: str, graph_data: Dict[str, Any]) -> Dict[str, Any]:
+        """向大模型发送局部知识图谱，生成产业链深度分析报告"""
+        if not self.api_key:
+            return {
+                "error": "API KEY 未配置，无法生成分析报告。",
+                "value_distribution": "暂无数据",
+                "bottleneck": "暂无数据",
+                "cycle_position": "暂无数据",
+                "risk_warning": "暂无数据",
+                "investment_logic": "暂无数据"
+            }
+
+        prompt = (
+            f"你是一个资深的A股量化投研专家与产业链研究员，正在执行顶级投研框架（融合 industry-chain-research 与 Serenity-Skill）。我现在正在研究【{keyword}】产业链。\n"
+            "为了防止你产生幻觉，我已从知识图谱数据库中提取了该环节真实的上下游关系数据（见下文 JSON）。\n"
+            "请你**严格基于我提供的知识图谱数据作为骨架**，结合你的专业行业知识，深度剖析该产业链的投资逻辑。\n\n"
+            "【分析要求】：\n"
+            "1. 必须强制使用公告、财报或行业数据作为证据来校验你的结论（Serenity-Skill 核心要求）。\n"
+            "2. 必须具备强烈的反证思维（industry-chain-research 核心要求）。\n\n"
+            "请严格按照以下 JSON 格式返回分析结果（不要输出任何多余的 Markdown 标记或解释文字）：\n"
+            "{\n"
+            "  \"value_distribution\": \"当前产业链利润池集中在上/中/下游哪个环节？说明核心逻辑及数据依据。(100字以内)\",\n"
+            "  \"bottleneck\": \"哪些节点存在产能扩产周期长、技术壁垒高、属于‘卡脖子’环节？提供扩产难度或壁垒的证据。(100字以内)\",\n"
+            "  \"cycle_position\": \"该产业链当前处于供需周期的哪个位置（被动去库/主动补库/过剩出清）？供需缺口在哪里？(100字以内)\",\n"
+            "  \"risk_warning\": \"反证校验：列出可能证伪当前该产业链景气度的 2-3 个核心风险或高频负面观察指标。(100字以内)\",\n"
+            "  \"investment_logic\": \"总结一句话核心投资逻辑。(50字以内)\"\n"
+            "}\n\n"
+            f"以下是【{keyword}】的局部知识图谱关系数据（nodes为节点，links为上下游连线）：\n"
+            f"{json.dumps(graph_data, ensure_ascii=False)[:3000]}... (仅提供核心关系)"
+        )
+
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": prompt}],
+            "temperature": 0.2,
+            "response_format": {"type": "json_object"}
+        }
+
+        try:
+            import httpx
+            async with httpx.AsyncClient(timeout=90.0) as client:
+                response = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=self.headers,
+                    json=payload
+                )
+                response.raise_for_status()
+                result = response.json()
+                
+                content = result['choices'][0]['message']['content'].strip()
+                if content.startswith("```json"): content = content[7:]
+                if content.startswith("```"): content = content[3:]
+                if content.endswith("```"): content = content[:-3]
+                
+                content = content.strip()
+                
+                try:
+                    return json.loads(content)
+                except Exception:
+                    start_idx = content.find('{')
+                    end_idx = content.rfind('}')
+                    if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
+                        return json.loads(content[start_idx:end_idx+1])
+                    return {"error": "解析大模型返回结果失败"}
+        except Exception as e:
+            logger.error(f"产业链投研分析 API 调用失败: {e}")
+            return {"error": str(e)}
+
 ai_llm_service = AILLMService()

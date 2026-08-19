@@ -140,6 +140,13 @@ const routes = [
       //   component: () => import('@/views/IndexHotMoneyIncrease.vue'),
       //   meta: { title: '市场总涨幅', icon: 'TrendCharts', category: '指数' },
       // },
+      // ===== 投研 =====
+      {
+        path: 'industry-chain',
+        name: 'IndustryChain',
+        component: () => import('@/views/IndustryChainMap.vue'),
+        meta: { title: '产业链图谱', icon: 'Connection', category: '投研' },
+      },
       // ===== 题材 =====
       {
         path: 'theme-concept',

@@ -37,7 +37,8 @@
           <div class="user-info">
             <span class="phone-number">{{ displayName }}</span>
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-            <el-avatar :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
+            <el-avatar v-if="userStore.userInfo?.avatar" :size="32" class="user-avatar" :src="userStore.userInfo.avatar" />
+            <el-avatar v-else :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
           </div>
           <template #dropdown>
             <el-dropdown-menu>
