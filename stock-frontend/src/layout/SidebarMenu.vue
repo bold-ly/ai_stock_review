@@ -36,7 +36,10 @@
             <el-icon :size="20">
               <component :is="getIcon(item.icon)" />
             </el-icon>
-            <template #title>{{ item.label }}</template>
+            <template #title>
+              {{ item.label }}
+              <el-icon v-if="isMenuLocked(item.path)" class="menu-lock-icon" :size="14"><Lock /></el-icon>
+            </template>
           </el-menu-item>
 
           <!-- 分组菜单 -->
@@ -55,7 +58,10 @@
               <el-icon v-if="child.icon" :size="18">
                 <component :is="getIcon(child.icon)" />
               </el-icon>
-              <template #title>{{ child.label }}</template>
+              <template #title>
+                {{ child.label }}
+                <el-icon v-if="isMenuLocked(child.path)" class="menu-lock-icon" :size="14"><Lock /></el-icon>
+              </template>
             </el-menu-item>
           </el-sub-menu>
         </template>
@@ -66,14 +72,17 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { DArrowLeft, DArrowRight, TrendCharts } from '@element-plus/icons-vue'
+import { useRouter, useRoute } from 'vue-router'
+import { DArrowLeft, DArrowRight, TrendCharts, Lock } from '@element-plus/icons-vue'
 import { useMenu } from '@/composables/useMenu'
 import { useTabs } from '@/composables/useTabs'
+import { useUserStore } from '@/stores/user'
 
+const router = useRouter()
 const route = useRoute()
 const { menuConfig, collapsed, toggleCollapse, getIcon, findMenuItem } = useMenu()
 const { addTab } = useTabs()
+const userStore = useUserStore()
 
 const activeMenu = computed(() => route.path)
 const emit = defineEmits(['close-drawer'])
@@ -83,9 +92,29 @@ function onMenuSelect(index) {
   addTab({ path: index, meta: { title: item?.label || index } })
   emit('close-drawer')
 }
+
+// 提取所有路由的 requiredVip
+const routeVipMap = computed(() => {
+  const map = {}
+  router.getRoutes().forEach(r => {
+    map[r.path] = r.meta?.requiredVip || 0
+  })
+  return map
+})
+
+const isMenuLocked = (path) => {
+  const reqVip = routeVipMap.value[path] || 0
+  const userVip = userStore.userInfo?.is_admin ? 99 : (userStore.userInfo?.vip_level || 0)
+  return userVip < reqVip
+}
 </script>
 
 <style scoped>
+.menu-lock-icon {
+  margin-left: 6px;
+  color: #e6a23c;
+  vertical-align: middle;
+}
 .sidebar-menu {
   width: 236px;
   height: 100vh;

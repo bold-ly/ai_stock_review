@@ -640,6 +640,19 @@ class AsyncDatabaseManager:
                 INDEX idx_email (email)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- VIP 会员卡密表 ---
+            """CREATE TABLE IF NOT EXISTS vip_cdks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                cdk_code VARCHAR(32) NOT NULL UNIQUE COMMENT '兑换码',
+                vip_level TINYINT NOT NULL COMMENT '升级到什么等级',
+                duration_days INT NOT NULL COMMENT '增加的天数',
+                is_used TINYINT(1) DEFAULT 0 COMMENT '0=未使用, 1=已使用',
+                used_by INT DEFAULT NULL COMMENT '核销用户的ID',
+                used_at DATETIME NULL COMMENT '核销时间',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_code (cdk_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
             # --- 板块涨停聚合分析表（涨幅分析页面）---
             """CREATE TABLE IF NOT EXISTS sector_limit_up_analysis (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -3135,6 +3148,78 @@ class AsyncDatabaseManager:
             logger.error(f"更新用户失败 ({username}): {e}")
             return False
 
+    # ── VIP 会员卡密操作 ──────────────────────────────────────────
+
+    async def create_cdk(self, code: str, vip_level: int, duration_days: int) -> bool:
+        """生成一个新的卡密"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "INSERT INTO vip_cdks (cdk_code, vip_level, duration_days) VALUES (%s, %s, %s)",
+                        (code, vip_level, duration_days)
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"生成卡密失败: {e}")
+            return False
+
+    async def get_cdk_by_code(self, code: str) -> Optional[Dict[str, Any]]:
+        """获取卡密信息"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("SELECT * FROM vip_cdks WHERE cdk_code = %s LIMIT 1", (code,))
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as e:
+            logger.error(f"获取卡密失败: {e}")
+            return None
+
+    async def redeem_cdk_transaction(self, user_id: int, username: str, cdk: Dict[str, Any], current_expire_str: Optional[str]) -> bool:
+        """开启事务：标记卡密为已使用并延长用户VIP时间"""
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                try:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        # 1. 尝试锁定并更新 CDK 状态
+                        await cursor.execute(
+                            "UPDATE vip_cdks SET is_used = 1, used_by = %s, used_at = NOW() WHERE id = %s AND is_used = 0",
+                            (user_id, cdk["id"])
+                        )
+                        if cursor.rowcount == 0:
+                            await conn.rollback()
+                            return False # CDK 已被别人使用或并发冲突
+                        
+                        # 2. 计算新过期时间
+                        now = datetime.now()
+                        if current_expire_str:
+                            current_expire = datetime.fromisoformat(str(current_expire_str)[:19])
+                            if current_expire > now:
+                                new_expire = current_expire + timedelta(days=cdk["duration_days"])
+                            else:
+                                new_expire = now + timedelta(days=cdk["duration_days"])
+                        else:
+                            new_expire = now + timedelta(days=cdk["duration_days"])
+                            
+                        # 3. 更新用户表
+                        await cursor.execute(
+                            "UPDATE users SET vip_level = %s, vip_expire_at = %s WHERE id = %s",
+                            (cdk["vip_level"], new_expire.strftime("%Y-%m-%d %H:%M:%S"), user_id)
+                        )
+                    await conn.commit()
+                    return True
+                except Exception as e:
+                    await conn.rollback()
+                    logger.error(f"核销卡密事务失败: {e}")
+                    return False
+        except Exception as e:
+            logger.error(f"连接数据库执行事务失败: {e}")
+            return False
+
+
     async def record_login(self, username: str) -> bool:
         """记录最后登录时间"""
         try:
@@ -4066,7 +4151,54 @@ class AsyncDatabaseManager:
             logger.error(f"获取活动日志失败: {e}")
             return []
 
-    async def get_admin_user_list(self, limit: int = 20, offset: int = 0, keyword: str = "", status: str = "", role: str = "") -> Dict[str, Any]:
+    async def get_admin_cdk_list(self, limit: int = 20, offset: int = 0, is_used: str = "", keyword: str = "") -> Dict[str, Any]:
+        """获取后台卡密列表"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    where_clauses = []
+                    params = []
+
+                    if is_used != "":
+                        where_clauses.append("c.is_used = %s")
+                        params.append(1 if str(is_used) == "1" else 0)
+                        
+                    if keyword:
+                        where_clauses.append("c.cdk_code LIKE %s")
+                        params.append(f"%{keyword}%")
+                        
+                    where_sql = " AND ".join(where_clauses)
+                    if where_sql:
+                        where_sql = f"WHERE {where_sql}"
+
+                    count_sql = f"SELECT COUNT(*) as total FROM vip_cdks c {where_sql}"
+                    await cursor.execute(count_sql, params)
+                    total_res = await cursor.fetchone()
+                    total = total_res["total"] if total_res else 0
+
+                    data_sql = f"""
+                        SELECT c.id, c.cdk_code, c.vip_level, c.duration_days, c.is_used, c.used_at, c.created_at,
+                               u.username as used_by_username
+                        FROM vip_cdks c
+                        LEFT JOIN users u ON c.used_by = u.id
+                        {where_sql}
+                        ORDER BY c.created_at DESC
+                        LIMIT %s OFFSET %s
+                    """
+                    params.extend([limit, offset])
+                    await cursor.execute(data_sql, params)
+                    rows = await cursor.fetchall()
+                    
+                    for r in rows:
+                        r["created_at"] = str(r["created_at"]) if r["created_at"] else ""
+                        r["used_at"] = str(r["used_at"]) if r["used_at"] else ""
+
+                    return {"total": total, "list": rows}
+        except Exception as e:
+            logger.error(f"获取卡密列表失败: {e}")
+            return {"total": 0, "list": []}
+
+    async def get_admin_user_list(self, limit: int = 20, offset: int = 0, keyword: str = "", status: str = "", role: str = "", vip_level: str = "") -> Dict[str, Any]:
         """获取管理员后台用户列表"""
         try:
             async with self.pool.acquire() as conn:
@@ -4085,9 +4217,13 @@ class AsyncDatabaseManager:
                         
                     if role != "":
                         if role == "admin":
-                            where_clauses.append("(role = 'admin' OR is_admin = 1)")
+                            where_clauses.append("(role = 'admin')")
                         else:
-                            where_clauses.append("(role != 'admin' AND is_admin = 0)")
+                            where_clauses.append("(role != 'admin')")
+                            
+                    if vip_level != "":
+                        where_clauses.append("vip_level = %s")
+                        params.append(int(vip_level))
                             
                     where_sql = " AND ".join(where_clauses)
                     if where_sql:
@@ -4099,8 +4235,8 @@ class AsyncDatabaseManager:
                     total_res = await cursor.fetchone()
                     total = total_res["total"] if total_res else 0
 
-                    # Get data
-                    data_sql = f"SELECT id, username, nickname, email, phone, avatar, role, is_admin, is_active, vip_level, created_at, last_login_at FROM users {where_sql} ORDER BY created_at DESC LIMIT %s OFFSET %s"
+                    # Get data (removed is_admin since it does not exist)
+                    data_sql = f"SELECT id, username, nickname, email, phone, avatar, role, is_active, vip_level, vip_expire_at, created_at, last_login_at FROM users {where_sql} ORDER BY created_at DESC LIMIT %s OFFSET %s"
                     params.extend([limit, offset])
                     await cursor.execute(data_sql, params)
                     rows = await cursor.fetchall()
@@ -4109,6 +4245,7 @@ class AsyncDatabaseManager:
                     for r in rows:
                         r["created_at"] = str(r["created_at"]) if r["created_at"] else ""
                         r["last_login_at"] = str(r["last_login_at"]) if r["last_login_at"] else ""
+                        r["vip_expire_at"] = str(r["vip_expire_at"])[:10] if r["vip_expire_at"] else ""
 
                     return {"total": total, "list": rows}
         except Exception as e:

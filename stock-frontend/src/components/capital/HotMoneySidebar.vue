@@ -56,7 +56,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { getHotMoneyList } from '@/api/hotMoney'
 
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'trial'])
 
 import { getLhbLatestDate } from '@/utils/dateDefaults'
 
@@ -76,6 +76,9 @@ const fetchList = async () => {
   try {
     const res = await getHotMoneyList({ date: queryDate.value })
     if (res.success) {
+      // 触发试看状态更新给父组件
+      emit('trial', !!res.is_trial)
+      
       listData.value = res.data || []
       if (listData.value.length > 0 && !activeName.value) {
         handleSelect(listData.value[0])

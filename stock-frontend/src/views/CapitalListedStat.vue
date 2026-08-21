@@ -30,6 +30,7 @@ import { getListedStatCharts, getListedStatList } from '@/api/capital.js'
 import ListedStatCharts from '@/components/capital/ListedStatCharts.vue'
 import ListedStatTable from '@/components/capital/ListedStatTable.vue'
 import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
+import request from '@/utils/request'
 
 const currentDate = ref(getLatestDate())
 const periodMode = ref('5')
@@ -58,15 +59,15 @@ const fetchData = async () => {
     }
 
     const [chartRes, listRes] = await Promise.all([
-      getListedStatCharts(params),
-      getListedStatList(params)
+      request.get('/api/v1/capital/listed-stat-charts', { params, _silent: true }).catch(() => null),
+      request.get('/api/v1/capital/listed-stat-list', { params, _silent: true }).catch(() => null)
     ])
 
-    if (chartRes) {
-      chartData.value = chartRes
+    if (chartRes && chartRes.success) {
+      chartData.value = chartRes.data
     }
-    if (listRes) {
-      listData.value = listRes
+    if (listRes && listRes.success) {
+      listData.value = listRes.data
     }
   } catch (error) {
     console.error(error)

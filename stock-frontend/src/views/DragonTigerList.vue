@@ -130,6 +130,7 @@
         </div>
       </div>
     </section>
+    </LockOverlay>
   </div>
 </template>
 
@@ -210,6 +211,7 @@ const fetchList = async (isForceRefresh = false) => {
     const data = res?.data
 
     if (res.code === 200 && data) {
+      // isTrial.value = !!res.is_trial
       tableData.value = data.items ?? []
       total.value = data.total ?? 0
     } else {

@@ -43,6 +43,16 @@ class UserPasswordUpdateRequest(BaseModel):
     old_password: str = Field(..., min_length=6, max_length=20)
     new_password: str = Field(..., min_length=6, max_length=20)
 
+class CdkRedeemRequest(BaseModel):
+    """核销卡密请求"""
+    code: str = Field(..., description="16位以上兑换码")
+
+class CdkGenerateRequest(BaseModel):
+    """生成卡密请求(管理端)"""
+    count: int = Field(1, ge=1, le=100, description="生成数量")
+    vip_level: int = Field(..., ge=1, le=4, description="VIP等级(1-4)")
+    duration_days: int = Field(..., ge=1, description="增加天数")
+
 
 # ── 响应模型 ─────────────────────────────────────────────
 
@@ -68,6 +78,7 @@ class UserResponse(BaseModel):
 class TokenResponse(BaseModel):
     """登录令牌响应"""
     access_token: str
+    refresh_token: Optional[str] = None
     token_type: str = "bearer"
 
 

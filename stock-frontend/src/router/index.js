@@ -18,7 +18,7 @@ const routes = [
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/Dashboard.vue'),
-        meta: { title: '首页', icon: 'HomeFilled' },
+        meta: { title: '首页', icon: 'HomeFilled', requiredVip: 0 },
       },
       {
         path: 'admin-dashboard',
@@ -31,221 +31,190 @@ const routes = [
         path: 'macro-data',
         name: 'MacroData',
         component: () => import('@/views/MacroData.vue'),
-        meta: { title: '宏观数据看板', icon: 'DataAnalysis', category: '宏观' },
+        meta: { title: '宏观数据看板', icon: 'DataAnalysis', category: '宏观', requiredVip: 0 },
       },
       // ===== 新闻 =====
       {
         path: 'news',
         name: 'News',
         component: () => import('@/views/News.vue'),
-        meta: { title: '新闻词云图', icon: 'DataBoard', category: '新闻' },
+        meta: { title: '新闻词云图', icon: 'DataBoard', category: '新闻', requiredVip: 0 },
       },
       {
         path: 'news-analysis',
         name: 'NewsAnalysis',
         component: () => import('@/views/NewsAnalysis.vue'),
-        meta: { title: 'AI新闻分析', icon: 'Cpu', category: '新闻' },
+        meta: { title: 'AI新闻分析', icon: 'Cpu', category: '新闻', requiredVip: 2 },
       },
       {
         path: 'news-intel',
         name: 'NewsIntel',
         component: () => import('@/views/NewsIntel.vue'),
-        meta: { title: '新闻情报站', icon: 'Document', category: '新闻' },
+        meta: { title: '新闻情报站', icon: 'Document', category: '新闻', requiredVip: 1 },
       },
       {
         path: 'news-cycle',
         name: 'NewsCycle',
         component: () => import('@/views/NewsCycle.vue'),
-        meta: { title: '新闻周期', icon: 'Histogram', category: '新闻' },
+        meta: { title: '新闻周期', icon: 'Histogram', category: '新闻', requiredVip: 2 },
       },
       // ===== 资金 =====
       {
         path: 'capital-sector-flow',
         name: 'CapitalSectorFlow',
         component: () => import('@/views/CapitalSectorFlow.vue'),
-        meta: { title: '板块资金流向', icon: 'TrendCharts', category: '资金' },
+        meta: { title: '板块资金流向', icon: 'TrendCharts', category: '资金', requiredVip: 2 },
       },
       {
         path: 'capital-seal-fund',
         name: 'CapitalSealFund',
         component: () => import('@/views/CapitalSealFund.vue'),
-        meta: { title: '封板资金', icon: 'Top', category: '资金' },
+        meta: { title: '封板资金', icon: 'Top', category: '资金', requiredVip: 1 },
       },
       {
         path: 'capital-dark-pool',
         name: 'CapitalDarkPool',
         component: () => import('@/views/CapitalDarkPool.vue'),
-        meta: { title: '暗盘资金', icon: 'Money', category: '资金' },
+        meta: { title: '暗盘资金', icon: 'Money', category: '资金', requiredVip: 2 },
       },
 
       {
         path: 'capital-lhb',
         name: 'CapitalLhb',
         component: () => import('@/views/DragonTigerList.vue'),
-        meta: { title: '龙虎榜数据', icon: 'Document', category: '资金' },
+        meta: { title: '龙虎榜数据', icon: 'Document', category: '资金', requiredVip: 1 },
       },
       {
         path: 'capital-hot-money-lhb',
         name: 'CapitalHotMoneyLhb',
         component: () => import('@/views/CapitalHotMoneyLhb.vue'),
-        meta: { title: '游资龙虎榜', icon: 'Medal', category: '资金' },
+        meta: { title: '游资龙虎榜', icon: 'Medal', category: '资金', requiredVip: 3 },
       },
       {
         path: 'capital-hot-money-direction',
         name: 'CapitalHotMoneyDirection',
         component: () => import('@/views/CapitalHotMoneyDirection.vue'),
-        meta: { title: '游资方向', icon: 'Share', category: '资金' },
+        meta: { title: '游资方向', icon: 'Share', category: '资金', requiredVip: 3 },
       },
       {
         path: 'capital-listed-stat',
         name: 'CapitalListedStat',
         component: () => import('@/views/CapitalListedStat.vue'),
-        meta: { title: '上榜统计', icon: 'Histogram', category: '资金' },
+        meta: { title: '上榜统计', icon: 'Histogram', category: '资金', requiredVip: 1 },
       },
       {
         path: 'capital-hot-money-stat',
         name: 'CapitalHotMoneyStat',
         component: () => import('@/views/CapitalHotMoneyStat.vue'),
-        meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金' },
+        meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金', requiredVip: 3 },
       },
       {
         path: 'capital-daily',
         name: 'CapitalDaily',
         component: () => import('@/views/CapitalDaily.vue'),
-        meta: { title: '每日数据', icon: 'DataBoard', category: '资金' },
+        meta: { title: '每日数据', icon: 'DataBoard', category: '资金', requiredVip: 1 },
       },
       // ===== 周期 =====
-      // {
-      //   path: 'index-sh-stocks',
-      //   name: 'IndexShStocks',
-      //   component: () => import('@/views/IndexShStocks.vue'),
-      //   meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '周期' },
-      // },
       {
         path: 'cycle-index',
         name: 'CycleIndex',
         component: () => import('@/views/CycleIndex.vue'),
-        meta: { title: '指数周期', icon: 'Histogram', category: '周期' },
+        meta: { title: '指数周期', icon: 'Histogram', category: '周期', requiredVip: 3 },
       },
       {
         path: 'cycle-sentiment',
         name: 'CycleSentiment',
         component: () => import('@/views/CycleSentiment.vue'),
-        meta: { title: '情绪周期', icon: 'DataLine', category: '周期' },
+        meta: { title: '情绪周期', icon: 'DataLine', category: '周期', requiredVip: 2 },
       },
-      // 市场总涨幅：已从指数菜单下线，页面与 API 保留，待迁入资金等模块时恢复路由
-      // {
-      //   path: 'index-hot-money-increase',
-      //   name: 'IndexHotMoneyIncrease',
-      //   component: () => import('@/views/IndexHotMoneyIncrease.vue'),
-      //   meta: { title: '市场总涨幅', icon: 'TrendCharts', category: '指数' },
-      // },
       // ===== 投研 =====
       {
         path: 'industry-chain',
         name: 'IndustryChain',
         component: () => import('@/views/IndustryChainMap.vue'),
-        meta: { title: '产业链图谱', icon: 'Connection', category: '投研' },
+        meta: { title: '产业链图谱', icon: 'Connection', category: '投研', requiredVip: 3 },
       },
       // ===== 题材 =====
       {
         path: 'theme-concept',
         name: 'ThemeConcept',
         component: () => import('@/views/ThemeConcept.vue'),
-        meta: { title: '概念题材', icon: 'Collection', category: '题材' },
+        meta: { title: '概念题材', icon: 'Collection', category: '题材', requiredVip: 0 },
       },
       {
         path: 'theme-echelon',
         name: 'ThemeEchelon',
         component: () => import('@/views/ThemeEchelon.vue'),
-        meta: { title: '题材梯队', icon: 'Histogram', category: '题材' },
+        meta: { title: '题材梯队', icon: 'Histogram', category: '题材', requiredVip: 2 },
       },
-      // 题材趋势：已暂时下线，页面与 API 保留
-      // {
-      //   path: 'theme-trend',
-      //   name: 'ThemeTrend',
-      //   component: () => import('@/views/ThemeTrend.vue'),
-      //   meta: { title: '题材趋势', icon: 'TrendCharts', category: '题材' },
-      // },
       {
         path: 'theme-rotation',
         name: 'ThemeRotation',
         component: () => import('@/views/ThemeRotation.vue'),
-        meta: { title: '精选板块轮动', icon: 'Refresh', category: '题材' },
+        meta: { title: '精选板块轮动', icon: 'Refresh', category: '题材', requiredVip: 2 },
       },
       {
         path: 'theme-promotion-board',
         name: 'ThemePromotionBoard',
         component: () => import('@/views/theme-promotion-board/index.vue'),
-        meta: { title: '多题材连板晋级看板', icon: 'Rank', category: '题材' },
+        meta: { title: '多题材连板晋级看板', icon: 'Rank', category: '题材', requiredVip: 3 },
       },
-      // 热点板块涨幅数据：已暂时下线，页面与 API 保留
       {
         path: 'theme-hot-sector-growth',
         name: 'ThemeHotSectorGrowth',
         component: () => import('@/views/ThemeHotSectorGrowth.vue'),
-        meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材' },
+        meta: { title: '热点板块涨幅数据', icon: 'DataLine', category: '题材', requiredVip: 1 },
       },
-      // 题材搜索：已暂时下线，页面与 API 保留
-      // {
-      //   path: 'theme-search',
-      //   name: 'ThemeSearch',
-      //   component: () => import('@/views/ThemeSearch.vue'),
-      //   meta: { title: '题材搜索', icon: 'Search', category: '题材' },
-      // },
       // ===== 情绪 =====
-
       {
         path: 'sentiment-limit-switch',
         name: 'SentimentLimitSwitch',
         component: () => import('@/views/SentimentLimitSwitch.vue'),
-        meta: { title: '涨停情绪与切换', icon: 'TrendCharts', category: '情绪' },
+        meta: { title: '涨停情绪与切换', icon: 'TrendCharts', category: '情绪', requiredVip: 3 },
       },
       {
         path: 'sentiment-cycle',
         name: 'SentimentCycle',
         component: () => import('@/views/SentimentCycle.vue'),
-        meta: { title: '情绪周期图', icon: 'TrendCharts', category: '情绪' },
+        meta: { title: '情绪周期图', icon: 'TrendCharts', category: '情绪', requiredVip: 2 },
       },
       {
         path: 'sentiment-short-term',
         name: 'SentimentShortTerm',
         component: () => import('@/views/SentimentShortTerm.vue'),
-        meta: { title: '短线交易情绪', icon: 'Histogram', category: '情绪' },
+        meta: { title: '短线交易情绪', icon: 'Histogram', category: '情绪', requiredVip: 2 },
       },
       // ===== 热点 =====
-
       {
         path: 'hot-day-expectation',
         name: 'HotDayExpectation',
         component: () => import('@/views/HotDayExpectation.vue'),
-        meta: { title: '当日 & 预期热点股', icon: 'Document', category: '热点' },
+        meta: { title: '当日 & 预期热点股', icon: 'Document', category: '热点', requiredVip: 2 },
       },
       {
         path: 'hot-tomorrow',
         name: 'HotTomorrow',
         component: () => import('@/views/HotTomorrow.vue'),
-        meta: { title: '明天炒什么', icon: 'Aim', category: '热点' },
+        meta: { title: '明天炒什么', icon: 'Aim', category: '热点', requiredVip: 3 },
       },
-
       // ===== 龙头 =====
       {
         path: 'leader-consecutive',
         name: 'LeaderConsecutive',
         component: () => import('@/views/LeaderConsecutive.vue'),
-        meta: { title: '连板龙头股票', icon: 'Link', category: '龙头' },
+        meta: { title: '连板龙头股票', icon: 'Link', category: '龙头', requiredVip: 0 },
       },
       {
         path: 'leader-limit-up',
         name: 'LeaderLimitUp',
         component: () => import('@/views/LeaderLimitUp.vue'),
-        meta: { title: '涨停龙头', icon: 'Medal', category: '龙头' },
+        meta: { title: '涨停龙头', icon: 'Medal', category: '龙头', requiredVip: 1 },
       },
       {
         path: 'leader-echelon',
         name: 'LeaderEchelon',
         component: () => import('@/views/LeaderEchelon.vue'),
-        meta: { title: '涨停梯队', icon: 'Histogram', category: '龙头' },
+        meta: { title: '涨停梯队', icon: 'Histogram', category: '龙头', requiredVip: 1 },
       },
 
       // ===== 趋势 =====
@@ -311,6 +280,12 @@ const routes = [
         name: 'AdminUsers',
         component: () => import('@/views/admin/Users.vue'),
         meta: { title: '用户列表', admin: true }
+      },
+      {
+        path: 'cdks',
+        name: 'AdminCdks',
+        component: () => import('@/views/admin/Cdks.vue'),
+        meta: { title: '卡密管理', admin: true }
       }
     ]
   },

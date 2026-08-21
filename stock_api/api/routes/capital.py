@@ -1,9 +1,11 @@
 """
 资金流向 / 上榜统计 API 路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from typing import Union
+from fastapi import APIRouter, HTTPException, Query, Depends
 from models.common import BaseResponse
 from services.listed_stat_service import get_listed_stat_charts, get_listed_stat_list
+from api.dependencies import require_vip
 import logging
 
 logger = logging.getLogger(__name__)
@@ -16,6 +18,7 @@ async def listed_stat_charts(
     date: str = Query(..., description="基准日期 (YYYY-MM-DD)"),
     days: int = Query(5, description="统计周期: 5, 10, 30"),
     force_refresh: bool = Query(False, description="是否强制刷新"),
+    effective_vip: int = Depends(require_vip(1)),
 ):
     """获取上榜统计-板块资金流向环形图数据"""
     try:
@@ -42,6 +45,7 @@ async def listed_stat_list(
     date: str = Query(..., description="基准日期 (YYYY-MM-DD)"),
     days: int = Query(5, description="统计周期: 5, 10, 30"),
     force_refresh: bool = Query(False, description="是否强制刷新"),
+    effective_vip: int = Depends(require_vip(1)),
 ):
     """获取上榜统计-上榜频次明细表数据"""
     try:
@@ -65,6 +69,7 @@ async def listed_stat_list(
 @router.get("/sector-intraday-flow")
 async def sector_intraday_flow(
     date: str = Query(None, description="基准日期 (YYYY-MM-DD), 默认当天"),
+    effective_vip: int = Depends(require_vip(2)),
 ):
     """获取概念板块资金分时流向及最新排行 (Top 50)"""
     try:

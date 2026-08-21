@@ -41,7 +41,8 @@ class Settings(BaseSettings):
     # JWT 认证配置（必须通过 .env 设置 SECRET_KEY）
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120  # 2 小时
+    REFRESH_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天
     
     # 大模型 API 配置 (小米 MIMO)
     MIMO_API_KEY: str = ""

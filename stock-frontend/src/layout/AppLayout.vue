@@ -26,11 +26,13 @@
 
       <!-- 内容工作区 -->
       <div class="layout-content">
-        <router-view v-slot="{ Component }">
-          <keep-alive :max="15">
-            <component :is="Component" />
-          </keep-alive>
-        </router-view>
+        <LockOverlay :isLocked="isRouteLocked" :requiredVip="currentRequiredVip">
+          <router-view v-slot="{ Component }">
+            <keep-alive :max="15">
+              <component :is="Component" />
+            </keep-alive>
+          </router-view>
+        </LockOverlay>
       </div>
     </div>
   </div>
@@ -42,13 +44,24 @@ import { useRoute } from 'vue-router'
 import SidebarMenu from './SidebarMenu.vue'
 import TopHeader from './TopHeader.vue'
 import DynamicTabs from './DynamicTabs.vue'
+import LockOverlay from '@/components/LockOverlay.vue'
 import { useMenu } from '@/composables/useMenu'
 import { useMobile } from '@/composables/useMobile'
+import { useUserStore } from '@/stores/user'
 
 const { collapsed } = useMenu()
 const { isMobile } = useMobile()
 const drawerVisible = ref(false)
 const route = useRoute()
+const userStore = useUserStore()
+
+const isRouteLocked = computed(() => {
+  const reqVip = route.meta.requiredVip || 0
+  const userVip = userStore.userInfo?.is_admin ? 99 : (userStore.userInfo?.vip_level || 0)
+  return userVip < reqVip
+})
+
+const currentRequiredVip = computed(() => route.meta.requiredVip || 0)
 
 // Provide isMobile to child components if they need it
 provide('isMobile', isMobile)

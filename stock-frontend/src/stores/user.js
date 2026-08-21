@@ -4,6 +4,7 @@ import { ref, computed } from 'vue'
 export const useUserStore = defineStore('user', () => {
   // state
   const token = ref(localStorage.getItem('auth_token') || '')
+  const refreshToken = ref(localStorage.getItem('refresh_token') || '')
   const userInfo = ref(JSON.parse(localStorage.getItem('auth_user') || 'null'))
 
   // getters
@@ -11,9 +12,13 @@ export const useUserStore = defineStore('user', () => {
   const isVip = computed(() => userInfo.value?.vip_level > 0)
 
   // actions
-  function setToken(newToken) {
+  function setToken(newToken, newRefreshToken = null) {
     token.value = newToken
     localStorage.setItem('auth_token', newToken)
+    if (newRefreshToken) {
+      refreshToken.value = newRefreshToken
+      localStorage.setItem('refresh_token', newRefreshToken)
+    }
   }
 
   function setUserInfo(info) {
@@ -22,14 +27,16 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function login(data) {
-    setToken(data.token.access_token)
+    setToken(data.token.access_token, data.token.refresh_token)
     setUserInfo(data.user)
   }
 
   function logout() {
     token.value = ''
+    refreshToken.value = ''
     userInfo.value = null
     localStorage.removeItem('auth_token')
+    localStorage.removeItem('refresh_token')
     localStorage.removeItem('auth_user')
   }
 

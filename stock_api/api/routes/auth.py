@@ -29,39 +29,7 @@ auth_service = AuthService()
 _bearer = HTTPBearer()
 
 
-# ── JWT 依赖注入 ──────────────────────────────────────────
-
-async def _get_username_from_token(
-    credentials: HTTPAuthorizationCredentials = Depends(_bearer),
-) -> str:
-    """从请求头的 Bearer Token 中解析出用户名"""
-    payload = decode_access_token(credentials.credentials)
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="无效或已过期的令牌",
-        )
-    username = payload.get("sub")
-    if not username:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="无效的令牌载荷",
-        )
-    return username
-
-
-async def _get_current_user(
-    username: str = Depends(_get_username_from_token),
-):
-    """从 Token 获取当前登录用户（供其他路由复用）"""
-    user = await auth_service.get_current_user(username)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="用户不存在或已被删除",
-        )
-    return user
-
+from api.dependencies import get_current_user as _get_current_user
 
 # ── 认证端点 ──────────────────────────────────────────────
 
@@ -124,6 +92,37 @@ async def login_sms(request: Request, req: SmsLoginRequest):
             "token": result["token"],
             "user": result["user"],
         },
+    )
+
+
+from pydantic import BaseModel
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
+
+@router.post("/refresh", response_model=BaseResponse)
+async def refresh_access_token(req: RefreshTokenRequest):
+    """使用 refresh_token 刷新 access_token"""
+    from core.security import decode_token, create_access_token
+    payload = decode_token(req.refresh_token)
+    if not payload or payload.get("type") != "refresh":
+        raise HTTPException(status_code=401, detail="无效或已过期的刷新令牌")
+        
+    username = payload.get("sub")
+    user_id = payload.get("user_id")
+    if not username or not user_id:
+        raise HTTPException(status_code=401, detail="无效的令牌内容")
+        
+    # 生成新的 access token
+    new_access_token = create_access_token(data={"sub": username, "user_id": user_id})
+    return BaseResponse(
+        success=True,
+        message="刷新成功",
+        data={
+            "token": {
+                "access_token": new_access_token,
+                "token_type": "bearer"
+            }
+        }
     )
 
 
@@ -218,3 +217,25 @@ async def get_member_plans():
     """获取会员方案列表"""
     result = await auth_service.get_member_plans()
     return BaseResponse(success=True, message="ok", data=result["data"])
+
+@router.post("/redeem-cdk", response_model=BaseResponse)
+async def redeem_cdk(
+    req: __import__('models.user').user.CdkRedeemRequest,
+    current_user: dict = Depends(_get_current_user)
+):
+    """核销卡密兑换VIP"""
+    result = await auth_service.redeem_cdk(current_user["username"], req.code)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"])
+
+@router.post("/admin/generate-cdk", response_model=BaseResponse)
+async def admin_generate_cdk(
+    req: __import__('models.user').user.CdkGenerateRequest,
+    current_user: dict = Depends(_get_current_user)
+):
+    """管理员批量生成卡密"""
+    if not current_user.get("is_admin") and current_user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="需要管理员权限")
+    result = await auth_service.generate_cdks(req.count, req.vip_level, req.duration_days)
+    return BaseResponse(success=True, message="生成成功", data=result["data"])

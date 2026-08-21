@@ -52,10 +52,24 @@ async def get_admin_users(
     keyword: str = Query("", description="搜索关键字"),
     status: str = Query("", description="状态筛选 1正常 0禁用"),
     role: str = Query("", description="角色筛选 admin"),
+    vip_level: str = Query("", description="VIP等级筛选"),
     admin_user: dict = Depends(get_current_admin_user)
 ):
     """获取用户列表"""
-    data = await AdminService.get_users(limit=limit, offset=offset, keyword=keyword, status=status, role=role)
+    data = await AdminService.get_users(limit=limit, offset=offset, keyword=keyword, status=status, role=role, vip_level=vip_level)
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.get("/cdks", response_model=BaseResponse)
+async def get_admin_cdks(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    keyword: str = Query("", description="搜索卡密"),
+    is_used: str = Query("", description="状态筛选 1已使用 0未使用"),
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """获取卡密列表"""
+    data = await AdminService.get_cdks(limit=limit, offset=offset, keyword=keyword, is_used=is_used)
     return BaseResponse(success=True, message="ok", data=data)
 
 

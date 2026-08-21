@@ -33,11 +33,15 @@ async def _get_with_cache(key: str, func, *args):
     return res
 
 
-@router.get("/hot-money/list", response_model=BaseResponse)
+from api.dependencies import require_vip
+from fastapi import Depends
+
+@router.get("/hot-money/list")
 async def get_hot_money_list(
     date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
     keyword: Optional[str] = Query(None, description="营业部名称关键词筛选"),
     refresh: bool = Query(False, description="是否强制刷新"),
+    effective_vip: int = Depends(require_vip(3)),
 ):
     """获取龙虎榜热门营业部列表"""
     try:
@@ -55,17 +59,13 @@ async def get_hot_money_list(
             data = await _get_with_cache(cache_key, lhb_yyb_service.get_hot_money_list, date, keyword, False)
 
         if not data:
-            return BaseResponse(
-                success=True,
-                message=f"暂无 {date} 的龙虎榜营业部数据",
-                data=[],
-            )
+            return {"success": True, "message": f"暂无 {date} 的龙虎榜营业部数据", "data": []}
 
-        return BaseResponse(
-            success=True,
-            message=f"获取成功，共 {len(data)} 条记录",
-            data=data,
-        )
+        return {
+            "success": True,
+            "message": f"获取成功，共 {len(data)} 条记录",
+            "data": data
+        }
     except HTTPException:
         raise
     except Exception as e:
@@ -80,6 +80,7 @@ async def get_hot_money_detail(
     page: int = Query(1, description="页码", ge=1),
     page_size: int = Query(10, description="每页数量", ge=1, le=100),
     refresh: bool = Query(False, description="是否强制刷新"),
+    effective_vip: int = Depends(require_vip(3)),
 ):
     """获取龙虎榜营业部明细（按营业部代码查询）"""
     try:
@@ -129,6 +130,7 @@ async def get_hot_money_detail(
 async def get_hot_money_stat_list(
     date: str = Query(..., description="交易日期 (YYYY-MM-DD)"),
     days: int = Query(1, ge=1, le=30, description="统计天数"),
+    effective_vip: int = Depends(require_vip(3)),
 ):
     """获取游资统计-营业部列表（按日期范围聚合）"""
     try:
@@ -175,6 +177,7 @@ async def get_hot_money_stat_stats(
     date: str = Query(..., description="交易日期 (YYYY-MM-DD)"),
     days: int = Query(1, ge=1, le=30, description="统计天数"),
     yybCode: str = Query(..., description="营业部代码"),
+    effective_vip: int = Depends(require_vip(3)),
 ):
     """获取游资统计-卡片数据（总买入/总卖出/净额/操作股票数）"""
     try:
@@ -214,6 +217,7 @@ async def get_hot_money_stat_detail(
     date: str = Query(..., description="交易日期 (YYYY-MM-DD)"),
     days: int = Query(1, ge=1, le=30, description="统计天数"),
     yybCode: str = Query(..., description="营业部代码"),
+    effective_vip: int = Depends(require_vip(3)),
 ):
     """获取游资统计-板块明细（按板块聚合的买卖股票明细）"""
     try:

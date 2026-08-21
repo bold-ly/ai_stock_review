@@ -1,13 +1,15 @@
 <template>
   <div class="hot-money-lhb-page">
-    <!-- Left Sidebar -->
-    <div class="sidebar-wrapper">
-      <HotMoneySidebar @select="handleSidebarSelect" />
-    </div>
-    
-    <!-- Right Detail area -->
-    <div class="detail-wrapper">
-      <HotMoneyDetail :currentDate="selection.date" :currentName="selection.name" :currentYybCode="selection.yybCode" />
+    <div class="content-wrapper">
+      <!-- Left Sidebar -->
+      <div class="sidebar-wrapper">
+        <HotMoneySidebar @select="handleSidebarSelect" />
+      </div>
+      
+      <!-- Right Detail area -->
+      <div class="detail-wrapper">
+        <HotMoneyDetail :currentDate="selection.date" :currentName="selection.name" :currentYybCode="selection.yybCode" />
+      </div>
     </div>
   </div>
 </template>
@@ -33,9 +35,20 @@ const handleSidebarSelect = (payload) => {
   flex: 1;
   display: flex;
   min-height: 0;
-  gap: 16px;
   box-sizing: border-box;
   padding: 16px;
+}
+
+.full-lock {
+  width: 100%;
+  height: 100%;
+}
+
+.content-wrapper {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 16px;
 }
 
 .sidebar-wrapper {

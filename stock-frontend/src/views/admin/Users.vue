@@ -26,6 +26,13 @@
               <el-option label="禁用" value="0" />
             </el-select>
 
+            <el-select v-model="filters.vip_level" placeholder="VIP等级" clearable style="width: 150px" @change="handleSearch">
+              <el-option label="VIP 0 (普通)" value="0" />
+              <el-option label="VIP 1" value="1" />
+              <el-option label="VIP 2" value="2" />
+              <el-option label="VIP 3" value="3" />
+            </el-select>
+
             <el-button type="primary" plain @click="handleSearch">
               筛选
             </el-button>
@@ -56,6 +63,16 @@
             <el-tag :type="row.role === 'admin' || row.is_admin === 1 ? 'danger' : 'info'" size="small" effect="light">
               {{ row.role === 'admin' || row.is_admin === 1 ? '管理员' : '普通用户' }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="VIP信息" width="150">
+          <template #default="{ row }">
+            <el-tag :type="row.vip_level > 0 ? 'warning' : 'info'" size="small" effect="dark">
+              VIP {{ row.vip_level || 0 }}
+            </el-tag>
+            <div style="font-size: 12px; color: #999; margin-top: 4px;" v-if="row.vip_level > 0">
+              到期: {{ row.vip_expire_at || '永久' }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="注册时间" width="180" />
@@ -147,7 +164,8 @@ const pageSize = ref(20)
 const filters = reactive({
   keyword: '',
   role: '',
-  status: ''
+  status: '',
+  vip_level: ''
 })
 
 const loadData = async () => {
@@ -158,7 +176,8 @@ const loadData = async () => {
       offset: (currentPage.value - 1) * pageSize.value,
       keyword: filters.keyword,
       role: filters.role,
-      status: filters.status
+      status: filters.status,
+      vip_level: filters.vip_level
     }
     const res = await getAdminUsers(params)
     if (res.success) {

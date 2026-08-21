@@ -63,3 +63,14 @@ export function deleteAdminUser(userId) {
     method: 'delete'
   })
 }
+
+/**
+ * 获取后台卡密列表
+ */
+export function getAdminCdks(params) {
+  return request({
+    url: '/api/v1/admin/cdks',
+    method: 'get',
+    params
+  })
+}

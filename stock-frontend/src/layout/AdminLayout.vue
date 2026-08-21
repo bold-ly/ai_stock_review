@@ -23,6 +23,7 @@
             <span>用户管理</span>
           </template>
           <el-menu-item index="/admin/users">用户列表</el-menu-item>
+          <el-menu-item index="/admin/cdks">卡密生成</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="log">
           <template #title>
@@ -84,6 +85,7 @@ const goToProfile = () => {
 
 const logout = () => {
   localStorage.removeItem('auth_token')
+  localStorage.removeItem('refresh_token')
   localStorage.removeItem('auth_user')
   router.push('/login')
 }

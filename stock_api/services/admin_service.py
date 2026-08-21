@@ -20,10 +20,16 @@ class AdminService:
         return {"list": logs, "total": len(logs)}
 
     @staticmethod
-    async def get_users(limit: int, offset: int, keyword: str, status: str, role: str) -> Dict[str, Any]:
+    async def get_users(limit: int, offset: int, keyword: str, status: str, role: str, vip_level: str = "") -> Dict[str, Any]:
         """获取用户列表"""
         db = get_async_db()
-        return await db.get_admin_user_list(limit=limit, offset=offset, keyword=keyword, status=status, role=role)
+        return await db.get_admin_user_list(limit=limit, offset=offset, keyword=keyword, status=status, role=role, vip_level=vip_level)
+
+    @staticmethod
+    async def get_cdks(limit: int, offset: int, keyword: str, is_used: str) -> Dict[str, Any]:
+        """获取卡密列表"""
+        db = get_async_db()
+        return await db.get_admin_cdk_list(limit=limit, offset=offset, keyword=keyword, is_used=is_used)
 
     @staticmethod
     async def create_user(req) -> Dict[str, Any]:

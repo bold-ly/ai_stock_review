@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, date
 from typing import Optional, Dict, Any
 
-from core.security import hash_password, verify_password, create_access_token
+from core.security import hash_password, verify_password, create_access_token, create_refresh_token
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
@@ -170,6 +170,7 @@ class AuthService:
 
         # 6. 生成 JWT
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
+        refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"]})
 
         # 7. 构造用户信息
         vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
@@ -194,7 +195,7 @@ class AuthService:
         return {
             "success": True,
             "message": "登录成功",
-            "token": {"access_token": access_token, "token_type": "bearer"},
+            "token": {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"},
             "user": user_response,
         }
 
@@ -312,6 +313,7 @@ class AuthService:
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
+        refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"]})
 
         vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
         user_response = {
@@ -335,7 +337,7 @@ class AuthService:
         return {
             "success": True,
             "message": "登录成功",
-            "token": {"access_token": access_token, "token_type": "bearer"},
+            "token": {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"},
             "user": user_response,
         }
 
@@ -444,3 +446,42 @@ class AuthService:
     async def get_member_plans(self) -> Dict[str, Any]:
         """获取会员方案列表"""
         return {"success": True, "data": MEMBER_PLANS}
+
+    # ── 卡密核销 ──────────────────────────────────────────
+
+    async def redeem_cdk(self, username: str, code: str) -> Dict[str, Any]:
+        """用户核销卡密"""
+        # 1. 查卡密
+        cdk = await self._db.get_cdk_by_code(code)
+        if not cdk:
+            return {"success": False, "message": "无效的卡密"}
+        if cdk.get("is_used"):
+            return {"success": False, "message": "该卡密已被使用"}
+        
+        # 2. 查用户
+        user = await self._db.get_user_by_username(username)
+        if not user:
+            return {"success": False, "message": "用户不存在"}
+            
+        # 3. 事务操作
+        current_expire = user.get("vip_expire_at")
+        success = await self._db.redeem_cdk_transaction(user["id"], username, cdk, current_expire)
+        
+        if success:
+            logger.info(f"用户 {username} 核销卡密 {code} 成功，增加天数 {cdk['duration_days']}")
+            return {"success": True, "message": f"兑换成功，成功激活 VIP{cdk['vip_level']}"}
+        else:
+            return {"success": False, "message": "核销失败，请重试或联系客服"}
+
+    async def generate_cdks(self, count: int, vip_level: int, duration_days: int) -> Dict[str, Any]:
+        """后台生成卡密（应在路由层加管理员权限拦截）"""
+        import uuid
+        generated_codes = []
+        for _ in range(count):
+            # 简单生成: 随机去横杠UUID，截取一段
+            code = uuid.uuid4().hex[:16].upper()
+            await self._db.create_cdk(code, vip_level, duration_days)
+            generated_codes.append(code)
+            
+        logger.info(f"批量生成了 {count} 个 VIP{vip_level} 卡密")
+        return {"success": True, "data": generated_codes}

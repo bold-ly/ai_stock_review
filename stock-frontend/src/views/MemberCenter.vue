@@ -89,54 +89,72 @@
       </div>
     </section>
 
-    <PaymentModal
-      v-model="paymentVisible"
-      :plans="plans"
-      :initialPlanId="selectedPlanId"
-      :userInfo="userInfo"
-    />
+    <el-dialog v-model="cdkVisible" title="兑换会员卡密" width="400px" class="cdk-dialog">
+      <div class="cdk-content">
+        <p class="cdk-hint">请输入您在淘宝购买的16位兑换码：</p>
+        <el-input 
+          v-model="cdkCode" 
+          placeholder="请输入兑换码" 
+          size="large"
+          clearable 
+          @keyup.enter="submitCdk"
+        />
+      </div>
+      <template #footer>
+        <span class="dialog-footer">
+          <el-button @click="cdkVisible = false">取消</el-button>
+          <el-button type="primary" @click="submitCdk">立即兑换</el-button>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
-
 <script setup>
 import { ref, onMounted } from 'vue'
 import { UserFilled, Trophy, Calendar, Message, Clock, InfoFilled, Bell } from '@element-plus/icons-vue'
 import PlanCard from '@/components/Member/PlanCard.vue'
-import PaymentModal from '@/components/Member/PaymentModal.vue'
 import { getUserMemberInfo, getMemberPlans } from '@/api/member'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import request from '@/utils/request'
+import { useUserStore } from '@/stores/user'
 
 const loading = ref(true)
 const userInfo = ref({})
 const plans = ref([])
+const userStore = useUserStore()
 
-const paymentVisible = ref(false)
-const selectedPlanId = ref('')
+const cdkVisible = ref(false)
+const cdkCode = ref('')
+
+const fetchUserInfo = async () => {
+  const userRes = await getUserMemberInfo()
+  if (userRes.success) {
+    const data = userRes.data
+    userInfo.value = {
+      phone: data.phone,
+      vipName: data.vip_name,
+      statusText: data.status_text,
+      userLevel: data.user_level,
+      validity: data.validity,
+      email: data.email,
+      registerTime: data.register_time,
+      currentRights: data.current_rights,
+    }
+    // Update local user info
+    const current = userStore.userInfo
+    if(current) {
+      userStore.setUserInfo({...current, vip_level: data.vip_level, vip_expire_at: data.validity})
+    }
+  }
+}
 
 onMounted(async () => {
   try {
-    const [userRes, planRes] = await Promise.all([
-      getUserMemberInfo(),
-      getMemberPlans(),
-    ])
-
-    if (userRes.success) {
-      const data = userRes.data
-      userInfo.value = {
-        phone: data.phone,
-        vipName: data.vip_name,
-        statusText: data.status_text,
-        userLevel: data.user_level,
-        validity: data.validity,
-        email: data.email,
-        registerTime: data.register_time,
-        currentRights: data.current_rights,
-      }
-    }
-
+    const planRes = await getMemberPlans()
     if (planRes.success) {
       plans.value = planRes.data
     }
+    await fetchUserInfo()
   } catch (error) {
     console.error(error)
   } finally {
@@ -146,8 +164,19 @@ onMounted(async () => {
 
 const handleBuy = (plan) => {
   if (!plan?.id) return
-  selectedPlanId.value = plan.id
-  paymentVisible.value = true
+  ElMessageBox.confirm(
+    '请前往淘宝店铺搜索“开宝乐”购买对应的VIP卡密，获取卡密后点击兑换即可。',
+    '提示',
+    {
+      confirmButtonText: '去兑换卡密',
+      cancelButtonText: '取消',
+      type: 'info',
+    }
+  ).then(() => {
+    cdkVisible.value = true
+  }).catch(() => {
+    // 捕获取消动作，防止出现 Unhandled Promise Rejection 全局报错
+  })
 }
 
 function openDefaultPlan() {
@@ -157,7 +186,26 @@ function openDefaultPlan() {
 }
 
 const handleHistoryClick = () => {
-  ElMessage.info('购买记录功能正在开发中...')
+  ElMessage.info('目前购买采用淘宝发货模式，请在淘宝订单查看购买记录')
+}
+
+const submitCdk = async () => {
+  if (!cdkCode.value.trim()) {
+    return ElMessage.warning('请输入卡密')
+  }
+  try {
+    const res = await request.post('/api/v1/auth/redeem-cdk', { code: cdkCode.value.trim() })
+    if (res.success) {
+      ElMessage.success(res.message)
+      cdkVisible.value = false
+      cdkCode.value = ''
+      await fetchUserInfo()
+    } else {
+      ElMessage.error(res.message)
+    }
+  } catch(e) {
+    ElMessage.error(e.response?.data?.detail || '兑换失败')
+  }
 }
 </script>
 
