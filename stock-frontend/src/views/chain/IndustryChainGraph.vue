@@ -22,7 +22,7 @@
           <el-icon><Download /></el-icon>导出图谱
         </el-button>
         <el-button type="primary" @click="generateReport">
-          <el-icon><MagicStick /></el-icon>生成研报
+          <el-icon><Document /></el-icon>生成研报
         </el-button>
       </div>
     </div>
@@ -256,7 +256,7 @@
                     :loading="reportLoading"
                     @click="generateReport"
                   >
-                    <el-icon><MagicStick /></el-icon>
+                    <el-icon><Document /></el-icon>
                     生成产业链深度研报
                   </el-button>
 
@@ -284,7 +284,7 @@ import { ref, onMounted, onUnmounted, nextTick, computed, watch } from 'vue'
 import * as echarts from 'echarts'
 import { marked } from 'marked'
 import {
-  Search, Download, MagicStick, FolderOpened,
+  Search, Download, Document, FolderOpened,
   ArrowLeft, ArrowRight, Close, Pointer
 } from '@element-plus/icons-vue'
 import axios from 'axios'
