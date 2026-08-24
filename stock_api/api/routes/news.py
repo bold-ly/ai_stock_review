@@ -6,6 +6,7 @@ from typing import Optional
 from models.common import BaseResponse
 from services.news_service import NewsService
 from api.routes.auth import _get_current_user
+from api.dependencies import require_vip
 
 
 router = APIRouter()
@@ -35,7 +36,7 @@ async def get_news_info():
         },
     )
 
-@router.get("/ai-keywords-refine", response_model=BaseResponse)
+@router.get("/ai-keywords-refine", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
 async def get_ai_keywords_refine(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     current_user: dict = Depends(_get_current_user)
@@ -201,7 +202,7 @@ async def get_news_list(
         raise HTTPException(status_code=500, detail=f"获取新闻列表失败: {str(e)}")
 
 
-@router.get("/intel/potential", response_model=BaseResponse)
+@router.get("/intel/potential", response_model=BaseResponse, dependencies=[Depends(require_vip(1))])
 async def get_potential_news(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     limit: int = Query(2, description="返回新闻卡片数量", ge=1, le=10),
@@ -223,7 +224,7 @@ async def get_potential_news(
         raise HTTPException(status_code=500, detail=f"获取潜伏新闻失败: {str(e)}")
 
 
-@router.get("/intel/limit-stocks", response_model=BaseResponse)
+@router.get("/intel/limit-stocks", response_model=BaseResponse, dependencies=[Depends(require_vip(1))])
 async def get_news_limit_stocks(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     group_limit: int = Query(8, description="返回分组数量", ge=1, le=20),
@@ -349,7 +350,7 @@ async def get_top_negative_news(
         raise HTTPException(status_code=500, detail=f"获取消极TOP新闻失败: {str(e)}")
 
 
-@router.get("/ai-overview", response_model=BaseResponse)
+@router.get("/ai-overview", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
 async def get_ai_overview(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
@@ -374,7 +375,7 @@ async def get_ai_overview(
         raise HTTPException(status_code=500, detail=f"获取AI分析数据失败: {str(e)}")
 
 
-@router.post("/ai-overview/generate", response_model=BaseResponse)
+@router.post("/ai-overview/generate", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
 async def generate_ai_overview(current_user: dict = Depends(_get_current_user)):
     """强制重新调用大模型生成当天的 AI 深度分析报告"""
     try:
@@ -400,7 +401,7 @@ async def generate_ai_overview(current_user: dict = Depends(_get_current_user)):
         raise HTTPException(status_code=500, detail=f"强制生成AI分析数据失败: {str(e)}")
 
 
-@router.get("/expected-hotspots", response_model=BaseResponse)
+@router.get("/expected-hotspots", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
 async def get_expected_hotspots(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     days_ahead: int = Query(60, description="向前看几天的事件范围", ge=1, le=180),

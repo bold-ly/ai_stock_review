@@ -21,6 +21,8 @@ from api.routes import (
     sentiment_limit_switch, theme_rotation, macro, theme_promotion_board,
     hot_tomorrow, admin
 )
+from fastapi import Depends
+from api.dependencies import require_vip, get_current_user
 from core.config import settings
 from core.limiter import limiter
 from models.common import BaseResponse
@@ -269,7 +271,7 @@ logger.info("限流中间件已配置 (登录5次/分钟, 注册3次/分钟)")
 app.include_router(intraday.router, prefix="/api/v1/intraday", tags=["分时数据"])
 app.include_router(market.router, prefix="/api/v1/market", tags=["市场数据"])
 app.include_router(sentiment.router, prefix="/api/v1/sentiment", tags=["市场情绪"])
-app.include_router(sentiment_limit_switch.router, prefix="/api/v1/sentiment-limit-switch", tags=["涨停情绪与切换"])
+app.include_router(sentiment_limit_switch.router, prefix="/api/v1/sentiment-limit-switch", tags=["涨停情绪与切换"], dependencies=[Depends(require_vip(3))])
 app.include_router(limit_board.router, prefix="/api/v1/limit-board", tags=["涨停板"])
 app.include_router(hot_sectors.router, prefix="/api/v1/hot-sectors", tags=["热点板块"])
 app.include_router(volume.router, prefix="/api/v1/volume", tags=["成交额"])
@@ -282,22 +284,23 @@ app.include_router(core_leader.router, prefix="/api/v1/core-leader", tags=["核�
 app.include_router(popularity.router, prefix="/api/v1/popularity", tags=["人气排行"])
 app.include_router(lhb.router, prefix="/api/v1/lhb", tags=["龙虎榜"])
 app.include_router(lhb_yyb.router, prefix="/api/v1/lhb", tags=["龙虎榜"])
-app.include_router(daily_funds.router, prefix="/api/v1/daily-funds", tags=["每日资金"])
-app.include_router(news_cycle.router, prefix="/api/v1/news-cycle", tags=["新闻周期"])
+app.include_router(daily_funds.router, prefix="/api/v1/daily-funds", tags=["每日资金"], dependencies=[Depends(require_vip(1))])
+app.include_router(news_cycle.router, prefix="/api/v1/news-cycle", tags=["新闻周期"], dependencies=[Depends(require_vip(2))])
 app.include_router(anomaly.router, prefix="/api/v1/anomaly", tags=["严重异动监控"])
-app.include_router(fund_direction.router, prefix="/api/v1/capital", tags=["游资板块方向"])
+app.include_router(fund_direction.router, prefix="/api/v1/capital", tags=["游资板块方向"], dependencies=[Depends(require_vip(3))])
 app.include_router(capital.router, prefix="/api/v1/capital", tags=["上榜统计"])
-app.include_router(index_hot_money.router, prefix="/api/v1/index-hot-money", tags=["游资市场总涨幅"])
+app.include_router(index_hot_money.router, prefix="/api/v1/index-hot-money", tags=["游资市场总涨幅"], dependencies=[Depends(require_vip(3))])
 app.include_router(sh_index.router, prefix="/api/v1/sh-index", tags=["上证指数"])
-app.include_router(theme_echelon.router, prefix="/api/v1/theme/echelon", tags=["题材梯队"])
+app.include_router(theme_echelon.router, prefix="/api/v1/theme/echelon", tags=["题材梯队"], dependencies=[Depends(require_vip(2))])
 app.include_router(theme_trend.router, prefix="/api/v1/theme-trend", tags=["题材趋势"])
-app.include_router(theme_rotation.router, prefix="/api/v1/theme-rotation", tags=["精选板块轮动"])
+app.include_router(theme_rotation.router, prefix="/api/v1/theme-rotation", tags=["精选板块轮动"], dependencies=[Depends(require_vip(2))])
 app.include_router(macro.router, prefix="/api/v1/macro", tags=["宏观数据"])
-app.include_router(hot_sector_growth.router, prefix="/api/v1/hot-sector-growth", tags=["热点板块涨幅"])
+app.include_router(hot_sector_growth.router, prefix="/api/v1/hot-sector-growth", tags=["热点板块涨幅"], dependencies=[Depends(require_vip(1))])
 app.include_router(
     theme_promotion_board.router,
     prefix="/api/v1/theme-promotion-board",
     tags=["多题材连板晋级看板"],
+    dependencies=[Depends(require_vip(3))]
 )
 app.include_router(theme_search.router, prefix="/api/v1/theme", tags=["题材搜索"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
@@ -305,7 +308,7 @@ app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅�
 app.include_router(hot_tomorrow.router, prefix="/api/v1/hot", tags=["热点"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
 from api.routes import industry_chain
-app.include_router(industry_chain.router, prefix="/api/v1/industry-chain", tags=["产业链图谱"])
+app.include_router(industry_chain.router, prefix="/api/v1/industry-chain", tags=["产业链图谱"], dependencies=[Depends(require_vip(3))])
 
 logger.info("所有API路由已注册")
 

@@ -130,7 +130,6 @@
         </div>
       </div>
     </section>
-    </LockOverlay>
   </div>
 </template>
 

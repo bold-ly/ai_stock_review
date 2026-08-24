@@ -171,7 +171,11 @@ service.interceptors.response.use(
         }
         case 403:
           if (backendMsg === 'VIP_RESTRICTED') {
-            return Promise.reject(error)
+            return Promise.resolve({
+              success: true,
+              data: [],
+              message: 'VIP_RESTRICTED'
+            })
           }
           message = '拒绝访问'
           break

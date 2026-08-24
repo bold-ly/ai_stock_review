@@ -1,4 +1,5 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from api.dependencies import require_vip
 from stock_ai_system.db_manager_async import get_async_db
 import logging
 from typing import Optional
@@ -6,7 +7,7 @@ from typing import Optional
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-@router.get("/tomorrow")
+@router.get("/tomorrow", dependencies=[Depends(require_vip(3))])
 async def get_hot_tomorrow_news(date: Optional[str] = None):
     """
     获取“明天炒什么”数据
@@ -28,7 +29,7 @@ async def get_hot_tomorrow_news(date: Optional[str] = None):
             "data": []
         }
 
-@router.get("/ths/stocks")
+@router.get("/ths/stocks", dependencies=[Depends(require_vip(3))])
 async def get_ths_stocks(type: str = 'hour', limit: int = 50, date: Optional[str] = None):
     """
     获取同花顺热点股票排行
@@ -50,7 +51,7 @@ async def get_ths_stocks(type: str = 'hour', limit: int = 50, date: Optional[str
             "data": []
         }
 
-@router.get("/ths/sectors")
+@router.get("/ths/sectors", dependencies=[Depends(require_vip(3))])
 async def get_ths_sectors(limit: int = 20, date: Optional[str] = None):
     """
     获取同花顺热门板块排行

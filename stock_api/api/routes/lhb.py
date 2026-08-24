@@ -1,7 +1,8 @@
 """
 龙虎榜 API 路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
+from api.dependencies import require_vip
 from typing import Optional
 from pydantic import Field
 from models.common import BaseResponse
@@ -14,7 +15,7 @@ class LhbResponse(BaseResponse):
     code: int = Field(200, description="业务状态码")
 
 
-@router.get("/stats", response_model=LhbResponse)
+@router.get("/stats", response_model=LhbResponse, dependencies=[Depends(require_vip(1))])
 async def get_lhb_stats(
     date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)")
 ):
@@ -77,7 +78,7 @@ async def get_lhb_stats(
         raise HTTPException(status_code=500, detail=f"获取龙虎榜统计数据失败: {str(e)}")
 
 
-@router.get("/list", response_model=LhbResponse)
+@router.get("/list", response_model=LhbResponse, dependencies=[Depends(require_vip(1))])
 async def get_lhb_list(
     date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
     page: int = Query(1, description="当前页码", ge=1),
@@ -138,7 +139,7 @@ async def get_lhb_list(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取龙虎榜列表数据失败: {str(e)}")
 
-@router.get("/bias-trend", response_model=BaseResponse)
+@router.get("/bias-trend", response_model=BaseResponse, dependencies=[Depends(require_vip(1))])
 async def get_bias_trend(
     endDate: Optional[str] = Query(None, description="截止日期(YYYY-MM-DD)"),
     days: int = Query(30, description="向前的交易日数量")
