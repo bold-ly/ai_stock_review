@@ -144,7 +144,27 @@ class AsyncDatabaseManager:
                             )
                             logger.info("已添加 market_volume_data.north_trend_json 列")
                     except Exception as e:
-                        logger.warning(f"ALTER TABLE 检查失败: {e}")
+                        logger.warning(f"ALTER TABLE 检查失败 (market_volume_data): {e}")
+
+                    # 迁移: 为 users 表添加 7 天试用特权控制列
+                    try:
+                        await cursor.execute(
+                            "SELECT COUNT(*) as cnt FROM information_schema.COLUMNS "
+                            "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='users' "
+                            "AND COLUMN_NAME='trial_vip_level'", 
+                            (self.config['database'],)
+                        )
+                        res = await cursor.fetchone()
+                        if res and res['cnt'] == 0:
+                            await cursor.execute(
+                                "ALTER TABLE users "
+                                "ADD COLUMN trial_vip_level TINYINT DEFAULT 0 COMMENT '试用VIP等级，用于7天全功能体验' AFTER vip_expire_at, "
+                                "ADD COLUMN trial_expire_at DATETIME NULL COMMENT '试用特权到期时间' AFTER trial_vip_level, "
+                                "ADD COLUMN trial_claimed TINYINT(1) DEFAULT 0 COMMENT '防薅羊毛标记：0未体验，1已体验' AFTER trial_expire_at"
+                            )
+                            logger.info("已添加 users 试用权限控制列 (trial_vip_level, trial_expire_at, trial_claimed)")
+                    except Exception as e:
+                        logger.warning(f"ALTER TABLE 检查失败 (users): {e}")
                 await conn.commit()
             return True
         except Exception as e:
@@ -629,10 +649,14 @@ class AsyncDatabaseManager:
                 password_hash VARCHAR(255) NOT NULL,
                 vip_level TINYINT DEFAULT 0 COMMENT '0=普通用户 1=VIP1 2=VIP2 3=VIP3 4=SVIP',
                 vip_expire_at DATETIME NULL COMMENT '会员到期时间',
+                trial_vip_level TINYINT DEFAULT 0 COMMENT '试用VIP等级，用于7天全功能体验',
+                trial_expire_at DATETIME NULL COMMENT '试用特权到期时间',
+                trial_claimed TINYINT(1) DEFAULT 0 COMMENT '防薅羊毛标记：0未体验，1已体验',
                 is_active TINYINT(1) DEFAULT 1 COMMENT '1=激活 0=禁用',
                 failed_attempts TINYINT DEFAULT 0 COMMENT '连续登录失败次数',
                 locked_until DATETIME NULL COMMENT '锁定截止时间',
                 last_login_at DATETIME NULL COMMENT '最后登录时间',
+                session_id VARCHAR(100) DEFAULT NULL COMMENT '当前活动的会话ID',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_username (username),
@@ -834,6 +858,7 @@ class AsyncDatabaseManager:
 
         # ALTER TABLE 兼容迁移（静默忽略已存在的列）
         alter_statements = [
+            "ALTER TABLE users ADD COLUMN session_id VARCHAR(100) DEFAULT NULL COMMENT '当前活动的会话ID'",
             "ALTER TABLE hot_sectors ADD COLUMN concept_code VARCHAR(20) AFTER sector_name",
             "ALTER TABLE hot_sectors ADD COLUMN `rank` INT AFTER stock_count",
             "ALTER TABLE hot_sectors ADD COLUMN up_count INT AFTER `rank`",
@@ -3220,14 +3245,14 @@ class AsyncDatabaseManager:
             return False
 
 
-    async def record_login(self, username: str) -> bool:
-        """记录最后登录时间"""
+    async def record_login(self, username: str, session_id: str = None) -> bool:
+        """记录最后登录时间及会话ID"""
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor() as cursor:
                     await cursor.execute(
-                        "UPDATE users SET last_login_at = NOW() WHERE username = %s",
-                        (username,),
+                        "UPDATE users SET last_login_at = NOW(), session_id = %s WHERE username = %s",
+                        (session_id, username),
                     )
                 await conn.commit()
             return True

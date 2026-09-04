@@ -7,24 +7,35 @@ from services.vip_service import VipService
 _bearer = HTTPBearer()
 auth_service = AuthService()
 
-async def get_username_from_token(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) -> str:
-    """路由层：从 HTTP 请求头解析 Token"""
+async def get_token_payload(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) -> dict:
+    """路由层：从 HTTP 请求头解析 Token Payload"""
     payload = decode_access_token(credentials.credentials)
     if not payload or not payload.get("sub"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="无效或已过期的令牌",
         )
-    return payload.get("sub")
+    return payload
 
-async def get_current_user(username: str = Depends(get_username_from_token)) -> dict:
-    """路由层：获取当前用户模型"""
+async def get_current_user(payload: dict = Depends(get_token_payload)) -> dict:
+    """路由层：获取当前用户模型并校验多设备单点登录"""
+    username = payload.get("sub")
     user = await auth_service.get_current_user(username)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="用户不存在或已被删除",
         )
+        
+    token_session_id = payload.get("session_id")
+    db_session_id = user.get("session_id")
+    
+    if db_session_id and token_session_id != db_session_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="您的账号已在其他设备登录，请重新登录",
+        )
+        
     return user
 
 async def get_effective_vip_level(current_user: dict = Depends(get_current_user)) -> int:

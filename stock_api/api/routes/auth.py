@@ -109,11 +109,22 @@ async def refresh_access_token(req: RefreshTokenRequest):
         
     username = payload.get("sub")
     user_id = payload.get("user_id")
+    token_session_id = payload.get("session_id")
+    
     if not username or not user_id:
         raise HTTPException(status_code=401, detail="无效的令牌内容")
         
-    # 生成新的 access token
-    new_access_token = create_access_token(data={"sub": username, "user_id": user_id})
+    # 校验 session_id 以维持单设备登录状态
+    user = await auth_service.get_current_user(username)
+    if not user:
+        raise HTTPException(status_code=401, detail="用户不存在")
+        
+    db_session_id = user.get("session_id")
+    if db_session_id and token_session_id != db_session_id:
+        raise HTTPException(status_code=401, detail="您的账号已在其他设备登录，请重新登录")
+        
+    # 生成新的 access token（保持相同的 session_id）
+    new_access_token = create_access_token(data={"sub": username, "user_id": user_id, "session_id": token_session_id})
     return BaseResponse(
         success=True,
         message="刷新成功",

@@ -110,7 +110,7 @@
     <el-dialog
       v-model="dialogVisible"
       :title="dialogTitle"
-      width="700px"
+      width="850px"
       class="echelon-dialog"
       destroy-on-close
     >
@@ -130,10 +130,10 @@
               >
                 <div class="card-header">
                   <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
-                </div>
-                <div class="card-reason">
-                  <span class="reason-text">{{ stock.reason }}</span>
-                  <span class="zt-stat">[{{ stock.ztStat }}]</span>
+                  <div class="card-reason">
+                    <span class="reason-text">{{ stock.reason }}</span>
+                    <span class="zt-stat">[{{ stock.ztStat }}]</span>
+                  </div>
                 </div>
                 <div class="card-footer">
                   <span class="time">{{ stock.firstSealTime }}</span>
@@ -741,22 +741,97 @@ defineExpose({ refreshData: fetchData })
 }
 
 /* Dialog Styles */
-.echelon-dialog :deep(.el-dialog__body) { padding: 10px 20px 20px; }
-.dialog-total { font-size: 14px; font-weight: bold; margin-bottom: 12px; }
-.dialog-content { max-height: 60vh; overflow-y: auto; padding-right: 8px; }
-.dialog-content::-webkit-scrollbar { width: 6px; }
-.dialog-content::-webkit-scrollbar-thumb { background: var(--dash-grid-border); border-radius: 4px; }
-.dialog-content::-webkit-scrollbar-track { background: transparent; }
-.stock-group { margin-bottom: 16px; }
-.group-title { background-color: var(--theme-color, #f56c6c); color: white; display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; margin-bottom: 8px; }
-.stock-cards { display: flex; flex-direction: column; gap: 8px; }
-.stock-card { border: 1px solid var(--theme-color, #f56c6c); border-radius: 4px; padding: 8px 12px; cursor: pointer; transition: all 0.2s; background-color: var(--card-bg-color); }
-.stock-card:hover { background-color: var(--dash-tab-bg); box-shadow: 0 2px 8px var(--theme-shadow, rgba(245, 108, 108, 0.2)); }
-.card-header .stock-info { font-size: 14px; font-weight: bold; color: var(--theme-color, #f56c6c); }
-.card-reason { margin: 6px 0; font-size: 12px; line-height: 1.4; }
-.reason-text { color: var(--dash-link); }
-.zt-stat { color: var(--theme-color, #f56c6c); font-weight: bold; margin-left: 4px; }
-.card-footer { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dash-text-label); }
+.echelon-dialog :deep(.el-dialog__body) {
+  padding: 10px 20px 20px;
+}
+.dialog-total {
+  font-size: 18px;
+  font-weight: bold;
+  margin-bottom: 16px;
+  color: var(--text-color-primary);
+}
+.dialog-content {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+/* 自定义滚动条 */
+.dialog-content::-webkit-scrollbar {
+  width: 6px;
+}
+.dialog-content::-webkit-scrollbar-thumb {
+  background: var(--dash-grid-border);
+  border-radius: 4px;
+}
+.dialog-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.stock-group {
+  margin-bottom: 20px;
+}
+.group-title {
+  background-color: var(--theme-color, #f56c6c);
+  color: white;
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 16px;
+  font-weight: bold;
+  margin-bottom: 12px;
+}
+.stock-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stock-card {
+  border: 1px solid var(--theme-color, #f56c6c);
+  border-radius: 6px;
+  padding: 12px 16px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background-color: var(--card-bg-color);
+}
+.stock-card:hover {
+  background-color: var(--dash-tab-bg);
+  box-shadow: 0 2px 8px var(--theme-shadow, rgba(245, 108, 108, 0.2));
+}
+.stock-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.stock-card .card-header .stock-info {
+  font-size: 18px;
+  font-weight: bold;
+  color: var(--theme-color, #f56c6c);
+  flex: 1;
+}
+.stock-card .card-reason {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: right;
+  flex-shrink: 0;
+}
+.reason-text {
+  color: var(--dash-link);
+}
+.zt-stat {
+  color: var(--theme-color, #f56c6c);
+  font-weight: bold;
+  margin-left: 4px;
+}
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+  color: var(--dash-text-label);
+  margin-top: 14px;
+}
 .card-footer .time { color: var(--text-color-primary); }
 .card-footer .price { font-weight: bold; color: var(--text-color-primary); }
 .card-footer .value { color: var(--text-color-primary); }

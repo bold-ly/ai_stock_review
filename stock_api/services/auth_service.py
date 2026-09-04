@@ -3,6 +3,7 @@
 提供用户注册、登录、信息查询等业务逻辑
 """
 import logging
+import uuid
 from datetime import datetime, date
 from typing import Optional, Dict, Any
 
@@ -164,13 +165,14 @@ class AuthService:
             return {"success": False, "message": "账号已被禁用"}
 
         # 5. 登录成功 → 重置失败计数和锁定状态
+        session_id = uuid.uuid4().hex
         await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
-        await self._db.record_login(user["username"])
+        await self._db.record_login(user["username"], session_id)
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         # 6. 生成 JWT
-        access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
-        refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"]})
+        access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
+        refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
 
         # 7. 构造用户信息
         vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
@@ -308,12 +310,13 @@ class AuthService:
                 }
 
         # 4. 登录成功
+        session_id = uuid.uuid4().hex
         await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
-        await self._db.record_login(user["username"])
+        await self._db.record_login(user["username"], session_id)
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
-        access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"]})
-        refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"]})
+        access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
+        refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
 
         vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
         user_response = {
@@ -365,6 +368,7 @@ class AuthService:
             "avatar": user.get("avatar", ""),
             "ai_quota_used": user.get("ai_quota_used", 0),
             "ai_quota_date": str(user.get("ai_quota_date")) if user.get("ai_quota_date") else None,
+            "session_id": user.get("session_id"),
         }
 
     # ── 获取会员信息 ──────────────────────────────────────
