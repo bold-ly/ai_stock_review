@@ -37,17 +37,9 @@ class VipService:
         if current_user.get("is_admin"):
             return 99
             
-        # 2. 普通用户逻辑
-        base_level = 0
-        expire_str = current_user.get("vip_expire_at")
-        
-        if expire_str:
-            try:
-                expire_dt = datetime.fromisoformat(str(expire_str)[:19])
-                if datetime.now() < expire_dt:
-                    base_level = current_user.get("vip_level", 0)
-            except Exception:
-                pass
+        # 2. 从 auth_service 获取的 current_user 已经包含了试用期提权
+        # 且已在 _build_user_response 内部处理了过期降级逻辑，因此直接复用即可
+        base_level = current_user.get("vip_level", 0)
             
         # 3. 休市日提权业务规则
         if not await cls.is_trading_day_cached():

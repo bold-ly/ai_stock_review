@@ -4,21 +4,11 @@
 """
 import logging
 import uuid
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any
 
 from core.security import hash_password, verify_password, create_access_token, create_refresh_token
 from stock_ai_system.db_manager_async import get_async_db
-
-logger = logging.getLogger(__name__)
-
-# ── 登录安全配置 ──────────────────────────────────────────
-
-MAX_FAILED_ATTEMPTS = 5       # 连续失败多少次后锁定
-LOCK_DURATION_MINUTES = 15    # 锁定时长（分钟）
-LONG_LOCK_ATTEMPTS = 10       # 连续失败超过此次数，延长锁定
-LONG_LOCK_DURATION_MINUTES = 60  # 延长锁定时长（分钟）
-
 # ── 会员等级映射 ──────────────────────────────────────────
 
 VIP_LEVEL_MAP = {
@@ -38,6 +28,15 @@ VIP_RIGHTS_MAP = {
     3: {"pages": "首页、新闻、题材、情绪、热点、数据看板、涨停复盘、游资龙虎榜、板块轮动", "market": "实时无延迟"},
     4: {"pages": "全部页面无限制", "market": "极速版无延迟"},
 }
+
+logger = logging.getLogger(__name__)
+
+# ── 登录安全配置 ──────────────────────────────────────────
+
+MAX_FAILED_ATTEMPTS = 5       # 连续失败多少次后锁定
+LOCK_DURATION_MINUTES = 15    # 锁定时长（分钟）
+LONG_LOCK_ATTEMPTS = 10       # 连续失败超过此次数，延长锁定
+LONG_LOCK_DURATION_MINUTES = 60  # 延长锁定时长（分钟）
 
 # ── 会员方案 ──────────────────────────────────────────────
 
@@ -80,6 +79,77 @@ class AuthService:
     def _db(self):
         return get_async_db()
 
+    # ── 试用特权与通用响应封装 ──────────────────────────
+
+    async def _auto_grant_trial_if_eligible(self, user: dict) -> dict:
+        """检查并自动发放 7 天 SVIP 全功能试用特权（针对 VIP0/VIP1 且未领取过试用的用户）"""
+        if user.get("trial_claimed", 0) == 0 and user.get("vip_level", 0) <= 1:
+            trial_expire = datetime.utcnow() + timedelta(days=7)
+            trial_updates = {
+                "trial_vip_level": 3,
+                "trial_expire_at": trial_expire.strftime("%Y-%m-%d %H:%M:%S"),
+                "trial_claimed": 1
+            }
+            await self._db.update_user(user["username"], trial_updates)
+            user.update(trial_updates)
+            logger.info(f"已为用户 {user['username']} 自动发放 7 天 SVIP 试用特权")
+        return user
+
+    def _build_user_response(self, user: dict) -> dict:
+        """统一封装返回前端的用户信息模型，包含试用期动态提权和降级决议"""
+        now = datetime.utcnow()
+        # 1. 原始基础会员等级
+        base_vip_level = user.get("vip_level", 0)
+        vip_expire_at = user.get("vip_expire_at")
+        if vip_expire_at:
+            if isinstance(vip_expire_at, str):
+                try:
+                    vip_expire_at = datetime.fromisoformat(vip_expire_at[:19])
+                except Exception:
+                    pass
+            if isinstance(vip_expire_at, datetime) and now >= vip_expire_at:
+                base_vip_level = 0
+
+        # 2. 试用权限检查与提权
+        trial_vip_level = user.get("trial_vip_level", 0)
+        trial_expire_at = user.get("trial_expire_at")
+        is_trialing = False
+        effective_vip_level = base_vip_level
+
+        if trial_expire_at:
+            if isinstance(trial_expire_at, str):
+                try:
+                    trial_expire_at = datetime.fromisoformat(trial_expire_at[:19])
+                except Exception:
+                    pass
+            if isinstance(trial_expire_at, datetime) and now < trial_expire_at and trial_vip_level > base_vip_level:
+                effective_vip_level = trial_vip_level
+                is_trialing = True
+
+        vip_info = VIP_LEVEL_MAP.get(effective_vip_level, VIP_LEVEL_MAP.get(0, {}))
+
+        return {
+            "id": user["id"],
+            "username": user["username"],
+            "phone": user.get("phone", ""),
+            "email": user.get("email", ""),
+            "vip_level": effective_vip_level,           # 动态计算后的有效等级
+            "original_vip_level": base_vip_level,       # 保留原始等级供前端特殊展示
+            "vip_name": vip_info.get("name", "VIP0"),
+            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
+            "is_trialing": is_trialing,
+            "trial_expire_at": str(user.get("trial_expire_at")) if user.get("trial_expire_at") else None,
+            "is_active": bool(user.get("is_active", 1)),
+            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+            "is_admin": bool(user.get("is_admin", 0)),
+            "role": user.get("role", "user"),
+            "nickname": user.get("nickname", ""),
+            "avatar": user.get("avatar", ""),
+            "ai_quota_used": user.get("ai_quota_used", 0),
+            "ai_quota_date": str(user.get("ai_quota_date")) if user.get("ai_quota_date") else None,
+            "session_id": user.get("session_id"),
+        }
+
     # ── 注册 ──────────────────────────────────────────────
 
     async def register(self, username: str, password: str,
@@ -87,7 +157,7 @@ class AuthService:
                        email: Optional[str] = None,
                        invite_code: Optional[str] = None,
                        ip_address: Optional[str] = None) -> Dict[str, Any]:
-        """用户注册"""
+        """用户注册（自动发放 7 天试用）"""
         # 1. 检查用户名是否已存在
         existing = await self._db.get_user_by_username(username)
         if existing:
@@ -113,9 +183,17 @@ class AuthService:
         if not user_id:
             return {"success": False, "message": "注册失败，请稍后重试"}
 
-        await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
+        # 新用户自动发放 7 天试用
+        trial_expire = datetime.utcnow() + timedelta(days=7)
+        trial_updates = {
+            "trial_vip_level": 3,
+            "trial_expire_at": trial_expire.strftime("%Y-%m-%d %H:%M:%S"),
+            "trial_claimed": 1
+        }
+        await self._db.update_user(username, trial_updates)
 
-        logger.info(f"新用户注册成功: {username} (id={user_id})")
+        await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
+        logger.info(f"新用户注册成功并已激活 7 天试用: {username} (id={user_id})")
 
         return {
             "success": True,
@@ -123,7 +201,7 @@ class AuthService:
             "user_id": user_id,
         }
 
-    # ── 登录 ──────────────────────────────────────────────
+    # ── 密码登录 ──────────────────────────────────────────
 
     async def login(self, username: str, password: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
         """用户登录，成功返回 token 和用户信息"""
@@ -174,23 +252,9 @@ class AuthService:
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
         refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
 
-        # 7. 构造用户信息
-        vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
-        user_response = {
-            "id": user["id"],
-            "username": user["username"],
-            "phone": user.get("phone", ""),
-            "email": user.get("email", ""),
-            "vip_level": user.get("vip_level", 0),
-            "vip_name": vip_info["name"],
-            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
-            "is_active": bool(user.get("is_active", 1)),
-            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
-            "is_admin": bool(user.get("is_admin", 0)),
-            "role": user.get("role", "user"),
-            "nickname": user.get("nickname", ""),
-            "avatar": user.get("avatar", ""),
-        }
+        # 7. 自动发放试用特权（符合条件老用户）并构造统一用户信息
+        user = await self._auto_grant_trial_if_eligible(user)
+        user_response = self._build_user_response(user)
 
         logger.info(f"用户登录成功: {username}")
 
@@ -207,10 +271,8 @@ class AuthService:
         import random
         import os
         import json
-        import requests
-        from datetime import datetime, timedelta
         
-        # 1. 频控校验 (1分钟内发过不能再发，这里可以设置更严格)
+        # 1. 频控校验 (1分钟内发过不能再发)
         recent_count = await self._db.get_recent_sms_count(phone, minutes=1)
         if recent_count > 0:
             return {"success": False, "message": "请求过于频繁，请稍后再试"}
@@ -242,7 +304,6 @@ class AuthService:
         }
         
         try:
-            # 异步请求或在线程中同步请求（这里简单用 requests，实际生产建议 httpx）
             import httpx
             async with httpx.AsyncClient() as client:
                 res = await client.post(url, data=payload, timeout=5.0)
@@ -258,12 +319,9 @@ class AuthService:
 
     async def login_by_sms(self, phone: str, code: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
         """验证码登录/自动注册"""
-        import uuid
-        
         # 1. 校验验证码
         is_valid = await self._db.get_and_use_sms_code(phone, code)
         if not is_valid:
-            # 万能验证码调试用（可选，视环境而定）
             import os
             if os.getenv("DEBUG", "false").lower() == "true" and code == "123456":
                 pass
@@ -278,7 +336,6 @@ class AuthService:
             # 自动注册
             username = f"user_{phone}"
             nickname = f"用户_{phone[-4:]}"
-            # 生成随机密码哈希
             random_pwd = str(uuid.uuid4())
             pwd_hash = hash_password(random_pwd)
             
@@ -290,6 +347,16 @@ class AuthService:
             )
             if not user_id:
                 return {"success": False, "message": "注册失败，请稍后重试"}
+            
+            # 新用户自动发放 7 天试用
+            trial_expire = datetime.utcnow() + timedelta(days=7)
+            trial_updates = {
+                "trial_vip_level": 3,
+                "trial_expire_at": trial_expire.strftime("%Y-%m-%d %H:%M:%S"),
+                "trial_claimed": 1
+            }
+            await self._db.update_user(username, trial_updates)
+
             await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
             user = await self._db.get_user_by_phone(phone)
 
@@ -318,22 +385,9 @@ class AuthService:
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
         refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
 
-        vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
-        user_response = {
-            "id": user["id"],
-            "username": user["username"],
-            "phone": user.get("phone", ""),
-            "email": user.get("email", ""),
-            "vip_level": user.get("vip_level", 0),
-            "vip_name": vip_info["name"],
-            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
-            "is_active": bool(user.get("is_active", 1)),
-            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
-            "is_admin": bool(user.get("is_admin", 0)),
-            "role": user.get("role", "user"),
-            "nickname": user.get("nickname", ""),
-            "avatar": user.get("avatar", ""),
-        }
+        # 5. 老用户自动试用发放 + 统一响应
+        user = await self._auto_grant_trial_if_eligible(user)
+        user_response = self._build_user_response(user)
 
         logger.info(f"短信登录成功: {phone}")
 
@@ -347,31 +401,13 @@ class AuthService:
     # ── 获取当前用户 ──────────────────────────────────────
 
     async def get_current_user(self, username: str) -> Optional[Dict[str, Any]]:
-        """根据用户名获取用户信息"""
+        """根据用户名获取用户信息（复用 _build_user_response）"""
         user = await self._db.get_user_by_username(username)
         if not user:
             return None
-        vip_info = VIP_LEVEL_MAP.get(user.get("vip_level", 0), VIP_LEVEL_MAP[0])
-        return {
-            "id": user["id"],
-            "username": user["username"],
-            "phone": user.get("phone", ""),
-            "email": user.get("email", ""),
-            "vip_level": user.get("vip_level", 0),
-            "vip_name": vip_info["name"],
-            "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
-            "is_active": bool(user.get("is_active", 1)),
-            "created_at": str(user.get("created_at")) if user.get("created_at") else None,
-            "is_admin": bool(user.get("is_admin", 0)),
-            "role": user.get("role", "user"),
-            "nickname": user.get("nickname", ""),
-            "avatar": user.get("avatar", ""),
-            "ai_quota_used": user.get("ai_quota_used", 0),
-            "ai_quota_date": str(user.get("ai_quota_date")) if user.get("ai_quota_date") else None,
-            "session_id": user.get("session_id"),
-        }
+        return self._build_user_response(user)
 
-    # ── 获取会员信息 ──────────────────────────────────────
+    # ── 用户信息与密码修改 ──────────────────────────────
 
     async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
         """更新用户信息（例如更新电话、邮箱、昵称、头像）"""
@@ -395,53 +431,47 @@ class AuthService:
 
         return {"success": True, "message": "修改密码成功"}
 
+    # ── 获取会员中心信息 ──────────────────────────────────
+
     async def get_member_info(self, username: str) -> Dict[str, Any]:
-        """获取用户会员信息（含权益）"""
+        """获取用户会员信息及权益（复用 _build_user_response）"""
         user = await self._db.get_user_by_username(username)
         if not user:
             return {"success": False, "message": "用户不存在"}
 
-        vip_level = user.get("vip_level", 0)
-        vip_info = VIP_LEVEL_MAP.get(vip_level, VIP_LEVEL_MAP[0])
-        rights = VIP_RIGHTS_MAP.get(vip_level, VIP_RIGHTS_MAP[0])
+        user_resp = self._build_user_response(user)
+        vip_level = user_resp["vip_level"]
+        vip_info = VIP_LEVEL_MAP.get(vip_level, VIP_LEVEL_MAP.get(0, {}))
+        rights = VIP_RIGHTS_MAP.get(vip_level, VIP_RIGHTS_MAP.get(0, []))
 
-        # 格式化手机号（脱敏）
-        phone = user.get("phone", "") or ""
+        # 格式化手机号脱敏
+        phone = user_resp["phone"] or ""
         if len(phone) == 11:
             phone = phone[:3] + "****" + phone[7:]
 
-        # 格式化会员有效期
-        expire_at = user.get("vip_expire_at")
-        if expire_at:
-            if isinstance(expire_at, (date, datetime)):
-                validity = expire_at.strftime("%Y-%m-%d")
-            else:
-                validity = str(expire_at)[:10]
-        else:
-            validity = "无"
+        validity = "永久"
+        if user_resp.get("is_trialing") and user_resp.get("trial_expire_at"):
+            validity = str(user_resp["trial_expire_at"])[:10]
+        elif user_resp.get("vip_expire_at"):
+            validity = str(user_resp["vip_expire_at"])[:10]
 
-        # 格式化注册时间
-        created_at = user.get("created_at")
-        if created_at:
-            if isinstance(created_at, (date, datetime)):
-                register_time = created_at.strftime("%Y-%m-%d")
-            else:
-                register_time = str(created_at)[:10]
-        else:
-            register_time = ""
+        register_time = str(user_resp["created_at"])[:10] if user_resp.get("created_at") else ""
 
         return {
             "success": True,
             "data": {
                 "phone": phone or "未绑定",
                 "vip_level": vip_level,
-                "vip_name": vip_info["name"],
-                "status_text": vip_info["status"],
-                "user_level": vip_info["user_level"],
+                "original_vip_level": user_resp.get("original_vip_level", 0),
+                "vip_name": user_resp["vip_name"],
+                "status_text": vip_info.get("status", ""),
+                "user_level": vip_info.get("user_level", ""),
                 "validity": validity,
-                "email": user.get("email", "") or "未绑定",
+                "email": user_resp["email"] or "未绑定",
                 "register_time": register_time,
                 "current_rights": rights,
+                "is_trialing": user_resp.get("is_trialing", False),
+                "trial_expire_at": user_resp.get("trial_expire_at")
             },
         }
 
@@ -455,19 +485,16 @@ class AuthService:
 
     async def redeem_cdk(self, username: str, code: str) -> Dict[str, Any]:
         """用户核销卡密"""
-        # 1. 查卡密
         cdk = await self._db.get_cdk_by_code(code)
         if not cdk:
             return {"success": False, "message": "无效的卡密"}
         if cdk.get("is_used"):
             return {"success": False, "message": "该卡密已被使用"}
         
-        # 2. 查用户
         user = await self._db.get_user_by_username(username)
         if not user:
             return {"success": False, "message": "用户不存在"}
             
-        # 3. 事务操作
         current_expire = user.get("vip_expire_at")
         success = await self._db.redeem_cdk_transaction(user["id"], username, cdk, current_expire)
         
@@ -479,10 +506,8 @@ class AuthService:
 
     async def generate_cdks(self, count: int, vip_level: int, duration_days: int) -> Dict[str, Any]:
         """后台生成卡密（应在路由层加管理员权限拦截）"""
-        import uuid
         generated_codes = []
         for _ in range(count):
-            # 简单生成: 随机去横杠UUID，截取一段
             code = uuid.uuid4().hex[:16].upper()
             await self._db.create_cdk(code, vip_level, duration_days)
             generated_codes.append(code)

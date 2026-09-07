@@ -36,6 +36,11 @@
         <el-dropdown trigger="click" @command="handleCommand">
           <div class="user-info">
             <span class="phone-number">{{ displayName }}</span>
+            <span v-if="userStore.userInfo?.vip_level > 0" class="top-vip-badge" :class="userStore.userInfo.is_trialing ? 'svip' : ''">
+              <el-icon><Trophy /></el-icon>
+              {{ userStore.userInfo.is_trialing ? 'SVIP(体验中)' : userStore.userInfo.vip_name }}
+            </span>
+
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
             <el-avatar v-if="userStore.userInfo?.avatar" :size="32" class="user-avatar" :src="userStore.userInfo.avatar" />
             <el-avatar v-else :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
@@ -282,4 +287,22 @@ const handleCommand = (command) => {
 :deep(.el-tooltip__trigger:focus-visible) {
   outline: none;
 }
+
+.top-vip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: bold;
+  margin-left: 8px;
+  background: linear-gradient(135deg, #e6d3a8, #d4b572);
+  color: #5c4510;
+}
+.top-vip-badge.svip {
+  background: linear-gradient(135deg, #ff9a9e, #fecfef);
+  color: #d81b60;
+}
 </style>
+

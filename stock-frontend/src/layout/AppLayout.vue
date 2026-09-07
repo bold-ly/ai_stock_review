@@ -48,6 +48,8 @@ import LockOverlay from '@/components/LockOverlay.vue'
 import { useMenu } from '@/composables/useMenu'
 import { useMobile } from '@/composables/useMobile'
 import { useUserStore } from '@/stores/user'
+import { ElNotification } from 'element-plus'
+
 
 const { collapsed } = useMenu()
 const { isMobile } = useMobile()
@@ -62,6 +64,43 @@ const isRouteLocked = computed(() => {
 })
 
 const currentRequiredVip = computed(() => route.meta.requiredVip || 0)
+
+const checkTrialNotification = () => {
+  if (!userStore.userInfo) return;
+  const { is_trialing, trial_expire_at } = userStore.userInfo;
+  const uid = userStore.userInfo.id;
+  
+  if (is_trialing) {
+    const hasSeenStart = localStorage.getItem(`trial_start_${uid}`);
+    if (!hasSeenStart) {
+      ElNotification({
+        title: '🎉 专属福利！',
+        message: '已为您自动开启 7 天 SVIP 全功能体验，快去探索吧！',
+        type: 'success',
+        duration: 8000,
+      });
+      localStorage.setItem(`trial_start_${uid}`, '1');
+    }
+  } else if (!is_trialing && trial_expire_at) {
+    const hasSeenEnd = localStorage.getItem(`trial_end_${uid}`);
+    if (!hasSeenEnd) {
+      const expiredDate = new Date(trial_expire_at.replace(/-/g, '/'));
+      const now = new Date();
+      if ((now - expiredDate) < 7 * 24 * 60 * 60 * 1000) {
+        ElNotification({
+          title: '⚠️ 体验结束提醒',
+          message: '您的 7 天 SVIP 体验已结束，已为您恢复原有功能权限。订阅 SVIP 即可永久解锁所有深度研报与高级图谱！',
+          type: 'warning',
+          duration: 0,
+        });
+        localStorage.setItem(`trial_end_${uid}`, '1');
+      }
+    }
+  }
+}
+
+watch(() => userStore.userInfo, checkTrialNotification, { immediate: true })
+
 
 // Provide isMobile to child components if they need it
 provide('isMobile', isMobile)

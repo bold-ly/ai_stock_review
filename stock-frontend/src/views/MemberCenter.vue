@@ -17,7 +17,9 @@
               <span class="vip-badge" :class="userInfo.vipName ? userInfo.vipName.toLowerCase() : ''">
                 <el-icon><Trophy /></el-icon> {{ userInfo.vipName }}
               </span>
-              <span class="status-text">{{ userInfo.statusText }}</span>
+              <span class="status-text">
+                {{ userInfo.isTrialing ? `剩 ${Math.max(1, Math.ceil((new Date(userInfo.trialExpireAt.replace(/-/g, '/')) - new Date()) / 86400000))} 天` : userInfo.statusText }}
+              </span>
             </div>
           </div>
           </div>
