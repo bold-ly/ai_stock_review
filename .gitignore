@@ -14,3 +14,4 @@ package-lock.json
 package.json
 skills-lock.json
 stock_api/cache/stock_concept_map.json
+cache/
