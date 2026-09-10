@@ -50,9 +50,9 @@ def _is_extended_hours() -> bool:
 #  P0: 题材板块实时行情 — 每 3 分钟
 # ══════════════════════════════════════════════════════════════
 
-async def _job_concept_board_realtime():
-    """拉取全量概念板块行情快照，存入 concept_board_daily（轻量，<3s）"""
-    if not _is_trading_time():
+async def _job_concept_board_realtime(force: bool = False):
+    """获取全天、 concept_board_daily（<3s）"""
+    if not force and not _is_extended_hours():
         return
     try:
         logger.info("[定时] 开始刷新题材板块行情...")
@@ -532,9 +532,9 @@ async def _job_theme_promotion_board_after_close():
 #  P3.4.4: 概念板块资金分时流向 — 每 3 分钟
 # ══════════════════════════════════════════════════════════════
 
-async def _job_sector_fund_flow_intraday():
+async def _job_sector_fund_flow_intraday(force: bool = False):
     """抓取全量概念板块资金流排名（作为分时节点），存入 sector_fund_flow_timeseries"""
-    if not _is_trading_time():
+    if not force and not _is_extended_hours():
         return
     try:
         from datetime import datetime

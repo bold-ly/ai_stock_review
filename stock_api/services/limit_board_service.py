@@ -811,7 +811,8 @@ class LimitBoardService:
             return cards
 
         result = []
-        for date_str, groups in daily_groups:
+        # 将日期倒序，确保最新的一天在最前面
+        for date_str, groups in reversed(daily_groups):
             result.append({
                 "date": date_str,
                 "first": _to_cards(groups["first"], "first"),

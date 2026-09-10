@@ -124,10 +124,10 @@ async def lifespan(app: FastAPI):
 
     # 4. 启动后台定时调度器（预计算热点数据）
     try:
-        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync, _job_unified_indices_kline, _job_theme_rotation_fund_game
+        from core.scheduler import start_scheduler, _job_qmt_intraday_refresh, _job_stock_kline_sync, _job_unified_indices_kline, _job_theme_rotation_fund_game, _job_concept_board_realtime, _job_sector_fund_flow_intraday
         start_scheduler()
 
-        # 5. 启动时主动预热触发一次 QMT 分时拉取 & 板块资金博弈分时缓存
+        # 5. 启动时主动预热触发一次 QMT 分时拉取 & 板块资金博弈分时缓存 & 基础板块数据兜底
         import asyncio as _asyncio
 
         async def _delayed_stock_kline_sync():
@@ -142,6 +142,8 @@ async def lifespan(app: FastAPI):
 
         _asyncio.create_task(_job_qmt_intraday_refresh())
         _asyncio.create_task(_delayed_fund_game_refresh())
+        _asyncio.create_task(_job_concept_board_realtime(force=True))
+        _asyncio.create_task(_job_sector_fund_flow_intraday(force=True))
 
         async def _delayed_unified_indices_kline():
             await _asyncio.sleep(310)
