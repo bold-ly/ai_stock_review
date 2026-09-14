@@ -67,29 +67,29 @@ async def get_market_sentiment(
                 if isinstance(item, dict):
                     timeseries_items.append(TimeseriesItem(
                         time=item.get('time', ''),
-                        limit_up_count=item.get('limit_up_count', 0),
-                        limit_down_count=item.get('limit_down_count', 0)
+                        limit_up_count=item.get('limit_up_count') or 0,
+                        limit_down_count=item.get('limit_down_count') or 0
                     ))
         
         # 构造响应数据 - 直接返回驼峰格式
         response_data = {
-            'sentimentScore': float(data.get('sentiment_score', 0)),
-            'yesterdayAvgChange': float(data.get('yesterday_avg_change', 0)),
-            'maxContinuousBoard': int(data.get('max_continuous_board', 0)),
-            'limitUpCount': int(data.get('limit_up_count', 0)),
-            'limitDownCount': int(data.get('limit_down_count', 0)),
-            'continuousBoardRate': float(data.get('continuous_board_rate', 0)),
-            'bombRate': float(data.get('bomb_rate', 0)),
-            'yesterdayUpCount': int(data.get('yesterday_up_count', 0)),
-            'yesterdayDownCount': int(data.get('yesterday_down_count', 0)),
+            'sentimentScore': float(data.get('sentiment_score') or 0),
+            'yesterdayAvgChange': float(data.get('yesterday_avg_change') or 0),
+            'maxContinuousBoard': int(data.get('max_continuous_board') or 0),
+            'limitUpCount': int(data.get('limit_up_count') or 0),
+            'limitDownCount': int(data.get('limit_down_count') or 0),
+            'continuousBoardRate': float(data.get('continuous_board_rate') or 0),
+            'bombRate': float(data.get('bomb_rate') or 0),
+            'yesterdayUpCount': int(data.get('yesterday_up_count') or 0),
+            'yesterdayDownCount': int(data.get('yesterday_down_count') or 0),
             'timeseriesData': [
                 {
                     'time': item.get('time', ''),
-                    'limitUpCount': int(item.get('limit_up_count', 0)),
-                    'limitDownCount': int(item.get('limit_down_count', 0)),
-                    'indexCycle': float(item.get('average_price', 0)),
-                    'sentimentCycle': int(item.get('up_count', 0)),
-                    'down5Count': int(item.get('down_5_count', 0))
+                    'limitUpCount': int(item.get('limit_up_count') or 0),
+                    'limitDownCount': int(item.get('limit_down_count') or 0),
+                    'indexCycle': float(item.get('average_price') or 0),
+                    'sentimentCycle': int(item.get('up_count') or 0),
+                    'down5Count': int(item.get('down_5_count') or 0)
                 }
                 for item in timeseries_data if isinstance(item, dict)
             ],
@@ -126,13 +126,13 @@ async def get_sentiment_summary(
         
         # 构造响应数据
         summary_data = SentimentSummary(
-            sentiment_score=data.get('sentiment_score', 0),
+            sentiment_score=data.get('sentiment_score') or 0,
             sentiment_level=data.get('sentiment_level', ''),
-            limit_up_count=data.get('limit_up_count', 0),
-            limit_down_count=data.get('limit_down_count', 0),
-            net_limit_count=data.get('net_limit_count', 0),
-            yesterday_avg_change=data.get('yesterday_avg_change', 0),
-            max_continuous_board=data.get('max_continuous_board', 0),
+            limit_up_count=data.get('limit_up_count') or 0,
+            limit_down_count=data.get('limit_down_count') or 0,
+            net_limit_count=data.get('net_limit_count') or 0,
+            yesterday_avg_change=data.get('yesterday_avg_change') or 0,
+            max_continuous_board=data.get('max_continuous_board') or 0,
             date=data.get('date', '')
         )
         
@@ -245,11 +245,11 @@ async def get_limit_timeseries(
             for item in db_rows:
                 timeseries_items.append({
                     "time": item.get('time', ''),
-                    "limit_up_count": item.get('limit_up_count', 0),
-                    "limit_down_count": item.get('limit_down_count', 0),
-                    "indexCycle": float(item.get('average_price', 0)),
-                    "sentimentCycle": int(item.get('up_count', 0)),
-                    "down5Count": int(item.get('down_5_count', 0))
+                    "limit_up_count": item.get('limit_up_count') or 0,
+                    "limit_down_count": item.get('limit_down_count') or 0,
+                    "indexCycle": float(item.get('average_price') or 0),
+                    "sentimentCycle": int(item.get('up_count') or 0),
+                    "down5Count": int(item.get('down_5_count') or 0)
                 })
             return BaseResponse(
                 success=True,
@@ -270,8 +270,8 @@ async def get_limit_timeseries(
             if isinstance(item, dict):
                 timeseries_items.append({
                     "time": item.get('time', ''),
-                    "limit_up_count": item.get('limit_up_count', 0),
-                    "limit_down_count": item.get('limit_down_count', 0)
+                    "limit_up_count": item.get('limit_up_count') or 0,
+                    "limit_down_count": item.get('limit_down_count') or 0
                 })
 
         return BaseResponse(
@@ -309,23 +309,23 @@ async def get_sentiment_from_db(
             if isinstance(item, dict):
                 timeseries_data.append({
                     'time': str(item.get('time', '')),
-                    'limitUpCount': int(item.get('limit_up_count', 0)),
-                    'limitDownCount': int(item.get('limit_down_count', 0)),
-                    'indexCycle': float(item.get('average_price', 0)),
-                    'sentimentCycle': int(item.get('up_count', 0)),
-                    'down5Count': int(item.get('down_5_count', 0))
+                    'limitUpCount': int(item.get('limit_up_count') or 0),
+                    'limitDownCount': int(item.get('limit_down_count') or 0),
+                    'indexCycle': float(item.get('average_price') or 0),
+                    'sentimentCycle': int(item.get('up_count') or 0),
+                    'down5Count': int(item.get('down_5_count') or 0)
                 })
         
         frontend_data = {
-            'sentimentScore': float(data.get('sentiment_score', 0)),
-            'yesterdayAvgChange': float(data.get('yesterday_avg_change', 0)),
-            'maxContinuousBoard': int(data.get('max_continuous_board', 0)),
-            'limitUpCount': int(data.get('limit_up_count', 0)),
-            'limitDownCount': int(data.get('limit_down_count', 0)),
-            'continuousBoardRate': float(data.get('continuous_board_rate', 0)),
-            'bombRate': float(data.get('bomb_rate', 0)),
-            'yesterdayUpCount': int(data.get('yesterday_up_count', 0)),
-            'yesterdayDownCount': int(data.get('yesterday_down_count', 0)),
+            'sentimentScore': float(data.get('sentiment_score') or 0),
+            'yesterdayAvgChange': float(data.get('yesterday_avg_change') or 0),
+            'maxContinuousBoard': int(data.get('max_continuous_board') or 0),
+            'limitUpCount': int(data.get('limit_up_count') or 0),
+            'limitDownCount': int(data.get('limit_down_count') or 0),
+            'continuousBoardRate': float(data.get('continuous_board_rate') or 0),
+            'bombRate': float(data.get('bomb_rate') or 0),
+            'yesterdayUpCount': int(data.get('yesterday_up_count') or 0),
+            'yesterdayDownCount': int(data.get('yesterday_down_count') or 0),
             'timeseriesData': timeseries_data,
             'date': str(data.get('date', '')),
             'dataSource': '数据库',
