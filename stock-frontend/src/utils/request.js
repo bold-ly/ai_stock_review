@@ -116,6 +116,7 @@ service.interceptors.response.use(
             return Promise.reject(error)
           }
 
+          // 如果 refresh 接口本身也返回 401，说明 refresh_token 也失效，直接退出
           if (error.config.url.includes('/api/v1/auth/refresh')) {
             localStorage.removeItem('auth_token')
             localStorage.removeItem('refresh_token')
@@ -135,29 +136,9 @@ service.interceptors.response.use(
             return Promise.reject(error)
           }
 
-          if (!isRefreshing) {
-            isRefreshing = true
-            axios.post(baseURL + '/api/v1/auth/refresh', { refresh_token: refreshToken }).then(res => {
-              if (res.data && res.data.success) {
-                const newToken = res.data.data.token.access_token
-                localStorage.setItem('auth_token', newToken)
-                processQueue(null, newToken)
-              } else {
-                throw new Error('Refresh failed')
-              }
-            }).catch(err => {
-              processQueue(err, null)
-              localStorage.removeItem('auth_token')
-              localStorage.removeItem('refresh_token')
-              localStorage.removeItem('auth_user')
-              router.push('/login')
-              if (!silent) ElMessage.error('登录已过期，请重新登录')
-            }).finally(() => {
-              isRefreshing = false
-            })
-          }
-
-          return new Promise((resolve, reject) => {
+          // ① 无论 isRefreshing 状态如何，先把当前请求挂起进队列
+          //    等待 refresh 完成后统一重试，避免原始请求丢失
+          const retryPromise = new Promise((resolve, reject) => {
             requestsQueue.push({
               resolve: (newToken) => {
                 error.config.headers.Authorization = `Bearer ${newToken}`
@@ -168,6 +149,38 @@ service.interceptors.response.use(
               }
             })
           })
+
+          // ② 如果没有正在进行的刷新，发起一次 refresh 请求
+          if (!isRefreshing) {
+            isRefreshing = true
+            axios.post(baseURL + '/api/v1/auth/refresh', { refresh_token: refreshToken })
+              .then(res => {
+                if (res.data && res.data.success) {
+                  const newToken = res.data.data.token.access_token
+                  localStorage.setItem('auth_token', newToken)
+                  // 同时更新 pinia user store 的响应式 token，避免下次请求还用旧值
+                  import('@/stores/user').then(({ useUserStore }) => {
+                    try { useUserStore().setToken(newToken) } catch (_) {}
+                  }).catch(() => {})
+                  processQueue(null, newToken)
+                } else {
+                  throw new Error('Refresh failed')
+                }
+              })
+              .catch(err => {
+                processQueue(err, null)
+                localStorage.removeItem('auth_token')
+                localStorage.removeItem('refresh_token')
+                localStorage.removeItem('auth_user')
+                router.push('/login')
+                if (!silent) ElMessage.error('登录已过期，请重新登录')
+              })
+              .finally(() => {
+                isRefreshing = false
+              })
+          }
+
+          return retryPromise
         }
         case 403:
           if (backendMsg === 'VIP_RESTRICTED') {

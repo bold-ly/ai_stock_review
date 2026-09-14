@@ -32,6 +32,11 @@ async def get_listed_stat_charts(date: str, days: int, force_refresh: bool = Fal
                 logger.info("命中上榜统计图表缓存")
                 return cached
 
+        from stock_ai_system.concept_map_cache import load_concept_map, build_concept_map_via_eastmoney
+        concept_map = load_concept_map()
+        if not concept_map:
+            await build_concept_map_via_eastmoney()
+
         chart_data, list_data = compute_listed_stat(date, days)
         
         # 将两份数据都存入缓存
@@ -54,6 +59,11 @@ async def get_listed_stat_list(date: str, days: int, force_refresh: bool = False
             if cached:
                 logger.info("命中上榜统计列表缓存")
                 return cached
+
+        from stock_ai_system.concept_map_cache import load_concept_map, build_concept_map_via_eastmoney
+        concept_map = load_concept_map()
+        if not concept_map:
+            await build_concept_map_via_eastmoney()
 
         chart_data, list_data = compute_listed_stat(date, days)
         
