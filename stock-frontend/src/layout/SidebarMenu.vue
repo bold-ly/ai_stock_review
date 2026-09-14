@@ -8,6 +8,7 @@
       <transition name="logo-text">
         <div v-show="!collapsed" class="logo-text">
           <span class="logo-title">开宝乐</span>
+          <span class="logo-en">Kepple</span>
         </div>
       </transition>
     </div>
@@ -162,6 +163,9 @@ const isMenuLocked = (path) => {
 .logo-text {
   margin-left: 10px;
   overflow: hidden;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .logo-title {
@@ -169,6 +173,14 @@ const isMenuLocked = (path) => {
   font-weight: 700;
   color: var(--logo-title-color);
   letter-spacing: 0.5px;
+}
+
+.logo-en {
+  font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-color-secondary, #909399);
+  letter-spacing: 0.2px;
 }
 
 .logo-text-enter-active,
