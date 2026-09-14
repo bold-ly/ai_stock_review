@@ -106,18 +106,34 @@ async def sector_intraday_flow(
         # 提取最新一个快照
         latest_snapshot = snapshots[-1]["data"]
         
-        # 按照“mainNetFlow”降序排序，取前 50 名
+        # 按照“mainNetFlow”降序排序（正数在头部，负数在尾部）
         sorted_latest = sorted(
             latest_snapshot, 
             key=lambda x: float(x.get("mainNetFlow", 0) or 0), 
             reverse=True
         )
-        top_50 = sorted_latest[:50]
-        top_50_names = [item.get("sectorName") for item in top_50]
+        
+        # 同时提取主力净流入前 35 名（头部）与 主力净流出前 35 名（尾部）
+        top_inflow = sorted_latest[:35]
+        top_outflow = sorted_latest[-35:] if len(sorted_latest) > 35 else []
+        
+        # 合并去重并保持排序
+        combined_dict = {}
+        for item in top_inflow + top_outflow:
+            name = item.get("sectorName")
+            if name and name not in combined_dict:
+                combined_dict[name] = item
+                
+        selected_items = list(combined_dict.values())
+        selected_items.sort(
+            key=lambda x: float(x.get("mainNetFlow", 0) or 0), 
+            reverse=True
+        )
+        selected_names = [item.get("sectorName") for item in selected_items]
         
         # 组装 latest_ranking (直接使用已是亿元的 mainNetFlow)
         latest_ranking = []
-        for item in top_50:
+        for item in selected_items:
             latest_ranking.append({
                 "sector_name": item.get("sectorName", ""),
                 "sector_code": item.get("sectorCode", ""),
@@ -130,12 +146,12 @@ async def sector_intraday_flow(
             
         # 组装 ECharts Series 时序数据
         times = [s["time"] for s in snapshots]
-        series_map = {name: [] for name in top_50_names}
+        series_map = {name: [] for name in selected_names}
         
         for s in snapshots:
             # 建立 name -> net_amount(亿) 的映射
             snapshot_data = {item.get("sectorName"): float(item.get("mainNetFlow", 0) or 0) for item in s["data"]}
-            for name in top_50_names:
+            for name in selected_names:
                 series_map[name].append(round(snapshot_data.get(name, 0.0), 2))
                 
         series = [{"name": name, "data": data} for name, data in series_map.items()]
