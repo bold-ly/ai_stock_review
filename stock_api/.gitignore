@@ -35,4 +35,6 @@ ENV/
 ~*
 
 #板块映射全量拉取缓存
-cache/
+.cache/
+# 缓存目录全部忽略
+stock_api/cache/
