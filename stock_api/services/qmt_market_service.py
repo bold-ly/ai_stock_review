@@ -118,13 +118,9 @@ class QMTMarketService:
                 self._instrument_detail_cache[symbol] = (today_date, detail or {})
                 return detail or {}
 
-            # 1. 获取全市场股票池
-            all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
-            if not all_stocks:
-                return {"success": False, "message": "无法获取全市场股票列表"}
-
-            # 2. 获取实时行情快照
-            full_ticks = xtdata.get_full_tick(all_stocks)
+            # 1. 获取全市场实时快照 (自带兜底和获取全量代码)
+            from stock_ai_system.market_data_adapter import MarketDataAdapter
+            full_ticks = await MarketDataAdapter.get_full_tick()
             if not full_ticks:
                 return {"success": False, "message": "无法获取实时行情快照"}
 
@@ -388,14 +384,12 @@ class QMTMarketService:
                 return s
 
             # 1. 获取全市场股票池
-            all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
-            sh_stocks = xtdata.get_stock_list_in_sector('上证A股')
-            sz_stocks = xtdata.get_stock_list_in_sector('深证A股')
-            sh_set = set(sh_stocks or [])
-            sz_set = set(sz_stocks or [])
+            from stock_ai_system.market_data_adapter import MarketDataAdapter
+            full_ticks = await MarketDataAdapter.get_full_tick()
             
-            # 2. 获取实时快照
-            full_ticks = xtdata.get_full_tick(all_stocks)
+            # 由于通过 Adapter 我们直接拿到了以 .SH 和 .SZ 结尾的字典，可以不用重新获取 set
+            sh_set = {k for k in full_ticks.keys() if k.endswith('.SH')}
+            sz_set = {k for k in full_ticks.keys() if k.endswith('.SZ')}
             
             # 3. 计算今日成交额
             sh_volume = 0.0
@@ -627,11 +621,8 @@ class QMTMarketService:
     async def _get_limit_up_detail_local(self) -> Dict[str, Any]:
         try:
             import asyncio
-            def _fetch_data():
-                all_stocks = xtdata.get_stock_list_in_sector('沪深A股')
-                return xtdata.get_full_tick(all_stocks)
-                
-            full_ticks = await asyncio.to_thread(_fetch_data)
+            from stock_ai_system.market_data_adapter import MarketDataAdapter
+            full_ticks = await MarketDataAdapter.get_full_tick()
             
             limit_up_stocks = []
             for symbol, tick in full_ticks.items():

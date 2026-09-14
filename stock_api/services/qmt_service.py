@@ -410,9 +410,8 @@ class QMTService:
             # 获取全量tick以取得昨收价 (preClose)
             pre_close = 0.0
             try:
-                def _fetch_tick():
-                    return xtdata.get_full_tick([symbol])
-                tick_data = await asyncio.to_thread(_fetch_tick)
+                from stock_ai_system.market_data_adapter import MarketDataAdapter
+                tick_data = await MarketDataAdapter.get_full_tick([symbol])
                 if tick_data and symbol in tick_data:
                     pre_close = float(tick_data[symbol].get('preClose', 0.0))
             except Exception as e:
