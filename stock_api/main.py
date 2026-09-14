@@ -2,6 +2,13 @@
 Stock AI System API
 主应用入口
 """
+import sys
+import asyncio
+
+# 修复 Windows 下 Playwright / asyncio 子进程抛出 NotImplementedError 的问题
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
