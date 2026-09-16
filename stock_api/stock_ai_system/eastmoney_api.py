@@ -7,7 +7,7 @@
 import asyncio
 import logging
 import random
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set, Any
 
 import httpx
 
@@ -835,3 +835,108 @@ async def fetch_board_intraday_fund_flow(board_code: str, date_str: str) -> List
     因接口防护，暂时返回空数组以防止后端报错崩溃，不影响涨幅等主要图表
     """
     return []
+
+
+# ── 大盘主力资金流向（原生高可用接口）───────────────────────
+
+
+async def fetch_market_fund_flow_realtime() -> Optional[Dict[str, Any]]:
+    """
+    获取全市场大盘实时主力资金流向（分钟级实时分时线）
+    口径：主力净流入 = 超大单净流入 + 大单净流入
+    
+    返回:
+        dict: 包含 main_net (亿元), super_large_net, large_net, mid_net, small_net, time 等
+    """
+    url = "https://push2.eastmoney.com/api/qt/stock/fflow/kline/get"
+    params = {
+        "lmt": "5",
+        "klt": "1",
+        "secid": "1.000001",
+        "secid2": "0.399001",
+        "fields1": "f1,f2,f3,f7",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65",
+        "ut": "b2884a393a59ad64002292a3e90d46a5",
+    }
+    try:
+        data = await _api_get(url, params, timeout=10.0)
+        if not data or not data.get("data") or not data["data"].get("klines"):
+            return None
+        
+        klines = data["data"]["klines"]
+        if not klines:
+            return None
+            
+        latest = klines[-1].split(",")
+        if len(latest) >= 6:
+            main_net_yuan = _safe_float(latest[1])
+            small_net_yuan = _safe_float(latest[2])
+            mid_net_yuan = _safe_float(latest[3])
+            large_net_yuan = _safe_float(latest[4])
+            super_large_net_yuan = _safe_float(latest[5])
+            
+            return {
+                "time": latest[0],
+                "main_net": round(main_net_yuan / 1e8, 2),
+                "super_large_net": round(super_large_net_yuan / 1e8, 2),
+                "large_net": round(large_net_yuan / 1e8, 2),
+                "mid_net": round(mid_net_yuan / 1e8, 2),
+                "small_net": round(small_net_yuan / 1e8, 2),
+                "data_source": "东方财富实时分时"
+            }
+    except Exception as e:
+        logger.warning(f"获取实时大盘资金流失败: {e}")
+    return None
+
+
+async def fetch_market_fund_flow_history(days: int = 30) -> List[Dict[str, Any]]:
+    """
+    获取大盘历史日K资金流向数据
+    
+    返回:
+        list: 每日资金流向列表（按日期正序排列）
+    """
+    url = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
+    params = {
+        "lmt": str(days),
+        "klt": "101",
+        "secid": "1.000001",
+        "secid2": "0.399001",
+        "fields1": "f1,f2,f3,f7",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65",
+        "ut": "b2884a393a59ad64002292a3e90d46a5",
+    }
+    try:
+        data = await _api_get(url, params, timeout=12.0)
+        if not data or not data.get("data") or not data["data"].get("klines"):
+            return []
+            
+        result = []
+        for item in data["data"]["klines"]:
+            parts = item.split(",")
+            if len(parts) >= 6:
+                main_net_yuan = _safe_float(parts[1])
+                small_net_yuan = _safe_float(parts[2])
+                mid_net_yuan = _safe_float(parts[3])
+                large_net_yuan = _safe_float(parts[4])
+                super_large_net_yuan = _safe_float(parts[5])
+                
+                record = {
+                    "date": parts[0],
+                    "main_net": round(main_net_yuan / 1e8, 2),
+                    "super_large_net": round(super_large_net_yuan / 1e8, 2),
+                    "large_net": round(large_net_yuan / 1e8, 2),
+                    "mid_net": round(mid_net_yuan / 1e8, 2),
+                    "small_net": round(small_net_yuan / 1e8, 2),
+                }
+                if len(parts) >= 15:
+                    record["sh_close"] = _safe_float(parts[11])
+                    record["sh_change_pct"] = _safe_float(parts[12])
+                    record["sz_close"] = _safe_float(parts[13])
+                    record["sz_change_pct"] = _safe_float(parts[14])
+                result.append(record)
+        return result
+    except Exception as e:
+        logger.warning(f"获取历史大盘资金流失败: {e}")
+        return []
+

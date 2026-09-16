@@ -3,15 +3,35 @@
     <template #header>
       <div class="card-header-modern">
         <div class="header-left">
-          <el-icon color="#3B71FF" :size="18"><HelpFilled /></el-icon>
+          <div class="icon-halo">
+            <el-icon color="#00F0FF" :size="18"><DataAnalysis /></el-icon>
+          </div>
           <span class="card-title">赚亏钱效应</span>
+          <span class="live-tag">
+            <span class="pulse-dot"></span>
+            胜率与溢价
+          </span>
         </div>
         <div class="header-right-wrapper">
+          <!-- 赚钱 / 亏钱效应 胶囊切换器 -->
           <div class="tab-switcher">
             <div class="tab-slider" :class="'slider-' + activeTab"></div>
-            <div class="tab-item" :class="{ active: activeTab === 'makeMoney' }" @click="switchTab('makeMoney')">赚钱效应</div>
-            <div class="tab-item" :class="{ active: activeTab === 'loseMoney' }" @click="switchTab('loseMoney')">亏钱效应</div>
+            <div 
+              class="tab-item tab-make" 
+              :class="{ active: activeTab === 'makeMoney' }" 
+              @click="switchTab('makeMoney')"
+            >
+              赚钱效应
+            </div>
+            <div 
+              class="tab-item tab-lose" 
+              :class="{ active: activeTab === 'loseMoney' }" 
+              @click="switchTab('loseMoney')"
+            >
+              亏钱效应
+            </div>
           </div>
+
           <div class="header-right">
             <el-button
               :icon="Refresh"
@@ -20,55 +40,121 @@
               :loading="isRefreshing || loading"
               @click="handleRefresh"
               class="refresh-btn"
+              title="刷新数据"
             />
           </div>
         </div>
       </div>
     </template>
 
-    <div class="card-inner">
-      <div class="card-content make-money-view">
+    <div class="card-inner" v-loading="loading">
+      <div class="card-content">
+        <!-- 核心四联指标 HUD 卡片 -->
         <div class="metrics-row">
+          <!-- 炸板率 -->
           <div class="metric-box">
-            <div class="m-val" style="color: #E6A23C">{{ (sentimentData.bombRate || 0).toFixed(1) }}%</div>
-            <div class="m-label">炸板率</div>
-            <div class="m-progress"><div class="m-fill bg-orange" :style="{ width: (sentimentData.bombRate || 0) + '%' }"></div></div>
+            <div class="m-top">
+              <span class="m-label">炸板率</span>
+            </div>
+            <div class="m-val text-amber">
+              {{ (sentimentData.bombRate || 0).toFixed(1) }}<span class="m-unit">%</span>
+            </div>
+            <div class="m-progress">
+              <div 
+                class="m-fill bg-amber" 
+                :style="{ width: Math.min(sentimentData.bombRate || 0, 100) + '%' }"
+              ></div>
+            </div>
           </div>
+
+          <!-- 打板盈利率 -->
           <div class="metric-box">
-            <div class="m-val red">{{ formatPercent(effectData.profitRate) }}</div>
-            <div class="m-label">打板盈利率</div>
-            <div class="m-progress"><div class="m-fill" :class="effectData.profitRate >= 0 ? 'bg-red' : 'bg-green'" :style="{ width: Math.min(Math.abs(effectData.profitRate) * 10, 100) + '%' }"></div></div>
+            <div class="m-top">
+              <span class="m-label">打板盈利率</span>
+            </div>
+            <div class="m-val" :class="effectData.profitRate >= 0 ? 'text-red' : 'text-green'">
+              {{ formatPercent(effectData.profitRate) }}
+            </div>
+            <div class="m-progress">
+              <div 
+                class="m-fill" 
+                :class="effectData.profitRate >= 0 ? 'bg-red' : 'bg-green'" 
+                :style="{ width: Math.min(Math.abs(effectData.profitRate) * 10, 100) + '%' }"
+              ></div>
+            </div>
           </div>
+
+          <!-- 综合评分 -->
           <div class="metric-box">
-            <div class="m-val blue">{{ effectData.comprehensiveScore.toFixed(0) }}分</div>
-            <div class="m-label">综合评分</div>
-            <div class="m-progress"><div class="m-fill" :class="getScoreProgressClass()" :style="{ width: effectData.comprehensiveScore + '%' }"></div></div>
+            <div class="m-top">
+              <span class="m-label">综合评分</span>
+            </div>
+            <div class="m-val text-cyan">
+              {{ effectData.comprehensiveScore.toFixed(0) }}<span class="m-unit">分</span>
+            </div>
+            <div class="m-progress">
+              <div 
+                class="m-fill bg-cyan" 
+                :style="{ width: Math.min(effectData.comprehensiveScore, 100) + '%' }"
+              ></div>
+            </div>
           </div>
+
+          <!-- 打板成功率 -->
           <div class="metric-box">
-            <div class="m-val green">{{ effectData.successRate.toFixed(1) }}%</div>
-            <div class="m-label">打板成功率</div>
-            <div class="m-progress"><div class="m-fill bg-green" :style="{ width: effectData.successRate + '%' }"></div></div>
+            <div class="m-top">
+              <span class="m-label">打板成功率</span>
+            </div>
+            <div class="m-val text-green">
+              {{ effectData.successRate.toFixed(1) }}<span class="m-unit">%</span>
+            </div>
+            <div class="m-progress">
+              <div 
+                class="m-fill bg-green" 
+                :style="{ width: Math.min(effectData.successRate, 100) + '%' }"
+              ></div>
+            </div>
           </div>
         </div>
 
+        <!-- 效应状态光带与盘口监控 -->
         <div class="effect-level-row">
-          <div class="level-tag" :class="getEffectLevelClass()">{{ getEffectLevel() }} · {{ getRiskLevel() }}风险</div>
+          <div class="level-tag" :class="getEffectLevelClass()">
+            <span class="level-indicator-dot"></span>
+            {{ getEffectLevel() }} · {{ getRiskLevel() }}风险
+          </div>
           <div class="secondary-metrics">
-            <span class="s-metric">跌停: <span class="s-val green">{{ sentimentData.limitDownCount }}</span></span>
-            <span class="divider">|</span>
-            <span class="s-metric">大跌(&lt;-5%): <span class="s-val green">{{ sentimentData.down5Count }}</span></span>
-            <span class="divider">|</span>
-            <span class="s-metric">昨日非一字: <span class="s-val">{{ effectData.nonYiziCount }}</span></span>
+            <div class="sec-chip">
+              <span class="s-label">跌停</span>
+              <span class="s-val green">{{ sentimentData.limitDownCount }}</span>
+            </div>
+            <div class="sec-chip">
+              <span class="s-label">大跌(&lt;-5%)</span>
+              <span class="s-val green">{{ sentimentData.down5Count }}</span>
+            </div>
+            <div class="sec-chip">
+              <span class="s-label">昨日非一字</span>
+              <span class="s-val text-cyan">{{ effectData.nonYiziCount }}</span>
+            </div>
           </div>
         </div>
 
-        <div class="chart-box">
-          <div class="chart-title">{{ activeTab === 'makeMoney' ? '今日涨停板收益分布(0%及以上)' : '今日跌幅分布(0%及以下)' }}</div>
+        <!-- 收益/跌幅分布直方图 -->
+        <div class="chart-box" v-loading="chartLoading">
+          <div class="chart-title-bar">
+            <span class="chart-title">
+              {{ activeTab === 'makeMoney' ? '今日涨停板收益分布 (0% 及以上)' : '今日跌幅分布 (0% 及以下)' }}
+            </span>
+          </div>
           <div ref="chartRef" class="echart-container"></div>
         </div>
 
+        <!-- AI 智能研判舱 -->
         <div class="ai-analysis-box">
-          <el-icon class="ai-icon"><Opportunity /></el-icon>
+          <div class="ai-chip-badge">
+            <el-icon class="ai-icon"><Opportunity /></el-icon>
+            <span>AI 研判</span>
+          </div>
           <span class="ai-text">{{ aiAnalysisText }}</span>
         </div>
       </div>
@@ -77,10 +163,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { Promotion, Refresh, Opportunity, HelpFilled } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { DataAnalysis, Refresh, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
+import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -110,49 +196,62 @@ const sentimentData = ref({
   timeseriesData: []
 })
 
-// === Make Money Logic ===
+// === 状态与风险逻辑 ===
 const getEffectLevel = () => {
   const score = effectData.value.comprehensiveScore
-  if (score >= 80) return '极强效应'; if (score >= 60) return '强效应';
-  if (score >= 40) return '中等效应'; if (score >= 20) return '弱效应'; return '极弱效应'
+  if (score >= 80) return '极强效应'
+  if (score >= 60) return '强效应'
+  if (score >= 40) return '中等效应'
+  if (score >= 20) return '弱效应'
+  return '极弱效应'
 }
+
 const getRiskLevel = () => {
   const score = effectData.value.comprehensiveScore
-  if (score >= 80) return '低'; if (score >= 60) return '较低';
-  if (score >= 40) return '中等'; if (score >= 20) return '较高'; return '高'
+  if (score >= 80) return '低'
+  if (score >= 60) return '较低'
+  if (score >= 40) return '中等'
+  if (score >= 20) return '较高'
+  return '高'
 }
+
 const getEffectLevelClass = () => {
   const score = effectData.value.comprehensiveScore
-  if (score >= 60) return 'level-safe'; if (score >= 40) return 'level-warn'; return 'level-danger'
+  if (score >= 60) return 'level-safe'
+  if (score >= 40) return 'level-warn'
+  return 'level-danger'
 }
-const getScoreProgressClass = () => {
-  const score = effectData.value.comprehensiveScore
-  if (score >= 60) return 'bg-red'; if (score >= 40) return 'bg-orange'; return 'bg-red'
+
+const formatPercent = (v) => {
+  if (v == null || isNaN(v)) return '0.00%'
+  return v > 0 ? `+${v.toFixed(2)}%` : `${v.toFixed(2)}%`
 }
-const formatPercent = (v) => v > 0 ? `+${v.toFixed(2)}%` : `${v.toFixed(2)}%`
 
 const aiAnalysisText = computed(() => {
   const d = effectData.value
   const s = sentimentData.value
-  const p1 = d.comprehensiveScore >= 60 ? '赚钱效应较好' : '赚钱效应较弱'
-  const p2 = d.successRate >= 50 ? '打板成功率较高' : '打板成功率偏低'
-  const p3 = d.profitRate > 0 ? `平均盈利${d.profitRate.toFixed(2)}%` : `平均亏损${Math.abs(d.profitRate).toFixed(2)}%`
+  const p1 = d.comprehensiveScore >= 60 ? '短线赚钱效应良好' : '市场赚钱效应偏弱'
+  const p2 = d.successRate >= 50 ? '打板成功率较高' : '打板成功率受限'
+  const p3 = d.profitRate > 0 ? `平均溢价 +${d.profitRate.toFixed(2)}%` : `平均溢价 ${d.profitRate.toFixed(2)}%`
   
   let riskWarning = ''
   if (s.limitDownCount > 10 || s.down5Count > 50) {
-    riskWarning = `当前跌停${s.limitDownCount}家，大跌${s.down5Count}家，市场局部亏钱效应显著，请严格规避高位连板。`
+    riskWarning = `当前跌停 ${s.limitDownCount} 家、大跌 ${s.down5Count} 家，局部亏钱效应显现，需严格防范高位分歧；`
   }
   
-  const p4 = d.comprehensiveScore >= 60 ? '建议积极寻找接力机会。' : '接力风险较高，建议观望或控制仓位。'
-  return `💡 市场${p1}，${p2}，打板${p3}。${riskWarning}${p4}`
+  const p4 = d.comprehensiveScore >= 60 ? '建议顺应主线积极参与。' : '接力风险较高，建议控制仓位并观望为主。'
+  return `${p1}，${p2}，${p3}。${riskWarning}${p4}`
 })
 
-// === Charts ===
+// === ECharts 初始化与渲染 ===
 function initChart() {
   if (!chartRef.value) return
-  if (chartInstance) { chartInstance.dispose(); chartInstance = null; }
+  if (chartInstance) {
+    chartInstance.dispose()
+    chartInstance = null
+  }
   chartInstance = echarts.init(chartRef.value)
-  const t = getChartTheme()
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
   
   const isMake = activeTab.value === 'makeMoney'
   const xAxisData = isMake 
@@ -160,24 +259,130 @@ function initChart() {
     : ['-10%', '-8%', '-6%', '-4%', '-2%', '0%']
 
   chartInstance.setOption({
-    tooltip: { trigger: 'axis', backgroundColor: t.backgroundColor, borderColor: t.axisLineColor, textStyle: { color: t.textColor }, axisPointer: { type: 'shadow' } },
-    grid: { ...chartGrid('category'), bottom: '28%' },
-    xAxis: { type: 'category', data: xAxisData, axisLine: { lineStyle: { color: t.axisLineColor } }, axisTick: { show: false }, axisLabel: { color: t.textColor, interval: 0 } },
-    yAxis: { type: 'value', minInterval: 1, splitNumber: 2, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: t.textColor }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } } },
-    series: [{
-      type: 'bar', data: [], barWidth: '40%',
-      itemStyle: { 
-        borderRadius: [2, 2, 0, 0], 
-        color: (p) => {
-          if (isMake) {
-            return ['#DCDFE6', '#FDE2E2', '#FAB6B6', '#F56C6C', '#E33636', '#C21B1B'][p.dataIndex] || '#F56C6C'
-          } else {
-            return ['#67C23A', '#85CE61', '#A4DA89', '#C2E7B0', '#DCDFE6', '#909399'][p.dataIndex] || '#67C23A'
-          }
+    animation: true,
+    animationDuration: 600,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: {
+        type: 'shadow',
+        shadowStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)'
         }
       },
-      label: { show: true, position: 'top', formatter: (p) => p.value > 0 ? p.value : '', color: t.textColor, fontWeight: 'bold' }
-    }]
+      backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+      borderColor: isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(0, 0, 0, 0.08)',
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: { color: isDark ? '#E2E8F0' : '#1F2937', fontSize: 12 },
+      extraCssText: isDark
+        ? 'box-shadow: 0 8px 24px rgba(0, 240, 255, 0.18); backdrop-filter: blur(10px); border-radius: 8px;'
+        : 'box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1); border-radius: 8px;',
+      formatter: (params) => {
+        if (!params || !params.length) return ''
+        const p = params[0]
+        const count = p.value !== undefined ? p.value : 0
+        const color = isMake ? '#FF4D4F' : '#00E676'
+        return `
+          <div style="padding:2px 0;">
+            <div style="font-weight:600;font-size:13px;margin-bottom:6px;color:${isDark ? '#00F0FF' : '#2563EB'};">
+              收益区间: ${p.axisValue}
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;">
+              <span style="color:${isDark ? '#94A3B8' : '#64748B'};">股票只数:</span>
+              <span style="font-weight:bold;font-family:DIN, monospace;color:${color};">${count} 只</span>
+            </div>
+          </div>`
+      }
+    },
+    grid: {
+      left: 12,
+      right: 12,
+      top: 24,
+      bottom: 24,
+      containLabel: true
+    },
+    xAxis: {
+      type: 'category',
+      data: xAxisData,
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.2)' : 'rgba(0, 0, 0, 0.12)'
+        }
+      },
+      axisTick: { show: false },
+      axisLabel: {
+        color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280',
+        fontSize: getChartFontSize('axis'),
+        fontFamily: 'DIN, monospace',
+        interval: 0
+      }
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      splitNumber: 3,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: isDark ? 'rgba(255, 255, 255, 0.55)' : '#6B7280',
+        fontSize: getChartFontSize('axis'),
+        fontFamily: 'DIN, monospace'
+      },
+      splitLine: {
+        lineStyle: {
+          color: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)',
+          type: 'dashed'
+        }
+      }
+    },
+    series: [
+      {
+        type: 'bar',
+        data: [],
+        barWidth: '38%',
+        showBackground: true,
+        backgroundStyle: {
+          color: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)',
+          borderRadius: [4, 4, 0, 0]
+        },
+        itemStyle: {
+          borderRadius: [4, 4, 0, 0],
+          color: (p) => {
+            if (isMake) {
+              const makeGradients = [
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(255, 122, 69, 0.5)' }, { offset: 1, color: 'rgba(255, 122, 69, 0.1)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(255, 100, 70, 0.7)' }, { offset: 1, color: 'rgba(255, 100, 70, 0.15)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(255, 77, 79, 0.85)' }, { offset: 1, color: 'rgba(255, 77, 79, 0.2)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#FF4D4F' }, { offset: 1, color: 'rgba(255, 77, 79, 0.25)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#F5222D' }, { offset: 1, color: 'rgba(245, 34, 45, 0.3)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#CF1322' }, { offset: 1, color: 'rgba(207, 19, 34, 0.35)' }])
+              ]
+              return makeGradients[p.dataIndex] || makeGradients[3]
+            } else {
+              const loseGradients = [
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#00805A' }, { offset: 1, color: 'rgba(0, 128, 90, 0.35)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#00A870' }, { offset: 1, color: 'rgba(0, 168, 112, 0.3)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#00E676' }, { offset: 1, color: 'rgba(0, 230, 118, 0.25)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0, 230, 118, 0.85)' }, { offset: 1, color: 'rgba(0, 230, 118, 0.2)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0, 230, 118, 0.65)' }, { offset: 1, color: 'rgba(0, 230, 118, 0.15)' }]),
+                new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0, 230, 118, 0.45)' }, { offset: 1, color: 'rgba(0, 230, 118, 0.1)' }])
+              ]
+              return loseGradients[p.dataIndex] || loseGradients[2]
+            }
+          }
+        },
+        label: {
+          show: true,
+          position: 'top',
+          formatter: (p) => p.value > 0 ? p.value : '',
+          color: isDark ? '#E2E8F0' : '#1F2937',
+          fontFamily: 'DIN, monospace',
+          fontWeight: 'bold',
+          fontSize: 11
+        }
+      }
+    ]
   })
 }
 
@@ -194,24 +399,44 @@ function updateCharts() {
 async function fetchData() {
   chartLoading.value = true
   try {
-    const p1 = fetchWithFallback(() => getLimitBoardEffectData({ t: Date.now() }), () => getLimitBoardEffectDataFromDB({ t: Date.now() }), (data) => {
-      effectData.value = {
-        successRate: data.successRate || 0, profitRate: data.profitRate || 0, comprehensiveScore: data.comprehensiveScore || 0, nonYiziCount: data.nonYiziCount || 0,
-        distribution: {
-          down10: data.distDown10||0, down8: data.distDown8||0, down6: data.distDown6||0, down4: data.distDown4||0, down2: data.distDown2||0,
-          flat: data.distFlat||0, up2: data.distUp2||0, up4: data.distUp4||0, up6: data.distUp6||0, up8: data.distUp8||0, up10: data.distUp10||0
+    const p1 = fetchWithFallback(
+      () => getLimitBoardEffectData({ t: Date.now() }),
+      () => getLimitBoardEffectDataFromDB({ t: Date.now() }),
+      (data) => {
+        effectData.value = {
+          successRate: data.successRate || 0,
+          profitRate: data.profitRate || 0,
+          comprehensiveScore: data.comprehensiveScore || 0,
+          nonYiziCount: data.nonYiziCount || 0,
+          distribution: {
+            down10: data.distDown10 || 0,
+            down8: data.distDown8 || 0,
+            down6: data.distDown6 || 0,
+            down4: data.distDown4 || 0,
+            down2: data.distDown2 || 0,
+            flat: data.distFlat || 0,
+            up2: data.distUp2 || 0,
+            up4: data.distUp4 || 0,
+            up6: data.distUp6 || 0,
+            up8: data.distUp8 || 0,
+            up10: data.distUp10 || 0
+          }
         }
       }
-    })
+    )
     
-    const p2 = fetchWithFallback(() => getSentimentData({ t: Date.now() }), () => getSentimentDataFromDB({ t: Date.now() }), (data) => {
-      sentimentData.value = {
-        limitDownCount: data.limitDownCount || 0,
-        bombRate: data.bombRate || 0,
-        down5Count: data.down5Count || 0,
-        timeseriesData: data.timeseriesData || []
+    const p2 = fetchWithFallback(
+      () => getSentimentData({ t: Date.now() }),
+      () => getSentimentDataFromDB({ t: Date.now() }),
+      (data) => {
+        sentimentData.value = {
+          limitDownCount: data.limitDownCount || 0,
+          bombRate: data.bombRate || 0,
+          down5Count: data.down5Count || 0,
+          timeseriesData: data.timeseriesData || []
+        }
       }
-    })
+    )
 
     await Promise.all([p1, p2])
     updateCharts()
@@ -224,7 +449,9 @@ async function handleRefresh() {
   if (isRefreshing.value || loading.value) return
   isRefreshing.value = true
   const st = Date.now()
-  try { await fetchData() } finally {
+  try {
+    await fetchData()
+  } finally {
     const el = Date.now() - st
     if (el < 500) setTimeout(() => { isRefreshing.value = false }, 500 - el)
     else isRefreshing.value = false
@@ -249,7 +476,11 @@ onMounted(async () => {
   await nextTick()
   initChart()
   removeThemeListener = onChartThemeChange(() => {
-    if (chartInstance) { chartInstance.dispose(); chartInstance = null; initChart() }
+    if (chartInstance) {
+      chartInstance.dispose()
+      chartInstance = null
+      initChart()
+    }
     updateCharts()
   })
   window.addEventListener('resize', handleResize)
@@ -265,62 +496,454 @@ defineExpose({ refreshData: fetchData })
 </script>
 
 <style scoped>
-.effect-card { height: 100%; min-height: 0; border-radius: 8px; border: none; transition: all 0.3s ease; overflow: hidden; background: var(--dash-card-bg); }
-.card-inner { display: flex; flex-direction: column; position: relative; }
+.effect-card {
+  height: 100%;
+  min-height: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-color-light);
+  background: var(--card-bg, #ffffff);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+}
+
+html.dark .effect-card {
+  border-color: rgba(0, 240, 255, 0.15);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 15, 30, 0.95) 100%);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.effect-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+}
+
+html.dark .effect-card:hover {
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
+.card-inner {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex: 1;
+}
 
 /* Header & Tabs */
-.card-header-modern { display: flex; justify-content: space-between; align-items: center; z-index: 10; position: relative; }
-.header-left { display: flex; align-items: center; gap: 8px; }
-.card-title { font-size: 16px; font-weight: bold; color: var(--text-color-primary); }
+.card-header-modern {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 
-.header-right-wrapper { display: flex; align-items: center; gap: 16px; }
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 
-.tab-switcher { position: relative; display: flex; background: var(--dash-box-bg); border-radius: 20px; padding: 4px; gap: 8px; }
-.tab-item { padding: 4px 16px; font-size: 14px; font-weight: 600; cursor: pointer; border-radius: 16px; transition: color 0.3s; z-index: 2; color: var(--dash-text-sub); }
-.tab-item.active { color: var(--text-color-primary); }
+.icon-halo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+}
 
-.tab-slider { position: absolute; top: 4px; bottom: 4px; width: calc(50% - 8px); background: var(--dash-card-bg); border-radius: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1; }
-.slider-makeMoney { transform: translateX(0); }
-.slider-loseMoney { transform: translateX(calc(100% + 8px)); }
+.card-title {
+  font-size: var(--dash-card-title, 15px);
+  font-weight: 600;
+  color: var(--text-color-primary);
+  letter-spacing: 0.5px;
+}
 
-.header-right { display: flex; align-items: center; }
-.refresh-btn { border: none; background: transparent; color: var(--dash-text-sub); }
+.live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(0, 240, 255, 0.08);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+}
 
-.card-content { flex: 1; display: flex; flex-direction: column; margin-top: 16px; position: relative; z-index: 2; }
+html[data-theme="minimal"] .live-tag {
+  background: rgba(59, 113, 255, 0.08);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.2);
+}
 
-/* Common Metrics Row */
-.metrics-row { display: flex; gap: 16px; margin-bottom: 16px; }
-.metric-box { flex: 1; background-color: var(--dash-box-bg); border-radius: 8px; padding: 24px 0 20px; display: flex; flex-direction: column; align-items: center; }
-.m-val { font-size: var(--dash-number-metric); font-weight: bold; font-family: 'DIN', sans-serif; margin-bottom: 10px; }
-.m-val.green { color: #67C23A; } .m-val.red { color: #F56C6C; } .m-val.blue { color: #3B71FF; }
-.m-label { font-size: var(--dash-label); color: var(--dash-text-label); margin-bottom: 16px; }
-.m-progress { width: 70%; height: 4px; background-color: var(--border-color-lighter); border-radius: 2px; overflow: hidden; }
-.m-fill { height: 100%; border-radius: 2px; transition: width 0.8s; }
-.bg-green { background-color: #67C23A; } .bg-red { background-color: #F56C6C; } .bg-orange { background-color: #E6A23C; }
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00F0FF;
+  box-shadow: 0 0 6px #00F0FF;
+  animation: pulse-glow 1.8s infinite;
+}
 
-/* Specific Rows */
-.effect-level-row { background-color: var(--dash-box-bg); border-radius: 8px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
-.level-tag { font-size: var(--dash-content); padding: 6px 14px; border-radius: 4px; font-weight: 500; }
-.level-danger { background-color: #FEF0F0; color: #F56C6C; border: 1px solid #FBC4C4; }
-.level-warn { background-color: #FDF6EC; color: #E6A23C; border: 1px solid #F5DAB1; }
-.level-safe { background-color: #F0F9EB; color: #67C23A; border: 1px solid #C2E7B0; }
-.secondary-metrics { display: flex; align-items: center; gap: 12px; font-size: var(--dash-content); color: var(--dash-text-sub); }
-.s-val { font-weight: bold; margin-left: 4px; font-family: 'DIN', sans-serif; }
-.s-val.green { color: #67C23A; }
-.divider { color: var(--border-color-lighter); font-size: 12px; }
+html[data-theme="minimal"] .pulse-dot {
+  background: #2563EB;
+  box-shadow: 0 0 6px #2563EB;
+}
 
-/* Charts */
-.chart-box { flex: 1; min-height: 200px; display: flex; flex-direction: column; }
-.chart-title { font-size: var(--dash-label); color: var(--dash-text-label); font-weight: 600; text-align: center; margin-bottom: 8px; }
-.echart-container { flex: 1; width: 100%; min-height: 180px; }
+@keyframes pulse-glow {
+  0% { transform: scale(0.9); opacity: 0.6; }
+  50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px #00F0FF; }
+  100% { transform: scale(0.9); opacity: 0.6; }
+}
 
-/* Transition for the chart area */
-.fade-slide-enter-active, .fade-slide-leave-active { transition: all 0.3s ease; }
-.fade-slide-enter-from { opacity: 0; transform: translateX(20px); }
-.fade-slide-leave-to { opacity: 0; transform: translateX(-20px); }
+.header-right-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 
-/* AI Analysis */
-.ai-analysis-box { background-color: var(--dash-box-bg); border-radius: 8px; padding: 12px 16px; display: flex; align-items: flex-start; gap: 8px; margin-top: auto; border-top: 3px solid var(--dash-grid-divider); }
-.ai-icon { margin-top: 2px; color: var(--text-color-primary); }
-.ai-text { font-size: var(--dash-content); color: var(--dash-text-sub); line-height: 1.5; }
+/* 胶囊滑动切换器 */
+.tab-switcher {
+  position: relative;
+  display: flex;
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
+  padding: 3px;
+  gap: 4px;
+}
+
+.tab-item {
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 16px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 2;
+  color: var(--text-color-secondary, #94A3B8);
+  user-select: none;
+}
+
+.tab-item.active {
+  color: #FFFFFF;
+}
+
+html.dark .tab-item.active {
+  color: #FFFFFF;
+}
+
+.tab-slider {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: calc(50% - 5px);
+  border-radius: 16px;
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), background 0.35s ease;
+  z-index: 1;
+}
+
+.slider-makeMoney {
+  transform: translateX(0);
+  background: linear-gradient(135deg, #FF4D4F 0%, #F5222D 100%);
+  box-shadow: 0 0 10px rgba(255, 77, 79, 0.4);
+}
+
+.slider-loseMoney {
+  transform: translateX(calc(100% + 4px));
+  background: linear-gradient(135deg, #00E676 0%, #00A870 100%);
+  box-shadow: 0 0 10px rgba(0, 230, 118, 0.4);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+}
+
+.refresh-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-color-secondary);
+}
+
+.refresh-btn:hover {
+  background-color: transparent;
+  color: var(--dash-link, #00F0FF);
+}
+
+.card-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ================= 核心四联指标 HUD ================= */
+.metrics-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.metric-box {
+  flex: 1;
+  background: var(--dash-metric-bg, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html.dark .metric-box {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
+}
+
+.metric-box:hover {
+  transform: translateY(-1px);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
+.m-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.m-label {
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
+}
+
+.m-val {
+  font-size: 20px;
+  font-weight: 800;
+  font-family: 'DIN', monospace;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.m-unit {
+  font-size: 12px;
+  margin-left: 2px;
+  font-weight: 600;
+}
+
+.text-amber { color: #FFB800; text-shadow: 0 0 8px rgba(255, 184, 0, 0.3); }
+.text-red { color: #FF4D4F; text-shadow: 0 0 8px rgba(255, 77, 79, 0.3); }
+.text-cyan { color: #00F0FF; text-shadow: 0 0 8px rgba(0, 240, 255, 0.3); }
+.text-green { color: #00E676; text-shadow: 0 0 8px rgba(0, 230, 118, 0.3); }
+
+.m-progress {
+  width: 100%;
+  height: 4px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+html[data-theme="minimal"] .m-progress {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+.m-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bg-amber { background: linear-gradient(90deg, #FADB14, #FFB800); box-shadow: 0 0 6px #FFB800; }
+.bg-red { background: linear-gradient(90deg, #FF7A45, #FF4D4F); box-shadow: 0 0 6px #FF4D4F; }
+.bg-cyan { background: linear-gradient(90deg, #00F0FF, #3B82F6); box-shadow: 0 0 6px #00F0FF; }
+.bg-green { background: linear-gradient(90deg, #00E676, #00A870); box-shadow: 0 0 6px #00E676; }
+
+/* ================= 状态光带与盘口监控 ================= */
+.effect-level-row {
+  background-color: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
+  border-radius: 8px;
+  padding: 8px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.level-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.level-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.level-danger {
+  background-color: rgba(255, 77, 79, 0.12);
+  color: #FF4D4F;
+  border: 1px solid rgba(255, 77, 79, 0.3);
+}
+.level-danger .level-indicator-dot { background: #FF4D4F; box-shadow: 0 0 6px #FF4D4F; }
+
+.level-warn {
+  background-color: rgba(250, 219, 20, 0.12);
+  color: #FADB14;
+  border: 1px solid rgba(250, 219, 20, 0.3);
+}
+.level-warn .level-indicator-dot { background: #FADB14; box-shadow: 0 0 6px #FADB14; }
+
+.level-safe {
+  background-color: rgba(0, 230, 118, 0.12);
+  color: #00E676;
+  border: 1px solid rgba(0, 230, 118, 0.3);
+}
+.level-safe .level-indicator-dot { background: #00E676; box-shadow: 0 0 6px #00E676; }
+
+.secondary-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sec-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="minimal"] .sec-chip {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+
+.s-label {
+  color: var(--text-color-secondary, #94A3B8);
+}
+
+.s-val {
+  font-weight: 700;
+  font-family: 'DIN', monospace;
+}
+
+.s-val.green { color: #00E676; }
+
+/* ================= 图表区域 ================= */
+.chart-box {
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+
+.chart-title-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.chart-title {
+  font-size: 12px;
+  color: var(--text-color-secondary, #94A3B8);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.echart-container {
+  flex: 1;
+  width: 100%;
+  min-height: 180px;
+}
+
+/* ================= AI 研判舱 ================= */
+.ai-analysis-box {
+  background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
+html.dark .ai-analysis-box {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.06) 0%, rgba(59, 130, 246, 0.02) 100%);
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.ai-chip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.15);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  white-space: nowrap;
+}
+
+html[data-theme="minimal"] .ai-chip-badge {
+  background: rgba(59, 113, 255, 0.1);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.25);
+}
+
+.ai-icon {
+  font-size: 13px;
+}
+
+.ai-text {
+  font-size: 12px;
+  color: var(--text-color-primary, #E2E8F0);
+  line-height: 1.4;
+  letter-spacing: 0.2px;
+}
+
+/* 响应式适配 */
+@media (max-width: 768px) {
+  .metrics-row {
+    flex-wrap: wrap;
+  }
+  
+  .metric-box {
+    flex: 1 1 calc(50% - 5px);
+  }
+  
+  .effect-level-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .secondary-metrics {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 </style>
+

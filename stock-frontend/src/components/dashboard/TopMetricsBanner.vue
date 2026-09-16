@@ -253,14 +253,15 @@ const fetchAllMetrics = async () => {
       }
       if (res?.data) {
         const d = res.data
-        const up = Number(d.upCount || d.up_count || 0)
-        const down = Number(d.downCount || d.down_count || 0)
-        const flat = Number(d.flatCount || d.flat_count || 0)
+        const up = Number(d.totalUp ?? d.total_up ?? d.upCount ?? d.up_count ?? 0)
+        const down = Number(d.totalDown ?? d.total_down ?? d.downCount ?? d.down_count ?? 0)
+        const flat = Number(d.totalFlat ?? d.total_flat ?? d.flat ?? d.flatCount ?? d.flat_count ?? 0)
+        const total = Number(d.totalStocks ?? d.total_stocks ?? d.totalCount ?? d.total_count ?? (up + down + flat))
         distData.value = {
           upCount: up,
           downCount: down,
           flatCount: flat,
-          totalCount: up + down + flat || Number(d.totalCount || d.total_count || 0)
+          totalCount: total
         }
       }
     } catch (e) {
@@ -276,20 +277,20 @@ const fetchAllMetrics = async () => {
         res = await getVolumeData({ t: Date.now() }).catch(() => null)
       }
       if (res?.data) {
-        const v = res.data.volumeData || res.data
-        const f = res.data.fundsData || res.data
-        const total = Number(v.totalVolume || v.total_volume || 0)
-        const chg = Number(v.volumeChange || v.volume_change || 0)
-        const chgPct = Number(v.volumeChangePct || v.volume_change_pct || 0)
+        const v = res.data.volumeData || res.data.volume_data || res.data
+        const f = res.data.fundsData || res.data.funds_data || res.data
+        const total = Number(v.totalVolume ?? v.total_volume ?? 0)
+        const chg = Number(v.volumeChange ?? v.volume_change ?? 0)
+        const chgPct = Number(v.volumeChangePct ?? v.volume_change_pct ?? 0)
         volData.value = {
           totalVolume: total,
           volumeChange: chg,
           volumeChangePct: chgPct,
-          yesterdayVolume: total - chg
+          yesterdayVolume: Number(v.yesterdayVolume ?? v.yesterday_volume ?? (total - chg))
         }
         fundsData.value = {
-          mainNet: Number(f.mainNet || f.main_net || 0),
-          northNet: Number(f.northNet || f.north_net || 0)
+          mainNet: Number(f.mainNet ?? f.main_net ?? 0),
+          northNet: Number(f.northNet ?? f.north_net ?? 0)
         }
       }
     } catch (e) {
@@ -307,10 +308,10 @@ const fetchAllMetrics = async () => {
       if (res?.data) {
         const d = res.data
         limitData.value = {
-          maxBoardCount: Number(d.max_board_count || d.maxBoardCount || 0),
-          maxBoardStock: d.max_board_stock || d.maxBoardStock || '',
-          limitUpCount: Number(d.limit_up_count || d.limitUpCount || 0),
-          bombRate: Number(d.bomb_rate || d.bombRate || 0)
+          maxBoardCount: Number(d.max_board_count ?? d.maxBoardCount ?? d.max_board_info?.board_count ?? 0),
+          maxBoardStock: d.max_board_stock || d.maxBoardStock || d.max_board_info?.stock_name || '',
+          limitUpCount: Number(d.limit_up_count ?? d.limitUpCount ?? 0),
+          bombRate: Number(d.bomb_rate ?? d.bombRate ?? 0)
         }
       }
     } catch (e) {
@@ -327,7 +328,7 @@ const fetchAllMetrics = async () => {
       }
       if (res?.data) {
         const d = res.data
-        const score = Number(d.sentimentScore || d.sentiment_score || d.score || 60)
+        const score = Number(d.sentimentScore ?? d.sentiment_score ?? d.score ?? 60)
         let phase = '中性区'
         let summary = '短线情绪平稳'
         if (score >= 80) { phase = '极度亢奋'; summary = '赚钱效应爆发'; }
@@ -338,7 +339,7 @@ const fetchAllMetrics = async () => {
 
         sentimentData.value = {
           score: Math.round(score),
-          phase: d.sentimentPhase || d.phase || phase,
+          phase: d.sentimentLevel || d.sentiment_level || d.sentimentPhase || d.phase || phase,
           summary: d.sentimentSummary || d.summary || summary
         }
       }

@@ -144,6 +144,27 @@ const formattedMainNet = computed(() => {
   return `${val > 0 ? '+' : ''}${val.toFixed(1)}亿`
 })
 
+// 计算移动平均线 (MA)
+const calculateMA = (dayCount, dataList) => {
+  const result = []
+  for (let i = 0, len = dataList.length; i < len; i++) {
+    if (i < dayCount - 1) {
+      let sum = 0
+      for (let j = 0; j <= i; j++) {
+        sum += dataList[j]
+      }
+      result.push(Number((sum / (i + 1)).toFixed(2)))
+      continue
+    }
+    let sum = 0
+    for (let j = 0; j < dayCount; j++) {
+      sum += dataList[i - j]
+    }
+    result.push(Number((sum / dayCount).toFixed(2)))
+  }
+  return result
+}
+
 // 初始化图表
 const initChart = () => {
   if (!chartRef.value) return
@@ -154,28 +175,82 @@ const initChart = () => {
   }
   chartInstance.value = echarts.init(chartRef.value)
 
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
+
   const option = {
     tooltip: {
-      ...chartTooltip({ axisPointer: { type: 'shadow' } }),
+      trigger: 'axis',
+      axisPointer: {
+        type: 'shadow',
+        shadowStyle: {
+          color: isDark
+            ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: 'rgba(0, 240, 255, 0.15)' },
+                { offset: 1, color: 'rgba(0, 100, 255, 0.02)' }
+              ])
+            : 'rgba(0, 0, 0, 0.04)'
+        }
+      },
+      backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : '#ffffff',
+      borderColor: isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(0, 0, 0, 0.08)',
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: {
+        color: isDark ? '#E2E8F0' : '#1F2937',
+        fontSize: 12
+      },
+      extraCssText: isDark
+        ? 'box-shadow: 0 8px 24px rgba(0, 240, 255, 0.18); backdrop-filter: blur(8px); border-radius: 6px;'
+        : 'box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); border-radius: 6px;',
       formatter: (params) => {
         if (!params || params.length === 0) return ''
-        let result = `<div style="font-weight:bold;margin-bottom:4px;">${params[0].axisValue}</div>`
+        const dateStr = params[0].axisValue
+        let html = `<div style="font-weight:600;font-size:13px;margin-bottom:6px;color:${isDark ? '#00F0FF' : '#1E40AF'};">${dateStr}</div>`
         params.forEach(param => {
-          const unit = '亿'
+          if (param.seriesName === '柱顶光效') return
+          const val = param.value !== undefined && param.value !== null ? Number(param.value).toLocaleString() : '-'
           const marker = param.marker
-          const val = param.value !== undefined && param.value !== null ? param.value : '-'
-          result += `<div>${marker} ${param.seriesName}: <span style="font-weight:bold;">${val}</span> ${unit}</div>`
+          html += `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:3px;">
+            <span>${marker} ${param.seriesName}</span>
+            <span style="font-weight:600;font-family:DIN, monospace;">${val} 亿</span>
+          </div>`
         })
-        return result
+        return html
       }
     },
-    grid: chartGrid('compact'),
+    legend: {
+      show: true,
+      top: 0,
+      right: 10,
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: {
+        color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
+        fontSize: 11
+      },
+      data: ['成交额', '5日均量']
+    },
+    grid: {
+      top: 38,
+      right: 16,
+      bottom: 24,
+      left: 12,
+      containLabel: true
+    },
     xAxis: {
-      ...chartXAxis(),
+      type: 'category',
       data: [],
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.2)' : 'rgba(0, 0, 0, 0.12)'
+        }
+      },
+      axisTick: { show: false },
       axisLabel: {
-        color: getChartTheme().textColor,
+        color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280',
         fontSize: getChartFontSize('axis'),
+        fontFamily: 'DIN, -apple-system, sans-serif',
         formatter: (value) => {
           if (!value || typeof value !== 'string') return value || ''
           const parts = value.split('-')
@@ -190,22 +265,114 @@ const initChart = () => {
       type: 'value',
       name: '成交额 (亿)',
       position: 'left',
-      nameTextStyle: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis'), padding: [0, 25, 0, 0] },
+      nameTextStyle: {
+        color: isDark ? 'rgba(255, 255, 255, 0.55)' : '#6B7280',
+        fontSize: 11,
+        align: 'left',
+        padding: [0, 0, 8, -28]
+      },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis') },
-      splitLine: { lineStyle: { color: getChartTheme().splitLineColor } }
+      axisLabel: {
+        color: isDark ? 'rgba(255, 255, 255, 0.55)' : '#6B7280',
+        fontSize: getChartFontSize('axis'),
+        fontFamily: 'DIN, monospace',
+        formatter: (val) => {
+          if (val >= 10000) return (val / 10000).toFixed(1) + '万'
+          return val
+        }
+      },
+      splitLine: {
+        show: true,
+        lineStyle: {
+          type: 'dashed',
+          color: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)'
+        }
+      }
     },
     series: [
+      // 1. 主成交额柱状图
       {
         name: '成交额',
         type: 'bar',
         data: [],
-        itemStyle: {
-          color: '#3B71FF',
-          borderRadius: [4, 4, 0, 0]
+        barWidth: '38%',
+        showBackground: true,
+        backgroundStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.025)' : 'rgba(0, 0, 0, 0.02)',
+          borderRadius: [4, 4, 0, 0],
+          borderColor: isDark ? 'rgba(0, 240, 255, 0.05)' : 'transparent',
+          borderWidth: 1
         },
-        barWidth: '35%'
+        itemStyle: {
+          color: isDark
+            ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: '#00F0FF' },
+                { offset: 0.25, color: '#0088FF' },
+                { offset: 0.85, color: '#0044DD' },
+                { offset: 1, color: 'rgba(0, 60, 200, 0.12)' }
+              ])
+            : new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: '#3B82F6' },
+                { offset: 1, color: '#93C5FD' }
+              ]),
+          borderRadius: [4, 4, 0, 0],
+          shadowColor: isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(59, 130, 246, 0.15)',
+          shadowBlur: isDark ? 8 : 4,
+          shadowOffsetY: isDark ? -2 : 0
+        },
+        emphasis: {
+          itemStyle: {
+            color: isDark
+              ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                  { offset: 0, color: '#38FFFF' },
+                  { offset: 0.3, color: '#26A0FF' },
+                  { offset: 1, color: 'rgba(0, 100, 255, 0.2)' }
+                ])
+              : '#2563EB',
+            shadowColor: isDark ? 'rgba(0, 240, 255, 0.6)' : 'rgba(37, 99, 235, 0.3)',
+            shadowBlur: 12
+          }
+        }
+      },
+      // 2. 柱顶发光光条 (仅 Tech 模式)
+      {
+        name: '柱顶光效',
+        type: 'pictorialBar',
+        symbol: 'rect',
+        symbolSize: ['100%', 2.5],
+        symbolOffset: [0, -1],
+        symbolPosition: 'end',
+        z: 10,
+        silent: true,
+        data: [],
+        itemStyle: {
+          color: isDark ? '#FFFFFF' : 'transparent',
+          shadowColor: '#00F0FF',
+          shadowBlur: isDark ? 8 : 0
+        }
+      },
+      // 3. 5日均量趋势线
+      {
+        name: '5日均量',
+        type: 'line',
+        smooth: true,
+        showSymbol: false,
+        symbol: 'circle',
+        symbolSize: 5,
+        z: 12,
+        data: [],
+        lineStyle: {
+          color: isDark ? '#FFB800' : '#F59E0B',
+          width: 2,
+          shadowColor: isDark ? 'rgba(255, 184, 0, 0.5)' : 'transparent',
+          shadowBlur: isDark ? 6 : 0
+        },
+        itemStyle: {
+          color: isDark ? '#FFB800' : '#F59E0B',
+          borderColor: isDark ? '#FFFFFF' : '#FEF3C7',
+          borderWidth: 1.5
+        }
       }
     ]
   }
@@ -216,6 +383,8 @@ const initChart = () => {
 // 更新图表数据
 const updateChart = (trendInfo, days = selectedDays.value) => {
   if (!chartInstance.value) return
+
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
 
   // 过滤掉非工作日或无成交量的数据（剔除周末或节假日停盘造成的脏数据）
   const isValidDate = (dateStr) => {
@@ -229,11 +398,14 @@ const updateChart = (trendInfo, days = selectedDays.value) => {
   // 成交额趋势
   const dates = slicedTrend.map(item => item.date)
   const volumes = slicedTrend.map(item => item.totalVolume)
+  const ma5 = calculateMA(5, volumes)
 
   chartInstance.value.setOption({
     xAxis: { data: dates },
     series: [
-      { data: volumes }
+      { data: volumes },
+      { data: isDark ? volumes : [] },
+      { data: ma5 }
     ]
   })
   requestAnimationFrame(() => chartInstance.value?.resize())

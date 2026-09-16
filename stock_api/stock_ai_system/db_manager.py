@@ -1530,7 +1530,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                 yesterday_volume=VALUES(yesterday_volume), volume_change=VALUES(volume_change),
                 volume_change_pct=VALUES(volume_change_pct), sh_connect_net=VALUES(sh_connect_net),
                 sz_connect_net=VALUES(sz_connect_net), north_net=VALUES(north_net),
-                main_net=VALUES(main_net)
+                main_net=IF(VALUES(main_net) != 0, VALUES(main_net), main_net)
             """
 
             cursor.execute(sql, (

@@ -1,12 +1,15 @@
 <template>
-  <el-card class="core-leader-card" shadow="never">
+  <el-card class="core-leader-card" shadow="hover" :body-style="{ padding: '16px 20px 20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <span class="flame-icon">&#128293;</span>
+          <div class="icon-halo">
+            <el-icon color="#FF4D4F" :size="18"><Trophy /></el-icon>
+          </div>
           <span class="card-title">核心龙头榜</span>
-          <span class="update-badge" v-if="updateTime">
-            <span class="pulse-dot"></span>{{ updateTime }}
+          <span class="live-tag">
+            <span class="pulse-dot"></span>
+            空间高度
           </span>
         </div>
         <div class="header-right">
@@ -17,10 +20,10 @@
             :loading="loading"
             @click="fetchData"
             class="refresh-btn"
+            title="刷新数据"
           />
-          <el-button type="primary" link size="small" class="more-btn" @click="viewDetails">
-            更多龙头
-            <el-icon><ArrowRight /></el-icon>
+          <el-button type="primary" link size="small" class="detail-link" @click="viewDetails">
+            连板梯队 >
           </el-button>
         </div>
       </div>
@@ -28,96 +31,104 @@
 
     <!-- Loading -->
     <div v-if="loading" class="card-content loading-state">
-      <el-skeleton animated :rows="5" />
+      <el-skeleton animated :rows="6" />
     </div>
 
     <!-- Empty -->
     <div v-else-if="!leaders.length" class="card-content empty-state">
-      <div class="empty-icon">📊</div>
-      <p>暂无核心龙头数据</p>
-      <span class="empty-hint">等待下一交易日数据更新</span>
+      <el-empty description="暂无核心龙头数据，等待交易盘口更新" :image-size="70" />
     </div>
 
-    <!-- Leader List -->
+    <!-- Leader Content -->
     <div v-else class="card-content">
       <div class="leader-list">
         <a
           class="leader-item stock-link"
-          style="text-decoration: none; color: inherit; display: flex;"
           :href="getEastMoneyUrl(item.code)"
           target="_blank"
-          v-for="item in leaders.slice(0, 5)"
+          v-for="item in displayLeaders"
           :key="item.code"
           :class="[
             `rank-tier-${getRankTier(item.rank)}`,
             { 'is-yizi': item.isYizi }
           ]"
+          title="点击查看东财实时盘口"
         >
-        <!-- Rank -->
-        <div class="rank-col" :class="`rank-color-${getRankTier(item.rank)}`">
-          <span class="rank-num">{{ item.rank }}</span>
-        </div>
-
-        <!-- Info -->
-        <div class="info-col">
-          <div class="name-row">
-            <span class="stock-name">{{ item.name }}</span>
-            <span class="stock-code">{{ formatCode(item.code) }}</span>
-          </div>
-          <div class="tag-row">
-            <span class="leader-label" :class="labelClass(item.leaderType)">
-              {{ item.label }}
+          <!-- Rank Badge -->
+          <div class="rank-col">
+            <span class="rank-badge" :class="`rank-color-${getRankTier(item.rank)}`">
+              {{ item.rank < 10 ? `0${item.rank}` : item.rank }}
             </span>
-            <span v-if="item.titleStats" class="stat-badge">
-              {{ item.titleStats }}
+          </div>
+
+          <!-- Stock Info & Tags -->
+          <div class="info-col">
+            <div class="name-row">
+              <span class="stock-name">{{ item.name }}</span>
+              <span class="stock-code">{{ formatCode(item.code) }}</span>
+            </div>
+            <div class="tag-row">
+              <span class="leader-role-tag" :class="labelClass(item.leaderType)">
+                {{ item.label || item.leaderType || '题材核心' }}
+              </span>
+              <span v-if="item.titleStats" class="stat-badge">
+                {{ item.titleStats }}
+              </span>
+              <span v-if="item.isNewHigh" class="new-high-badge">
+                <span class="fire-icon">🔥</span>新高
+              </span>
+            </div>
+          </div>
+
+          <!-- Key Metrics HUD -->
+          <div class="metrics-col">
+            <div class="metric-item board-count-item">
+              <span class="metric-value board-num">{{ item.boardCount }}板</span>
+              <span class="metric-label">连板高度</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-value">{{ formatTurnover(item.turnover) }}</span>
+              <span class="metric-label">成交额</span>
+            </div>
+            <div class="metric-item" v-if="item.turnoverRate != null">
+              <span class="metric-value">{{ formatTurnoverRate(item.turnoverRate) }}%</span>
+              <span class="metric-label">换手率</span>
+            </div>
+          </div>
+
+          <!-- Change % & Seal Status -->
+          <div class="change-col">
+            <span class="change-pct" :class="changeClass(item.changePct)">
+              {{ formatChange(item.changePct) }}
             </span>
-            <span v-if="item.isNewHigh" class="new-high-badge">新高</span>
+            <div class="seal-status-wrapper">
+              <span class="seal-time yizi-badge" v-if="item.isYizi">
+                一字板
+              </span>
+              <span class="seal-time time-text" v-else-if="item.sealTime">
+                <span class="bolt-icon">⚡</span>{{ item.sealTime }}
+              </span>
+            </div>
           </div>
-        </div>
-
-        <!-- Metrics -->
-        <div class="metrics-col">
-          <div class="metric-item board-count">
-            <span class="metric-value">{{ item.boardCount }}板</span>
-            <span class="metric-label">连板</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-value">{{ formatTurnover(item.turnover) }}</span>
-            <span class="metric-label">成交额</span>
-          </div>
-          <div class="metric-item" v-if="item.turnoverRate != null">
-            <span class="metric-value">{{ formatTurnoverRate(item.turnoverRate) }}%</span>
-            <span class="metric-label">换手</span>
-          </div>
-        </div>
-
-        <!-- Change -->
-        <div class="change-col">
-          <span class="change-pct" :class="changeClass(item.changePct)">
-            {{ formatChange(item.changePct) }}
-          </span>
-          <span class="seal-time" v-if="item.sealTime && !item.isYizi">
-            {{ item.sealTime }}
-          </span>
-          <span class="seal-time yizi-badge" v-else-if="item.isYizi">
-            一字板
-          </span>
-        </div>
         </a>
       </div>
 
-      <!-- Review -->
-      <div class="review-section" v-if="review">
-        <div class="review-dot"></div>
-        <div class="review-text">{{ review }}</div>
+      <!-- AI 智能研判舱 -->
+      <div class="ai-analysis-box" v-if="review">
+        <div class="ai-chip-badge">
+          <el-icon class="ai-icon"><Opportunity /></el-icon>
+          <span>AI 龙头研判</span>
+        </div>
+        <span class="ai-text">{{ review }}</span>
       </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
-import { ArrowRight, Refresh } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { Trophy, Refresh, Opportunity } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import { getEastMoneyUrl } from '@/utils/stockUtils'
@@ -134,12 +145,17 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update'])
+const router = useRouter()
 
 const { dataSourceInfo, loading, fetchWithFallback } = useDataSource()
 const leaders = ref([])
 const review = ref('')
 const updateTime = ref('')
 let refreshTimer = null
+
+const displayLeaders = computed(() => {
+  return leaders.value.slice(0, 5)
+})
 
 function formatCode(code) {
   if (!code || code.length < 6) return code
@@ -178,14 +194,14 @@ function getRankTier(rank) {
 }
 
 function labelClass(type) {
-  if (type === '总龙头') return 'label-super'
-  if (type === '题材龙头') return 'label-theme'
-  if (type === '中军') return 'label-mid'
+  if (type === '总龙头' || type === '空间总龙头') return 'label-super'
+  if (type === '题材龙头' || type === '主线龙头') return 'label-theme'
+  if (type === '中军' || type === '容量中军') return 'label-mid'
   return 'label-normal'
 }
 
 async function fetchData() {
-  const processLeaderData = (data, isFromDatabase) => {
+  const processLeaderData = (data) => {
     leaders.value = data.leaders || []
     review.value = data.review || ''
     updateTime.value = formatUpdateTime(data.updateTime)
@@ -197,9 +213,7 @@ async function fetchData() {
   if (props.tradeDate) params.trade_date = props.tradeDate
 
   return await fetchWithFallback(
-    // primaryFetch: 实时API（后台静默刷新）
     () => getCoreLeaderAnalysis(params),
-    // fallbackFetch: 同接口（服务层内部已是DB优先+30s内存缓存）
     () => getCoreLeaderAnalysis(params),
     processLeaderData
   )
@@ -236,15 +250,12 @@ watch(() => props.tradeDate, () => {
 })
 
 onMounted(() => {
-  // 不再自行加载数据，等待父组件 Dashboard 调用 refreshData
+  // 数据由父组件通过 refreshData 触发调用
 })
 
 onUnmounted(() => {
   stopAutoRefresh()
 })
-
-import { useRouter } from 'vue-router'
-const router = useRouter()
 
 function viewDetails() {
   router.push('/leader-consecutive')
@@ -258,22 +269,34 @@ defineExpose({ refreshData: fetchData })
   height: 100%;
   min-height: 0;
   border-radius: 8px;
-  border: none;
-  background: var(--card-bg-color);
-  transition: box-shadow 0.3s ease;
+  border: 1px solid var(--border-color-light, rgba(255, 255, 255, 0.08));
+  background: var(--card-bg, #ffffff);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html.dark .core-leader-card {
+  border-color: rgba(0, 240, 255, 0.15);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 15, 30, 0.95) 100%);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 
 .core-leader-card:hover {
-  box-shadow: none;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+}
+
+html.dark .core-leader-card:hover {
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.3);
 }
 
 .core-leader-card :deep(.el-card__header) {
   padding: 16px 20px 12px;
-  border-bottom: 2px solid var(--dash-grid-border);
+  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
 }
 
 .core-leader-card :deep(.el-card__body) {
-  padding: 8px 16px 12px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -300,55 +323,87 @@ defineExpose({ refreshData: fetchData })
   gap: 8px;
 }
 
-.flame-icon {
-  font-size: 20px;
-  filter: drop-shadow(0 2px 4px rgba(255, 107, 0, 0.3));
+.icon-halo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(255, 77, 79, 0.12);
+  border: 1px solid rgba(255, 77, 79, 0.25);
 }
 
 .card-title {
-  font-size: var(--dash-card-title);
-  font-weight: 700;
+  font-size: var(--dash-card-title, 15px);
+  font-weight: 600;
   color: var(--text-color-primary);
   letter-spacing: 0.5px;
 }
 
-.update-badge {
+.live-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
-  background: var(--dash-tab-bg);
-  padding: 2px 8px;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 7px;
   border-radius: 10px;
+  background: rgba(255, 77, 79, 0.08);
+  color: #FF4D4F;
+  border: 1px solid rgba(255, 77, 79, 0.2);
+}
+
+html[data-theme="minimal"] .live-tag {
+  background: rgba(59, 113, 255, 0.08);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.2);
 }
 
 .pulse-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #67C23A;
-  animation: pulse 2s infinite;
+  background: #FF4D4F;
+  box-shadow: 0 0 6px #FF4D4F;
+  animation: pulse-glow 1.8s infinite;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.3); }
+html[data-theme="minimal"] .pulse-dot {
+  background: #2563EB;
+  box-shadow: 0 0 6px #2563EB;
 }
 
-.more-btn {
-  font-size: var(--dash-content);
-  color: #409EFF;
-  transition: color 0.2s;
+@keyframes pulse-glow {
+  0% { transform: scale(0.9); opacity: 0.6; }
+  50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px #FF4D4F; }
+  100% { transform: scale(0.9); opacity: 0.6; }
 }
 
-.more-btn:hover {
-  color: #337ECC;
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.refresh-btn {
+  border: none;
+  color: var(--text-color-secondary);
+  transition: transform 0.3s ease;
+}
+
+.refresh-btn:hover {
+  background-color: transparent;
+  color: var(--dash-link, #00F0FF);
+}
+
+.detail-link {
+  font-size: var(--dash-content, 13px);
+  color: var(--dash-link, #3B71FF);
 }
 
 /* Loading & Empty */
 .loading-state {
-  padding: 20px 0;
+  padding: 16px 0;
 }
 
 .empty-state {
@@ -356,103 +411,100 @@ defineExpose({ refreshData: fetchData })
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px 0;
-  color: var(--text-color-secondary);
-}
-
-.empty-icon {
-  font-size: 40px;
-  margin-bottom: 12px;
-  opacity: 0.6;
-}
-
-.empty-state p {
-  margin: 0 0 6px;
-  font-size: var(--dash-content);
-  color: var(--text-color-regular);
-}
-
-.empty-hint {
-  font-size: var(--dash-content-sm);
-  color: var(--text-color-placeholder);
+  padding: 30px 0;
 }
 
 /* Leader List */
 .leader-list {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
   flex: 1;
   min-height: 0;
+  margin-bottom: 12px;
 }
 
 .leader-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 8px;
-  border-bottom: 2px solid var(--dash-grid-border);
-  transition: all 0.25s ease;
+  gap: 16px;
+  flex: 1;
+  min-height: 62px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
+  text-decoration: none;
+  color: inherit;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
   position: relative;
-}
-
-.leader-item:last-child {
-  border-bottom: none;
+  overflow: hidden;
 }
 
 .leader-item:hover {
-  background: var(--dash-row-hover);
-  transform: translateX(2px);
+  background: var(--dash-row-hover, rgba(0, 240, 255, 0.04));
+  transform: translateX(3px);
+  border-color: rgba(255, 77, 79, 0.35);
+  box-shadow: inset 4px 0 0 #FF4D4F, 0 4px 16px rgba(255, 77, 79, 0.1);
 }
 
-.leader-item.rank-tier-1:hover {
-  background: var(--surface-muted-bg);
+html.dark .leader-item {
+  background: rgba(30, 41, 59, 0.45);
+}
+
+html.dark .leader-item:hover {
+  background: rgba(30, 41, 59, 0.85);
 }
 
 .leader-item.is-yizi {
-  opacity: 0.85;
+  border-left: 4px solid #FA8C16;
 }
 
 /* Rank column */
 .rank-col {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.rank-badge {
+  width: 32px;
+  height: 30px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-weight: 800;
-  font-size: var(--dash-content);
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 15px;
+  font-family: 'DIN', monospace;
+  letter-spacing: 0.5px;
 }
 
 .rank-color-1 {
-  background: linear-gradient(135deg, #ff4444, #ff6b6b);
+  background: linear-gradient(135deg, #FF4D4F, #FF7875);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(255, 68, 68, 0.25);
+  box-shadow: 0 0 12px rgba(255, 77, 79, 0.45);
 }
 
 .rank-color-2 {
-  background: linear-gradient(135deg, #ff8c00, #ffa940);
+  background: linear-gradient(135deg, #FA8C16, #FFC069);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(255, 140, 0, 0.25);
+  box-shadow: 0 0 12px rgba(250, 140, 22, 0.45);
 }
 
 .rank-color-3 {
-  background: linear-gradient(135deg, #409EFF, #69b1ff);
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.25);
+  background: linear-gradient(135deg, #00F0FF, #69C0FF);
+  color: #0A0F1E;
+  font-weight: 900;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.45);
 }
 
 .rank-color-4 {
-  background: #e8eaed;
-  color: var(--text-color-secondary);
-}
-
-.rank-num {
-  line-height: 1;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-color-secondary, #94A3B8);
 }
 
 /* Info column */
@@ -467,20 +519,22 @@ defineExpose({ refreshData: fetchData })
 .name-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
 }
 
 .stock-name {
-  font-size: var(--dash-content);
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
   color: var(--text-color-primary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stock-code {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-code);
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  color: var(--text-color-secondary, #94A3B8);
+  font-family: 'DIN', monospace;
 }
 
 .tag-row {
@@ -490,71 +544,72 @@ defineExpose({ refreshData: fetchData })
   flex-wrap: wrap;
 }
 
-.leader-label {
-  font-size: var(--dash-content-sm);
+.leader-role-tag {
+  font-size: 11px;
   padding: 2px 8px;
-  border-radius: 10px;
-  font-weight: 500;
+  border-radius: 4px;
+  font-weight: 600;
   white-space: nowrap;
-  letter-spacing: 0.3px;
 }
 
 .label-super {
-  background: linear-gradient(135deg, #fff1f0, #fff7f0);
-  color: #e8422d;
-  border: 1px solid rgba(232, 66, 45, 0.2);
-  box-shadow: 0 1px 4px rgba(232, 66, 45, 0.12);
+  background: rgba(255, 77, 79, 0.15);
+  color: #FF4D4F;
+  border: 1px solid rgba(255, 77, 79, 0.3);
 }
 
 .label-theme {
-  background: linear-gradient(135deg, #fff7e6, #fffbf0);
-  color: #d46b08;
-  border: 1px solid rgba(212, 107, 8, 0.2);
-  box-shadow: 0 1px 4px rgba(212, 107, 8, 0.10);
+  background: rgba(250, 140, 22, 0.15);
+  color: #FA8C16;
+  border: 1px solid rgba(250, 140, 22, 0.3);
 }
 
 .label-mid {
-  background: linear-gradient(135deg, #e6f7ff, #f0f5ff);
-  color: #096dd9;
-  border: 1px solid rgba(9, 109, 217, 0.18);
-  box-shadow: 0 1px 4px rgba(9, 109, 217, 0.08);
+  background: rgba(0, 240, 255, 0.12);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.25);
 }
 
 .label-normal {
-  background: var(--dash-tab-bg);
-  color: var(--text-color-regular);
-  border: 1px solid #e8eaed;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--text-color-secondary, #94A3B8);
 }
 
 .stat-badge {
-  font-size: var(--dash-content-sm);
+  font-size: 11px;
+  font-family: 'DIN', monospace;
+  font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--dash-box-hover);
-  color: var(--dash-text-sub);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-color-primary);
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.1));
   white-space: nowrap;
 }
 
 .new-high-badge {
-  font-size: var(--dash-content-sm);
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: linear-gradient(135deg, #fff1f0, #fff2f0);
-  color: #e8422d;
+  background: rgba(255, 77, 79, 0.12);
+  color: #FF4D4F;
+  border: 1px solid rgba(255, 77, 79, 0.25);
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   white-space: nowrap;
-  animation: newHighPulse 2s ease-in-out infinite;
 }
 
-@keyframes newHighPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+.fire-icon {
+  font-size: 10px;
 }
 
 /* Metrics column */
 .metrics-col {
   display: flex;
-  gap: 12px;
+  align-items: center;
+  gap: 20px;
   flex-shrink: 0;
 }
 
@@ -562,27 +617,28 @@ defineExpose({ refreshData: fetchData })
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 48px;
+  min-width: 50px;
 }
 
 .metric-value {
-  font-size: var(--dash-content);
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--text-color-primary);
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'DIN', monospace;
   white-space: nowrap;
 }
 
-.board-count .metric-value {
-  color: #e8422d;
-  font-weight: 700;
-  font-size: var(--dash-content);
+.board-count-item .board-num {
+  color: #FF4D4F;
+  font-weight: 900;
+  font-size: 18px;
+  text-shadow: 0 0 8px rgba(255, 77, 79, 0.4);
 }
 
 .metric-label {
-  font-size: var(--dash-label);
-  color: var(--dash-text-label);
-  margin-top: 1px;
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
+  margin-top: 2px;
 }
 
 /* Change column */
@@ -590,76 +646,121 @@ defineExpose({ refreshData: fetchData })
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  min-width: 72px;
+  min-width: 76px;
   flex-shrink: 0;
 }
 
 .change-pct {
-  font-size: var(--dash-number-unit);
-  font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
-  transition: all 0.3s ease;
+  font-size: 18px;
+  font-weight: 800;
+  font-family: 'DIN', monospace;
+  line-height: 1.1;
 }
 
 .change-pct.up {
-  color: #e8422d;
-  text-shadow: 0 0 8px rgba(232, 66, 45, 0.08);
+  color: #FF4D4F;
+  text-shadow: 0 0 8px rgba(255, 77, 79, 0.35);
 }
 
 .change-pct.down {
-  color: #2E9E44;
+  color: #00E676;
+  text-shadow: 0 0 8px rgba(0, 230, 118, 0.35);
 }
 
 .change-pct.flat {
-  color: var(--dash-text-sub);
+  color: var(--text-color-secondary, #94A3B8);
+}
+
+.seal-status-wrapper {
+  margin-top: 3px;
 }
 
 .seal-time {
-  font-size: 12px;
-  color: var(--dash-text-sub);
-  margin-top: 2px;
+  font-size: 11px;
+  font-family: 'DIN', monospace;
 }
 
 .yizi-badge {
-  color: #e8422d;
-  font-weight: 600;
+  color: #FA8C16;
+  background: rgba(250, 140, 22, 0.12);
+  border: 1px solid rgba(250, 140, 22, 0.25);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 700;
 }
 
-/* Review */
-.review-section {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: auto;
-  flex-shrink: 0;
-  padding: 12px 14px;
-  background: linear-gradient(135deg, #fdf6ec, #fef9f0);
+.time-text {
+  color: var(--text-color-secondary, #94A3B8);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.bolt-icon {
+  color: #FA8C16;
+  font-size: 11px;
+}
+
+/* ================= AI 研判舱 ================= */
+.ai-analysis-box {
+  background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
   border-radius: 8px;
-  border-left: 4px solid #e8422d;
-  border-top: 3px solid var(--dash-grid-divider);
-}
-
-.review-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e8422d;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
+  margin-top: 0;
   flex-shrink: 0;
-  margin-top: 5px;
 }
 
-.review-text {
-  font-size: 14px;
-  color: var(--dash-text-sub);
-  line-height: 1.6;
+html.dark .ai-analysis-box {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.06) 0%, rgba(59, 130, 246, 0.02) 100%);
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.ai-chip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.15);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  white-space: nowrap;
+}
+
+html[data-theme="minimal"] .ai-chip-badge {
+  background: rgba(59, 113, 255, 0.1);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.25);
+}
+
+.ai-icon {
+  font-size: 13px;
+}
+
+.ai-text {
+  font-size: 12px;
+  color: var(--text-color-primary, #E2E8F0);
+  line-height: 1.4;
   letter-spacing: 0.2px;
 }
 
 /* Responsive - large screens */
 @media (min-width: 1600px) {
   .stock-name { font-size: 17px; }
-  .change-pct { font-size: 18px; }
-  .metric-value { font-size: 15px; }
-  .leader-item { padding: 12px 10px; }
+  .change-pct { font-size: 19px; }
+  .metric-value { font-size: 16px; }
+  .board-count-item .board-num { font-size: 20px; }
+}
+
+@media (max-width: 1200px) {
+  .metrics-col {
+    gap: 12px;
+  }
 }
 </style>

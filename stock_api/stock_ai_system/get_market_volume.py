@@ -50,7 +50,7 @@ def get_market_volume_data(retry_count: int = 3):
     """
     print("【1/4】获取全市场成交额数据")
 
-    print("  → 通过A股实时行情汇总...")
+    print("  -> 通过A股实时行情汇总...")
     try:
         # 获取A股实时行情
         df_stocks = _cached_ak_call("stock_zh_a_spot")
@@ -78,7 +78,7 @@ def get_market_volume_data(retry_count: int = 3):
                 total_volume = 0
             
             if total_volume > 0:
-                print(f"  ✓ 实时行情汇总获取成功")
+                print(f"  [OK] 实时行情汇总获取成功")
                 print(f"    沪市成交额: {sh_volume:.2f}亿")
                 print(f"    深市成交额: {sz_volume:.2f}亿")
                 print(f"    总成交额: {total_volume:.2f}亿")
@@ -90,7 +90,7 @@ def get_market_volume_data(retry_count: int = 3):
                     'trade_date': datetime.now().strftime('%Y-%m-%d')
                 }
     except Exception as e:
-        print(f"  ✗ 实时行情汇总也失败: {e}")
+        print(f"  [FAIL] 实时行情汇总也失败: {e}")
     
     return None
 
@@ -117,7 +117,7 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
             return default
 
     # ---------- 1. 获取北向资金汇总历史 ----------
-    print("  → 获取北向资金历史数据...")
+    print("  -> 获取北向资金历史数据...")
     north_list = []
     try:
         df = _cached_ak_call("stock_hsgt_hist_em", symbol="北向资金")
@@ -136,7 +136,7 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
                         "north_sell": sell,
                     })
     except Exception as e:
-        print(f"    ✗ 北向资金历史数据获取失败: {e}")
+        print(f"    [FAIL] 北向资金历史数据获取失败: {e}")
 
     # ---------- 2. 获取沪股通 / 深股通分项 ----------
     sh_map = {}
@@ -151,7 +151,7 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
                     if d:
                         target_map[d] = net
         except Exception as e:
-            print(f"    ✗ {symbol} 获取失败: {e}")
+            print(f"    [FAIL] {symbol} 获取失败: {e}")
 
     # ---------- 3. 合并数据 ----------
     trend = []
@@ -169,7 +169,7 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
 
     if recent:
         latest = recent[-1]
-        print(f"  ✓ 获取成功，近 {len(recent)} 天数据")
+        print(f"  [OK] 获取成功，近 {len(recent)} 天数据")
         print(f"    最新 {latest['trade_date']}  北向净流入: {latest['north_net']:+.2f}亿  "
               f"沪股通: {latest['sh_net']:+.2f}亿  深股通: {latest['sz_net']:+.2f}亿")
         return {
@@ -180,7 +180,7 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
         }
 
     # ---------- 4. 容错：所有接口失败 ----------
-    print("  ✗ 北向资金历史接口均无有效数据，返回默认值")
+    print("  [FAIL] 北向资金历史接口均无有效数据，返回默认值")
     return {
         'sh_connect_net': 0,
         'sz_connect_net': 0,
@@ -191,49 +191,105 @@ def get_northbound_funds(retry_count: int = 3, days: int = 10):
 
 def get_main_funds(retry_count: int = 3):
     """
-    获取主力资金净流入数据
+    获取主力资金净流入数据 (单位: 亿元)
+    口径: 主力净流入 = 超大单净流入 + 大单净流入
     
     返回:
-        dict: 包含主力资金数据
+        dict: 包含主力资金数据 (main_net, super_large_net, large_net 等)
     """
     print("【3/4】获取主力资金数据")
-    print("  → 尝试市场资金流向接口...")
+    import requests
+    import time
+    import math
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://data.eastmoney.com/"
+    }
+
+    # 策略 1: 东方财富原生高可用接口 (push2.eastmoney.com 分时与日K资金流)
+    for klt in ["1", "101"]:
+        params = {
+            "lmt": "5",
+            "klt": klt,
+            "secid": "1.000001",
+            "secid2": "0.399001",
+            "fields1": "f1,f2,f3,f7",
+            "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65",
+            "ut": "b2884a393a59ad64002292a3e90d46a5",
+            "_": int(time.time() * 1000)
+        }
+        for attempt in range(retry_count):
+            try:
+                url = "https://push2.eastmoney.com/api/qt/stock/fflow/kline/get"
+                resp = requests.get(url, params=params, headers=headers, timeout=8)
+                if resp.status_code == 200:
+                    j = resp.json()
+                    klines = j.get("data", {}).get("klines", [])
+                    if klines:
+                        latest = klines[-1].split(",")
+                        if len(latest) >= 6:
+                            main_net_yuan = float(latest[1])
+                            small_net_yuan = float(latest[2])
+                            mid_net_yuan = float(latest[3])
+                            large_net_yuan = float(latest[4])
+                            super_large_net_yuan = float(latest[5])
+
+                            main_net = round(main_net_yuan / 1e8, 2)
+                            super_large_net = round(super_large_net_yuan / 1e8, 2)
+                            large_net = round(large_net_yuan / 1e8, 2)
+
+                            print(f"  [OK] 东方财富原生资金流接口获取成功 (klt={klt})")
+                            print(f"    主力净流入: {main_net:+.2f}亿 (超大单: {super_large_net:+.2f}亿, 大单: {large_net:+.2f}亿)")
+
+                            return {
+                                'main_net': main_net,
+                                'super_large_net': super_large_net,
+                                'large_net': large_net,
+                                'mid_net': round(mid_net_yuan / 1e8, 2),
+                                'small_net': round(small_net_yuan / 1e8, 2)
+                            }
+            except Exception as e:
+                time.sleep(0.3)
+                continue
+
+    # 策略 2: 回退至 AKShare
+    print("  -> 尝试 AKShare 资金流向接口...")
     try:
         df_market_flow = _cached_ak_call("stock_market_fund_flow")
-        
         if df_market_flow is not None and not df_market_flow.empty:
             latest = df_market_flow.iloc[-1]
-            
-            # 主力资金净流入
             main_net = latest.get('主力净流入-净额', 0) if '主力净流入-净额' in latest else 0
-            
-            # 如果是字符串，尝试转换
             if isinstance(main_net, str):
                 try:
-                    # 移除可能的单位符号
                     main_net = main_net.replace('亿', '').replace('万', '').replace(',', '')
                     main_net = float(main_net)
                     if '万' in str(latest.get('主力净流入-净额', '')):
-                        main_net = main_net / 10000  # 万转亿
+                        main_net = main_net / 10000
                 except:
                     main_net = 0
-            
-            # 处理 NaN 值
-            import math
             if isinstance(main_net, float) and (math.isnan(main_net) or math.isinf(main_net)):
                 main_net = 0
-            
-            print(f"  ✓ 市场资金流向接口获取成功")
-            print(f"    主力净流入-净额: {main_net:.2f}亿")
-            
-            return {
-                'main_net': main_net
-            }
+
+            print(f"  [OK] AKShare 资金流向接口获取成功: {main_net:.2f}亿")
+            return {'main_net': main_net}
     except Exception as e:
-        print(f"  ✗ 市场资金流向接口失败: {e}")
-    
-    # 如果所有尝试都失败，返回默认值
-    print("  ✗ 无法获取主力资金数据，返回默认值")
+        print(f"  [FAIL] AKShare 资金流向接口失败: {e}")
+
+    # 策略 3: 从数据库获取今日已有有效数据兜底
+    try:
+        from db_manager import DatabaseManager
+        db = DatabaseManager()
+        today_data = db.get_market_volume_data(trade_date=datetime.now().date())
+        if today_data and today_data.get('main_net') is not None:
+            existing_main = float(today_data.get('main_net', 0))
+            if existing_main != 0:
+                print(f"  [OK] 从数据库读取今日主力资金兜底: {existing_main:+.2f}亿")
+                return {'main_net': existing_main}
+    except Exception:
+        pass
+
+    print("  [FAIL] 无法获取主力资金数据，返回默认值 0")
     return {
         'main_net': 0
     }
@@ -300,16 +356,16 @@ def get_volume_trend(retry_count: int = 3, days: int = 30):
                 })
             
             if trend_data:
-                print(f"  ✓ 指数历史数据获取成功，共 {len(trend_data)} 天数据")
+                print(f"  [OK] 指数历史数据获取成功，共 {len(trend_data)} 天数据")
                 print("  趋势数据详情:")
                 for i, data in enumerate(trend_data):
                     print(f"    {i+1}. {data['date']}: 沪市{data['sh_volume']:.2f}亿, 深市{data['sz_volume']:.2f}亿, 总计{data['total_volume']:.2f}亿")
                 return trend_data
     except Exception as e:
-        print(f"  ✗ 指数历史数据获取失败: {e}")
+        print(f"  [FAIL] 指数历史数据获取失败: {e}")
     
     # 如果所有尝试都失败，返回空列表
-    print("  ✗ 无法获取成交额趋势数据，返回空列表")
+    print("  [FAIL] 无法获取成交额趋势数据，返回空列表")
     return []
 
 
@@ -320,17 +376,17 @@ def _refresh_trend_data(db_manager, retry_count: int = 3):
     刷新成交额趋势数据 + 北向资金趋势数据并保存到 DB。
     用于 DB 已有今日成交量但趋势数据可能缺失的场景。
     """
-    print("  → 刷新趋势数据...")
+    print("  -> 刷新趋势数据...")
     try:
         # 1. 获取最新 30 天成交额趋势
         trend_data = get_volume_trend(retry_count, days=30)
         if trend_data:
             db_manager.save_volume_trend_data(trend_data)
-            print(f"  ✓ 趋势数据已刷新: {len(trend_data)} 天")
+            print(f"  [OK] 趋势数据已刷新: {len(trend_data)} 天")
         else:
-            print("  ✗ 趋势数据为空，跳过")
+            print("  [FAIL] 趋势数据为空，跳过")
     except Exception as e:
-        print(f"  ✗ 刷新趋势数据失败: {e}")
+        print(f"  [FAIL] 刷新趋势数据失败: {e}")
 
     try:
         # 2. 获取最新北向资金趋势
@@ -352,11 +408,11 @@ def _refresh_trend_data(db_manager, retry_count: int = 3):
                     conn.commit()
                     cursor.close()
                     conn.close()
-                    print(f"  ✓ 北向趋势已刷新: {len(north_data['north_trend'])} 天")
+                    print(f"  [OK] 北向趋势已刷新: {len(north_data['north_trend'])} 天")
             except Exception as e:
-                print(f"  ✗ 保存北向趋势失败: {e}")
+                print(f"  [FAIL] 保存北向趋势失败: {e}")
     except Exception as e:
-        print(f"  ✗ 刷新北向趋势失败: {e}")
+        print(f"  [FAIL] 刷新北向趋势失败: {e}")
 
 
 def analyze_market_volume(retry_count: int = 3):
@@ -382,17 +438,17 @@ def analyze_market_volume(retry_count: int = 3):
     existing_data = db_manager.get_market_volume_data(trade_date=today)
     if existing_data:
         # DB 已有今日数据，跳过成交量拉取但刷新趋势数据（填补可能存在的缺口）
-        print("  ✓ 数据库中已有今日数据，仅刷新趋势数据")
+        print("  [OK] 数据库中已有今日数据，仅刷新趋势数据")
         _refresh_trend_data(db_manager, retry_count)
         return existing_data
     else:
-        print("  ✗ 数据库中无今日数据，开始获取...")
+        print("  [FAIL] 数据库中无今日数据，开始获取...")
     print()
     
     # 1. 获取市场成交额数据
     volume_data = get_market_volume_data(retry_count)
     if not volume_data:
-        print("✗ 无法获取今日成交额数据，尝试获取最近交易日数据...")
+        print("[FAIL] 无法获取今日成交额数据，尝试获取最近交易日数据...")
         
         # 尝试获取最近5个交易日的数据
         for days_back in range(1, 6):
@@ -402,34 +458,34 @@ def analyze_market_volume(retry_count: int = 3):
             if fallback_date.weekday() >= 5:
                 continue
                 
-            print(f"  → 尝试获取 {fallback_date} 的数据...")
+            print(f"  -> 尝试获取 {fallback_date} 的数据...")
             fallback_data = db_manager.get_market_volume_data(trade_date=fallback_date)
             if fallback_data:
-                print(f"  ✓ 找到 {fallback_date} 的数据，使用作为备用")
+                print(f"  [OK] 找到 {fallback_date} 的数据，使用作为备用")
                 return fallback_data
         
-        print("✗ 无法获取任何历史数据")
+        print("[FAIL] 无法获取任何历史数据")
         return None
     print()
     
     # 2. 获取北向资金数据
     north_data = get_northbound_funds(retry_count, days=10)
     if not north_data:
-        print("  ✗ 北向资金数据获取失败，使用默认值")
+        print("  [FAIL] 北向资金数据获取失败，使用默认值")
         north_data = {'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0, 'north_trend': []}
     print()
     
     # 3. 获取主力资金数据
     main_data = get_main_funds(retry_count)
     if not main_data:
-        print("  ✗ 主力资金数据获取失败，使用默认值")
+        print("  [FAIL] 主力资金数据获取失败，使用默认值")
         main_data = {'main_net': 0}
     print()
     
     # 4. 获取成交额趋势
     trend_data = get_volume_trend(retry_count, days=30)
     if not trend_data:
-        print("  ✗ 成交额趋势数据获取失败，使用空列表")
+        print("  [FAIL] 成交额趋势数据获取失败，使用空列表")
         trend_data = []
     print()
     
@@ -508,15 +564,15 @@ def analyze_market_volume(retry_count: int = 3):
     
     # 保存到数据库
     if db_manager.save_market_volume_data(result):
-        print("\n✓ 市场成交额数据已保存到数据库")
+        print("\n[OK] 市场成交额数据已保存到数据库")
     else:
-        print("\n✗ 市场成交额数据保存到数据库失败")
+        print("\n[FAIL] 市场成交额数据保存到数据库失败")
     
     # 保存趋势数据到数据库
     if trend_data and db_manager.save_volume_trend_data(trend_data):
-        print("✓ 成交额趋势数据已保存到数据库")
+        print("[OK] 成交额趋势数据已保存到数据库")
     else:
-        print("✗ 成交额趋势数据保存到数据库失败")
+        print("[FAIL] 成交额趋势数据保存到数据库失败")
     
     return result
 

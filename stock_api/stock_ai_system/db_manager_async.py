@@ -1815,7 +1815,7 @@ class AsyncDatabaseManager:
                            yesterday_volume=new.yesterday_volume, volume_change=new.volume_change,
                            volume_change_pct=new.volume_change_pct, sh_connect_net=new.sh_connect_net,
                            sz_connect_net=new.sz_connect_net, north_net=new.north_net,
-                           main_net=new.main_net, north_trend_json=new.north_trend_json""",
+                           main_net=IF(new.main_net != 0, new.main_net, market_volume_data.main_net), north_trend_json=new.north_trend_json""",
                         (trade_datetime.date(), trade_datetime, volume_data['data_source'],
                          clean(volume_data.get('sh_volume')), clean(volume_data.get('sz_volume')),
                          clean(volume_data.get('total_volume')), clean(volume_data.get('yesterday_volume')),

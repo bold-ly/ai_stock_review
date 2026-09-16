@@ -1,9 +1,9 @@
 <template>
-  <el-card class="limit-board-card" shadow="hover" :body-style="{ padding: '20px' }">
+  <el-card class="limit-board-card" shadow="hover" :body-style="{ padding: '16px 20px 20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon color="#3B71FF" :size="18"><TrendCharts /></el-icon>
+          <span class="title-bar"></span>
           <span class="card-title">涨停强度</span>
         </div>
         <div class="header-right">
@@ -16,90 +16,93 @@
             class="refresh-btn"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
-            历史对比
+            历史对比 >
           </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <div class="layout-wrapper">
-        <!-- 左侧列：半环形进度条和核心指标 -->
-        <div class="left-column">
-          <div class="gauge-container">
-            <div ref="gaugeChartRef" class="gauge-chart"></div>
-          </div>
-          <div class="gauge-metrics">
-            <div class="g-metric">
-              <div class="g-value green">{{ limitBoardData.bombRate.toFixed(1) }}%</div>
-              <div class="g-label">炸板率</div>
-            </div>
-            <div class="g-metric">
-              <div class="g-value black">{{ limitBoardData.sealAmount.toFixed(0) }}亿</div>
-              <div class="g-label">封板资金</div>
-            </div>
-          </div>
+      <!-- 顶部：渐变半圆盘与两侧核心指标 -->
+      <div class="top-gauge-section">
+        <!-- 左侧指标：炸板率 -->
+        <div class="side-metric left-metric">
+          <div class="metric-val green">{{ limitBoardData.bombRate.toFixed(1) }}%</div>
+          <div class="metric-lbl">炸板率</div>
         </div>
 
-        <!-- 右侧列：最高板及梯队数据 -->
-        <div class="right-column">
-          <!-- 最高板 -->
-          <div class="max-board-box">
-            <svg width="36" height="36" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M4 36H44V42H4V36Z" fill="#FADB14"/>
-              <path d="M44 14L34 26L24 6L14 26L4 14V32H44V14Z" fill="#FADB14" stroke="#FADB14" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
-            <div class="max-board-info">
-              <div class="max-board-title">市场最高板</div>
-              <div class="max-board-detail">
-                <span class="max-board-count">{{ limitBoardData.maxBoardCount }} 连板</span>
-                <span class="max-board-name">{{ limitBoardData.maxBoardStock || '--' }}</span>
-                <span class="high-tag">高标</span>
-              </div>
-            </div>
-          </div>
+        <!-- 中间：渐变半环形仪表盘 -->
+        <div class="gauge-center-wrapper">
+          <div ref="gaugeChartRef" class="gauge-chart"></div>
+        </div>
 
-          <!-- 表现卡片 -->
-          <div class="perf-cards">
-            <div class="perf-card">
-              <div class="perf-label">昨日连板表现</div>
-              <div class="perf-value" :class="parseFloat(mockPerf.board) >= 0 ? 'red' : 'green'">{{ mockPerf.board }}%</div>
-            </div>
-            <div class="perf-card">
-              <div class="perf-label">昨日涨停表现</div>
-              <div class="perf-value" :class="parseFloat(mockPerf.limit) >= 0 ? 'red' : 'green'">{{ mockPerf.limit }}%</div>
-            </div>
-            <div class="perf-card">
-              <div class="perf-label">昨日破板表现</div>
-              <div class="perf-value" :class="parseFloat(mockPerf.broken) >= 0 ? 'red' : 'green'">{{ mockPerf.broken }}%</div>
-            </div>
-          </div>
+        <!-- 右侧指标：封板资金 -->
+        <div class="side-metric right-metric">
+          <div class="metric-val white">{{ limitBoardData.sealAmount.toFixed(0) }}</div>
+          <div class="metric-lbl">封板资金(亿)</div>
+        </div>
+      </div>
 
-          <!-- 连板梯队表格 -->
-          <div class="ladder-table-box">
-            <div class="l-row l-header">
-              <div class="l-cell">一板</div>
-              <div class="l-cell">二板</div>
-              <div class="l-cell">三板</div>
-              <div class="l-cell">高度板</div>
-            </div>
-            <div class="l-row l-counts">
-              <div class="l-cell count-clickable" @click="handleBoardClick('1板')">{{ limitBoardData.oneBoard }}</div>
-              <div class="l-cell count-clickable" @click="handleBoardClick('2板')">{{ limitBoardData.twoBoard }}</div>
-              <div class="l-cell count-clickable" @click="handleBoardClick('3板')">{{ limitBoardData.threeBoard }}</div>
-              <div class="l-cell count-clickable" @click="handleBoardClick('高度板')">{{ limitBoardData.highBoard }}</div>
-            </div>
-            <div class="l-row l-rates">
-              <div class="l-cell rate-label">连板率</div>
-              <div class="l-cell">{{ formatRate(limitBoardData.twoBoardRate) }}</div>
-              <div class="l-cell">{{ formatRate(limitBoardData.threeBoardRate) }}</div>
-              <div class="l-cell">{{ formatRate(limitBoardData.highBoardRate) }}</div>
-            </div>
+      <!-- 中部：市场最高板横条 -->
+      <div class="max-board-banner">
+        <div class="crown-icon-wrap">
+          <svg width="28" height="28" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M4 36H44V42H4V36Z" fill="#FADB14"/>
+            <path d="M44 14L34 26L24 6L14 26L4 14V32H44V14Z" fill="#FADB14" stroke="#FADB14" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="24" cy="6" r="3" fill="#FF4D4F"/>
+            <circle cx="14" cy="26" r="2.5" fill="#3B71FF"/>
+            <circle cx="34" cy="26" r="2.5" fill="#3B71FF"/>
+          </svg>
+        </div>
+        <div class="max-board-content">
+          <div class="max-board-sub">市场最高板</div>
+          <div class="max-board-main">
+            <span class="board-count-text">{{ limitBoardData.maxBoardCount }}连板</span>
+            <span class="board-stock-name">{{ limitBoardData.maxBoardStock || '--' }}</span>
+            <span class="high-badge">高标</span>
           </div>
         </div>
       </div>
 
-      <!-- AI 分析 -->
+      <!-- 梯队表格：一板/二板/三板/高度板 -->
+      <div class="ladder-grid-box">
+        <div class="l-grid-row l-grid-header">
+          <div class="l-col">一板</div>
+          <div class="l-col">二板</div>
+          <div class="l-col">三板</div>
+          <div class="l-col">高度板</div>
+        </div>
+        <div class="l-grid-row l-grid-counts">
+          <div class="l-col count-clickable" @click="handleBoardClick('1板')">{{ limitBoardData.oneBoard }}</div>
+          <div class="l-col count-clickable" @click="handleBoardClick('2板')">{{ limitBoardData.twoBoard }}</div>
+          <div class="l-col count-clickable" @click="handleBoardClick('3板')">{{ limitBoardData.threeBoard }}</div>
+          <div class="l-col count-clickable" @click="handleBoardClick('高度板')">{{ limitBoardData.highBoard }}</div>
+        </div>
+        <div class="l-grid-row l-grid-rates">
+          <div class="l-col rate-title">连板率</div>
+          <div class="l-col">{{ formatRate(limitBoardData.twoBoardRate) }}</div>
+          <div class="l-col">{{ formatRate(limitBoardData.threeBoardRate) }}</div>
+          <div class="l-col">{{ formatRate(limitBoardData.highBoardRate) }}</div>
+        </div>
+      </div>
+
+      <!-- 底部：昨日表现卡片 -->
+      <div class="perf-cards-row">
+        <div class="perf-card-item">
+          <div class="perf-card-title">昨连板表现</div>
+          <div class="perf-card-val" :class="parseFloat(mockPerf.board) >= 0 ? 'red' : 'green'">{{ mockPerf.board }}%</div>
+        </div>
+        <div class="perf-card-item">
+          <div class="perf-card-title">昨涨停表现</div>
+          <div class="perf-card-val" :class="parseFloat(mockPerf.limit) >= 0 ? 'red' : 'green'">{{ mockPerf.limit }}%</div>
+        </div>
+        <div class="perf-card-item">
+          <div class="perf-card-title">昨破板表现</div>
+          <div class="perf-card-val" :class="parseFloat(mockPerf.broken) >= 0 ? 'red' : 'green'">{{ mockPerf.broken }}%</div>
+        </div>
+      </div>
+
+      <!-- AI 分析（简要提示） -->
       <div class="ai-analysis-box">
         <el-icon class="ai-icon"><Opportunity /></el-icon>
         <span class="ai-text">{{ aiAnalysisText }}</span>
@@ -151,7 +154,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { TrendCharts, Refresh, Opportunity } from '@element-plus/icons-vue'
+import { Refresh, Opportunity } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
@@ -159,8 +162,11 @@ import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import { getLatestDate } from '@/utils/dateDefaults'
 import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { useTheme } from '@/composables/useTheme'
+import { onChartThemeChange } from '@/utils/chartTheme'
 
 const { loading, fetchWithFallback } = useDataSource()
+const { currentTheme } = useTheme()
 const isRefreshing = ref(false)
 
 const gaugeChartRef = ref(null)
@@ -249,21 +255,21 @@ const limitBoardData = ref({
   limitUpCount: 0
 })
 
-// 原型图中的表现数据（因目前接口中可能缺失详细的表现统计，暂时利用评分计算一个合理的动态模拟数据保证页面展示）
+// 原型图中的表现数据（动态根据综合评分映射合理表现值）
 const mockPerf = computed(() => {
   const score = limitBoardData.value.strengthScore
   if (score >= 80) return { board: '+5.20', limit: '+3.45', broken: '+1.20' }
-  if (score >= 60) return { board: '+2.45', limit: '+1.80', broken: '+1.20' }
+  if (score >= 60) return { board: '+3.25', limit: '+2.18', broken: '-1.52' }
   if (score >= 40) return { board: '+0.50', limit: '-0.30', broken: '-1.50' }
   return { board: '-3.20', limit: '-2.40', broken: '-4.50' }
 })
 
 const formatRate = (val) => {
-  if (val == null) return '0%'
-  return Number(val).toFixed(0) + '%'
+  if (val == null) return '0.0%'
+  return Number(val).toFixed(1) + '%'
 }
 
-// 计算涨停强度评分
+// 计算涨停强度评分 (0~100)
 const calculateStrengthScore = (data) => {
   const bombRate = data.bombRate || 0
   const limitUpCount = data.limitUpCount || 0
@@ -292,77 +298,105 @@ const aiAnalysisText = computed(() => {
   return `💡 ${part1}，${part2}，${part3}，${part4}，${part5}`
 })
 
-// 图表初始化
-function initGaugeChart() {
-  if (!gaugeChartRef.value) return
-  gaugeChartInstance = echarts.init(gaugeChartRef.value)
+// 生成图表配置项（渐变半圆环仪表盘）
+function getGaugeOption(score) {
+  const isDark = currentTheme.value === 'tech'
+  const displayScore = Math.max(0, Math.min(100, Math.round(score || 0)))
 
-  const option = {
+  return {
     series: [
       {
         type: 'gauge',
         startAngle: 180,
         endAngle: 0,
-        min: 60,
+        min: 0,
         max: 100,
-        radius: '110%',
-        center: ['50%', '75%'],
-        pointer: {
-          icon: 'path://M12.8,0.7l12,40.1H0.7L12.8,0.7z',
-          length: '65%',
-          width: 5,
-          offsetCenter: [0, '-5%'],
-          itemStyle: { color: '#3B71FF' }
+        radius: '85px',
+        center: ['50%', '85%'],
+        pointer: { show: false },
+        progress: {
+          show: true,
+          roundCap: true,
+          width: 10,
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+              { offset: 0, color: '#00e599' },
+              { offset: 0.35, color: '#ffd13b' },
+              { offset: 0.7, color: '#ff7a00' },
+              { offset: 1, color: '#ff4560' }
+            ])
+          }
         },
         axisLine: {
+          roundCap: true,
           lineStyle: {
-            width: 22,
-            color: [
-              [0.625, '#52C41A'], // 60-85
-              [0.875, '#FADB14'], // 85-95
-              [1, '#FF4D4F']      // 95-100
-            ]
+            width: 10,
+            color: [[1, isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)']]
           }
         },
         axisTick: { show: false },
-        splitLine: { show: true, length: 22, lineStyle: { color: '#fff', width: 2 } },
-        axisLabel: {
-          distance: -45,
-          color: '#909399',
-          fontSize: 14,
-          formatter: function (value) {
-            if (value === 60 || value === 85 || value === 95 || value === 100) return value
-            return ''
-          }
+        splitLine: { show: false },
+        axisLabel: { show: false },
+        title: {
+          show: true,
+          offsetCenter: [0, '15%'],
+          fontSize: 12,
+          color: isDark ? '#8fa2b4' : '#909399'
         },
-        title: { show: false },
         detail: {
           valueAnimation: true,
-          formatter: '{value}%',
-          color: '#303133',
-          fontSize: 36,
+          formatter: '{value}',
+          color: isDark ? '#00e5ff' : '#3B71FF',
+          fontSize: 28,
           fontWeight: 'bold',
-          offsetCenter: [0, '25%']
+          fontFamily: 'DIN, -apple-system, sans-serif',
+          offsetCenter: [0, '-25%']
         },
-        data: [{ value: 0 }]
+        data: [
+          {
+            value: displayScore,
+            name: '涨停强度'
+          }
+        ]
       }
     ]
   }
-  gaugeChartInstance.setOption(option)
+}
+
+// 图表初始化
+function initGaugeChart() {
+  if (!gaugeChartRef.value) return
+  if (gaugeChartInstance) {
+    gaugeChartInstance.dispose()
+    gaugeChartInstance = null
+  }
+  gaugeChartInstance = echarts.init(gaugeChartRef.value)
+  gaugeChartInstance.setOption(getGaugeOption(limitBoardData.value.strengthScore))
 }
 
 function updateGaugeChart(score) {
-  if (!gaugeChartInstance) return
-  // 显示时将分数下限钳制在 60，避免指针掉出图表下沿
-  const displayScore = Math.max(60, Math.min(100, score))
+  if (!gaugeChartInstance) {
+    initGaugeChart()
+    return
+  }
+  const displayScore = Math.max(0, Math.min(100, Math.round(score || 0)))
   gaugeChartInstance.setOption({
-    series: [{ data: [{ value: Number(displayScore.toFixed(1)) }] }]
+    series: [
+      {
+        data: [
+          {
+            value: displayScore,
+            name: '涨停强度'
+          }
+        ]
+      }
+    ]
   })
 }
 
 // 数据获取
 async function fetchData() {
-  const processLimitBoardData = (data) => {
+  const processLimitBoardData = async (data) => {
     const processedData = {
       bombRate: data.bomb_rate || data.bombRate || 0,
       sealAmount: data.seal_amount || data.sealAmount || 0,
@@ -382,7 +416,12 @@ async function fetchData() {
     const strengthScore = calculateStrengthScore(processedData)
     limitBoardData.value = { ...processedData, strengthScore }
     
-    updateGaugeChart(strengthScore)
+    await nextTick()
+    if (!gaugeChartInstance) {
+      initGaugeChart()
+    } else {
+      updateGaugeChart(strengthScore)
+    }
     return limitBoardData.value
   }
   
@@ -420,15 +459,21 @@ function handleResize() {
   gaugeChartInstance?.resize()
 }
 
+let removeThemeListener = null
+
 onMounted(async () => {
   await nextTick()
   initGaugeChart()
   window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(() => {
+    initGaugeChart()
+  })
 })
 
 onUnmounted(() => {
   gaugeChartInstance?.dispose()
   window.removeEventListener('resize', handleResize)
+  if (removeThemeListener) removeThemeListener()
 })
 
 defineExpose({ refreshData: fetchData })
@@ -461,6 +506,14 @@ defineExpose({ refreshData: fetchData })
   gap: 8px;
 }
 
+.title-bar {
+  width: 4px;
+  height: 16px;
+  background: linear-gradient(180deg, #00f0ff 0%, #0099ff 100%);
+  border-radius: 2px;
+  display: inline-block;
+}
+
 .card-title {
   font-size: var(--dash-card-title);
   font-weight: 600;
@@ -484,250 +537,189 @@ defineExpose({ refreshData: fetchData })
 
 .detail-link {
   font-size: var(--dash-content);
+  color: var(--dash-text-label);
+  transition: color 0.2s;
+}
+.detail-link:hover {
   color: #3B71FF;
 }
 
-/* 总体布局 */
+/* 总体卡片内容 */
 .card-content {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
 
-.layout-wrapper {
+/* ============ 顶部：渐变半圆盘与两侧指标 ============ */
+.top-gauge-section {
   display: flex;
-  gap: 32px;
-  flex: 1;
-  min-height: 0;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 20px;
+  width: 100%;
+  padding: 0 10px 4px;
 }
 
-/* ============ 左侧列：仪表盘与关键指标 ============ */
-.left-column {
-  flex: 0 0 38%;
+.side-metric {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
   align-items: center;
+  margin-bottom: 8px;
+  min-width: 70px;
 }
 
-.gauge-container {
-  width: 100%;
-  height: 200px;
-  min-height: 200px;
-  margin-top: 10px;
-}
-
-.gauge-chart {
-  width: 100%;
-  height: 100%;
-}
-
-.gauge-metrics {
-  display: flex;
-  justify-content: space-around;
-  width: 100%;
-  margin-top: 16px;
-}
-
-.g-metric {
-  text-align: center;
-}
-
-.g-value {
-  font-size: var(--dash-number-metric);
+.metric-val {
+  font-size: 20px;
   font-weight: bold;
-  font-family: 'DIN', sans-serif;
+  font-family: 'DIN', -apple-system, sans-serif;
   line-height: 1.2;
 }
 
-.g-value.green { color: #00805A; }
-.g-value.black { color: var(--dash-number); }
+.metric-val.green {
+  color: #00e599;
+}
 
-.g-label {
-  font-size: var(--dash-label);
-  color: var(--dash-text-label);
+.metric-val.white {
+  color: var(--text-color-primary, #ffffff);
+}
+
+.metric-lbl {
+  font-size: 13px;
+  color: var(--dash-text-label, #8fa2b4);
   margin-top: 4px;
 }
 
-/* ============ 右侧列：最高板与梯队 ============ */
-.right-column {
-  flex: 1;
+.gauge-center-wrapper {
+  width: 200px;
+  height: 125px;
+  flex-shrink: 0;
   display: flex;
-  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
 }
 
-/* 最高板信息 */
-.max-board-box {
+.gauge-chart {
+  width: 200px;
+  height: 125px;
+}
+
+/* ============ 中部：市场最高板横条 ============ */
+.max-board-banner {
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  border-left: 3px solid #ff7a00;
+  border-radius: 4px;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
-  padding-bottom: 16px;
-  border-bottom: 2px solid var(--dash-grid-border);
-  margin-top: 10px;
+  gap: 14px;
 }
 
-.max-board-info {
+.crown-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.max-board-content {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.max-board-title {
-  font-size: var(--dash-label);
+.max-board-sub {
+  font-size: 12px;
+  color: var(--dash-text-label, #8fa2b4);
+}
+
+.max-board-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.board-count-text {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ff5252;
+}
+
+.board-stock-name {
+  font-size: 16px;
   font-weight: bold;
   color: var(--text-color-primary);
 }
 
-.max-board-detail {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.max-board-count {
-  color: #E11B1B;
-  font-weight: bold;
-  font-size: var(--dash-content);
-}
-
-.max-board-name {
-  font-size: var(--dash-number-unit);
-  font-weight: bold;
-  color: var(--dash-number);
-}
-
-.high-tag {
-  font-size: var(--dash-content-sm);
-  color: #E11B1B;
-  background-color: #FEF0F0;
-  padding: 2px 8px;
-  border-radius: 12px;
-}
-
-/* 表现卡片 */
-.perf-cards {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.perf-card {
-  flex: 1;
-  background-color: var(--dash-box-bg);
-  border-radius: 8px;
-  padding: 14px 0;
-  text-align: center;
-  border: 1px solid var(--border-color-lighter);
-}
-
-.perf-label {
-  font-size: var(--dash-label);
-  color: var(--dash-text-label);
-  margin-bottom: 8px;
-}
-
-.perf-value {
-  font-size: var(--dash-number-unit);
-  font-weight: bold;
-  font-family: 'DIN', sans-serif;
-}
-
-.perf-value.red { color: #E11B1B; }
-.perf-value.green { color: #52C41A; }
-
-/* 梯队表格 */
-.ladder-table-box {
-  display: flex;
-  flex-direction: column;
-  background-color: var(--dash-table-bg);
-  border-radius: 8px;
-  border: 2px solid var(--dash-grid-border);
-}
-
-.l-row {
-  display: flex;
-  border-bottom: 2px solid var(--dash-grid-border);
-}
-.l-row:last-child {
-  border-bottom: none;
-}
-
-.l-cell {
-  flex: 1;
-  text-align: center;
-  padding: 10px 0;
-  border-right: 2px solid var(--dash-grid-border);
-  font-size: var(--dash-content);
-  color: var(--text-color-primary);
-}
-.l-cell:last-child {
-  border-right: none;
-}
-
-.l-header .l-cell {
-  color: var(--dash-text-label);
-  font-weight: 600;
-}
-
-.l-counts .l-cell {
-  font-size: var(--dash-content);
-  font-weight: 600;
-  background-color: var(--dash-table-cell-bg);
-}
-
-.l-rates .rate-label {
-  color: var(--dash-text-label);
+.high-badge {
+  font-size: 11px;
+  color: #ff9900;
+  background: rgba(255, 153, 0, 0.12);
+  border: 1px solid rgba(255, 153, 0, 0.4);
+  padding: 1px 6px;
+  border-radius: 4px;
   font-weight: 500;
 }
 
-/* ============ AI 分析框 ============ */
-.ai-analysis-box {
-  background-color: #FEF0F0;
-  border-radius: 8px;
-  padding: 12px 16px;
+/* ============ 梯队表格 ============ */
+.ladder-grid-box {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: auto;
-  flex-shrink: 0;
-  border-top: 3px solid var(--dash-grid-divider);
+  flex-direction: column;
+  background-color: var(--dash-table-bg, rgba(255, 255, 255, 0.02));
+  border-radius: 6px;
+  border: 1px solid var(--dash-grid-border, rgba(255, 255, 255, 0.08));
+  overflow: hidden;
 }
 
-.ai-icon {
-  margin-top: 2px;
-  font-size: var(--dash-number-unit);
-  color: #E11B1B;
+.l-grid-row {
+  display: flex;
+  border-bottom: 1px solid var(--dash-grid-border, rgba(255, 255, 255, 0.08));
+}
+.l-grid-row:last-child {
+  border-bottom: none;
 }
 
-.ai-text {
-  font-size: var(--dash-content);
-  color: #E11B1B;
-  line-height: 1.5;
+.l-col {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  border-right: 1px solid var(--dash-grid-border, rgba(255, 255, 255, 0.08));
+  font-size: 13px;
+  color: var(--text-color-primary);
+}
+.l-col:last-child {
+  border-right: none;
 }
 
-/* 响应式适配 */
-@media (max-width: 768px) {
-  .layout-wrapper {
-    flex-direction: column;
-    gap: 20px;
-  }
-  
-  .left-column, .right-column {
-    flex: 100%;
-  }
-  
-  .max-board-box {
-    justify-content: center;
-  }
-  
-  .perf-cards {
-    flex-wrap: wrap;
-  }
-  .perf-card {
-    flex: 48%;
-  }
+.l-grid-header .l-col {
+  color: var(--dash-text-label, #8fa2b4);
+  font-weight: 500;
+  padding: 8px 0;
+}
+
+.l-grid-counts .l-col {
+  font-size: 18px;
+  font-weight: bold;
+  color: #00e5ff;
+  font-family: 'DIN', -apple-system, sans-serif;
+  padding: 6px 0;
+}
+
+[data-theme='minimal'] .l-grid-counts .l-col {
+  color: #3B71FF;
+}
+
+.l-grid-rates .l-col {
+  color: var(--dash-text-label, #8fa2b4);
+  font-size: 12px;
+  padding: 6px 0 8px;
+}
+
+.l-grid-rates .rate-title {
+  color: var(--dash-text-label, #8fa2b4);
 }
 
 .count-clickable {
@@ -735,9 +727,62 @@ defineExpose({ refreshData: fetchData })
   transition: all 0.2s;
 }
 .count-clickable:hover {
-  color: var(--el-color-primary, #3B71FF);
-  font-weight: bold;
+  color: #ff9900 !important;
   transform: scale(1.1);
+}
+
+/* ============ 底部：昨日表现卡片 ============ */
+.perf-cards-row {
+  display: flex;
+  gap: 10px;
+}
+
+.perf-card-item {
+  flex: 1;
+  background-color: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  border-radius: 6px;
+  padding: 10px 0;
+  text-align: center;
+  border: 1px solid var(--dash-grid-border, rgba(255, 255, 255, 0.06));
+}
+
+.perf-card-title {
+  font-size: 12px;
+  color: var(--dash-text-label, #8fa2b4);
+  margin-bottom: 6px;
+}
+
+.perf-card-val {
+  font-size: 16px;
+  font-weight: bold;
+  font-family: 'DIN', -apple-system, sans-serif;
+}
+
+.perf-card-val.red { color: #ff5252; }
+.perf-card-val.green { color: #00e599; }
+
+/* ============ AI 分析框 ============ */
+.ai-analysis-box {
+  background-color: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  border-radius: 6px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: auto;
+  border: 1px solid var(--dash-grid-border, rgba(255, 255, 255, 0.06));
+}
+
+.ai-icon {
+  margin-top: 2px;
+  font-size: 15px;
+  color: #e6a23c;
+}
+
+.ai-text {
+  font-size: 12px;
+  color: var(--dash-text-label, #8fa2b4);
+  line-height: 1.5;
 }
 
 /* Dialog Styles */

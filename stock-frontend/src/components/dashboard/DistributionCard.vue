@@ -3,9 +3,14 @@
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <!-- 替换为原型图的上下箭头图标 -->
-          <el-icon color="#3B71FF" :size="18"><Sort /></el-icon>
+          <div class="icon-halo">
+            <el-icon color="#00F0FF" :size="18"><Histogram /></el-icon>
+          </div>
           <span class="card-title">市场涨跌</span>
+          <span class="live-tag">
+            <span class="pulse-dot"></span>
+            涨跌全景
+          </span>
         </div>
         <div class="header-right">
           <el-button
@@ -15,44 +20,91 @@
             :loading="isRefreshing || loading"
             @click="handleRefresh"
             class="refresh-btn"
+            title="刷新数据"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
-            详情
+            东财全景 >
           </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <!-- 分布柱状图 -->
+      <!-- 汇总数据 HUD 与多空能量条 -->
+      <div class="summary-hud-wrapper">
+        <div class="summary-stats-container">
+          <!-- 上涨 -->
+          <div class="stat-item stat-up">
+            <div class="stat-top">
+              <span class="stat-label">上涨家数</span>
+              <span class="trend-icon">▲</span>
+            </div>
+            <div class="stat-value positive">{{ formattedTotalUp }}</div>
+            <div class="stat-badge positive-badge">
+              占比 {{ distributionData.upRatio.toFixed(1) }}%
+            </div>
+          </div>
+
+          <div class="stat-divider"></div>
+
+          <!-- 平盘 -->
+          <div class="stat-item stat-flat">
+            <div class="stat-top">
+              <span class="stat-label">平盘/停牌</span>
+              <span class="trend-icon">■</span>
+            </div>
+            <div class="stat-value neutral">{{ formattedTotalFlat }}</div>
+            <div class="stat-badge neutral-badge">
+              占比 {{ distributionData.flatRatio.toFixed(1) }}%
+            </div>
+          </div>
+
+          <div class="stat-divider"></div>
+
+          <!-- 下跌 -->
+          <div class="stat-item stat-down">
+            <div class="stat-top">
+              <span class="stat-label">下跌家数</span>
+              <span class="trend-icon">▼</span>
+            </div>
+            <div class="stat-value negative">{{ formattedTotalDown }}</div>
+            <div class="stat-badge negative-badge">
+              占比 {{ distributionData.downRatio.toFixed(1) }}%
+            </div>
+          </div>
+        </div>
+
+        <!-- 市场多空激光能量条 (Laser Energy Bar) -->
+        <div class="energy-bar-track">
+          <div 
+            class="energy-bar-fill fill-up" 
+            :style="{ width: `${distributionData.upRatio}%` }"
+            title="上涨占比"
+          ></div>
+          <div 
+            class="energy-bar-fill fill-flat" 
+            :style="{ width: `${distributionData.flatRatio}%` }"
+            title="平盘占比"
+          ></div>
+          <div 
+            class="energy-bar-fill fill-down" 
+            :style="{ width: `${distributionData.downRatio}%` }"
+            title="下跌占比"
+          ></div>
+        </div>
+      </div>
+
+      <!-- 九档极光分布柱状图 -->
       <div class="chart-container">
         <div ref="chartRef" class="distribution-chart"></div>
       </div>
 
-      <!-- 汇总数据 -->
-      <div class="summary-stats-container">
-        <div class="stat-item">
-          <div class="stat-label">上涨家数</div>
-          <div class="stat-value positive">{{ formattedTotalUp }}</div>
-          <div class="stat-percent">占比{{ distributionData.upRatio.toFixed(1) }}%</div>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <div class="stat-label">下跌家数</div>
-          <div class="stat-value negative">{{ formattedTotalDown }}</div>
-          <div class="stat-percent">占比{{ distributionData.downRatio.toFixed(1) }}%</div>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat-item">
-          <div class="stat-label">平盘/停牌</div>
-          <div class="stat-value neutral">{{ formattedTotalFlat }}</div>
-          <div class="stat-percent">占比{{ distributionData.flatRatio.toFixed(1) }}%</div>
-        </div>
-      </div>
-
-      <!-- AI 分析 -->
+      <!-- AI 智能研判舱 -->
       <div class="ai-analysis-box">
-        <el-icon class="ai-icon"><Opportunity /></el-icon>
+        <div class="ai-chip-badge">
+          <el-icon class="ai-icon"><Opportunity /></el-icon>
+          <span>AI 研判</span>
+        </div>
         <span class="ai-text">{{ aiAnalysisText }}</span>
       </div>
     </div>
@@ -61,14 +113,15 @@
 
 <script setup>
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Sort, Opportunity, Refresh } from '@element-plus/icons-vue'
+import { Histogram, Opportunity, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { chartTooltip, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
+import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
 // 使用数据源混入
-const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
+const { loading, fetchWithFallback } = useDataSource()
+const isRefreshing = ref(false)
 
 // 图表相关
 const chartRef = ref(null)
@@ -107,20 +160,20 @@ const aiAnalysisText = computed(() => {
   const upRatio = data.upRatio || 0
   
   if (upRatio >= 70) {
-    sentiment = '处于强势区域，赚钱效应明显'
-    advice = '短线可积极参与。'
+    sentiment = '全市场多头主导，赚钱效应显著'
+    advice = '主线板块可顺势积极做多。'
   } else if (upRatio >= 50) {
-    sentiment = '处于偏强区域，具有一定赚钱效应'
-    advice = '短线可择机参与。'
+    sentiment = '市场处于偏强震荡，结构性机会为主'
+    advice = '精选核心标的择机参与。'
   } else if (upRatio >= 30) {
-    sentiment = '处于偏弱区域，亏钱效应显现'
-    advice = '短线建议谨慎，控制仓位。'
+    sentiment = '空方占优，个股分化与亏钱效应显现'
+    advice = '建议谨慎防守，严格控制仓位。'
   } else {
-    sentiment = '处于弱势区域，市场情绪冰点'
-    advice = '建议空仓观望，等待情绪反转。'
+    sentiment = '市场处于弱势冰点区域'
+    advice = '建议防守观望，等待放量企稳信号。'
   }
   
-  return `市场宽度 ${breadthStr}，${sentiment}，${advice}`
+  return `市场净上涨宽度 ${breadthStr} 家，${sentiment}；${advice}`
 })
 
 // 初始化图表
@@ -133,34 +186,93 @@ const initChart = () => {
   }
   chartInstance.value = echarts.init(chartRef.value)
   
-  const t = getChartTheme()
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
+
   const option = {
+    animation: true,
+    animationDuration: 600,
     tooltip: {
-      ...chartTooltip({ axisPointer: { type: 'shadow' } }),
+      trigger: 'axis',
+      axisPointer: {
+        type: 'shadow',
+        shadowStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)'
+        }
+      },
+      backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+      borderColor: isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(0, 0, 0, 0.08)',
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: { color: isDark ? '#E2E8F0' : '#1F2937', fontSize: 12 },
+      extraCssText: isDark
+        ? 'box-shadow: 0 8px 24px rgba(0, 240, 255, 0.18); backdrop-filter: blur(10px); border-radius: 8px;'
+        : 'box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1); border-radius: 8px;',
       formatter: (params) => {
         if (!params || params.length === 0) return ''
         const point = params[0]
-        return `<div style="font-weight:bold;margin-bottom:4px;">${point.axisValue}</div>
-                <div>数量: <span style="font-weight:bold;">${point.value}家</span></div>`
+        const total = Number(distributionData.value.totalStocks || 0)
+        const val = Number(point.value || 0)
+        const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0'
+        const color = point.dataIndex < 4 ? '#FF4D4F' : (point.dataIndex === 4 ? '#94A3B8' : '#00E676')
+
+        return `
+          <div style="padding:2px 0;">
+            <div style="font-weight:600;font-size:13px;margin-bottom:6px;color:${isDark ? '#00F0FF' : '#2563EB'};">
+              ${point.axisValue}
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;margin-bottom:3px;">
+              <span style="color:${isDark ? '#94A3B8' : '#64748B'};">股票数量:</span>
+              <span style="font-weight:bold;font-family:DIN, monospace;color:${color};">${val} 家</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;">
+              <span style="color:${isDark ? '#94A3B8' : '#64748B'};">市场占比:</span>
+              <span style="font-weight:bold;font-family:DIN, monospace;color:${isDark ? '#E2E8F0' : '#1F2937'};">${pct}%</span>
+            </div>
+          </div>`
       }
     },
-    grid: chartGrid('category'),
+    grid: {
+      left: 8,
+      right: 8,
+      top: 24,
+      bottom: 28,
+      containLabel: true
+    },
     xAxis: {
       type: 'category',
       data: ['涨停', '涨停-5%', '5%-1%', '1%-0%', '平盘', '0%-1%', '1%-5%', '5%-跌停', '跌停'],
-      axisLine: { show: false },
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.15)' : 'rgba(0, 0, 0, 0.1)'
+        }
+      },
       axisTick: { show: false },
       axisLabel: {
-        fontSize: getChartFontSize('axis'),
+        fontSize: getChartFontSize('axis') - 1,
+        fontFamily: 'DIN, -apple-system, sans-serif',
         interval: 0,
+        margin: 10,
         formatter: (value, index) => {
           const style = index < 4 ? 'up' : (index === 4 ? 'flat' : 'down')
           return `{${style}|${value}}`
         },
         rich: {
-          up: { borderTopColor: '#E11B1B', borderTopWidth: 2, padding: [4, 6, 2, 6], color: t.textColor, fontSize: getChartFontSize('axis') },
-          flat: { borderTopColor: '#909399', borderTopWidth: 2, padding: [4, 6, 2, 6], color: t.textColor, fontSize: getChartFontSize('axis') },
-          down: { borderTopColor: '#00805A', borderTopWidth: 2, padding: [4, 6, 2, 6], color: t.textColor, fontSize: getChartFontSize('axis') }
+          up: {
+            color: isDark ? '#FF7A45' : '#E11B1B',
+            fontWeight: 600,
+            fontSize: 11
+          },
+          flat: {
+            color: isDark ? '#94A3B8' : '#6B7280',
+            fontWeight: 600,
+            fontSize: 11
+          },
+          down: {
+            color: isDark ? '#00E676' : '#00805A',
+            fontWeight: 600,
+            fontSize: 11
+          }
         }
       }
     },
@@ -168,28 +280,69 @@ const initChart = () => {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { show: false },
-      splitLine: { show: false }
+      axisLabel: {
+        color: isDark ? 'rgba(255, 255, 255, 0.5)' : '#6B7280',
+        fontSize: getChartFontSize('axis') - 2,
+        fontFamily: 'DIN, monospace'
+      },
+      splitLine: {
+        show: true,
+        lineStyle: {
+          color: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
+          type: 'dashed'
+        }
+      }
     },
     series: [{
       type: 'bar',
       data: [],
-      barWidth: '55%',
+      barWidth: '42%',
+      showBackground: true,
+      backgroundStyle: {
+        color: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.02)',
+        borderRadius: [4, 4, 0, 0]
+      },
       itemStyle: {
+        borderRadius: [4, 4, 0, 0],
         color: (params) => {
           const index = params.dataIndex
-          if (index < 4) return '#E11B1B' // 上涨区域红色
-          if (index === 4) return '#909399' // 平盘区域灰色
-          return '#00805A' // 下跌区域深绿色
-        },
-        borderRadius: [2, 2, 0, 0]
+          // 9 阶极光发光渐变
+          const gradientColors = [
+            // 涨停 (烈焰极光红)
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#FF4D4F' }, { offset: 1, color: 'rgba(255, 77, 79, 0.25)' }]),
+            // 涨停-5%
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#FF7A45' }, { offset: 1, color: 'rgba(255, 122, 69, 0.2)' }]),
+            // 5%-1%
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(255, 120, 100, 0.9)' }, { offset: 1, color: 'rgba(255, 120, 100, 0.15)' }]),
+            // 1%-0%
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(255, 140, 120, 0.75)' }, { offset: 1, color: 'rgba(255, 140, 120, 0.1)' }]),
+            // 平盘 (赛博中性灰蓝)
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#94A3B8' }, { offset: 1, color: 'rgba(148, 163, 184, 0.15)' }]),
+            // 0%-1% (薄荷浅绿)
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0, 230, 118, 0.75)' }, { offset: 1, color: 'rgba(0, 230, 118, 0.1)' }]),
+            // 1%-5%
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: 'rgba(0, 230, 118, 0.9)' }, { offset: 1, color: 'rgba(0, 230, 118, 0.15)' }]),
+            // 5%-跌停
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#00A870' }, { offset: 1, color: 'rgba(0, 168, 112, 0.2)' }]),
+            // 跌停 (极光翠绿)
+            new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#00E676' }, { offset: 1, color: 'rgba(0, 230, 118, 0.3)' }])
+          ]
+          return gradientColors[index] || gradientColors[4]
+        }
       },
       label: {
         show: true,
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
-        fontSize: getChartFontSize('label'),
-        color: t.textColor
+        fontSize: 11,
+        fontFamily: 'DIN, monospace',
+        fontWeight: 'bold',
+        color: (params) => {
+          const index = params.dataIndex
+          if (index < 4) return '#FF4D4F'
+          if (index === 4) return isDark ? '#94A3B8' : '#6B7280'
+          return '#00E676'
+        }
       }
     }]
   }
@@ -201,7 +354,7 @@ const initChart = () => {
 const updateChart = (data) => {
   if (!chartInstance.value) return
 
-  // 严格按照原型图顺序：涨停 -> 跌停，从左到右
+  // 严格按照顺序：涨停 -> 跌停，从左到右
   const chartData = [
     data.limitUp || 0,        // 涨停
     data.up5ToLimit || 0,     // 涨停-5%
@@ -220,12 +373,9 @@ const updateChart = (data) => {
   requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
-// 刷新状态控制，确保至少转圈 500ms 让用户感知
-const isRefreshing = ref(false)
-
 // 获取数据
 const fetchData = async () => {
-  const processDistributionData = (data, isFromDatabase) => {
+  const processDistributionData = (data) => {
     distributionData.value = {
       limitDown: data.limitDown || data.limit_down || 0,
       down5ToLimit: data.down5ToLimit || data.down_5_to_limit || 0,
@@ -249,7 +399,6 @@ const fetchData = async () => {
     return distributionData.value
   }
   
-  // 带上时间戳参数，强制跳过浏览器 GET 缓存
   return await fetchWithFallback(
     () => getDistributionData({ t: Date.now() }),
     () => getDistributionDataFromDB({ t: Date.now() }),
@@ -270,12 +419,9 @@ const handleRefresh = async () => {
   try {
     await fetchData()
   } finally {
-    // 强制至少展示 500ms 的 Loading 状态，避免因接口响应过快（或数据没变化）导致用户认为没刷新
     const elapsed = Date.now() - startTime
     if (elapsed < 500) {
-      setTimeout(() => {
-        isRefreshing.value = false
-      }, 500 - elapsed)
+      setTimeout(() => { isRefreshing.value = false }, 500 - elapsed)
     } else {
       isRefreshing.value = false
     }
@@ -330,14 +476,26 @@ defineExpose({
   height: 100%;
   min-height: 0;
   border-radius: 8px;
-  transition: all 0.3s ease;
-  border: none;
+  border: 1px solid var(--border-color-light);
+  background: var(--card-bg, #ffffff);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html.dark .distribution-card {
+  border-color: rgba(0, 240, 255, 0.15);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 15, 30, 0.95) 100%);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 
 .distribution-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+}
+
+html.dark .distribution-card:hover {
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.3);
 }
 
 .card-header {
@@ -352,14 +510,60 @@ defineExpose({
   gap: 8px;
 }
 
-.card-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-  color: var(--text-color-primary);
+.icon-halo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.25);
 }
 
-.data-source-tag {
-  margin-left: 8px;
+.card-title {
+  font-size: var(--dash-card-title, 15px);
+  font-weight: 600;
+  color: var(--text-color-primary);
+  letter-spacing: 0.5px;
+}
+
+.live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(0, 240, 255, 0.08);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+}
+
+html[data-theme="minimal"] .live-tag {
+  background: rgba(59, 113, 255, 0.08);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.2);
+}
+
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00F0FF;
+  box-shadow: 0 0 6px #00F0FF;
+  animation: pulse-glow 1.8s infinite;
+}
+
+html[data-theme="minimal"] .pulse-dot {
+  background: #2563EB;
+  box-shadow: 0 0 6px #2563EB;
+}
+
+@keyframes pulse-glow {
+  0% { transform: scale(0.9); opacity: 0.6; }
+  50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px #00F0FF; }
+  100% { transform: scale(0.9); opacity: 0.6; }
 }
 
 .header-right {
@@ -374,12 +578,12 @@ defineExpose({
 }
 .refresh-btn:hover {
   background-color: transparent;
-  color: var(--dash-link);
+  color: var(--dash-link, #00F0FF);
 }
 
 .detail-link {
-  font-size: var(--dash-content);
-  color: var(--dash-link);
+  font-size: var(--dash-content, 13px);
+  color: var(--dash-link, #3B71FF);
 }
 
 .card-content {
@@ -389,27 +593,21 @@ defineExpose({
   flex-direction: column;
 }
 
-/* 图表区 */
-.chart-container {
-  flex: 1;
-  min-height: 260px;
-  width: 100%;
-  margin-bottom: 20px;
-  overflow: visible;
+/* ================= 汇总 HUD 与多空能量条 ================= */
+.summary-hud-wrapper {
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
 }
 
-.distribution-chart {
-  width: 100%;
-  height: 100%;
-}
-
-/* 汇总数据区 */
 .summary-stats-container {
   display: flex;
   justify-content: space-around;
-  align-items: stretch;
-  margin-bottom: 16px;
-  flex-shrink: 0;
+  align-items: center;
+  margin-bottom: 10px;
 }
 
 .stat-item {
@@ -418,75 +616,179 @@ defineExpose({
   align-items: center;
   justify-content: center;
   flex: 1;
-  padding: 8px 0;
 }
 
-.stat-divider {
-  width: 2px;
-  align-self: stretch;
-  background-color: var(--dash-grid-divider, var(--border-color-lighter));
+.stat-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
 }
 
 .stat-label {
-  font-size: var(--dash-label);
-  color: var(--text-color-secondary);
-  margin-bottom: 8px;
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
 }
 
+.trend-icon {
+  font-size: 10px;
+}
+.stat-up .trend-icon { color: #FF4D4F; }
+.stat-flat .trend-icon { color: #94A3B8; }
+.stat-down .trend-icon { color: #00E676; }
+
 .stat-value {
-  font-size: var(--dash-number-stat);
-  font-weight: bold;
+  font-size: 24px;
+  font-weight: 800;
+  font-family: 'DIN', monospace;
   line-height: 1.1;
   margin-bottom: 4px;
 }
 
-.stat-percent {
-  font-size: var(--dash-content);
-  color: var(--text-color-placeholder);
+.stat-value.positive {
+  color: #FF4D4F;
+  text-shadow: 0 0 10px rgba(255, 77, 79, 0.35);
 }
 
-.positive {
-  color: #E11B1B; /* 红色代表上涨 */
+.stat-value.negative {
+  color: #00E676;
+  text-shadow: 0 0 10px rgba(0, 230, 118, 0.35);
 }
 
-.negative {
-  color: #00805A; /* 深绿色代表下跌 */
+.stat-value.neutral {
+  color: #94A3B8;
 }
 
-.neutral {
-  color: #909399;
+.stat-badge {
+  font-size: 11px;
+  font-family: 'DIN', monospace;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 10px;
 }
 
-/* AI 分析框 */
-.ai-analysis-box {
-  background-color: var(--dash-ai-bg);
-  border-radius: 8px;
-  padding: 12px 16px;
+.positive-badge {
+  color: #FF4D4F;
+  background: rgba(255, 77, 79, 0.12);
+  border: 1px solid rgba(255, 77, 79, 0.25);
+}
+
+.negative-badge {
+  color: #00E676;
+  background: rgba(0, 230, 118, 0.12);
+  border: 1px solid rgba(0, 230, 118, 0.25);
+}
+
+.neutral-badge {
+  color: #94A3B8;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.stat-divider {
+  width: 1px;
+  height: 38px;
+  background: var(--border-color-lighter, rgba(255, 255, 255, 0.08));
+}
+
+/* 多空能量激光条 */
+.energy-bar-track {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  border: 1px solid var(--border-color-lighter);
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.energy-bar-fill {
+  height: 100%;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.fill-up {
+  background: linear-gradient(90deg, #FF7A45, #FF4D4F);
+  box-shadow: 0 0 8px rgba(255, 77, 79, 0.6);
+}
+
+.fill-flat {
+  background: #94A3B8;
+}
+
+.fill-down {
+  background: linear-gradient(90deg, #00A870, #00E676);
+  box-shadow: 0 0 8px rgba(0, 230, 118, 0.6);
+}
+
+/* ================= 图表区域 ================= */
+.chart-container {
+  flex: 1;
+  min-height: 230px;
+  width: 100%;
+  margin-bottom: 12px;
+  overflow: visible;
+}
+
+.distribution-chart {
+  width: 100%;
+  height: 100%;
+}
+
+/* ================= AI 研判舱 ================= */
+.ai-analysis-box {
+  background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
   margin-top: auto;
   flex-shrink: 0;
 }
 
+html.dark .ai-analysis-box {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.06) 0%, rgba(59, 130, 246, 0.02) 100%);
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.ai-chip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.15);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  white-space: nowrap;
+}
+
+html[data-theme="minimal"] .ai-chip-badge {
+  background: rgba(59, 113, 255, 0.1);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.25);
+}
+
 .ai-icon {
-  margin-top: 2px;
-  font-size: var(--dash-number-unit);
-  color: var(--text-color-primary);
+  font-size: 13px;
 }
 
 .ai-text {
-  font-size: var(--dash-content);
-  color: var(--dash-ai-text);
-  line-height: 1.5;
+  font-size: 12px;
+  color: var(--text-color-primary, #E2E8F0);
+  line-height: 1.4;
+  letter-spacing: 0.2px;
 }
 
 /* 响应式适配 */
 @media (max-width: 768px) {
   .summary-stats-container {
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 12px;
   }
   
   .stat-divider {
@@ -494,7 +796,8 @@ defineExpose({
   }
   
   .stat-item {
-    flex: 50%;
+    flex: 1 1 30%;
   }
 }
 </style>
+

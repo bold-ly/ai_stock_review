@@ -1,12 +1,21 @@
 <template>
-  <el-card class="hot-sectors-card" shadow="never">
+  <el-card class="hot-sectors-card" shadow="hover" :body-style="{ padding: '16px 20px 20px' }">
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon class="header-icon" color="#409EFF"><Menu /></el-icon>
+          <div class="icon-halo">
+            <el-icon color="#00F0FF" :size="18"><Lightning /></el-icon>
+          </div>
           <span class="card-title">热点题材</span>
+          <span class="live-tag">
+            <span class="pulse-dot"></span>
+            主线梯队
+          </span>
         </div>
         <div class="header-right">
+          <span v-if="updateTime" class="update-time-badge">
+            {{ updateTime }}
+          </span>
           <el-button
             :icon="Refresh"
             circle
@@ -14,86 +23,158 @@
             :loading="loading"
             @click="refreshData"
             class="refresh-btn"
+            title="刷新数据"
           />
-          <el-link type="primary" underline="never" class="all-link" @click="goToAllSectors">
-            全部题材<el-icon class="el-icon--right"><ArrowRight /></el-icon>
-          </el-link>
+          <el-button type="primary" link size="small" @click="goToAllSectors" class="detail-link">
+            题材全景 >
+          </el-button>
         </div>
       </div>
     </template>
 
     <div v-loading="loading" class="card-content">
-      <!-- 表头 -->
-      <div class="table-header">
-        <div class="th th-name">题材板块</div>
-        <div class="th th-change">跌涨幅</div>
-        <div class="th th-limit">涨停家数</div>
-        <div class="th th-leader">龙头股</div>
-        <div class="th th-strength">强度</div>
-      </div>
-
-      <!-- 板块列表 -->
-      <div class="sectors-scroll" v-if="sectorList.length > 0">
-        <TransitionGroup name="sector-list" tag="div" class="sectors-table">
-          <div
-            class="sector-row"
-            v-for="item in sectorList"
-            :key="item.sectorName"
-          >
-            <!-- Name -->
-            <div class="td td-name">
-              <span class="sector-name-text">{{ item.sectorName }}</span>
-            </div>
-
-            <!-- Change % -->
-            <div class="td td-change" :class="item.avgChange >= 0 ? 'rise' : 'fall'">
-              <span class="change-value">{{ fmtChange(item.avgChange) }}</span>
-            </div>
-
-            <!-- Limit-up count -->
-            <div class="td td-limit">
-              <span class="limit-num">{{ item.limitUpCount }}</span>
-              <span class="limit-unit">家</span>
-            </div>
-
-            <!-- Leader stock -->
-            <a
-              v-if="item.leaderStock && item.leaderCode"
-              :href="getEastMoneyUrl(item.leaderCode)" target="_blank"
-              class="td td-leader stock-link"
-              style="text-decoration: none; color: inherit; display: flex; flex-direction: column;"
-            >
-              <span class="leader-name">{{ item.leaderStock }}</span>
-              <span class="leader-code">{{ formatCode(item.leaderCode) }}</span>
-            </a>
-            <div v-else class="td td-leader">
-              <span class="leader-name">-</span>
-            </div>
-
-            <!-- Strength tag -->
-            <div class="td td-strength">
-              <span class="strength-tag" :class="strengthClass(item.strength)">
-                {{ item.strength || '轮动' }}
-              </span>
-            </div>
+      <!-- 头部精选 TOP 3 题材卡片 (TOP 3 Hero Cards) -->
+      <div class="top-hero-container" v-if="topThreeSectors.length > 0">
+        <div
+          v-for="(sector, idx) in topThreeSectors"
+          :key="sector.sectorName"
+          class="hero-card"
+          :class="`hero-rank-${idx + 1}`"
+          @click="openSectorLeader(sector)"
+        >
+          <div class="hero-card-header">
+            <div class="hero-rank-badge">TOP {{ idx + 1 }}</div>
+            <span class="strength-pill" :class="strengthClass(sector.strength)">
+              {{ sector.strength || '强势' }}
+            </span>
           </div>
-        </TransitionGroup>
+
+          <div class="hero-name" :title="sector.sectorName">
+            {{ sector.sectorName }}
+          </div>
+
+          <div class="hero-change" :class="sector.avgChange >= 0 ? 'rise' : 'fall'">
+            <span class="change-num">{{ fmtChange(sector.avgChange) }}</span>
+            <span class="limit-count-tag" v-if="sector.limitUpCount > 0">
+              <span class="fire-icon">🔥</span>
+              {{ sector.limitUpCount }}家涨停
+            </span>
+          </div>
+
+          <div class="hero-leader-info" v-if="sector.leaderStock">
+            <span class="leader-prefix">领涨龙头</span>
+            <span class="leader-name-text">{{ sector.leaderStock }}</span>
+            <span class="leader-change-text" v-if="sector.leaderChange">
+              +{{ parseFloat(sector.leaderChange).toFixed(1) }}%
+            </span>
+          </div>
+        </div>
       </div>
 
-      <!-- AI Analysis Summary -->
-      <div class="ai-summary" v-if="sectorList.length > 0">
-        <el-icon color="#e6a23c" :size="16"><Opportunity /></el-icon>
-        <span class="summary-text">{{ aiDescription }}</span>
+      <!-- 梯队列表表格 (Ranking Table) -->
+      <div class="sectors-table-container">
+        <!-- 表头 -->
+        <div class="table-header">
+          <div class="th th-rank">排名</div>
+          <div class="th th-name">题材板块</div>
+          <div class="th th-change">板块涨幅</div>
+          <div class="th th-limit">涨停/上涨</div>
+          <div class="th th-leader">领涨龙头</div>
+          <div class="th th-strength">强度状态</div>
+        </div>
+
+        <!-- 列表内容 -->
+        <div class="sectors-scroll" v-if="sectorList.length > 0">
+          <TransitionGroup name="sector-list" tag="div" class="sectors-table">
+            <div
+              class="sector-row"
+              v-for="(item, index) in sectorList"
+              :key="item.sectorName"
+              :class="{ 'is-top-three': index < 3 }"
+            >
+              <!-- Rank -->
+              <div class="td td-rank">
+                <span class="rank-number" :class="`rank-badge-${index + 1}`">
+                  {{ index < 9 ? `0${index + 1}` : index + 1 }}
+                </span>
+              </div>
+
+              <!-- Sector Name -->
+              <div class="td td-name">
+                <span class="sector-name-text" :title="item.sectorName">{{ item.sectorName }}</span>
+              </div>
+
+              <!-- Change % with mini progress bar -->
+              <div class="td td-change" :class="item.avgChange >= 0 ? 'rise' : 'fall'">
+                <div class="change-main">
+                  <span class="change-value">{{ fmtChange(item.avgChange) }}</span>
+                  <div class="change-glow-bar">
+                    <div
+                      class="bar-fill"
+                      :style="{ width: changeBarWidth(item.avgChange) }"
+                    ></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Limit-up & Up/Down count -->
+              <div class="td td-limit">
+                <div class="limit-cell-wrapper">
+                  <span v-if="item.limitUpCount > 0" class="limit-chip">
+                    <span class="chip-dot"></span>
+                    {{ item.limitUpCount }}板
+                  </span>
+                  <span v-else class="limit-zero">-</span>
+                  <span class="up-count-sub" v-if="item.upCount != null && item.upCount > 0">
+                    {{ item.upCount }}涨
+                  </span>
+                </div>
+              </div>
+
+              <!-- Leader Stock -->
+              <div class="td td-leader">
+                <a
+                  v-if="item.leaderStock && item.leaderCode"
+                  :href="getEastMoneyUrl(item.leaderCode)"
+                  target="_blank"
+                  class="stock-leader-pill"
+                  title="点击查看东财行情"
+                >
+                  <span class="leader-bolt">⚡</span>
+                  <span class="leader-name">{{ item.leaderStock }}</span>
+                  <span class="leader-code">({{ formatCode(item.leaderCode) }})</span>
+                </a>
+                <span v-else class="leader-none">-</span>
+              </div>
+
+              <!-- Strength Tag -->
+              <div class="td td-strength">
+                <span class="strength-tag" :class="strengthClass(item.strength)">
+                  {{ item.strength || '轮动' }}
+                </span>
+              </div>
+            </div>
+          </TransitionGroup>
+        </div>
+
+        <el-empty v-else description="暂无热点板块数据，请点击刷新" :image-size="60" />
       </div>
 
-      <el-empty v-else description="暂无数据，请点击刷新" :image-size="70" />
+      <!-- AI 智能题材研判舱 -->
+      <div class="ai-analysis-box" v-if="sectorList.length > 0">
+        <div class="ai-chip-badge">
+          <el-icon class="ai-icon"><Opportunity /></el-icon>
+          <span>AI 题材研判</span>
+        </div>
+        <span class="ai-text">{{ aiDescription }}</span>
+      </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { ArrowRight, Menu, Opportunity, Refresh } from '@element-plus/icons-vue'
+import { Opportunity, Refresh, Lightning } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -107,15 +188,25 @@ const sectorList = ref([])
 const updateTime = ref('')
 let silentTimer = null
 
+const topThreeSectors = computed(() => {
+  return sectorList.value.slice(0, 3)
+})
+
 const aiDescription = computed(() => {
-  if (sectorList.value.length >= 2) {
+  if (sectorList.value.length >= 3) {
     const s1 = sectorList.value[0]
     const s2 = sectorList.value[1]
-    return `资金聚焦: ${s1.sectorName}与${s2.sectorName}形成双主线，当前板块情绪高涨`
+    const s3 = sectorList.value[2]
+    const limitTotal = sectorList.value.reduce((acc, cur) => acc + (cur.limitUpCount || 0), 0)
+    return `题材聚集效应：${s1.sectorName}领跑市场（${fmtChange(s1.avgChange)}），与${s2.sectorName}、${s3.sectorName}共振形成主线梯队，前排累计封板 ${limitTotal} 家，资金进攻意愿突出。`
+  } else if (sectorList.value.length >= 2) {
+    const s1 = sectorList.value[0]
+    const s2 = sectorList.value[1]
+    return `资金聚焦: ${s1.sectorName}与${s2.sectorName}形成双主线共振，题材赚钱效应扩散。`
   } else if (sectorList.value.length === 1) {
-    return `资金聚焦: ${sectorList.value[0].sectorName}成为当前唯一强势主线`
+    return `资金聚焦: ${sectorList.value[0].sectorName}成为当前唯一强势主线。`
   }
-  return '暂无数据分析'
+  return '暂无题材轮动研判数据'
 })
 
 function fmtChange(val) {
@@ -127,17 +218,6 @@ function fmtChange(val) {
 function formatCode(code) {
   if (!code || code.length < 6) return code
   return code.slice(0, 6)
-}
-
-function getRankTier(rank) {
-  if (rank === 1) return 1
-  if (rank === 2) return 2
-  if (rank === 3) return 3
-  return 4
-}
-
-function isHotStrength(val) {
-  return val === '极强' || val === '强势'
 }
 
 function strengthClass(val) {
@@ -154,8 +234,16 @@ function strengthClass(val) {
 
 function changeBarWidth(pct) {
   if (pct == null) return '0%'
-  const v = Math.abs(parseFloat(pct))
-  return Math.min(v * 8, 100) + '%'
+  const v = Math.max(0, Math.min(Math.abs(parseFloat(pct)) * 12, 100))
+  return v + '%'
+}
+
+function openSectorLeader(sector) {
+  if (sector.leaderCode) {
+    window.open(getEastMoneyUrl(sector.leaderCode), '_blank')
+  } else {
+    goToAllSectors()
+  }
 }
 
 // --- data loading ---
@@ -164,13 +252,12 @@ function loadCache() {
     const raw = localStorage.getItem(CACHE_KEY)
     if (raw) {
       const cache = JSON.parse(raw)
-      // 检查缓存是否过期
       if (cache.timestamp && (Date.now() - cache.timestamp > CACHE_TTL)) {
         localStorage.removeItem(CACHE_KEY)
         return false
       }
       if (cache.data && cache.data.length > 0) {
-        sectorList.value = cache.data.slice(0, 5)
+        sectorList.value = cache.data.slice(0, 6)
         updateTime.value = cache.updateTime || ''
         return true
       }
@@ -191,37 +278,41 @@ async function refreshData() {
   }
   
   try {
-    const res = await getHotSectors({ limit: 5 })
-    if (res.success && res.data) {
+    const res = await getHotSectors({ limit: 6 })
+    if (res && res.success && res.data) {
       const time = new Date().toLocaleString('zh-CN', {
         hour: '2-digit', minute: '2-digit', second: '2-digit'
       })
-      const list = res.data.slice(0, 5)
+      const list = res.data.slice(0, 6)
       sectorList.value = list
       updateTime.value = time
       saveCache(list, time)
       dataSourceInfo.value = '最新数据'
     }
+  } catch (err) {
+    console.error('获取热点题材失败:', err)
   } finally {
     loading.value = false
   }
 }
 
 function silentLoad() {
-  getHotSectors({ limit: 5 }).then(res => {
-    if (res.success && res.data) {
+  getHotSectors({ limit: 6 }).then(res => {
+    if (res && res.success && res.data) {
       const time = new Date().toLocaleString('zh-CN', {
         hour: '2-digit', minute: '2-digit', second: '2-digit'
       })
-      saveCache(res.data.slice(0, 5), time)
+      saveCache(res.data.slice(0, 6), time)
     }
   }).catch(() => {})
 }
 
 onMounted(() => {
-  loadCache()
-  // 每小时静默刷新缓存
-  silentTimer = setInterval(silentLoad, 3600000)
+  const hasCache = loadCache()
+  if (!hasCache) {
+    refreshData()
+  }
+  silentTimer = setInterval(silentLoad, 300000) // 5分钟静默更新
 })
 
 onUnmounted(() => {
@@ -236,37 +327,41 @@ defineExpose({ refreshData })
 </script>
 
 <style scoped>
-.card-content {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* ============ Card ============ */
 .hot-sectors-card {
   height: 100%;
   min-height: 0;
   border-radius: 8px;
-  border: none;
-  background: var(--card-bg-color);
-  transition: box-shadow 0.3s ease;
-  /* 表格列：题材 | 涨跌幅 | 涨停家数 | 龙头股 | 强度 */
-  --sector-cols: minmax(80px, 2fr) minmax(70px, 1.2fr) minmax(70px, 1.2fr) minmax(90px, 1.8fr) minmax(60px, 1fr);
-  --sector-col-gap: 12px;
+  border: 1px solid var(--border-color-light, rgba(255, 255, 255, 0.08));
+  background: var(--card-bg, #ffffff);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  /* 表格列定义 */
+  --sector-cols: 42px minmax(90px, 1.8fr) minmax(80px, 1.4fr) minmax(80px, 1.2fr) minmax(130px, 2fr) 68px;
+  --sector-col-gap: 10px;
+}
+
+html.dark .hot-sectors-card {
+  border-color: rgba(0, 240, 255, 0.15);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 15, 30, 0.95) 100%);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 
 .hot-sectors-card:hover {
-  box-shadow: none;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+}
+
+html.dark .hot-sectors-card:hover {
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.3);
 }
 
 .hot-sectors-card :deep(.el-card__header) {
   padding: 16px 20px 12px;
-  border-bottom: 2px solid var(--dash-grid-border);
+  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
 }
 
 .hot-sectors-card :deep(.el-card__body) {
-  padding: 8px 16px 12px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -286,99 +381,317 @@ defineExpose({ refreshData })
   gap: 8px;
 }
 
-.header-icon {
-  font-size: 20px;
-  filter: drop-shadow(0 2px 4px rgba(64, 158, 255, 0.3));
+.icon-halo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.25);
 }
 
 .card-title {
-  font-size: var(--dash-card-title);
-  font-weight: 700;
+  font-size: var(--dash-card-title, 15px);
+  font-weight: 600;
   color: var(--text-color-primary);
   letter-spacing: 0.5px;
 }
 
-.update-badge {
+.live-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: var(--dash-content-sm);
-  color: var(--text-color-secondary);
-  background: var(--dash-tab-bg);
-  padding: 2px 8px;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 7px;
   border-radius: 10px;
+  background: rgba(0, 240, 255, 0.08);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+}
+
+html[data-theme="minimal"] .live-tag {
+  background: rgba(59, 113, 255, 0.08);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.2);
 }
 
 .pulse-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #67C23A;
-  animation: dotPulse 2s infinite;
+  background: #00F0FF;
+  box-shadow: 0 0 6px #00F0FF;
+  animation: pulse-glow 1.8s infinite;
 }
 
-@keyframes dotPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(1.4); }
+html[data-theme="minimal"] .pulse-dot {
+  background: #2563EB;
+  box-shadow: 0 0 6px #2563EB;
+}
+
+@keyframes pulse-glow {
+  0% { transform: scale(0.9); opacity: 0.6; }
+  50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px #00F0FF; }
+  100% { transform: scale(0.9); opacity: 0.6; }
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
+}
+
+.update-time-badge {
+  font-size: 11px;
+  font-family: 'DIN', monospace;
+  color: var(--text-color-secondary, #94A3B8);
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.04));
+  padding: 2px 6px;
+  border-radius: 4px;
 }
 
 .refresh-btn {
-  border: 1px solid #e8eaed;
+  border: none;
+  color: var(--text-color-secondary);
   transition: transform 0.3s ease;
 }
 
-.refresh-btn:active {
-  transform: rotate(180deg);
+.refresh-btn:hover {
+  background-color: transparent;
+  color: var(--dash-link, #00F0FF);
 }
 
-.all-link {
-  font-size: var(--dash-content);
+.detail-link {
+  font-size: var(--dash-content, 13px);
+  color: var(--dash-link, #3B71FF);
+}
+
+.card-content {
+  flex: 1;
+  min-height: 0;
   display: flex;
+  flex-direction: column;
+}
+
+/* ============ TOP 3 Hero Cards ============ */
+.top-hero-container {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.hero-card {
+  position: relative;
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.08));
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.hero-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  opacity: 0.8;
+}
+
+.hero-rank-1::before {
+  background: linear-gradient(90deg, #FF4D4F, #FFA39E);
+}
+.hero-rank-2::before {
+  background: linear-gradient(90deg, #FA8C16, #FFD591);
+}
+.hero-rank-3::before {
+  background: linear-gradient(90deg, #00F0FF, #91D5FF);
+}
+
+.hero-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 240, 255, 0.35);
+  box-shadow: 0 4px 16px rgba(0, 240, 255, 0.1);
+}
+
+html.dark .hero-card {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%);
+}
+
+.hero-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hero-rank-badge {
+  font-size: 10px;
+  font-weight: 800;
+  font-family: 'DIN', monospace;
+  padding: 1px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+}
+
+.hero-rank-1 .hero-rank-badge {
+  color: #FF4D4F;
+  background: rgba(255, 77, 79, 0.15);
+  border: 1px solid rgba(255, 77, 79, 0.3);
+}
+
+.hero-rank-2 .hero-rank-badge {
+  color: #FA8C16;
+  background: rgba(250, 140, 22, 0.15);
+  border: 1px solid rgba(250, 140, 22, 0.3);
+}
+
+.hero-rank-3 .hero-rank-badge {
+  color: #00F0FF;
+  background: rgba(0, 240, 255, 0.15);
+  border: 1px solid rgba(0, 240, 255, 0.3);
+}
+
+.strength-pill {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.hero-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.hero-change {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hero-change .change-num {
+  font-size: 17px;
+  font-weight: 800;
+  font-family: 'DIN', monospace;
+  line-height: 1.1;
+}
+
+.hero-change.rise .change-num {
+  color: #FF4D4F;
+  text-shadow: 0 0 8px rgba(255, 77, 79, 0.35);
+}
+
+.hero-change.fall .change-num {
+  color: #00E676;
+  text-shadow: 0 0 8px rgba(0, 230, 118, 0.35);
+}
+
+.limit-count-tag {
+  font-size: 10px;
+  color: #FA8C16;
+  background: rgba(250, 140, 22, 0.12);
+  border: 1px solid rgba(250, 140, 22, 0.25);
+  padding: 1px 5px;
+  border-radius: 4px;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: #409EFF;
-  transition: color 0.2s;
+  white-space: nowrap;
 }
 
-.all-link:hover {
-  color: #337ECC;
+.fire-icon {
+  font-size: 9px;
 }
 
-/* ============ Table header ============ */
+.hero-leader-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
+  margin-top: 2px;
+  background: rgba(0, 0, 0, 0.15);
+  padding: 3px 6px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.leader-prefix {
+  font-size: 10px;
+  color: var(--dash-text-sub, #64748B);
+  flex-shrink: 0;
+}
+
+.leader-name-text {
+  color: var(--text-color-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leader-change-text {
+  color: #FF4D4F;
+  font-family: 'DIN', monospace;
+  font-weight: 700;
+  font-size: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* ============ Table Container ============ */
+.sectors-table-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
 .table-header {
   display: grid;
   grid-template-columns: var(--sector-cols);
   column-gap: var(--sector-col-gap);
   align-items: center;
-  padding: 10px 12px;
-  background: var(--dash-box-bg);
-  border-radius: 6px;
-  border: 1px solid var(--dash-grid-border);
-  border-bottom: 2px solid var(--dash-grid-divider);
-  margin-bottom: 0;
-  font-size: var(--dash-label);
+  padding: 8px 14px;
+  background: var(--dash-header-bg, rgba(255, 255, 255, 0.04));
+  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.08));
+  font-size: 11px;
   font-weight: 600;
-  color: var(--dash-text-label);
+  color: var(--text-color-secondary, #94A3B8);
   letter-spacing: 0.3px;
   flex-shrink: 0;
 }
 
 .th { text-align: center; white-space: nowrap; }
+.th-rank { text-align: center; }
 .th-name { text-align: left; }
+.th-change { text-align: left; }
+.th-leader { text-align: left; }
 
-/* ============ Scroll container ============ */
 .sectors-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--dash-grid-divider) transparent;
 }
 
 .sectors-scroll::-webkit-scrollbar {
@@ -386,11 +699,10 @@ defineExpose({ refreshData })
 }
 
 .sectors-scroll::-webkit-scrollbar-thumb {
-  background: #e8eaed;
+  background: var(--border-color-lighter, rgba(255, 255, 255, 0.15));
   border-radius: 2px;
 }
 
-/* ============ Table body ============ */
 .sectors-table {
   display: flex;
   flex-direction: column;
@@ -401,11 +713,10 @@ defineExpose({ refreshData })
   grid-template-columns: var(--sector-cols);
   column-gap: var(--sector-col-gap);
   align-items: center;
-  min-height: 52px;
-  padding: 8px 12px;
-  border-bottom: 2px solid var(--dash-grid-border);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.04));
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
 }
 
@@ -414,65 +725,63 @@ defineExpose({ refreshData })
 }
 
 .sector-row:hover {
-  background: var(--dash-row-hover);
+  background: var(--dash-row-hover, rgba(0, 240, 255, 0.04));
   transform: translateX(3px);
-  box-shadow: inset 3px 0 0 #409EFF;
+  box-shadow: inset 3px 0 0 #00F0FF;
 }
 
-/* Hot sector glow */
-.sector-row.is-hot {
-  background: var(--surface-muted-bg);
+html[data-theme="minimal"] .sector-row:hover {
+  box-shadow: inset 3px 0 0 #2563EB;
 }
 
-.sector-row.is-hot:hover {
-  background: var(--dash-box-hover);
-  box-shadow: inset 3px 0 0 #e8422d;
-}
-
-/* ============ Rank ============ */
-.td-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.row-rank {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+/* Rank badges */
+.td-rank {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--dash-content);
+}
+
+.rank-number {
+  font-size: 12px;
   font-weight: 800;
-  flex-shrink: 0;
-  color: #fff;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'DIN', monospace;
+  width: 24px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-color-secondary, #94A3B8);
+  background: rgba(148, 163, 184, 0.1);
 }
 
-.rank-color-1 {
-  background: linear-gradient(135deg, #ff4444, #ff6b6b);
-  box-shadow: 0 2px 6px rgba(255, 68, 68, 0.2);
+.rank-badge-1 {
+  color: #FF4D4F;
+  background: rgba(255, 77, 79, 0.15);
+  border: 1px solid rgba(255, 77, 79, 0.3);
 }
 
-.rank-color-2 {
-  background: linear-gradient(135deg, #ff8c00, #ffa940);
-  box-shadow: 0 2px 6px rgba(255, 140, 0, 0.2);
+.rank-badge-2 {
+  color: #FA8C16;
+  background: rgba(250, 140, 22, 0.15);
+  border: 1px solid rgba(250, 140, 22, 0.3);
 }
 
-.rank-color-3 {
-  background: linear-gradient(135deg, #409EFF, #69b1ff);
-  box-shadow: 0 2px 6px rgba(64, 158, 255, 0.2);
+.rank-badge-3 {
+  color: #00F0FF;
+  background: rgba(0, 240, 255, 0.15);
+  border: 1px solid rgba(0, 240, 255, 0.3);
 }
 
-.rank-color-4 {
-  background: #dcdfe3;
-  color: var(--text-color-secondary);
+/* Name */
+.td-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .sector-name-text {
-  font-size: var(--dash-content);
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-color-primary);
   overflow: hidden;
@@ -480,189 +789,282 @@ defineExpose({ refreshData })
   white-space: nowrap;
 }
 
-.hot-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e8422d;
-  flex-shrink: 0;
-  animation: hotDotPulse 1.2s ease-in-out infinite;
-  box-shadow: 0 0 6px rgba(232, 66, 45, 0.4);
-}
-
-@keyframes hotDotPulse {
-  0%, 100% { opacity: 0.5; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.3); }
-}
-
-/* ============ Change % ============ */
+/* Change % */
 .td-change {
   display: flex;
   align-items: center;
-  justify-content: center;
-  text-align: center;
+}
+
+.change-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
 }
 
 .change-value {
-  font-size: var(--dash-content);
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'DIN', monospace;
 }
 
 .rise .change-value {
-  color: #e8422d;
+  color: #FF4D4F;
 }
 
 .fall .change-value {
-  color: #2E9E44;
+  color: #00E676;
 }
 
+.change-glow-bar {
+  width: 100%;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 2px;
+  overflow: hidden;
+}
 
+.rise .bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FF7A45, #FF4D4F);
+  box-shadow: 0 0 6px rgba(255, 77, 79, 0.6);
+  border-radius: 2px;
+  transition: width 0.6s ease;
+}
 
-/* ============ Limit-up count ============ */
+.fall .bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00A870, #00E676);
+  box-shadow: 0 0 6px rgba(0, 230, 118, 0.6);
+  border-radius: 2px;
+  transition: width 0.6s ease;
+}
+
+/* Limit up count & Up count */
 .td-limit {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: 2px;
-  text-align: center;
 }
 
-.limit-num {
-  font-size: var(--dash-content);
-  font-weight: 500;
-  color: #e8422d;
+.limit-cell-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
 }
 
-.limit-unit {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
+.limit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: 'DIN', monospace;
+  color: #FF4D4F;
+  background: rgba(255, 77, 79, 0.12);
+  border: 1px solid rgba(255, 77, 79, 0.25);
+  padding: 0 6px;
+  border-radius: 8px;
 }
 
-/* ============ Leader stock ============ */
+.chip-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #FF4D4F;
+}
+
+.limit-zero {
+  color: var(--text-color-secondary, #94A3B8);
+  font-size: 12px;
+}
+
+.up-count-sub {
+  font-size: 10px;
+  color: var(--dash-text-sub, #64748B);
+}
+
+/* Leader stock link */
 .td-leader {
   display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: center;
-  gap: 6px;
+  align-items: center;
   min-width: 0;
-  text-align: center;
 }
 
-.leader-name {
-  font-size: var(--dash-content);
-  color: var(--text-color-primary);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.stock-leader-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.1));
+  padding: 2px 8px;
+  border-radius: 6px;
+  transition: all 0.2s;
   max-width: 100%;
 }
 
-.leader-code {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-code);
+.stock-leader-pill:hover {
+  background: rgba(0, 240, 255, 0.1);
+  border-color: rgba(0, 240, 255, 0.4);
+  transform: translateY(-1px);
 }
 
-/* ============ Strength tags ============ */
+.leader-bolt {
+  color: #FA8C16;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.leader-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.leader-code {
+  font-size: 10px;
+  font-family: 'DIN', monospace;
+  color: var(--text-color-secondary, #94A3B8);
+  flex-shrink: 0;
+}
+
+.leader-none {
+  color: var(--text-color-secondary, #94A3B8);
+  font-size: 12px;
+}
+
+/* Strength Tags */
 .td-strength {
   display: flex;
   justify-content: center;
+  align-items: center;
 }
 
 .strength-tag {
-  font-size: var(--dash-content-sm);
-  padding: 4px 12px;
-  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
   white-space: nowrap;
 }
 
-/* 极强 - light red */
 .tag-extreme {
-  background: #fff0f0;
-  color: #f56c6c;
+  background: rgba(255, 77, 79, 0.15);
+  color: #FF4D4F;
+  border: 1px solid rgba(255, 77, 79, 0.3);
 }
 
-/* 强势 - light red/orange */
 .tag-strong {
-  background: #fff0f0;
-  color: #f56c6c;
+  background: rgba(250, 140, 22, 0.15);
+  color: #FA8C16;
+  border: 1px solid rgba(250, 140, 22, 0.3);
 }
 
-/* 较强 - light blue */
 .tag-warm {
-  background: #f0f9eb;
-  color: #409eff;
+  background: rgba(0, 240, 255, 0.12);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.25);
 }
 
-/* 关注 - light blue */
 .tag-watch {
-  background: #ecf5ff;
-  color: #409eff;
+  background: rgba(59, 130, 246, 0.12);
+  color: #60A5FA;
+  border: 1px solid rgba(59, 130, 246, 0.25);
 }
 
-/* 轮动 - gray */
 .tag-rotate {
-  background: #f4f4f5;
-  color: var(--dash-text-sub);
+  background: rgba(148, 163, 184, 0.12);
+  color: #94A3B8;
+  border: 1px solid rgba(148, 163, 184, 0.2);
 }
 
-/* ============ Transition ============ */
+/* Transitions */
 .sector-list-enter-active {
-  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sector-list-leave-active {
-  transition: all 0.3s ease;
+  transition: all 0.25s ease;
 }
 
 .sector-list-enter-from {
   opacity: 0;
-  transform: translateX(-20px);
+  transform: translateX(-15px);
 }
 
 .sector-list-leave-to {
   opacity: 0;
-  transform: translateX(20px);
+  transform: translateX(15px);
 }
 
 .sector-list-move {
-  transition: transform 0.4s ease;
+  transition: transform 0.3s ease;
 }
 
-/* ============ AI Summary ============ */
-.ai-summary {
+/* ================= AI 研判舱 ================= */
+.ai-analysis-box {
+  background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
+  border-radius: 8px;
+  padding: 10px 14px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 12px 4px;
-  margin-top: auto;
+  gap: 10px;
+  border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
+  margin-top: 12px;
   flex-shrink: 0;
-  border-top: 3px solid var(--dash-grid-divider);
 }
 
-.summary-text {
-  font-size: 15px;
-  color: var(--dash-text-sub);
+html.dark .ai-analysis-box {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.06) 0%, rgba(59, 130, 246, 0.02) 100%);
+  border-color: rgba(0, 240, 255, 0.2);
+}
+
+.ai-chip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.15);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  white-space: nowrap;
+}
+
+html[data-theme="minimal"] .ai-chip-badge {
+  background: rgba(59, 113, 255, 0.1);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.25);
+}
+
+.ai-icon {
+  font-size: 13px;
+}
+
+.ai-text {
+  font-size: 12px;
+  color: var(--text-color-primary, #E2E8F0);
   line-height: 1.4;
+  letter-spacing: 0.2px;
 }
 
-/* ============ Responsive ============ */
-@media (min-width: 1600px) {
-  .sector-name-text { font-size: 16px; }
-  .change-value { font-size: 16px; }
-  .limit-num { font-size: 17px; }
-  .leader-name { font-size: 16px; }
-  .sector-row { padding: 11px 14px; }
-}
-
+/* 响应式适配 */
 @media (max-width: 1200px) {
-  .hot-sectors-card {
-    --sector-cols: minmax(80px, 2fr) minmax(70px, 1.2fr) minmax(70px, 1.2fr) minmax(60px, 1fr);
+  .top-hero-container {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
-  .th-leader,
-  .td-leader {
-    display: none;
+
+  .hot-sectors-card {
+    --sector-cols: 36px minmax(80px, 1.6fr) minmax(70px, 1.2fr) minmax(60px, 1fr) minmax(90px, 1.4fr) 56px;
   }
 }
 </style>
+

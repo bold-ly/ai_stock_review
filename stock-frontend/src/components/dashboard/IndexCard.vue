@@ -3,41 +3,17 @@
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon color="#3B71FF" :size="18"><TrendCharts /></el-icon>
+          <div class="icon-halo">
+            <el-icon color="#00F0FF" :size="18"><TrendCharts /></el-icon>
+          </div>
           <span class="card-title">大盘指数</span>
+          <span class="live-tag">
+            <span class="pulse-dot"></span>
+            实时分时
+          </span>
         </div>
         <div class="header-right">
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="loading"
-            @click="handleRefresh"
-            class="refresh-btn"
-          />
-          <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
-            详细 >
-          </el-button>
-        </div>
-      </div>
-    </template>
-
-    <div v-loading="loading" class="card-content">
-      <!-- 核心数据与控制区 -->
-      <div class="index-stats-container">
-        <!-- 左侧：指数数值与涨跌 -->
-        <div class="index-left">
-          <div class="index-value" :class="changeClass">
-            {{ formattedCurrent }}
-          </div>
-          <div class="index-change" :class="changeClass">
-            <span>{{ formattedChangePercent }}</span>
-            <span>{{ formattedChange }}</span>
-          </div>
-        </div>
-
-        <!-- 右侧：指数切换按钮 -->
-        <div class="index-right">
+          <!-- 指数切换 Tabs -->
           <div class="index-tabs">
             <div 
               v-for="index in indexOptions" 
@@ -49,10 +25,60 @@
               {{ index.name }}
             </div>
           </div>
+
+          <el-button
+            :icon="Refresh"
+            circle
+            size="small"
+            :loading="loading"
+            @click="handleRefresh"
+            class="refresh-btn"
+            title="刷新数据"
+          />
+          <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
+            东财行情 >
+          </el-button>
+        </div>
+      </div>
+    </template>
+
+    <div v-loading="loading" class="card-content">
+      <!-- 核心行情看板与微指标区 -->
+      <div class="index-stats-container">
+        <!-- 主行情数字 -->
+        <div class="index-hero-box">
+          <div class="index-value" :class="changeClass">
+            {{ formattedCurrent }}
+          </div>
+          <div class="index-change-pill" :class="changeClass">
+            <span class="trend-icon">{{ Number(indexData.change) >= 0 ? '▲' : '▼' }}</span>
+            <span class="change-pct">{{ formattedChangePercent }}</span>
+            <span class="change-num">{{ formattedChange }}</span>
+          </div>
+        </div>
+
+        <!-- 辅助盘口微指标 -->
+        <div class="index-sub-stats">
+          <div class="sub-stat-item">
+            <span class="stat-label"><i class="dot dot-high"></i>最高</span>
+            <span class="stat-value high">{{ formattedHigh }}</span>
+          </div>
+          <div class="sub-stat-item">
+            <span class="stat-label"><i class="dot dot-low"></i>最低</span>
+            <span class="stat-value low">{{ formattedLow }}</span>
+          </div>
+          <div class="sub-stat-item">
+            <span class="stat-label"><i class="dot dot-pre"></i>昨收</span>
+            <span class="stat-value pre">{{ formattedPreClose }}</span>
+          </div>
+          <div class="sub-stat-item">
+            <span class="stat-label"><i class="dot dot-amp"></i>振幅</span>
+            <span class="stat-value">{{ formattedAmplitude }}</span>
+          </div>
         </div>
       </div>
 
-      <!-- 分时图 -->
+      <!-- 分时走势图表 -->
       <div class="chart-container">
         <div ref="chartRef" class="intraday-chart"></div>
       </div>
@@ -64,7 +90,7 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { chartTooltip, chartXAxis, chartYAxis, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
+import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 
@@ -78,6 +104,10 @@ const indexData = ref({
   current: 0,
   change: 0,
   changePercent: 0,
+  high: 0,
+  low: 0,
+  preClose: 0,
+  amplitude: 0,
   intradayData: []
 })
 
@@ -91,17 +121,40 @@ const indexOptions = [
 
 // 安全格式化数据
 const formattedCurrent = computed(() => {
-  return Number(indexData.value.current || 0).toFixed(2)
+  const val = Number(indexData.value.current || 0)
+  return val > 0 ? val.toFixed(2) : '--'
 })
 
 const formattedChange = computed(() => {
   const val = Number(indexData.value.change || 0)
+  if (isNaN(val)) return '0.00'
   return val > 0 ? `+${val.toFixed(2)}` : val.toFixed(2)
 })
 
 const formattedChangePercent = computed(() => {
   const val = Number(indexData.value.changePercent || 0)
+  if (isNaN(val)) return '0.00%'
   return val > 0 ? `+${val.toFixed(2)}%` : `${val.toFixed(2)}%`
+})
+
+const formattedHigh = computed(() => {
+  const val = Number(indexData.value.high || 0)
+  return val > 0 ? val.toFixed(2) : '--'
+})
+
+const formattedLow = computed(() => {
+  const val = Number(indexData.value.low || 0)
+  return val > 0 ? val.toFixed(2) : '--'
+})
+
+const formattedPreClose = computed(() => {
+  const val = Number(indexData.value.preClose || 0)
+  return val > 0 ? val.toFixed(2) : '--'
+})
+
+const formattedAmplitude = computed(() => {
+  const val = Number(indexData.value.amplitude || 0)
+  return val > 0 ? `${val.toFixed(2)}%` : '--'
 })
 
 const changeClass = computed(() => {
@@ -128,70 +181,228 @@ const initChart = () => {
   }
   chartInstance.value = echarts.init(chartRef.value)
   
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
+
   const option = {
+    animation: true,
+    animationDuration: 600,
     tooltip: {
-      ...chartTooltip(),
+      trigger: 'axis',
       axisPointer: {
         type: 'cross',
-        label: { backgroundColor: getChartTheme().axisLineColor }
+        crossStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.6)' : 'rgba(59, 113, 255, 0.6)',
+          width: 1,
+          type: 'dashed'
+        },
+        label: {
+          backgroundColor: isDark ? '#0F172A' : '#1E293B',
+          borderColor: isDark ? 'rgba(0, 240, 255, 0.4)' : 'transparent',
+          borderWidth: 1,
+          color: '#E2E8F0',
+          fontSize: 11,
+          fontFamily: 'DIN, monospace'
+        }
       },
+      backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+      borderColor: isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(0, 0, 0, 0.08)',
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: {
+        color: isDark ? '#E2E8F0' : '#1F2937',
+        fontSize: 12
+      },
+      extraCssText: isDark
+        ? 'box-shadow: 0 8px 24px rgba(0, 240, 255, 0.18); backdrop-filter: blur(10px); border-radius: 8px;'
+        : 'box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1); border-radius: 8px;',
       formatter: (params) => {
         if (!params || params.length === 0) return ''
-        const point = params[0]
-        const val = point.value !== undefined && point.value !== null ? point.value : '-'
-        return `<div style="font-weight:bold;margin-bottom:4px;">${point.axisValue}</div>
-                <div>价格: <span style="font-weight:bold;">${val}</span></div>`
+        const timeStr = params[0].axisValue
+        const pricePoint = params.find(p => p.seriesName === '分时走势')
+        const avgPoint = params.find(p => p.seriesName === '分时均线')
+        
+        const price = pricePoint && pricePoint.value !== null ? Number(pricePoint.value) : null
+        const avg = avgPoint && avgPoint.value !== null ? Number(avgPoint.value) : null
+        const preClose = Number(indexData.value.preClose || 0)
+
+        let changeStr = '-'
+        let pctStr = '-'
+        let currentChangeClass = 'neutral'
+        if (price !== null && preClose > 0) {
+          const diff = price - preClose
+          const pct = (diff / preClose) * 100
+          changeStr = (diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2))
+          pctStr = (pct > 0 ? `+${pct.toFixed(2)}%` : `${pct.toFixed(2)}%`)
+          currentChangeClass = diff > 0 ? 'positive' : (diff < 0 ? 'negative' : 'neutral')
+        }
+
+        const colorMap = {
+          positive: '#FF4D4F',
+          negative: '#00E676',
+          neutral: isDark ? '#94A3B8' : '#6B7280'
+        }
+
+        let html = `
+          <div style="padding:2px 0;">
+            <div style="font-weight:600;font-size:13px;margin-bottom:6px;color:${isDark ? '#00F0FF' : '#2563EB'};display:flex;align-items:center;gap:6px;">
+              <span>🕒 ${timeStr}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;margin-bottom:4px;">
+              <span style="color:${isDark ? '#94A3B8' : '#64748B'};">当前点位:</span>
+              <span style="font-weight:bold;font-family:DIN, monospace;color:${colorMap[currentChangeClass]};">${price !== null ? price.toFixed(2) : '-'}</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:18px;margin-bottom:4px;">
+              <span style="color:${isDark ? '#94A3B8' : '#64748B'};">涨跌幅度:</span>
+              <span style="font-weight:bold;font-family:DIN, monospace;color:${colorMap[currentChangeClass]};">${changeStr} (${pctStr})</span>
+            </div>`
+
+        if (avg !== null) {
+          html += `
+            <div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;border-top:1px dashed ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'};padding-top:4px;">
+              <span style="color:${isDark ? '#94A3B8' : '#64748B'};">分时均线:</span>
+              <span style="font-weight:bold;font-family:DIN, monospace;color:#FADB14;">${avg.toFixed(2)}</span>
+            </div>`
+        }
+
+        html += `</div>`
+        return html
       }
     },
-    grid: chartGrid('intraday'),
+    legend: {
+      show: true,
+      top: 0,
+      right: 12,
+      itemWidth: 14,
+      itemHeight: 6,
+      textStyle: {
+        color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
+        fontSize: 11
+      },
+      data: [
+        { name: '分时走势', icon: 'roundRect' },
+        { name: '分时均线', icon: 'roundRect' }
+      ]
+    },
+    grid: {
+      top: 28,
+      right: 56,
+      bottom: 24,
+      left: 64,
+      containLabel: false
+    },
     xAxis: {
-      ...chartXAxis(),
+      type: 'category',
       data: [],
       boundaryGap: false,
-      axisLabel: {
-        color: getChartTheme().textColor,
-        fontSize: getChartFontSize('axis'),
-        showMinLabel: true,
-        showMaxLabel: true,
-        alignMinLabel: 'left',
-        alignMaxLabel: 'right',
-        interval: (index, value) => ['09:30', '11:30', '15:00'].includes(value)
-      }
-    },
-    yAxis: {
-      ...chartYAxis(),
-      scale: true,
-      position: 'right',
-      axisLabel: {
-        color: getChartTheme().textColor,
-        fontSize: getChartFontSize('axis'),
-        padding: [0, 4, 0, 4],
-        align: 'left'
-      }
-    },
-    series: [{
-      type: 'line',
-      data: [],
-      smooth: true,
-      symbol: 'none',
-      lineStyle: {
-        color: '#FF4D4F',
-        width: 1.5
+      axisLine: {
+        show: true,
+        lineStyle: {
+          color: isDark ? 'rgba(0, 240, 255, 0.2)' : 'rgba(0, 0, 0, 0.12)'
+        }
       },
-      areaStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(255, 77, 79, 0.2)' },
-          { offset: 1, color: 'rgba(255, 77, 79, 0.02)' }
-        ])
+      axisTick: { show: false },
+      axisLabel: {
+        color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280',
+        fontSize: getChartFontSize('axis'),
+        fontFamily: 'DIN, -apple-system, sans-serif',
+        interval: (index, value) => ['09:30', '10:30', '11:30', '14:00', '15:00'].includes(value),
+        formatter: (value) => {
+          if (value === '11:30') return '11:30/13:00'
+          return value
+        }
+      },
+      splitLine: {
+        show: true,
+        interval: (index, value) => ['10:30', '11:30', '14:00'].includes(value),
+        lineStyle: {
+          type: 'dashed',
+          color: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)'
+        }
       }
-    }]
+    },
+    yAxis: [
+      // 左侧：价格轴
+      {
+        type: 'value',
+        scale: true,
+        position: 'left',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
+          fontSize: getChartFontSize('axis'),
+          fontFamily: 'DIN, monospace',
+          formatter: (val) => val.toFixed(2)
+        },
+        splitLine: {
+          show: true,
+          lineStyle: {
+            type: 'dashed',
+            color: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)'
+          }
+        }
+      },
+      // 右侧：涨跌幅百分比轴 (以昨收为 0.00% 对齐)
+      {
+        type: 'value',
+        scale: true,
+        position: 'right',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: (val) => val > 0 ? '#FF4D4F' : (val < 0 ? '#00E676' : (isDark ? '#94A3B8' : '#6B7280')),
+          fontSize: getChartFontSize('axis'),
+          fontFamily: 'DIN, monospace',
+          formatter: (val) => `${val > 0 ? '+' : ''}${val.toFixed(2)}%`
+        },
+        splitLine: { show: false }
+      }
+    ],
+    series: [
+      // 1. 分时主曲线 (带极光渐变与发光线条)
+      {
+        name: '分时走势',
+        type: 'line',
+        yAxisIndex: 0,
+        data: [],
+        smooth: 0.15,
+        symbol: 'none',
+        lineStyle: {
+          color: '#FF4D4F',
+          width: 2,
+          shadowColor: 'rgba(255, 77, 79, 0.45)',
+          shadowBlur: 8
+        },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(255, 77, 79, 0.28)' },
+            { offset: 0.5, color: 'rgba(255, 77, 79, 0.08)' },
+            { offset: 1, color: 'rgba(255, 77, 79, 0.00)' }
+          ])
+        }
+      },
+      // 2. 分时均价线 (Intraday VWAP)
+      {
+        name: '分时均线',
+        type: 'line',
+        yAxisIndex: 0,
+        data: [],
+        smooth: 0.2,
+        symbol: 'none',
+        lineStyle: {
+          color: '#FADB14',
+          width: 1.5,
+          opacity: 0.9
+        }
+      }
+    ]
   }
 
   chartInstance.value.setOption(option)
 }
 
 // 更新图表数据
-const updateChart = (data, current, change) => {
+const updateChart = (data, current, change, preCloseVal) => {
   if (!chartInstance.value) return
   if (!data || !data.length) {
     chartInstance.value.clear()
@@ -199,7 +410,9 @@ const updateChart = (data, current, change) => {
     return
   }
 
-  // 1. 生成标准的 A 股分时时间轴 (共241个点)
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
+
+  // 1. 生成标准的 A 股分时时间轴 (共241个点: 9:30-11:30, 13:00-15:00)
   const fullTimes = []
   for (let h = 9; h <= 11; h++) {
     for (let m = 0; m < 60; m++) {
@@ -210,92 +423,255 @@ const updateChart = (data, current, change) => {
   }
   for (let h = 13; h <= 15; h++) {
     for (let m = 0; m < 60; m++) {
-      if (h === 13 && m === 0) continue // 11:30 和 13:00 等位
+      if (h === 13 && m === 0) continue
       if (h === 15 && m > 0) break
       fullTimes.push(`${h}:${m < 10 ? '0'+m : m}`)
     }
   }
 
-  // 2. 将后端数据按时间戳映射对齐
+  // 2. 将后端分时点对齐映射
   const priceMap = {}
   data.forEach(item => {
     const t = item.time ? item.time.substring(0, 5) : ''
-    if (t) priceMap[t] = item.close
+    if (t) priceMap[t] = Number(item.close)
   })
 
-  // 3. 构造与时间轴等长的数据数组，没有数据的时刻填 null
-  const prices = fullTimes.map(t => priceMap[t] !== undefined ? priceMap[t] : null)
-  
+  // 3. 构造走势点序列并计算分时均线与极值点
+  const prices = []
+  const avgPrices = []
+  let sumPrice = 0
+  let validCount = 0
+  let minPrice = Infinity
+  let maxPrice = -Infinity
+  let minIndex = -1
+  let maxIndex = -1
+
+  for (let i = 0; i < fullTimes.length; i++) {
+    const t = fullTimes[i]
+    const p = priceMap[t]
+    if (p !== undefined && p !== null && !isNaN(p) && p > 0) {
+      prices.push(p)
+      sumPrice += p
+      validCount++
+      const avg = Number((sumPrice / validCount).toFixed(2))
+      avgPrices.push(avg)
+
+      if (p > maxPrice) {
+        maxPrice = p
+        maxIndex = i
+      }
+      if (p < minPrice) {
+        minPrice = p
+        minIndex = i
+      }
+    } else {
+      prices.push(null)
+      avgPrices.push(null)
+    }
+  }
+
   const currentPrice = Number(current)
   const changeValue = Number(change)
-  const labelColor = changeValue > 0 ? '#E11B1B' : (changeValue < 0 ? '#52C41A' : '#909399')
+  const preClose = Number(preCloseVal) > 0 ? Number(preCloseVal) : (currentPrice - changeValue)
 
+  // 4. 根据昨收计算对称 Y 轴区间 (保证 0.00% 昨收参考线永远在最中心)
+  let maxDiff = 0
+  if (preClose > 0) {
+    const highDiff = maxPrice > 0 ? Math.abs(maxPrice - preClose) : 0
+    const lowDiff = minPrice < Infinity ? Math.abs(minPrice - preClose) : 0
+    maxDiff = Math.max(highDiff, lowDiff, preClose * 0.004)
+  } else if (currentPrice > 0) {
+    maxDiff = currentPrice * 0.01
+  }
+
+  const yMin = Number((preClose - maxDiff * 1.08).toFixed(2))
+  const yMax = Number((preClose + maxDiff * 1.08).toFixed(2))
+  const pctMax = preClose > 0 ? Number(((maxDiff * 1.08 / preClose) * 100).toFixed(2)) : 1
+  const pctMin = -pctMax
+
+  // 5. 极光主题色计算 (红涨绿跌)
+  const isUp = changeValue >= 0
+  const primaryColor = isUp ? '#FF4D4F' : '#00E676'
+  const shadowGlowColor = isUp ? 'rgba(255, 77, 79, 0.45)' : 'rgba(0, 230, 118, 0.45)'
+  const areaGrad1 = isUp ? 'rgba(255, 77, 79, 0.28)' : 'rgba(0, 230, 118, 0.28)'
+  const areaGrad2 = isUp ? 'rgba(255, 77, 79, 0.08)' : 'rgba(0, 230, 118, 0.08)'
+  const areaGrad3 = isUp ? 'rgba(255, 77, 79, 0.00)' : 'rgba(0, 230, 118, 0.00)'
+
+  // 6. 构造 markPoint 极值高低点
+  const markPointData = []
+  if (maxIndex >= 0 && maxPrice > 0) {
+    markPointData.push({
+      name: '最高',
+      value: `高 ${maxPrice.toFixed(2)}`,
+      xAxis: fullTimes[maxIndex],
+      yAxis: maxPrice,
+      itemStyle: { color: '#FF4D4F' },
+      symbol: 'pin',
+      symbolSize: 32,
+      symbolOffset: [0, -4],
+      label: {
+        fontSize: 10,
+        fontFamily: 'DIN, monospace',
+        color: '#FFFFFF',
+        offset: [0, -2]
+      }
+    })
+  }
+  if (minIndex >= 0 && minPrice < Infinity) {
+    markPointData.push({
+      name: '最低',
+      value: `低 ${minPrice.toFixed(2)}`,
+      xAxis: fullTimes[minIndex],
+      yAxis: minPrice,
+      itemStyle: { color: '#00E676' },
+      symbol: 'pin',
+      symbolSize: 32,
+      symbolOffset: [0, 12],
+      symbolRotate: 180,
+      label: {
+        fontSize: 10,
+        fontFamily: 'DIN, monospace',
+        color: '#FFFFFF',
+        offset: [0, 4]
+      }
+    })
+  }
+
+  // 7. 更新 ECharts 配置
   chartInstance.value.setOption({
     xAxis: { data: fullTimes },
-    series: [{ 
-      data: prices,
-      markLine: {
-        symbol: ['none', 'none'],
-        data: [{
-          yAxis: currentPrice,
-          label: {
-            position: 'insideEndTop',
-            formatter: (params) => params.value.toFixed(2),
-            backgroundColor: labelColor,
-            color: 'white',
-            padding: [2, 4],
-            borderRadius: 2,
-            fontSize: getChartFontSize('label')
-          },
-          lineStyle: {
-            color: labelColor,
-            type: 'dashed',
-            width: 1,
-            opacity: 0.5
-          }
-        }]
+    yAxis: [
+      {
+        min: yMin,
+        max: yMax,
+        interval: Number(((yMax - yMin) / 4).toFixed(2))
+      },
+      {
+        min: pctMin,
+        max: pctMax,
+        interval: Number(((pctMax - pctMin) / 4).toFixed(2))
       }
-    }]
+    ],
+    series: [
+      // 1. 分时曲线
+      {
+        name: '分时走势',
+        data: prices,
+        lineStyle: {
+          color: primaryColor,
+          width: 2,
+          shadowColor: shadowGlowColor,
+          shadowBlur: 8
+        },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: areaGrad1 },
+            { offset: 0.5, color: areaGrad2 },
+            { offset: 1, color: areaGrad3 }
+          ])
+        },
+        markPoint: {
+          data: markPointData,
+          animation: true
+        },
+        markLine: {
+          symbol: ['none', 'none'],
+          silent: true,
+          data: preClose > 0 ? [
+            {
+              yAxis: preClose,
+              label: {
+                position: 'insideStartTop',
+                formatter: `昨收: ${preClose.toFixed(2)}`,
+                color: isDark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.45)',
+                fontSize: 10,
+                padding: [2, 4]
+              },
+              lineStyle: {
+                color: isDark ? 'rgba(255, 255, 255, 0.25)' : 'rgba(0, 0, 0, 0.2)',
+                type: 'dashed',
+                width: 1
+              }
+            }
+          ] : []
+        }
+      },
+      // 2. 均价线
+      {
+        name: '分时均线',
+        data: avgPrices,
+        lineStyle: {
+          color: '#FADB14',
+          width: 1.5,
+          opacity: 0.9
+        }
+      }
+    ]
   })
+
   requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
 // 获取数据
 const fetchData = async () => {
   const processIntradayData = (data, isFromDatabase) => {
-    console.log('处理分时数据:', data)
-    
     let currentVal = Number(data.current || 0)
     let changeVal = Number(data.change || 0)
     let changePercentVal = Number(data.change_percent || data.changePercent || 0)
     const intradayList = data.intraday_data || data.intradayData || []
 
     // 兜底：若数值为0但分时曲线有数据点，从分时序列提取最新数值
-    if ((!currentVal || currentVal === 0) && intradayList.length > 0) {
+    let highVal = 0
+    let lowVal = Infinity
+    if (intradayList.length > 0) {
       const validPoints = intradayList.filter(p => p.close !== undefined && p.close !== null && Number(p.close) > 0)
       if (validPoints.length > 0) {
         const lastP = validPoints[validPoints.length - 1]
         const firstP = validPoints[0]
-        currentVal = Number(lastP.close)
-        if (!changeVal && Number(firstP.close) > 0) {
-          changeVal = Number((lastP.close - firstP.close).toFixed(2))
-          changePercentVal = Number(((changeVal / firstP.close) * 100).toFixed(2))
+        if (!currentVal || currentVal === 0) {
+          currentVal = Number(lastP.close)
+          if (!changeVal && Number(firstP.close) > 0) {
+            changeVal = Number((lastP.close - firstP.close).toFixed(2))
+            changePercentVal = Number(((changeVal / firstP.close) * 100).toFixed(2))
+          }
         }
+        validPoints.forEach(p => {
+          const c = Number(p.close)
+          if (c > highVal) highVal = c
+          if (c < lowVal) lowVal = c
+        })
       }
     }
 
-    // 统一处理数据格式
+    if (lowVal === Infinity) lowVal = 0
+
+    // 计算昨收与振幅
+    let preCloseVal = Number(data.pre_close || data.preClose || 0)
+    if (!preCloseVal || preCloseVal === 0) {
+      if (currentVal > 0) {
+        preCloseVal = Number((currentVal - changeVal).toFixed(2))
+      }
+    }
+
+    let amplitudeVal = 0
+    if (preCloseVal > 0 && highVal > 0 && lowVal > 0) {
+      amplitudeVal = Number((((highVal - lowVal) / preCloseVal) * 100).toFixed(2))
+    }
+
+    // 统一数据格式
     const processedData = {
       current: currentVal,
       change: changeVal,
       changePercent: changePercentVal,
+      high: highVal,
+      low: lowVal,
+      preClose: preCloseVal,
+      amplitude: amplitudeVal,
       intradayData: intradayList
     }
     
     indexData.value = processedData
-    
-    console.log('处理后的分时数据:', indexData.value)
-    updateChart(processedData.intradayData, processedData.current, processedData.change)
+    updateChart(processedData.intradayData, processedData.current, processedData.change, processedData.preClose)
     
     return indexData.value
   }
@@ -312,7 +688,7 @@ const handleRefresh = async () => {
   await fetchData()
 }
 
-// 查看详情
+// 查看详情 (外部跳转)
 const viewDetails = () => {
   const urlMap = {
     '000001': 'https://quote.eastmoney.com/zs000001.html',
@@ -344,7 +720,7 @@ const handleThemeChange = () => {
   initChart()
   const d = indexData.value
   if (d.intradayData?.length) {
-    updateChart(d.intradayData, d.current, d.change)
+    updateChart(d.intradayData, d.current, d.change, d.preClose)
   }
 }
 
@@ -377,9 +753,16 @@ defineExpose({
   height: 100%;
   min-height: 0;
   border-radius: 8px;
-  transition: all 0.3s ease;
-  border: none;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid var(--border-color-light);
+  background: var(--card-bg, #ffffff);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+html.dark .index-card {
+  border-color: rgba(0, 240, 255, 0.15);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85) 0%, rgba(10, 15, 30, 0.95) 100%);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 
 .index-card:hover {
@@ -387,10 +770,17 @@ defineExpose({
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
 }
 
+html.dark .index-card:hover {
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.3);
+}
+
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .header-left {
@@ -399,25 +789,110 @@ defineExpose({
   gap: 8px;
 }
 
-.card-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-  color: var(--text-color-primary);
+.icon-halo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.25);
 }
 
-.data-source-tag {
-  margin-left: 8px;
+.card-title {
+  font-size: var(--dash-card-title, 15px);
+  font-weight: 600;
+  color: var(--text-color-primary);
+  letter-spacing: 0.5px;
+}
+
+.live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(0, 240, 255, 0.08);
+  color: #00F0FF;
+  border: 1px solid rgba(0, 240, 255, 0.2);
+}
+
+html[data-theme="minimal"] .live-tag {
+  background: rgba(59, 113, 255, 0.08);
+  color: #2563EB;
+  border-color: rgba(59, 113, 255, 0.2);
+}
+
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00F0FF;
+  box-shadow: 0 0 6px #00F0FF;
+  animation: pulse-glow 1.8s infinite;
+}
+
+html[data-theme="minimal"] .pulse-dot {
+  background: #2563EB;
+  box-shadow: 0 0 6px #2563EB;
+}
+
+@keyframes pulse-glow {
+  0% { transform: scale(0.9); opacity: 0.6; }
+  50% { transform: scale(1.3); opacity: 1; box-shadow: 0 0 10px #00F0FF; }
+  100% { transform: scale(0.9); opacity: 0.6; }
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+/* 指数切换 Capsule 风格 Tabs */
+.index-tabs {
+  display: flex;
+  gap: 4px;
+  background-color: var(--dash-box-bg, rgba(255, 255, 255, 0.05));
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.08));
+}
+
+.index-tab-item {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-color-secondary, #94A3B8);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  user-select: none;
+  white-space: nowrap;
+}
+
+.index-tab-item:hover {
+  color: var(--text-color-primary, #FFFFFF);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.index-tab-item.active {
+  background: #3B71FF;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+html.dark .index-tab-item.active {
+  background: linear-gradient(135deg, #00F0FF 0%, #3B82F6 100%);
+  color: #070A13;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
 }
 
 .detail-link {
-  font-size: var(--dash-content);
-  color: var(--dash-link);
+  font-size: var(--dash-content, 13px);
+  color: var(--dash-link, #3B71FF);
 }
 
 .refresh-btn {
@@ -426,7 +901,7 @@ defineExpose({
 }
 .refresh-btn:hover {
   background-color: transparent;
-  color: var(--dash-link);
+  color: var(--dash-link, #00F0FF);
 }
 
 .card-content {
@@ -436,83 +911,135 @@ defineExpose({
   flex-direction: column;
 }
 
-/* 核心数据与控制区 */
+/* 核心行情与微指标区 */
 .index-stats-container {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
+  padding: 6px 0;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
-/* 左侧：数值与涨跌 */
-.index-left {
+/* 左侧主数字 */
+.index-hero-box {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 14px;
 }
 
 .index-value {
-  font-size: var(--dash-number-hero);
-  font-weight: bold;
-  line-height: 1.1;
+  font-size: 28px;
+  font-weight: 800;
+  font-family: 'DIN', 'JetBrains Mono', Consolas, sans-serif;
+  line-height: 1;
+  letter-spacing: -0.5px;
 }
 
-.index-change {
-  font-size: var(--dash-content);
-  font-weight: 600;
+.index-value.positive {
+  color: #FF4D4F;
+  text-shadow: 0 0 12px rgba(255, 77, 79, 0.35);
+}
+
+.index-value.negative {
+  color: #00E676;
+  text-shadow: 0 0 12px rgba(0, 230, 118, 0.35);
+}
+
+.index-value.neutral {
+  color: #94A3B8;
+}
+
+.index-change-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'DIN', 'JetBrains Mono', Consolas, sans-serif;
+}
+
+.index-change-pill.positive {
+  background: rgba(255, 77, 79, 0.12);
+  color: #FF4D4F;
+  border: 1px solid rgba(255, 77, 79, 0.3);
+}
+
+.index-change-pill.negative {
+  background: rgba(0, 230, 118, 0.12);
+  color: #00E676;
+  border: 1px solid rgba(0, 230, 118, 0.3);
+}
+
+.index-change-pill.neutral {
+  background: rgba(148, 163, 184, 0.12);
+  color: #94A3B8;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.trend-icon {
+  font-size: 10px;
+}
+
+/* 右侧辅助指标小胶囊 */
+.index-sub-stats {
   display: flex;
+  align-items: center;
   gap: 12px;
-  margin-top: 6px;
+  background: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
 }
 
-.positive {
-  color: #E11B1B; /* 红色代表上涨 */
-}
-
-.negative {
-  color: #52C41A; /* 绿色代表下跌 */
-}
-
-.neutral {
-  color: #909399;
-}
-
-/* 右侧：指数切换标签 */
-.index-right {
+.sub-stat-item {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.index-tabs {
+.stat-label {
+  font-size: 11px;
+  color: var(--text-color-secondary, #94A3B8);
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
 }
 
-.index-tab-item {
-  padding: 6px 16px;
-  border-radius: 4px;
-  background-color: var(--dash-tab-bg);
-  color: var(--text-color-regular);
-  font-size: var(--dash-content);
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
+.dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  display: inline-block;
 }
 
-.index-tab-item:hover {
-  background-color: var(--dash-tab-hover);
+.dot-high { background: #FF4D4F; }
+.dot-low { background: #00E676; }
+.dot-pre { background: #94A3B8; }
+.dot-amp { background: #00F0FF; }
+
+.stat-value {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: 'DIN', monospace;
+  color: var(--text-color-primary, #E2E8F0);
 }
 
-.index-tab-item.active {
-  background-color: #E11B1B;
-  color: #FFFFFF;
-}
+.stat-value.high { color: #FF4D4F; }
+.stat-value.low { color: #00E676; }
+.stat-value.pre { color: var(--text-color-secondary, #94A3B8); }
 
 /* 图表区 */
 .chart-container {
   flex: 1;
-  min-height: 260px;
+  min-height: 270px;
   width: 100%;
   overflow: visible;
+  position: relative;
 }
 
 .intraday-chart {
@@ -522,11 +1049,15 @@ defineExpose({
 }
 
 /* 响应式适配 */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .index-stats-container {
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+  }
+  
+  .index-sub-stats {
+    width: 100%;
+    justify-content: space-between;
   }
   
   .index-tabs {
