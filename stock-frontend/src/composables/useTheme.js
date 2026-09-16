@@ -1,12 +1,12 @@
 import { ref, computed } from 'vue'
 
 export const THEMES = [
-  { id: 'minimal', label: '简约风', icon: 'Sunny' },
   { id: 'tech', label: '科技风', icon: 'Monitor' },
+  { id: 'minimal', label: '简约风', icon: 'Sunny' },
 ]
 
 const STORAGE_KEY = 'stock-theme'
-const DEFAULT_THEME = 'minimal'
+const DEFAULT_THEME = 'tech'
 
 const CHART_THEMES = {
   minimal: {
@@ -63,7 +63,7 @@ function initTheme() {
   applyTheme(currentTheme.value)
 }
 
-const chartTheme = computed(() => CHART_THEMES[currentTheme.value] || CHART_THEMES.minimal)
+const chartTheme = computed(() => CHART_THEMES[currentTheme.value] || CHART_THEMES.tech)
 
 const currentThemeInfo = computed(
   () => THEMES.find((t) => t.id === currentTheme.value) || THEMES[0]

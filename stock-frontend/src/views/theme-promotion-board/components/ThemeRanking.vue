@@ -77,32 +77,33 @@ function handleClick(item) {
   .ranking-item {
     display: flex;
     flex-direction: column;
-    padding: 8px;
-    border-bottom: 1px solid #ebeef5;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-color-base, #ebeef5);
     cursor: pointer;
-    border-radius: 4px;
-    transition: background-color 0.2s;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    background: transparent;
     
     &:last-child {
       border-bottom: none;
     }
     
     &:hover {
-      background-color: #f5f7fa;
+      background-color: var(--tab-hover-bg, rgba(0, 240, 255, 0.05));
     }
 
     &.is-active {
-      background-color: #ecf5ff;
-      border: 1px solid #b3d8ff;
+      background: var(--el-color-primary-light-9, #ecf5ff);
+      border: 1px solid var(--el-color-primary, #409eff);
     }
 
     &.is-top3 {
       .theme-name {
-        font-size: 16px;
-        font-weight: bold;
+        font-size: 15px;
+        font-weight: 700;
       }
       .theme-score {
-        font-weight: bold;
+        font-weight: 700;
         color: #E6A23C;
       }
     }
@@ -118,8 +119,8 @@ function handleClick(item) {
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: #f4f4f5;
-    color: #909399;
+    background: var(--surface-muted-bg, #f4f4f5);
+    color: var(--text-color-secondary, #909399);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -127,16 +128,17 @@ function handleClick(item) {
     font-weight: bold;
     margin-right: 12px;
 
-    &.rank-1 { background: #fef0f0; color: #F56C6C; }
-    &.rank-2 { background: #fdf6ec; color: #E6A23C; }
-    &.rank-3 { background: #ecf5ff; color: #409EFF; }
+    &.rank-1 { background: rgba(245, 108, 108, 0.18); color: #F56C6C; }
+    &.rank-2 { background: rgba(230, 162, 60, 0.18); color: #E6A23C; }
+    &.rank-3 { background: rgba(64, 158, 255, 0.18); color: #409EFF; }
   }
 
   .theme-name {
     display: flex;
     align-items: center;
-    font-size: 15px;
-    color: #303133;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-color-primary, #303133);
     gap: 4px;
     flex: 1;
 
@@ -146,15 +148,16 @@ function handleClick(item) {
   }
 
   .theme-score {
-    font-size: 16px;
-    font-weight: 500;
-    color: #606266;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-color-regular, #606266);
+    font-family: var(--font-family-mono, monospace);
   }
 
   .item-details {
     padding-left: 36px;
     font-size: 12px;
-    color: #909399;
+    color: var(--text-color-secondary, #909399);
     line-height: 1.5;
   }
 }

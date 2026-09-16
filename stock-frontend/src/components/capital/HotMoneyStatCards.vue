@@ -23,23 +23,26 @@ defineProps({
 .stats-cards-wrapper {
   display: flex;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .stat-card {
   flex: 1;
   text-align: center;
   border-radius: 8px;
+  background-color: var(--card-bg-color, #fff);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
 }
 
 .stat-title {
-  font-size: 14px;
-  color: #606266;
-  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--text-color-secondary, #909399);
+  margin-bottom: 8px;
 }
 
 .stat-value {
-  font-size: 24px;
-  font-weight: bold;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: var(--font-family-mono, monospace);
 }
 </style>

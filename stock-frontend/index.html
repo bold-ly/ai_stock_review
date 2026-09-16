@@ -7,8 +7,8 @@
     <title>开宝乐</title>
     <script>
       (function () {
-        var t = localStorage.getItem('stock-theme') || 'minimal';
-        if (['minimal', 'tech'].indexOf(t) === -1) t = 'minimal';
+        var t = localStorage.getItem('stock-theme') || 'tech';
+        if (['minimal', 'tech'].indexOf(t) === -1) t = 'tech';
         document.documentElement.setAttribute('data-theme', t);
         if (t === 'tech') document.documentElement.classList.add('dark');
       })();

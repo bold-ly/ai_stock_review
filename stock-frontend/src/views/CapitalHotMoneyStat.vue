@@ -142,28 +142,32 @@ onMounted(() => {
 
 <style scoped>
 .custom-container {
-  padding: 20px;
-  background-color: #f0f2f5;
+  padding: 16px 20px;
+  background-color: var(--page-bg-color, #f0f2f5);
   min-height: calc(100vh - 60px);
+  color: var(--text-color-primary, #303133);
 }
 
 .header-actions {
-  background: #fff;
-  padding: 16px 20px;
+  background: var(--card-bg-color, #fff);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
+  padding: 14px 20px;
   border-radius: 8px;
-  margin-bottom: 20px;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+  margin-bottom: 16px;
+  box-shadow: var(--dash-box-shadow, 0 1px 4px rgba(0, 21, 41, 0.08));
 }
 
 .left-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .control-label {
   font-size: 14px;
-  color: #606266;
-  margin-right: 8px;
+  color: var(--text-color-regular, #606266);
+  margin-right: 4px;
 }
 
 .input-control {
@@ -171,26 +175,27 @@ onMounted(() => {
 }
 
 .ml-16 {
-  margin-left: 16px;
+  margin-left: 12px;
 }
 
 .stat-desc {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-color-secondary, #909399);
 }
 
 .main-content-row {
   display: flex;
-  gap: 20px;
-  height: calc(100vh - 160px);
+  gap: 16px;
+  height: calc(100vh - 150px);
 }
 
 .sidebar-column {
   width: 320px;
-  background: #fff;
+  background: var(--card-bg-color, #fff);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+  box-shadow: var(--dash-box-shadow, 0 1px 4px rgba(0, 21, 41, 0.08));
 }
 
 .content-column {

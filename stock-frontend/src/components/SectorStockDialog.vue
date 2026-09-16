@@ -197,26 +197,50 @@ function normalizeStockList(items) {
 watch(
   () => props.visible,
   async (val) => {
-    if (val && props.sectorCode) {
+    if (val) {
       currentPage.value = 1
       sortKey.value = 'changePct'
       sortOrder.value = 'desc'
       loading.value = true
       stockList.value = []
-      try {
-        const res = await getBoardStocks(props.sectorCode)
-        if (res && res.success && res.data) {
-          stockList.value = normalizeStockList(res.data.items || [])
-        } else {
-          ElMessage.warning('暂无成分股数据')
-          stockList.value = []
+
+      let code = props.sectorCode
+      // 兜底：如果外部仅传了板块名称未传代码，自动根据板块名解析
+      if (!code && props.sectorName) {
+        try {
+          const sRes = await request.get('/api/v1/hot-sectors/realtime', { params: { page_size: 500 } })
+          if (sRes && sRes.success && sRes.data?.items) {
+            const match = sRes.data.items.find(
+              (item) => item.name === props.sectorName || item.sectorName === props.sectorName
+            )
+            if (match) {
+              code = match.code || match.sectorCode || ''
+            }
+          }
+        } catch (e) {
+          console.warn('根据板块名称解析板块代码失败', e)
         }
-      } catch (err) {
-        console.error('获取成分股失败:', err)
-        ElMessage.error('获取成分股数据失败')
-        stockList.value = []
-      } finally {
+      }
+
+      if (code) {
+        try {
+          const res = await getBoardStocks(code)
+          if (res && res.success && res.data) {
+            stockList.value = normalizeStockList(res.data.items || [])
+          } else {
+            ElMessage.warning('暂无成分股数据')
+            stockList.value = []
+          }
+        } catch (err) {
+          console.error('获取成分股失败:', err)
+          ElMessage.error('获取成分股数据失败')
+          stockList.value = []
+        } finally {
+          loading.value = false
+        }
+      } else {
         loading.value = false
+        ElMessage.warning('未找到该板块对应的成分股数据')
       }
     }
   },

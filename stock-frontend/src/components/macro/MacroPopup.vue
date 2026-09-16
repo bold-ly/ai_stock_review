@@ -721,5 +721,5 @@ const initForexChart = () => {
 .up-text { color: #f56c6c; }
 .down-text { color: #67c23a; }
 .placeholder-content { padding: 40px 0; }
-:deep(.el-table .active-row) { background-color: #f0f9eb; }
+:deep(.el-table .active-row) { background-color: rgba(103, 194, 58, 0.16) !important; }
 </style>

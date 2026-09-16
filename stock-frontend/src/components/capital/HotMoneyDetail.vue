@@ -155,44 +155,61 @@ const handleCurrentChange = () => {
 
 .summary-card {
   flex: 1;
-  background-color: #fff;
-  border-radius: 4px;
-  padding: 24px 0;
+  background-color: var(--card-bg-color, rgba(13, 19, 36, 0.85));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
+  border-radius: 8px;
+  padding: 20px 0;
   text-align: center;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05); /* Optional slight shadow like standard cards */
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  transition: all 0.25s;
+}
+
+.summary-card:hover {
+  border-color: rgba(0, 240, 255, 0.4);
+  box-shadow: 0 6px 24px rgba(0, 240, 255, 0.1);
 }
 
 .card-title {
-  color: #606266;
-  font-size: 16px;
-  margin-bottom: 16px;
+  color: var(--text-color-secondary, #94a3b8);
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 10px;
 }
 
 .card-value {
-  font-size: 24px;
-  font-weight: bold;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: var(--font-family-mono, monospace);
 }
 
 .is-positive {
-  color: #f56c6c;
+  color: var(--color-rise, #ff3358);
+  text-shadow: 0 0 10px rgba(255, 51, 88, 0.25);
 }
 
 .is-negative {
-  color: #67c23a;
+  color: var(--color-fall, #00e676);
+  text-shadow: 0 0 10px rgba(0, 230, 118, 0.25);
 }
 
 .table-section {
   flex: 1;
-  background-color: #fff;
-  border-radius: 4px;
+  background-color: var(--card-bg-color, rgba(13, 19, 36, 0.85));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
+  border-radius: 8px;
   padding: 16px;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 
 .table-header {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   display: flex;
   align-items: baseline;
   gap: 12px;
@@ -200,40 +217,52 @@ const handleCurrentChange = () => {
 
 .table-title {
   font-size: 16px;
-  font-weight: bold;
-  color: #303133;
+  font-weight: 700;
+  color: var(--text-color-primary, #f1f5f9);
 }
 
 .table-subtitle {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary, #94a3b8);
 }
 
 .limit-info-text {
-  color: #e6a23c; /* Yellow-brown based on screenshot */
-  font-size: 13px;
+  color: #ffb800;
+  font-size: 12px;
+}
+
+.stock-link {
+  text-decoration: none;
+  font-weight: 600;
+  font-family: var(--font-family-mono, monospace);
+  color: #00f0ff;
+}
+
+.stock-link:hover {
+  text-decoration: underline;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
 }
 
 .pagination-wrapper {
-  margin-top: 16px;
+  margin-top: 14px;
   display: flex;
   justify-content: flex-end;
 }
 
-.custom-pager-suffix {
-  margin-left: 12px;
-  font-size: 13px;
-  color: #606266;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+:deep(.custom-table) {
+  background: transparent !important;
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: rgba(10, 15, 30, 0.7);
+  --el-table-row-hover-bg-color: rgba(0, 240, 255, 0.06);
+  --el-table-border-color: rgba(56, 189, 248, 0.1);
 }
 
-/* Base table adjustments for exact screenshot match */
 :deep(.custom-header th) {
-  background-color: #fafafa !important;
-  color: #606266;
-  font-weight: normal;
+  background-color: rgba(10, 15, 30, 0.8) !important;
+  color: var(--text-color-secondary, #94a3b8) !important;
+  font-weight: 600;
+  font-size: 12px;
+  border-bottom: 1px solid rgba(56, 189, 248, 0.15) !important;
 }
 </style>

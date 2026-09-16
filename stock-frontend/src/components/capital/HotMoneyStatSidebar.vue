@@ -88,26 +88,27 @@ const handleSelect = (item) => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #fff;
-  border-right: 1px solid #ebeef5;
+  background: transparent;
+  border-right: 1px solid var(--border-color-base, #ebeef5);
 }
 
 .sidebar-header {
-  padding: 16px;
-  border-bottom: 1px solid #ebeef5;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color-base, #ebeef5);
 }
 
 .header-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 16px;
-  font-weight: bold;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-color-primary, #303133);
 }
 
 .count-text {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-color-secondary, #909399);
   font-weight: normal;
 }
 
@@ -121,56 +122,75 @@ const handleSelect = (item) => {
 }
 
 .list-item {
-  padding: 16px;
-  border-bottom: 1px solid #f0f2f5;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color-lighter, #f0f2f5);
   cursor: pointer;
-  transition: background-color 0.3s;
+  transition: all 0.25s ease;
+  background: transparent;
+  position: relative;
 }
 
 .list-item:hover {
-  background-color: #f5f7fa;
+  background-color: var(--tab-hover-bg, rgba(0, 240, 255, 0.05));
 }
 
 .list-item.is-active {
-  background-color: #ecf5ff;
-  border-left: 4px solid #409eff;
+  background: var(--el-color-primary-light-9, #ecf5ff);
+  border-left: 3px solid var(--el-color-primary, #409eff);
+}
+
+html.dark .list-item.is-active {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.16) 0%, rgba(13, 19, 36, 0.85) 100%);
+  border-left: 3px solid #00f0ff;
 }
 
 .item-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .item-name {
-  font-size: 14px;
-  font-weight: bold;
-  color: #303133;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color-primary, #303133);
+  transition: color 0.2s;
+}
+
+.list-item.is-active .item-name {
+  color: var(--el-color-primary, #409eff);
+}
+
+html.dark .list-item.is-active .item-name {
+  color: #00f0ff;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
 }
 
 .item-net {
-  font-size: 14px;
-  font-weight: bold;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-family-mono, monospace);
 }
 
 .item-bottom {
-  font-size: 12px;
-  color: #909399;
+  font-size: 11px;
+  color: var(--text-color-secondary, #909399);
+  font-family: var(--font-family-mono, monospace);
 }
 
 .is-positive {
-  color: #f56c6c;
+  color: var(--color-rise, #f56c6c);
 }
 
 .is-negative {
-  color: #67c23a;
+  color: var(--color-fall, #67c23a);
 }
 
 .empty-text {
   padding: 30px 0;
   text-align: center;
-  color: #909399;
-  font-size: 14px;
+  color: var(--text-color-secondary, #909399);
+  font-size: 13px;
 }
 </style>

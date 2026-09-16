@@ -3,12 +3,11 @@
     <!-- Logo 区域 -->
     <div class="sidebar-logo" @click="$router.push('/')">
       <div class="logo-icon">
-        <el-icon :size="collapsed ? 24 : 22"><TrendCharts /></el-icon>
+        <span class="logo-icon-char">K</span>
       </div>
       <transition name="logo-text">
         <div v-show="!collapsed" class="logo-text">
           <span class="logo-title">开宝乐</span>
-          <span class="logo-en">Kepple</span>
         </div>
       </transition>
     </div>
@@ -151,36 +150,41 @@ const isMenuLocked = (path) => {
 .logo-icon {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, var(--logo-gradient-start), var(--logo-gradient-end));
+  background: linear-gradient(135deg, #00f0ff 0%, #38bdf8 45%, #2563eb 100%);
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
   flex-shrink: 0;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+}
+
+.logo-icon-char {
+  color: #070a13;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.5px;
 }
 
 .logo-text {
   margin-left: 10px;
   overflow: hidden;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
 }
 
 .logo-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--logo-title-color);
-  letter-spacing: 0.5px;
-}
-
-.logo-en {
-  font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-color-secondary, #909399);
-  letter-spacing: 0.2px;
+  font-size: 21px;
+  font-weight: 800;
+  background: linear-gradient(90deg, #00f0ff 0%, #38bdf8 50%, #3b82f6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: 0.8px;
+  filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.25));
 }
 
 .logo-text-enter-active,

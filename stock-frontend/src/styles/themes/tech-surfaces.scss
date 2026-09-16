@@ -1,6 +1,5 @@
 // 科技风：覆盖各页面 scoped 样式中的硬编码白/浅灰背景
 html.dark[data-theme='tech'] {
-  // ── 页面根容器 ──
   .custom-container,
   .dashboard-container,
   .macro-dashboard-container,
@@ -24,11 +23,10 @@ html.dark[data-theme='tech'] {
   .sentiment-page,
   .anomaly-page,
   .member-center-page,
-  .welcome-page,
   .not-found-page,
   .placeholder-page,
-  [class$='-page'],
-  [class$='-container'] {
+  [class$='-page']:not(.welcome-page),
+  [class$='-container']:not(.welcome-container) {
     background-color: var(--page-bg-color) !important;
     color: var(--text-color-primary);
   }
@@ -253,8 +251,117 @@ html.dark[data-theme='tech'] {
     background-color: var(--border-color-extra-light) !important;
   }
 
+  // ── 侧边栏/列表项/排行选中与悬停适配（消除白底高亮）──
+  .list-item,
+  .rank-item,
+  .category-item,
+  .tree-node,
+  .stock-card {
+    background-color: transparent !important;
+    border-color: var(--border-color-lighter) !important;
+    color: var(--text-color-primary) !important;
+
+    &:hover {
+      background-color: rgba(0, 240, 255, 0.06) !important;
+    }
+
+    &.is-active,
+    &.active,
+    &.is-current {
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.16) 0%, rgba(13, 19, 36, 0.85) 100%) !important;
+      border-color: rgba(0, 240, 255, 0.4) !important;
+      border-left: 3px solid #00f0ff !important;
+      color: #00f0ff !important;
+
+      .item-name,
+      .theme-name,
+      .stock-name {
+        color: #00f0ff !important;
+        text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
+      }
+    }
+  }
+
+  // ── 顶栏与控制栏 ──
+  .header-actions,
+  .chain-header-bar,
+  .sidebar-column,
+  .sidebar-header,
+  .canvas-header,
+  .detail-card {
+    background-color: var(--card-bg-color) !important;
+    border-color: var(--border-color-base) !important;
+    color: var(--text-color-primary) !important;
+  }
+
+  // ── 标签与徽章暗色适配 ──
+  .tag-leader, .role-card.role-leader { background: rgba(255, 51, 88, 0.15) !important; border-color: rgba(255, 51, 88, 0.35) !important; color: #ff5c7c !important; }
+  .tag-front, .hot-tag { background: rgba(230, 162, 60, 0.15) !important; border-color: rgba(230, 162, 60, 0.35) !important; color: #e6a23c !important; }
+  .tag-core, .role-card.role-core { background: rgba(0, 188, 212, 0.15) !important; border-color: rgba(0, 188, 212, 0.35) !important; color: #00bcd4 !important; }
+  .tag-sub, .role-card.role-main { background: rgba(0, 240, 255, 0.12) !important; border-color: rgba(0, 240, 255, 0.3) !important; color: #00f0ff !important; }
+  .tag-default { background: rgba(255, 255, 255, 0.06) !important; border-color: var(--border-color-lighter) !important; color: var(--text-color-secondary) !important; }
+
+  // ── 排名序号圆标 ──
+  .rank-num {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: var(--text-color-secondary) !important;
+    &.rank-1 { background: rgba(255, 51, 88, 0.2) !important; color: #ff5c7c !important; }
+    &.rank-2 { background: rgba(230, 162, 60, 0.2) !important; color: #e6a23c !important; }
+    &.rank-3 { background: rgba(0, 240, 255, 0.2) !important; color: #00f0ff !important; }
+  }
+
+  // ── 结论框 ──
+  .conclusion-box {
+    background: rgba(255, 51, 88, 0.15) !important;
+    border-color: rgba(255, 51, 88, 0.3) !important;
+    color: #ff5c7c !important;
+  }
+
   // ── 卡片根节点通配（scoped 写了 #fff 的 *-card）──
-  [class$='-card']:not([class*='stat-card']):not(.tab-item) {
+  [class$='-card']:not([class*='stat-card']):not(.tab-item):not(.feature-card):not(.auth-card) {
     background-color: var(--surface-bg-color) !important;
+  }
+
+  // ── 欢迎页 / 登录页完全免除全局深色覆盖 ──
+  .welcome-container {
+    background: linear-gradient(135deg, #e3f0ff 0%, #ebf4ff 100%) !important;
+    
+    .feature-card {
+      background-color: #ffffff !important;
+      color: #333333 !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
+    }
+    
+    .stats-container {
+      background-color: #ffffff !important;
+      color: #333333 !important;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05) !important;
+    }
+    
+    .stat-value {
+      color: #1f2d3d !important;
+    }
+    
+    .stat-label {
+      color: #8492a6 !important;
+    }
+
+    .auth-card {
+      background-color: #ffffff !important;
+      color: #333333 !important;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08) !important;
+    }
+
+    .auth-title {
+      color: #1f2d3d !important;
+    }
+
+    .auth-subtitle {
+      color: #909399 !important;
+    }
+
+    .form-label {
+      color: #606266 !important;
+    }
   }
 }

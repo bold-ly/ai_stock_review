@@ -203,12 +203,27 @@
 </template>
 
 <script setup>
-import { ref, reactive, defineAsyncComponent, computed, watch } from 'vue'
+import { ref, reactive, defineAsyncComponent, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { TrendCharts, Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { login as loginApi, register as registerApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
+import { initTheme } from '@/composables/useTheme'
+
+let prevHadDark = false
+onMounted(() => {
+  prevHadDark = document.documentElement.classList.contains('dark')
+  if (prevHadDark) {
+    document.documentElement.classList.remove('dark')
+  }
+})
+
+onUnmounted(() => {
+  if (prevHadDark) {
+    initTheme()
+  }
+})
 
 const NewsAnalysis = defineAsyncComponent(() => import('./NewsAnalysis.vue'))
 const CapitalSectorFlow = defineAsyncComponent(() => import('./CapitalSectorFlow.vue'))

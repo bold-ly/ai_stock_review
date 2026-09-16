@@ -87,11 +87,11 @@ async def sector_intraday_flow(
                 data={"times": [], "series": [], "latest_ranking": []}
             )
             
-        # 过滤掉中午休盘期间的数据 (11:31 - 12:59)
+        # 过滤掉非交易时间的数据 (只保留 09:30 - 11:30 和 13:00 - 15:00)
         filtered_snapshots = []
         for s in snapshots:
             t = s.get("time", "")
-            if "11:30" < t < "13:00":
+            if t < "09:30" or t > "15:00" or ("11:30" < t < "13:00"):
                 continue
             filtered_snapshots.append(s)
         snapshots = filtered_snapshots

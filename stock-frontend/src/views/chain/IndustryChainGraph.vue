@@ -1178,23 +1178,31 @@ function buildEchartsOption(data, config) {
 .stock-card {
   display: flex;
   align-items: center;
-  padding: 12px;
-  background: #fff;
-  border: 1px solid #ebeef5;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--card-bg-color, #fff);
+  border: 1px solid var(--border-color-base, #ebeef5);
   border-radius: 6px;
   margin-bottom: 8px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
 }
 
 .stock-card:hover {
-  border-color: #409eff;
+  border-color: var(--el-color-primary, #409eff);
+  background-color: var(--tab-hover-bg, rgba(0, 240, 255, 0.05));
   box-shadow: 0 2px 8px rgba(64, 158, 255, 0.1);
 }
 
 .stock-card.active {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--el-color-primary, #409eff);
+  background: var(--el-color-primary-light-9, #ecf5ff);
+}
+
+html.dark .stock-card.active {
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.18) 0%, rgba(13, 19, 36, 0.9) 100%);
+  border-color: #00f0ff;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
 }
 
 .stock-info {
@@ -1203,15 +1211,24 @@ function buildEchartsOption(data, config) {
 
 .stock-code {
   font-size: 12px;
-  color: #909399;
-  font-family: 'Courier New', monospace;
+  color: var(--text-color-secondary, #909399);
+  font-family: var(--font-family-mono, monospace);
 }
 
 .stock-name {
   font-size: 14px;
-  color: #303133;
-  font-weight: 500;
+  color: var(--text-color-primary, #303133);
+  font-weight: 600;
   margin-top: 2px;
+}
+
+.stock-card.active .stock-name {
+  color: var(--el-color-primary, #409eff);
+}
+
+html.dark .stock-card.active .stock-name {
+  color: #00f0ff;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
 }
 
 .stock-price {
@@ -1221,7 +1238,8 @@ function buildEchartsOption(data, config) {
 .stock-price .price {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text-color-primary, #303133);
+  font-family: var(--font-family-mono, monospace);
 }
 
 .stock-price .pct {

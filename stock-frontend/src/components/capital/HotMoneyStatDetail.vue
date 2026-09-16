@@ -97,23 +97,37 @@ watch(() => props.details, (newVal) => {
 
 <style scoped>
 .detail-container {
-  background: #fff;
+  background: var(--card-bg-color, #fff);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
   border-radius: 8px;
   min-height: 400px;
+  padding: 12px;
 }
 
 .custom-collapse {
   border-top: none;
+  border-bottom: none;
 }
 
 :deep(.el-collapse-item__header) {
-  background-color: #fafafa;
+  background-color: var(--surface-muted-bg, #fafafa);
   padding: 0 16px;
-  border-bottom: 1px solid #ebeef5;
-  border-radius: 4px;
+  border: 1px solid var(--border-color-base, #ebeef5);
+  border-radius: 6px;
   margin-bottom: 8px;
-  font-weight: bold;
+  font-weight: 700;
   display: flex;
+  color: var(--text-color-primary, #303133);
+}
+
+:deep(.el-collapse-item__wrap) {
+  background-color: transparent;
+  border-bottom: none;
+}
+
+:deep(.el-collapse-item__content) {
+  padding-bottom: 8px;
+  background-color: transparent;
 }
 
 :deep(.el-collapse-item__arrow) {
@@ -133,38 +147,47 @@ watch(() => props.details, (newVal) => {
 .sector-name {
   color: #e6a23c;
   font-size: 14px;
+  font-weight: 700;
 }
 
 .sector-net {
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-family-mono, monospace);
 }
 
 .table-columns-container {
   display: flex;
-  gap: 20px;
-  padding: 10px 16px 20px;
+  gap: 16px;
+  padding: 8px 12px 14px;
 }
 
 .table-column {
   flex: 1;
 }
 
-.stock-name {
-  color: #409eff;
-  cursor: pointer;
+.stock-link {
+  text-decoration: none;
+  font-weight: 600;
+  font-family: var(--font-family-mono, monospace);
+  color: var(--dash-link, #409eff);
+}
+
+.stock-link:hover {
+  text-decoration: underline;
 }
 
 .is-positive {
-  color: #f56c6c;
+  color: var(--color-rise, #f56c6c);
 }
 
 .is-negative {
-  color: #67c23a;
+  color: var(--color-fall, #67c23a);
 }
 
 .empty-text {
   padding: 40px;
   text-align: center;
-  color: #909399;
+  color: var(--text-color-secondary, #909399);
 }
 </style>

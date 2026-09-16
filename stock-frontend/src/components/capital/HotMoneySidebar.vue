@@ -137,30 +137,40 @@ onMounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  background-color: #fff;
-  border-radius: 4px;
+  background-color: var(--card-bg-color, rgba(13, 19, 36, 0.85));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
 }
 
 .sidebar-header {
   padding: 16px;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--border-color-light, rgba(56, 189, 248, 0.12));
 }
 
 .date-refresh-row {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
 .date-picker-small {
-  width: 140px;
+  flex: 1;
 }
 
 .refresh-btn {
   padding: 8px 12px;
-  color: #409eff;
-  border-color: #c6e2ff;
-  background-color: #ecf5ff;
+  color: var(--el-color-primary, #00f0ff);
+  border-color: var(--border-color-base, rgba(56, 189, 248, 0.2));
+  background-color: rgba(0, 240, 255, 0.08);
+}
+
+.refresh-btn:hover {
+  background-color: rgba(0, 240, 255, 0.18);
+  border-color: var(--el-color-primary, #00f0ff);
 }
 
 .search-input {
@@ -175,69 +185,70 @@ onMounted(() => {
 
 /* Custom Scrollbar for list */
 .list-container::-webkit-scrollbar {
-  width: 6px;
+  width: 4px;
 }
 .list-container::-webkit-scrollbar-thumb {
-  background: #dcdfe6;
-  border-radius: 3px;
+  background: rgba(56, 189, 248, 0.2);
+  border-radius: 2px;
 }
 
 .list-item {
   padding: 12px 16px;
   cursor: pointer;
-  border-bottom: 1px solid #f2f4f8;
-  transition: all 0.3s;
+  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.04));
+  transition: all 0.25s;
   position: relative;
+  background: transparent;
 }
 
-.list-item:hover, .list-item.is-active {
-  background-color: #f5f7fe;
+.list-item:hover {
+  background-color: rgba(0, 240, 255, 0.05);
 }
 
-.list-item.is-active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background-color: #cfd3dc; /* Like the screenshot active indicator on the left side or perhaps standard matching */
-}
-
-/* Specific left border indicator from screenshot */
 .list-item.is-active {
-  border-left: 3px solid #c0c4cc; /* Grayish left bar */
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.14) 0%, rgba(13, 19, 36, 0.8) 100%);
+  border-left: 3px solid #00f0ff;
 }
 
 .item-top {
   display: flex;
   justify-content: space-between;
   margin-bottom: 6px;
-  font-size: 14px;
-  font-weight: bold;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .item-name {
-  color: #303133;
+  color: var(--text-color-primary, #f1f5f9);
+}
+
+.list-item.is-active .item-name {
+  color: #00f0ff;
+  text-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
 }
 
 .is-positive {
-  color: #f56c6c;
+  color: var(--color-rise, #ff3358);
+  font-family: var(--font-family-mono, monospace);
+  font-weight: 700;
 }
 
 .is-negative {
-  color: #67c23a;
+  color: var(--color-fall, #00e676);
+  font-family: var(--font-family-mono, monospace);
+  font-weight: 700;
 }
 
 .item-bottom {
-  font-size: 12px;
-  color: #909399;
+  font-size: 11px;
+  color: var(--text-color-secondary, #94a3b8);
+  font-family: var(--font-family-mono, monospace);
 }
 
 .empty-text {
   text-align: center;
-  color: #909399;
+  color: var(--text-color-secondary, #94a3b8);
   padding: 30px 0;
-  font-size: 14px;
+  font-size: 13px;
 }
 </style>
