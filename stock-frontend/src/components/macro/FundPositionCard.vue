@@ -3,14 +3,17 @@
     <template #header>
       <div class="card-header">
         <div class="header-left">
-          <el-icon class="header-icon">
+          <div class="header-icon-badge">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="9" cy="9" r="8" fill="#Fdf1e6"/>
-              <path d="M9 4C6.24 4 4 6.24 4 9C4 11.76 6.24 14 9 14C11.76 14 14 11.76 14 9C14 6.24 11.76 4 9 4ZM9 13C6.79 13 5 11.21 5 9C5 6.79 6.79 5 9 5C11.21 5 13 6.79 13 9C13 11.21 11.21 13 9 13Z" fill="#e6a23c"/>
-              <path d="M9 7C7.9 7 7 7.9 7 9C7 10.1 7.9 11 9 11C10.1 11 11 10.1 11 9C11 7.9 10.1 7 9 7Z" fill="#e6a23c"/>
+              <circle cx="9" cy="9" r="7" stroke="#00f0ff" stroke-width="1.8"/>
+              <path d="M9 5V9L12 11" stroke="#00e599" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
-          </el-icon>
+          </div>
           <span class="header-title">公募基金整体仓位（周频）</span>
+        </div>
+        <div class="header-tag-badge">
+          <span class="tag-dot"></span>
+          <span class="tag-text">机构主力股票/灵活仓位</span>
         </div>
       </div>
     </template>
@@ -43,8 +46,8 @@ const props = defineProps({
 })
 
 const SERIES_CFG = [
-  { key: 'fund_pos_stock', name: '股票型仓位', color: '#409eff' },
-  { key: 'fund_pos_mix', name: '灵活配置仓位', color: '#e6a23c' },
+  { key: 'fund_pos_stock', name: '股票型仓位', color: '#00f0ff' },
+  { key: 'fund_pos_mix', name: '灵活配置仓位', color: '#00e599' },
 ]
 
 function toDateMap(chart) {
@@ -77,9 +80,28 @@ const fundChart = computed(() => {
 
 <style scoped>
 .fund-position-card {
-  border-radius: 8px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.05);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(16, 24, 48, 0.8) 0%, rgba(10, 15, 30, 0.95) 100%);
+  border: 1px solid rgba(0, 240, 255, 0.16);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), inset 0 0 16px rgba(0, 240, 255, 0.03);
+  backdrop-filter: blur(12px);
+  transition: all 0.3s ease;
   height: 100%;
+}
+
+.fund-position-card:hover {
+  border-color: rgba(0, 240, 255, 0.4);
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12), inset 0 0 20px rgba(0, 240, 255, 0.06);
+  transform: translateY(-2px);
+}
+
+:deep(.el-card__header) {
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(0, 240, 255, 0.12);
+}
+
+:deep(.el-card__body) {
+  padding: 16px 20px 12px;
 }
 
 .card-header {
@@ -87,27 +109,61 @@ const fundChart = computed(() => {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  font-weight: bold;
+  gap: 12px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
+  gap: 10px;
 }
 
-.header-icon {
-  margin-right: 8px;
-  font-size: 20px;
+.header-icon-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.15) 0%, rgba(0, 229, 153, 0.2) 100%);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .header-title {
-  font-size: var(--macro-card-title, 26px);
+  font-size: 16px;
   font-weight: 700;
+  color: #f1f5f9;
+  letter-spacing: 0.02em;
+}
+
+.header-tag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 20px;
+  background: rgba(0, 229, 153, 0.06);
+  border: 1px solid rgba(0, 229, 153, 0.2);
+}
+
+.tag-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #00e599;
+  box-shadow: 0 0 6px #00e599;
+}
+
+.tag-text {
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.7);
 }
 
 .chart-only {
-  padding: 4px 0 8px;
+  padding: 0;
+  background: transparent;
+  border: none;
 }
 
 .chart-empty {
@@ -115,7 +171,58 @@ const fundChart = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--dash-text-muted);
-  font-size: var(--macro-body, 16px);
+  color: #64748b;
+  font-size: 14px;
+  background: rgba(15, 23, 42, 0.4);
+  border-radius: 8px;
+  border: 1px dashed rgba(0, 240, 255, 0.15);
+}
+
+/* 简约主题兼容 */
+html[data-theme="minimal"] .fund-position-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+html[data-theme="minimal"] .fund-position-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+html[data-theme="minimal"] :deep(.el-card__header) {
+  border-bottom: 1px solid #e2e8f0;
+}
+
+html[data-theme="minimal"] .header-icon-badge {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.3);
+  box-shadow: none;
+}
+
+html[data-theme="minimal"] .header-title {
+  color: #0f172a;
+}
+
+html[data-theme="minimal"] .header-tag-badge {
+  background: rgba(37, 99, 235, 0.06);
+  border-color: rgba(37, 99, 235, 0.2);
+}
+
+html[data-theme="minimal"] .tag-dot {
+  background: #2563eb;
+  box-shadow: none;
+}
+
+html[data-theme="minimal"] .tag-text {
+  color: #64748b;
+}
+
+html[data-theme="minimal"] .chart-empty {
+  background: #f8fafc;
+  color: #94a3b8;
+  border-color: #e2e8f0;
 }
 </style>
+

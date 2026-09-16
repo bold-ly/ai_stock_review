@@ -2,7 +2,12 @@
   <div class="macro-charts-block" v-loading="loading">
     <div class="charts-layout">
       <div class="macro-chart-panel">
-        <div class="panel-title">货币供应增速（月频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">货币供应增速（月频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="moneySupplyChart.hasData"
           :dates="moneySupplyChart.dates"
@@ -19,7 +24,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">国债利率（日频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">国债利率（日频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="bondChart.values?.length"
           :dates="bondChart.dates"
@@ -38,7 +48,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">美元指数（日频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">美元指数（日频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="dxyChart.values?.length"
           :dates="dxyChart.dates"
@@ -56,7 +71,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">人民币汇率（日频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">人民币汇率（日频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="fxChartBuilt.hasData"
           :dates="fxChartBuilt.dates"
@@ -72,7 +92,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">中国官方 PMI（月频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">中国官方 PMI（月频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="pmiChart.series.length"
           :dates="pmiChart.dates"
@@ -90,7 +115,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">进出口同比 · 环比（月频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">进出口同比 · 环比（月频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="tradeChart.series.length"
           :dates="tradeChart.dates"
@@ -109,7 +139,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">加权平均市盈率（月频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">加权平均市盈率（月频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="peChart.series.length"
           :dates="peChart.dates"
@@ -125,7 +160,12 @@
       </div>
 
       <div class="macro-chart-panel">
-        <div class="panel-title">加权平均市净率（月频）</div>
+        <div class="panel-header">
+          <div class="panel-title-badge">
+            <span class="badge-bar"></span>
+            <span class="panel-title-text">加权平均市净率（月频）</span>
+          </div>
+        </div>
         <MacroMiniChart
           v-if="pbChart.series.length"
           :dates="pbChart.dates"
@@ -441,18 +481,50 @@ const tradeChart = computed(() => buildMultiSeriesChart(TRADE_SERIES_CONFIG, cha
   gap: 20px;
 }
 
-.panel-title {
-  font-size: var(--macro-panel-title, 30px);
-  font-weight: 700;
-  line-height: 1.3;
-  margin-bottom: 16px;
-  color: var(--text-color-primary, var(--el-text-color-primary));
+.macro-chart-panel {
+  padding: 16px 20px 12px;
+  background: linear-gradient(180deg, rgba(16, 24, 48, 0.75) 0%, rgba(10, 15, 30, 0.9) 100%);
+  border: 1px solid rgba(0, 240, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25), inset 0 0 16px rgba(0, 240, 255, 0.03);
+  backdrop-filter: blur(12px);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
 }
 
-@media (max-width: 768px) {
-  .charts-layout {
-    grid-template-columns: 1fr;
-  }
+.macro-chart-panel:hover {
+  border-color: rgba(0, 240, 255, 0.4);
+  box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12), inset 0 0 20px rgba(0, 240, 255, 0.06);
+  transform: translateY(-2px);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.panel-title-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge-bar {
+  width: 3.5px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #00f0ff 0%, #7000ff 100%);
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+}
+
+.panel-title-text {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f1f5f9;
 }
 
 .chart-empty {
@@ -460,7 +532,44 @@ const tradeChart = computed(() => buildMultiSeriesChart(TRADE_SERIES_CONFIG, cha
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--dash-text-muted);
-  font-size: var(--macro-body, 21px);
+  color: #64748b;
+  font-size: 14px;
+  background: rgba(15, 23, 42, 0.4);
+  border-radius: 8px;
+  border: 1px dashed rgba(0, 240, 255, 0.15);
+}
+
+@media (max-width: 900px) {
+  .charts-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 简约主题兼容 */
+html[data-theme="minimal"] .macro-chart-panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+html[data-theme="minimal"] .macro-chart-panel:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+html[data-theme="minimal"] .badge-bar {
+  background: #2563eb;
+  box-shadow: none;
+}
+
+html[data-theme="minimal"] .panel-title-text {
+  color: #1e293b;
+}
+
+html[data-theme="minimal"] .chart-empty {
+  background: #f8fafc;
+  color: #94a3b8;
+  border-color: #e2e8f0;
 }
 </style>

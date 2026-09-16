@@ -140,25 +140,25 @@ const niceAxisInterval = (span, splitNumber = 5) => {
 const seriesUnit = (s) => s?.unit || ((s?.yAxisIndex === 1) ? props.rightUnit : props.unit) || ''
 
 const getAxisColors = () => {
-  const theme = getChartTheme()
   const isDark = document.documentElement.classList.contains('dark')
   if (isDark) {
     return {
-      axisLine: '#8b949e',
-      axisLabel: '#c9d1d9',
-      splitLine: 'rgba(139, 148, 158, 0.5)',
-      text: theme.textColor || '#c9d1d9',
+      axisLine: 'rgba(0, 240, 255, 0.25)',
+      axisLabel: '#94A3B8',
+      splitLine: 'rgba(148, 163, 184, 0.1)',
+      text: '#E2E8F0',
     }
   }
   return {
-    axisLine: '#909399',
-    axisLabel: '#606266',
-    splitLine: theme.splitLineColor || '#dcdfe6',
-    text: theme.textColor || '#303133',
+    axisLine: '#CBD5E1',
+    axisLabel: '#64748B',
+    splitLine: 'rgba(0, 0, 0, 0.05)',
+    text: '#1E293B',
   }
 }
 
 const buildSeriesList = () => {
+  const isDark = document.documentElement.classList.contains('dark')
   const markLine = props.referenceLines?.length ? {
     silent: true,
     symbol: 'none',
@@ -166,12 +166,13 @@ const buildSeriesList = () => {
     data: props.referenceLines.map((line) => ({
       yAxis: line.value,
       name: line.label || '',
-      lineStyle: { color: line.color || '#909399', type: 'dashed' },
+      lineStyle: { color: line.color || (isDark ? '#FA8C16' : '#E6A23C'), type: 'dashed', width: 1.5 },
       label: {
         show: !!line.label,
         formatter: line.label || '',
-        color: line.color || '#909399',
+        color: line.color || (isDark ? '#FA8C16' : '#E6A23C'),
         fontSize: props.large ? 12 : 11,
+        fontWeight: 600,
       },
     })),
   } : undefined
@@ -180,22 +181,24 @@ const buildSeriesList = () => {
     return props.series.map((s, i) => ({
       name: s.name || `S${i + 1}`,
       type: 'line',
-      smooth: true,
+      smooth: 0.35,
       showSymbol: false,
       connectNulls: true,
       yAxisIndex: props.dualYAxis ? (s.yAxisIndex ?? 0) : 0,
       data: normalizeSeriesValues(s.values || []),
       lineStyle: {
-        width: props.large ? 3 : 2.5,
+        width: props.large ? 2.8 : 2.2,
         color: s.color || props.color,
         type: s.dashed ? 'dashed' : 'solid',
+        shadowColor: isDark ? (s.color || props.color) + '55' : 'transparent',
+        shadowBlur: isDark ? 6 : 0,
       },
       itemStyle: { color: s.color || props.color },
       markLine: i === 0 ? markLine : undefined,
       areaStyle: props.area ? {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: (s.color || props.color) + '44' },
-          { offset: 1, color: (s.color || props.color) + '05' }
+          { offset: 0, color: (s.color || props.color) + (isDark ? '33' : '22') },
+          { offset: 1, color: (s.color || props.color) + '00' }
         ])
       } : undefined
     }))
@@ -204,17 +207,22 @@ const buildSeriesList = () => {
   return [{
     name: lineName,
     type: 'line',
-    smooth: true,
+    smooth: 0.35,
     showSymbol: false,
     yAxisIndex: 0,
     data: normalizeSeriesValues(props.values || []),
-    lineStyle: { width: props.large ? 3 : 2.5, color: props.color },
+    lineStyle: {
+      width: props.large ? 2.8 : 2.2,
+      color: props.color,
+      shadowColor: isDark ? props.color + '55' : 'transparent',
+      shadowBlur: isDark ? 6 : 0,
+    },
     itemStyle: { color: props.color },
     markLine,
     areaStyle: props.area ? {
       color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-        { offset: 0, color: props.color + '44' },
-        { offset: 1, color: props.color + '05' }
+        { offset: 0, color: props.color + (isDark ? '33' : '22') },
+        { offset: 1, color: props.color + '00' }
       ])
     } : undefined
   }]
@@ -319,11 +327,11 @@ const renderChart = async () => {
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value)
   }
-  const theme = getChartTheme()
+  const isDark = document.documentElement.classList.contains('dark')
   const axis = getAxisColors()
   const fontSize = getAxisFont(props.large)
   const hasLegend = props.showLegend && (props.series?.length || props.legendName)
-  const top = hasLegend ? (props.large ? 44 : 38) : (props.large ? 16 : 14)
+  const top = hasLegend ? (props.large ? 42 : 36) : (props.large ? 16 : 14)
   const bottom = props.showXAxis ? (props.large ? 38 : 32) : 10
   const gridLeft = props.large ? (props.dualYAxis ? 12 : 58) : (props.dualYAxis ? 10 : 52)
   const gridRight = props.dualYAxis ? (props.large ? 12 : 10) : 18
@@ -353,6 +361,7 @@ const renderChart = async () => {
       axisLabel: {
         color: axis.axisLabel,
         fontSize,
+        fontFamily: 'DIN, monospace',
         hideOverlap: true,
         formatter: (value) => {
           const num = resolveNumeric(value)
@@ -377,28 +386,36 @@ const renderChart = async () => {
     legend: hasLegend ? {
       top: 0,
       left: 'center',
-      textStyle: { color: axis.text, fontSize },
+      textStyle: { color: axis.text, fontSize, fontWeight: 600 },
       itemWidth: props.large ? 18 : 16,
-      itemHeight: props.large ? 11 : 10,
-      itemGap: props.large ? 24 : 20
+      itemHeight: props.large ? 8 : 6,
+      itemGap: props.large ? 20 : 16
     } : undefined,
     grid: { left: gridLeft, right: gridRight, top, bottom, containLabel: true },
     tooltip: {
       trigger: 'axis',
-      backgroundColor: theme.backgroundColor,
-      borderColor: axis.axisLine,
-      textStyle: { color: axis.text, fontSize: fontSize + 1 },
+      backgroundColor: isDark ? 'rgba(10, 15, 30, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+      borderColor: isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(0, 0, 0, 0.1)',
+      borderWidth: 1,
+      padding: [10, 14],
+      extraCssText: isDark
+        ? 'backdrop-filter: blur(8px); box-shadow: 0 4px 20px rgba(0, 240, 255, 0.15); border-radius: 8px;'
+        : 'backdrop-filter: blur(8px); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); border-radius: 8px;',
+      textStyle: { color: isDark ? '#E2E8F0' : '#1E293B', fontSize: fontSize },
       formatter: (params) => {
         if (!params?.length) return ''
         const idx = params[0].dataIndex
-        const lines = [tooltipDate(idx)]
-        params.forEach((p) => {
-          if (p.value == null || p.value === '') return
+        const header = `<div style="font-size:12px;font-family:DIN,monospace;color:${isDark ? '#94A3B8' : '#64748B'};margin-bottom:6px;">${tooltipDate(idx)}</div>`
+        const lines = params.map((p) => {
+          if (p.value == null || p.value === '') return ''
           const s = props.series?.[p.seriesIndex]
           const unit = seriesUnit(s) || props.unit || ''
-          lines.push(`${p.marker}${p.seriesName || ''}: ${formatValue(p.value, unit)}`)
-        })
-        return lines.join('<br/>')
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0;">
+            <span>${p.marker} <span style="font-weight:600;">${p.seriesName || ''}</span></span>
+            <span style="font-family:DIN,monospace;font-weight:700;color:${p.color || (isDark ? '#00F0FF' : '#2563EB')}">${formatValue(p.value, unit)}</span>
+          </div>`
+        }).filter(Boolean)
+        return header + lines.join('')
       }
     },
     xAxis: {
@@ -416,6 +433,7 @@ const renderChart = async () => {
         show: props.showXAxis && !props.hideXAxisLabels,
         color: axis.axisLabel,
         fontSize: xLabelSize,
+        fontFamily: 'DIN, monospace',
         interval: 0,
         rotate: 0,
         margin: 12,
