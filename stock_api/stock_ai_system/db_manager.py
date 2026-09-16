@@ -1581,7 +1581,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
             if result:
                 result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
                 # 获取趋势数据
-                result['trend_data'] = self.get_volume_trend_data(days=10)
+                result['trend_data'] = self.get_volume_trend_data(days=30)
                 return result
             return None
         except Error as e:
@@ -1661,7 +1661,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
             print(f"  [FAIL] 保存成交额趋势数据错误: {e}")
             return False
 
-    def get_volume_trend_data(self, days: int = 10) -> list:
+    def get_volume_trend_data(self, days: int = 30) -> list:
         """从数据库获取成交额趋势数据"""
         try:
             connection = self.get_connection()

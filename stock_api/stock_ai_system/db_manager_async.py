@@ -1843,8 +1843,8 @@ class AsyncDatabaseManager:
             if result:
                 result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
 
-                # 趋势数据：直接从 market_volume_data 表拉取最近10个交易日
-                result['trend_data'] = await self._get_volume_trend_from_market(days=10)
+                # 趋势数据：直接从 market_volume_data 表拉取最近30个交易日
+                result['trend_data'] = await self._get_volume_trend_from_market(days=30)
 
                 # 加载北向趋势
                 import json
@@ -1866,7 +1866,7 @@ class AsyncDatabaseManager:
             logger.error(f"读取市场成交额数据错误: {e}")
             return None
 
-    async def _get_volume_trend_from_market(self, days: int = 10) -> list:
+    async def _get_volume_trend_from_market(self, days: int = 30) -> list:
         """从 market_volume_data 表拉取最近 N 个交易日的成交额趋势"""
         try:
             async with self.pool.acquire() as conn:
@@ -1888,6 +1888,11 @@ class AsyncDatabaseManager:
                     'sz_volume': float(row['sz_volume']) if row['sz_volume'] else 0,
                     'total_volume': float(row['total_volume']) if row['total_volume'] else 0,
                 })
+            # 如果从 market_volume_data 表获取的数据条数少于 days，尝试结合或回退 volume_trend_data 表
+            if len(result) < days:
+                trend_tbl = await self.get_volume_trend_data(days=days)
+                if len(trend_tbl) > len(result):
+                    return trend_tbl
             return result
         except Exception as e:
             logger.error(f"读取市场成交额趋势数据错误: {e}")
@@ -1926,7 +1931,7 @@ class AsyncDatabaseManager:
             logger.error(f"保存成交额趋势数据错误: {e}")
             return False
 
-    async def get_volume_trend_data(self, days: int = 10) -> list:
+    async def get_volume_trend_data(self, days: int = 30) -> list:
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:

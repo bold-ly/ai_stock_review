@@ -37,7 +37,7 @@ async def get_volume_info():
 @router.get("/market", response_model=BaseResponse)
 async def get_market_data(
     trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)"),
-    days: int = Query(10, description="趋势数据天数", ge=1, le=30),
+    days: int = Query(30, description="趋势数据天数", ge=1, le=120),
     force_refresh: bool = Query(False, description="是否强制刷新数据")
 ):
     """获取完整市场成交额和资金流向数据"""

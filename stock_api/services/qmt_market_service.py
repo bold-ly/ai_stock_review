@@ -463,7 +463,7 @@ class QMTMarketService:
                 sz_map = extract_amount_map(md.get(sz_index))
 
                 all_dates = sorted(set(sh_map.keys()) | set(sz_map.keys()))
-                for d in all_dates[-10:]:
+                for d in all_dates[-30:]:
                     sh_yi = sh_map.get(d, 0.0)
                     sz_yi = sz_map.get(d, 0.0)
                     trend_data_raw.append({

@@ -2,6 +2,9 @@
   <div class="dashboard-container">
     <!-- 主要内容区域 -->
     <el-main class="dashboard-main">
+      <!-- 顶部核心指标看板 -->
+      <TopMetricsBanner ref="topMetricsBannerRef" />
+
       <div class="main-grid-panel dashboard-grid-panel">
         <div class="grid-cell">
           <IndexCard ref="indexCardRef" />
@@ -48,6 +51,7 @@ const props = defineProps({
   }
 })
 import { ElMessage } from 'element-plus'
+import TopMetricsBanner from '@/components/dashboard/TopMetricsBanner.vue'
 import IndexCard from '@/components/dashboard/IndexCard.vue'
 import VolumeCard from '@/components/dashboard/VolumeCard.vue'
 import DistributionCard from '@/components/dashboard/DistributionCard.vue'
@@ -61,6 +65,7 @@ import CoreLeaderCard from '@/components/dashboard/CoreLeaderCard.vue'
 const updateTime = ref('')
 
 // 组件引用
+const topMetricsBannerRef = ref(null)
 const indexCardRef = ref(null)
 const volumeCardRef = ref(null)
 const distributionCardRef = ref(null)
@@ -87,6 +92,7 @@ const updateCurrentTime = () => {
 const refreshAllData = async () => {
   try {
     const components = [
+      { ref: topMetricsBannerRef, name: '顶部核心指标' },
       { ref: indexCardRef, name: '指数数据' },
       { ref: volumeCardRef, name: '成交额数据' },
       { ref: distributionCardRef, name: '分布数据' },

@@ -39,14 +39,20 @@
           </div>
         </div>
 
-        <!-- 右侧：资金流入 -->
+        <!-- 右侧：5/10/20日切换与资金流入 -->
         <div class="volume-right">
-          <div class="fund-box">
-            <div class="fund-label">北向净流入</div>
-            <div class="fund-val" :class="Number(volumeData.northNet) >= 0 ? 'positive' : 'negative'">
-              {{ formattedNorthNet }}
+          <div class="volume-tabs">
+            <div 
+              v-for="tab in dayTabs" 
+              :key="tab.value"
+              class="volume-tab-item"
+              :class="{ active: selectedDays === tab.value }"
+              @click="selectDays(tab.value)"
+            >
+              {{ tab.label }}
             </div>
           </div>
+
           <div class="fund-box">
             <div class="fund-label">主力净流入</div>
             <div class="fund-val" :class="Number(volumeData.mainNet) >= 0 ? 'positive' : 'negative'">
@@ -78,6 +84,19 @@ const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDat
 // 响应式数据
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
+
+const selectedDays = ref(10)
+const dayTabs = [
+  { label: '5日', value: 5 },
+  { label: '10日', value: 10 },
+  { label: '20日', value: 20 },
+]
+
+const selectDays = (days) => {
+  if (selectedDays.value === days) return
+  selectedDays.value = days
+  updateChart(volumeData.value.trendData, days)
+}
 
 const volumeData = ref({
   totalVolume: 0,
@@ -150,8 +169,7 @@ const initChart = () => {
         return result
       }
     },
-    legend: chartLegend(['成交额', '北向净流入'], { top: 4, itemGap: 24, icon: 'roundRect' }),
-    grid: chartGrid('legend'),
+    grid: chartGrid('compact'),
     xAxis: {
       ...chartXAxis(),
       data: [],
@@ -168,49 +186,26 @@ const initChart = () => {
         }
       }
     },
-    yAxis: [
-      {
-        type: 'value',
-        name: '成交额 (亿)',
-        position: 'left',
-        nameTextStyle: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis'), padding: [0, 25, 0, 0] },
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis') },
-        splitLine: { lineStyle: { color: getChartTheme().splitLineColor } }
-      },
-      {
-        type: 'value',
-        name: '北向资金 (亿)',
-        position: 'right',
-        nameTextStyle: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis'), padding: [0, 0, 0, 25] },
-        axisLine: { show: false },
-        axisTick: { show: false },
-        axisLabel: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis') },
-        splitLine: { show: false }
-      }
-    ],
+    yAxis: {
+      type: 'value',
+      name: '成交额 (亿)',
+      position: 'left',
+      nameTextStyle: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis'), padding: [0, 25, 0, 0] },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: getChartTheme().textColor, fontSize: getChartFontSize('axis') },
+      splitLine: { lineStyle: { color: getChartTheme().splitLineColor } }
+    },
     series: [
       {
         name: '成交额',
         type: 'bar',
-        yAxisIndex: 0,
         data: [],
         itemStyle: {
           color: '#3B71FF',
           borderRadius: [4, 4, 0, 0]
         },
         barWidth: '35%'
-      },
-      {
-        name: '北向净流入',
-        type: 'line',
-        yAxisIndex: 1,
-        data: [],
-        lineStyle: { color: '#FF4D4F', width: 2 },
-        itemStyle: { color: '#FF4D4F' },
-        symbol: 'circle',
-        symbolSize: 6
       }
     ]
   }
@@ -219,7 +214,7 @@ const initChart = () => {
 }
 
 // 更新图表数据
-const updateChart = (trendInfo, northTrendInfo) => {
+const updateChart = (trendInfo, days = selectedDays.value) => {
   if (!chartInstance.value) return
 
   // 过滤掉非工作日或无成交量的数据（剔除周末或节假日停盘造成的脏数据）
@@ -228,43 +223,17 @@ const updateChart = (trendInfo, northTrendInfo) => {
     return day !== 0 && day !== 6 // 排除周日(0)和周六(6)
   }
   
-  const validTrend = trendInfo.filter(item => isValidDate(item.date) && item.totalVolume > 0)
-  const validNorthTrend = (northTrendInfo || []).filter(item => isValidDate(item.date))
+  const validTrend = (trendInfo || []).filter(item => isValidDate(item.date) && item.totalVolume > 0)
+  const slicedTrend = validTrend.slice(-days)
 
   // 成交额趋势
-  const dates = validTrend.map(item => item.date)
-  
-  // 北向资金趋势：优先使用 northTrend，否则从 trendInfo 中取
-  let northDates = []
-  if (validNorthTrend && validNorthTrend.length > 0) {
-    northDates = validNorthTrend.map(item => item.date)
-  } else {
-    northDates = dates
-  }
-
-  // 合并日期轴（成交额 + 北向资金的并集）
-  const allDates = [...new Set([...dates, ...northDates])]
-  allDates.sort()
-
-  // 构造成交额数据（按日期对齐）
-  const volumeMap = {}
-  validTrend.forEach(item => { volumeMap[item.date] = item.totalVolume })
-  const alignedVolumes = allDates.map(d => volumeMap[d] ?? null)
-
-  // 构造北向资金数据（按日期对齐）
-  const northMap = {}
-  if (validNorthTrend && validNorthTrend.length > 0) {
-    validNorthTrend.forEach(item => { northMap[item.date] = item.northNet ?? null })
-  } else {
-    validTrend.forEach(item => { northMap[item.date] = item.northNet ?? null })
-  }
-  const alignedNorth = allDates.map(d => northMap[d] ?? null)
+  const dates = slicedTrend.map(item => item.date)
+  const volumes = slicedTrend.map(item => item.totalVolume)
 
   chartInstance.value.setOption({
-    xAxis: { data: allDates },
+    xAxis: { data: dates },
     series: [
-      { data: alignedVolumes },
-      { data: alignedNorth }
+      { data: volumes }
     ]
   })
   requestAnimationFrame(() => chartInstance.value?.resize())
@@ -301,7 +270,7 @@ const fetchData = async () => {
     }
 
     console.log('处理后的成交额数据:', volumeData.value)
-    updateChart(trendInfo, northTrendInfo)
+    updateChart(trendInfo)
 
     return volumeData.value
   }
@@ -340,7 +309,7 @@ const handleResize = () => {
 const handleThemeChange = () => {
   initChart()
   if (volumeData.value.trendData?.length) {
-    updateChart(volumeData.value.trendData, volumeData.value.northTrend)
+    updateChart(volumeData.value.trendData, selectedDays.value)
   }
 }
 
@@ -488,21 +457,58 @@ defineExpose({
   color: #52C41A;
 }
 
-/* 右侧：资金指标 */
+/* 右侧：资金指标与页签 */
 .volume-right {
   display: flex;
-  gap: 16px;
+  align-items: center;
+  gap: 12px;
+}
+
+.volume-tabs {
+  display: flex;
+  gap: 4px;
+  background-color: var(--dash-box-bg);
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color-lighter);
+}
+
+.volume-tab-item {
+  padding: 6px 12px;
+  font-size: var(--dash-label);
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-color-secondary);
+  transition: all 0.2s ease;
+  font-weight: 500;
+  user-select: none;
+}
+
+.volume-tab-item:hover {
+  color: var(--text-color-primary);
+}
+
+.volume-tab-item.active {
+  background-color: #3B71FF;
+  color: white;
+  font-weight: bold;
+}
+
+html.dark .volume-tab-item.active {
+  background: linear-gradient(135deg, #00f0ff 0%, #3b82f6 100%);
+  color: #070a13;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
 }
 
 .fund-box {
   background-color: var(--dash-box-bg);
   border-radius: 4px;
-  padding: 10px 16px;
-  min-width: 100px;
+  padding: 8px 14px;
+  min-width: 90px;
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   border: 1px solid var(--border-color-lighter);
 }
 

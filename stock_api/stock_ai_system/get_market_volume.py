@@ -239,7 +239,7 @@ def get_main_funds(retry_count: int = 3):
     }
 
 
-def get_volume_trend(retry_count: int = 3, days: int = 10):
+def get_volume_trend(retry_count: int = 3, days: int = 30):
     """
     获取成交额趋势数据（最近N天）
     
@@ -322,8 +322,8 @@ def _refresh_trend_data(db_manager, retry_count: int = 3):
     """
     print("  → 刷新趋势数据...")
     try:
-        # 1. 获取最新 10 天成交额趋势
-        trend_data = get_volume_trend(retry_count, days=10)
+        # 1. 获取最新 30 天成交额趋势
+        trend_data = get_volume_trend(retry_count, days=30)
         if trend_data:
             db_manager.save_volume_trend_data(trend_data)
             print(f"  ✓ 趋势数据已刷新: {len(trend_data)} 天")
@@ -427,7 +427,7 @@ def analyze_market_volume(retry_count: int = 3):
     print()
     
     # 4. 获取成交额趋势
-    trend_data = get_volume_trend(retry_count, days=10)
+    trend_data = get_volume_trend(retry_count, days=30)
     if not trend_data:
         print("  ✗ 成交额趋势数据获取失败，使用空列表")
         trend_data = []

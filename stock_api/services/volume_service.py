@@ -46,11 +46,11 @@ class VolumeService:
         """获取主力资金净流入数据"""
         return get_main_funds(retry_count)
     
-    def get_volume_trend(self, retry_count: int = 3, days: int = 10) -> List[Dict[str, Any]]:
+    def get_volume_trend(self, retry_count: int = 3, days: int = 30) -> List[Dict[str, Any]]:
         """获取成交额趋势数据"""
         return get_volume_trend(retry_count, days)
     
-    async def analyze_market_volume(self, force_refresh: bool = False, days: int = 10) -> Optional[Dict[str, Any]]:
+    async def analyze_market_volume(self, force_refresh: bool = False, days: int = 30) -> Optional[Dict[str, Any]]:
         """分析市场成交额和资金流向 - 带完善的数据库回退机制"""
         import logging
         logger = logging.getLogger(__name__)
