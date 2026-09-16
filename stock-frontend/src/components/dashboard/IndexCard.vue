@@ -265,12 +265,31 @@ const fetchData = async () => {
   const processIntradayData = (data, isFromDatabase) => {
     console.log('处理分时数据:', data)
     
+    let currentVal = Number(data.current || 0)
+    let changeVal = Number(data.change || 0)
+    let changePercentVal = Number(data.change_percent || data.changePercent || 0)
+    const intradayList = data.intraday_data || data.intradayData || []
+
+    // 兜底：若数值为0但分时曲线有数据点，从分时序列提取最新数值
+    if ((!currentVal || currentVal === 0) && intradayList.length > 0) {
+      const validPoints = intradayList.filter(p => p.close !== undefined && p.close !== null && Number(p.close) > 0)
+      if (validPoints.length > 0) {
+        const lastP = validPoints[validPoints.length - 1]
+        const firstP = validPoints[0]
+        currentVal = Number(lastP.close)
+        if (!changeVal && Number(firstP.close) > 0) {
+          changeVal = Number((lastP.close - firstP.close).toFixed(2))
+          changePercentVal = Number(((changeVal / firstP.close) * 100).toFixed(2))
+        }
+      }
+    }
+
     // 统一处理数据格式
     const processedData = {
-      current: data.current || 0,
-      change: data.change || 0,
-      changePercent: data.change_percent || data.changePercent || 0,
-      intradayData: data.intraday_data || data.intradayData || []
+      current: currentVal,
+      change: changeVal,
+      changePercent: changePercentVal,
+      intradayData: intradayList
     }
     
     indexData.value = processedData

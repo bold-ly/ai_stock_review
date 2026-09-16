@@ -221,23 +221,41 @@ async def get_intraday_by_code(
         data_list = result.get('data', [])
         
         # ==========================================
-        # 计算当前价格和涨跌幅 (改为直接读取顶部导航栏的实时精准数据)
+        # 计算当前价格和涨跌幅 (支持别名匹配 + 分时最后价格兜底)
         # ==========================================
         current_price = 0
         change = 0
         change_percent = 0
         
+        topbar_name_map = {
+            "000001": ["上证指数", "上证"],
+            "399001": ["深证成指", "深成指"],
+            "399006": ["创业板指", "创业板"],
+            "000688": ["科创50", "科创综指", "科创"]
+        }
+        target_names = topbar_name_map.get(index_code, [index_name])
+
         from services.sh_index_service import sh_index_service
         try:
             topbar_data = await sh_index_service.get_topbar_indices()
             for item in topbar_data:
-                if item.get("name") == index_name:
+                if item.get("name") in target_names:
                     current_price = item.get("price", 0)
                     change = item.get("change", 0)
                     change_percent = item.get("changePct", 0)
                     break
         except Exception as e:
             pass
+
+        # 兜底：若顶栏未匹配到但分时数据存在，从分时数据计算
+        if (not current_price or current_price == 0) and data_list:
+            last_item = data_list[-1]
+            first_item = data_list[0]
+            current_price = last_item.get('close_price', 0)
+            pre_close = result.get('pre_close', 0) or first_item.get('close_price', 0)
+            if pre_close and pre_close > 0:
+                change = round(current_price - pre_close, 2)
+                change_percent = round((change / pre_close) * 100, 2)
 
 
         # 转换分时数据格式为前端期望的驼峰格式
@@ -370,17 +388,25 @@ async def get_intraday_from_db(
             }
 
         # ==========================================
-        # 计算当前价格和涨跌幅 (改为直接读取顶部导航栏的实时精准数据)
+        # 计算当前价格和涨跌幅 (支持别名匹配 + 分时最后价格兜底)
         # ==========================================
         current_price = 0
         change = 0
         change_percent = 0
         
+        topbar_name_map = {
+            "000001": ["上证指数", "上证"],
+            "399001": ["深证成指", "深成指"],
+            "399006": ["创业板指", "创业板"],
+            "000688": ["科创50", "科创综指", "科创"]
+        }
+        target_names = topbar_name_map.get(index_code, [index_name])
+
         from services.sh_index_service import sh_index_service
         try:
             topbar_data = await sh_index_service.get_topbar_indices()
             for item in topbar_data:
-                if item.get("name") == index_name:
+                if item.get("name") in target_names:
                     current_price = item.get("price", 0)
                     change = item.get("change", 0)
                     change_percent = item.get("changePct", 0)
@@ -389,6 +415,15 @@ async def get_intraday_from_db(
             pass
 
         data_list = result.get('data', [])
+        # 兜底：若顶栏未匹配到但分时数据存在，从分时数据计算
+        if (not current_price or current_price == 0) and data_list:
+            last_item = data_list[-1]
+            first_item = data_list[0]
+            current_price = last_item.get('close_price', 0)
+            pre_close = result.get('pre_close', 0) or first_item.get('close_price', 0)
+            if pre_close and pre_close > 0:
+                change = round(current_price - pre_close, 2)
+                change_percent = round((change / pre_close) * 100, 2)
         # 转换分时数据格式为前端期望的驼峰格式
         intraday_data = []
         for item in data_list:
