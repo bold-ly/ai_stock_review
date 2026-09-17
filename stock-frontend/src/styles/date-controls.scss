@@ -1,9 +1,9 @@
 // 全站日期 / 天数筛选控件统一样式
 // 清晰字体 + 聚焦放大 + 科技风边框
 
-.el-date-editor.el-input,
-.el-date-editor.el-input__wrapper,
-.el-date-editor--daterange.el-input__wrapper {
+.el-date-editor.el-input:not(.cyber-date-picker),
+.el-date-editor.el-input__wrapper:not(.cyber-date-picker),
+.el-date-editor--daterange.el-input__wrapper:not(.cyber-date-picker) {
   --dash-date-control-width: 156px;
   --dash-date-control-height: 40px;
   --dash-date-control-focus-width: 176px;
@@ -11,13 +11,13 @@
   transition: width 0.2s ease, min-height 0.2s ease, box-shadow 0.2s ease;
 }
 
-.el-date-editor.el-input {
+.el-date-editor.el-input:not(.cyber-date-picker) {
   width: var(--dash-date-control-width);
   vertical-align: middle;
 }
 
-.el-date-editor.el-input:focus-within,
-.el-date-editor.el-input.is-active {
+.el-date-editor.el-input:not(.cyber-date-picker):focus-within,
+.el-date-editor.el-input:not(.cyber-date-picker).is-active {
   width: var(--dash-date-control-focus-width);
 }
 
@@ -30,7 +30,7 @@
   width: 300px !important;
 }
 
-.el-date-editor .el-input__wrapper {
+.el-date-editor:not(.cyber-date-picker) .el-input__wrapper {
   min-height: var(--dash-date-control-height);
   padding: 2px 12px;
   background: var(--dash-box-bg) !important;
@@ -44,8 +44,8 @@
     box-shadow 0.2s ease;
 }
 
-.el-date-editor:focus-within .el-input__wrapper,
-.el-date-editor.is-active .el-input__wrapper {
+.el-date-editor:not(.cyber-date-picker):focus-within .el-input__wrapper,
+.el-date-editor:not(.cyber-date-picker).is-active .el-input__wrapper {
   min-height: var(--dash-date-control-focus-height);
   padding: 4px 14px;
   border-color: var(--dash-control-focus-border) !important;

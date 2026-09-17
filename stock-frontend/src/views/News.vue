@@ -86,7 +86,6 @@
                   size="default"
                   :clearable="true"
                   class="cyber-date-picker"
-                  style="min-width: 145px; flex-shrink: 0"
                   @change="onDateChange"
                 />
                 <el-input
@@ -1016,6 +1015,19 @@ onUnmounted(() => {
 }
 
 /* 控制栏输入框 */
+.cyber-date-picker,
+.cyber-search-input,
+.cyber-select {
+  height: 32px !important;
+  line-height: 32px !important;
+  vertical-align: middle;
+}
+
+.cyber-date-picker {
+  width: 135px !important;
+  flex-shrink: 0;
+}
+
 .cyber-date-picker :deep(.el-input__wrapper),
 .cyber-search-input :deep(.el-input__wrapper),
 .cyber-select :deep(.el-input__wrapper) {
@@ -1025,6 +1037,10 @@ onUnmounted(() => {
   box-shadow: none !important;
   transition: all 0.25s ease;
   height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  padding: 0 8px !important;
+  box-sizing: border-box !important;
 }
 
 .cyber-date-picker :deep(.el-input__wrapper:hover),
@@ -1036,7 +1052,8 @@ onUnmounted(() => {
 
 .cyber-date-picker :deep(.el-input__wrapper.is-focus),
 .cyber-search-input :deep(.el-input__wrapper.is-focus),
-.cyber-select :deep(.el-input__wrapper.is-focus) {
+.cyber-select :deep(.el-input__wrapper.is-focus),
+.cyber-date-picker.is-active :deep(.el-input__wrapper) {
   border-color: #00f0ff !important;
   box-shadow: 0 0 12px rgba(0, 240, 255, 0.3) !important;
 }
@@ -1044,9 +1061,17 @@ onUnmounted(() => {
 .cyber-date-picker :deep(.el-input__inner),
 .cyber-search-input :deep(.el-input__inner),
 .cyber-select :deep(.el-input__inner) {
+  height: 30px !important;
+  line-height: 30px !important;
   font-family: 'DIN Alternate', 'Roboto Mono', monospace, sans-serif;
   font-size: 12.5px;
   color: #e2e8f0;
+  text-align: center;
+}
+
+.cyber-date-picker :deep(.el-input__prefix-inner),
+.cyber-date-picker :deep(.el-input__prefix) {
+  color: #00f0ff !important;
 }
 
 .cyber-refresh-btn {
