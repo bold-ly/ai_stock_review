@@ -304,49 +304,63 @@ const initChart = () => {
 const renderFullChart = () => {
   if (!chartInstance || !chartData.times.length) return
 
-  const isDark = document.documentElement.classList.contains('dark')
-  const textColor = isDark ? '#e0e0e0' : '#333333'
+  const isDark = document.documentElement.classList.contains('dark') || document.documentElement.getAttribute('data-theme') !== 'minimal'
+  const textColor = isDark ? '#ffffff' : '#0f172a'
+  const sectorNameColor = isDark ? '#f1f5f9' : '#1e293b'
   const subTextColor = isDark ? '#94a3b8' : '#64748b'
+  const tooltipBg = isDark ? 'rgba(10, 15, 30, 0.94)' : 'rgba(255, 255, 255, 0.96)'
+  const tooltipBorder = isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(203, 213, 225, 0.9)'
+  const tooltipShadow = isDark ? '0 8px 32px rgba(0, 240, 255, 0.2)' : '0 4px 16px rgba(0, 0, 0, 0.1)'
+  const rowHoverBg = isDark ? 'rgba(0, 240, 255, 0.15)' : 'rgba(37, 99, 235, 0.08)'
   const splitLineColor = isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(0, 0, 0, 0.06)'
 
   const maxIndex = Math.min(currentTimeIndex.value, chartData.times.length - 1)
 
   const option = {
     tooltip: {
-      ...chartTooltip,
       trigger: 'axis',
       enterable: true,
       confine: true,
+      backgroundColor: tooltipBg,
+      borderColor: tooltipBorder,
+      borderWidth: 1,
+      padding: [10, 14],
+      textStyle: {
+        color: textColor,
+        fontSize: 12,
+        fontFamily: "'DIN Alternate', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+      },
+      extraCssText: `backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: ${tooltipShadow}; border-radius: 8px; z-index: 100;`,
       formatter: (params) => {
         if (!params || !params.length) return ''
-        let html = `<div style="font-size: 13px; font-weight: 700; color: ${textColor}; margin-bottom: 6px;">时间: ${params[0].axisValue}</div>`
+        let html = `<div style="font-size: 13px; font-weight: 700; color: ${textColor}; margin-bottom: 4px;">时间: <span style="font-family: 'DIN Alternate', monospace; font-weight: 800; color: ${isDark ? '#00f0ff' : '#2563eb'};">${params[0].axisValue}</span></div>`
         
         let displayParams = params
         if (hoveredSeriesName) {
           displayParams = params.filter(p => p.seriesName === hoveredSeriesName)
         } else {
           displayParams = [...params].sort((a, b) => Math.abs(b.value || 0) - Math.abs(a.value || 0)).slice(0, 10)
-          html += `<div style="font-size: 11px; color: ${subTextColor}; margin-bottom: 6px;">(点击任意板块直接查看成分股)</div>`
+          html += `<div style="font-size: 11px; color: ${subTextColor}; margin-bottom: 8px;">(点击任意板块直接查看成分股)</div>`
         }
         
         displayParams.forEach(p => {
           if (p.value === undefined || p.value === null || p.value === '-') return
           const valNum = Number(p.value)
-          const valStr = valNum.toFixed(2) + '亿'
-          const valColor = valNum > 0 ? '#ff3358' : (valNum < 0 ? '#00e676' : '#999')
-          const sign = valNum > 0 ? '+' : ''
+          const valStr = Math.abs(valNum).toFixed(2) + '亿'
+          const valColor = valNum > 0 ? (isDark ? '#ff4d4f' : '#dc2626') : (valNum < 0 ? (isDark ? '#00e599' : '#16a34a') : (isDark ? '#94a3b8' : '#64748b'))
+          const sign = valNum > 0 ? '+' : (valNum < 0 ? '-' : '')
           html += `
             <div 
               class="tooltip-sector-row" 
               onclick="window.__openSectorFromFlow && window.__openSectorFromFlow('${p.seriesName}')" 
-              style="display:flex; justify-content:space-between; align-items:center; gap:20px; margin-top:4px; padding: 2px 4px; border-radius: 4px; cursor: pointer; font-size:12px; transition: background 0.2s;"
-              onmouseover="this.style.background='rgba(0,240,255,0.15)'"
+              style="display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:4px; padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size:12px; transition: background 0.2s;"
+              onmouseover="this.style.background='${rowHoverBg}'"
               onmouseout="this.style.background='transparent'"
             >
-              <div style="display:flex; align-items:center;">
-                ${p.marker} <span style="margin-left:4px; color:${textColor}; font-weight:600;">${p.seriesName}</span>
+              <div style="display:flex; align-items:center; min-width: 0;">
+                ${p.marker} <span style="margin-left:6px; color:${sectorNameColor}; font-weight:600; white-space:nowrap;">${p.seriesName}</span>
               </div>
-              <div style="color: ${valColor}; font-weight: 700; font-family: monospace;">${sign}${valStr}</div>
+              <div style="color: ${valColor}; font-weight: 700; font-family: 'DIN Alternate', monospace; text-align: right; margin-left: 12px;">${sign}${valStr}</div>
             </div>
           `
         })
@@ -361,13 +375,15 @@ const renderFullChart = () => {
       containLabel: false
     },
     xAxis: {
-      ...chartXAxis,
       type: 'category',
       boundaryGap: false,
       data: chartData.times,
+      axisLine: { lineStyle: { color: isDark ? 'rgba(0, 240, 255, 0.2)' : '#e2e8f0' } },
+      axisTick: { show: false },
       axisLabel: {
         color: subTextColor,
-        fontSize: 11
+        fontSize: 11,
+        fontFamily: "'DIN Alternate', monospace"
       },
       splitLine: {
         show: true,
@@ -378,7 +394,6 @@ const renderFullChart = () => {
       }
     },
     yAxis: {
-      ...chartYAxis,
       type: 'value',
       name: '主力净额(亿元)',
       scale: true,
@@ -387,9 +402,12 @@ const renderFullChart = () => {
         fontSize: 11,
         padding: [0, 0, 4, 30]
       },
+      axisLine: { show: false },
+      axisTick: { show: false },
       axisLabel: {
         color: subTextColor,
         fontSize: 11,
+        fontFamily: "'DIN Alternate', monospace",
         formatter: '{value}'
       },
       splitLine: {
@@ -517,6 +535,9 @@ watch(() => props.baseDate, () => {
 })
 
 onMounted(() => {
+  window.__openSectorFromFlow = (name) => {
+    openSectorDialog(name)
+  }
   fetchData()
   window.addEventListener('resize', handleResize)
   
@@ -526,6 +547,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (window.__openSectorFromFlow) {
+    delete window.__openSectorFromFlow
+  }
   pausePlay()
   if (pollTimer) {
     clearInterval(pollTimer)

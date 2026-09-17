@@ -65,7 +65,6 @@ const menuConfig = [
   {
     id: 'sentiment', label: '情绪', icon: 'Odometer', children: [
       { id: 'sentiment-limit-switch', label: '涨停情绪与切换', path: '/sentiment-limit-switch', icon: 'Switch' },
-      { id: 'sentiment-cycle', label: '情绪周期图', path: '/sentiment-cycle', icon: 'TrendCharts' },
       { id: 'sentiment-short-term', label: '短线交易情绪', path: '/sentiment-short-term', icon: 'Watch' },
     ],
   },

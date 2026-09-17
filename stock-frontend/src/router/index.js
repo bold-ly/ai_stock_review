@@ -174,9 +174,7 @@ const routes = [
       },
       {
         path: 'sentiment-cycle',
-        name: 'SentimentCycle',
-        component: () => import('@/views/SentimentCycle.vue'),
-        meta: { title: '情绪周期图', icon: 'TrendCharts', category: '情绪', requiredVip: 2 },
+        redirect: '/cycle-sentiment'
       },
       {
         path: 'sentiment-short-term',

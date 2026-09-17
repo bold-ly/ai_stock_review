@@ -880,6 +880,8 @@ class LimitBoardService:
             }
         """
         try:
+            if end_date:
+                end_date = str(end_date).strip().split(' ')[0].split('T')[0]
             ed = datetime.strptime(end_date, "%Y-%m-%d").date()
         except Exception:
             return {"dates": [], "rows": []}
@@ -989,6 +991,8 @@ class LimitBoardService:
             }
         """
         try:
+            if end_date:
+                end_date = str(end_date).strip().split(' ')[0].split('T')[0]
             ed = datetime.strptime(end_date, "%Y-%m-%d").date()
         except Exception:
             return {"columns": [], "rows": []}
