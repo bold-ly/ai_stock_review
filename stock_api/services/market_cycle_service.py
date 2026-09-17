@@ -36,16 +36,46 @@ class MarketCycleService:
         self, start_date: date, end_date: date
     ) -> List[Dict[str, Any]]:
         """
-        从 stock_kline_daily 表计算每日全市场个股平均收盘价。
-        如果数据不足，回退到上证指数日线数据作为代理。
+        获取每日全市场平均收盘价：
+        1. 优先从 stock_kline_daily 取 800005 (gn0100007 权威平均股价)
+        2. 其次计算全市场个股收盘均值
+        3. 回退上证指数代理
         """
         try:
+            # 1. 优先查 800005
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT trade_date, close_price
+                        FROM stock_kline_daily
+                        WHERE code = '800005' AND trade_date >= %s AND trade_date <= %s
+                        ORDER BY trade_date ASC
+                        """,
+                        (start_date, end_date),
+                    )
+                    rows = await cursor.fetchall()
+                    if rows and len(rows) >= 3:
+                        return [
+                            {
+                                "date": (
+                                    r[0].strftime("%Y-%m-%d")
+                                    if hasattr(r[0], "strftime")
+                                    else str(r[0])
+                                ),
+                                "avgPrice": round(float(r[1]), 2),
+                                "stockCount": 0,
+                            }
+                            for r in rows
+                        ]
+
+            # 2. 备选方案：计算全市场个股平均价
             async with self.db_manager.pool.acquire() as conn:
                 async with conn.cursor() as cursor:
                     await cursor.execute(
                         """
                         SELECT trade_date, AVG(close_price) AS avg_price,
-                               COUNT(DISTINCT code) AS stock_count
+                                COUNT(DISTINCT code) AS stock_count
                         FROM stock_kline_daily
                         WHERE trade_date >= %s AND trade_date <= %s
                           AND close_price > 0
@@ -70,12 +100,12 @@ class MarketCycleService:
                     for r in rows
                 ]
 
-            # 回退：使用上证指数作为平均股价代理
+            # 3. 回退：使用上证指数作为平均股价代理
             logger.info("stock_kline_daily 数据不足，回退到上证指数K线")
             return await self._get_sh_index_fallback(start_date, end_date)
 
         except Exception as e:
-            logger.warning(f"从 stock_kline_daily 计算平均股价失败: {e}")
+            logger.warning(f"从 stock_kline_daily 获取/计算平均股价失败: {e}")
             return await self._get_sh_index_fallback(start_date, end_date)
 
     async def _get_sh_index_fallback(

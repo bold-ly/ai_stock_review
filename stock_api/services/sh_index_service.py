@@ -1216,27 +1216,103 @@ class ShIndexService:
         }
 
     async def get_avg_price_kline(self, months: int = 3) -> list:
-        """获取A股平均股价(800005)日K线，用于指数周期页面"""
+        """获取A股平均股价(gn0100007 / 800005)日K线，融合历史数据与新浪接口 gn0100007 权威数据"""
         from datetime import datetime, timedelta
-        logger.info(f"获取 A股平均股价日K线: {months} 个月")
+        import akshare as ak
+        logger.info(f"获取 A股平均股价日K线: {months} 个月 (优先 gn0100007 融合补齐)")
         end = datetime.now().strftime("%Y-%m-%d")
         start = (datetime.now() - timedelta(days=months * 31)).strftime("%Y-%m-%d")
         db = self.db_manager
-        if not db:
-            return []
-        rows = await db.get_stock_kline_daily("800005", start, end)
-        return [{
-            "date": r.get("date", ""),
-            "open": str(r.get("open", 0)),
-            "close": str(r.get("close", 0)),
-            "high": str(r.get("high", 0)),
-            "low": str(r.get("low", 0)),
-            "vol": int(r.get("volume", 0) or 0),
-            "amt": int(r.get("amount", 0) or 0),
-        } for r in rows]
+
+        data_map: Dict[str, Dict[str, Any]] = {}
+
+        # 1. 先从数据库读取历史 3 个月基底数据
+        if db:
+            try:
+                db_rows = await db.get_stock_kline_daily("800005", start, end)
+                for r in db_rows:
+                    d_str = r.get("date", "")
+                    if not d_str:
+                        continue
+                    v = int(r.get("volume", 0) or 0)
+                    # 单位统一为“股”：若数据库历史数据量级为手（< 200亿），自动乘 100 换算为股
+                    if 0 < v < 20_000_000_000:
+                        v = v * 100
+                    data_map[d_str] = {
+                        "date": d_str,
+                        "open": str(r.get("open", 0)),
+                        "close": str(r.get("close", 0)),
+                        "high": str(r.get("high", 0)),
+                        "low": str(r.get("low", 0)),
+                        "vol": v,
+                        "volume": v,
+                        "amt": int(r.get("amount", 0) or 0),
+                    }
+            except Exception as e:
+                logger.warning(f"从数据库读取 800005 历史数据失败: {e}")
+
+        # 2. 优先调用新浪接口 gn0100007，覆盖并更新最新权威数据
+        try:
+            df = await asyncio.to_thread(ak.stock_zh_index_daily, symbol="gn0100007")
+            if df is not None and not df.empty:
+                df["date_str"] = df["date"].astype(str).str.split(" ").str[0]
+                rows_for_db = []
+                prev_close = None
+                for _, r in df.iterrows():
+                    d_str = str(r["date_str"])
+                    o = round(float(r.get("open", 0) or 0), 2)
+                    c = round(float(r.get("close", 0) or 0), 2)
+                    h = round(float(r.get("high", 0) or 0), 2)
+                    l = round(float(r.get("low", 0) or 0), 2)
+                    v = int(float(r.get("volume", 0) or 0))
+                    if 0 < v < 20_000_000_000:
+                        v = v * 100
+
+                    chg_val = round(c - prev_close, 4) if prev_close else 0
+                    chg_pct = round((c - prev_close) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
+                    prev_close = c
+
+                    data_map[d_str] = {
+                        "date": d_str,
+                        "open": str(o),
+                        "close": str(c),
+                        "high": str(h),
+                        "low": str(l),
+                        "vol": v,
+                        "volume": v,
+                        "amt": 0,
+                    }
+                    rows_for_db.append({
+                        "date": d_str,
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "volume": v,
+                        "amount": 0.0,
+                        "changePct": chg_pct,
+                        "changeVal": chg_val,
+                    })
+
+                # 异步覆盖落库 800005，确保数据库数据被准确覆盖并逐渐丰富历史
+                if db and rows_for_db:
+                    asyncio.create_task(db.save_stock_kline_daily_batch("800005", rows_for_db))
+        except Exception as e:
+            logger.warning(f"调用 ak.stock_zh_index_daily(symbol='gn0100007') 失败: {e}")
+
+        # 3. 按日期排序并过滤返回
+        if data_map:
+            sorted_dates = sorted(data_map.keys())
+            results = [data_map[d] for d in sorted_dates if (not start or d >= start) and (not end or d <= end)]
+            return results
+
+        return []
 
     async def get_index_kline(self, code: str, months: int = 3) -> list:
         """获取指定指数日K线（通用），用于指数周期页面"""
+        if code in ("800005", "gn0100007"):
+            return await self.get_avg_price_kline(months=months)
+
         from datetime import datetime, timedelta
         logger.info(f"获取指数日K线: code={code}, months={months}")
         end = datetime.now().strftime("%Y-%m-%d")
@@ -1252,6 +1328,7 @@ class ShIndexService:
             "high": str(r.get("high", 0)),
             "low": str(r.get("low", 0)),
             "vol": int(r.get("volume") or r.get("amount") or 0),
+            "volume": int(r.get("volume") or r.get("amount") or 0),
             "amt": int(r.get("amount", 0) or 0),
         } for r in rows]
 

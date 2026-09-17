@@ -866,8 +866,14 @@ async def _job_unified_indices_kline():
     for ak_code, db_code in UNIFIED_INDEX_LIST:
         try:
             df = None
-            # 1. 尝试使用腾讯指数接口（最快最稳，但不支持 800005）
-            if ak_code != "800005":
+            # 1. 针对 A股平均股价(800005) 优先调用新浪接口 gn0100007；其他指数使用腾讯接口
+            if ak_code == "800005":
+                try:
+                    logger.info("[定时] A股平均股价优先尝试 ak.stock_zh_index_daily(symbol='gn0100007')...")
+                    df = await asyncio.to_thread(ak.stock_zh_index_daily, symbol="gn0100007")
+                except Exception as e:
+                    logger.warning(f"[定时] 新浪 gn0100007 接口拉取失败: {e}")
+            else:
                 try:
                     logger.info(f"[定时] 尝试 ak.stock_zh_index_daily_tx: {ak_code}")
                     df = await asyncio.to_thread(

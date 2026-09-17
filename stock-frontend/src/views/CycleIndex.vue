@@ -3,10 +3,38 @@
     <!-- Top Chart: A Share Avg Price -->
     <div class="overview-panel dashboard-mode">
       <div class="overview-header">
-        <h1 class="page-title">
-          <el-icon><TrendCharts /></el-icon>
-          A股平均价格
-        </h1>
+        <div class="header-left">
+          <h1 class="page-title">
+            <el-icon><TrendCharts /></el-icon>
+            A股平均价格
+          </h1>
+          <span class="sub-label">全市场高开低收均价与量能全景</span>
+        </div>
+        <div v-if="latestAvg" class="header-stats">
+          <div class="stat-pill main-price">
+            <span class="label">A股均价:</span>
+            <span class="val font-din" :class="latestAvg.chgPct >= 0 ? 'text-red' : 'text-green'">{{ latestAvg.close }} 元</span>
+            <span class="pct font-din" :class="latestAvg.chgPct >= 0 ? 'text-red' : 'text-green'">
+              ({{ latestAvg.chgPct >= 0 ? '+' : '' }}{{ latestAvg.chgPct }}%)
+            </span>
+          </div>
+          <div class="stat-pill">
+            <span class="label">开盘:</span>
+            <span class="val font-din">{{ latestAvg.open }}</span>
+          </div>
+          <div class="stat-pill">
+            <span class="label">最高:</span>
+            <span class="val font-din text-red">{{ latestAvg.high }}</span>
+          </div>
+          <div class="stat-pill">
+            <span class="label">最低:</span>
+            <span class="val font-din text-green">{{ latestAvg.low }}</span>
+          </div>
+          <div class="stat-pill">
+            <span class="label">全市场成交:</span>
+            <span class="val font-din text-cyan">{{ formatVol(latestAvg.vol) }}</span>
+          </div>
+        </div>
       </div>
       <div class="main-chart-body">
         <AShareAvgPrice v-if="data_a_avg.length > 0" :data="data_a_avg" class="main-chart-wrap" />
@@ -41,7 +69,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, onActivated, onBeforeUnmount, nextTick } from 'vue'
 import { TrendCharts } from '@element-plus/icons-vue'
 import { getIndexKline } from '@/api/cycleIndex'
 
@@ -57,6 +85,37 @@ const data_sh000001 = ref([])
 const data_sz399001 = ref([])
 const data_kc_index = ref([])
 const data_sh000688 = ref([])
+
+// 最新 A 股平均价格行情统计计算 (Open, High, Low, Close, Volume, ChangePct)
+const latestAvg = computed(() => {
+  if (!data_a_avg.value || data_a_avg.value.length === 0) return null
+  const last = data_a_avg.value[data_a_avg.value.length - 1]
+  const prev = data_a_avg.value.length > 1 ? data_a_avg.value[data_a_avg.value.length - 2] : null
+  const c = Number(last.close) || 0
+  const o = Number(last.open) || 0
+  const h = Number(last.high) || 0
+  const l = Number(last.low) || 0
+  const prevC = prev ? (Number(prev.close) || c) : o
+  const chgVal = prevC > 0 ? (c - prevC).toFixed(2) : '0.00'
+  const chgPct = prevC > 0 ? ((c - prevC) / prevC * 100).toFixed(2) : '0.00'
+  return {
+    date: last.date,
+    open: o.toFixed(2),
+    close: c.toFixed(2),
+    high: h.toFixed(2),
+    low: l.toFixed(2),
+    vol: last.vol || last.volume || 0,
+    chgVal: Number(chgVal),
+    chgPct: Number(chgPct),
+  }
+})
+
+const formatVol = (val) => {
+  if (!val) return '0 股'
+  if (val >= 1e8) return (val / 1e8).toFixed(2) + ' 亿股'
+  if (val >= 1e4) return (val / 1e4).toFixed(2) + ' 万股'
+  return val + ' 股'
+}
 
 // Fetch 5 core indices in parallel
 const fetchCoreIndices = async () => {
@@ -151,25 +210,82 @@ onActivated(() => {
 }
 
 .overview-header {
-  padding: 24px 28px 20px;
-  border-bottom: 1px solid var(--border-color);
-  background: rgba(var(--panel-header-bg-rgb), 0.5);
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+  background: rgba(var(--panel-header-bg-rgb, 15, 23, 42), 0.5);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--text-color-primary);
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.sub-label {
+  font-size: 12px;
+  color: var(--text-color-secondary, #94a3b8);
+}
+
+.header-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
+
+.stat-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.stat-pill.main-price {
+  background: rgba(0, 240, 255, 0.08);
+  border-color: rgba(0, 240, 255, 0.25);
+}
+
+.stat-pill .label {
+  color: var(--text-color-secondary, #94a3b8);
+}
+
+.stat-pill .val {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-color-primary);
+}
+
+.font-din {
+  font-family: 'DIN', monospace, sans-serif;
+}
+
+.text-red { color: #ff4d4f !important; }
+.text-green { color: #00e599 !important; }
+.text-cyan { color: #00f0ff !important; }
 
 .main-chart-body {
   flex: 1;
   min-height: 0;
-  padding: 16px 28px;
+  padding: 16px 24px;
   display: flex;
   flex-direction: column;
 }

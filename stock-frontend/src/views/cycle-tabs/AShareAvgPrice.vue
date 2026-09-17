@@ -53,14 +53,20 @@ const renderChart = () => {
 
   props.data.forEach((item, index) => {
     categoryData.push(item.date)
-    // candlestick data format: [open, close, lowest, highest]
+    // ECharts K线数据格式：[open, close, lowest, highest]
+    const o = parseFloat(item.open)
+    const c = parseFloat(item.close)
+    const l = parseFloat(item.low ?? item.ow ?? item.lowest ?? item.close)
+    const h = parseFloat(item.high ?? item.highest ?? item.close)
+
     values.push([
-      parseFloat(item.open),
-      parseFloat(item.close),
-      parseFloat(item.low),
-      parseFloat(item.high)
+      isNaN(o) ? 0 : o,
+      isNaN(c) ? 0 : c,
+      isNaN(l) ? 0 : l,
+      isNaN(h) ? 0 : h
     ])
-    volumes.push([index, (item.vol || item.volume || 0), item.close > item.open ? 1 : -1])
+    const isUp = c >= o
+    volumes.push([index, (item.vol || item.volume || 0), isUp ? 1 : -1])
   })
 
   const option = {
@@ -73,38 +79,57 @@ const renderChart = () => {
           color: 'rgba(255,255,255,0.4)'
         }
       },
-      backgroundColor: 'rgba(20, 25, 40, 0.85)',
-      borderColor: 'rgba(255, 255, 255, 0.1)',
+      backgroundColor: 'rgba(20, 25, 40, 0.9)',
+      borderColor: 'rgba(0, 229, 255, 0.3)',
       textStyle: { color: '#fff' },
       padding: 16,
       borderRadius: 12,
       backdropFilter: 'blur(10px)',
       formatter: function (params) {
-        let res = `<div style="font-weight:bold;margin-bottom:8px;font-size:14px;color:#00e5ff;">${params[0].name}</div>`
+        let res = `<div style="font-weight:bold;margin-bottom:8px;font-size:14px;color:#00e5ff;">${params[0].name} A股平均价格</div>`
         params.forEach(param => {
           if (param.seriesName === 'A股平均价格') {
-            const data = param.data
-            const isUp = data[2] >= data[1]
+            const data = param.data // [open, close, lowest, highest]
+            const openVal = Number(data[1]).toFixed(2)
+            const closeVal = Number(data[2]).toFixed(2)
+            const lowVal = Number(data[3]).toFixed(2)
+            const highVal = Number(data[4]).toFixed(2)
+            const isUp = Number(closeVal) >= Number(openVal)
             const color = isUp ? upColor : downColor
-            res += `<div style="display:flex;justify-content:space-between;min-width:140px;">
-                      <span style="color:#aaa">开盘:</span><span style="color:${color}">${data[1]}</span>
+            const chgVal = (Number(closeVal) - Number(openVal)).toFixed(2)
+            const chgPct = Number(openVal) > 0 ? ((Number(closeVal) - Number(openVal)) / Number(openVal) * 100).toFixed(2) : '0.00'
+
+            res += `<div style="display:flex;justify-content:space-between;min-width:180px;margin-bottom:4px;">
+                      <span style="color:#aaa">开盘均价 (Open):</span><span style="color:#fff">${openVal} 元</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">收盘:</span><span style="color:${color}">${data[2]}</span>
+            res += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                      <span style="color:#aaa">收盘均价 (Close):</span><span style="color:${color};font-weight:bold;">${closeVal} 元</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">最低:</span><span style="color:${color}">${data[3]}</span>
+            res += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                      <span style="color:#aaa">最高均价 (High):</span><span style="color:#ff6666">${highVal} 元</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">最高:</span><span style="color:${color}">${data[4]}</span>
+            res += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+                      <span style="color:#aaa">最低均价 (Low):</span><span style="color:#33ffbb">${lowVal} 元</span>
+                    </div>`
+            res += `<div style="display:flex;justify-content:space-between;margin-bottom:4px;border-top:1px dashed rgba(255,255,255,0.1);padding-top:4px;">
+                      <span style="color:#aaa">当日涨跌:</span><span style="color:${color};font-weight:bold;">${chgVal >= 0 ? '+' : ''}${chgVal} (${chgPct >= 0 ? '+' : ''}${chgPct}%)</span>
                     </div>`
           } else if (param.seriesName.includes('MA')) {
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:${param.color}">${param.seriesName}:</span><span style="color:#fff">${param.value}</span>
+            res += `<div style="display:flex;justify-content:space-between;margin-bottom:2px;">
+                      <span style="color:${param.color}">${param.seriesName}:</span><span style="color:#fff">${param.value} 元</span>
                     </div>`
           } else if (param.seriesName === '成交量') {
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">成交量:</span><span style="color:#fff">${param.data[1]}</span>
+            const rawVol = param.data[1]
+            let formattedVol = rawVol
+            if (rawVol >= 1e8) {
+              formattedVol = (rawVol / 1e8).toFixed(2) + ' 亿股'
+            } else if (rawVol >= 1e4) {
+              formattedVol = (rawVol / 1e4).toFixed(2) + ' 万股'
+            } else {
+              formattedVol = rawVol + ' 股'
+            }
+            res += `<div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px dashed rgba(255,255,255,0.1);padding-top:4px;">
+                      <span style="color:#aaa">全市场成交量:</span><span style="color:#00e5ff;font-weight:bold;">${formattedVol}</span>
                     </div>`
           }
         })
@@ -175,7 +200,7 @@ const renderChart = () => {
       {
         type: 'inside',
         xAxisIndex: [0, 1],
-        start: 30,
+        start: 0,
         end: 100
       },
       {
@@ -217,6 +242,30 @@ const renderChart = () => {
           borderWidth: 2,
           shadowBlur: 5,
           shadowColor: 'rgba(255, 255, 255, 0.2)'
+        },
+        markPoint: {
+          label: {
+            formatter: function (param) {
+              return param != null && param.value != null ? Number(param.value).toFixed(2) + '元' : ''
+            },
+            color: '#fff',
+            fontSize: 11,
+            fontWeight: 'bold'
+          },
+          data: [
+            {
+              name: '最高均价',
+              type: 'max',
+              valueDim: 'highest',
+              itemStyle: { color: '#ff4d4f' }
+            },
+            {
+              name: '最低均价',
+              type: 'min',
+              valueDim: 'lowest',
+              itemStyle: { color: '#00e599' }
+            }
+          ]
         }
       },
       {
