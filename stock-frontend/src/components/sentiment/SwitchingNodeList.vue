@@ -1,7 +1,7 @@
 <template>
   <div class="switching-node-list">
     <el-table
-      :data="data"
+      :data="sortedData"
       style="width: 100%"
       class="custom-table"
       row-key="date"
@@ -82,7 +82,7 @@
     <div class="pagination-bar text-right">
       <el-pagination
         layout="total, sizes, prev, pager, next, jumper"
-        :total="data.length"
+        :total="sortedData.length"
         :page-sizes="[10, 20, 50, 100]"
         :page-size="20"
       />
@@ -91,13 +91,19 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 
-defineProps({
+const props = defineProps({
   data: {
     type: Array,
     default: () => []
   }
+})
+
+// 保证第一行始终看到最新一天的数据（按日期倒序）
+const sortedData = computed(() => {
+  if (!props.data || !props.data.length) return []
+  return [...props.data].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
 })
 
 const expandedRowKeys = ref([])

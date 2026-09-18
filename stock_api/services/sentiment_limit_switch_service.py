@@ -574,6 +574,9 @@ class SentimentLimitSwitchService:
                         'details': detail,
                     })
 
+            # 倒序排列：确保第一行展示最新一天的数据
+            nodes.reverse()
+
             return {
                 "nodes": nodes,
                 "total": len(nodes),
