@@ -39,7 +39,7 @@ def get_realtime_quote(stock_list):
     return full_tick
 
 
-def get_history_kline(stock, period='1d', start_time='', end_time='', count=-1):
+def get_history_kline(stock, period='1m', start_time='', end_time='', count=-1):
     """
     获取历史K线数据
 
@@ -129,7 +129,7 @@ if __name__ == '__main__':
     print("3. 获取历史K线数据")
     print("=" * 50)
     # 获取日K线
-    get_history_kline('601005.SH', period='1d', start_time='20250101', count=30)
+    get_history_kline('000001.SH', period='1m', start_time='20260616', count=30)
 
     # 获取5分钟K线
     # get_history_kline('601005.SH', period='5m', start_time='20250110', count=50)
