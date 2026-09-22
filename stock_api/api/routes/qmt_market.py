@@ -2,7 +2,7 @@
 """
 QMT 全市场指标 API 路由
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from services.qmt_market_service import QMTMarketService
 from models.common import BaseResponse
 
@@ -10,12 +10,12 @@ router = APIRouter()
 qmt_market_service = QMTMarketService()
 
 @router.get("/metrics", response_model=BaseResponse)
-async def get_market_metrics():
+async def get_market_metrics(force_refresh: bool = Query(False, description="是否强制刷新")):
     """
-    获取全市场核心指标 (基于 QMT 实时全推)
+    获取全市场核心指标 (基于 QMT 实时全推，优先读缓存/DB)
     包含：成交额、涨跌分布、市场情绪、涨停强度
     """
-    result = await qmt_market_service.get_full_market_metrics()
+    result = await qmt_market_service.get_full_market_metrics(force_refresh=force_refresh)
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
     
@@ -41,11 +41,11 @@ async def get_limit_up_analysis():
     )
 
 @router.get("/volume", response_model=BaseResponse)
-async def get_market_volume():
+async def get_market_volume(force_refresh: bool = Query(False, description="是否强制刷新")):
     """
-    获取全市场成交额及资金流向 (适配前端 VolumeCard)
+    获取全市场成交额及资金流向 (适配前端 VolumeCard，优先读缓存/DB)
     """
-    result = await qmt_market_service.get_market_volume_data()
+    result = await qmt_market_service.get_market_volume_data(force_refresh=force_refresh)
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
     

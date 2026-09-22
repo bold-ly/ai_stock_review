@@ -18,6 +18,7 @@ import pandas as pd
 import numpy as np
 from stock_ai_system.db_manager_async import get_async_db
 import akshare as ak
+from core.cache_utils import dashboard_cache
 
 logger = logging.getLogger(__name__)
 
@@ -62,11 +63,49 @@ class QMTMarketService:
         yesterday = today - timedelta(days=offset)
         return yesterday.strftime("%Y%m%d")
 
-    async def get_full_market_metrics(self) -> Dict[str, Any]:
-        """获取全市场核心指标"""
+    async def get_full_market_metrics(self, force_refresh: bool = False) -> Dict[str, Any]:
+        """获取全市场核心指标（方案A：优先内存短缓存和本地数据库，毫秒级返回）"""
+        cache_key = "qmt_full_market_metrics"
+        if not force_refresh:
+            cached = dashboard_cache.get(cache_key)
+            if cached:
+                return cached
+            try:
+                today = datetime.now().date()
+                db_data = await self.db_manager.get_qmt_market_metrics(trade_date=today)
+                if db_data:
+                    res = {
+                        "success": True,
+                        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "data": db_data,
+                        "from_cache": True
+                    }
+                    dashboard_cache.set(cache_key, res, ttl_seconds=15)
+                    return res
+            except Exception as e:
+                logger.warning(f"从本地数据库读取 QMT 市场指标失败: {e}")
+
         if self._remote_url:
-            return await self._get_full_market_metrics_remote()
-        return await self._get_full_market_metrics_local()
+            res = await self._get_full_market_metrics_remote()
+        else:
+            res = await self._get_full_market_metrics_local()
+
+        if res.get("success"):
+            dashboard_cache.set(cache_key, res, ttl_seconds=30)
+        elif not force_refresh:
+            try:
+                db_data = await self.db_manager.get_qmt_market_metrics()
+                if db_data:
+                    logger.info("QMT获取失败，成功使用最近数据库历史指标兜底")
+                    return {
+                        "success": True,
+                        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "data": db_data,
+                        "is_historical": True
+                    }
+            except Exception:
+                pass
+        return res
 
     async def _get_full_market_metrics_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取全市场指标"""
@@ -296,11 +335,83 @@ class QMTMarketService:
             logger.error(f"QMTMarketService: 获取市场指标失败: {e}", exc_info=True)
             return {"success": False, "message": f"计算出错: {str(e)}"}
 
-    async def get_market_volume_data(self) -> Dict[str, Any]:
-        """获取市场成交额及资金流向数据"""
+    def _format_db_volume_for_frontend(self, db_vol: Dict[str, Any]) -> Dict[str, Any]:
+        """将数据库 market_volume_data 记录转换为前端 VolumeCard 所需格式"""
+        return {
+            "volumeData": {
+                "shVolume": float(db_vol.get('sh_volume', 0)),
+                "szVolume": float(db_vol.get('sz_volume', 0)),
+                "totalVolume": float(db_vol.get('total_volume', 0)),
+                "yesterdayVolume": float(db_vol.get('yesterday_volume', 0)),
+                "volumeChange": float(db_vol.get('volume_change', 0)),
+                "volumeChangePct": float(db_vol.get('volume_change_pct', 0)),
+                "tradeDate": str(db_vol.get('trade_date', db_vol.get('date', '')))
+            },
+            "fundsData": {
+                "shConnectNet": float(db_vol.get('sh_connect_net', 0)),
+                "szConnectNet": float(db_vol.get('sz_connect_net', 0)),
+                "northNet": float(db_vol.get('north_net', 0)),
+                "mainNet": float(db_vol.get('main_net', 0))
+            },
+            "northTrend": [
+                {
+                    "date": str(item.get('trade_date', '')),
+                    "northNet": float(item.get('north_net', 0)),
+                    "shNet": float(item.get('sh_net', 0)),
+                    "szNet": float(item.get('sz_net', 0))
+                }
+                for item in db_vol.get('north_trend', [])
+            ],
+            "trendData": [
+                {
+                    "date": str(item.get('date', '')),
+                    "shVolume": float(item.get('sh_volume', 0)),
+                    "szVolume": float(item.get('sz_volume', 0)),
+                    "totalVolume": float(item.get('total_volume', 0))
+                }
+                for item in db_vol.get('trend_data', [])
+            ],
+            "date": str(db_vol.get('date', '')),
+            "dataSource": str(db_vol.get('data_source', '数据库')),
+            "fromDatabase": True,
+            "isHistorical": bool(db_vol.get('is_historical', False))
+        }
+
+    async def get_market_volume_data(self, force_refresh: bool = False) -> Dict[str, Any]:
+        """获取市场成交额及资金流向数据（方案A：优先内存短缓存和本地数据库，毫秒级返回）"""
+        cache_key = "qmt_market_volume_data"
+        if not force_refresh:
+            cached = dashboard_cache.get(cache_key)
+            if cached:
+                return {"success": True, "data": cached}
+            try:
+                today = datetime.now().date()
+                db_vol = await self.db_manager.get_market_volume_data(trade_date=today)
+                if db_vol:
+                    formatted = self._format_db_volume_for_frontend(db_vol)
+                    dashboard_cache.set(cache_key, formatted, ttl_seconds=15)
+                    return {"success": True, "data": formatted}
+            except Exception as e:
+                logger.warning(f"从本地数据库读取 QMT 市场成交额失败: {e}")
+
         if self._remote_url:
-            return await self._get_market_volume_data_remote()
-        return await self._get_market_volume_data_local()
+            res = await self._get_market_volume_data_remote()
+        else:
+            res = await self._get_market_volume_data_local()
+
+        if res.get("success"):
+            dashboard_cache.set(cache_key, res["data"], ttl_seconds=30)
+        elif not force_refresh:
+            try:
+                db_vol = await self.db_manager.get_market_volume_data()
+                if db_vol:
+                    logger.info("QMT获取失败，成功使用最近数据库历史成交额兜底")
+                    formatted = self._format_db_volume_for_frontend(db_vol)
+                    formatted["isHistorical"] = True
+                    return {"success": True, "data": formatted}
+            except Exception:
+                pass
+        return res
 
     async def _get_market_volume_data_remote(self) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取成交额数据"""

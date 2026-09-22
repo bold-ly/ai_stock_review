@@ -42,9 +42,9 @@ async def get_market_data(
 ):
     """获取完整市场成交额和资金流向数据"""
     try:
-        # 优先使用 QMT 数据源（实时行情涉及多次外部调用，await service directly — service is now async）
+        # 优先使用 QMT 数据源（内部带本地缓存与DB快照优先机制，方案 A）
         if not trade_date:
-            qmt_result = await qmt_market_service.get_market_volume_data()
+            qmt_result = await qmt_market_service.get_market_volume_data(force_refresh=force_refresh)
             if qmt_result.get("success"):
                 return BaseResponse(
                     success=True,

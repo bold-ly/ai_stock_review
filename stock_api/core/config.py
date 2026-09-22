@@ -10,8 +10,8 @@ class Settings(BaseSettings):
     """应用配置"""
     PROJECT_NAME: str = "Stock AI System API"
     VERSION: str = "1.0.0"
-    DEBUG: bool = True
-    # 热重载在 Windows 上易与 __pycache__/日志 形成重启循环，导致 API 长时间不可用
+    DEBUG: bool = False
+    # 生产/服务器环境下热重载会与日志/缓存形成无限重启死循环，严格禁用
     UVICORN_RELOAD: bool = False
     HOST: str = "0.0.0.0"
     PORT: int = 8000

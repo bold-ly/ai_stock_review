@@ -1173,6 +1173,57 @@ class AsyncDatabaseManager:
             logger.error(f"保存 QMT 市场指标错误: {e}")
             return False
 
+    async def get_qmt_market_metrics(self, trade_date: Optional[date] = None) -> Optional[Dict[str, Any]]:
+        """获取 QMT 市场指标数据（优先指定日期最新一条记录，未指定则取最新）"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if trade_date:
+                        await cursor.execute(
+                            "SELECT * FROM qmt_market_metrics WHERE trade_date = %s ORDER BY trade_time DESC LIMIT 1",
+                            (trade_date,)
+                        )
+                    else:
+                        await cursor.execute(
+                            "SELECT * FROM qmt_market_metrics ORDER BY trade_date DESC, trade_time DESC LIMIT 1"
+                        )
+                    row = await cursor.fetchone()
+            if not row:
+                return None
+            bins = row.get('distribution_json')
+            if isinstance(bins, str):
+                try:
+                    bins = _json.loads(bins)
+                except Exception:
+                    bins = {}
+            return {
+                "volume": {
+                    "total_amount": float(row['total_amount'] or 0),
+                    "unit": "亿元"
+                },
+                "distribution": {
+                    "up_count": int(row['up_count'] or 0),
+                    "down_count": int(row['down_count'] or 0),
+                    "flat_count": int(row['flat_count'] or 0),
+                    "bins": bins or {}
+                },
+                "sentiment": {
+                    "sentiment_score": float(row['sentiment_score'] or 0),
+                    "limit_up_count": int(row['limit_up_count'] or 0),
+                    "limit_down_count": int(row['limit_down_count'] or 0),
+                    "avg_limit_up_strength": float(row['avg_limit_up_strength'] or 0),
+                    "bomb_rate": 0,
+                    "bomb_count": 0,
+                    "promotion_rate": 0,
+                    "yesterday_premium": 0,
+                    "yesterday_zt_count": 0
+                }
+            }
+        except Exception as e:
+            logger.error(f"读取 QMT 市场指标错误: {e}")
+            return None
+
     # ══════════════════════════════════════════════════════════
     #  市场涨跌分布
     # ══════════════════════════════════════════════════════════
