@@ -80,7 +80,7 @@ class QMTMarketService:
                         "data": db_data,
                         "from_cache": True
                     }
-                    dashboard_cache.set(cache_key, res, ttl_seconds=15)
+                    dashboard_cache.set(cache_key, res, ttl_seconds=30)
                     return res
             except Exception as e:
                 logger.warning(f"从本地数据库读取 QMT 市场指标失败: {e}")
@@ -91,7 +91,7 @@ class QMTMarketService:
             res = await self._get_full_market_metrics_local()
 
         if res.get("success"):
-            dashboard_cache.set(cache_key, res, ttl_seconds=30)
+            dashboard_cache.set(cache_key, res, ttl_seconds=90)
         elif not force_refresh:
             try:
                 db_data = await self.db_manager.get_qmt_market_metrics()
@@ -389,7 +389,7 @@ class QMTMarketService:
                 db_vol = await self.db_manager.get_market_volume_data(trade_date=today)
                 if db_vol:
                     formatted = self._format_db_volume_for_frontend(db_vol)
-                    dashboard_cache.set(cache_key, formatted, ttl_seconds=15)
+                    dashboard_cache.set(cache_key, formatted, ttl_seconds=30)
                     return {"success": True, "data": formatted}
             except Exception as e:
                 logger.warning(f"从本地数据库读取 QMT 市场成交额失败: {e}")
@@ -400,7 +400,7 @@ class QMTMarketService:
             res = await self._get_market_volume_data_local()
 
         if res.get("success"):
-            dashboard_cache.set(cache_key, res["data"], ttl_seconds=30)
+            dashboard_cache.set(cache_key, res["data"], ttl_seconds=90)
         elif not force_refresh:
             try:
                 db_vol = await self.db_manager.get_market_volume_data()
@@ -769,3 +769,7 @@ class QMTMarketService:
             }
         except Exception as e:
             return {"success": False, "message": str(e)}
+
+
+# 全局单例实例，供路由与后台调度器共享复用
+qmt_market_service = QMTMarketService()

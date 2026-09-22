@@ -46,6 +46,16 @@ def _is_extended_hours() -> bool:
     return 540 <= minutes <= 1260  # 9:00 ~ 21:00
 
 
+def _is_qmt_preheat_time() -> bool:
+    """判断当前是否在 QMT 市场数据预热时段 (周一至周五 9:15-11:35, 12:55-15:15)
+    覆盖集合竞价、早盘、午盘以及收盘撮合结算时段"""
+    now = datetime.now()
+    if now.weekday() >= 5:  # 周六/日
+        return False
+    minutes = now.hour * 60 + now.minute
+    return (555 <= minutes <= 695) or (775 <= minutes <= 915)
+
+
 # ══════════════════════════════════════════════════════════════
 #  P0: 题材板块实时行情 — 每 3 分钟
 # ══════════════════════════════════════════════════════════════
@@ -764,6 +774,57 @@ async def _job_qmt_intraday_refresh():
 
 
 # ══════════════════════════════════════════════════════════════
+#  Phase 2: QMT 全市场指标与成交额后台异步预热（防重入非阻塞锁）
+# ══════════════════════════════════════════════════════════════
+
+_qmt_preheat_lock = asyncio.Lock()
+
+async def _job_qmt_market_preheat(force: bool = False):
+    """
+    [Phase 2] 定时预热 QMT 全市场指标与成交额数据
+    - 运行在后台独立协程中，使用防并发重入锁 (_qmt_preheat_lock)
+    - 交易时段每 30 秒主动调用 force_refresh=True 抓取最新数据并写入 DB & 内存缓存
+    - 前台接口只需 0.01ms 读内存或 2ms 读 DB，彻底消除页面切换与加载卡死
+    """
+    if not force and not _is_qmt_preheat_time():
+        return
+
+    # 防重入检测：若上一次外部请求仍在耗时周期内等待，跳过本次调度，杜绝并发堆积
+    if _qmt_preheat_lock.locked():
+        logger.warning("[定时] 上一次 QMT 预热任务仍在执行中，跳过本次调度以防重入堆积")
+        return
+
+    async with _qmt_preheat_lock:
+        try:
+            logger.info("[定时] 开始后台异步预热 QMT 全市场核心指标与成交额...")
+            from services.qmt_market_service import qmt_market_service
+
+            # 1. 预热全市场核心指标（涨跌家数、炸板数、涨停强度、晋级率等）
+            try:
+                res_metrics = await qmt_market_service.get_full_market_metrics(force_refresh=True)
+                if res_metrics.get("success"):
+                    logger.info("[定时] QMT 全市场核心指标预热成功并已写入内存与DB")
+                else:
+                    logger.warning(f"[定时] QMT 核心指标预热未成功: {res_metrics.get('message')}")
+            except Exception as e:
+                logger.error(f"[定时] QMT 核心指标预热异常: {e}")
+
+            # 2. 预热市场成交额与资金流向（沪深成交额、北向、主力、近10日趋势）
+            try:
+                res_volume = await qmt_market_service.get_market_volume_data(force_refresh=True)
+                if res_volume.get("success"):
+                    logger.info("[定时] QMT 市场成交额数据预热成功并已写入内存与DB")
+                else:
+                    logger.warning(f"[定时] QMT 成交额预热未成功: {res_volume.get('message')}")
+            except Exception as e:
+                logger.error(f"[定时] QMT 成交额预热异常: {e}")
+
+            logger.info("[定时] 后台异步预热 QMT 数据处理完毕")
+        except Exception as e:
+            logger.error(f"[定时] QMT 市场数据预热总流程异常: {e}", exc_info=True)
+
+
+# ══════════════════════════════════════════════════════════════
 #  P3.5.2: A股平均股价分时 — 每 3 分钟（800005 指数）
 # ══════════════════════════════════════════════════════════════
 
@@ -1343,6 +1404,15 @@ def _register_all_jobs():
         id="qmt_intraday_refresh",
         name="QMT分时数据定时拉取",
         replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_qmt_market_preheat,
+        IntervalTrigger(seconds=30),
+        id="qmt_market_preheat",
+        name="QMT全市场指标与成交额预热(30秒)",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
     )
     scheduler.add_job(
         _job_avg_price_refresh,

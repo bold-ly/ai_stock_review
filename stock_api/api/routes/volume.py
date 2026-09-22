@@ -6,12 +6,11 @@ from typing import Optional
 from models.common import BaseResponse
 from models.volume import MarketVolumeResponse, VolumeData, FundsData, VolumeTrendItem
 from services.volume_service import VolumeService
-from services.qmt_market_service import QMTMarketService
+from services.qmt_market_service import qmt_market_service
 
 
 router = APIRouter()
 volume_service = VolumeService()
-qmt_market_service = QMTMarketService()
 
 
 @router.get("/", response_model=BaseResponse)

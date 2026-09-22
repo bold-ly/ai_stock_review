@@ -3,11 +3,10 @@
 QMT 全市场指标 API 路由
 """
 from fastapi import APIRouter, HTTPException, Query
-from services.qmt_market_service import QMTMarketService
+from services.qmt_market_service import qmt_market_service
 from models.common import BaseResponse
 
 router = APIRouter()
-qmt_market_service = QMTMarketService()
 
 @router.get("/metrics", response_model=BaseResponse)
 async def get_market_metrics(force_refresh: bool = Query(False, description="是否强制刷新")):

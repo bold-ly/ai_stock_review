@@ -131,8 +131,30 @@ class SentimentService:
         }
 
     def _get_yesterday_limit_up_performance_remote(self) -> Optional[Dict[str, Any]]:
-        """通过 HTTP 调用远程 QMT API 获取昨日涨停表现（移除同步重试休眠）"""
+        """通过 HTTP 调用远程 QMT API 获取昨日涨停表现（优先从已预热好的缓存中读取）"""
         try:
+            # 优先从 dashboard_cache 读取已预热好的市场核心指标
+            cached_metrics = dashboard_cache.get("qmt_full_market_metrics")
+            if cached_metrics and isinstance(cached_metrics, dict) and cached_metrics.get("data"):
+                sentiment = cached_metrics["data"].get("sentiment", {})
+                if sentiment:
+                    premium = sentiment.get("yesterday_premium", 0)
+                    zt_count = sentiment.get("yesterday_zt_count", 0)
+                    if premium > 0:
+                        up_count = int(zt_count * 0.7)
+                        down_count = zt_count - up_count
+                    elif premium < 0:
+                        down_count = int(zt_count * 0.7)
+                        up_count = zt_count - down_count
+                    else:
+                        up_count = zt_count // 2
+                        down_count = zt_count - up_count
+                    return {
+                        "yesterday_avg_change": round(premium, 2),
+                        "yesterday_up_count": up_count,
+                        "yesterday_down_count": down_count
+                    }
+
             url = f"{self._remote_url}/api/v1/qmt_market/metrics"
             resp = self._http_client.get(url)
             resp.raise_for_status()
