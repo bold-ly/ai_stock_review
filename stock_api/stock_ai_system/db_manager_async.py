@@ -63,8 +63,8 @@ class AsyncDatabaseManager:
         user: str = None,
         password: str = None,
         database: str = None,
-        minsize: int = 2,
-        maxsize: int = 20,
+        minsize: int = 5,
+        maxsize: int = 50,
     ) -> "AsyncDatabaseManager":
         """创建连接池并返回管理器实例"""
         pool = await asyncmy.create_pool(

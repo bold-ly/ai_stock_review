@@ -90,6 +90,8 @@ async def lifespan(app: FastAPI):
             user=settings.DB_USER,
             password=settings.DB_PASSWORD,
             database=settings.DB_NAME,
+            minsize=settings.DB_POOL_MINSIZE,
+            maxsize=settings.DB_POOL_MAXSIZE,
         )
         # 初始化表结构
         from stock_ai_system.db_manager_async import get_async_db

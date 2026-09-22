@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     DB_NAME: str = "stock_db"
     DB_USER: str = "root"
     DB_PASSWORD: str = ""
+    # 异步数据库连接池容量调优 (避免高并发前台与定时任务争抢排队)
+    DB_POOL_MINSIZE: int = 5
+    DB_POOL_MAXSIZE: int = 50
 
     # QMT 远程服务器地址（为空则使用本地 xtquant）
     QMT_SERVER_URL: str = ""
