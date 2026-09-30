@@ -3,6 +3,7 @@
 QMT 全市场数据服务
 支持本地模式 (xtquant) 和远程模式 (HTTP 调用已封装的 QMT API)
 """
+import asyncio
 from datetime import datetime, date, timedelta
 import logging
 from typing import Dict, Any, List, Optional
@@ -145,8 +146,11 @@ class QMTMarketService:
     async def _get_full_market_metrics_local(self) -> Dict[str, Any]:
         try:
             today_date = datetime.now().date()
+            is_standalone = getattr(settings, "DATA_SOURCE_MODE", "") == "standalone" or not getattr(settings, "USE_QMT", False)
 
             def get_instrument_detail_cached(symbol: str):
+                if is_standalone or xtdata is None:
+                    return {}
                 cached = self._instrument_detail_cache.get(symbol)
                 if cached and cached[0] == today_date:
                     return cached[1]
@@ -175,7 +179,14 @@ class QMTMarketService:
                 if cached_zt is not None:
                     yesterday_zt_codes = cached_zt
                 else:
-                    df_zt_yesterday = ak.stock_zt_pool_previous_em(date=yesterday_str)
+                    df_zt_yesterday = None
+                    try:
+                        df_zt_yesterday = await asyncio.wait_for(
+                            asyncio.to_thread(ak.stock_zt_pool_previous_em, date=yesterday_str),
+                            timeout=8.0
+                        )
+                    except Exception as net_err:
+                        logger.warning(f"获取昨日涨停数据超时或失败 (将跳过昨日指标): {net_err}")
                     yesterday_zt_codes = []
                     if df_zt_yesterday is not None and not df_zt_yesterday.empty:
                         for _, row in df_zt_yesterday.iterrows():
@@ -226,9 +237,12 @@ class QMTMarketService:
                 high_change_pct = (high_price - pre_close) / pre_close * 100 if pre_close > 0 else 0
 
                 if abs(change_pct) >= 4.0 or high_change_pct >= 4.0:
-                    detail = get_instrument_detail_cached(symbol) if xtdata is not None else {}
-                    up_stop = detail.get('UpStopPrice', 0)
-                    down_stop = detail.get('DownStopPrice', 0)
+                    up_stop = 0
+                    down_stop = 0
+                    if not is_standalone and xtdata is not None:
+                        detail = get_instrument_detail_cached(symbol)
+                        up_stop = detail.get('UpStopPrice', 0)
+                        down_stop = detail.get('DownStopPrice', 0)
                     if not up_stop:
                         # 独立计算涨跌停价（免 QMT 客户端依赖）
                         code = symbol.split(".")[0]
@@ -557,53 +571,55 @@ class QMTMarketService:
                 pass
             main_net = to_float(main_net, 0.0)
             
-            # 8. 通过 QMT 获取最近 10 个交易日的成交额（沪市/深市/合计）
+            # 8. 通过 QMT 获取最近 30 个交易日的成交额（沪市/深市/合计，独立模式跳过）
+            is_standalone = getattr(settings, "DATA_SOURCE_MODE", "") == "standalone" or not getattr(settings, "USE_QMT", False)
             trend_data_raw = []
-            try:
-                sh_index = "000001.SH"
-                sz_index = "399001.SZ"
-                xtdata.download_history_data(sh_index, period="1d")
-                xtdata.download_history_data(sz_index, period="1d")
+            if not is_standalone and xtdata is not None:
+                try:
+                    sh_index = "000001.SH"
+                    sz_index = "399001.SZ"
+                    xtdata.download_history_data(sh_index, period="1d")
+                    xtdata.download_history_data(sz_index, period="1d")
 
-                md = xtdata.get_market_data_ex(
-                    field_list=["amount"],
-                    stock_list=[sh_index, sz_index],
-                    period="1d",
-                    count=30,
-                    dividend_type="none",
-                    fill_data=False
-                )
+                    md = xtdata.get_market_data_ex(
+                        field_list=["amount"],
+                        stock_list=[sh_index, sz_index],
+                        period="1d",
+                        count=30,
+                        dividend_type="none",
+                        fill_data=False
+                    )
 
-                def extract_amount_map(df: Optional[pd.DataFrame]) -> Dict[str, float]:
-                    if df is None or df.empty:
-                        return {}
-                    if "amount" not in df.columns:
-                        return {}
-                    times = df["time"] if "time" in df.columns else df.index
-                    amount_series = df["amount"]
-                    result_map: Dict[str, float] = {}
-                    for t, a in zip(times, amount_series):
-                        d = time_to_date_str(t)
-                        if not d:
-                            continue
-                        result_map[d] = normalize_amount_to_yi(a)
-                    return result_map
+                    def extract_amount_map(df: Optional[pd.DataFrame]) -> Dict[str, float]:
+                        if df is None or df.empty:
+                            return {}
+                        if "amount" not in df.columns:
+                            return {}
+                        times = df["time"] if "time" in df.columns else df.index
+                        amount_series = df["amount"]
+                        result_map: Dict[str, float] = {}
+                        for t, a in zip(times, amount_series):
+                            d = time_to_date_str(t)
+                            if not d:
+                                continue
+                            result_map[d] = normalize_amount_to_yi(a)
+                        return result_map
 
-                sh_map = extract_amount_map(md.get(sh_index))
-                sz_map = extract_amount_map(md.get(sz_index))
+                    sh_map = extract_amount_map(md.get(sh_index))
+                    sz_map = extract_amount_map(md.get(sz_index))
 
-                all_dates = sorted(set(sh_map.keys()) | set(sz_map.keys()))
-                for d in all_dates[-30:]:
-                    sh_yi = sh_map.get(d, 0.0)
-                    sz_yi = sz_map.get(d, 0.0)
-                    trend_data_raw.append({
-                        "date": d,
-                        "sh_volume": round(sh_yi, 2),
-                        "sz_volume": round(sz_yi, 2),
-                        "total_volume": round(sh_yi + sz_yi, 2)
-                    })
-            except:
-                pass
+                    all_dates = sorted(set(sh_map.keys()) | set(sz_map.keys()))
+                    for d in all_dates[-30:]:
+                        sh_yi = sh_map.get(d, 0.0)
+                        sz_yi = sz_map.get(d, 0.0)
+                        trend_data_raw.append({
+                            "date": d,
+                            "sh_volume": round(sh_yi, 2),
+                            "sz_volume": round(sz_yi, 2),
+                            "total_volume": round(sh_yi + sz_yi, 2)
+                        })
+                except Exception:
+                    pass
 
             if trend_data_raw:
                 ref_total = max((to_float(x.get("total_volume", 0.0), 0.0) for x in trend_data_raw if to_float(x.get("total_volume", 0.0), 0.0) > 0), default=0.0)
@@ -771,7 +787,7 @@ class QMTMarketService:
                     
                     limit_up_stocks.append({
                         "symbol": symbol,
-                        "name": xtdata.get_instrument_detail(symbol).get('InstrumentName', ''),
+                        "name": tick.get('em_name') or symbol,
                         "price": last_price,
                         "amount": round(amount / 1e8, 2),
                         "limit_up_strength": round(strength, 4),
