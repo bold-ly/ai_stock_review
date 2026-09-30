@@ -548,7 +548,8 @@ class QMTService:
         return await self._get_full_tick_local(symbols)
 
     async def _get_full_tick_local(self, symbols: List[str]) -> Dict[str, Any]:
-        if xtdata is not None:
+        is_standalone = getattr(settings, "DATA_SOURCE_MODE", "") == "standalone" or not getattr(settings, "USE_QMT", False)
+        if not is_standalone and xtdata is not None:
             try:
                 def _fetch():
                     for code in symbols:
@@ -561,6 +562,52 @@ class QMTService:
                     return ticks
             except Exception as e:
                 logger.warning(f"本地 xtdata 获取 full_tick 失败，转走适配器: {e}")
+
+        # 优先通过腾讯财经极速批量行情接口获取（适用于指数及个股，免客户端且极速）
+        try:
+            tc_map = {self._to_tencent_symbol(s): s for s in symbols}
+            tc_codes_str = ",".join(tc_map.keys())
+            url = f"https://qt.gtimg.cn/q={tc_codes_str}"
+            resp = await self._http_client.get(url)
+            if resp.status_code == 200:
+                result_ticks = {}
+                lines = resp.text.strip().split("\n")
+                for line in lines:
+                    if not line:
+                        continue
+                    parts = line.split("~")
+                    if len(parts) > 37:
+                        prefix_part = line.split("=")[0]
+                        tc_id = prefix_part.split("_")[-1].lower() if "_" in prefix_part else ""
+                        orig_symbol = tc_map.get(tc_id)
+                        if not orig_symbol:
+                            code = parts[2]
+                            for s in symbols:
+                                if s.startswith(code):
+                                    orig_symbol = s
+                                    break
+                        if orig_symbol:
+                            last_price = float(parts[3]) if parts[3] else 0.0
+                            pre_close = float(parts[4]) if parts[4] else 0.0
+                            open_p = float(parts[5]) if parts[5] else last_price
+                            high_p = float(parts[33]) if len(parts) > 33 and parts[33] else last_price
+                            low_p = float(parts[34]) if len(parts) > 34 and parts[34] else last_price
+                            volume = float(parts[36]) if len(parts) > 36 and parts[36] else 0.0
+                            amount = float(parts[37]) * 10000 if len(parts) > 37 and parts[37] else 0.0
+                            result_ticks[orig_symbol] = {
+                                "lastPrice": last_price,
+                                "lastClose": pre_close,
+                                "open": open_p,
+                                "high": high_p,
+                                "low": low_p,
+                                "volume": volume,
+                                "amount": amount,
+                                "em_name": parts[1]
+                            }
+                if result_ticks:
+                    return result_ticks
+        except Exception as e:
+            logger.warning(f"腾讯行情获取 full_tick 失败 ({symbols}): {e}")
 
         # 走 MarketDataAdapter 东方财富快照兜底（完全免 QMT 依赖）
         try:
