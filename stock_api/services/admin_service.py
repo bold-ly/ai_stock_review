@@ -1,8 +1,10 @@
 """
 后台管理业务逻辑服务层
 """
+import asyncio
 from typing import Dict, Any
 from core.security import hash_password
+from core.cache_utils import user_auth_cache
 from stock_ai_system.db_manager_async import get_async_db
 
 class AdminService:
@@ -41,7 +43,7 @@ class AdminService:
         if existing:
             return {"success": False, "message": "用户名已存在"}
             
-        hashed = hash_password(req.password)
+        hashed = await asyncio.to_thread(hash_password, req.password)
         user_id = await db.create_user(
             username=req.username,
             password_hash=hashed,
@@ -61,13 +63,15 @@ class AdminService:
         db = get_async_db()
         updates = req.dict(exclude_unset=True)
         if "password" in updates:
-            updates["password_hash"] = hash_password(updates.pop("password"))
+            raw_pwd = updates.pop("password")
+            updates["password_hash"] = await asyncio.to_thread(hash_password, raw_pwd)
             
         if not updates:
             return {"success": True, "message": "无修改"}
             
         success = await db.update_admin_user(user_id, updates)
         if success:
+            user_auth_cache.clear()
             return {"success": True, "message": "更新成功"}
         return {"success": False, "message": "更新失败"}
 
@@ -81,5 +85,6 @@ class AdminService:
         db = get_async_db()
         success = await db.delete_user_hard(user_id)
         if success:
+            user_auth_cache.clear()
             return {"success": True, "message": "删除成功"}
         return {"success": False, "message": "删除失败"}

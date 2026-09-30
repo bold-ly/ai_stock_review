@@ -59,7 +59,7 @@ async def run_in_executor(func, *args, **kwargs):
     Example:
         result = await run_in_executor(heavy_sync_func, arg1, arg2)
     """
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     return await loop.run_in_executor(_global_executor, lambda: func(*args, **kwargs))
 
 

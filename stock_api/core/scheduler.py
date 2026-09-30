@@ -267,11 +267,12 @@ async def _job_news_limit_stocks_aggregate():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_lhb_yyb_aggregate():
-    """盘后自动拉取游资营业部列表及全部上榜明细并入库"""
+    """盘后自动拉取游资营业部列表及全部上榜明细并入库（并发限速控制）"""
     if _is_trading_time():
         return
     try:
         logger.info("[定时] 开始拉取游资龙虎榜营业部列表与明细...")
+        import asyncio
         from services.lhb_yyb_service import LhbYybService
         svc = LhbYybService()
         today = datetime.now().strftime("%Y-%m-%d")
@@ -279,24 +280,32 @@ async def _job_lhb_yyb_aggregate():
         # 拉取列表并强制存库
         yyb_list = await svc.get_hot_money_list(date=today, force_refresh=True)
         if yyb_list:
-            logger.info(f"[定时] 获取到 {len(yyb_list)} 个营业部，准备拉取明细...")
-            for idx, yyb in enumerate(yyb_list):
-                yyb_code = yyb.get("yybCode")
-                if yyb_code:
-                    # 强刷明细并存库
-                    await svc.get_hot_money_detail(date=today, yyb_code=yyb_code, force_refresh=True)
-                    import asyncio
-                    await asyncio.sleep(0.5)
-            logger.info(f"[定时] 游资龙虎榜营业部及明细数据全量拉取完成")
+            logger.info(f"[定时] 获取到 {len(yyb_list)} 个营业部，准备并发拉取明细...")
+            # 限制并发度为 3，兼顾速度与外部接口防护
+            sem = asyncio.Semaphore(3)
+
+            async def _fetch_detail(yyb_item: dict):
+                yyb_code = yyb_item.get("yybCode")
+                if not yyb_code:
+                    return
+                async with sem:
+                    try:
+                        await svc.get_hot_money_detail(date=today, yyb_code=yyb_code, force_refresh=True)
+                    except Exception as e:
+                        logger.warning(f"[定时] 游资营业部明细拉取失败(yyb={yyb_code}): {e}")
+
+            tasks = [_fetch_detail(yyb) for yyb in yyb_list]
+            await asyncio.gather(*tasks, return_exceptions=True)
+            logger.info(f"[定时] 游资龙虎榜营业部及明细数据全量拉取完成 ({len(yyb_list)} 个营业部)")
     except Exception as e:
-        logger.error(f"[定时] 游资龙虎榜预热任务失败: {e}")
+        logger.error(f"[定时] 游资龙虎榜预热任务失败: {e}", exc_info=True)
 
 # ══════════════════════════════════════════════════════════════
 #  P2.4.5: 游资统计缓存预热 — 每天 15:30
 # ══════════════════════════════════════════════════════════════
 
 async def _job_hot_money_stat_aggregate():
-    """盘后自动拉取游资统计页面所需数据并入库（预热前50名）"""
+    """盘后自动拉取游资统计页面所需数据并入库（预热前50名，并发限速控制）"""
     try:
         logger.info("[定时] 开始预热游资统计缓存数据...")
         from services.lhb_yyb_service import LhbYybService
@@ -307,34 +316,43 @@ async def _job_hot_money_stat_aggregate():
         db = get_async_db()
         today = datetime.now().strftime("%Y-%m-%d")
         
+        # 限制并发度为 5，兼顾吞吐与外部接口防护
+        sem = asyncio.Semaphore(5)
+
+        async def _warmup_single_yyb(days_val: int, yyb_item: dict):
+            yyb_code = yyb_item.get("yybCode")
+            if not yyb_code:
+                return
+            async with sem:
+                try:
+                    stats_data = await svc.get_hot_money_stat_stats(date=today, days=days_val, yyb_code=yyb_code)
+                    if stats_data:
+                        await db.save_hot_money_stat_cache(today, days_val, yyb_code, 'stats', stats_data)
+                except Exception as e:
+                    logger.warning(f"[定时] 游资统计 stats 预热失败(yyb={yyb_code}, days={days_val}): {e}")
+
+                try:
+                    detail_data = await svc.get_hot_money_stat_detail(date=today, days=days_val, yyb_code=yyb_code)
+                    if detail_data:
+                        await db.save_hot_money_stat_cache(today, days_val, yyb_code, 'detail', detail_data)
+                except Exception as e:
+                    logger.warning(f"[定时] 游资统计 detail 预热失败(yyb={yyb_code}, days={days_val}): {e}")
+
         for days in [1, 3, 5, 10]:
             logger.info(f"[定时] 预热游资统计 list, days={days}")
             stat_list = await svc.get_hot_money_stat_list(date=today, days=days)
             if stat_list:
                 await db.save_hot_money_stat_cache(today, days, 'all', 'list', stat_list)
                 
-                # 预热前50名
+                # 预热前50名，并发限速执行
                 top_yybs = stat_list[:50]
-                for yyb in top_yybs:
-                    yyb_code = yyb.get("yybCode")
-                    if not yyb_code:
-                        continue
-                    
-                    stats_data = await svc.get_hot_money_stat_stats(date=today, days=days, yyb_code=yyb_code)
-                    if stats_data:
-                        await db.save_hot_money_stat_cache(today, days, yyb_code, 'stats', stats_data)
-                    
-                    await asyncio.sleep(0.3)
-                    
-                    detail_data = await svc.get_hot_money_stat_detail(date=today, days=days, yyb_code=yyb_code)
-                    if detail_data:
-                        await db.save_hot_money_stat_cache(today, days, yyb_code, 'detail', detail_data)
-                        
-                    await asyncio.sleep(0.3)
+                tasks = [_warmup_single_yyb(days, yyb) for yyb in top_yybs]
+                await asyncio.gather(*tasks, return_exceptions=True)
+                logger.info(f"[定时] 游资统计 days={days} 前50名预热完成")
                     
         logger.info("[定时] 游资统计缓存数据预热完成")
     except Exception as e:
-        logger.error(f"[定时] 游资统计预热任务失败: {e}")
+        logger.error(f"[定时] 游资统计预热任务失败: {e}", exc_info=True)
 
 # ══════════════════════════════════════════════════════════════
 #  P2.4.6: 上榜统计缓存预热 — 每天 15:30
@@ -609,7 +627,7 @@ async def _job_stock_fund_flow_sync():
             return
 
         logger.info(f"[定时] 开始拉取 {len(codes)} 只涨停股资金流向...")
-        fund_data = get_fund_flow_for_codes(codes)
+        fund_data = await asyncio.to_thread(get_fund_flow_for_codes, codes)
         # 写入内存缓存，TTL 10 分钟（与调度频率对齐）
         if fund_data:
             dashboard_cache.set(f"fund_flow_map_{today}", fund_data, ttl_seconds=600)

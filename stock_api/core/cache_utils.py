@@ -30,9 +30,14 @@ class MemoryTTLCache:
             'expires_at': time.time() + ttl_seconds
         }
     
+    def delete(self, key: str):
+        """删除指定缓存项"""
+        self._cache.pop(key, None)
+
     def clear(self):
         """清空缓存"""
         self._cache.clear()
 
 # 全局共享实例
 dashboard_cache = MemoryTTLCache()
+user_auth_cache = MemoryTTLCache()

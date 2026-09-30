@@ -111,23 +111,18 @@ async def lifespan(app: FastAPI):
 
     # 3. 后台构建行业+概念板块映射
     try:
-        import threading
-
-        def _build_maps_later():
-            import time
-            time.sleep(3)
+        async def _build_maps_later():
+            await asyncio.sleep(3)
             try:
                 from api.routes.popularity import popularity_service
                 if not popularity_service.concept_map_exists():
                     logger.info("行业+概念映射缓存不存在，开始后台构建...")
-                    popularity_service.build_industry_map()
-                # build_concept_map 是 async，通过 asyncio.run 在子线程中运行
-                import asyncio as _asyncio
-                _asyncio.run(popularity_service.build_concept_map())
+                    await asyncio.to_thread(popularity_service.build_industry_map)
+                await popularity_service.build_concept_map()
             except Exception as e:
                 logger.warning(f"后台构建映射失败: {e}")
 
-        threading.Thread(target=_build_maps_later, daemon=True).start()
+        asyncio.create_task(_build_maps_later())
     except Exception as e:
         logger.warning(f"启动映射后台构建失败: {e}")
 

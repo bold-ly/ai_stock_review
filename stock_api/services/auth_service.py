@@ -4,10 +4,12 @@
 """
 import logging
 import uuid
+import asyncio
 from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any
 
 from core.security import hash_password, verify_password, create_access_token, create_refresh_token
+from core.cache_utils import user_auth_cache
 from stock_ai_system.db_manager_async import get_async_db
 # ── 会员等级映射 ──────────────────────────────────────────
 
@@ -170,7 +172,7 @@ class AuthService:
                 return {"success": False, "message": "注册失败，请检查输入信息"}
 
         # 3. 密码哈希
-        password_hash = hash_password(password)
+        password_hash = await asyncio.to_thread(hash_password, password)
 
         # 4. 入库
         user_id = await self._db.create_user(
@@ -225,7 +227,8 @@ class AuthService:
                 }
 
         # 3. 验证密码
-        if not verify_password(password, user.get("password_hash", "")):
+        is_valid_password = await asyncio.to_thread(verify_password, password, user.get("password_hash", ""))
+        if not is_valid_password:
             # 密码错误 → 递增失败计数 + 判断是否需要锁定
             attempts = user.get("failed_attempts", 0) + 1
             await self._db.update_user(user["username"], {"failed_attempts": attempts})
@@ -246,6 +249,7 @@ class AuthService:
         session_id = uuid.uuid4().hex
         await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
         await self._db.record_login(user["username"], session_id)
+        user_auth_cache.delete(f"auth_user_{user['username']}")
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         # 6. 生成 JWT
@@ -337,7 +341,7 @@ class AuthService:
             username = f"user_{phone}"
             nickname = f"用户_{phone[-4:]}"
             random_pwd = str(uuid.uuid4())
-            pwd_hash = hash_password(random_pwd)
+            pwd_hash = await asyncio.to_thread(hash_password, random_pwd)
             
             user_id = await self._db.create_user(
                 username=username, 
@@ -380,6 +384,7 @@ class AuthService:
         session_id = uuid.uuid4().hex
         await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
         await self._db.record_login(user["username"], session_id)
+        user_auth_cache.delete(f"auth_user_{user['username']}")
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
@@ -401,17 +406,28 @@ class AuthService:
     # ── 获取当前用户 ──────────────────────────────────────
 
     async def get_current_user(self, username: str) -> Optional[Dict[str, Any]]:
-        """根据用户名获取用户信息（复用 _build_user_response）"""
+        """根据用户名获取用户信息（带 20s 短 TTL 内存缓存，降低高并发鉴权对数据库连接池的压力）"""
+        cache_key = f"auth_user_{username}"
+        cached = user_auth_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         user = await self._db.get_user_by_username(username)
         if not user:
             return None
-        return self._build_user_response(user)
+        res = self._build_user_response(user)
+        # 缓存 20 秒：极大降低多接口并发/页面切换时的 DB 查询，同时保持多设备踢下线的及时性
+        user_auth_cache.set(cache_key, res, ttl_seconds=20)
+        return res
 
     # ── 用户信息与密码修改 ──────────────────────────────
 
     async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
         """更新用户信息（例如更新电话、邮箱、昵称、头像）"""
-        return await self._db.update_user(username, updates)
+        ok = await self._db.update_user(username, updates)
+        if ok:
+            user_auth_cache.delete(f"auth_user_{username}")
+        return ok
 
     async def update_password(self, username: str, old_password: str, new_password: str) -> Dict[str, Any]:
         """修改密码"""
@@ -420,15 +436,17 @@ class AuthService:
             return {"success": False, "message": "用户不存在"}
 
         # 校验原密码
-        if not verify_password(old_password, user["password_hash"]):
+        is_old_valid = await asyncio.to_thread(verify_password, old_password, user["password_hash"])
+        if not is_old_valid:
             return {"success": False, "message": "原密码错误"}
 
         # 更新新密码
-        new_password_hash = hash_password(new_password)
+        new_password_hash = await asyncio.to_thread(hash_password, new_password)
         success = await self._db.update_user(username, {"password_hash": new_password_hash})
         if not success:
             return {"success": False, "message": "修改密码失败，请重试"}
 
+        user_auth_cache.delete(f"auth_user_{username}")
         return {"success": True, "message": "修改密码成功"}
 
     # ── 获取会员中心信息 ──────────────────────────────────

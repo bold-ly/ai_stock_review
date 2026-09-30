@@ -84,8 +84,7 @@ class PopularityService:
             concept_map = load_concept_map()
 
             # 东方财富 + 同花顺 — 并发拉取
-            loop = _asyncio.get_event_loop()
-            em_task = loop.run_in_executor(None, fetch_eastmoney_hot_rank)
+            em_task = _asyncio.to_thread(fetch_eastmoney_hot_rank)
             ths_task = fetch_tonghuashun_hot_rank(concept_map=concept_map)
             em_data, ths_data = await _asyncio.gather(em_task, ths_task)
 

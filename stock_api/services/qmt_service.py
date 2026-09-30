@@ -6,6 +6,7 @@ QMT 数据服务层
 """
 from datetime import datetime, date
 from typing import Optional, List, Dict, Any
+import asyncio
 import logging
 import httpx
 from core.config import settings
@@ -43,7 +44,7 @@ class QMTService:
         self._http_client = None
 
         if self._remote_url:
-            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxy=None)
+            self._http_client = httpx.AsyncClient(timeout=60.0, trust_env=False)
             self._is_remote = True
             logger.info(f"QMTService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
         else:
@@ -124,29 +125,25 @@ class QMTService:
         symbol: str
     ) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取指数分时数据"""
+        url = f"{self._remote_url}/api/v1/qmt/index/{name}"
         try:
-            import asyncio
             params = {"period": period, "start_time": start_time, "end_time": end_time, "count": count}
-            url = f"{self._remote_url}/api/v1/qmt/index/{name}"
-            
-            def _do_request():
-                return self._http_client.get(url, params=params)
-                
+
             resp = None
             last_err = None
             for attempt in range(5):
                 try:
-                    resp = await asyncio.to_thread(_do_request)
+                    resp = await self._http_client.get(url, params=params)
                     resp.raise_for_status()
                     break
                 except httpx.RequestError as e:
                     last_err = e
                     logger.warning(f"远程 QMT 请求失败 ({url})，重试 {attempt+1}/5: {e}")
                     await asyncio.sleep(5)
-            
+
             if resp is None and last_err is not None:
                 raise last_err
-                
+
             api_result = resp.json()
 
             if not api_result.get("success"):
@@ -240,29 +237,25 @@ class QMTService:
         display_name: str
     ) -> Dict[str, Any]:
         """通过 HTTP 调用远程 QMT API 获取 K 线数据"""
+        url = f"{self._remote_url}/api/v1/qmt/kline/{symbol}"
         try:
-            import asyncio
             params = {"period": period, "start_time": start_time, "end_time": end_time, "count": count}
-            url = f"{self._remote_url}/api/v1/qmt/kline/{symbol}"
-            
-            def _do_request():
-                return self._http_client.get(url, params=params)
-                
+
             resp = None
             last_err = None
             for attempt in range(5):
                 try:
-                    resp = await asyncio.to_thread(_do_request)
+                    resp = await self._http_client.get(url, params=params)
                     resp.raise_for_status()
                     break
                 except httpx.RequestError as e:
                     last_err = e
                     logger.warning(f"远程 QMT 请求失败 ({url})，重试 {attempt+1}/5: {e}")
                     await asyncio.sleep(5)
-            
+
             if resp is None and last_err is not None:
                 raise last_err
-                
+
             api_result = resp.json()
 
             if not api_result.get("success"):

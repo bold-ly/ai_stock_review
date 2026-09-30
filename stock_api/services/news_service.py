@@ -4,6 +4,7 @@
 """
 import sys
 import os
+import asyncio
 import jieba
 import logging
 import asyncmy
@@ -967,7 +968,7 @@ class NewsService:
 
         try:
             query_date = target_date.strftime("%Y%m%d")
-            df = ak.stock_zt_pool_em(date=query_date)
+            df = await asyncio.to_thread(ak.stock_zt_pool_em, date=query_date)
             if df is None or df.empty:
                 return []
 
@@ -1030,10 +1031,8 @@ class NewsService:
     async def _get_sector_fund_flow_rank(self) -> List[Dict[str, Any]]:
         """获取概念资金流排名"""
         import akshare as ak
-        import asyncio
-        loop = asyncio.get_event_loop()
         try:
-            df = await loop.run_in_executor(None, lambda: ak.stock_sector_fund_flow_rank(indicator="今日", sector_type="概念资金流"))
+            df = await asyncio.to_thread(ak.stock_sector_fund_flow_rank, indicator="今日", sector_type="概念资金流")
         except Exception as e:
             logger.error(f"获取概念资金流失败: {e}")
             return []
@@ -1114,7 +1113,7 @@ class NewsService:
         from stock_ai_system.get_zt_data import get_ztgc_today
         import pandas as pd
         try:
-            zt_df = get_ztgc_today(date=target_date.strftime("%Y%m%d"))
+            zt_df = await asyncio.to_thread(get_ztgc_today, date=target_date.strftime("%Y%m%d"))
         except Exception as e:
             logger.error(f"获取涨停池失败: {e}")
             zt_df = None

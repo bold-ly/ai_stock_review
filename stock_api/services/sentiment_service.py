@@ -50,7 +50,7 @@ class SentimentService:
         self._remote_url = remote_url.rstrip("/") if remote_url else ""
         self._http_client = None
         if self._remote_url:
-            self._http_client = httpx.Client(timeout=300.0, trust_env=False, proxy=None)
+            self._http_client = httpx.AsyncClient(timeout=60.0, trust_env=False)
             import logging
             logger = logging.getLogger(__name__)
             logger.info(f"SentimentService: 使用远程 QMT，服务器地址: {self._remote_url}")
@@ -64,7 +64,7 @@ class SentimentService:
 
     def _get_yesterday_limit_up_performance_qmt(self) -> Optional[Dict[str, Any]]:
         if self._remote_url:
-            return self._get_yesterday_limit_up_performance_remote()
+            raise RuntimeError("远程模式应通过 get_market_sentiment 中的 await 调用 _get_yesterday_limit_up_performance_remote")
 
         if xtdata is None:
             return None
@@ -130,7 +130,7 @@ class SentimentService:
             "yesterday_down_count": down_count
         }
 
-    def _get_yesterday_limit_up_performance_remote(self) -> Optional[Dict[str, Any]]:
+    async def _get_yesterday_limit_up_performance_remote(self) -> Optional[Dict[str, Any]]:
         """通过 HTTP 调用远程 QMT API 获取昨日涨停表现（优先从已预热好的缓存中读取）"""
         try:
             # 优先从 dashboard_cache 读取已预热好的市场核心指标
@@ -156,7 +156,7 @@ class SentimentService:
                     }
 
             url = f"{self._remote_url}/api/v1/qmt_market/metrics"
-            resp = self._http_client.get(url)
+            resp = await self._http_client.get(url)
             resp.raise_for_status()
             api_result = resp.json()
 
@@ -184,7 +184,7 @@ class SentimentService:
                 "yesterday_down_count": down_count
             }
 
-        except (httpx.RequestError, Exception) as e:
+        except Exception as e:
             import logging
             logger = logging.getLogger(__name__)
             logger.warning(f"远程 QMT 获取昨日涨停表现失败: {e}")
@@ -256,7 +256,10 @@ class SentimentService:
             result = await asyncio.to_thread(get_market_sentiment, retry_count)
             if result:
                 try:
-                    perf = await asyncio.to_thread(self._get_yesterday_limit_up_performance_qmt)
+                    if self._remote_url:
+                        perf = await self._get_yesterday_limit_up_performance_remote()
+                    else:
+                        perf = await asyncio.to_thread(self._get_yesterday_limit_up_performance_qmt)
                     if perf:
                         result.update(perf)
                         result['data_source'] = f"{result.get('data_source', '东方财富')}+QMT"
