@@ -23,7 +23,9 @@ class MarketDataAdapter:
     
     @classmethod
     def is_eastmoney_only(cls) -> bool:
-        return getattr(settings, "DATA_SOURCE_MODE", "auto") == "eastmoney_only"
+        mode = getattr(settings, "DATA_SOURCE_MODE", "standalone")
+        use_qmt = getattr(settings, "USE_QMT", False)
+        return (not use_qmt) or (mode in ("standalone", "eastmoney_only"))
 
     @classmethod
     def get_stock_list_in_sector(cls, sector_name: str) -> List[str]:
@@ -66,13 +68,18 @@ class MarketDataAdapter:
         qmt_format_ticks = {}
         for code, info in em_data.items():
             symbol = f"{code}.SH" if code.startswith(('6', '11')) else f"{code}.SZ"
+            if code.startswith(('8', '4', '92')):
+                symbol = f"{code}.BJ"
             qmt_format_ticks[symbol] = {
                 'lastPrice': info.get('price', 0.0),
                 'lastClose': info.get('preClose', 0.0),
+                'high': info.get('high', info.get('price', 0.0)),
+                'low': info.get('low', info.get('price', 0.0)),
+                'open': info.get('open', info.get('price', 0.0)),
                 'amount': info.get('amount', 0.0),
-                'volume': info.get('turnoverRate', 0.0), # 估算或借用字段
+                'volume': info.get('turnoverRate', 0.0),
                 'bidPrice': [info.get('price', 0.0)],
-                'bidVol': [0], 
+                'bidVol': [0],
                 'askPrice': [info.get('price', 0.0)],
                 'askVol': [0],
                 'em_name': info.get('name', '')

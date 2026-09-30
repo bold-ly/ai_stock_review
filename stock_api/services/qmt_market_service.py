@@ -37,8 +37,8 @@ class QMTMarketService:
             self._http_client = httpx.Client(timeout=60.0)
             logger.info(f"QMTMarketService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
         else:
-            if xtdata is None:
-                logger.warning("QMTMarketService: xtquant 不可用且未配置 QMT_SERVER_URL，QMT 全市场功能将不可用")
+            if xtdata is None or getattr(settings, "DATA_SOURCE_MODE", "") == "standalone":
+                logger.info("QMTMarketService: 使用免客户端独立模式 (公网金融数据源平替)")
             else:
                 logger.info("QMTMarketService: 使用本地 xtquant 模式")
                 try:
@@ -226,9 +226,25 @@ class QMTMarketService:
                 high_change_pct = (high_price - pre_close) / pre_close * 100 if pre_close > 0 else 0
 
                 if abs(change_pct) >= 4.0 or high_change_pct >= 4.0:
-                    detail = get_instrument_detail_cached(symbol)
+                    detail = get_instrument_detail_cached(symbol) if xtdata is not None else {}
                     up_stop = detail.get('UpStopPrice', 0)
                     down_stop = detail.get('DownStopPrice', 0)
+                    if not up_stop:
+                        # 独立计算涨跌停价（免 QMT 客户端依赖）
+                        code = symbol.split(".")[0]
+                        name = tick.get("em_name", "")
+                        is_st = "ST" in name or "*ST" in name
+                        if symbol.endswith(".BJ") or code.startswith(("4", "8", "920")):
+                            ratio = 0.30
+                        elif symbol.startswith("30") or code.startswith(("300", "301", "688")):
+                            ratio = 0.20
+                        elif is_st:
+                            ratio = 0.05
+                        else:
+                            ratio = 0.10
+                        up_stop = round(pre_close * (1 + ratio) + 0.0001, 2)
+                        down_stop = round(pre_close * (1 - ratio) + 0.0001, 2)
+
                     if up_stop:
                         is_limit_up = (last_price >= up_stop)
                         is_bomb = (not is_limit_up and high_price >= up_stop)
@@ -327,7 +343,10 @@ class QMTMarketService:
             }
             
             # 7. 保存到数据库
-            await self.db_manager.save_qmt_market_metrics(result['data'])
+            try:
+                await self.db_manager.save_qmt_market_metrics(result['data'])
+            except Exception as e:
+                logger.warning(f"保存市场指标到数据库失败: {e}")
             
             return result
 

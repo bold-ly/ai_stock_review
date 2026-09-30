@@ -41,15 +41,15 @@ class QMTService:
         if remote_url and not remote_url.startswith(("http://", "https://")):
             remote_url = "http://" + remote_url
         self._remote_url = remote_url.rstrip("/") if remote_url else ""
-        self._http_client = None
+        self._http_client = httpx.AsyncClient(timeout=15.0, trust_env=False)
+        self._is_remote = False
 
         if self._remote_url:
-            self._http_client = httpx.AsyncClient(timeout=60.0, trust_env=False)
             self._is_remote = True
             logger.info(f"QMTService: 使用远程模式，QMT 服务器地址: {self._remote_url}")
         else:
-            if xtdata is None:
-                logger.warning("QMTService: xtquant 不可用且未配置 QMT_SERVER_URL，QMT 功能将不可用")
+            if xtdata is None or getattr(settings, "DATA_SOURCE_MODE", "") == "standalone":
+                logger.info("QMTService: 使用免客户端独立模式 (公网金融数据源平替)")
             else:
                 logger.info("QMTService: 使用本地 xtquant 模式")
 
@@ -95,16 +95,23 @@ class QMTService:
         return await self.get_symbol_intraday(symbol, period, start_time, end_time, count, name.upper())
 
     async def get_pre_close(self, symbol: str) -> float:
-        """获取指定代码的昨收价"""
-        if self._remote_url:
-            # 如果是远程模式，可以通过特殊接口或者暂时返回 0.0，等需要时完善
-            return 0.0
-        
+        """获取指定代码的昨收价（优先腾讯财经直连，其次 xtdata 本地兜底）"""
+        try:
+            tc_code = self._to_tencent_symbol(symbol)
+            url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={tc_code}"
+            resp = await self._http_client.get(url)
+            if resp.status_code == 200:
+                result_json = resp.json()
+                qt_info = result_json.get("data", {}).get(tc_code, {}).get("qt", {}).get(tc_code, [])
+                if len(qt_info) > 4 and qt_info[4]:
+                    return float(qt_info[4])
+        except Exception as e:
+            logger.debug(f"腾讯行情获取昨收价失败 ({symbol}): {e}")
+
         if xtdata is None:
             return 0.0
-            
+
         try:
-            import asyncio
             def _fetch_tick():
                 return xtdata.get_full_tick([symbol])
             tick_data = await asyncio.to_thread(_fetch_tick)
@@ -112,7 +119,7 @@ class QMTService:
                 return float(tick_data[symbol].get('preClose', 0.0))
         except Exception as e:
             logger.warning(f"获取 {symbol} 昨收价失败: {e}")
-            
+
         return 0.0
 
     async def _get_index_intraday_remote(
@@ -281,6 +288,99 @@ class QMTService:
                 "total_count": 0
             }
 
+    @staticmethod
+    def _to_tencent_symbol(symbol: str) -> str:
+        s = symbol.upper().strip()
+        if s.endswith(".SH"):
+            return f"sh{s[:-3]}"
+        elif s.endswith(".SZ"):
+            return f"sz{s[:-3]}"
+        elif s.endswith(".BJ"):
+            return f"bj{s[:-3]}"
+        if s.startswith(("6", "9")):
+            return f"sh{s}"
+        elif s.startswith(("0", "3")):
+            return f"sz{s}"
+        elif s.startswith(("4", "8")):
+            return f"bj{s}"
+        return s.lower()
+
+    async def _fetch_symbol_intraday_tencent(self, symbol: str, display_name: str = "") -> Optional[Dict[str, Any]]:
+        """从腾讯财经行情接口获取 1 分钟分时行情（免 QMT 依赖）"""
+        tc_code = self._to_tencent_symbol(symbol)
+        url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={tc_code}"
+        try:
+            resp = await self._http_client.get(url)
+            if resp.status_code != 200:
+                return None
+            result_json = resp.json()
+            if result_json.get("code") != 0:
+                return None
+            
+            sub_data = result_json.get("data", {}).get(tc_code, {})
+            minute_block = sub_data.get("data", {})
+            trade_date_str = str(minute_block.get("date", datetime.now().strftime("%Y%m%d")))
+            try:
+                trade_date_obj = datetime.strptime(trade_date_str, "%Y%m%d").date()
+            except Exception:
+                trade_date_obj = datetime.now().date()
+
+            qt_info = sub_data.get("qt", {}).get(tc_code, [])
+            pre_close = 0.0
+            if len(qt_info) > 4 and qt_info[4]:
+                try:
+                    pre_close = float(qt_info[4])
+                except (ValueError, TypeError):
+                    pre_close = 0.0
+
+            raw_points = minute_block.get("data", [])
+            if not raw_points:
+                return None
+
+            data_list = []
+            prev_vol = 0
+            prev_amt = 0.0
+            for pt in raw_points:
+                parts = str(pt).strip().split(" ")
+                if len(parts) >= 2:
+                    hm = parts[0]
+                    try:
+                        time_obj = datetime.strptime(f"{trade_date_str}{hm}", "%Y%m%d%H%M")
+                    except Exception:
+                        time_obj = datetime.now()
+                    price = float(parts[1])
+                    cum_vol = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+                    cum_amt = float(parts[3]) if len(parts) > 3 else 0.0
+
+                    vol = max(0, cum_vol - prev_vol) if prev_vol > 0 else cum_vol
+                    amt = max(0.0, cum_amt - prev_amt) if prev_amt > 0 else cum_amt
+                    prev_vol = cum_vol
+                    prev_amt = cum_amt
+
+                    data_list.append({
+                        "time": time_obj,
+                        "open_price": price,
+                        "high_price": price,
+                        "low_price": price,
+                        "close_price": price,
+                        "volume": vol,
+                        "amount": amt
+                    })
+
+            return {
+                "success": True,
+                "message": f"成功获取 {symbol} 分时数据",
+                "data": data_list,
+                "index_name": display_name or symbol,
+                "symbol": symbol,
+                "trade_date": trade_date_obj,
+                "total_count": len(data_list),
+                "pre_close": pre_close
+            }
+        except Exception as e:
+            logger.warning(f"从腾讯财经解析分时数据异常 ({symbol}): {e}")
+            return None
+
     async def _get_symbol_intraday_local(
         self,
         symbol: str,
@@ -291,12 +391,21 @@ class QMTService:
         display_name: str = ""
     ) -> Dict[str, Any]:
         """
-        获取指定代码的分时数据（本地 xtquant 模式）
+        获取指定代码的分时数据（优先独立腾讯行情源，其次本地 xtquant 模式）
         """
+        # 1. 优先尝试腾讯直连分时行情引擎（免除 QMT 客户端强依赖）
+        try:
+            tc_res = await self._fetch_symbol_intraday_tencent(symbol, display_name)
+            if tc_res and tc_res.get("success") and len(tc_res.get("data", [])) > 0:
+                return tc_res
+        except Exception as e:
+            logger.warning(f"独立行情引擎获取 {symbol} 分时失败，回退尝试: {e}")
+
+        # 2. 本地 xtdata 兜底
         if xtdata is None:
             return {
                 "success": False,
-                "message": "xtquant 不可用，且未配置 QMT_SERVER_URL",
+                "message": f"行情源暂无数据且未连接本地 QMT: {symbol}",
                 "data": [],
                 "index_name": display_name or symbol,
                 "symbol": symbol,
@@ -304,7 +413,7 @@ class QMTService:
             }
 
         try:
-            logger.info(f"正在从 QMT 获取 {symbol} ({period}) 数据...")
+            logger.info(f"正在从本地 QMT 尝试获取 {symbol} ({period}) 数据...")
             
             import asyncio
             def _fetch_kline():
@@ -439,19 +548,26 @@ class QMTService:
         return await self._get_full_tick_local(symbols)
 
     async def _get_full_tick_local(self, symbols: List[str]) -> Dict[str, Any]:
-        if xtdata is None:
-            return {}
+        if xtdata is not None:
+            try:
+                def _fetch():
+                    for code in symbols:
+                        xtdata.subscribe_quote(code, period='tick', count=0, callback=None)
+                    import time
+                    time.sleep(0.3)
+                    return xtdata.get_full_tick(symbols)
+                ticks = await asyncio.to_thread(_fetch)
+                if ticks:
+                    return ticks
+            except Exception as e:
+                logger.warning(f"本地 xtdata 获取 full_tick 失败，转走适配器: {e}")
+
+        # 走 MarketDataAdapter 东方财富快照兜底（完全免 QMT 依赖）
         try:
-            import asyncio
-            def _fetch():
-                for code in symbols:
-                    xtdata.subscribe_quote(code, period='tick', count=0, callback=None)
-                import time
-                time.sleep(0.5)
-                return xtdata.get_full_tick(symbols)
-            return await asyncio.to_thread(_fetch)
+            from stock_ai_system.market_data_adapter import MarketDataAdapter
+            return await MarketDataAdapter.get_full_tick(symbols)
         except Exception as e:
-            logger.error(f"本地获取 full_tick 失败: {e}")
+            logger.error(f"MarketDataAdapter 获取 full_tick 失败: {e}")
             return {}
 
     async def _get_full_tick_remote(self, symbols: List[str]) -> Dict[str, Any]:

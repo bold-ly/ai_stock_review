@@ -716,35 +716,35 @@ async def _job_promotion_trend_refresh():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_qmt_stock_kline_daily():
-    """QMT 全市场快照：5200+ 只股票收盘价批量入库 + 800005 均价"""
+    """全市场快照：5200+ 只股票收盘价批量入库 + 800005 均价（独立行情引擎）"""
     now = datetime.now()
     if now.weekday() >= 5:
         return
     try:
-        from xtquant import xtdata
         from stock_ai_system.db_manager_async import get_async_db
-        logger.info("[定时] QMT 全市场日K: 获取收盘快照...")
+        from stock_ai_system.market_data_adapter import MarketDataAdapter
+        logger.info("[定时] 全市场日K: 获取收盘快照...")
 
-        def _fetch():
-            stocks = xtdata.get_stock_list_in_sector('沪深A股')
-            ticks = xtdata.get_full_tick(stocks)
-            code_rows = []
-            prices = []
-            today_str = now.strftime("%Y-%m-%d")
-            for code, t in (ticks or {}).items():
-                if not isinstance(t, dict): continue
-                lp = t.get('lastPrice', 0)
-                if not lp or lp <= 0: continue
-                prices.append(lp)
-                vol = int(t.get('volume', 0) or 0)
-                amt = float(t.get('amount', 0) or 0)
-                code_rows.append((code, today_str, round(lp,4), round(lp,4), round(lp,4), round(lp,4), vol, amt))
-            avg = round(sum(prices) / len(prices), 2) if prices else None
-            return code_rows, avg
+        ticks = await MarketDataAdapter.get_full_tick()
+        if not ticks:
+            logger.warning("[定时] 全市场日K: 无有效快照数据")
+            return
 
-        code_rows, avg_price = await asyncio.to_thread(_fetch)
+        code_rows = []
+        prices = []
+        today_str = now.strftime("%Y-%m-%d")
+        for code, t in ticks.items():
+            if not isinstance(t, dict): continue
+            lp = t.get('lastPrice', 0)
+            if not lp or lp <= 0: continue
+            prices.append(lp)
+            vol = int(t.get('volume', 0) or 0)
+            amt = float(t.get('amount', 0) or 0)
+            code_rows.append((code, today_str, round(lp,4), round(lp,4), round(lp,4), round(lp,4), vol, amt))
+        avg_price = round(sum(prices) / len(prices), 2) if prices else None
+
         if not code_rows:
-            logger.warning("[定时] QMT 全市场日K: 无有效数据")
+            logger.warning("[定时] 全市场日K: 无有效数据")
             return
 
         db = get_async_db()
@@ -854,33 +854,29 @@ async def _job_avg_price_refresh():
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%d")
 
-        # ── 方案1: QMT 全市场实时快照 ────────────────────────
+        # ── 方案1: 适配器获取全市场实时快照 ────────────────────────
         try:
-            logger.info("[定时] 尝试通过 QMT 获取全市场平均股价...")
-            from xtquant import xtdata
-
-            def _qmt_avg():
-                ticks = xtdata.get_full_tick(xtdata.get_stock_list_in_sector('沪深A股'))
-                prices = []
-                for t in (ticks or {}).values():
-                    lp = t.get('lastPrice', 0)
-                    if lp and lp > 0:
-                        prices.append(lp)
-                if not prices:
-                    return None
-                return round(sum(prices) / len(prices), 2)
-
-            avg = await asyncio.to_thread(_qmt_avg)
-            if avg and avg > 0:
-                from stock_ai_system.db_manager_async import get_async_db
-                time_label = now.strftime("%H:%M")
-                point = {"trade_date": now.date(), "time_point": time_label, "average_price": avg}
-                db = get_async_db()
-                await db.batch_update_avg_price([point])
-                logger.info(f"[定时] QMT 平均股价: {time_label} → {avg}")
-                return
+            logger.info("[定时] 尝试获取全市场实时平均股价...")
+            from stock_ai_system.market_data_adapter import MarketDataAdapter
+            adapter = MarketDataAdapter()
+            ticks = await adapter.get_full_tick()
+            prices = []
+            for t in (ticks or {}).values():
+                lp = t.get('lastPrice', 0)
+                if lp and lp > 0:
+                    prices.append(lp)
+            if prices:
+                avg = round(sum(prices) / len(prices), 2)
+                if avg and avg > 0:
+                    from stock_ai_system.db_manager_async import get_async_db
+                    time_label = now.strftime("%H:%M")
+                    point = {"trade_date": now.date(), "time_point": time_label, "average_price": avg}
+                    db = get_async_db()
+                    await db.batch_update_avg_price([point])
+                    logger.info(f"[定时] 实时平均股价: {time_label} → {avg}")
+                    return
         except Exception as e:
-            logger.warning(f"[定时] QMT 获取平均股价失败, 降级: {e}")
+            logger.warning(f"[定时] 获取实时平均股价失败, 降级: {e}")
 
         # ── 方案2: 降级 AKShare 800005 ────────────────────────
         logger.info("[定时] 降级使用 800005 分钟K线...")

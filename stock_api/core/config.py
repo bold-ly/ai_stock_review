@@ -40,6 +40,9 @@ class Settings(BaseSettings):
 
     # QMT 远程服务器地址（为空则使用本地 xtquant）
     QMT_SERVER_URL: str = ""
+    # 行情数据源模式：'standalone' (免客户端独立运行模式), 'qmt' (迅投QMT模式)
+    DATA_SOURCE_MODE: str = "standalone"
+    USE_QMT: bool = False
 
     # JWT 认证配置（必须通过 .env 设置 SECRET_KEY）
     SECRET_KEY: str = ""
