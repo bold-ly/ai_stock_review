@@ -2,6 +2,7 @@
 获取打板效应数据（异步版）
 数据来源: AKShare(昨日涨停池) + 东方财富全市场快照(今日行情)
 """
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
@@ -43,7 +44,10 @@ async def _fetch_yesterday_limit_up_pool(retry_count: int = 3) -> List[str]:
     logger.info("AKShare 拉取昨日涨停池...")
     for attempt in range(retry_count):
         try:
-            df = ak.stock_zt_pool_previous_em(date=yesterday)
+            df = await asyncio.wait_for(
+                asyncio.to_thread(ak.stock_zt_pool_previous_em, date=yesterday),
+                timeout=10.0
+            )
             if df is not None and not df.empty:
                 # 排除一字板: 首次涨停时间 == '09:25:00'
                 if "首次涨停时间" in df.columns:
@@ -53,7 +57,6 @@ async def _fetch_yesterday_limit_up_pool(retry_count: int = 3) -> List[str]:
                 return codes
         except Exception as e:
             if attempt < retry_count - 1:
-                import asyncio
                 await asyncio.sleep(2 * (attempt + 1))
             else:
                 logger.error(f"AKShare 获取昨日涨停池失败: {e}")

@@ -547,28 +547,28 @@ class QMTMarketService:
             
             total_volume = (sh_volume + sz_volume) / 1e8  # 亿元（实时逐股累加）
             
-            # 6. 获取北向资金 (回退至 akshare)
+            # 6. 获取北向资金 (回退至 akshare，使用工作线程并加硬超时保护)
             north_net = 0
             try:
                 from stock_ai_system.get_market_volume import get_northbound_funds
-                north_data = get_northbound_funds()
+                north_data = await asyncio.wait_for(asyncio.to_thread(get_northbound_funds), timeout=5.0)
                 north_net = north_data.get('north_net', 0)
-            except:
-                pass
+            except Exception as e:
+                logger.debug(f"获取北向资金失败或超时: {e}")
             north_net = to_float(north_net, 0.0)
             
-            # 7. 获取主力资金 (回退至 akshare)
+            # 7. 获取主力资金 (回退至 akshare，使用工作线程并加硬超时保护)
             main_net = 0
             try:
                 from stock_ai_system.get_market_volume import get_main_funds
-                main_data = get_main_funds()
+                main_data = await asyncio.wait_for(asyncio.to_thread(get_main_funds), timeout=5.0)
                 main_net = main_data.get('main_net', 0)
                 # 修复单位问题：如果 main_net 绝对值巨大，说明是元，转为亿
                 main_net = to_float(main_net, 0.0)
                 if abs(main_net) > 1000000:
                     main_net = main_net / 1e8
-            except:
-                pass
+            except Exception as e:
+                logger.debug(f"获取主力资金失败或超时: {e}")
             main_net = to_float(main_net, 0.0)
             
             # 8. 通过 QMT 获取最近 30 个交易日的成交额（沪市/深市/合计，独立模式跳过）

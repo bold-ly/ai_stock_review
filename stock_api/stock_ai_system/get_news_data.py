@@ -47,13 +47,13 @@ def _safe_str(val) -> str:
 
 
 async def _fetch_with_retry(fetch_fn, retry_count: int = 3) -> List[Dict[str, Any]]:
-    """通用重试获取逻辑"""
+    """通用重试获取逻辑（工作线程池卸载 + 10s硬超时保护）"""
     for attempt in range(retry_count):
         try:
             if attempt > 0:
                 await asyncio.sleep(attempt * 2)
             await _anti_crawler_delay()
-            result = fetch_fn()
+            result = await asyncio.wait_for(asyncio.to_thread(fetch_fn), timeout=10.0)
             if result is not None:
                 return result
         except Exception as e:
@@ -285,7 +285,7 @@ async def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) ->
     返回:
         list: 新闻列表
     """
-    import requests
+    import httpx
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -296,149 +296,145 @@ async def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) ->
     all_news = []
     seen_ids = set()
 
-    async def _safe_get_lives(channel: str, label: str) -> list:
-        """获取7x24快讯"""
-        print(f"  正在获取{label} [lives/{channel}]...")
-        items = []
-        cursor = 0
-        page = 0
-        while len(items) < max_items:
-            page += 1
+    async with httpx.AsyncClient(headers=headers, timeout=4.0, trust_env=False, verify=False) as client:
+        async def _safe_get_lives(channel: str, label: str) -> list:
+            """获取7x24快讯 (异步非阻塞)"""
+            print(f"  正在获取{label} [lives/{channel}]...")
+            items = []
+            cursor = 0
+            page = 0
+            while len(items) < max_items:
+                page += 1
+                url = (
+                    f"https://api-prod.wallstreetcn.com/apiv1/content/lives"
+                    f"?channel={channel}&client=pc&cursor={cursor}&limit=50"
+                )
+                for attempt in range(retry_count):
+                    try:
+                        if attempt > 0:
+                            await asyncio.sleep(attempt * 1.5)
+                        await _anti_crawler_delay()
+                        r = await client.get(url)
+                        if r.status_code == 200:
+                            data = r.json()
+                            if data.get("code") == 20000:
+                                page_items = data["data"].get("items", [])
+                                for it in page_items:
+                                    nid = it.get("id")
+                                    if nid in seen_ids:
+                                        continue
+                                    seen_ids.add(nid)
+                                    title = _safe_str(it.get("title", "")).strip()
+                                    content_text = _safe_str(it.get("content_text", ""))
+                                    if not title:
+                                        title = content_text[:50] + ("..." if len(content_text) > 50 else "")
+                                    if not title:
+                                        continue
+                                    ts = it.get("display_time", 0)
+                                    pub_time = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else ""
+                                    items.append({
+                                        "title": title,
+                                        "content": content_text,
+                                        "source": f"华尔街见闻·快讯",
+                                        "publish_time": pub_time,
+                                        "url": f"https://wallstreetcn.com/lives/{nid}" if nid else "",
+                                    })
+                                next_cursor = data["data"].get("next_cursor", 0)
+                                if not next_cursor or next_cursor == cursor or not page_items:
+                                    print(f"    {label} 获取完成，共 {len(items)} 条 (已翻 {page} 页)")
+                                    return items
+                                cursor = next_cursor
+                                break
+                            else:
+                                print(f"    {label} API返回异常: {data.get('message')}")
+                                return items
+                    except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError) as e:
+                        print(f"    {label} 网络不可达/超时，快速熔断跳过: {e}")
+                        return items
+                    except Exception as e:
+                        if attempt < retry_count - 1:
+                            await asyncio.sleep(1.5)
+                        else:
+                            print(f"    {label} 获取失败 (第{page}页): {e}")
+                            return items
+            print(f"    {label} 获取完成，共 {len(items)} 条 (已达上限)")
+            return items
+
+        async def _safe_get_articles(category: str, label: str) -> list:
+            """获取资讯文章（单次异步请求，不支持游标翻页）"""
+            print(f"  正在获取{label} [articles/{category}]...")
+            items = []
             url = (
-                f"https://api-prod.wallstreetcn.com/apiv1/content/lives"
-                f"?channel={channel}&client=pc&cursor={cursor}&limit=50"
+                f"https://api-prod.wallstreetcn.com/apiv1/content/articles"
+                f"?category={category}&limit=50&platform=wscn-platform"
             )
             for attempt in range(retry_count):
                 try:
                     if attempt > 0:
-                        await asyncio.sleep(attempt * 2)
+                        await asyncio.sleep(attempt * 1.5)
                     await _anti_crawler_delay()
-                    r = requests.get(url, headers=headers, timeout=30)
-                    r.encoding = "utf-8"
-                    data = r.json()
-                    if data.get("code") == 20000:
-                        page_items = data["data"].get("items", [])
-                        for it in page_items:
-                            nid = it.get("id")
-                            if nid in seen_ids:
-                                continue
-                            seen_ids.add(nid)
-                            title = _safe_str(it.get("title", "")).strip()
-                            content_text = _safe_str(it.get("content_text", ""))
-                            if not title:
-                                title = content_text[:50] + ("..." if len(content_text) > 50 else "")
-                            if not title:
-                                continue
-                            ts = it.get("display_time", 0)
-                            pub_time = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else ""
-                            items.append({
-                                "title": title,
-                                "content": content_text,
-                                "source": f"华尔街见闻·快讯",
-                                "publish_time": pub_time,
-                                "url": f"https://wallstreetcn.com/lives/{nid}" if nid else "",
-                            })
-                        next_cursor = data["data"].get("next_cursor", 0)
-                        if not next_cursor or next_cursor == cursor or not page_items:
-                            print(f"    {label} 获取完成，共 {len(items)} 条 (已翻 {page} 页)")
+                    r = await client.get(url)
+                    if r.status_code == 200:
+                        data = r.json()
+                        if data.get("code") == 20000:
+                            raw = data.get("data")
+                            if isinstance(raw, str):
+                                try:
+                                    import json
+                                    raw = json.loads(raw)
+                                except Exception:
+                                    print(f"    {label} data字段JSON解析失败, 原始内容前200字符: {raw[:200]}")
+                                    return items
+                            if isinstance(raw, list):
+                                page_items = raw
+                            elif isinstance(raw, dict):
+                                page_items = raw.get("items", [])
+                            else:
+                                print(f"    {label} 返回数据格式异常: {type(raw)}")
+                                return items
+                            for it in page_items:
+                                nid = it.get("id")
+                                if nid in seen_ids:
+                                    continue
+                                seen_ids.add(nid)
+                                title = _safe_str(it.get("title", "")).strip()
+                                if not title:
+                                    continue
+                                ts = it.get("display_time", 0)
+                                pub_time = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else ""
+                                items.append({
+                                    "title": title,
+                                    "content": _safe_str(it.get("content_short", "")),
+                                    "source": "华尔街见闻·资讯",
+                                    "publish_time": pub_time,
+                                    "url": _safe_str(it.get("uri", "")),
+                                })
+                            print(f"    {label} 获取完成，共 {len(items)} 条")
                             return items
-                        cursor = next_cursor
-                        break
-                    else:
-                        print(f"    {label} API返回异常: {data.get('message')}")
-                        return items
+                        else:
+                            print(f"    {label} API返回异常: {data.get('message')}")
+                            return items
+                except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError) as e:
+                    print(f"    {label} 网络不可达/超时，快速熔断跳过: {e}")
+                    return items
                 except Exception as e:
                     if attempt < retry_count - 1:
-                        await asyncio.sleep(2)
+                        await asyncio.sleep(1.5)
                     else:
-                        print(f"    {label} 获取失败 (第{page}页): {e}")
-                        return items
-        print(f"    {label} 获取完成，共 {len(items)} 条 (已达上限)")
-        return items
+                        print(f"    {label} 获取失败: {e}")
+            return items
 
-    async def _safe_get_articles(category: str, label: str) -> list:
-        """获取资讯文章（单次请求，不支持游标翻页）"""
-        print(f"  正在获取{label} [articles/{category}]...")
-        items = []
-        url = (
-            f"https://api-prod.wallstreetcn.com/apiv1/content/articles"
-            f"?category={category}&limit=50&platform=wscn-platform"
+        # 并发执行快讯与文章抓取
+        results = await asyncio.gather(
+            _safe_get_lives("global-channel", "华尔街见闻·全球快讯"),
+            _safe_get_lives("a-stock-channel", "华尔街见闻·A股快讯"),
+            _safe_get_articles("global", "华尔街见闻·全球资讯"),
+            _safe_get_articles("shares", "华尔街见闻·A股资讯"),
+            return_exceptions=True
         )
-        for attempt in range(retry_count):
-            try:
-                if attempt > 0:
-                    await asyncio.sleep(attempt * 2)
-                await _anti_crawler_delay()
-                r = requests.get(url, headers=headers, timeout=30)
-                r.encoding = "utf-8"
-                data = r.json()
-                if data.get("code") == 20000:
-                    raw = data.get("data")
-                    # data字段可能是嵌套JSON字符串，尝试二次解析
-                    if isinstance(raw, str):
-                        try:
-                            import json
-                            raw = json.loads(raw)
-                        except Exception:
-                            print(f"    {label} data字段JSON解析失败, 原始内容前200字符: {raw[:200]}")
-                            return items
-                    if isinstance(raw, list):
-                        page_items = raw
-                    elif isinstance(raw, dict):
-                        page_items = raw.get("items", [])
-                    else:
-                        print(f"    {label} 返回数据格式异常: {type(raw)}")
-                        return items
-                    for it in page_items:
-                        nid = it.get("id")
-                        if nid in seen_ids:
-                            continue
-                        seen_ids.add(nid)
-                        title = _safe_str(it.get("title", "")).strip()
-                        if not title:
-                            continue
-                        ts = it.get("display_time", 0)
-                        pub_time = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else ""
-                        items.append({
-                            "title": title,
-                            "content": _safe_str(it.get("content_short", "")),
-                            "source": "华尔街见闻·资讯",
-                            "publish_time": pub_time,
-                            "url": _safe_str(it.get("uri", "")),
-                        })
-                    print(f"    {label} 获取完成，共 {len(items)} 条")
-                    return items
-                else:
-                    print(f"    {label} API返回异常: {data.get('message')}")
-                    return items
-            except Exception as e:
-                if attempt < retry_count - 1:
-                    await asyncio.sleep(2)
-                else:
-                    print(f"    {label} 获取失败: {e}")
-        return items
-
-    # 1. 7x24快讯：A股 + 全球
-    try:
-        all_news.extend(await _safe_get_lives("global-channel", "华尔街见闻·全球快讯"))
-    except Exception as e:
-        print(f"  获取华尔街见闻全球快讯失败: {e}")
-
-    try:
-        all_news.extend(await _safe_get_lives("a-stock-channel", "华尔街见闻·A股快讯"))
-    except Exception as e:
-        print(f"  获取华尔街见闻A股快讯失败: {e}")
-
-    # 2. 资讯文章：A股 + 全球
-    try:
-        all_news.extend(await _safe_get_articles("global", "华尔街见闻·全球资讯"))
-    except Exception as e:
-        print(f"  获取华尔街见闻全球资讯失败: {e}")
-
-    try:
-        all_news.extend(await _safe_get_articles("shares", "华尔街见闻·A股资讯"))
-    except Exception as e:
-        print(f"  获取华尔街见闻A股资讯失败: {e}")
+        for res in results:
+            if isinstance(res, list):
+                all_news.extend(res)
 
     print(f"  华尔街见闻共获取 {len(all_news)} 条新闻")
     return all_news

@@ -393,12 +393,11 @@ class IntradayService:
             
             # 添加延迟避免请求过快
             if i > 0:
-                import time
-                time.sleep(1)
+                await asyncio.sleep(0.3)
             
             # 根据是否指定日期选择不同的获取方法
             if target_date:
-                result = self.get_single_intraday_data(em_code, name, target_date)
+                result = await asyncio.to_thread(self.get_single_intraday_data, em_code, name, target_date)
             else:
                 result = await self.get_intraday_data_with_fallback_service(em_code, name, max_days_back)
             

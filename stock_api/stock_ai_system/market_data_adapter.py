@@ -62,8 +62,8 @@ class MarketDataAdapter:
 
         # 东方财富兜底
         logger.info("触发东方财富快照兜底机制...")
-        from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot
-        em_data = await fetch_all_stocks_snapshot()
+        from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
+        em_data = await fetch_all_stocks_snapshot_cached(force_refresh=False, ttl_seconds=60)
         
         qmt_format_ticks = {}
         for code, info in em_data.items():

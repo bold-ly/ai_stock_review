@@ -135,11 +135,12 @@ async def _job_ths_hot_crawler():
         db = get_async_db()
         crawler = THSHotCrawler(db)
         
-        # 抓取并保存 hour 热点
-        await crawler.fetch_and_save_data('hour')
-        
-        # 抓取并保存 day 热点
-        await crawler.fetch_and_save_data('day')
+        # 抓取并保存 hour 和 day 热点（并发执行）
+        await asyncio.gather(
+            crawler.fetch_and_save_data('hour'),
+            crawler.fetch_and_save_data('day'),
+            return_exceptions=True
+        )
         
         logger.info("[定时] 同花顺热点数据抓取任务完成")
     except Exception as e:
@@ -365,12 +366,9 @@ async def _job_listed_stat_aggregate():
         from services.listed_stat_service import get_listed_stat_charts
         today = datetime.now().strftime("%Y-%m-%d")
         
-        for days in [5, 10, 30]:
-            logger.info(f"[定时] 预热上榜统计, days={days}")
-            # get_listed_stat_charts 内部会自动保存 charts 和 list 数据
-            await get_listed_stat_charts(date=today, days=days, force_refresh=True)
-            import asyncio
-            await asyncio.sleep(1)
+        # 并发预热 5, 10, 30 天上榜统计
+        tasks = [get_listed_stat_charts(date=today, days=days, force_refresh=True) for days in [5, 10, 30]]
+        await asyncio.gather(*tasks, return_exceptions=True)
             
         logger.info("[定时] 上榜统计缓存数据预热完成")
     except Exception as e:
@@ -447,20 +445,16 @@ async def _job_hot_money_refresh():
         from datetime import datetime
         today = datetime.now().strftime("%Y-%m-%d")
         
-        # 预热游资去向（调用 Router 内部共享缓存锁的方法）
+        # 预热游资去向与龙虎榜（并发触发）
         from api.routes.fund_direction import get_hot_money_direction_stats, get_hot_money_direction_sectors
-        # 由于我们不关心 Response 模型，只关心触发缓存，直接 await 即可
-        try: await get_hot_money_direction_stats(date=today, days=10)
-        except Exception: pass
-        try: await get_hot_money_direction_sectors(date=today, days=10)
-        except Exception: pass
-
-        # 预热龙虎榜
         from api.routes.lhb_yyb import get_hot_money_list, get_hot_money_stat_list
-        try: await get_hot_money_list(date=today, keyword=None)
-        except Exception: pass
-        try: await get_hot_money_stat_list(date=today, days=10)
-        except Exception: pass
+        await asyncio.gather(
+            get_hot_money_direction_stats(date=today, days=10),
+            get_hot_money_direction_sectors(date=today, days=10),
+            get_hot_money_list(date=today, keyword=None),
+            get_hot_money_stat_list(date=today, days=10),
+            return_exceptions=True
+        )
 
         logger.info("[定时] 游资去向与龙虎榜刷新完成")
     except Exception as e:
@@ -784,8 +778,10 @@ async def _job_qmt_intraday_refresh():
         from services.qmt_service import QMTService
         qmt_svc = QMTService()
         indices = ["sh", "sz", "cyb", "kc50"]
-        for idx in indices:
-            await qmt_svc.get_index_intraday(name=idx, period="1m", count=240)
+        await asyncio.gather(*[
+            qmt_svc.get_index_intraday(name=idx, period="1m", count=240)
+            for idx in indices
+        ], return_exceptions=True)
         logger.info("[定时] 大盘分时数据(QMT)刷新完成")
     except Exception as e:
         logger.error(f"[定时] 刷新大盘分时数据(QMT)失败: {e}")

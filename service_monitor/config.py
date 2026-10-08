@@ -16,8 +16,8 @@ class MonitorConfig:
     # 监控目标配置
     TARGET_URL: str = os.getenv("TARGET_URL", "http://192.168.2.117:8007/health")
     CHECK_INTERVAL_SECONDS: int = int(os.getenv("CHECK_INTERVAL_SECONDS", "30"))
-    TIMEOUT_SECONDS: float = float(os.getenv("TIMEOUT_SECONDS", "5.0"))
-    FAIL_THRESHOLD: int = int(os.getenv("FAIL_THRESHOLD", "2"))
+    TIMEOUT_SECONDS: float = float(os.getenv("TIMEOUT_SECONDS", "10.0"))
+    FAIL_THRESHOLD: int = int(os.getenv("FAIL_THRESHOLD", "3"))
     REPEAT_ALERT_MINUTES: int = int(os.getenv("REPEAT_ALERT_MINUTES", "30"))
 
     # 企业微信自建应用配置

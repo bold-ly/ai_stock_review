@@ -186,10 +186,10 @@ async def lifespan(app: FastAPI):
                 if now.minute == 0 and 9 <= now.hour <= 15:
                     current_run = now.strftime("%Y-%m-%d %H")
                     if last_run_time != current_run:
+                        last_run_time = current_run
                         try:
                             logger.info(f"到达指定时间({current_run})，触发定时 AI 新闻分析...")
                             await news_service_instance.generate_daily_ai_report()
-                            last_run_time = current_run
                         except Exception as e:
                             logger.error(f"AI新闻定时任务执行失败: {e}")
                 # 间隔 30 秒检查一次

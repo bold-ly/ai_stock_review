@@ -1247,32 +1247,22 @@ class NewsService:
         if end_date is None:
             end_date = datetime.now().date()
 
+        dates = [end_date - timedelta(days=i) for i in range(days - 1, -1, -1)]
+        tasks = [self.db_manager.get_daily_sentiment_stats(d) for d in dates]
+        stats_results = await asyncio.gather(*tasks, return_exceptions=True)
+
         trend = []
-        for i in range(days - 1, -1, -1):
-            check_date = end_date - timedelta(days=i)
-            try:
-                # 始终从 news_list 表实时聚合统计（数据源的真实值）
-                day_stats = await self.db_manager.get_daily_sentiment_stats(check_date)
-                if day_stats and day_stats.get("total_count", 0) > 0:
-                    trend.append({
-                        "date": check_date.strftime("%Y-%m-%d"),
-                        "positive_count": day_stats["positive_count"],
-                        "neutral_count": day_stats["neutral_count"],
-                        "negative_count": day_stats["negative_count"],
-                        "total_count": day_stats["total_count"],
-                        "avg_sentiment_score": day_stats.get("avg_sentiment_score", 0.0),
-                    })
-                else:
-                    trend.append({
-                        "date": check_date.strftime("%Y-%m-%d"),
-                        "positive_count": 0,
-                        "neutral_count": 0,
-                        "negative_count": 0,
-                        "total_count": 0,
-                        "avg_sentiment_score": 0.0,
-                    })
-            except Exception as e:
-                logger.warning(f"获取 {check_date} 情绪趋势失败: {e}")
+        for check_date, day_stats in zip(dates, stats_results):
+            if isinstance(day_stats, dict) and day_stats.get("total_count", 0) > 0:
+                trend.append({
+                    "date": check_date.strftime("%Y-%m-%d"),
+                    "positive_count": day_stats.get("positive_count", 0),
+                    "neutral_count": day_stats.get("neutral_count", 0),
+                    "negative_count": day_stats.get("negative_count", 0),
+                    "total_count": day_stats.get("total_count", 0),
+                    "avg_sentiment_score": day_stats.get("avg_sentiment_score", 0.0),
+                })
+            else:
                 trend.append({
                     "date": check_date.strftime("%Y-%m-%d"),
                     "positive_count": 0,

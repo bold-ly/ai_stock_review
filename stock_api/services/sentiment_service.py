@@ -442,17 +442,14 @@ class SentimentService:
         return calculate_sentiment_score(limit_up_count, continuous_board_rate, yesterday_change, bomb_rate)
     
     async def get_sentiment_from_db(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
-        """从数据库获取情绪数据"""
-        data = await self.db_manager.get_market_sentiment(trade_date)
-        if data:
-            try:
-                timeseries = await self.db_manager.get_limit_timeseries(trade_date)
-                data['timeseries_data'] = timeseries or []
-            except Exception as e:
-                import logging
-                logging.getLogger(__name__).warning(f"获取分时数据失败: {e}")
-                data['timeseries_data'] = []
-        return data
+        """从数据库获取情绪数据 (并发拉取 sentiment 和 timeseries)"""
+        sentiment_task = self.db_manager.get_market_sentiment(trade_date)
+        timeseries_task = self.db_manager.get_limit_timeseries(trade_date)
+        data, timeseries = await asyncio.gather(sentiment_task, timeseries_task, return_exceptions=True)
+        if isinstance(data, dict) and data:
+            data['timeseries_data'] = timeseries if isinstance(timeseries, list) else []
+            return data
+        return None
 
     async def get_sentiment_cycle(self, start_date: str, end_date: str) -> list:
         """

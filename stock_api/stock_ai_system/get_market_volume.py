@@ -222,7 +222,7 @@ def get_main_funds(retry_count: int = 3):
         for attempt in range(retry_count):
             try:
                 url = "https://push2.eastmoney.com/api/qt/stock/fflow/kline/get"
-                resp = requests.get(url, params=params, headers=headers, timeout=8)
+                resp = requests.get(url, params=params, headers=headers, timeout=4)
                 if resp.status_code == 200:
                     j = resp.json()
                     klines = j.get("data", {}).get("klines", [])
@@ -250,7 +250,7 @@ def get_main_funds(retry_count: int = 3):
                                 'small_net': round(small_net_yuan / 1e8, 2)
                             }
             except Exception as e:
-                time.sleep(0.3)
+                time.sleep(0.1)
                 continue
 
     # 策略 2: 回退至 AKShare
