@@ -19,7 +19,7 @@ logger = logging.getLogger("AlignChainKG")
 async def align_companies(db: AsyncDatabaseManager):
     """Filter out delisted or invalid companies by aligning with latest A-share list."""
     logger.info("Fetching latest A-share list from AKShare...")
-    df = ak.stock_info_a_code_name()
+    df = await asyncio.wait_for(asyncio.to_thread(ak.stock_info_a_code_name), timeout=30.0)
     active_codes = df['code'].tolist()
     logger.info(f"Retrieved {len(active_codes)} active A-share codes.")
 

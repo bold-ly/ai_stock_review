@@ -1,12 +1,14 @@
 .idea/
 .vscode/
 .obsidian/
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/prevent-eventloop-blocking/
+!.agents/rules/
 test.py
 .clinerules
 .codegraph/.gitignore
-# Comet / Superpowers skills
-.agents/
 .claude/
 docs/superpowers/
 node_modules/
