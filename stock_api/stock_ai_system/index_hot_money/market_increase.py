@@ -14,7 +14,11 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, List, Any
 
-from xtquant import xtdata
+try:
+    from xtquant import xtdata
+except Exception:
+    xtdata = None
+
 from stock_ai_system.eastmoney_api import (
     fetch_all_stocks_snapshot_cached,
     fetch_stocks_fund_flow_batch,
@@ -150,17 +154,21 @@ async def build_market_increase_cache(date_str: str, days: int, db_manager):
     qmt_codes = [_to_qmt_code(c) for c in candidates]
     logger.info(f"下载 QMT 个股历史数据: {len(qmt_codes)} 只")
     
-    for c in qmt_codes:
-        xtdata.download_history_data(c, period='1d', start_time=qmt_start)
-        
-    qmt_kline_data = xtdata.get_market_data_ex(
-        field_list=[], 
-        stock_list=qmt_codes, 
-        period='1d', 
-        start_time=qmt_start,
-        end_time=qmt_end,
-        dividend_type='front'
-    )
+    if xtdata is None:
+        logger.warning("未检测到本地 xtquant 模块，跳过 QMT 行情计算")
+        qmt_kline_data = {}
+    else:
+        for c in qmt_codes:
+            xtdata.download_history_data(c, period='1d', start_time=qmt_start)
+            
+        qmt_kline_data = xtdata.get_market_data_ex(
+            field_list=[], 
+            stock_list=qmt_codes, 
+            period='1d', 
+            start_time=qmt_start,
+            end_time=qmt_end,
+            dividend_type='front'
+        )
     
     # 东方财富资金流保持不变
     fund_flow_data = await fetch_stocks_fund_flow_batch(candidates, max_workers=5)

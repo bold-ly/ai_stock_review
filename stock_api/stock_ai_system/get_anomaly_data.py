@@ -11,7 +11,11 @@ from datetime import datetime, timedelta
 
 import akshare as ak
 import pandas as pd
-from xtquant import xtdata
+try:
+    from xtquant import xtdata
+except Exception:
+    xtdata = None
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -339,6 +343,10 @@ def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
         qmt_idx = _to_qmt_index(_get_benchmark_index(code))
         code_map[qmt_code] = r
         idx_set.add(qmt_idx)
+
+    if xtdata is None:
+        logger.warning("未检测到本地 xtquant 模块，跳过严重偏离监控卡片构建")
+        return []
 
     all_qmt_codes = list(code_map.keys()) + list(idx_set)
     logger.info(f"下载 QMT 历史数据: {all_qmt_codes}")
