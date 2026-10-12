@@ -92,7 +92,7 @@ const menuConfig = [
       { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
     ],
   },
-  { id: 'member-center', label: '会员', path: '/member-center', icon: 'UserFilled' }
+  // { id: 'member-center', label: '会员', path: '/member-center', icon: 'UserFilled' }
 ]
 
 const collapsed = ref(false)

@@ -621,6 +621,22 @@ class QMTMarketService:
                 except Exception:
                     pass
 
+            # 独立模式或 QMT 无历史趋势时，从数据库获取成交额趋势兜底
+            if not trend_data_raw:
+                try:
+                    db_trends = await self.db_manager._get_volume_trend_from_market(days=30)
+                    for item in db_trends:
+                        t_d = str(item.get("date", ""))
+                        if t_d:
+                            trend_data_raw.append({
+                                "date": t_d,
+                                "sh_volume": round(float(item.get("sh_volume", 0)), 2),
+                                "sz_volume": round(float(item.get("sz_volume", 0)), 2),
+                                "total_volume": round(float(item.get("total_volume", 0)), 2)
+                            })
+                except Exception as e:
+                    logger.warning(f"从数据库获取历史成交额趋势兜底失败: {e}")
+
             if trend_data_raw:
                 ref_total = max((to_float(x.get("total_volume", 0.0), 0.0) for x in trend_data_raw if to_float(x.get("total_volume", 0.0), 0.0) > 0), default=0.0)
                 if ref_total > 0 and total_volume > ref_total * 3 and total_volume > 20000:
@@ -643,10 +659,9 @@ class QMTMarketService:
                 else:
                     yesterday_volume = trend_data_raw[-1].get('total_volume', 0)
             
-            # 如果趋势数据中没拿到，再尝试从数据库兜底
+            # 如果趋势数据中没拿到，再尝试从数据库上一交易日兜底
             if yesterday_volume <= 0:
                 try:
-                    # 获取上一交易日
                     from stock_ai_system.trading_utils import get_latest_trading_day
                     prev_trading_day = get_latest_trading_day(before_days=1)
                     yesterday_data = await self.db_manager.get_market_volume_data(trade_date=prev_trading_day)
@@ -654,6 +669,22 @@ class QMTMarketService:
                         yesterday_volume = yesterday_data.get('total_volume', 0)
                 except Exception as e:
                     logger.warning(f"从数据库获取昨日成交额失败: {e}")
+
+            # 再次兜底：从 market_volume_data 取今天之前最近一条有效总成交额
+            if yesterday_volume <= 0:
+                try:
+                    today_dt = datetime.now().date()
+                    async with self.db_manager.pool.acquire() as conn:
+                        async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                            await cursor.execute(
+                                "SELECT total_volume FROM market_volume_data WHERE trade_date < %s AND total_volume > 0 ORDER BY trade_date DESC, trade_time DESC LIMIT 1",
+                                (today_dt,)
+                            )
+                            row = await cursor.fetchone()
+                            if row and row.get('total_volume'):
+                                yesterday_volume = float(row['total_volume'])
+                except Exception as e:
+                    logger.warning(f"从历史有效成交额记录兜底获取昨日成交额失败: {e}")
             
             # 5. 计算变化量
             volume_change = total_volume - yesterday_volume if yesterday_volume > 0 else 0

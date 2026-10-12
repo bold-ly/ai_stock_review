@@ -177,44 +177,71 @@ async def get_intraday_by_code(
         
         index_name = index_mapping[index_code]
         # ==========================================
-        # 修改后：统一走本地数据库，依赖后台定时拉取更新
+        # 1. 优先查本地数据库当日分时数据
         # ==========================================
         result = None
         data_source = "数据库"
         is_from_db = True
+        today_date = date.today()
         
         db_manager = qmt_service.db_manager
         
-        # 1. 优先从 qmt_intraday_data 表读取
         qmt_symbol = qmt_mapping.get(index_code, "")
-        if qmt_symbol:
-            qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "")
+        qmt_symbol_full = qmt_service.INDEX_MAP.get(qmt_symbol, "") if qmt_symbol else ""
+
+        # 尝试查数据库中最新分时数据
+        if qmt_symbol_full:
+            db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full)
+            # 如果数据库中确实是今天的数据，直接使用
+            if db_df is not None and not db_df.empty and db_date == today_date:
+                result = intraday_service._convert_dataframe_to_response(
+                    db_df, index_name, db_date, from_db=True,
+                    is_historical=False
+                )
+                data_source = "数据库(QMT)"
+
+        # ==========================================
+        # 2. 如果今天是工作日且数据库中尚无今日数据，主动触发一次实时拉取（内部会自动落库）
+        # ==========================================
+        if not result and qmt_symbol and today_date.weekday() < 5:
+            try:
+                live_res = await qmt_service.get_index_intraday(name=qmt_symbol, period="1m", count=240)
+                if live_res and live_res.get("success") and live_res.get("data"):
+                    result = live_res
+                    data_source = "实时引擎(QMT/Tencent)"
+                    is_from_db = False
+            except Exception as e:
+                logger.warning(f"主动触发拉取实时分时失败 ({index_name}): {e}")
+
+        # ==========================================
+        # 3. 若实时未取到（如非交易日、周末或接口异常），再回退读取最近历史交易日数据
+        # ==========================================
+        if not result:
             if qmt_symbol_full:
                 db_df, db_date = await db_manager.get_qmt_intraday_data(qmt_symbol_full)
                 if db_df is not None and not db_df.empty:
                     result = intraday_service._convert_dataframe_to_response(
                         db_df, index_name, db_date, from_db=True,
-                        is_historical=(db_date != date.today())
+                        is_historical=(db_date != today_date)
                     )
-                    data_source = "数据库(QMT)"
+                    data_source = "数据库(QMT历史)"
 
-        # 2. qmt_intraday_data 无数据，再查 index_intraday_data 表
-        if not result:
-            db_df, db_date = await _get_intraday_from_index_table(db_manager, index_name)
-            if db_df is not None and not db_date is None:
-                result = intraday_service._convert_dataframe_to_response(
-                    db_df, index_name, db_date, from_db=True,
-                    is_historical=(db_date != date.today())
-                )
-                data_source = "数据库"
-                
-        # 3. 两张表都没有数据，说明定时任务未启动且表空，构造一个空的合法结构返回
+            if not result:
+                db_df, db_date = await _get_intraday_from_index_table(db_manager, index_name)
+                if db_df is not None and not db_date is None:
+                    result = intraday_service._convert_dataframe_to_response(
+                        db_df, index_name, db_date, from_db=True,
+                        is_historical=(db_date != today_date)
+                    )
+                    data_source = "数据库(历史)"
+                    
+        # 4. 彻底无数据，构造空的合法结构
         if not result:
             result = {
                 "success": True,
                 "message": "数据库中暂无数据",
                 "data": [],
-                "trade_date": date.today()
+                "trade_date": today_date
             }
         
         # 构造响应数据，确保格式正确
@@ -283,10 +310,17 @@ async def get_intraday_by_code(
                 "close": item.get('close_price', 0)
             })
         
+        calc_pre_close = result.get('pre_close', 0.0)
+        if not calc_pre_close or calc_pre_close == 0.0:
+            if current_price and change is not None:
+                calc_pre_close = round(current_price - change, 2)
+
         response_data = {
             "current": current_price,
             "change": change,
             "changePercent": change_percent,
+            "preClose": calc_pre_close,
+            "pre_close": calc_pre_close,
             "intradayData": intraday_data,
             "date": result.get('trade_date', date.today()),
             "dataSource": data_source,

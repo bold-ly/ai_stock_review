@@ -397,6 +397,27 @@ class QMTService:
         try:
             tc_res = await self._fetch_symbol_intraday_tencent(symbol, display_name)
             if tc_res and tc_res.get("success") and len(tc_res.get("data", [])) > 0:
+                # 实时落库：将获取到的分时行情数据同步保存至 qmt_intraday_data 表
+                try:
+                    tc_data_list = tc_res.get("data", [])
+                    save_df_rows = []
+                    for dp in tc_data_list:
+                        save_df_rows.append({
+                            "时间": dp['time'],
+                            "开盘": dp['open_price'],
+                            "最高": dp['high_price'],
+                            "最低": dp['low_price'],
+                            "收盘": dp['close_price'],
+                            "成交量": dp['volume'],
+                            "成交额": dp['amount']
+                        })
+                    if save_df_rows:
+                        save_df = pd.DataFrame(save_df_rows)
+                        db_index_name = display_name or symbol
+                        await self.db_manager.save_qmt_intraday_data(symbol, db_index_name, save_df, period)
+                        logger.info(f"成功将独立行情源 {symbol} ({db_index_name}) 的 {len(save_df_rows)} 条分时数据保存至 QMT 专属表")
+                except Exception as db_err:
+                    logger.error(f"独立行情源保存分时数据到 QMT 专属表失败: {db_err}")
                 return tc_res
         except Exception as e:
             logger.warning(f"独立行情引擎获取 {symbol} 分时失败，回退尝试: {e}")
