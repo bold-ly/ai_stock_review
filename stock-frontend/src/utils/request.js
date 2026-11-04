@@ -21,10 +21,21 @@ const baseURL = import.meta.env.VITE_API_BASE_URL !== undefined
   ? import.meta.env.VITE_API_BASE_URL
   : '';
 
+/**
+ * 安全构建 API 路径，自动消除末尾斜杠冲突，防止产生协议相对路径 (//)
+ * @param {string} path - API 端点路径，如 '/api/v1/auth/refresh'
+ * @returns {string} 规范化后的完整或相对 URL
+ */
+export function buildApiUrl(path) {
+  const base = (baseURL || '').replace(/\/+$/, '')
+  const cleanPath = path.startsWith('/') ? path : `/${path}`
+  return base ? `${base}${cleanPath}` : cleanPath
+}
+
 // 创建axios实例
 const service = axios.create({
   baseURL: baseURL,
-  timeout: 60000 // 增加到120秒，给后端足够的数据加载时间（实时数据获取可能较慢）
+  timeout: 60000 // 给后端足够的数据加载时间（实时数据获取可能较慢）
 })
 
 // 请求拦截器
@@ -117,7 +128,8 @@ service.interceptors.response.use(
           }
 
           // 如果 refresh 接口本身也返回 401，说明 refresh_token 也失效，直接退出
-          if (error.config.url.includes('/api/v1/auth/refresh')) {
+          const currentUrl = error.config?.url || ''
+          if (currentUrl.includes('/api/v1/auth/refresh')) {
             localStorage.removeItem('auth_token')
             localStorage.removeItem('refresh_token')
             localStorage.removeItem('auth_user')
@@ -141,7 +153,14 @@ service.interceptors.response.use(
           const retryPromise = new Promise((resolve, reject) => {
             requestsQueue.push({
               resolve: (newToken) => {
-                error.config.headers.Authorization = `Bearer ${newToken}`
+                if (!error.config.headers) {
+                  error.config.headers = {}
+                }
+                if (typeof error.config.headers.set === 'function') {
+                  error.config.headers.set('Authorization', `Bearer ${newToken}`)
+                } else {
+                  error.config.headers.Authorization = `Bearer ${newToken}`
+                }
                 resolve(service(error.config))
               },
               reject: (err) => {
@@ -153,7 +172,8 @@ service.interceptors.response.use(
           // ② 如果没有正在进行的刷新，发起一次 refresh 请求
           if (!isRefreshing) {
             isRefreshing = true
-            axios.post(baseURL + '/api/v1/auth/refresh', { refresh_token: refreshToken })
+            const refreshUrl = buildApiUrl('/api/v1/auth/refresh')
+            axios.post(refreshUrl, { refresh_token: refreshToken })
               .then(res => {
                 if (res.data && res.data.success) {
                   const newToken = res.data.data.token.access_token
