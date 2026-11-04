@@ -200,7 +200,7 @@ function labelClass(type) {
   return 'label-normal'
 }
 
-async function fetchData() {
+async function fetchData(silent = false) {
   const processLeaderData = (data) => {
     leaders.value = data.leaders || []
     review.value = data.review || ''
@@ -215,7 +215,8 @@ async function fetchData() {
   return await fetchWithFallback(
     () => getCoreLeaderAnalysis(params),
     () => getCoreLeaderAnalysis(params),
-    processLeaderData
+    processLeaderData,
+    { showLoading: !silent }
   )
 }
 

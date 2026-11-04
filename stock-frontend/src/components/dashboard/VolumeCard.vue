@@ -412,7 +412,7 @@ const updateChart = (trendInfo, days = selectedDays.value) => {
 }
 
 // 获取数据
-const fetchData = async () => {
+const fetchData = async (silent = false) => {
   const processVolumeData = (data, isFromDatabase) => {
     console.log('处理成交额数据:', data)
 
@@ -452,7 +452,8 @@ const fetchData = async () => {
     () => getVolumeData(),
     // fallbackFetch: DB 直读（优先使用，调度器每3分钟写入）
     () => getVolumeDataFromDB(),
-    processVolumeData
+    processVolumeData,
+    { showLoading: !silent }
   )
 }
 
@@ -467,8 +468,8 @@ const handleRefresh = async () => {
 }
 
 // 刷新数据（供父组件调用）
-const refreshData = async () => {
-  await fetchData()
+const refreshData = async (silent = false) => {
+  await fetchData(silent)
 }
 
 // 响应式处理

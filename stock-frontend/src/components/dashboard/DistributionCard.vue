@@ -374,7 +374,7 @@ const updateChart = (data) => {
 }
 
 // 获取数据
-const fetchData = async () => {
+const fetchData = async (silent = false) => {
   const processDistributionData = (data) => {
     distributionData.value = {
       limitDown: data.limitDown || data.limit_down || 0,
@@ -402,7 +402,8 @@ const fetchData = async () => {
   return await fetchWithFallback(
     () => getDistributionData({ t: Date.now() }),
     () => getDistributionDataFromDB({ t: Date.now() }),
-    processDistributionData
+    processDistributionData,
+    { showLoading: !silent }
   )
 }
 
@@ -429,8 +430,8 @@ const handleRefresh = async () => {
 }
 
 // 刷新数据（供父组件调用）
-const refreshData = async () => {
-  await fetchData()
+const refreshData = async (silent = false) => {
+  await fetchData(silent)
 }
 
 // 响应式处理

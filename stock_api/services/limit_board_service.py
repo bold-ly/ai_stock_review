@@ -80,7 +80,7 @@ class LimitBoardService:
                     logger.info("从数据库获取到今日涨停板数据(纯读库)")
                     existing_data['from_database'] = True
                     existing_data['is_historical'] = False
-                    dashboard_cache.set(cache_key, existing_data)
+                    dashboard_cache.set(cache_key, existing_data, ttl_seconds=20)
                     return existing_data
             except Exception as e:
                 logger.warning(f"从数据库获取今日涨停板数据失败: {e}")
@@ -105,7 +105,7 @@ class LimitBoardService:
                 
                 # 更新缓存
                 if not trade_date:
-                    dashboard_cache.set(cache_key, result)
+                    dashboard_cache.set(cache_key, result, ttl_seconds=20)
                 
                 # 保存到数据库
                 try:

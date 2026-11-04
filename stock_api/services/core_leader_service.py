@@ -84,7 +84,7 @@ class CoreLeaderService:
                     if cached:
                         logger.info("从数据库获取到今日核心龙头数据(纯读库)")
                         cached["from_cache"] = True
-                        dashboard_cache.set(cache_key, cached)
+                        dashboard_cache.set(cache_key, cached, ttl_seconds=30)
                         return cached
                 except Exception as e:
                     logger.warning(f"从数据库获取今日核心龙头失败: {e}")
@@ -113,7 +113,7 @@ class CoreLeaderService:
                 logger.warning(f"保存核心龙头数据失败: {e}")
 
         data["from_cache"] = False
-        dashboard_cache.set(cache_key, data)
+        dashboard_cache.set(cache_key, data, ttl_seconds=30)
         return data
 
     async def get_history_analysis(self, end_date: str = None, days: int = 8, force_refresh: bool = False) -> List[Dict[str, Any]]:

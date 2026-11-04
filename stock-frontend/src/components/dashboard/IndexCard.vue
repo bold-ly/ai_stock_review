@@ -613,7 +613,7 @@ const updateChart = (data, current, change, preCloseVal) => {
 }
 
 // 获取数据
-const fetchData = async () => {
+const fetchData = async (silent = false) => {
   const processIntradayData = (data, isFromDatabase) => {
     let currentVal = Number(data.current || 0)
     let changeVal = Number(data.change || 0)
@@ -679,7 +679,8 @@ const fetchData = async () => {
   return await fetchWithFallback(
     () => getIntradayData(selectedIndex.value),
     () => getIntradayDataFromDB(selectedIndex.value),
-    processIntradayData
+    processIntradayData,
+    { showLoading: !silent }
   )
 }
 
@@ -705,8 +706,8 @@ const viewDetails = () => {
 }
 
 // 刷新数据（供父组件调用）
-const refreshData = async () => {
-  await fetchData()
+const refreshData = async (silent = false) => {
+  await fetchData(silent)
 }
 
 // 响应式处理

@@ -148,6 +148,7 @@ import { useDataSource } from '@/components/common/DataSourceMixin.js'
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)
 const chartLoading = ref(false)
+let lastKlineFetchTime = 0
 
 const chartRef = ref(null)
 let chartInstance = null
@@ -544,7 +545,7 @@ function updateChartDaily(indexData, sentCycleData) {
 }
 
 // 数据获取
-async function fetchData() {
+async function fetchData(silent = false) {
   const processSentimentData = async (data) => {
     sentimentData.value = {
       sentimentScore: data.sentimentScore || 0,
@@ -559,29 +560,33 @@ async function fetchData() {
     }
     animateTemp(data.sentimentScore || 0)
     
-    // Fetch daily data for chart
-    chartLoading.value = true
-    try {
-      const end = new Date()
-      const start = new Date()
-      start.setDate(start.getDate() - 90) // Last 90 days
-      
-      const [indexRes, sentRes] = await Promise.all([
-        getIndexKline('800005', 3),
-        getSentimentCycleData({
-          startDate: start.toISOString().split('T')[0],
-          endDate: end.toISOString().split('T')[0]
-        })
-      ])
-      
-      if (indexRes?.success) dailyIndexData.value = indexRes.data || []
-      if (sentRes?.success) dailySentData.value = sentRes.data || []
-      
-      updateChartDaily(dailyIndexData.value, dailySentData.value)
-    } catch (e) {
-      console.warn('获取日线数据失败', e)
-    } finally {
-      chartLoading.value = false
+    // Fetch daily data for chart (L3 级日K线与历史周期序列，5分钟内静默刷新跳过)
+    const shouldFetchKline = !silent || dailyIndexData.value.length === 0 || (Date.now() - lastKlineFetchTime >= 300000)
+    if (shouldFetchKline) {
+      chartLoading.value = !silent
+      try {
+        const end = new Date()
+        const start = new Date()
+        start.setDate(start.getDate() - 90) // Last 90 days
+        
+        const [indexRes, sentRes] = await Promise.all([
+          getIndexKline('800005', 3),
+          getSentimentCycleData({
+            startDate: start.toISOString().split('T')[0],
+            endDate: end.toISOString().split('T')[0]
+          })
+        ])
+        
+        if (indexRes?.success) dailyIndexData.value = indexRes.data || []
+        if (sentRes?.success) dailySentData.value = sentRes.data || []
+        
+        updateChartDaily(dailyIndexData.value, dailySentData.value)
+        lastKlineFetchTime = Date.now()
+      } catch (e) {
+        console.warn('获取日线数据失败', e)
+      } finally {
+        chartLoading.value = false
+      }
     }
     
     return sentimentData.value
@@ -591,7 +596,8 @@ async function fetchData() {
   return await fetchWithFallback(
     () => getSentimentData({ t: Date.now() }),
     () => getSentimentDataFromDB({ t: Date.now() }),
-    processSentimentData
+    processSentimentData,
+    { showLoading: !silent }
   )
 }
 

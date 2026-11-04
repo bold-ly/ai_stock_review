@@ -395,7 +395,7 @@ function updateGaugeChart(score) {
 }
 
 // 数据获取
-async function fetchData() {
+async function fetchData(silent = false) {
   const processLimitBoardData = async (data) => {
     const processedData = {
       bombRate: data.bomb_rate || data.bombRate || 0,
@@ -428,7 +428,8 @@ async function fetchData() {
   return await fetchWithFallback(
     () => getLimitBoardData({ t: Date.now() }),
     () => getLimitBoardDataFromDB({ t: Date.now() }),
-    processLimitBoardData
+    processLimitBoardData,
+    { showLoading: !silent }
   )
 }
 

@@ -135,11 +135,14 @@ async def _job_ths_hot_crawler():
         db = get_async_db()
         crawler = THSHotCrawler(db)
         
-        # 抓取并保存 hour 和 day 热点（并发执行）
-        await asyncio.gather(
-            crawler.fetch_and_save_data('hour'),
-            crawler.fetch_and_save_data('day'),
-            return_exceptions=True
+        # 抓取并保存 hour 和 day 热点（并发执行 + 30s硬超时保护，防止Playwright阻塞）
+        await asyncio.wait_for(
+            asyncio.gather(
+                crawler.fetch_and_save_data('hour'),
+                crawler.fetch_and_save_data('day'),
+                return_exceptions=True
+            ),
+            timeout=30.0
         )
         
         logger.info("[定时] 同花顺热点数据抓取任务完成")
@@ -621,7 +624,14 @@ async def _job_stock_fund_flow_sync():
             return
 
         logger.info(f"[定时] 开始拉取 {len(codes)} 只涨停股资金流向...")
-        fund_data = await asyncio.to_thread(get_fund_flow_for_codes, codes)
+        try:
+            fund_data = await asyncio.wait_for(
+                asyncio.to_thread(get_fund_flow_for_codes, codes),
+                timeout=15.0
+            )
+        except asyncio.TimeoutError:
+            logger.warning("[定时] 拉取涨停股资金流向超时(15s)，熔断降级为空")
+            fund_data = None
         # 写入内存缓存，TTL 10 分钟（与调度频率对齐）
         if fund_data:
             dashboard_cache.set(f"fund_flow_map_{today}", fund_data, ttl_seconds=600)
@@ -880,12 +890,19 @@ async def _job_avg_price_refresh():
         import pandas as pd
         from stock_ai_system.db_manager_async import get_async_db
 
-        df = await asyncio.to_thread(
-            ak.index_zh_a_hist_min_em,
-            symbol="800005", period="1",
-            start_date=f"{date_str} 09:30:00",
-            end_date=f"{date_str} 15:00:00",
-        )
+        try:
+            df = await asyncio.wait_for(
+                asyncio.to_thread(
+                    ak.index_zh_a_hist_min_em,
+                    symbol="800005", period="1",
+                    start_date=f"{date_str} 09:30:00",
+                    end_date=f"{date_str} 15:00:00",
+                ),
+                timeout=10.0
+            )
+        except asyncio.TimeoutError:
+            logger.warning("[定时] 800005 分钟K线拉取超时(10s)，熔断跳过")
+            return
         if df is None or df.empty:
             return
 

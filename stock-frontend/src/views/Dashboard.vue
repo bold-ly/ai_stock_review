@@ -43,6 +43,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const props = defineProps({
   isPreview: {
@@ -88,25 +89,46 @@ const updateCurrentTime = () => {
   })
 }
 
-// 刷新所有数据（DB优先策略下响应极快，全部并行加载）
-const refreshAllData = async () => {
+// 注册首页自动刷新调度器 (接入全局主心跳 + 反压锁)
+const { checkTTL, markFresh } = useAutoRefresh('Dashboard', async (silent = true) => {
+  await refreshAllData(silent)
+})
+
+// 刷新所有数据（分级 TTL 节流 + 静默刷新保护）
+const refreshAllData = async (silent = false) => {
   try {
-    const components = [
-      { ref: topMetricsBannerRef, name: '顶部核心指标' },
-      { ref: indexCardRef, name: '指数数据' },
-      { ref: volumeCardRef, name: '成交额数据' },
-      { ref: distributionCardRef, name: '分布数据' },
-      { ref: sentimentCardRef, name: '情绪数据' },
-      { ref: limitBoardCardRef, name: '涨停板数据' },
-      { ref: limitBoardEffectCardRef, name: '打板效应数据' },
-      { ref: hotSectorsCardRef, name: '热点板块数据' },
-      { ref: coreLeaderCardRef, name: '核心龙头数据' }
+    const componentDefs = [
+      // L1: 10秒级高频快照
+      { key: 'top_metrics', ref: topMetricsBannerRef, name: '顶部核心指标', ttl: 10 },
+      { key: 'index', ref: indexCardRef, name: '指数数据', ttl: 10 },
+      { key: 'volume', ref: volumeCardRef, name: '成交额数据', ttl: 10 },
+      { key: 'distribution', ref: distributionCardRef, name: '分布数据', ttl: 10 },
+
+      // L2: 30秒级中频事件与题材
+      { key: 'sentiment', ref: sentimentCardRef, name: '情绪数据', ttl: 30 },
+      { key: 'limit_board', ref: limitBoardCardRef, name: '涨停板数据', ttl: 30 },
+      { key: 'limit_board_effect', ref: limitBoardEffectCardRef, name: '打板效应数据', ttl: 30 },
+      { key: 'hot_sectors', ref: hotSectorsCardRef, name: '热点板块数据', ttl: 30 },
+      { key: 'core_leader', ref: coreLeaderCardRef, name: '核心龙头数据', ttl: 30 }
     ]
 
-    const promises = components.map(component =>
+    // 根据 silent 模式与 TTL 判定哪些组件需要刷新
+    const componentsToRefresh = componentDefs.filter(comp => {
+      if (!silent) return true // 手动刷新全部强制更新
+      return checkTTL(comp.key, comp.ttl)
+    })
+
+    if (componentsToRefresh.length === 0) {
+      return
+    }
+
+    const promises = componentsToRefresh.map(component =>
       component.ref.value?.refreshData
-        ? component.ref.value.refreshData()
-            .then(() => ({ name: component.name, status: 'fulfilled' }))
+        ? component.ref.value.refreshData(silent)
+            .then(() => {
+              markFresh(component.key)
+              return { name: component.name, status: 'fulfilled' }
+            })
             .catch(err => ({ name: component.name, status: 'rejected', error: err }))
         : Promise.resolve({ name: component.name, status: 'skipped' })
     )
@@ -118,28 +140,33 @@ const refreshAllData = async () => {
 
     if (successCount > 0) {
       updateCurrentTime()
-      if (failCount > 0) {
-        ElMessage.warning(`部分数据刷新成功 (${successCount}/${components.length})`)
-      } else {
-        ElMessage.success('数据刷新成功')
+      // 仅在非静默（用户主动手动刷新）模式下弹出提示
+      if (!silent) {
+        if (failCount > 0) {
+          ElMessage.warning(`部分数据刷新成功 (${successCount}/${componentsToRefresh.length})`)
+        } else {
+          ElMessage.success('数据刷新成功')
+        }
       }
-    } else if (failCount > 0) {
+    } else if (failCount > 0 && !silent) {
       ElMessage.warning('数据刷新失败，请检查后端服务')
     }
   } catch (error) {
-    ElMessage.warning('数据刷新异常，请稍后重试')
+    if (!silent) {
+      ElMessage.warning('数据刷新异常，请稍后重试')
+    }
   }
 }
 
-// 初始化加载数据
+// 初始化加载数据 (首次加载全量拉取)
 const initializeData = async () => {
   updateCurrentTime()
-  await refreshAllData()
+  await refreshAllData(false)
 }
 
-// 监听来自 App.vue 的刷新事件
+// 监听来自其他组件的刷新请求
 const onRefreshRequest = async (e) => {
-  await refreshAllData()
+  await refreshAllData(false)
   if (e.detail?.done) e.detail.done()
 }
 

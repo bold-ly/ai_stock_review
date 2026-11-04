@@ -29,6 +29,7 @@
     </div>
 
     <div class="header-right">
+      <AutoRefreshControl />
       <ThemeSwitcher variant="header" />
 
       <!-- 用户信息与下拉 -->
@@ -69,6 +70,7 @@ import { ArrowDown, Expand } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
+import AutoRefreshControl from '@/components/AutoRefreshControl.vue'
 import LoginModal from '@/components/LoginModal.vue'
 import axios from 'axios'
 import { useUserStore } from '@/stores/user'

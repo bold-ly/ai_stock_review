@@ -44,6 +44,12 @@ class HotSectorsService:
         if not self.db_manager:
             return None
 
+        from core.cache_utils import dashboard_cache
+        cache_key = f"hot_sectors_analysis_{trade_date or 'today'}_{limit}"
+        cached = dashboard_cache.get(cache_key)
+        if cached:
+            return cached
+
         try:
             if trade_date:
                 target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
@@ -78,6 +84,8 @@ class HotSectorsService:
                             item["leaderChange"] = stocks["leaderStocks"][0]["changePct"]
                 self._enrich_strength(result)
             # 无数据时直接返回空，不再回源实时API（调度器每3分钟自动入库）
+            if result:
+                dashboard_cache.set(cache_key, result, ttl_seconds=30)
 
             return result
         except Exception as e:

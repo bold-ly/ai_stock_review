@@ -396,8 +396,8 @@ function updateCharts() {
   }
 }
 
-async function fetchData() {
-  chartLoading.value = true
+async function fetchData(silent = false) {
+  chartLoading.value = !silent
   try {
     const p1 = fetchWithFallback(
       () => getLimitBoardEffectData({ t: Date.now() }),
@@ -422,7 +422,8 @@ async function fetchData() {
             up10: data.distUp10 || 0
           }
         }
-      }
+      },
+      { showLoading: !silent }
     )
     
     const p2 = fetchWithFallback(

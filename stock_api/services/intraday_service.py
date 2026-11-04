@@ -191,7 +191,7 @@ class IntradayService:
                     if db_data is not None and not db_data.empty:
                         logger.info(f"从数据库获取到 {name} 今日分时数据(纯读库)")
                         result = self._convert_dataframe_to_response(db_data, name, today, from_db=True, is_historical=False)
-                        dashboard_cache.set(cache_key, result)
+                        dashboard_cache.set(cache_key, result, ttl_seconds=10)
                         return result
                 except Exception as e:
                     logger.warning(f"从数据库获取今日数据失败: {e}")
@@ -211,7 +211,7 @@ class IntradayService:
                     logger.warning(f"保存 {name} 数据到数据库失败: {e}")
                 # 标记为实时数据
                 result = self._convert_dataframe_to_response(df, name, from_db=False, is_historical=False)
-                dashboard_cache.set(cache_key, result)
+                dashboard_cache.set(cache_key, result, ttl_seconds=10)
                 return result
             
             # 如果今日数据也没有，尝试从数据库获取最近的历史数据
