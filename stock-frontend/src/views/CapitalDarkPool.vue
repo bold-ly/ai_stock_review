@@ -20,7 +20,7 @@
             <span class="ctrl-label" style="margin-left: 12px">统计天数</span>
             <el-input v-model="filters.days" style="width: 60px" size="small" />
             <span class="ctrl-label">天</span>
-            <el-button class="refresh-btn" size="small" @click="fetchData" :loading="loading">
+            <el-button class="refresh-btn" size="small" @click="() => fetchData(false)" :loading="loading">
               <el-icon><Refresh /></el-icon>刷新
             </el-button>
           </div>
@@ -258,6 +258,7 @@ import { TrendCharts, Refresh, Search, Money } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getDarkPoolKpi, getDarkPoolTimeseries, getDarkPoolDistribution, getDarkPoolRankList } from '@/api/darkPool'
 import { onChartThemeChange } from '@/utils/chartTheme'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const activeTab = ref('stock')
 const loading = ref(false)
@@ -420,8 +421,8 @@ const renderCharts = async (timeseriesData, distributionData) => {
   }
 }
 
-const fetchData = async () => {
-  loading.value = true
+const fetchData = async (silent = false) => {
+  if (!silent) loading.value = true
   try {
     const params = { type: activeTab.value, date: filters.endDate }
     const [kpi, ts, dist, list] = await Promise.all([
@@ -439,9 +440,12 @@ const fetchData = async () => {
   } catch (e) {
     console.error(e)
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
+
+// 接入全局自动刷新心跳调度器
+useAutoRefresh('CapitalDarkPool', fetchData)
 
 const resizeCharts = () => {
   lineChart?.resize()

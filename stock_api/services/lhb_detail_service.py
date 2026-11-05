@@ -121,6 +121,13 @@ async def get_lhb_data(
     if end_date == "":
         end_date = start_date
 
+    from core.cache_utils import dashboard_cache
+    cache_key = f"lhb_dedup_data_{start_date}_{end_date}"
+    if not force_refresh:
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
     if force_refresh:
         lhb_data = await force_refresh_lhb_data(start_date, end_date)
     else:
@@ -138,6 +145,7 @@ async def get_lhb_data(
             seen_codes.add(code)
             dedup_lhb_data.append(item)
 
+    dashboard_cache.set(cache_key, dedup_lhb_data, ttl_seconds=30)
     return dedup_lhb_data
 
 

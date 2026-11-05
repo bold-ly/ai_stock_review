@@ -73,7 +73,7 @@
       </div>
     </div>
 
-    <SectorIntradayFlow :baseDate="query.baseDate" />
+    <SectorIntradayFlow ref="intradayFlowRef" :baseDate="query.baseDate" />
 
     <section class="analysis-panel">
       <div class="analysis-toolbar">
@@ -453,6 +453,7 @@ import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange
 import { getEastMoneyUrl } from '@/utils/stockUtils'
 
 import SectorIntradayFlow from '@/components/SectorIntradayFlow.vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
@@ -511,6 +512,7 @@ const detailFilters = [
 ]
 
 const lineChartRef = ref(null)
+const intradayFlowRef = ref(null)
 let lineChart = null
 
 const latestDate = computed(() => availableDates.value[0] || '')
@@ -1227,10 +1229,10 @@ async function loadCoreLeaders() {
   }
 }
 
-async function loadPageData(force = false) {
+async function loadPageData(force = false, silent = false) {
   if (!query.baseDate) return false
 
-  loading.page = true
+  if (!silent) loading.page = true
   try {
     await ensureSectorSnapshots(historyDatesDesc.value, force)
     await Promise.all([
@@ -1244,7 +1246,7 @@ async function loadPageData(force = false) {
     console.error('load capital sector flow failed:', error)
     return false
   } finally {
-    loading.page = false
+    if (!silent) loading.page = false
   }
 }
 
@@ -1307,14 +1309,23 @@ async function syncLimitToBase() {
   ElMessage.success('涨停板块资金流向已跟随基准日')
 }
 
-async function refreshPage() {
-  const loaded = await loadPageData(true)
-  if (loaded) {
-    ElMessage.success('数据已刷新')
-  } else {
-    ElMessage.warning('数据刷新失败')
+async function refreshPage(silent = false) {
+  const [pageRes] = await Promise.allSettled([
+    loadPageData(true, silent),
+    intradayFlowRef.value?.fetchData?.(silent)
+  ])
+  const loaded = pageRes.status === 'fulfilled' && pageRes.value
+  if (!silent) {
+    if (loaded) {
+      ElMessage.success('数据已刷新')
+    } else {
+      ElMessage.warning('数据刷新失败')
+    }
   }
 }
+
+// 接入全局自动刷新心跳调度器 (离开页面自动注销)
+useAutoRefresh('CapitalSectorFlow', (silent = true) => refreshPage(silent))
 
 async function refreshLimitFlow() {
   const loaded = await loadLimitFlowData(true)

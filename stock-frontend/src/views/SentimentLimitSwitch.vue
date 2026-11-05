@@ -44,7 +44,7 @@
           </el-select>
         </div>
 
-        <el-button type="primary" @click="fetchData" class="refresh-btn">
+        <el-button type="primary" :loading="loading" @click="() => fetchData(false)" class="refresh-btn">
           <el-icon class="mr-1"><Refresh /></el-icon> 刷新
         </el-button>
       </div>
@@ -145,6 +145,7 @@ import LimitUpReasonRatioChart from '@/components/sentiment/LimitUpReasonRatioCh
 import DragonTigerBiasChart from '@/components/sentiment/DragonTigerBiasChart.vue'
 import SwitchingNodeList from '@/components/sentiment/SwitchingNodeList.vue'
 import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const endDate = ref(getLatestDate())
 const days = ref(String(DEFAULT_QUERY_DAYS))
@@ -161,8 +162,10 @@ const apiData = ref({
   switchingNodes: []
 })
 
-const fetchData = async () => {
-  loading.value = true
+const fetchData = async (silent = false) => {
+  if (!silent) {
+    loading.value = true
+  }
   try {
     const params = {
       endDate: endDate.value,
@@ -177,9 +180,14 @@ const fetchData = async () => {
   } catch (error) {
     console.error('Failed to fetch Limit Switch Data:', error)
   } finally {
-    loading.value = false
+    if (!silent) {
+      loading.value = false
+    }
   }
 }
+
+// 接入全局自动刷新调度器 (受顶栏统一控制)
+useAutoRefresh('SentimentLimitSwitch', fetchData)
 
 const filterCardRef = ref(null)
 const isFilterFixed = ref(false)
@@ -197,7 +205,6 @@ const onScroll = () => {
       isFilterFixed.value = true
       filterTop.value = containerRect.top + 4 // 与容器顶部保持 4px
       filterWidth.value = scrollContainer.clientWidth - 32 + 'px' // 减去 padding
-      // 填充占位元素，防止内容跳变
       card.style.width = card.offsetWidth + 'px'
     }
     card.style.position = 'fixed'
@@ -216,7 +223,7 @@ const onScroll = () => {
 }
 
 onMounted(() => {
-  fetchData()
+  fetchData(false)
   // 定位到父级滚动容器 .layout-content
   scrollContainer = filterCardRef.value?.closest('.layout-content') || null
   if (scrollContainer) {

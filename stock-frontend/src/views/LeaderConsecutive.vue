@@ -162,6 +162,11 @@ const loading = ref(false)
 const chartRef = ref(null)
 let myChart = null
 let refreshTimer = null
+
+// 接入全局自动刷新调度器
+const { store: refreshStore } = useAutoRefresh('LeaderConsecutive', async (silent = true) => {
+  await fetchData(silent)
+})
 let resizeObserver = null
 let removeThemeListener = null
 
@@ -213,15 +218,7 @@ function closeDrawer() {
 }
 
 const handleAutoRefresh = (val) => {
-  if (val) {
-    refreshTimer = setInterval(() => {
-      fetchData(true)
-    }, 10000)
-    ElMessage.success('已开启自动刷新(10秒)')
-  } else {
-    if (refreshTimer) clearInterval(refreshTimer)
-    ElMessage.info('已关闭自动刷新')
-  }
+  refreshStore.setEnabled(val)
 }
 
 const fetchData = async (silent = false) => {
@@ -240,7 +237,7 @@ const fetchData = async (silent = false) => {
       tableData.value = tableRes.data || []
     }
   } catch (error) {
-    ElMessage.warning('获取数据失败')
+    if (!silent) ElMessage.warning('获取数据失败')
     console.error(error)
   } finally {
     if (!silent) loading.value = false

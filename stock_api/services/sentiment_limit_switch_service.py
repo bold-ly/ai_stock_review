@@ -21,6 +21,12 @@ class SentimentLimitSwitchService:
         if not end_date:
             end_date = datetime.now().strftime("%Y-%m-%d")
 
+        from core.cache_utils import dashboard_cache
+        cache_key = f"sentiment_limit_switch_structure_{end_date}_{days}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         try:
             target_date = datetime.strptime(end_date, "%Y-%m-%d")
         except ValueError:
@@ -116,13 +122,15 @@ class SentimentLimitSwitchService:
                         boomRates.append(merged_data[d].get('bomb_rate', 0.0))
                         maxBoards.append(merged_data[d].get('max_board', 0))
 
-                    return {
+                    res = {
                         "dates": dates,
                         "limitUpCounts": limitUpCounts,
                         "limitDownCounts": limitDownCounts,
                         "boomRates": boomRates,
                         "maxBoards": maxBoards
                     }
+                    dashboard_cache.set(cache_key, res, ttl_seconds=20)
+                    return res
 
         except Exception as e:
             logger.error(f"查询结构数据失败: {e}", exc_info=True)
@@ -141,6 +149,12 @@ class SentimentLimitSwitchService:
         """获取昨涨停今均与连板晋级趋势图表数据"""
         if not end_date:
             end_date = datetime.now().strftime("%Y-%m-%d")
+
+        from core.cache_utils import dashboard_cache
+        cache_key = f"sentiment_limit_switch_promo_{end_date}_{days}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
         
         if self.db_manager is None:
             logger.error("db_manager is None")
@@ -162,12 +176,14 @@ class SentimentLimitSwitchService:
                 rate1To2s.append(float(row.get('rate_1_to_2', 0) or 0))
                 rate2To3s.append(float(row.get('rate_2_to_3', 0) or 0))
 
-            return {
+            res = {
                 "dates": dates,
                 "yesterdayLimitUpAvgs": yesterdayLimitUpAvgs,
                 "rate1To2s": rate1To2s,
                 "rate2To3s": rate2To3s
             }
+            dashboard_cache.set(cache_key, res, ttl_seconds=20)
+            return res
         except Exception as e:
             logger.error(f"查询连板晋级数据失败: {e}", exc_info=True)
             return self._empty_promotion()
@@ -184,6 +200,12 @@ class SentimentLimitSwitchService:
         """获取涨停原因维度涨停家数趋势 (TOP 12)"""
         if not end_date:
             end_date = datetime.now().strftime("%Y-%m-%d")
+
+        from core.cache_utils import dashboard_cache
+        cache_key = f"sentiment_limit_switch_reason_count_{end_date}_{days}_{window}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
 
         if self.db_manager is None:
             logger.error("db_manager is None")
@@ -250,10 +272,12 @@ class SentimentLimitSwitchService:
                             "data": data_points
                         })
 
-                    return {
+                    res = {
                         "dates": target_dates,
                         "series": series
                     }
+                    dashboard_cache.set(cache_key, res, ttl_seconds=20)
+                    return res
 
         except Exception as e:
             logger.error(f"查询涨停原因趋势失败: {e}", exc_info=True)
@@ -269,6 +293,12 @@ class SentimentLimitSwitchService:
         """获取涨停原因维度涨停成交额占比 (TOP 12)"""
         if not end_date:
             end_date = datetime.now().strftime("%Y-%m-%d")
+
+        from core.cache_utils import dashboard_cache
+        cache_key = f"sentiment_limit_switch_reason_ratio_{end_date}_{days}_{window}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
 
         if self.db_manager is None:
             return self._empty_reason_ratio()
@@ -355,10 +385,12 @@ class SentimentLimitSwitchService:
                     "data": data_points
                 })
 
-            return {
+            res = {
                 "dates": target_dates,
                 "series": series
             }
+            dashboard_cache.set(cache_key, res, ttl_seconds=20)
+            return res
 
         except Exception as e:
             logger.error(f"查询涨停原因占比失败: {e}", exc_info=True)
@@ -383,6 +415,12 @@ class SentimentLimitSwitchService:
         """
         if not end_date:
             end_date = datetime.now().strftime("%Y-%m-%d")
+
+        from core.cache_utils import dashboard_cache
+        cache_key = f"sentiment_limit_switch_nodes_{end_date}_{days}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
 
         if self.db_manager is None:
             return self._empty_switching_nodes()
@@ -577,10 +615,12 @@ class SentimentLimitSwitchService:
             # 倒序排列：确保第一行展示最新一天的数据
             nodes.reverse()
 
-            return {
+            res = {
                 "nodes": nodes,
                 "total": len(nodes),
             }
+            dashboard_cache.set(cache_key, res, ttl_seconds=20)
+            return res
 
         except Exception as e:
             logger.error(f"检测切换节点失败: {e}", exc_info=True)

@@ -475,9 +475,9 @@ const updateChartData = () => {
   })
 }
 
-const fetchData = async () => {
+const fetchData = async (silent = false) => {
   if (loading.value) return
-  loading.value = true
+  if (!silent) loading.value = true
   try {
     const params = {}
     if (props.baseDate) {
@@ -510,9 +510,13 @@ const fetchData = async () => {
   } catch (err) {
     console.error('获取分时资金流向失败', err)
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
+
+defineExpose({
+  fetchData
+})
 
 onChartThemeChange(() => {
   if (chartInstance) {

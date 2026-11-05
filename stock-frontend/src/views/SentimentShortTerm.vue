@@ -26,16 +26,6 @@
             controls-position="right"
           />
         </div>
-
-        <el-switch
-          v-model="isAutoRefresh"
-          class="auto-refresh-switch"
-          inline-prompt
-          active-text="自动刷新"
-          inactive-text="自动刷新"
-          @change="handleAutoRefreshChange"
-          v-show="false"
-        />
         <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
@@ -85,12 +75,12 @@ import ShortTermSentimentChart from '@/components/sentiment/ShortTermSentimentCh
 import PromotionRateChart from '@/components/sentiment/PromotionRateChart.vue'
 import { getShortTermSentimentData, getPromotionRateData } from '@/api/sentimentShortTerm'
 import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const currentDate = ref(getLatestDate())
 const days = ref(DEFAULT_QUERY_DAYS)
 
 const loading = ref(false)
-const isAutoRefresh = ref(true)
 
 const sentimentData = ref([])
 const promotionData = ref([])
@@ -101,8 +91,10 @@ const latestAvgPromotionRate = computed(() => {
   return rate != null ? `${Number(rate).toFixed(2)}%` : '--'
 })
 
-const fetchData = async () => {
-  loading.value = true
+const fetchData = async (silent = false) => {
+  if (!silent) {
+    loading.value = true
+  }
   try {
     const params = {
       days: days.value,
@@ -122,26 +114,25 @@ const fetchData = async () => {
   } catch (err) {
     console.error('获取短线交易情绪数据失败:', err)
   } finally {
-    loading.value = false
+    if (!silent) {
+      loading.value = false
+    }
   }
 }
+
+// 接入全局自动刷新调度器 (受顶栏心跳纳管，切走页面自动注销)
+useAutoRefresh('SentimentShortTerm', fetchData)
 
 const handleRefresh = () => {
-  fetchData()
-}
-
-const handleAutoRefreshChange = (val) => {
-  if (val) {
-    fetchData()
-  }
+  fetchData(false)
 }
 
 watch([currentDate, days], () => {
-  fetchData()
+  fetchData(false)
 })
 
 onMounted(() => {
-  fetchData()
+  fetchData(false)
 })
 </script>
 

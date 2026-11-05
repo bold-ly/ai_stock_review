@@ -39,7 +39,7 @@
           <el-option label="涨幅降" value="change_desc" />
           <el-option label="跌幅升" value="change_asc" />
         </el-select>
-        <el-button class="refresh-btn" :loading="loading" @click="refreshAll(true)">
+        <el-button class="refresh-btn" :loading="loading" @click="() => refreshAll(true, false)">
           <el-icon><Refresh /></el-icon>
           <span class="refresh-text">刷新</span>
         </el-button>
@@ -145,7 +145,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { Refresh } from '@element-plus/icons-vue'
 import { getAllPopularityRank } from '@/api/popularity'
 import StockListPanel from '@/components/PopularityRank/StockListPanel.vue'
@@ -163,7 +164,6 @@ const emRaw = ref([])
 const totalUp = ref(0)
 const totalDown = ref(0)
 
-let silentTimer = null
 
 // ── 排序后的展示列表 ──
 const thsDisplay = computed(() => sortData(thsRaw.value))
@@ -239,8 +239,8 @@ function boardTagClass(status) {
 }
 
 // ── 数据获取 ──
-async function refreshAll(force = false) {
-  loading.value = true
+async function refreshAll(force = false, silent = false) {
+  if (!silent) loading.value = true
   const isForce = force === true
   try {
     const res = await getAllPopularityRank({ force_refresh: isForce })
@@ -255,9 +255,12 @@ async function refreshAll(force = false) {
   } catch (err) {
     console.error('获取人气排行榜失败:', err)
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
+
+// 接入全局自动刷新心跳调度器 (离开页面自动解绑)
+useAutoRefresh('PopularityRank', (silent = true) => refreshAll(false, silent))
 
 function normalizeStock(item) {
   return {
@@ -269,28 +272,8 @@ function normalizeStock(item) {
   }
 }
 
-async function silentRefresh() {
-  try {
-    const res = await getAllPopularityRank()
-    if (res.success && res.data) {
-      const d = res.data
-      thsRaw.value = (d.tonghuashun || []).map(normalizeStock)
-      emRaw.value = (d.eastmoney || []).map(normalizeStock)
-      totalUp.value = d.totalUp || 0
-      totalDown.value = d.totalDown || 0
-      updateTime.value = d.updateTime || ''
-    }
-  } catch {}
-}
-
 onMounted(() => {
-  refreshAll()
-  // 5 分钟静默刷新
-  silentTimer = setInterval(silentRefresh, 5 * 60 * 1000)
-})
-
-onUnmounted(() => {
-  if (silentTimer) clearInterval(silentTimer)
+  refreshAll(false, false)
 })
 </script>
 

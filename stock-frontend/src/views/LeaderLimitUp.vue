@@ -81,6 +81,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const props = defineProps({
   isPreview: {
@@ -104,20 +105,17 @@ const highlightSameSector = ref(false)
 const tableData = ref([])
 let refreshTimer = null
 
+// 接入全局自动刷新调度器
+useAutoRefresh('LeaderLimitUp', async (silent = true) => {
+  await fetchData(silent)
+})
+
 // 高亮交互状态
 const selectedStockCode = ref('')
 const selectedSectors = ref([])
 
 const handleAutoRefresh = (val) => {
-  if (val) {
-    refreshTimer = setInterval(() => {
-      fetchData(true)
-    }, 600000) // 10分钟刷新一次
-    ElMessage.success('已开启自动刷新(10分钟)')
-  } else {
-    if (refreshTimer) clearInterval(refreshTimer)
-    ElMessage.info('已关闭自动刷新')
-  }
+  // 保持向后兼容（若有局部触发），实际调度已由全局 useAutoRefresh 接管
 }
 
 const fetchData = async (silent = false) => {
@@ -133,7 +131,7 @@ const fetchData = async (silent = false) => {
       tableData.value = res.data || []
     }
   } catch (error) {
-    ElMessage.warning('获取数据失败')
+    if (!silent) ElMessage.warning('获取数据失败')
     console.error(error)
   } finally {
     if (!silent) loading.value = false

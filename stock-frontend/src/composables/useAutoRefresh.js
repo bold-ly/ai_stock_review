@@ -5,7 +5,7 @@
  * 2. 提供局部多层级数据的 TTL 保鲜期校验工具 (checkTTL / markFresh)；
  * 3. 暴露手动刷新触发器与刷新状态。
  */
-import { onMounted, onUnmounted, reactive } from 'vue'
+import { onMounted, onUnmounted, onActivated, onDeactivated, reactive } from 'vue'
 import { useRefreshStore } from '@/stores/refresh'
 import { isCacheExpired } from '@/utils/tradingTime'
 
@@ -41,8 +41,19 @@ export function useAutoRefresh(pageName, refreshFn, options = {}) {
     store.registerPage(pageName, refreshFn)
   })
 
+  // 适配 keep-alive 页面激活与失活生命周期
+  onActivated(() => {
+    store.initMasterClock()
+    store.registerPage(pageName, refreshFn)
+  })
+
+  onDeactivated(() => {
+    // 页面进入后台休眠时注销，防止后台幽灵轮询
+    store.unregisterPage(pageName)
+  })
+
   onUnmounted(() => {
-    // 离开页面时立即注销，防止“幽灵调度”
+    // 离开或销毁页面时注销
     store.unregisterPage(pageName)
   })
 

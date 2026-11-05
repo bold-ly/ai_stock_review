@@ -74,6 +74,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import AnomalyCard from '@/components/anomaly/AnomalyCard.vue'
@@ -87,6 +88,11 @@ const cards = ref([])
 const monitorPoolList = ref([])
 const monitorPoolTotal = ref(0)
 const radarRankList = ref([])
+
+// 接入全局自动刷新调度器
+useAutoRefresh('AnomalyMonitor', async (silent = true) => {
+  await loadAllData(silent)
+})
 
 function formatNow() {
   const d = new Date()
@@ -114,15 +120,15 @@ async function loadApiData() {
   }
 }
 
-async function loadAllData() {
-  loading.value = true
+async function loadAllData(silent = false) {
+  if (!silent) loading.value = true
   try {
     await loadApiData()
   } catch (err) {
     console.error('加载严重异动监控数据失败:', err)
-    ElMessage.warning('部分数据加载失败')
+    if (!silent) ElMessage.warning('部分数据加载失败')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 

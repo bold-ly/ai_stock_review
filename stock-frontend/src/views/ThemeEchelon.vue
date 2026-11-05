@@ -74,7 +74,7 @@
                   class="date-picker"
                   @change="fetchData"
                 />
-                <el-button @click="refreshData" class="refresh-btn">
+                <el-button @click="refreshData" :loading="statsLoading || listLoading" class="refresh-btn">
                   <el-icon><Refresh /></el-icon> 刷新
                 </el-button>
               </div>
@@ -159,6 +159,7 @@
 <script setup>
 import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { ref, onMounted } from 'vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { Refresh } from '@element-plus/icons-vue'
 import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'
 
@@ -189,8 +190,8 @@ const getStockTypeClass = (type) => {
   return classMap[type] || ''
 }
 
-const fetchStats = async (forceRefresh = false) => {
-  statsLoading.value = true
+const fetchStats = async (forceRefresh = false, silent = false) => {
+  if (!silent) statsLoading.value = true
   try {
     const res = await getThemeEchelonStats(currentDate.value, forceRefresh)
     if (res && res.success) {
@@ -199,12 +200,12 @@ const fetchStats = async (forceRefresh = false) => {
   } catch (error) {
     console.error('获取题材梯队统计失败:', error)
   } finally {
-    statsLoading.value = false
+    if (!silent) statsLoading.value = false
   }
 }
 
-const fetchList = async (forceRefresh = false) => {
-  listLoading.value = true
+const fetchList = async (forceRefresh = false, silent = false) => {
+  if (!silent) listLoading.value = true
   try {
     const res = await getThemeEchelonList({
       date: currentDate.value,
@@ -219,21 +220,25 @@ const fetchList = async (forceRefresh = false) => {
   } catch (error) {
     console.error('获取题材梯队列表失败:', error)
   } finally {
-    listLoading.value = false
+    if (!silent) listLoading.value = false
   }
 }
 
-const fetchData = (forceRefresh = false) => {
-  // 如果输入框被清空或异常导致无日期，自动回退到最新有效日期
+const fetchData = async (forceRefresh = false, silent = false) => {
   if (!currentDate.value) {
     currentDate.value = getLatestDate()
   }
-  fetchStats(forceRefresh)
-  fetchList(forceRefresh)
+  await Promise.allSettled([
+    fetchStats(forceRefresh, silent),
+    fetchList(forceRefresh, silent)
+  ])
 }
 
+// 接入全局自动刷新调度器 (受顶栏心跳纳管，离开页面自动解绑)
+useAutoRefresh('ThemeEchelon', (silent = true) => fetchData(false, silent))
+
 const refreshData = () => {
-  fetchData(true)
+  fetchData(true, false)
 }
 
 let lastPageSize = pageSize.value
