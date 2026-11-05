@@ -18,3 +18,4 @@ skills-lock.json
 .stock_concept_map.json
 .cache/
 stock_api/scratch/ChainKnowledgeGraph/
+*.sql

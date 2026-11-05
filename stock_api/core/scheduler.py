@@ -774,7 +774,7 @@ async def _job_qmt_stock_kline_daily():
         await db.save_stock_kline_daily_batch("800005", [
             {"date": today, "open": avg_price, "high": avg_price, "low": avg_price, "close": avg_price,
              "volume": tv, "amount": ta, "amplitude": 0, "changePct": 0, "changeVal": 0, "turnover": 0}])
-        logger.info(f"[定时] QMT 800005均价入库: {today} close={avg_price} stocks={len(rows)}")
+        logger.info(f"[定时] QMT 800005均价入库: {today} close={avg_price} stocks={len(code_rows)}")
     except Exception as e:
         logger.error(f"[定时] QMT 全市场日K失败: {e}")
 
@@ -788,11 +788,35 @@ async def _job_qmt_intraday_refresh():
         from services.qmt_service import QMTService
         qmt_svc = QMTService()
         indices = ["sh", "sz", "cyb", "kc50"]
-        await asyncio.gather(*[
+        results = await asyncio.gather(*[
             qmt_svc.get_index_intraday(name=idx, period="1m", count=240)
             for idx in indices
         ], return_exceptions=True)
         logger.info("[定时] 大盘分时数据(QMT)刷新完成")
+
+        # ── 新增：WebSocket 行情频道实时广播 ──
+        try:
+            from core.websocket_manager import ws_manager
+            from services.intraday_service import IntradayService
+            market_payload = {}
+            for idx, res in zip(indices, results):
+                if not isinstance(res, Exception) and res and isinstance(res, dict) and res.get("success"):
+                    norm_data = IntradayService.normalize_intraday_result(
+                        result=res,
+                        data_source="QMT/Tencent",
+                        is_from_db=False
+                    )
+                    if norm_data and norm_data.get("intradayData"):
+                        market_payload[idx] = norm_data
+
+            if market_payload:
+                await ws_manager.broadcast_channel(
+                    channel="market_index",
+                    payload=market_payload,
+                    event="intraday_tick"
+                )
+        except Exception as ws_err:
+            logger.warning(f"[定时] WebSocket 行情广播失败: {ws_err}")
     except Exception as e:
         logger.error(f"[定时] 刷新大盘分时数据(QMT)失败: {e}")
 
@@ -1427,9 +1451,9 @@ def _register_all_jobs():
     )
     scheduler.add_job(
         _job_qmt_intraday_refresh,
-        IntervalTrigger(minutes=2),
+        IntervalTrigger(seconds=30),
         id="qmt_intraday_refresh",
-        name="QMT分时数据定时拉取",
+        name="QMT分时数据定时拉取(30秒)",
         replace_existing=True,
     )
     scheduler.add_job(

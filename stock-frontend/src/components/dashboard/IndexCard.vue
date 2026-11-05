@@ -93,6 +93,7 @@ import * as echarts from 'echarts'
 import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import { useWebSocketChannel } from '@/composables/useWebSocketChannel'
 
 // 使用数据源混入
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
@@ -612,74 +613,119 @@ const updateChart = (data, current, change, preCloseVal) => {
   requestAnimationFrame(() => chartInstance.value?.resize())
 }
 
-// 获取数据
-const fetchData = async (silent = false) => {
-  const processIntradayData = (data, isFromDatabase) => {
-    let currentVal = Number(data.current || 0)
-    let changeVal = Number(data.change || 0)
-    let changePercentVal = Number(data.change_percent || data.changePercent || 0)
-    const intradayList = data.intraday_data || data.intradayData || []
+// 指数代码与 WebSocket 频道 payload key 映射
+const indexKeyMap = {
+  '000001': 'sh',
+  '399001': 'sz',
+  '399006': 'cyb',
+  '000688': 'kc50'
+}
 
-    // 兜底：若数值为0但分时曲线有数据点，从分时序列提取最新数值
-    let highVal = 0
-    let lowVal = Infinity
-    if (intradayList.length > 0) {
-      const validPoints = intradayList.filter(p => p.close !== undefined && p.close !== null && Number(p.close) > 0)
-      if (validPoints.length > 0) {
-        const lastP = validPoints[validPoints.length - 1]
-        const firstP = validPoints[0]
-        if (!currentVal || currentVal === 0) {
-          currentVal = Number(lastP.close)
-          if (!changeVal && Number(firstP.close) > 0) {
-            changeVal = Number((lastP.close - firstP.close).toFixed(2))
-            changePercentVal = Number(((changeVal / firstP.close) * 100).toFixed(2))
-          }
+// 分指数维护最近一次收到新鲜分时数据的时间戳，杜绝“上证有数据导致科创误跳过”的跨指数污染
+const lastUpdatedByIndex = ref({
+  '000001': 0,
+  '399001': 0,
+  '399006': 0,
+  '000688': 0
+})
+
+// 统一分时数据解析与图表渲染
+const processIntradayData = (data, isFromDatabase = false) => {
+  if (!data) return null
+  let currentVal = Number(data.current || 0)
+  let changeVal = Number(data.change || 0)
+  let changePercentVal = Number(data.change_percent || data.changePercent || 0)
+  const intradayList = data.intraday_data || data.intradayData || []
+
+  // 兜底：若数值为0但分时曲线有数据点，从分时序列提取最新数值
+  let highVal = 0
+  let lowVal = Infinity
+  if (intradayList.length > 0) {
+    const validPoints = intradayList.filter(p => p.close !== undefined && p.close !== null && Number(p.close) > 0)
+    if (validPoints.length > 0) {
+      const lastP = validPoints[validPoints.length - 1]
+      const firstP = validPoints[0]
+      if (!currentVal || currentVal === 0) {
+        currentVal = Number(lastP.close)
+        if (!changeVal && Number(firstP.close) > 0) {
+          changeVal = Number((lastP.close - firstP.close).toFixed(2))
+          changePercentVal = Number(((changeVal / firstP.close) * 100).toFixed(2))
         }
-        validPoints.forEach(p => {
-          const c = Number(p.close)
-          if (c > highVal) highVal = c
-          if (c < lowVal) lowVal = c
-        })
       }
+      validPoints.forEach(p => {
+        const c = Number(p.close)
+        if (c > highVal) highVal = c
+        if (c < lowVal) lowVal = c
+      })
     }
+  }
 
-    if (lowVal === Infinity) lowVal = 0
+  if (lowVal === Infinity) lowVal = 0
 
-    // 计算昨收与振幅
-    let preCloseVal = Number(data.pre_close || data.preClose || 0)
-    if (!preCloseVal || preCloseVal === 0) {
-      if (currentVal > 0) {
-        preCloseVal = Number((currentVal - changeVal).toFixed(2))
-      }
+  // 计算昨收与振幅
+  let preCloseVal = Number(data.pre_close || data.preClose || 0)
+  if (!preCloseVal || preCloseVal === 0) {
+    if (currentVal > 0) {
+      preCloseVal = Number((currentVal - changeVal).toFixed(2))
     }
+  }
 
-    let amplitudeVal = 0
-    if (preCloseVal > 0 && highVal > 0 && lowVal > 0) {
-      amplitudeVal = Number((((highVal - lowVal) / preCloseVal) * 100).toFixed(2))
-    }
+  let amplitudeVal = 0
+  if (preCloseVal > 0 && highVal > 0 && lowVal > 0) {
+    amplitudeVal = Number((((highVal - lowVal) / preCloseVal) * 100).toFixed(2))
+  }
 
-    // 统一数据格式
-    const processedData = {
-      current: currentVal,
-      change: changeVal,
-      changePercent: changePercentVal,
-      high: highVal,
-      low: lowVal,
-      preClose: preCloseVal,
-      amplitude: amplitudeVal,
-      intradayData: intradayList
-    }
-    
-    indexData.value = processedData
-    updateChart(processedData.intradayData, processedData.current, processedData.change, processedData.preClose)
-    
-    return indexData.value
+  // 统一数据格式
+  const processedData = {
+    current: currentVal,
+    change: changeVal,
+    changePercent: changePercentVal,
+    high: highVal,
+    low: lowVal,
+    preClose: preCloseVal,
+    amplitude: amplitudeVal,
+    intradayData: intradayList
   }
   
+  indexData.value = processedData
+  updateChart(processedData.intradayData, processedData.current, processedData.change, processedData.preClose)
+  
+  return indexData.value
+}
+
+// ── 接入 WebSocket 频道订阅 ──
+const { isConnected: isWsConnected } = useWebSocketChannel('market_index', (payload) => {
+  if (!payload) return
+  const currentKey = indexKeyMap[selectedIndex.value] || 'sh'
+  const indexTick = payload[currentKey]
+  if (indexTick) {
+    lastUpdatedByIndex.value[selectedIndex.value] = Date.now()
+    processIntradayData(indexTick)
+  }
+})
+
+// 获取数据 (支持双轨降级)
+const fetchData = async (silent = false) => {
+  const currentIndexCode = selectedIndex.value
+  const lastTime = lastUpdatedByIndex.value[currentIndexCode] || 0
+  const isWsFresh = isWsConnected.value && (Date.now() - lastTime < 45000)
+
+  // 双轨降级保护：如果 WebSocket 处于正常连接状态且在最近 45 秒内刚收到过当前指数的最新推送，且当前是静默定时轮询
+  // 则跳过 HTTP 冗余拉取，彻底消除 HTTP 流量！
+  if (silent && isWsFresh) {
+    return indexData.value
+  }
+
   return await fetchWithFallback(
-    () => getIntradayData(selectedIndex.value),
-    () => getIntradayDataFromDB(selectedIndex.value),
-    processIntradayData,
+    () => getIntradayData(currentIndexCode),
+    () => getIntradayDataFromDB(currentIndexCode),
+    (data, isFromDB) => {
+      // 避免用户快速切换 Tab 时旧异步响应后到覆盖当前最新选中的指数
+      if (selectedIndex.value === currentIndexCode) {
+        return processIntradayData(data, isFromDB)
+      }
+      return null
+    },
     { showLoading: !silent }
   )
 }

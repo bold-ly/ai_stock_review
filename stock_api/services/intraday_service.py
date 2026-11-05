@@ -414,3 +414,99 @@ class IntradayService:
             "total_indices": len(indices),
             "success_count": success_count
         }
+
+    @staticmethod
+    def normalize_intraday_result(
+        result: Dict[str, Any],
+        current_price: float = 0.0,
+        change: float = 0.0,
+        change_percent: float = 0.0,
+        data_source: str = "实时引擎",
+        is_from_db: bool = False
+    ) -> Dict[str, Any]:
+        """
+        统一将各种来源的分时数据结构规范化为前端标准驼峰结构 (HTTP/WebSocket 100% 同构)
+        消除 datetime/date 序列化问题，统一时间字段为 HH:MM
+        """
+        if not result:
+            return {}
+
+        data_list = (
+            result.get('intradayData')
+            or result.get('intraday_data')
+            or result.get('data')
+            or []
+        )
+
+        intraday_data = []
+        for item in data_list:
+            time_val = item.get('time', '')
+            formatted_time = ""
+
+            if isinstance(time_val, datetime):
+                formatted_time = time_val.strftime("%H:%M")
+            elif isinstance(time_val, str):
+                try:
+                    if ' ' in time_val:
+                        formatted_time = time_val.split(' ')[1][:5]
+                    elif 'T' in time_val:
+                        formatted_time = time_val.split('T')[1][:5]
+                    else:
+                        formatted_time = time_val[:5]
+                except Exception:
+                    formatted_time = str(time_val)
+            else:
+                formatted_time = str(time_val)
+
+            close_val = (
+                item.get('close')
+                if item.get('close') is not None
+                else item.get('close_price', 0.0)
+            )
+            try:
+                close_val = round(float(close_val), 2)
+            except (ValueError, TypeError):
+                close_val = 0.0
+
+            intraday_data.append({
+                "time": formatted_time,
+                "close": close_val
+            })
+
+        calc_current = current_price or result.get('current') or result.get('current_price', 0.0)
+        calc_change = change or result.get('change', 0.0)
+        calc_change_pct = change_percent or result.get('changePercent') or result.get('change_percent', 0.0)
+        pre_close = float(result.get('pre_close') or result.get('preClose') or 0.0)
+
+        if (not calc_current or calc_current == 0.0) and intraday_data:
+            last_item = intraday_data[-1]
+            first_item = intraday_data[0]
+            calc_current = last_item.get('close', 0.0)
+            if not pre_close or pre_close == 0.0:
+                pre_close = first_item.get('close', 0.0)
+            if pre_close and pre_close > 0:
+                calc_change = round(calc_current - pre_close, 2)
+                calc_change_pct = round((calc_change / pre_close) * 100, 2)
+
+        if not pre_close or pre_close == 0.0:
+            if calc_current and calc_change:
+                pre_close = round(calc_current - calc_change, 2)
+
+        trade_date_val = result.get('trade_date') or result.get('date') or date.today()
+        if isinstance(trade_date_val, (date, datetime)):
+            trade_date_val = trade_date_val.strftime("%Y-%m-%d")
+        else:
+            trade_date_val = str(trade_date_val)
+
+        return {
+            "current": round(float(calc_current or 0.0), 2),
+            "change": round(float(calc_change or 0.0), 2),
+            "changePercent": round(float(calc_change_pct or 0.0), 2),
+            "preClose": round(float(pre_close or 0.0), 2),
+            "pre_close": round(float(pre_close or 0.0), 2),
+            "intradayData": intraday_data,
+            "date": trade_date_val,
+            "dataSource": data_source or result.get('dataSource', '实时引擎'),
+            "fromDatabase": is_from_db
+        }
+

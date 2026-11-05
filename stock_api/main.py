@@ -28,6 +28,7 @@ from api.routes import (
     sentiment_limit_switch, theme_rotation, macro, theme_promotion_board,
     hot_tomorrow, admin
 )
+from api.routes import websocket as ws_route
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
@@ -208,6 +209,20 @@ async def lifespan(app: FastAPI):
     yield  # 应用运行中
 
     # ===== 关闭 =====
+    # 优雅通知并关闭活跃的 WebSocket 客户端长连接 (1001 Going Away)
+    try:
+        from core.websocket_manager import ws_manager
+        active_ws_list = list(ws_manager.active_connections.keys())
+        if active_ws_list:
+            logger.info(f"正在向 {len(active_ws_list)} 个在线 WebSocket 客户端广播平滑停机通知...")
+            close_tasks = [
+                ws.close(code=1001, reason="Server is shutting down")
+                for ws in active_ws_list
+            ]
+            await _asyncio.gather(*close_tasks, return_exceptions=True)
+    except Exception as ws_shutdown_err:
+        logger.warning(f"关闭 WebSocket 连接时发生异常: {ws_shutdown_err}")
+
     # 停止调度器
     try:
         from core.scheduler import stop_scheduler
@@ -259,6 +274,7 @@ app = FastAPI(
 # 创建并挂载静态资源目录
 os.makedirs("uploads/avatars", exist_ok=True)
 app.mount("/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
+
 
 # 添加日志中间件
 app.add_middleware(LoggingMiddleware)
@@ -323,6 +339,9 @@ app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
 app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅分析"])
 app.include_router(hot_tomorrow.router, prefix="/api/v1/hot", tags=["热点"])
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
+
+app.include_router(ws_route.router, prefix="/api/v1", tags=["WebSocket行情推送"])
+
 from api.routes import industry_chain
 app.include_router(industry_chain.router, prefix="/api/v1/industry-chain", tags=["产业链图谱"], dependencies=[Depends(require_vip(3))])
 

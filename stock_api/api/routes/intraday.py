@@ -274,58 +274,15 @@ async def get_intraday_by_code(
         except Exception as e:
             pass
 
-        # 兜底：若顶栏未匹配到但分时数据存在，从分时数据计算
-        if (not current_price or current_price == 0) and data_list:
-            last_item = data_list[-1]
-            first_item = data_list[0]
-            current_price = last_item.get('close_price', 0)
-            pre_close = result.get('pre_close', 0) or first_item.get('close_price', 0)
-            if pre_close and pre_close > 0:
-                change = round(current_price - pre_close, 2)
-                change_percent = round((change / pre_close) * 100, 2)
-
-
-        # 转换分时数据格式为前端期望的驼峰格式
-        intraday_data = []
-        for item in data_list:
-            # 统一时间格式
-            time_val = item.get('time', '')
-            formatted_time = ""
-            
-            if isinstance(time_val, datetime):
-                formatted_time = time_val.strftime("%H:%M")
-            elif isinstance(time_val, str):
-                try:
-                    if ' ' in time_val: # YYYY-MM-DD HH:MM:SS
-                        formatted_time = time_val.split(' ')[1][:5]
-                    else:
-                        formatted_time = time_val[:5]
-                except:
-                    formatted_time = str(time_val)
-            else:
-                formatted_time = str(time_val)
-            
-            intraday_data.append({
-                "time": formatted_time,
-                "close": item.get('close_price', 0)
-            })
-        
-        calc_pre_close = result.get('pre_close', 0.0)
-        if not calc_pre_close or calc_pre_close == 0.0:
-            if current_price and change is not None:
-                calc_pre_close = round(current_price - change, 2)
-
-        response_data = {
-            "current": current_price,
-            "change": change,
-            "changePercent": change_percent,
-            "preClose": calc_pre_close,
-            "pre_close": calc_pre_close,
-            "intradayData": intraday_data,
-            "date": result.get('trade_date', date.today()),
-            "dataSource": data_source,
-            "fromDatabase": is_from_db
-        }
+        # 统一规范化为前端标准驼峰结构 (与 WebSocket 广播完全同构)
+        response_data = intraday_service.normalize_intraday_result(
+            result=result,
+            current_price=current_price,
+            change=change,
+            change_percent=change_percent,
+            data_source=data_source,
+            is_from_db=is_from_db
+        )
         
         return BaseResponse(
             success=True,
