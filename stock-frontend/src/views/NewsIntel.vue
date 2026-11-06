@@ -166,11 +166,11 @@
                 <thead>
                   <tr>
                     <th>股票</th>
+                    <th>最新价</th>
                     <th>首板时间</th>
-                    <th>炸板</th>
                     <th>连板记录</th>
+                    <th>封单资金</th>
                     <th>换手率</th>
-                    <th>涨停逻辑</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -181,22 +181,11 @@
                         <small>{{ stock.code }}</small>
                       </a>
                     </td>
-                    <td><span class="time-pill">{{ stock.firstTime }}</span></td>
-                    <td>{{ formatOpenTimes(stock.openTimes) }}</td>
-                    <td><span class="record-pill">{{ formatBoardCount(stock.boardCount) }}</span></td>
-                    <td>{{ stock.turnover }}</td>
-                    <td class="logic-cell">
-                      <button
-                        type="button"
-                        class="logic-cell-button"
-                        :title="stock.logic"
-                        aria-label="双击查看涨停逻辑全文"
-                        @dblclick.stop="openLimitLogic(stock)"
-                        @keydown.enter.prevent="openLimitLogic(stock)"
-                      >
-                        {{ stock.logic }}
-                      </button>
-                    </td>
+                    <td class="text-center font-price"><span class="price-val">{{ stock.latestPrice }}</span></td>
+                    <td class="text-center"><span class="time-pill">{{ stock.firstTime }}</span></td>
+                    <td class="text-center"><span class="record-pill">{{ formatBoardCount(stock.boardCount) }}</span></td>
+                    <td class="text-center font-seal"><span class="seal-val">{{ stock.sealAmount }}</span></td>
+                    <td class="text-center font-turnover">{{ stock.turnover }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -353,6 +342,31 @@ function normalizePotentialPayload(payload) {
     }))
 }
 
+function formatLimitTime(timeStr) {
+  if (!timeStr || timeStr === '--') return '--'
+  const s = String(timeStr).trim()
+  if (s.length === 6 && /^\d{6}$/.test(s)) {
+    return `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4, 6)}`
+  }
+  return s
+}
+
+function formatSealAmount(val) {
+  const num = Number(val || 0)
+  if (!num || num <= 0) return '--'
+  if (num >= 1e8) {
+    return (num / 1e8).toFixed(2) + '亿'
+  } else if (num >= 1e4) {
+    return (num / 1e4).toFixed(0) + '万'
+  }
+  return num.toLocaleString() + '元'
+}
+
+function formatStockPrice(price) {
+  const p = Number(price || 0)
+  return p > 0 ? p.toFixed(2) : '--'
+}
+
 function normalizeLimitGroupsPayload(payload) {
   const groups = Array.isArray(payload?.groups) ? payload.groups : []
   return groups
@@ -365,12 +379,17 @@ function normalizeLimitGroupsPayload(payload) {
         .map(stock => {
           const boardCount = Number(stock.boardCount ?? stock.board_count ?? 0) || 0
           const openTimes = Number(stock.openTimes ?? stock.open_times ?? 0) || 0
+          const rawFirstTime = stock.firstTime || stock.first_limit_time || '--'
+          const rawSeal = stock.sealAmount ?? stock.seal_amount ?? 0
+          const rawPrice = stock.latestPrice ?? stock.latest_price ?? 0
 
           return {
             date: stock.date || payload?.tradeDate || searchDate.value || '',
             name: stock.name,
             code: stock.code,
-            firstTime: stock.firstTime || '--',
+            latestPrice: formatStockPrice(rawPrice),
+            firstTime: formatLimitTime(rawFirstTime),
+            sealAmount: formatSealAmount(rawSeal),
             bombed: openTimes > 0,
             openTimes,
             boardCount,
@@ -1168,25 +1187,41 @@ onMounted(() => {
 }
 
 .limit-table th:nth-child(1),
-.limit-table td:nth-child(1) { width: 160px; }
+.limit-table td:nth-child(1) { width: 22%; text-align: left; }
 
 .limit-table th:nth-child(2),
-.limit-table td:nth-child(2) { width: 95px; }
+.limit-table td:nth-child(2) { width: 14%; text-align: center; }
 
 .limit-table th:nth-child(3),
-.limit-table td:nth-child(3) { width: 56px; }
+.limit-table td:nth-child(3) { width: 18%; text-align: center; }
 
 .limit-table th:nth-child(4),
-.limit-table td:nth-child(4) { width: 72px; }
+.limit-table td:nth-child(4) { width: 14%; text-align: center; }
 
 .limit-table th:nth-child(5),
-.limit-table td:nth-child(5) { width: 68px; }
+.limit-table td:nth-child(5) { width: 16%; text-align: center; }
 
 .limit-table th:nth-child(6),
-.limit-table td:nth-child(6) {
-  width: auto;
-  font-size: var(--dash-content);
-  line-height: 1.5;
+.limit-table td:nth-child(6) { width: 16%; text-align: center; }
+
+.limit-table .text-center {
+  text-align: center !important;
+}
+
+.limit-table .font-price .price-val {
+  font-weight: 700;
+  color: #ff3b30;
+  font-family: 'DIN', -apple-system, monospace;
+}
+
+.limit-table .font-seal .seal-val {
+  font-weight: 600;
+  color: var(--el-color-primary, #3b71ff);
+  font-family: 'DIN', -apple-system, monospace;
+}
+
+.limit-table .font-turnover {
+  font-family: 'DIN', -apple-system, monospace;
 }
 
 .limit-section .stock-name-cell strong {
