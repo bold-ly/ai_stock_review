@@ -434,6 +434,19 @@ def analyze_market_volume(retry_count: int = 3):
     db_manager = DatabaseManager()
     today = datetime.now().date()
 
+    from trading_utils import is_pre_market_or_holiday
+    if is_pre_market_or_holiday():
+        print("  [提示] 当前处于早盘未开盘阶段（9:25前）或休市，严格使用最近历史数据兜底，不写入今日数据库")
+        for days_back in range(1, 6):
+            fallback_date = today - timedelta(days=days_back)
+            if fallback_date.weekday() >= 5:
+                continue
+            fallback_data = db_manager.get_market_volume_data(trade_date=fallback_date)
+            if fallback_data:
+                print(f"  [OK] 找到最近交易日 {fallback_date} 的历史数据并返回")
+                return fallback_data
+        return None
+
     print("【检查】检查数据库中是否已有今日数据")
     existing_data = db_manager.get_market_volume_data(trade_date=today)
     if existing_data:
@@ -562,11 +575,14 @@ def analyze_market_volume(retry_count: int = 3):
     print(f"主力资金净流入: {result['main_net']:+.2f}亿")
     print("=" * 60)
     
-    # 保存到数据库
-    if db_manager.save_market_volume_data(result):
-        print("\n[OK] 市场成交额数据已保存到数据库")
+    # 仅在开盘后保存到数据库
+    if not is_pre_market_or_holiday():
+        if db_manager.save_market_volume_data(result):
+            print("\n[OK] 市场成交额数据已保存到数据库")
+        else:
+            print("\n[FAIL] 市场成交额数据保存到数据库失败")
     else:
-        print("\n[FAIL] 市场成交额数据保存到数据库失败")
+        print("\n[SKIP] 早盘未开盘，跳过保存到数据库以防污染今日数据")
     
     # 保存趋势数据到数据库
     if trend_data and db_manager.save_volume_trend_data(trend_data):

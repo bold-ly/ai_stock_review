@@ -5,6 +5,18 @@
 from datetime import datetime, timedelta
 
 
+def is_pre_market_or_holiday(check_time: datetime = None) -> bool:
+    """判断当前时间是否属于早盘未开盘（9:25集合竞价撮合前）或非交易日"""
+    if check_time is None:
+        check_time = datetime.now()
+    if not is_trading_day(check_time):
+        return True
+    minutes = check_time.hour * 60 + check_time.minute
+    if minutes < 9 * 60 + 25:
+        return True
+    return False
+
+
 def is_trading_day(check_date: datetime = None) -> bool:
     """
     判断指定日期是否为交易日（仅周末判断，无法识别节假日）

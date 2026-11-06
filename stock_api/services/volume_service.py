@@ -57,6 +57,20 @@ class VolumeService:
         
         cache_key = "volume_market_realtime"
         
+        # 盘前未开盘/休市检查（09:25 前或周末）：严格只读最近有效历史数据，严禁拉取假实时或写库
+        from stock_ai_system.trading_utils import is_pre_market_or_holiday
+        if is_pre_market_or_holiday():
+            cached_data = dashboard_cache.get(cache_key)
+            if cached_data and not force_refresh:
+                return cached_data
+            try:
+                db_data = await self.db_manager.get_market_volume_data()
+                if db_data:
+                    dashboard_cache.set(cache_key, db_data, ttl_seconds=60)
+                    return db_data
+            except Exception as e:
+                logger.warning(f"盘前从数据库获取最近有效历史数据失败: {e}")
+
         # 1. 如果不是强制刷新，优先检查内存缓存
         if not force_refresh:
             cached_data = dashboard_cache.get(cache_key)
@@ -82,12 +96,16 @@ class VolumeService:
             if result:
                 # 更新缓存
                 dashboard_cache.set(cache_key, result, ttl_seconds=15)
-                # 保存到数据库
-                try:
-                    await self.db_manager.save_market_volume_data(result)
-                    logger.info("实时数据已保存到数据库")
-                except Exception as e:
-                    logger.warning(f"保存数据到数据库失败: {e}")
+                # 仅在非盘前休市时保存到数据库
+                from stock_ai_system.trading_utils import is_pre_market_or_holiday
+                if not is_pre_market_or_holiday():
+                    try:
+                        await self.db_manager.save_market_volume_data(result)
+                        logger.info("实时数据已保存到数据库")
+                    except Exception as e:
+                        logger.warning(f"保存数据到数据库失败: {e}")
+                else:
+                    logger.info("当前处于早盘未开盘阶段，跳过写库以防污染今日数据")
                 return result
         except Exception as e:
             logger.error(f"获取实时数据失败: {e}")

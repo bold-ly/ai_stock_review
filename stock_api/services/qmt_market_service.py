@@ -413,6 +413,23 @@ class QMTMarketService:
     async def get_market_volume_data(self, force_refresh: bool = False) -> Dict[str, Any]:
         """获取市场成交额及资金流向数据（方案A：优先内存短缓存和本地数据库，毫秒级返回）"""
         cache_key = "qmt_market_volume_data"
+        
+        # 盘前未开盘/休市检查（09:25 前或周末）：严禁拉取快照假数据或写入今日数据库
+        from stock_ai_system.trading_utils import is_pre_market_or_holiday
+        if is_pre_market_or_holiday():
+            cached = dashboard_cache.get(cache_key)
+            if cached and not force_refresh:
+                return {"success": True, "data": cached}
+            try:
+                db_vol = await self.db_manager.get_market_volume_data()
+                if db_vol:
+                    formatted = self._format_db_volume_for_frontend(db_vol)
+                    formatted["isHistorical"] = True
+                    dashboard_cache.set(cache_key, formatted, ttl_seconds=60)
+                    return {"success": True, "data": formatted}
+            except Exception as e:
+                logger.warning(f"盘前从本地数据库读取历史成交额失败: {e}")
+
         if not force_refresh:
             cached = dashboard_cache.get(cache_key)
             if cached:
@@ -686,6 +703,19 @@ class QMTMarketService:
                 except Exception as e:
                     logger.warning(f"从历史有效成交额记录兜底获取昨日成交额失败: {e}")
             
+            # 早盘异常阈值防御拦截：
+            # 如果处于早盘 09:25~09:30，但 total_volume 异常偏大（如接近昨日成交额的 50% 且 > 3000 亿），
+            # 说明第三方行情源快照尚未重置清零，仍然是昨日全天快照残留！
+            now_dt = datetime.now()
+            now_min = now_dt.hour * 60 + now_dt.minute
+            if now_min < 9 * 60 + 30 and yesterday_volume > 0 and total_volume > yesterday_volume * 0.5 and total_volume > 3000:
+                logger.warning(f"检测到早盘行情快照残留脏数据 (总成交: {total_volume}亿 接近昨日: {yesterday_volume}亿)，拦截入库并回退使用昨日收盘数据")
+                db_prev = await self.db_manager.get_market_volume_data()
+                if db_prev:
+                    formatted_prev = self._format_db_volume_for_frontend(db_prev)
+                    formatted_prev["isHistorical"] = True
+                    return {"success": True, "data": formatted_prev}
+
             # 5. 计算变化量
             volume_change = total_volume - yesterday_volume if yesterday_volume > 0 else 0
             volume_change_pct = (volume_change / yesterday_volume * 100) if yesterday_volume > 0 else 0
@@ -741,24 +771,28 @@ class QMTMarketService:
                 }
             }
             
-            # 10. 保存数据到数据库
-            try:
-                db_data = {
-                    "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                    "data_source": "QMT+AK",
-                    "sh_volume": round(sh_volume / 1e8, 2),
-                    "sz_volume": round(sz_volume / 1e8, 2),
-                    "total_volume": round(total_volume, 2),
-                    "yesterday_volume": round(yesterday_volume, 2),
-                    "volume_change": round(volume_change, 2),
-                    "volume_change_pct": round(volume_change_pct, 2),
-                    "north_net": round(north_net, 2),
-                    "main_net": round(main_net, 2)
-                }
-                await self.db_manager.save_market_volume_data(db_data)
-                logger.info("成功将 QMT 市场成交额数据保存到数据库")
-            except Exception as e:
-                logger.error(f"保存 QMT 市场成交额数据到数据库失败: {e}")
+            # 10. 保存数据到数据库（严禁在盘前未开盘阶段入库今日数据）
+            from stock_ai_system.trading_utils import is_pre_market_or_holiday
+            if not is_pre_market_or_holiday():
+                try:
+                    db_data = {
+                        "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "data_source": "QMT+AK",
+                        "sh_volume": round(sh_volume / 1e8, 2),
+                        "sz_volume": round(sz_volume / 1e8, 2),
+                        "total_volume": round(total_volume, 2),
+                        "yesterday_volume": round(yesterday_volume, 2),
+                        "volume_change": round(volume_change, 2),
+                        "volume_change_pct": round(volume_change_pct, 2),
+                        "north_net": round(north_net, 2),
+                        "main_net": round(main_net, 2)
+                    }
+                    await self.db_manager.save_market_volume_data(db_data)
+                    logger.info("成功将 QMT 市场成交额数据保存到数据库")
+                except Exception as e:
+                    logger.error(f"保存 QMT 市场成交额数据到数据库失败: {e}")
+            else:
+                logger.info("当前处于早盘未开盘阶段，跳过保存到数据库以防污染今日数据")
             
             return result
             

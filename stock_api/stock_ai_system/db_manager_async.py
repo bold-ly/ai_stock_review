@@ -1882,15 +1882,34 @@ class AsyncDatabaseManager:
             return False
 
     async def get_market_volume_data(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
-        if trade_date is None:
-            trade_date = datetime.now().date()
+        from stock_ai_system.trading_utils import is_pre_market_or_holiday
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    await cursor.execute(
-                        "SELECT * FROM market_volume_data WHERE trade_date = %s "
-                        "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
-                    result = await cursor.fetchone()
+                    if trade_date is not None:
+                        await cursor.execute(
+                            "SELECT * FROM market_volume_data WHERE trade_date = %s "
+                            "ORDER BY trade_time DESC LIMIT 1", (trade_date,))
+                        result = await cursor.fetchone()
+                    else:
+                        if is_pre_market_or_holiday():
+                            await cursor.execute(
+                                "SELECT * FROM market_volume_data WHERE total_volume > 0 "
+                                "ORDER BY trade_date DESC, trade_time DESC LIMIT 1"
+                            )
+                            result = await cursor.fetchone()
+                        else:
+                            today = datetime.now().date()
+                            await cursor.execute(
+                                "SELECT * FROM market_volume_data WHERE trade_date = %s "
+                                "ORDER BY trade_time DESC LIMIT 1", (today,))
+                            result = await cursor.fetchone()
+                            if not result:
+                                await cursor.execute(
+                                    "SELECT * FROM market_volume_data WHERE total_volume > 0 "
+                                    "ORDER BY trade_date DESC, trade_time DESC LIMIT 1"
+                                )
+                                result = await cursor.fetchone()
             if result:
                 result['date'] = result['trade_time'].strftime('%Y-%m-%d %H:%M:%S')
 
@@ -1920,16 +1939,27 @@ class AsyncDatabaseManager:
     async def _get_volume_trend_from_market(self, days: int = 30) -> list:
         """从 market_volume_data 表拉取最近 N 个交易日的成交额趋势"""
         try:
+            from stock_ai_system.trading_utils import is_pre_market_or_holiday
+            where_sql = "WHERE total_volume > 0"
+            query_params = []
+            if is_pre_market_or_holiday():
+                where_sql += " AND trade_date < %s"
+                query_params.append(datetime.now().date())
+            query_params.append(days)
+
+            sql = (
+                f"SELECT trade_date, "
+                f"MAX(sh_volume) AS sh_volume, "
+                f"MAX(sz_volume) AS sz_volume, "
+                f"MAX(total_volume) AS total_volume "
+                f"FROM market_volume_data "
+                f"{where_sql} "
+                f"GROUP BY trade_date "
+                f"ORDER BY trade_date DESC LIMIT %s"
+            )
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    await cursor.execute(
-                        "SELECT trade_date, "
-                        "MAX(sh_volume) AS sh_volume, "
-                        "MAX(sz_volume) AS sz_volume, "
-                        "MAX(total_volume) AS total_volume "
-                        "FROM market_volume_data "
-                        "GROUP BY trade_date "
-                        "ORDER BY trade_date DESC LIMIT %s", (days,))
+                    await cursor.execute(sql, tuple(query_params))
                     rows = await cursor.fetchall()
             result = []
             for row in reversed(rows):
