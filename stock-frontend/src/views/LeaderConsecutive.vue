@@ -152,6 +152,7 @@ import * as echarts from 'echarts'
 import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import StockCard from '@/components/LeaderConsecutive/StockCard.vue'
 import { getLeaderConsecutiveChart, getLeaderConsecutiveTable } from '@/api/leaderConsecutive'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 import { getDefaultDateRange } from '@/utils/dateDefaults'
 
@@ -221,7 +222,7 @@ const handleAutoRefresh = (val) => {
   refreshStore.setEnabled(val)
 }
 
-const fetchData = async (silent = false) => {
+async function fetchData(silent = false) {
   if (!silent) loading.value = true
   try {
     const [chartRes, tableRes] = await Promise.all([
