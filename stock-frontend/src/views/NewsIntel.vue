@@ -77,7 +77,7 @@
           <div class="panel-header">
             <div class="panel-heading">
               <span class="panel-title">每日新闻概念</span>
-              <span class="panel-hint">按热度排序 | 双击新闻内容可展开大屏</span>
+              <span class="panel-hint">共 {{ pageData.conceptNews.length }} 条 · 双击内容展开大屏</span>
             </div>
             <div class="panel-actions">
               <button
@@ -122,9 +122,17 @@
         <div class="panel-header">
           <div class="panel-heading">
             <span class="panel-title">每日新闻涨停个股</span>
-            <span class="panel-hint">共 {{ limitStockCount }} 只涨停个股 | 按日期+板块聚合</span>
+            <span class="panel-hint">共 {{ limitStockCount }} 只 · {{ filteredLimitGroups.length }} 个题材板块</span>
           </div>
           <div class="panel-actions">
+            <el-input
+              v-model="groupSearchKeyword"
+              placeholder="搜索板块/个股..."
+              size="small"
+              clearable
+              :prefix-icon="Search"
+              class="group-search-input"
+            />
             <button
               class="panel-refresh"
               :class="{ loading: loading.limit }"
@@ -137,9 +145,9 @@
           </div>
         </div>
 
-        <div v-if="pageData.limitGroups.length" class="limit-groups">
+        <div v-if="filteredLimitGroups.length" class="limit-groups">
           <article
-            v-for="group in pageData.limitGroups"
+            v-for="group in filteredLimitGroups"
             :key="group.id"
             class="limit-group"
             :class="{ 'is-expanded': expandedGroups.includes(group.id) }"
@@ -240,7 +248,7 @@
 import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, ArrowUp, Close, Refresh } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Close, Refresh, Search } from '@element-plus/icons-vue'
 import { getNewsIntelList, getNewsLimitStocks, getNewsPotential } from '@/api/newsIntel'
 
 import { getLatestDate } from '@/utils/dateDefaults'
@@ -262,8 +270,17 @@ const pageData = reactive({
   limitGroups: [],
 })
 
+const groupSearchKeyword = ref('')
+const filteredLimitGroups = computed(() => {
+  const kw = groupSearchKeyword.value.trim().toLowerCase()
+  if (!kw) return pageData.limitGroups
+  return pageData.limitGroups.filter(g =>
+    g.name.toLowerCase().includes(kw) ||
+    g.stocks.some(s => s.name.toLowerCase().includes(kw) || s.code.includes(kw))
+  )
+})
 const limitStockCount = computed(() => pageData.limitGroups.reduce((total, group) => total + group.stocks.length, 0))
-const displayedConceptNews = computed(() => pageData.conceptNews.slice(0, 5))
+const displayedConceptNews = computed(() => pageData.conceptNews)
 const isRefreshing = computed(() => loading.potential || loading.news || loading.limit)
 
 function sentimentText(sentiment) {
@@ -623,10 +640,31 @@ onMounted(() => {
   animation: spin-refresh 0.8s linear infinite;
 }
 
-/* ====== 左右分栏主布局 ====== */
+/* ====== 页面自适应与左右双栏独立滚动主布局 ====== */
+.news-intel-page {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px 20px 20px;
+  background: var(--page-bg-color);
+  color: var(--text-color-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.page-header {
+  flex-shrink: 0;
+  margin-bottom: 14px;
+}
+
 .intel-layout-panel {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.05fr 0.95fr;
   gap: 0;
   align-items: stretch;
   border: 3px solid var(--dash-grid-border-accent);
@@ -634,7 +672,6 @@ onMounted(() => {
   overflow: hidden;
   background: var(--card-bg-color);
   box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
-  min-height: 640px;
 }
 
 .intel-left-col {
@@ -643,6 +680,8 @@ onMounted(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .intel-left-col::after {
@@ -667,8 +706,17 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
   border-top: 3px solid transparent;
   border-image: var(--dash-grid-h-line) 1;
+}
+
+.news-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .limit-section {
@@ -676,6 +724,23 @@ onMounted(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.limit-groups {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 4px 12px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.group-search-input {
+  width: 175px;
 }
 
 .panel-header {

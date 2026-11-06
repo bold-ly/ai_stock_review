@@ -1157,16 +1157,30 @@ class NewsService:
             logger.debug(f"读取股票概念映射失败: {e}")
             concept_map = {}
 
+        # 过滤非实质性、行情统计类宽泛杂质标签，聚焦核心行业与实质性题材
+        IGNORED_CONCEPTS = {
+            "微利股", "百日新高", "题材股", "东方财富热股", "近期新高", "昨日二板以上表现",
+            "高市净率", "昨日高换手", "昨日首板", "破发股", "破净股", "亏损股", "低价股",
+            "中价股", "高价股", "昨日振幅", "最近多板", "昨日连板", "昨日连板_含一字",
+            "昨日涨停", "昨日涨停_含一字", "标准普尔", "富时罗素", "MSCI中国", "沪股通",
+            "深股通", "融资融券", "转融券标的", "央企国企改革", "国企改革", "地方国企改革",
+            "机构重仓", "社保重仓", "基金重仓", "QFII重仓", "证金持股", "预盈预增",
+            "股权激励", "重组概念", "送转预期", "股权转让", "互联金融", "创投",
+            "2026中报预增", "2026三季报预增", "2026中报首亏", "股权集中",
+        }
+
         grouped = {}
         for stock in limit_stocks:
             code = stock["code"]
-            concepts = list(concept_map.get(code, []) or [])
-            if not concepts and stock.get("industry"):
-                concepts = [stock.get("industry")]
-            if not concepts:
-                concepts = ["其他"]
+            raw_concepts = list(concept_map.get(code, []) or [])
+            # 过滤杂质标签
+            valid_concepts = [c for c in raw_concepts if c and c not in IGNORED_CONCEPTS and not c.startswith(("昨日", "2024", "2025", "2026"))]
+            if not valid_concepts and stock.get("industry"):
+                valid_concepts = [stock.get("industry")]
+            if not valid_concepts:
+                valid_concepts = ["其他题材"]
                 
-            for concept in concepts:
+            for concept in valid_concepts:
                 if concept not in grouped:
                     grouped[concept] = []
                 
@@ -1197,10 +1211,10 @@ class NewsService:
                     "lastTime": stock["last_limit_time"] or "--",
                 })
 
-        # 4. 根据概念资金流向倒序挑选并组织返回结果
+        # 4. 按板块内涨停个股数量倒序排列（爆发主力题材排在最前），数量相同时按资金流向倒序
         sorted_concepts = sorted(
             grouped.keys(),
-            key=lambda name: sector_funds_map.get(name, -999999.0),
+            key=lambda name: (len(grouped[name]), sector_funds_map.get(name, -999999.0)),
             reverse=True
         )
 
