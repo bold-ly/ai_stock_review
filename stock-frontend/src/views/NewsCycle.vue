@@ -219,7 +219,11 @@
           </el-table-column>
           <el-table-column prop="reason" label="涨停原因" min-width="150" />
           <el-table-column prop="date" label="日期" width="100" align="center" />
-          <el-table-column prop="price" label="涨停价" width="80" align="center" />
+          <el-table-column prop="price" label="涨停价" width="90" align="center">
+            <template #default="scope">
+              {{ scope.row.price && scope.row.price !== '--' ? `¥${scope.row.price}` : '--' }}
+            </template>
+          </el-table-column>
           <el-table-column prop="consecutive" label="连板" width="60" align="center">
             <template #default="scope">
               <span class="consecutive-tag">{{ scope.row.consecutive }}</span>
@@ -236,7 +240,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { CaretTop, Search, Timer, StarFilled, Collection, Calendar } from '@element-plus/icons-vue'
-import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getTopicNewsList, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
+import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
 import { ElMessage } from 'element-plus'
 
 import { getLatestDate } from '@/utils/dateDefaults'
@@ -286,7 +290,7 @@ const filteredList = computed(() => {
 // 方法：获取汇总数据
 const fetchSummary = async () => {
   try {
-    const res = await getNewsCycleSummary()
+    const res = await getNewsCycleSummary({ date: analysisDate.value })
     if (res.code === 200 || res.success) {
       summaryData.value = res.data
     }
@@ -302,11 +306,9 @@ const fetchList = async () => {
     const res = await getNewsCycleList({ date: analysisDate.value })
     if (res.code === 200 || res.success) {
       topicList.value = res.data
-      summaryData.value.totalMonitored = res.data.length
-      // 默认选中第一条（可根据需求调整）
-      // if (topicList.value.length > 0) {
-      //   handleSelectTopic(topicList.value[0])
-      // }
+      if (res.data.length > 0 && (!activeTopicId.value || !topicList.value.some(t => t.id === activeTopicId.value))) {
+        handleSelectTopic(res.data[0])
+      }
     }
   } catch (error) {
     console.error('Failed to fetch list:', error)
@@ -321,13 +323,14 @@ const handleSelectTopic = async (item) => {
   activeTopicId.value = item.id
   loadingDetail.value = true
   try {
-    const res = await getNewsCycleDetail(item.id)
+    const res = await getNewsCycleDetail({ name: item.title, date: analysisDate.value })
     if (res.code === 200 || res.success) {
-      detailData.value = res.data
-      // 动态将列表中的当前项信息同步至详情中
-      detailData.value.name = item.title
-      detailData.value.yearlyNew = item.tags && item.tags.length > 0 ? item.tags[0].label : '0条新闻'
-      detailData.value.newsList = item.newsList || []
+      detailData.value = {
+        ...res.data,
+        name: item.title,
+        yearlyNew: `${item.newsCount || 0}条新闻`,
+        newsList: item.newsList || []
+      }
     }
   } catch (error) {
     console.error('Failed to fetch detail:', error)
@@ -363,41 +366,28 @@ const openNewsDrawer = async () => {
 const handleNewsClick = async (row) => {
   currentNews.value = row
   drawerMode.value = 'stocks'
-  drawerTitle.value = '相关个股信息'
+  drawerTitle.value = `相关个股信息 - ${detailData.value?.name || ''}`
   loadingDrawer.value = true
   
   try {
-    if (detailData.value && detailData.value.name) {
-      // 优先调用板块股票接口获取关联股票数据
-      const res = await getBoardStocks(detailData.value.name)
-      if (res.code === 200 || res.success) {
-        // 根据要求，将接口数据映射至现有的字段以展现在如图列表内
-        drawerStocksList.value = res.data.map(item => ({
-          id: item['序号'],
-          name: item['领涨股'] || '--',
-          code: '',
-          reason: '--',
-          date: analysisDate.value || '--',
-          price: item['领涨股-最新价'] ? `¥${item['领涨股-最新价']}` : '--',  // 借用领涨股最新价映射涨停价
-          consecutive: item['领涨股-涨跌幅'] ? `${item['领涨股-涨跌幅']}%` : '--', // 借用涨跌幅映射连板
-          firstTime:  '--',
-          turnoverRate: item['涨跌幅'] ? `${item['涨跌幅']}%` : '--' // 借用板块涨幅映射换手率位置
-        }))
-      }
+    const boardName = detailData.value ? detailData.value.name : ''
+    const res = await getBoardStocks({
+      board_name: boardName,
+      date: analysisDate.value,
+      news_id: row.id
+    })
+    if (res.code === 200 || res.success) {
+      drawerStocksList.value = res.data
     } else {
-      // 降级使用原默认接口
-      const res = await getNewsRelatedStocks(row.id)
-      if (res.code === 200) {
-        drawerStocksList.value = res.data
-      }
+      drawerStocksList.value = []
     }
   } catch (error) {
+    console.error('Failed to fetch related stocks:', error)
     ElMessage.warning('获取相关个股失败')
   } finally {
     loadingDrawer.value = false
   }
 }
-
 // 方法：返回新闻列表
 const backToNews = () => {
   drawerMode.value = 'news'
