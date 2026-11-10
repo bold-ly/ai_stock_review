@@ -1154,17 +1154,16 @@ class ShIndexService:
                 logger.error(f"数据库获取微盘股失败: {e}")
             return {"name": "微盘股", "price": 0, "change": 0, "changePct": 0}
 
-        # 异步并发执行三个获取任务
-        qmt_res, hk_res, micro_res = await asyncio.gather(
+        # 异步并发执行核心获取任务（暂时移出 fetch_micro_cap，减少数据库I/O并隐藏不准确的微盘股指标）
+        qmt_res, hk_res = await asyncio.gather(
             fetch_qmt(),
             fetch_sina_hk(),
-            fetch_micro_cap()
         )
 
         final_indices = []
         final_indices.extend(qmt_res)
         final_indices.append(hk_res)
-        final_indices.append(micro_res)
+        # 若后续重新接入实时行情源启用微盘股，执行: final_indices.append(micro_res)
 
         # 写入 60 秒强缓存
         dashboard_cache.set(cache_key, final_indices, ttl_seconds=60)

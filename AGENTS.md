@@ -17,7 +17,8 @@
    - 东方财富全市场快照、全量个股列表等重型外部接口必须加装内存 TTL 缓存（20s~60s）。
 
 ### 相关 Skill 与自动化工具：
-- **专用 Skill**：`.agents/skills/prevent-eventloop-blocking/`（包含完整规范与正反面对照表）
+- **项目全栈工程与架构规范 Skill**：`.agents/skills/stock-dev-standards/`（包含分层架构、响应规范、异步数据库、鉴权限流、缓存与定时任务）
+- **事件循环防阻塞专用 Skill**：`.agents/skills/prevent-eventloop-blocking/`（包含完整规范与正反面对照表）
 - **复盘报告**：`docs/后端服务周期性假死与同步阻塞全量修复总结报告.md`
 - **静态扫描工具**：
   ```bash

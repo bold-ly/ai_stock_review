@@ -475,19 +475,23 @@ const updateChartData = () => {
   })
 }
 
+let lastRenderedDate = null
+
 const fetchData = async (silent = false) => {
   if (loading.value) return
   if (!silent) loading.value = true
+  const queryDate = props.baseDate || ''
   try {
     const params = {}
-    if (props.baseDate) {
-      params.date = props.baseDate
+    if (queryDate) {
+      params.date = queryDate
     }
     
     const res = await request.get('/api/v1/capital/sector-intraday-flow', { params })
     if (res && res.success && res.data) {
       const data = res.data
       if (data.times && data.times.length > 0) {
+        lastRenderedDate = queryDate
         chartData.times = data.times
         chartData.series = data.series || []
         rankingList.value = data.latest_ranking || []
@@ -504,7 +508,12 @@ const fetchData = async (silent = false) => {
         await nextTick()
         initChart()
       } else {
-        hasData.value = false
+        // 防归零与防闪烁守卫：如果当前已持有有效图表数据且处于同日期刷新状态，拦截空数据覆写
+        if (hasData.value && chartData.times.length > 0 && queryDate === lastRenderedDate) {
+          console.warn('[SectorIntradayFlow] 静默刷新收到空分时流向数据，保持当前图表避免闪烁清空')
+        } else {
+          hasData.value = false
+        }
       }
     }
   } catch (err) {
@@ -533,8 +542,12 @@ const handleResize = () => {
   }
 }
 
-watch(() => props.baseDate, () => {
+watch(() => props.baseDate, (newDate, oldDate) => {
   pausePlay()
+  // 主动切换基准日时，重置渲染标识，允许展示新日期的空状态
+  if (newDate !== oldDate) {
+    lastRenderedDate = null
+  }
   fetchData()
 })
 

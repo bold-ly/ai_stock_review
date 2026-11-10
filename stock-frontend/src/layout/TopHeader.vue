@@ -126,8 +126,9 @@ const goToTHS = (name) => {
 const fetchIndices = async () => {
   try {
     const res = await axios.get('/api/v1/sh-index/topbar-indices')
-    if (res.data && res.data.success) {
-      indicesData.value = res.data.data
+    if (res.data && res.data.success && Array.isArray(res.data.data)) {
+      // 过滤隐藏微盘股指标（防御旧缓存与接口返回污染）
+      indicesData.value = res.data.data.filter(item => item && item.name !== '微盘股')
     }
   } catch (error) {
     console.error('获取顶部导航指数失败:', error)

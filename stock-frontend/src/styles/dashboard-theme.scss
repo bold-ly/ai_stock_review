@@ -253,6 +253,27 @@ html.dark[data-theme='tech'] {
       background: var(--dash-grid-v-line) !important;
     }
   }
+
+  // 简约风全局表格防黑底守卫与统一配色
+  .el-table {
+    --el-table-bg-color: var(--card-bg-color, #ffffff);
+    --el-table-tr-bg-color: var(--card-bg-color, #ffffff);
+    --el-table-header-bg-color: var(--dash-box-bg, #f8f9fb);
+    --el-table-row-hover-bg-color: var(--dash-box-hover, #f0f2f5);
+    --el-table-border-color: var(--border-color-lighter, #ebeef5);
+    --el-table-text-color: var(--text-color-primary, #303133);
+    --el-table-header-text-color: var(--text-color-primary, #303133);
+
+    th.el-table__cell {
+      background-color: var(--dash-box-bg, #f8f9fb) !important;
+      color: var(--text-color-primary, #303133);
+    }
+
+    td.el-table__cell {
+      background-color: var(--card-bg-color, #ffffff) !important;
+      color: var(--text-color-primary, #303133);
+    }
+  }
 }
 
 // 首页 & 宏观看板 & 新闻模块 el-card 统一暗色适配
