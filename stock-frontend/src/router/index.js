@@ -60,6 +60,12 @@ const routes = [
       },
       // ===== 资金 =====
       {
+        path: 'capital-flash-news',
+        name: 'CapitalFlashNews',
+        component: () => import('@/views/CapitalFlashNews.vue'),
+        meta: { title: '快讯要闻', icon: 'ChatDotRound', category: '快讯', requiredVip: 1 },
+      },
+      {
         path: 'capital-sector-flow',
         name: 'CapitalSectorFlow',
         component: () => import('@/views/CapitalSectorFlow.vue'),

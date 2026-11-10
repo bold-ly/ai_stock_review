@@ -46,6 +46,7 @@ if __name__ == "__main__":
     print(f"服务地址: http://{settings.HOST}:{settings.PORT}")
     print(f"API文档: http://{settings.HOST}:{settings.PORT}/docs")
     print(f"调试模式: {'开启' if settings.DEBUG else '关闭'}")
+    print(f"热重载: {'开启' if settings.UVICORN_RELOAD else '关闭'}")
     print("-" * 50)
 
     # 检查端口是否被已有进程占用
@@ -54,10 +55,27 @@ if __name__ == "__main__":
         print("请先检查并终止已在后台运行的旧 Python 进程，然后重新启动。")
         sys.exit(1)
 
+    # 仅本地开发打开 UVICORN_RELOAD。只监视源码，排除 logs/cache，避免写日志触发无限重启
+    reload_kwargs = {}
+    if settings.UVICORN_RELOAD:
+        reload_kwargs = {
+            "reload_dirs": ["api", "core", "services", "models", "stock_ai_system"],
+            "reload_includes": ["**/*.py"],
+            "reload_delay": 2.0,
+            "reload_excludes": [
+                "logs", "cache",
+                "*.log", "**/*.pyc", "*.pyc",
+                "**/__pycache__", "__pycache__",
+                "**/__pycache__/**", "__pycache__/**",
+                "*.json",
+            ],
+        }
+
     uvicorn.run(
         "main:app",
         host=settings.HOST,
         port=settings.PORT,
-        reload=False,
-        log_level="info"
+        reload=settings.UVICORN_RELOAD,
+        log_level="info",
+        **reload_kwargs,
     )

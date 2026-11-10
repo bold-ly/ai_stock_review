@@ -851,6 +851,32 @@ class AsyncDatabaseManager:
                 INDEX idx_target (target_name),
                 INDEX idx_relation_type (relation_type)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 资金快讯要闻：按来源分桶的条目（独立于词云/明天炒什么） ---
+            """CREATE TABLE IF NOT EXISTS flash_news_item (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                source VARCHAR(32) NOT NULL COMMENT 'jin10/cls/wscn/sina/xueqiu/kr36',
+                external_id VARCHAR(128) NOT NULL,
+                title VARCHAR(512) NOT NULL DEFAULT '',
+                content TEXT,
+                url VARCHAR(1024) DEFAULT '',
+                publish_time DATETIME NULL,
+                stocks_json JSON,
+                extra_json JSON,
+                fetched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_source_ext (source, external_id),
+                INDEX idx_source_time (source, publish_time)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 资金快讯要闻：每源抓取状态，供列头展示 ---
+            """CREATE TABLE IF NOT EXISTS flash_news_source_state (
+                source VARCHAR(32) PRIMARY KEY,
+                status VARCHAR(32) NOT NULL DEFAULT 'empty',
+                last_ok_at DATETIME NULL,
+                last_error VARCHAR(500) DEFAULT '',
+                last_count INT DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -4395,4 +4421,137 @@ class AsyncDatabaseManager:
             return True
         except Exception as e:
             logger.error(f"删除用户失败 ({user_id}): {e}")
+            return False
+
+    # -------------------------------------------------------------------------
+    # 资金快讯要闻（只读查询；写入留给调度器步骤4）
+    # -------------------------------------------------------------------------
+
+    async def list_flash_news_items(self, source: str, limit: int = 40) -> List[Dict[str, Any]]:
+        """按来源取最近快讯，供看板单列读取"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT source, external_id, title, content, url, publish_time,
+                               stocks_json, extra_json, fetched_at
+                        FROM flash_news_item
+                        WHERE source = %s
+                        ORDER BY publish_time DESC, id DESC
+                        LIMIT %s
+                        """,
+                        (source, int(limit)),
+                    )
+                    rows = await cursor.fetchall() or []
+            for row in rows:
+                for key in ("stocks_json", "extra_json"):
+                    raw = row.get(key)
+                    if isinstance(raw, str):
+                        try:
+                            row[key] = json.loads(raw)
+                        except Exception:
+                            row[key] = [] if key == "stocks_json" else {}
+                    elif raw is None:
+                        row[key] = [] if key == "stocks_json" else {}
+                if row.get("publish_time"):
+                    row["publish_time"] = str(row["publish_time"])
+                if row.get("fetched_at"):
+                    row["fetched_at"] = str(row["fetched_at"])
+            return rows
+        except Exception as e:
+            logger.error(f"读取快讯要闻失败 source={source}: {e}")
+            return []
+
+    async def list_flash_news_source_states(self) -> Dict[str, Dict[str, Any]]:
+        """返回 source -> 状态行，找不到表时当作全空"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT source, status, last_ok_at, last_error, last_count, updated_at
+                        FROM flash_news_source_state
+                        """
+                    )
+                    rows = await cursor.fetchall() or []
+            states = {}
+            for row in rows:
+                if row.get("last_ok_at"):
+                    row["last_ok_at"] = str(row["last_ok_at"])
+                if row.get("updated_at"):
+                    row["updated_at"] = str(row["updated_at"])
+                states[row["source"]] = row
+            return states
+        except Exception as e:
+            logger.error(f"读取快讯源状态失败: {e}")
+            return {}
+
+    async def upsert_flash_news_items(self, items: List[Dict[str, Any]]) -> bool:
+        """调度器写入快讯条目，按 source+external_id 去重"""
+        if not items:
+            return True
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """
+                        INSERT INTO flash_news_item
+                        (source, external_id, title, content, url, publish_time, stocks_json, extra_json)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                            title = VALUES(title),
+                            content = VALUES(content),
+                            url = VALUES(url),
+                            publish_time = VALUES(publish_time),
+                            stocks_json = VALUES(stocks_json),
+                            extra_json = VALUES(extra_json),
+                            fetched_at = CURRENT_TIMESTAMP
+                    """
+                    values = []
+                    for item in items:
+                        values.append((
+                            item.get("source"),
+                            str(item.get("external_id")),
+                            (item.get("title") or "")[:512],
+                            item.get("content") or "",
+                            item.get("url") or "",
+                            item.get("publish_time"),
+                            json.dumps(item.get("stocks") or [], ensure_ascii=False),
+                            json.dumps(item.get("extra") or {}, ensure_ascii=False),
+                        ))
+                    await cursor.executemany(sql, values)
+                    await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"写入快讯要闻失败: {e}")
+            return False
+
+    async def upsert_flash_news_source_state(
+        self,
+        source: str,
+        status: str,
+        last_error: str = "",
+        last_count: int = 0,
+    ) -> bool:
+        """更新单源抓取状态，供列头展示"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        INSERT INTO flash_news_source_state
+                        (source, status, last_ok_at, last_error, last_count)
+                        VALUES (%s, %s, IF(%s = 'ok', NOW(), NULL), %s, %s)
+                        ON DUPLICATE KEY UPDATE
+                            status = VALUES(status),
+                            last_ok_at = IF(VALUES(status) = 'ok', NOW(), last_ok_at),
+                            last_error = VALUES(last_error),
+                            last_count = VALUES(last_count)
+                        """,
+                        (source, status, status, last_error or "", int(last_count or 0)),
+                    )
+                    await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"写入快讯源状态失败 source={source}: {e}")
             return False

@@ -1556,6 +1556,16 @@ async def _job_fetch_telegraph_news():
     except Exception as e:
         logger.error(f"财联社电报任务执行失败: {e}")
 
+
+async def _job_flash_news_sync():
+    """快讯要闻五源并发抓取，写入独立表，不进请求路径"""
+    try:
+        from stock_ai_system.flash_news.sync import run_flash_news_sync
+        await run_flash_news_sync()
+    except Exception as e:
+        logger.error(f"快讯要闻同步失败: {e}")
+
+
 # ==========================================
 # 调度器控制
 # ==========================================
@@ -1577,6 +1587,16 @@ def start_scheduler():
         name='财联社电报数据抓取',
         next_run_time=datetime.now(),
         replace_existing=True
+    )
+
+    scheduler.add_job(
+        _job_flash_news_sync,
+        trigger=IntervalTrigger(minutes=3),
+        id='job_flash_news_sync',
+        name='快讯要闻五源同步',
+        next_run_time=datetime.now(),
+        replace_existing=True,
+        misfire_grace_time=120,
     )
 
     scheduler.add_job(

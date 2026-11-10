@@ -19,3 +19,7 @@ skills-lock.json
 .cache/
 stock_api/scratch/ChainKnowledgeGraph/
 *.sql
+.env
+.env.local
+stock_api/.env
+stock_api/.env.local

@@ -26,7 +26,7 @@ from api.routes import (
     capital, index_hot_money, sh_index, theme_echelon, theme_trend,
     hot_sector_growth, theme_search, intraday, auth, trend_increase,
     sentiment_limit_switch, theme_rotation, macro, theme_promotion_board,
-    hot_tomorrow, admin
+    hot_tomorrow, admin, flash_news
 )
 from api.routes import websocket as ws_route
 from fastapi import Depends
@@ -338,6 +338,12 @@ app.include_router(theme_search.router, prefix="/api/v1/theme", tags=["题材搜
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
 app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅分析"])
 app.include_router(hot_tomorrow.router, prefix="/api/v1/hot", tags=["热点"])
+app.include_router(
+    flash_news.router,
+    prefix="/api/v1/flash-news",
+    tags=["快讯要闻"],
+    dependencies=[Depends(require_vip(1))],
+)
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
 
 app.include_router(ws_route.router, prefix="/api/v1", tags=["WebSocket行情推送"])
