@@ -22,6 +22,7 @@ const menuConfig = [
   { id: 'macro-data', label: '宏观', path: '/macro-data', icon: 'Compass' },
   {
     id: 'news', label: '新闻', icon: 'Notification', children: [
+      { id: 'flash-news', label: '快讯要闻', path: '/capital-flash-news', icon: 'ChatDotRound' },
       { id: 'news-cloud', label: '新闻词云图', path: '/news', icon: 'Cloudy' },
       { id: 'news-analysis', label: 'AI新闻分析', path: '/news-analysis', icon: 'Cpu' },
       { id: 'news-intel', label: '新闻情报站', path: '/news-intel', icon: 'Tickets' },
@@ -43,7 +44,6 @@ const menuConfig = [
       { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'PieChart' },
     ],
   },
-  { id: 'flash-news', label: '快讯要闻', path: '/capital-flash-news', icon: 'ChatDotRound' },
   {
     id: 'cycle', label: '周期', icon: 'Refresh', children: [
       { id: 'cycle-index', label: '指数周期', path: '/cycle-index', icon: 'DataLine' },

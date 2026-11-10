@@ -92,13 +92,18 @@ async def fetch_jin10() -> List[Dict[str, Any]]:
             pub = datetime.strptime(str(eid)[:12], "%Y%m%d%H%M")
         except Exception:
             pub = datetime.now()
+        # 普通快讯 type=0 没有 data.link，官网详情是 flash.jin10.com/detail/{id}
+        # 文章 type=2 才带 xnews 链接；source_link 偶发有外链
+        link = (data.get("link") or data.get("source_link") or "").strip()
+        if not link.startswith("http"):
+            link = f"https://flash.jin10.com/detail/{eid}"
         out.append(
             _item(
                 "jin10",
                 eid,
                 data.get("title") or "",
-                data.get("content") or "",
-                data.get("link") or "",
+                _strip_html(data.get("content") or ""),
+                link,
                 pub,
             )
         )

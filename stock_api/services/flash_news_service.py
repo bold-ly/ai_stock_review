@@ -25,6 +25,17 @@ NOT_CONNECTED_SOURCES = {"xueqiu"}
 COLUMN_LIMIT = 40
 
 
+def _flash_item_url(source_id: str, row: Dict[str, Any]) -> str:
+    """库里有 url 用库里的；金十缺链接时拼官网详情页"""
+    url = (row.get("url") or "").strip()
+    if url:
+        return url
+    eid = row.get("external_id") or ""
+    if source_id == "jin10" and eid:
+        return f"https://flash.jin10.com/detail/{eid}"
+    return ""
+
+
 def _derive_status(source_id: str, state: Dict[str, Any], items: List[Dict[str, Any]]) -> str:
     if state.get("status"):
         return state["status"]
@@ -63,7 +74,8 @@ class FlashNewsService:
                         "id": row.get("external_id"),
                         "title": row.get("title") or "",
                         "content": row.get("content") or "",
-                        "url": row.get("url") or "",
+                        # 金十旧缓存可能 url 为空，读时补详情页，不依赖下一次调度
+                        "url": _flash_item_url(source_id, row),
                         "publish_time": row.get("publish_time") or "",
                         "stocks": row.get("stocks_json") or [],
                     }

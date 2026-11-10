@@ -35,6 +35,12 @@ const routes = [
       },
       // ===== 新闻 =====
       {
+        path: 'capital-flash-news',
+        name: 'CapitalFlashNews',
+        component: () => import('@/views/CapitalFlashNews.vue'),
+        meta: { title: '快讯要闻', icon: 'ChatDotRound', category: '新闻', requiredVip: 1 },
+      },
+      {
         path: 'news',
         name: 'News',
         component: () => import('@/views/News.vue'),
@@ -59,12 +65,6 @@ const routes = [
         meta: { title: '新闻周期', icon: 'Histogram', category: '新闻', requiredVip: 2 },
       },
       // ===== 资金 =====
-      {
-        path: 'capital-flash-news',
-        name: 'CapitalFlashNews',
-        component: () => import('@/views/CapitalFlashNews.vue'),
-        meta: { title: '快讯要闻', icon: 'ChatDotRound', category: '快讯', requiredVip: 1 },
-      },
       {
         path: 'capital-sector-flow',
         name: 'CapitalSectorFlow',
