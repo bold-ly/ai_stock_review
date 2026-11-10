@@ -12,7 +12,7 @@
       </div>
       <div class="summary-card">
         <div class="card-title">净买入</div>
-        <div class="card-value is-positive">{{ summary.net }}</div>
+        <div class="card-value" :class="summary.net && summary.net.startsWith('-') ? 'is-negative' : 'is-positive'">{{ summary.net }}</div>
       </div>
     </div>
 
@@ -21,6 +21,16 @@
       <div class="table-header">
         <span class="table-title">{{ currentName }}</span>
         <span class="table-subtitle">点击左侧列表切换查看明细</span>
+        <el-tooltip
+          content="统计口径说明：右侧卡片与明细已剔除同笔交易多规则重复披露及3日榜重叠累计，还原单日真实成交；左侧列表为交易所原始公布全量累加值。"
+          placement="top"
+          effect="dark"
+        >
+          <span class="cal-badge">
+            <el-icon><QuestionFilled /></el-icon>
+            口径说明
+          </span>
+        </el-tooltip>
       </div>
 
       <el-table :data="tableData" v-loading="loading" style="width: 100%; flex: 1; height: 100%;" height="100%" class="custom-table" header-row-class-name="custom-header">
@@ -39,17 +49,32 @@
               <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-link" @click.stop>{{ scope.row.stockName }}</a>
            </template>
         </el-table-column>
-        <el-table-column prop="limitInfo" label="涨停信息" min-width="280">
-           <template #default="scope">
-            <span class="limit-info-text">{{ scope.row.limitInfo }}</span>
+        <el-table-column prop="periodType" label="类型" width="85" align="center">
+          <template #default="scope">
+            <el-tag
+              size="small"
+              :type="scope.row.periodType === '3日榜' ? 'danger' : (scope.row.periodType === '高换手' ? 'warning' : 'primary')"
+              effect="plain"
+            >
+              {{ scope.row.periodType || '单日榜' }}
+            </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="department" label="营业部" min-width="150" align="center"/>
-        <el-table-column prop="price" label="最新价" width="100" align="center"/>
-        <el-table-column prop="change" label="涨幅" width="100" align="center"/>
-        <el-table-column prop="amount" label="金额（千万）" width="120" align="center">
+        <el-table-column prop="reason" label="上榜原因" min-width="180" show-overflow-tooltip>
           <template #default="scope">
-            <span class="is-positive">{{ scope.row.amount }}</span>
+            <span class="reason-text">{{ scope.row.reason || '--' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="limitInfo" label="题材概念" min-width="200" show-overflow-tooltip>
+           <template #default="scope">
+            <span class="limit-info-text">{{ scope.row.limitInfo || '--' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="price" label="最新价" width="85" align="center"/>
+        <el-table-column prop="change" label="涨幅" width="85" align="center"/>
+        <el-table-column prop="amount" label="金额（千万）" width="110" align="center">
+          <template #default="scope">
+            <span :class="scope.row.type === '买入' ? 'is-positive' : 'is-negative'">{{ scope.row.amount }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -72,7 +97,7 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { ArrowDown, QuestionFilled } from '@element-plus/icons-vue'
 import { getHotMoneyDetail } from '@/api/hotMoney'
 import { getEastMoneyUrl } from '@/utils/stockUtils'
 
@@ -221,6 +246,27 @@ const handleCurrentChange = () => {
   color: var(--text-color-primary, #f1f5f9);
 }
 
+.cal-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-color-secondary, #94a3b8);
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-left: 8px;
+}
+
+.cal-badge:hover {
+  color: #00f0ff;
+  border-color: rgba(0, 240, 255, 0.5);
+  background: rgba(0, 240, 255, 0.15);
+}
+
 .table-subtitle {
   font-size: 12px;
   color: var(--text-color-secondary, #94a3b8);
@@ -228,6 +274,11 @@ const handleCurrentChange = () => {
 
 .limit-info-text {
   color: #ffb800;
+  font-size: 12px;
+}
+
+.reason-text {
+  color: var(--text-color-primary, #e2e8f0);
   font-size: 12px;
 }
 

@@ -431,18 +431,29 @@ const fetchData = async (silent = false) => {
     const trendInfo = data.trendData || []
     const northTrendInfo = data.northTrend || []
 
-    volumeData.value = {
-      totalVolume: volumeInfo.totalVolume || volumeInfo.total_volume || 0,
-      volumeChange: volumeInfo.volumeChange || volumeInfo.volume_change || 0,
-      volumeChangePct: volumeInfo.volumeChangePct || volumeInfo.volume_change_pct || 0,
-      northNet: fundsInfo.northNet || fundsInfo.north_net || 0,
-      mainNet: fundsInfo.mainNet || fundsInfo.main_net || 0,
-      northTrend: northTrendInfo,
-      trendData: trendInfo
+    const total = Number(volumeInfo.totalVolume || volumeInfo.total_volume || 0)
+    const main = Number(fundsInfo.mainNet || fundsInfo.main_net || 0)
+    const north = Number(fundsInfo.northNet || fundsInfo.north_net || 0)
+
+    // 防归零保护：在已有数据时，拦截异常零值覆盖
+    if (total > 0 || !volumeData.value.totalVolume) {
+      volumeData.value.totalVolume = total
+      volumeData.value.volumeChange = volumeInfo.volumeChange || volumeInfo.volume_change || 0
+      volumeData.value.volumeChangePct = volumeInfo.volumeChangePct || volumeInfo.volume_change_pct || 0
+    }
+    if (main !== 0 || !volumeData.value.mainNet) {
+      volumeData.value.mainNet = main
+      volumeData.value.northNet = north
+    }
+    if (northTrendInfo.length > 0 || !volumeData.value.northTrend?.length) {
+      volumeData.value.northTrend = northTrendInfo
+    }
+    if (trendInfo.length > 0 || !volumeData.value.trendData?.length) {
+      volumeData.value.trendData = trendInfo
+      updateChart(volumeData.value.trendData)
     }
 
     console.log('处理后的成交额数据:', volumeData.value)
-    updateChart(trendInfo)
 
     return volumeData.value
   }

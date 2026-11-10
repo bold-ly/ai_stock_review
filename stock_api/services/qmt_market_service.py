@@ -450,7 +450,12 @@ class QMTMarketService:
             res = await self._get_market_volume_data_local()
 
         if res.get("success"):
-            dashboard_cache.set(cache_key, res["data"], ttl_seconds=90)
+            res_data = res.get("data", {})
+            res_vol = res_data.get("volumeData", {}).get("totalVolume", 0)
+            if res_vol > 0:
+                # 区分实时数据与降级数据：降级历史数据仅缓存 15 秒以便快速重试自愈；真实最新快照缓存 90 秒
+                ttl = 15 if res_data.get("isHistorical") else 90
+                dashboard_cache.set(cache_key, res_data, ttl_seconds=ttl)
         elif not force_refresh:
             try:
                 db_vol = await self.db_manager.get_market_volume_data()
@@ -587,6 +592,22 @@ class QMTMarketService:
             except Exception as e:
                 logger.debug(f"获取主力资金失败或超时: {e}")
             main_net = to_float(main_net, 0.0)
+
+            # 主力资金防零值降级：若接口超时失败返回 0，尝试从今天已有记录中继承最新的有效主力资金
+            if main_net == 0.0:
+                try:
+                    today_dt = datetime.now().date()
+                    async with self.db_manager.pool.acquire() as conn:
+                        async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                            await cursor.execute(
+                                "SELECT main_net FROM market_volume_data WHERE trade_date = %s AND main_net != 0 ORDER BY trade_time DESC LIMIT 1",
+                                (today_dt,)
+                            )
+                            row = await cursor.fetchone()
+                            if row and row.get('main_net') is not None:
+                                main_net = float(row['main_net'])
+                except Exception:
+                    pass
             
             # 8. 通过 QMT 获取最近 30 个交易日的成交额（沪市/深市/合计，独立模式跳过）
             is_standalone = getattr(settings, "DATA_SOURCE_MODE", "") == "standalone" or not getattr(settings, "USE_QMT", False)
@@ -716,6 +737,30 @@ class QMTMarketService:
                     formatted_prev["isHistorical"] = True
                     return {"success": True, "data": formatted_prev}
 
+            # 异常零值防御拦截：
+            # 若处于交易时段且计算出的 total_volume <= 0，说明行情快照源拉取失败或断网，
+            # 必须严禁将 0 入库，阻断 -100% 负偏离，回退使用数据库中最近一条有效成交额！
+            if total_volume <= 0:
+                logger.warning("检测到计算成交额为 0 (快照异常或未就绪)，拦截零值入库，尝试从数据库获取最近有效记录兜底")
+                db_valid = await self.db_manager.get_market_volume_data()
+                if db_valid and float(db_valid.get('total_volume', 0)) > 0:
+                    formatted_valid = self._format_db_volume_for_frontend(db_valid)
+                    formatted_valid["isHistorical"] = True
+                    return {"success": True, "data": formatted_valid}
+                try:
+                    async with self.db_manager.pool.acquire() as conn:
+                        async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                            await cursor.execute(
+                                "SELECT * FROM market_volume_data WHERE total_volume > 0 ORDER BY trade_date DESC, trade_time DESC LIMIT 1"
+                            )
+                            row = await cursor.fetchone()
+                            if row:
+                                formatted_row = self._format_db_volume_for_frontend(row)
+                                formatted_row["isHistorical"] = True
+                                return {"success": True, "data": formatted_row}
+                except Exception as ex:
+                    logger.error(f"查询历史非零成交额失败: {ex}")
+
             # 5. 计算变化量
             volume_change = total_volume - yesterday_volume if yesterday_volume > 0 else 0
             volume_change_pct = (volume_change / yesterday_volume * 100) if yesterday_volume > 0 else 0
@@ -771,9 +816,9 @@ class QMTMarketService:
                 }
             }
             
-            # 10. 保存数据到数据库（严禁在盘前未开盘阶段入库今日数据）
+            # 10. 保存数据到数据库（严禁在盘前未开盘阶段入库今日数据，且严格禁止保存零成交额）
             from stock_ai_system.trading_utils import is_pre_market_or_holiday
-            if not is_pre_market_or_holiday():
+            if not is_pre_market_or_holiday() and total_volume > 0:
                 try:
                     db_data = {
                         "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -791,6 +836,8 @@ class QMTMarketService:
                     logger.info("成功将 QMT 市场成交额数据保存到数据库")
                 except Exception as e:
                     logger.error(f"保存 QMT 市场成交额数据到数据库失败: {e}")
+            elif total_volume <= 0:
+                logger.warning("当前成交额为 0，跳过保存到数据库以防污染今日数据")
             else:
                 logger.info("当前处于早盘未开盘阶段，跳过保存到数据库以防污染今日数据")
             

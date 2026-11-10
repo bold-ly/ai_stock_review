@@ -257,11 +257,13 @@ const fetchAllMetrics = async () => {
         const down = Number(d.totalDown ?? d.total_down ?? d.downCount ?? d.down_count ?? 0)
         const flat = Number(d.totalFlat ?? d.total_flat ?? d.flat ?? d.flatCount ?? d.flat_count ?? 0)
         const total = Number(d.totalStocks ?? d.total_stocks ?? d.totalCount ?? d.total_count ?? (up + down + flat))
-        distData.value = {
-          upCount: up,
-          downCount: down,
-          flatCount: flat,
-          totalCount: total
+        if (total > 0 || !distData.value.totalCount) {
+          distData.value = {
+            upCount: up,
+            downCount: down,
+            flatCount: flat,
+            totalCount: total
+          }
         }
       }
     } catch (e) {
@@ -282,15 +284,23 @@ const fetchAllMetrics = async () => {
         const total = Number(v.totalVolume ?? v.total_volume ?? 0)
         const chg = Number(v.volumeChange ?? v.volume_change ?? 0)
         const chgPct = Number(v.volumeChangePct ?? v.volume_change_pct ?? 0)
-        volData.value = {
-          totalVolume: total,
-          volumeChange: chg,
-          volumeChangePct: chgPct,
-          yesterdayVolume: Number(v.yesterdayVolume ?? v.yesterday_volume ?? (total - chg))
+        // 防归零保护：在已有数据时，拦截异常零值覆盖
+        if (total > 0 || !volData.value.totalVolume) {
+          volData.value = {
+            totalVolume: total,
+            volumeChange: chg,
+            volumeChangePct: chgPct,
+            yesterdayVolume: Number(v.yesterdayVolume ?? v.yesterday_volume ?? (total - chg))
+          }
         }
-        fundsData.value = {
-          mainNet: Number(f.mainNet ?? f.main_net ?? 0),
-          northNet: Number(f.northNet ?? f.north_net ?? 0)
+        const main = Number(f.mainNet ?? f.main_net ?? 0)
+        const north = Number(f.northNet ?? f.north_net ?? 0)
+        // 主力资金防归零保护：有效行情且拉取到非零资金或初次加载时才更新
+        if (main !== 0 || !fundsData.value.mainNet) {
+          fundsData.value = {
+            mainNet: main,
+            northNet: north
+          }
         }
       }
     } catch (e) {
@@ -307,11 +317,16 @@ const fetchAllMetrics = async () => {
       }
       if (res?.data) {
         const d = res.data
-        limitData.value = {
-          maxBoardCount: Number(d.max_board_count ?? d.maxBoardCount ?? d.max_board_info?.board_count ?? 0),
-          maxBoardStock: d.max_board_stock || d.maxBoardStock || d.max_board_info?.stock_name || '',
-          limitUpCount: Number(d.limit_up_count ?? d.limitUpCount ?? 0),
-          bombRate: Number(d.bomb_rate ?? d.bombRate ?? 0)
+        const maxBoard = Number(d.max_board_count ?? d.maxBoardCount ?? d.max_board_info?.board_count ?? 0)
+        const limitUp = Number(d.limit_up_count ?? d.limitUpCount ?? 0)
+        // 防归零保护：有效解析到涨停数据或初次加载才更新
+        if (limitUp > 0 || maxBoard > 0 || !limitData.value.limitUpCount) {
+          limitData.value = {
+            maxBoardCount: maxBoard,
+            maxBoardStock: d.max_board_stock || d.maxBoardStock || d.max_board_info?.stock_name || '',
+            limitUpCount: limitUp,
+            bombRate: Number(d.bomb_rate ?? d.bombRate ?? 0)
+          }
         }
       }
     } catch (e) {

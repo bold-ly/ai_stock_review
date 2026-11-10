@@ -52,7 +52,7 @@ async def get_market_data(
                 )
 
         if trade_date:
-            # 获取指定日期的数据（DB 查询，轻量）
+            # 获取指定日期的数据（DB 查询，轻量，若查无此历史日数据，则返回该日空结构，严禁拿今日最新数据跨日冒充）
             data = await volume_service.get_market_volume_by_date(trade_date)
             if not data:
                 data = {
@@ -251,10 +251,18 @@ async def get_volume_from_db(
                 if data:
                     break
 
+        # 仅在未指定 trade_date（查询最新成交额）且回溯未命中时，才兜底查询最近一次有效记录
+        if not trade_date and not data:
+            try:
+                db_inst = volume_service.db_manager
+                if db_inst:
+                    data = await db_inst.get_market_volume_data()
+            except Exception:
+                pass
         if not data:
             data = {
                 'sh_volume': 0, 'sz_volume': 0, 'total_volume': 0, 'yesterday_volume': 0,
-                'volume_change': 0, 'volume_change_pct': 0, 'trade_date': date_cls.today().strftime("%Y-%m-%d"),
+                'volume_change': 0, 'volume_change_pct': 0, 'trade_date': trade_date or date_cls.today().strftime("%Y-%m-%d"),
                 'sh_connect_net': 0, 'sz_connect_net': 0, 'north_net': 0, 'main_net': 0,
                 'north_trend': [], 'trend_data': []
             }

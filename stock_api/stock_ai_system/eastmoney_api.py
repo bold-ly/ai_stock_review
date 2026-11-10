@@ -164,11 +164,18 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
 # 全市场快照缓存（增加 TTL，避免盘中数据不更新）
 _snapshot_cache: Optional[Dict[str, dict]] = None
 _snapshot_cache_time: float = 0
+_snapshot_lock: Optional[asyncio.Lock] = None
+
+def _get_snapshot_lock() -> asyncio.Lock:
+    global _snapshot_lock
+    if _snapshot_lock is None:
+        _snapshot_lock = asyncio.Lock()
+    return _snapshot_lock
 
 async def fetch_all_stocks_snapshot_cached(force_refresh: bool = False, ttl_seconds: int = 60) -> Dict[str, dict]:
     """
     拉取全A股行情快照（增加 TTL 缓存机制，多任务共享）。
-    避免盘中实时数据计算时一直使用开盘前的数据。
+    具备防缓存投毒与防击穿保护：如果实时拉取失败/为空，绝不覆盖已有缓存。
     """
     global _snapshot_cache, _snapshot_cache_time
     import time
@@ -176,9 +183,23 @@ async def fetch_all_stocks_snapshot_cached(force_refresh: bool = False, ttl_seco
     if not force_refresh and _snapshot_cache is not None and (now - _snapshot_cache_time) < ttl_seconds:
         logger.info(f"全A股快照命中缓存 (TTL: {ttl_seconds}s): {len(_snapshot_cache)} 只")
         return _snapshot_cache
-    _snapshot_cache = await fetch_all_stocks_snapshot()
-    _snapshot_cache_time = now
-    return _snapshot_cache
+
+    async with _get_snapshot_lock():
+        now = time.time()
+        if not force_refresh and _snapshot_cache is not None and (now - _snapshot_cache_time) < ttl_seconds:
+            return _snapshot_cache
+
+        new_snapshot = await fetch_all_stocks_snapshot()
+        if new_snapshot:
+            _snapshot_cache = new_snapshot
+            _snapshot_cache_time = now
+            logger.info(f"全A股行情快照已更新缓存: {len(_snapshot_cache)} 只")
+        else:
+            if _snapshot_cache:
+                logger.warning(f"全A股行情快照拉取失败/为空，触发防御拦截，继续保留已有缓存 ({len(_snapshot_cache)} 只) 避免全盘归零")
+            else:
+                logger.error("全A股行情快照拉取失败且尚无历史缓存")
+        return _snapshot_cache or {}
 
 
 # ── 个股日K线 ────────────────────────────────────────────────
