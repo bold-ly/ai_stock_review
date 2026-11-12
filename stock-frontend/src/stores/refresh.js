@@ -18,6 +18,8 @@ export const useRefreshStore = defineStore('refresh', () => {
   // 当前激活页面的刷新回调注册表
   const activeHandler = ref(null)
   const activePageName = ref('')
+  const activeIntervalSeconds = ref(null)
+  const refreshInterval = computed(() => activeIntervalSeconds.value || interval.value)
 
   // 主计时器句柄
   let masterTimer = null
@@ -45,7 +47,7 @@ export const useRefreshStore = defineStore('refresh', () => {
   // 倒计时百分比 (0 ~ 100)
   const progressPercent = computed(() => {
     if (interval.value <= 0) return 0
-    return Math.min(100, Math.max(0, Math.round((countdown.value / interval.value) * 100)))
+    return Math.min(100, Math.max(0, Math.round((countdown.value / refreshInterval.value) * 100)))
   })
 
   // 是否具备执行条件
@@ -62,14 +64,14 @@ export const useRefreshStore = defineStore('refresh', () => {
     enabled.value = !!val
     localStorage.setItem('auto_refresh_enabled', enabled.value ? 'true' : 'false')
     if (enabled.value) {
-      countdown.value = interval.value
+      countdown.value = refreshInterval.value
     }
   }
 
   function setIntervalSec(sec) {
     const s = parseInt(sec, 10) || 15
     interval.value = s
-    countdown.value = s
+    countdown.value = refreshInterval.value
     localStorage.setItem('auto_refresh_interval', s.toString())
   }
 
@@ -83,11 +85,13 @@ export const useRefreshStore = defineStore('refresh', () => {
    * @param {string} pageName 页面标识 (如 'Dashboard')
    * @param {Function} handler 刷新函数 (必须返回 Promise，且入参支持 silent)
    */
-  function registerPage(pageName, handler) {
+  function registerPage(pageName, handler, options = {}) {
     activePageName.value = pageName
     activeHandler.value = handler
+    const override = parseInt(options.intervalSeconds, 10)
+    activeIntervalSeconds.value = override > 0 ? override : null
     // 切换页面时重置倒计时
-    countdown.value = interval.value
+    countdown.value = refreshInterval.value
   }
 
   /**
@@ -98,6 +102,8 @@ export const useRefreshStore = defineStore('refresh', () => {
     if (activePageName.value === pageName) {
       activePageName.value = ''
       activeHandler.value = null
+      activeIntervalSeconds.value = null
+      countdown.value = interval.value
     }
   }
 
@@ -125,7 +131,7 @@ export const useRefreshStore = defineStore('refresh', () => {
    * 用户手动点击“立即刷新当前页”
    */
   async function triggerManualRefresh() {
-    countdown.value = interval.value
+    countdown.value = refreshInterval.value
     await executeRefresh(false)
   }
 
@@ -141,8 +147,8 @@ export const useRefreshStore = defineStore('refresh', () => {
       isTabVisible.value = !document.hidden
       if (isTabVisible.value) {
         // 用户切回页面时，若在交易时段且距离上次刷新较久，立即触发一次静默对齐
-        if (canExecute.value && Date.now() - lastRefreshedAt.value >= interval.value * 1000) {
-          countdown.value = interval.value
+        if (canExecute.value && Date.now() - lastRefreshedAt.value >= refreshInterval.value * 1000) {
+          countdown.value = refreshInterval.value
           executeRefresh(true)
         }
       }
@@ -170,7 +176,7 @@ export const useRefreshStore = defineStore('refresh', () => {
       countdown.value -= 1
 
       if (countdown.value <= 0) {
-        countdown.value = interval.value
+        countdown.value = refreshInterval.value
         executeRefresh(true)
       }
     }, 1000)
@@ -186,6 +192,7 @@ export const useRefreshStore = defineStore('refresh', () => {
     isTrading,
     lastRefreshedAt,
     activePageName,
+    refreshInterval,
     statusInfo,
     progressPercent,
     canExecute,

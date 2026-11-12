@@ -19,9 +19,6 @@ FLASH_NEWS_SOURCES: List[Dict[str, str]] = [
     {"id": "kr36", "name": "36氪", "badge": "热榜"},
 ]
 
-# 探测结论：雪球本期不接，无状态行时也标未接入
-NOT_CONNECTED_SOURCES = {"xueqiu"}
-
 COLUMN_LIMIT = 40
 
 
@@ -39,8 +36,6 @@ def _flash_item_url(source_id: str, row: Dict[str, Any]) -> str:
 def _derive_status(source_id: str, state: Dict[str, Any], items: List[Dict[str, Any]]) -> str:
     if state.get("status"):
         return state["status"]
-    if source_id in NOT_CONNECTED_SOURCES:
-        return "not_connected"
     if items:
         return "ok"
     return "empty"

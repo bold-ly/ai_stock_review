@@ -1,5 +1,5 @@
 """
-调度入口：外网五源并发抓取，入库串行，避免 InnoDB 死锁。
+调度入口：外网六源并发抓取，入库串行，避免 InnoDB 死锁。
 单源失败只更新该源状态。
 """
 import asyncio
@@ -57,9 +57,6 @@ async def run_flash_news_sync(fail_for_test: Optional[str] = None, only: Optiona
     fail_for_test: 验收用，指定 source 人为失败，确认其他源仍写入
     only: 只跑部分源
     """
-    db = get_async_db()
-    await db.upsert_flash_news_source_state("xueqiu", "not_connected", "本期未接入", 0)
-
     tasks = []
     sources = []
     for source, fetch_fn in FETCHERS.items():

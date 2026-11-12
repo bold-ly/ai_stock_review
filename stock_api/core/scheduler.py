@@ -1557,11 +1557,28 @@ async def _job_fetch_telegraph_news():
         logger.error(f"财联社电报任务执行失败: {e}")
 
 
+_FLASH_NEWS_FAST_SOURCES = ("jin10", "cls", "wscn", "sina")
+_FLASH_NEWS_SLOW_INTERVALS = {"xueqiu": 90, "kr36": 180}
+_flash_news_last_run = {source: None for source in _FLASH_NEWS_SLOW_INTERVALS}
+
+
+def _select_flash_news_sources(now: datetime):
+    """30 秒主时钟下按来源分级；慢源进入本轮前先预占时间，防止重入。"""
+    sources = list(_FLASH_NEWS_FAST_SOURCES)
+    for source, interval_seconds in _FLASH_NEWS_SLOW_INTERVALS.items():
+        last_run = _flash_news_last_run[source]
+        if last_run is None or (now - last_run).total_seconds() >= interval_seconds:
+            _flash_news_last_run[source] = now
+            sources.append(source)
+    return sources
+
+
 async def _job_flash_news_sync():
-    """快讯要闻五源并发抓取，写入独立表，不进请求路径"""
+    """快讯要闻分级抓取：实时源 30 秒、雪球 90 秒、36氪 3 分钟。"""
     try:
         from stock_ai_system.flash_news.sync import run_flash_news_sync
-        await run_flash_news_sync()
+        sources = _select_flash_news_sources(datetime.now())
+        await run_flash_news_sync(only=sources)
     except Exception as e:
         logger.error(f"快讯要闻同步失败: {e}")
 
@@ -1591,12 +1608,14 @@ def start_scheduler():
 
     scheduler.add_job(
         _job_flash_news_sync,
-        trigger=IntervalTrigger(minutes=3),
+        trigger=IntervalTrigger(seconds=30),
         id='job_flash_news_sync',
-        name='快讯要闻五源同步',
+        name='快讯要闻分级同步(30秒/90秒/3分钟)',
         next_run_time=datetime.now(),
         replace_existing=True,
-        misfire_grace_time=120,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=20,
     )
 
     scheduler.add_job(

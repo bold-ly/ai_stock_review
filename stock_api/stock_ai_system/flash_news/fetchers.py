@@ -1,5 +1,5 @@
 """
-五源异步抓取。每源独立超时，失败抛给上层记状态，不互相牵连。
+六源异步抓取。每源独立超时，失败抛给上层记状态，不互相牵连。
 禁止在 async 里用 requests / akshare。
 """
 import logging
@@ -217,6 +217,86 @@ async def fetch_sina() -> List[Dict[str, Any]]:
     return out
 
 
+def _parse_xueqiu_hot_items(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """解析雪球今日话题；独立成纯函数，便于用固定样本回归。"""
+    out = []
+    for row in payload.get("items") or []:
+        post = row.get("original_status") or row.get("status") or row
+        eid = post.get("id")
+        if not eid:
+            continue
+
+        raw_content = post.get("description") or post.get("text") or ""
+        content = _strip_html(raw_content)
+        title = _strip_html(
+            post.get("title") or post.get("rawTitle") or post.get("topic_title") or ""
+        )
+        if not title:
+            title = content[:80]
+        if not title and not content:
+            continue
+
+        target = (post.get("target") or "").strip()
+        if target.startswith("/"):
+            target = f"https://xueqiu.com{target}"
+
+        stocks = []
+        seen_codes = set()
+        for code in re.findall(r"https?://xueqiu\.com/S/([A-Za-z0-9.]+)", raw_content):
+            code = code.upper()
+            if code not in seen_codes:
+                seen_codes.add(code)
+                stocks.append({"name": "", "code": code})
+
+        out.append(
+            _item(
+                "xueqiu",
+                eid,
+                title,
+                content,
+                target,
+                _parse_dt(post.get("created_at")),
+                stocks,
+            )
+        )
+    return out
+
+
+async def fetch_xueqiu() -> List[Dict[str, Any]]:
+    """
+    雪球 API 需要首页下发的匿名临时 Cookie。
+    必须在同一个 AsyncClient 中先访问首页，再请求 api.xueqiu.com；
+    不读取浏览器 Cookie，也不把 token 写入配置或数据库。
+    """
+    common_headers = {
+        "User-Agent": UA,
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+    }
+    async with httpx.AsyncClient(
+        timeout=TIMEOUT,
+        headers=common_headers,
+        follow_redirects=True,
+    ) as client:
+        home = await client.get("https://xueqiu.com/")
+        home.raise_for_status()
+        if not client.cookies.get("xq_a_token"):
+            raise RuntimeError("雪球首页未下发匿名访问令牌")
+
+        resp = await client.get(
+            "https://api.xueqiu.com/statuses/hot/listV2.json",
+            params={"since_id": -1, "max_id": -1, "size": 20},
+            headers={
+                "Referer": "https://xueqiu.com/",
+                "Origin": "https://xueqiu.com",
+                "Accept": "application/json, text/plain, */*",
+            },
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+    return _parse_xueqiu_hot_items(payload)
+
+
 async def fetch_kr36() -> List[Dict[str, Any]]:
     url = "https://gateway.36kr.com/api/mis/nav/home/nav/rank/hot"
     headers = {
@@ -255,5 +335,6 @@ FETCHERS = {
     "cls": fetch_cls,
     "wscn": fetch_wscn,
     "sina": fetch_sina,
+    "xueqiu": fetch_xueqiu,
     "kr36": fetch_kr36,
 }

@@ -60,7 +60,7 @@ const FALLBACK_COLUMNS = [
   { id: 'cls', name: '财联社', badge: '', status: 'empty', items: [] },
   { id: 'wscn', name: '华尔街见闻', badge: '', status: 'empty', items: [] },
   { id: 'sina', name: '新浪财经', badge: '', status: 'empty', items: [] },
-  { id: 'xueqiu', name: '雪球', badge: '', status: 'not_connected', items: [] },
+  { id: 'xueqiu', name: '雪球', badge: '', status: 'empty', items: [] },
   { id: 'kr36', name: '36氪', badge: '热榜', status: 'empty', items: [] },
 ]
 
@@ -103,7 +103,7 @@ function openUrl(url) {
 function markColumnsError() {
   columns.value = FALLBACK_COLUMNS.map((c) => ({
     ...c,
-    status: c.id === 'xueqiu' ? 'not_connected' : 'error',
+    status: 'error',
     items: [],
   }))
 }
@@ -125,7 +125,7 @@ async function loadBoard() {
   }
 }
 
-useAutoRefresh('capital-flash-news', loadBoard)
+useAutoRefresh('capital-flash-news', loadBoard, { intervalSeconds: 5 })
 onMounted(() => {
   loadBoard()
 })

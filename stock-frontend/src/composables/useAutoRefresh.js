@@ -38,13 +38,13 @@ export function useAutoRefresh(pageName, refreshFn, options = {}) {
     // 确保全局主心跳已启动
     store.initMasterClock()
     // 注册当前页面到全局调度器
-    store.registerPage(pageName, refreshFn)
+    store.registerPage(pageName, refreshFn, options)
   })
 
   // 适配 keep-alive 页面激活与失活生命周期
   onActivated(() => {
     store.initMasterClock()
-    store.registerPage(pageName, refreshFn)
+    store.registerPage(pageName, refreshFn, options)
   })
 
   onDeactivated(() => {
