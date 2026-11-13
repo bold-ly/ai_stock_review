@@ -5,6 +5,8 @@
   - 重点监控池: https://datacenter.eastmoney.com/securities/api/data/v1/get
 """
 import requests
+import httpx
+import asyncio
 import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
@@ -319,10 +321,96 @@ def _format_threshold(reason_type: str) -> str:
     text = reason_type.replace("连续", "").replace("个交易日内日", "日").replace("收盘价格", "").replace("偏离值累计", "偏离值")
     return text
 
-def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
-    logger.info("开始计算严重偏离监控卡片数据(QMT版本)...")
+def _to_sina_symbol(code: str) -> str:
+    """转换为新浪行情标准代码"""
+    code = str(code).strip()
+    if code.startswith(('6', '5', '9')):
+        return f"sh{code}"
+    elif code.startswith(('8', '4', '2')):
+        return f"bj{code}"
+    return f"sz{code}"
 
-    pool_data = fetch_monitor_pool_from_api("001")
+async def _fetch_sina_kline_async(client: httpx.AsyncClient, symbol: str, datalen: int = 30) -> list:
+    """异步非阻塞拉取新浪日K线数据 (scale=240 为日K)"""
+    url = f"http://money.finance.sina.com.cn/quotes_service/api/json_v2.php/CN_MarketData.getKLineData?symbol={symbol}&scale=240&ma=no&datalen={datalen}"
+    try:
+        resp = await client.get(url)
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception as e:
+        logger.debug(f"异步拉取新浪K线失败 ({symbol}): {e}")
+    return []
+
+def _calc_stock_metrics_standalone_aligned(stock_kl: list, idx_kl: list, start_date: str) -> Optional[Dict[str, Any]]:
+    """
+    免客户端模式：基于日期严格物理对齐计算股票区间偏离值
+    解决停牌导致个股与基准指数计算窗口不一致的边界缺陷
+    """
+    if not stock_kl or len(stock_kl) < 2:
+        return None
+
+    # 按 start_date 截取
+    start_d_str = start_date[:10] if start_date else ""
+    if start_d_str:
+        filtered_stock = [k for k in stock_kl if k.get("day", "") >= start_d_str]
+        if filtered_stock:
+            stock_kl = filtered_stock
+
+    if not stock_kl:
+        return None
+
+    first_trade_day = stock_kl[0].get("day", "")
+    last_trade_day = stock_kl[-1].get("day", "")
+
+    # 今日涨跌幅（最后一天相比前一天）
+    try:
+        if len(stock_kl) >= 2:
+            prev_close = float(stock_kl[-2]["close"])
+            today_close = float(stock_kl[-1]["close"])
+            today_change = round((today_close / prev_close - 1) * 100, 2)
+        else:
+            today_change = 0.0
+    except Exception:
+        today_change = 0.0
+
+    # 个股区间涨幅
+    try:
+        stock_start = float(stock_kl[0]["open"])
+        stock_end = float(stock_kl[-1]["close"])
+        stock_return = round((stock_end / stock_start - 1) * 100, 2)
+    except Exception:
+        stock_return = 0.0
+
+    # 指数区间涨跌幅：严格基于个股的首末实际交易日对齐
+    if idx_kl:
+        aligned_idx = [k for k in idx_kl if first_trade_day <= k.get("day", "") <= last_trade_day]
+        if not aligned_idx and start_d_str:
+            aligned_idx = [k for k in idx_kl if k.get("day", "") >= start_d_str]
+        if not aligned_idx:
+            aligned_idx = idx_kl
+
+        try:
+            idx_start = float(aligned_idx[0]["open"])
+            idx_end = float(aligned_idx[-1]["close"])
+            idx_return = (idx_end / idx_start - 1) * 100
+            deviation = round(stock_return - idx_return, 2)
+        except Exception:
+            deviation = stock_return
+    else:
+        deviation = stock_return
+
+    return {
+        "todayChange": today_change,
+        "rangeDeviation": deviation,
+        "abnormalGain": stock_return,
+    }
+
+async def fetch_severe_cards_data_async() -> Optional[Dict[str, Any]]:
+    """异步非阻塞计算严重偏离监控卡片数据"""
+    logger.info("开始计算严重偏离监控卡片数据(异步模式)...")
+
+    # 1. 抓取候选监控池 (通过线程池隔离同步 requests)
+    pool_data = await asyncio.to_thread(fetch_monitor_pool_from_api, "001")
     if not pool_data or not pool_data.get("data"):
         return None
 
@@ -330,13 +418,75 @@ def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
     sorted_list = sorted(raw_list, key=lambda r: r.get("NOTICE_DATE", "") or "", reverse=True)
     selected = sorted_list[:12] # 取前12只候选
 
-    # 1. 收集 QMT 代码并预下载
-    code_map = {} # qmt_code -> r
+    # 优先检查本地 QMT 客户端，若无则平滑切换至免客户端独立模式
+    if xtdata is None:
+        logger.info("未检测到本地 xtquant 模块，采用免客户端原生异步引擎构建严重偏离卡片")
+        
+        # 优化1：去重预先并发拉取基准指数（消除循环内重复网络 I/O）
+        unique_indices = list(set(_get_benchmark_index(r.get("SECURITY_CODE", "")) for r in selected))
+        
+        async with httpx.AsyncClient(headers={"User-Agent": "Mozilla/5.0"}, timeout=8.0) as client:
+            idx_results = await asyncio.gather(
+                *[_fetch_sina_kline_async(client, idx) for idx in unique_indices],
+                return_exceptions=True
+            )
+            idx_cache = {}
+            for idx, res in zip(unique_indices, idx_results):
+                idx_cache[idx] = res if not isinstance(res, Exception) else []
+
+            # 优化2：并发一次性拉取所有候选个股 K 线 (全异步并发)
+            codes = [r.get("SECURITY_CODE", "") for r in selected]
+            stock_results = await asyncio.gather(
+                *[_fetch_sina_kline_async(client, _to_sina_symbol(c)) for c in codes],
+                return_exceptions=True
+            )
+            stock_cache = {}
+            for code, res in zip(codes, stock_results):
+                stock_cache[code] = res if not isinstance(res, Exception) else []
+
+        cards = []
+        for r in selected:
+            if len(cards) >= 8:
+                break
+            code = r.get("SECURITY_CODE", "")
+            name = r.get("SECURITY_NAME_ABBR", "")
+            start_date = r.get("START_DATE") or r.get("PREDICT_START_DATE", "")
+            reason_type = r.get("UNUSUAL_REASON_TYPE", "")
+            idx_symbol = _get_benchmark_index(code)
+
+            stock_kl = stock_cache.get(code, [])
+            idx_kl = idx_cache.get(idx_symbol, [])
+
+            metrics = _calc_stock_metrics_standalone_aligned(stock_kl, idx_kl, start_date)
+            if not metrics:
+                continue
+
+            cards.append({
+                "name": name,
+                "code": code,
+                "status": _determine_status(metrics["rangeDeviation"]),
+                "todayChange": metrics["todayChange"],
+                "rangeDeviation": metrics["rangeDeviation"],
+                "window": f"{_calc_window_days(start_date)}日周期",
+                "abnormalGain": metrics["abnormalGain"],
+                "threshold": _format_threshold(reason_type),
+            })
+
+        logger.info(f"免客户端原生异步引擎：严重偏离监控卡片并发计算完成: {len(cards)} 张")
+        return {
+            "updateTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "cards": cards,
+        }
+
+    # QMT 分支：通过线程池运行
+    return await asyncio.to_thread(_fetch_severe_cards_qmt_sync, selected)
+
+def _fetch_severe_cards_qmt_sync(selected: list) -> Optional[Dict[str, Any]]:
+    """QMT 本地客户端同步拉取实现"""
+    code_map = {}
     idx_set = set()
-    
-    # 找最近30天的日期作为下载起点
     start_time_d = (datetime.now() - timedelta(days=60)).strftime("%Y%m%d")
-    
+
     for r in selected:
         code = r.get("SECURITY_CODE", "")
         qmt_code = _to_qmt_code(code)
@@ -344,16 +494,11 @@ def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
         code_map[qmt_code] = r
         idx_set.add(qmt_idx)
 
-    if xtdata is None:
-        logger.warning("未检测到本地 xtquant 模块，跳过严重偏离监控卡片构建")
-        return []
-
     all_qmt_codes = list(code_map.keys()) + list(idx_set)
     logger.info(f"下载 QMT 历史数据: {all_qmt_codes}")
     for c in all_qmt_codes:
         xtdata.download_history_data(c, period='1d', start_time=start_time_d)
-        
-    # 2. 本地全量提取
+
     df_dict = xtdata.get_market_data_ex(
         field_list=[], 
         stock_list=all_qmt_codes, 
@@ -366,7 +511,6 @@ def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
     for qmt_code, r in code_map.items():
         if len(cards) >= 8:
             break
-            
         code = r.get("SECURITY_CODE", "")
         name = r.get("SECURITY_NAME_ABBR", "")
         start_date = r.get("START_DATE") or r.get("PREDICT_START_DATE", "")
@@ -374,7 +518,6 @@ def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
         reason_type = r.get("UNUSUAL_REASON_TYPE", "")
         qmt_idx = _to_qmt_index(_get_benchmark_index(code))
 
-        # 计算指标
         metrics = _calc_stock_metrics_qmt(qmt_code, qmt_idx, start_date, end_date, df_dict)
         if not metrics:
             continue
@@ -390,26 +533,38 @@ def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
             "threshold": _format_threshold(reason_type),
         })
 
-    logger.info(f"严重偏离监控卡片计算完成: {len(cards)} 张")
+    logger.info(f"QMT 严重偏离监控卡片计算完成: {len(cards)} 张")
     return {
         "updateTime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "cards": cards,
     }
 
+def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
+    """同步调用兼容入口"""
+    try:
+        loop = asyncio.get_running_loop()
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(lambda: asyncio.run(fetch_severe_cards_data_async())).result(timeout=20)
+    except RuntimeError:
+        return asyncio.run(fetch_severe_cards_data_async())
 
 async def build_anomaly_monitor_cache(db_manager):
     """
     后台任务: 并发拉取 10日频率榜、重点监控池、严重偏离监控卡片，并存入数据库缓存
+    带硬超时看门狗保护，防止外部三方 API 挂起拖垮主循环
     """
     logger.info("开始构建严重异动监控缓存...")
     import time
     start_time = time.time()
-    
     date_str = datetime.now().strftime('%Y-%m-%d')
-    
-    # 1. 获取 10日频率榜
+
+    # 1. 获取 10日频率榜 (线程池隔离同步调用 + 硬超时)
     try:
-        radar_raw = fetch_radar_rank_from_api()
+        radar_raw = await asyncio.wait_for(
+            asyncio.to_thread(fetch_radar_rank_from_api),
+            timeout=10.0
+        )
         if radar_raw:
             radar_data = transform_radar_rank(radar_raw)
             await db_manager.save_anomaly_cache(date_str, 'radar_rank', {
@@ -419,22 +574,28 @@ async def build_anomaly_monitor_cache(db_manager):
     except Exception as e:
         logger.error(f"构建 radar_rank 缓存失败: {e}")
 
-    # 2. 获取重点监控池
+    # 2. 获取重点监控池 (线程池隔离同步调用 + 硬超时)
     try:
-        pool_raw = fetch_monitor_pool_from_api("002")
+        pool_raw = await asyncio.wait_for(
+            asyncio.to_thread(fetch_monitor_pool_from_api, "002"),
+            timeout=10.0
+        )
         if pool_raw:
             pool_data = transform_monitor_pool(pool_raw)
             await db_manager.save_anomaly_cache(date_str, 'monitor_pool', pool_data)
     except Exception as e:
         logger.error(f"构建 monitor_pool 缓存失败: {e}")
 
-    # 3. 获取严重偏离监控卡片 (重算)
+    # 3. 获取严重偏离监控卡片 (原生异步 + 硬超时)
     try:
-        cards_data = fetch_severe_cards_data()
+        cards_data = await asyncio.wait_for(
+            fetch_severe_cards_data_async(),
+            timeout=15.0
+        )
         if cards_data:
             await db_manager.save_anomaly_cache(date_str, 'severe_cards', cards_data)
     except Exception as e:
         logger.error(f"构建 severe_cards 缓存失败: {e}")
-        
+
     logger.info(f"严重异动监控缓存构建完毕，耗时 {time.time()-start_time:.1f}s")
 

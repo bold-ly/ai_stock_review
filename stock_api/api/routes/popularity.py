@@ -50,6 +50,8 @@ async def get_all_popularity_rank(
                 'emCount': data.get('emCount', 0),
                 'thsCount': data.get('thsCount', 0),
                 'fromCache': data.get('fromCache', False),
+                'isFallback': data.get('isFallback', False),
+                'fallbackDate': data.get('fallbackDate'),
             }
         )
 

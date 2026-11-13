@@ -460,55 +460,125 @@ def _enrich_concepts(stocks: List[Dict], concept_map: Dict[str, List[str]] = Non
 
 # ── 东方财富人气榜 ─────────────────────────────────────────────
 
-def fetch_eastmoney_hot_rank() -> List[Dict[str, Any]]:
+async def fetch_eastmoney_hot_rank() -> List[Dict[str, Any]]:
     """
-    获取东方财富人气榜前100
-    使用 akshare stock_hot_rank_em()
+    异步获取东方财富人气榜前100 (高稳定性版)
+    数据源：
+    1. 东方财富 App 官方接口 (emappdata.eastmoney.com) 获取热度前100榜单排行
+    2. 新浪高可用行情接口 (hq.sinajs.cn) 毫秒级批量补全股票名称、实时价格与涨跌幅
+    彻底解耦易受反爬限流封禁的 push2.eastmoney.com 和 akshare 同步库，原生全异步非阻塞。
 
     返回:
-        list[dict]: 每项包含 code, name, price, changePct, changeAmount, rank
+        list[dict]: 每项包含 code, name, price, changePct, changeAmount, rank, hot
     """
+    import httpx
+
+    url = "https://emappdata.eastmoney.com/stockrank/getAllCurrentList"
+    payload = {
+        "appId": "appId01",
+        "globalId": "786e4c21-70dc-435a-93bb-38",
+        "marketType": "",
+        "pageNo": 1,
+        "pageSize": 100,
+    }
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Content-Type": "application/json",
+    }
+
     try:
-        import akshare as ak
-        df = ak.stock_hot_rank_em()
-        if df is None or df.empty:
-            logger.warning("akshare stock_hot_rank_em 返回空数据")
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(url, json=payload, headers=headers)
+            if resp.status_code != 200:
+                logger.warning(f"东财App人气榜接口返回HTTP {resp.status_code}")
+                return []
+            data_json = resp.json()
+
+        raw_list = data_json.get("data", [])
+        if not raw_list:
+            logger.warning("东财App人气榜返回空列表")
             return []
 
-        result = []
-        for idx, row in df.iterrows():
-            code = str(row.get('代码', '')).strip()
-            name = str(row.get('股票名称', '')).strip()
-            if not code or not name:
-                continue
+        # 整理新浪行情代码 (形如 sh600715, sz000001, bj920002)
+        sina_codes = [item.get("sc", "").lower() for item in raw_list if item.get("sc")]
+        quote_map = {}
 
-            rank = int(row.get('当前排名', idx + 1))
-            price = _safe_float(row.get('最新价', 0))
-            change_pct = _safe_float(row.get('涨跌幅', 0))
-            change_amount = _safe_float(row.get('涨跌额', 0))
+        if sina_codes:
+            sina_url = "https://hq.sinajs.cn/list=" + ",".join(sina_codes)
+            sina_headers = {
+                "Referer": "https://finance.sina.com.cn",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+            }
+            try:
+                async with httpx.AsyncClient(timeout=4.0) as client:
+                    sina_resp = await client.get(sina_url, headers=sina_headers)
+                    if sina_resp.status_code == 200:
+                        content = sina_resp.content.decode("gbk", errors="ignore")
+                        for line in content.strip().split("\n"):
+                            line = line.strip()
+                            if not line or "=" not in line:
+                                continue
+                            var_part, val_part = line.split("=", 1)
+                            sec_key = var_part.split("_")[-1].lower()
+                            val_part = val_part.strip('";\r\n')
+                            if not val_part:
+                                continue
+                            parts = val_part.split(",")
+                            if len(parts) > 3:
+                                stock_name = parts[0].strip()
+                                pre_close = _safe_float(parts[2])
+                                current_price = _safe_float(parts[3])
+                                # 边界处理：停牌、未开盘或竞价阶段现价可能为0.0，锚定昨收价避免-100%异常涨跌
+                                if current_price <= 0 and pre_close > 0:
+                                    current_price = pre_close
+                                    change_amount = 0.0
+                                    change_pct = 0.0
+                                else:
+                                    change_amount = round(current_price - pre_close, 2) if pre_close > 0 else 0.0
+                                    change_pct = round((current_price - pre_close) / pre_close * 100, 2) if pre_close > 0 else 0.0
+
+                                quote_map[sec_key] = {
+                                    "name": stock_name,
+                                    "price": current_price,
+                                    "changePct": change_pct,
+                                    "changeAmount": change_amount,
+                                }
+            except Exception as e:
+                logger.warning(f"新浪批量行情补全异常: {e}")
+
+        result = []
+        for item in raw_list:
+            sc = item.get("sc", "")
+            sc_lower = sc.lower()
+            code_num = _format_code(sc)
+            rank = int(item.get("rk", 0))
+            his_rc = item.get("hisRc", "")
+
+            q = quote_map.get(sc_lower, {})
+            name = q.get("name") or f"股票{code_num}"
+            price = q.get("price", 0.0)
+            change_pct = q.get("changePct", 0.0)
+            change_amount = q.get("changeAmount", 0.0)
 
             result.append({
-                'code': _format_code(code),
-                'name': name,
-                'price': price,
-                'changePct': round(change_pct, 2),
-                'changeAmount': round(change_amount, 2),
-                'rank': rank,
-                'hot': '',  # 东方财富人气榜暂不提供热度值
-                'concept': '',
-                'reason': '',
-                'status': '',
-                'source': '东方财富',
+                "code": code_num,
+                "name": name,
+                "price": price,
+                "changePct": change_pct,
+                "changeAmount": change_amount,
+                "rank": rank,
+                "hot": str(his_rc) if his_rc is not None else "",
+                "concept": "",
+                "reason": "",
+                "status": "",
+                "source": "东方财富",
             })
 
-        logger.info(f"东方财富人气榜抓取成功: {len(result)}条")
+        logger.info(f"东方财富人气榜直连抓取成功: {len(result)}条")
         return result[:100]
 
-    except ImportError:
-        logger.warning("akshare 不可用，跳过东方财富人气榜")
-        return []
     except Exception as e:
-        logger.warning(f"东方财富人气榜抓取失败: {e}")
+        logger.warning(f"东方财富人气榜直连抓取失败: {e}")
         return []
 
 
@@ -543,10 +613,29 @@ def get_all_popularity_rank(retry_count: int = 3, db_manager=None) -> Dict[str, 
     else:
         logger.info("概念映射缓存为空，将使用关键词回退匹配")
 
-    # 并发抓取（可优化为线程池，当前顺序执行以降低反爬风险）
-    em_data = fetch_eastmoney_hot_rank()
-    time.sleep(random.uniform(0.3, 0.8))
-    ths_data = asyncio.run(fetch_tonghuashun_hot_rank(concept_map=concept_map))
+    # 并发抓取（安全兼容处理：避免在正在运行的事件循环中调用 asyncio.run()）
+    async def _gather_both():
+        return await asyncio.gather(
+            fetch_eastmoney_hot_rank(),
+            fetch_tonghuashun_hot_rank(concept_map=concept_map),
+            return_exceptions=True
+        )
+
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop and loop.is_running():
+        # 若在已运行的事件循环内（如FastAPI主协程），提示应调用异步服务层或转入独立线程
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            results = pool.submit(lambda: asyncio.run(_gather_both())).result(timeout=15.0)
+    else:
+        results = asyncio.run(_gather_both())
+
+    em_data = results[0] if isinstance(results[0], list) else []
+    ths_data = results[1] if isinstance(results[1], list) else []
 
     # 价格交叉补全 (同花顺API不返回price，从东方财富数据补)
     em_price_map = {s['code']: s['price'] for s in em_data if s.get('price')}

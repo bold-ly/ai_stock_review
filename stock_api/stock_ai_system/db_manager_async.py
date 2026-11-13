@@ -3100,6 +3100,28 @@ class AsyncDatabaseManager:
         except Exception as e:
             return None
 
+    async def get_latest_anomaly_cache(self, tab_type: str):
+        """读取最近可用交易日的严重异动监控缓存数据（容灾回退）"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT data_json FROM anomaly_monitor_cache 
+                           WHERE tab_type = %s 
+                           ORDER BY trade_date DESC LIMIT 1""",
+                        (tab_type,)
+                    )
+                    row = await cursor.fetchone()
+            if row and row["data_json"]:
+                if isinstance(row["data_json"], str):
+                    return _json.loads(row["data_json"])
+                return row["data_json"]
+            return None
+        except Exception as e:
+            logger.error(f"get_latest_anomaly_cache 失败: {e}")
+            return None
+
     async def save_hot_money_stat_cache(self, trade_date: str, period_days: int, yyb_code: str, data_type: str, data: dict) -> bool:
         """保存游资统计页面的缓存数据"""
         import json as _json

@@ -444,7 +444,7 @@ async def fetch_concept_board_snapshot(
         "fltt": "2", "invt": "2",
         "fid": sort_field,
         "fs": "m:90+t:3+f:!50",
-        "fields": "f2,f3,f4,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140",
+        "fields": "f2,f3,f4,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f207,f208,f222",
         "ut": UT,
     }
 
@@ -475,6 +475,9 @@ async def fetch_concept_board_snapshot(
                 "leaderStock": str(s.get("f128", "")).strip(),
                 "leaderCode": str(s.get("f140", "")).strip(),
                 "leaderChange": _safe_float(s.get("f136")),
+                "laggardStock": "".join(str(s.get("f207", "")).split()),
+                "laggardCode": str(s.get("f208", "")).strip(),
+                "laggardChange": _safe_float(s.get("f222")),
                 "turnover": _safe_float(s.get("f4")),
                 "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
                 "mainInflow": (_safe_float(s.get("f64")) + _safe_float(s.get("f70"))) / 100000000.0,
@@ -512,7 +515,7 @@ async def fetch_board_multi_day() -> dict:
 
     stat_configs = [
         ("1", "f3", "f12,f14,f2,f3,f62,f104,f105,f128,f136,f140,f204,f205"),
-        ("5", "f109", "f12,f2,f109,f164,f257,f258"),
+        ("5", "f109", "f12,f2,f109,f164,f207,f208,f222"),
         ("10", "f160", "f12,f2,f160,f174,f260,f261"),
     ]
 
@@ -569,6 +572,14 @@ async def fetch_board_multi_day() -> dict:
             leader_stock = str(stat1.get("f204", "")).strip()
             leader_code = str(stat1.get("f205", "")).strip()
 
+        # 当日涨幅最低的成分股。优先用无 stat 的快照，stat=5 只在快照没有名称时兜底。
+        laggard_stock = base.get("laggardStock") or "".join(str(stat5.get("f207", "")).split())
+        laggard_code = base.get("laggardCode") or str(stat5.get("f208", "")).strip()
+        laggard_change = base.get("laggardChange")
+        stat5_change = _safe_float(stat5.get("f222"))
+        if not laggard_change and stat5_change:
+            laggard_change = stat5_change
+
         items.append({
             "sectorCode": code,
             "sectorName": base.get("sectorName", ""),
@@ -582,9 +593,9 @@ async def fetch_board_multi_day() -> dict:
             "leaderStock": leader_stock,
             "leaderCode": leader_code,
             "leaderChange": base.get("leaderChange", 0),
-            "laggardStock": str(stat5.get("f257", "")).strip(),
-            "laggardCode": str(stat5.get("f258", "")).strip(),
-            "laggardChange": 0,
+            "laggardStock": laggard_stock,
+            "laggardCode": laggard_code,
+            "laggardChange": laggard_change,
             "netMoneyFlow": _safe_float(stat1.get("f62")),
             "fiveDayFlow": _safe_float(stat5.get("f164")),
             "tenDayFlow": _safe_float(stat10.get("f174")),

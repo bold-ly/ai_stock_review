@@ -278,7 +278,7 @@ const windowFlowField = computed(() => {
   return map[query.value.window] || 'netMoneyFlow'
 })
 
-function extractStockList(item, listKey, singleName, singleChange) {
+function extractStockList(item, listKey, singleName, singleChange, singleCode) {
   let stocks = (item[listKey] || []).map(s => ({
     name: s.name,
     changePct: Number(s.changePct) || 0,
@@ -288,7 +288,7 @@ function extractStockList(item, listKey, singleName, singleChange) {
     stocks = [{
       name: singleName,
       changePct: Number(singleChange) || 0,
-      code: item.leaderCode || item.laggardCode || '',
+      code: singleCode || '',
     }]
   }
   return stocks
@@ -297,28 +297,43 @@ function extractStockList(item, listKey, singleName, singleChange) {
 function pickLeaderStocks(stocks) {
   const sorted = [...stocks].sort((a, b) => b.changePct - a.changePct)
   const ups = sorted.filter(s => s.changePct > 0)
-  return (ups.length ? ups : sorted).slice(0, LEADER_LAGGARD_DISPLAY_COUNT)
+  if (ups.length) {
+    const limit = sorted.length > 1
+      ? Math.min(LEADER_LAGGARD_DISPLAY_COUNT, ups.length, sorted.length - 1)
+      : 1
+    return sorted.filter(s => s.changePct > 0).slice(0, Math.max(limit, 1))
+  }
+  return sorted.slice(0, sorted.length ? 1 : 0)
 }
 
 function pickLaggardStocks(stocks, leaderNames) {
-  const sorted = [...stocks].sort((a, b) => b.changePct - a.changePct)
-  const downs = sorted.filter(s => s.changePct < 0).sort((a, b) => a.changePct - b.changePct)
-  const flats = sorted.filter(s => s.changePct === 0)
-  const fallback = downs.length ? downs : (flats.length ? flats : [...sorted].reverse())
-  return fallback
-    .filter(s => !leaderNames.has(s.name))
+  return [...stocks]
+    .filter(s => s.name && !leaderNames.has(s.name))
+    .sort((a, b) => a.changePct - b.changePct)
     .slice(0, LEADER_LAGGARD_DISPLAY_COUNT)
 }
 
 function mapApiItem(item) {
   const flowField = windowFlowField.value
-  const allStocks = [
-    ...extractStockList(item, 'leaderStocks', item.leaderStock, item.leaderChange),
-    ...extractStockList(item, 'laggardStocks', item.laggardStock, item.laggardChange),
-  ]
+  const leaderList = extractStockList(item, 'leaderStocks', item.leaderStock, item.leaderChange, item.leaderCode)
+  let laggardList = extractStockList(item, 'laggardStocks', item.laggardStock, item.laggardChange, item.laggardCode)
+  if (item.laggardStock) {
+    const single = {
+      name: item.laggardStock,
+      changePct: Number(item.laggardChange) || 0,
+      code: item.laggardCode || '',
+    }
+    const existing = laggardList.find(s => s.name === single.name)
+    if (!existing) {
+      laggardList = [...laggardList, single]
+    } else if (!existing.changePct && single.changePct) {
+      existing.changePct = single.changePct
+    }
+  }
+  const allStocks = [...leaderList, ...laggardList]
   const stockMap = new Map()
   allStocks.forEach(s => {
-    if (s.name) stockMap.set(s.name, s)
+    if (s.name && !stockMap.has(s.name)) stockMap.set(s.name, s)
   })
   const mergedStocks = [...stockMap.values()]
   const leaderStocks = pickLeaderStocks(mergedStocks)

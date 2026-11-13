@@ -1,9 +1,9 @@
 """
 严重异动监控 — 服务层
-极速查询数据库缓存，如果缓存未命中则回退模拟数据或触发异步构建
+极速查询数据库缓存，支持最近可用交易日自动回退（Fallback）与后台无阻塞异步构建
 """
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from datetime import datetime
 import asyncio
 
@@ -19,53 +19,65 @@ def get_update_time() -> str:
 
 _build_task = None
 
-async def _get_cache_or_build(tab_type: str, mock_data: Any):
-    """通用逻辑：读取缓存，读不到则触发构建并返回Mock"""
+async def _get_cache_or_build(tab_type: str, default_data: Any):
+    """
+    通用逻辑：
+    1. 优先读取今日缓存
+    2. 今日未命中时，触发后台异步构建
+    3. 优雅回退：读取数据库中最近一个可用交易日的真实归档数据
+    4. 彻底杜绝使用写死的模拟假数据
+    """
     global _build_task
     db = get_async_db()
     date_str = datetime.now().strftime("%Y-%m-%d")
     
     if db:
+        # 1. 尝试读取今日最新缓存
         cached = await db.get_anomaly_cache(date_str, tab_type)
         if cached:
             return cached
             
-        logger.warning(f"严重异动监控缓存未命中: {tab_type}，正在后台触发重构并回退数据")
-        # 触发后台强制重构（防并发锁）
+        logger.info(f"严重异动监控今日缓存未命中: {tab_type} ({date_str})，后台触发异步构建并回退最新可用存档")
+        # 2. 触发后台无阻塞重构（防重入锁）
         if _build_task is None or _build_task.done():
             _build_task = asyncio.create_task(build_anomaly_monitor_cache(db))
-    
-    return mock_data
 
-async def get_radar_rank_list() -> List[Dict[str, Any]]:
-    """获取密集异动雷达·10日频率榜数据（读库）"""
+        # 3. 容灾回退：读取数据库中最新一个交易日的真实历史数据
+        latest_cached = await db.get_latest_anomaly_cache(tab_type)
+        if latest_cached:
+            return latest_cached
+    
+    return default_data
+
+async def get_radar_rank_data() -> Dict[str, Any]:
+    """获取密集异动雷达·10日频率榜完整数据（读库 + 历史回溯，透传真实 updateTime）"""
     logger.info("获取异动频率榜数据...")
     cached = await _get_cache_or_build("radar_rank", None)
-    if cached and "list" in cached:
-        return cached["list"]
-    return []
+    if cached and isinstance(cached, dict):
+        return {
+            "updateTime": cached.get("updateTime") or get_update_time(),
+            "list": cached.get("list", []),
+        }
+    return {
+        "updateTime": get_update_time(),
+        "list": [],
+    }
+
+async def get_radar_rank_list() -> List[Dict[str, Any]]:
+    """向后兼容返回列表"""
+    data = await get_radar_rank_data()
+    return data.get("list", [])
 
 async def get_severe_monitor_cards() -> Dict[str, Any]:
-    """获取严重偏离监控卡片数据（读库）"""
+    """获取严重偏离监控卡片数据（读库 + 历史回溯，无Mock假数据）"""
     logger.info("获取严重偏离监控卡片数据...")
-    
-    mock_cards = {
+    default_empty = {
         "updateTime": get_update_time(),
-        "cards": [
-            {"name": "立方数科", "code": "300044", "status": "临界", "todayChange": 3.45, "rangeDeviation": -46.70, "window": "7日周期", "abnormalGain": 10.13, "threshold": "收盘涨幅偏离值达5.50%"},
-            {"name": "法尔胜", "code": "000890", "status": "临界", "todayChange": -2.18, "rangeDeviation": 23.50, "window": "5日周期", "abnormalGain": -5.67, "threshold": "区间偏离超20%"},
-            {"name": "津药药业", "code": "600488", "status": "临界", "todayChange": 1.23, "rangeDeviation": -15.80, "window": "10日周期", "abnormalGain": 8.92, "threshold": "收盘涨幅偏离值达7.00%"},
-            {"name": "中毅达", "code": "600610", "status": "临界", "todayChange": 5.67, "rangeDeviation": 12.30, "window": "7日周期", "abnormalGain": 3.45, "threshold": "异动频率达3次"},
-            {"name": "河化股份", "code": "000953", "status": "临界", "todayChange": -0.89, "rangeDeviation": -32.10, "window": "5日周期", "abnormalGain": 15.20, "threshold": "区间偏离超30%"},
-            {"name": "华钰矿业", "code": "601020", "status": "临界", "todayChange": -3.21, "rangeDeviation": 18.60, "window": "10日周期", "abnormalGain": -7.89, "threshold": "异动频率达5次"},
-            {"name": "大西洋", "code": "600558", "status": "已触发", "todayChange": 8.90, "rangeDeviation": -52.40, "window": "7日周期", "abnormalGain": 21.30, "threshold": "收盘涨幅偏离值达5.50%"},
-            {"name": "金牛化工", "code": "600722", "status": "临界", "todayChange": 2.56, "rangeDeviation": -8.90, "window": "5日周期", "abnormalGain": 4.78, "threshold": "区间偏离超15%"},
-        ],
+        "cards": [],
     }
-    
-    return await _get_cache_or_build("severe_cards", mock_cards)
+    return await _get_cache_or_build("severe_cards", default_empty)
 
 async def get_monitor_pool() -> Dict[str, Any]:
-    """获取重点监控池数据（读库）"""
+    """获取重点监控池数据（读库 + 历史回溯）"""
     logger.info("获取重点监控池数据...")
     return await _get_cache_or_build("monitor_pool", {"total": 0, "list": []})

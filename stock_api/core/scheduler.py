@@ -1071,8 +1071,8 @@ async def _job_theme_rotation_fund_game(force: bool = False, backfill_days: int 
 # ══════════════════════════════════════════════════════════════
 
 async def _job_anomaly_monitor_refresh():
-    """定时拉取严重异动监控数据并缓存"""
-    if not _is_trading_time():
+    """定时拉取严重异动监控数据并缓存（覆盖交易时段及盘前预热/盘后归档，带30s硬超时保护）"""
+    if not _is_extended_hours():
         return
     try:
         logger.info("[定时] 开始刷新严重异动监控数据...")
@@ -1080,10 +1080,12 @@ async def _job_anomaly_monitor_refresh():
         from stock_ai_system.db_manager_async import get_async_db
         db = get_async_db()
         if db:
-            await build_anomaly_monitor_cache(db)
+            await asyncio.wait_for(build_anomaly_monitor_cache(db), timeout=30.0)
         logger.info("[定时] 严重异动监控数据刷新完成")
+    except asyncio.TimeoutError:
+        logger.warning("[定时] 严重异动监控数据刷新超时(30s)，触发熔断保护")
     except Exception as e:
-        logger.error(f"[定时] 严重异动监控数据刷新失败: {e}")
+        logger.error(f"[定时] 严重异动监控数据刷新失败: {e}", exc_info=True)
 
 # ══════════════════════════════════════════════════════════════
 #  Phase 2: 首页卡片定时入库 (高频 1 分钟)
@@ -1370,7 +1372,7 @@ def _register_all_jobs():
     )
     scheduler.add_job(
         _job_anomaly_monitor_refresh,
-        IntervalTrigger(minutes=60),
+        IntervalTrigger(minutes=15),
         id="anomaly_monitor_refresh",
         name="严重异动监控刷新",
         replace_existing=True,
