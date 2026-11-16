@@ -5,6 +5,7 @@
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/prevent-eventloop-blocking/
+!.agents/skills/sync-master-safely/
 !.agents/rules/
 test.py
 .clinerules
