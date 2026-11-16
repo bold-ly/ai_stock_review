@@ -444,7 +444,7 @@ async def fetch_concept_board_snapshot(
         "fltt": "2", "invt": "2",
         "fid": sort_field,
         "fs": "m:90+t:3+f:!50",
-        "fields": "f2,f3,f4,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f207,f208,f222",
+        "fields": "f2,f3,f4,f6,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f207,f208,f222",
         "ut": UT,
     }
 
@@ -478,10 +478,10 @@ async def fetch_concept_board_snapshot(
                 "laggardStock": "".join(str(s.get("f207", "")).split()),
                 "laggardCode": str(s.get("f208", "")).strip(),
                 "laggardChange": _safe_float(s.get("f222")),
-                "turnover": _safe_float(s.get("f4")),
-                "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
-                "mainInflow": (_safe_float(s.get("f64")) + _safe_float(s.get("f70"))) / 100000000.0,
-                "mainOutflow": (_safe_float(s.get("f65")) + _safe_float(s.get("f71"))) / 100000000.0,
+                "turnover": _safe_float(s.get("f6")) or _safe_float(s.get("f4")),
+                "mainNetFlow": _safe_float(s.get("f62")),
+                "mainInflow": _safe_float(s.get("f64")) + _safe_float(s.get("f70")),
+                "mainOutflow": _safe_float(s.get("f65")) + _safe_float(s.get("f71")),
                 "totalValue": _safe_float(s.get("f20")),
             })
 
@@ -514,7 +514,7 @@ async def fetch_board_multi_day() -> dict:
     base_map = {s["sectorCode"]: s for s in snapshot_items}
 
     stat_configs = [
-        ("1", "f3", "f12,f14,f2,f3,f62,f104,f105,f128,f136,f140,f204,f205"),
+        ("1", "f3", "f12,f14,f2,f3,f6,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f204,f205"),
         ("5", "f109", "f12,f2,f109,f164,f207,f208,f222"),
         ("10", "f160", "f12,f2,f160,f174,f260,f261"),
     ]
@@ -580,6 +580,18 @@ async def fetch_board_multi_day() -> dict:
         if not laggard_change and stat5_change:
             laggard_change = stat5_change
 
+        main_inflow = (
+            _safe_float(stat1.get("f64")) + _safe_float(stat1.get("f70"))
+            if ("f64" in stat1 or "f70" in stat1)
+            else _safe_float(base.get("mainInflow", 0))
+        )
+        main_outflow = (
+            _safe_float(stat1.get("f65")) + _safe_float(stat1.get("f71"))
+            if ("f65" in stat1 or "f71" in stat1)
+            else _safe_float(base.get("mainOutflow", 0))
+        )
+        turnover = _safe_float(stat1.get("f6")) or _safe_float(base.get("turnover", 0))
+
         items.append({
             "sectorCode": code,
             "sectorName": base.get("sectorName", ""),
@@ -597,6 +609,9 @@ async def fetch_board_multi_day() -> dict:
             "laggardCode": laggard_code,
             "laggardChange": laggard_change,
             "netMoneyFlow": _safe_float(stat1.get("f62")),
+            "mainInflow": main_inflow,
+            "mainOutflow": main_outflow,
+            "turnover": turnover,
             "fiveDayFlow": _safe_float(stat5.get("f164")),
             "tenDayFlow": _safe_float(stat10.get("f174")),
             "stockCount": base.get("stockCount", 0),

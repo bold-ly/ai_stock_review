@@ -17,6 +17,10 @@
         class="top-indices-scroll"
         tabindex="0"
         aria-label="全球主要指数行情，可横向滚动"
+        @mouseenter="isIndicesPaused = true"
+        @mouseleave="isIndicesPaused = false"
+        @focusin="isIndicesPaused = true"
+        @focusout="isIndicesPaused = false"
         @wheel="handleIndicesWheel"
         @keydown.left.prevent="scrollIndices(-240)"
         @keydown.right.prevent="scrollIndices(240)"
@@ -102,6 +106,7 @@ const userStore = useUserStore()
 const isMobile = inject('isMobile', false)
 const indicesData = ref([])
 const indicesScrollRef = ref(null)
+const isIndicesPaused = ref(false)
 const loginModalRef = ref(null)
 let timer = null
 let indicesAnimationFrame = null
@@ -165,7 +170,7 @@ const startIndicesAutoScroll = () => {
 
   const animate = (timestamp) => {
     const container = indicesScrollRef.value
-    if (container && container.scrollWidth > container.clientWidth) {
+    if (container && !isIndicesPaused.value && container.scrollWidth > container.clientWidth) {
       const elapsed = lastAnimationTime ? Math.min(timestamp - lastAnimationTime, 50) : 0
       container.scrollLeft += elapsed * 0.035
 
@@ -266,20 +271,21 @@ const handleCommand = (command) => {
 /* 顶部指数条样式 */
 .top-indices-container {
   flex: 1;
+  height: 100%;
   overflow: hidden;
-  margin: 0 20px;
+  margin: 0 16px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .index-scroll-button {
   display: inline-flex;
-  flex: 0 0 28px;
+  flex: 0 0 24px;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 36px;
+  width: 24px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -287,6 +293,7 @@ const handleCommand = (command) => {
   background: transparent;
   cursor: pointer;
   transition: color 0.2s ease, background 0.2s ease;
+  z-index: 2;
 }
 
 .index-scroll-button:hover {
@@ -300,43 +307,33 @@ const handleCommand = (command) => {
   white-space: nowrap;
   align-items: center;
   width: 100%;
+  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scroll-behavior: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-color, #cfd5df) transparent;
+  scrollbar-width: none; /* Firefox 隐藏原生滚动条 */
+  -ms-overflow-style: none; /* IE/Edge 隐藏原生滚动条 */
   overscroll-behavior-x: contain;
-  padding-bottom: 2px;
+  padding: 0 4px;
+}
+
+.top-indices-scroll::-webkit-scrollbar {
+  display: none; /* Chrome/Safari/Edge 隐藏原生滚动条 */
+  width: 0;
+  height: 0;
 }
 
 .indices-loop-group {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 20px;
-  padding-right: 20px;
+  gap: 16px;
+  padding-right: 16px;
 }
 
 .top-indices-scroll:focus-visible {
   outline: 1px solid var(--el-color-primary);
   outline-offset: 1px;
-}
-
-.top-indices-scroll::-webkit-scrollbar {
-  height: 4px;
-}
-
-.top-indices-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.top-indices-scroll::-webkit-scrollbar-thumb {
-  background: var(--border-color, #cfd5df);
-  border-radius: 999px;
-}
-
-.top-indices-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--text-color-secondary, #909399);
 }
 
 .index-item {
@@ -345,11 +342,11 @@ const handleCommand = (command) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  font-size: 14px;
+  gap: 1px;
+  line-height: 1.15;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   background: transparent;
-  padding: 4px 12px;
+  padding: 2px 8px;
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -357,11 +354,12 @@ const handleCommand = (command) => {
 
 .indices-section-label {
   flex: 0 0 auto;
-  padding: 4px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
   color: #ffffff;
   background: var(--el-color-primary, #409eff);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.2;
   font-weight: 600;
 }
 
@@ -372,18 +370,20 @@ const handleCommand = (command) => {
 
 .index-name {
   color: var(--text-color-regular);
-  font-size: 13px;
+  font-size: 11px;
+  line-height: 1.2;
   font-weight: 500;
 }
 
 .index-price {
   font-weight: bold;
-  font-size: 16px;
-  line-height: 1.2;
+  font-size: 14px;
+  line-height: 1.15;
 }
 
 .index-change {
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.15;
   font-weight: 500;
 }
 

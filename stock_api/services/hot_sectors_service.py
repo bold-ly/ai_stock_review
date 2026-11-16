@@ -28,7 +28,7 @@ class HotSectorsService:
     def db_manager(self):
         return get_async_db()
 
-    async def get_sectors(self, trade_date: str = None, limit: int = 50) -> Optional[List[Dict[str, Any]]]:
+    async def get_sectors(self, trade_date: str = None, limit: int = 50, force_refresh: bool = False) -> Optional[List[Dict[str, Any]]]:
         """
         获取热点题材板块数据（强制统一使用东方财富数据源）
 
@@ -37,6 +37,7 @@ class HotSectorsService:
         参数:
             trade_date: 日期 (YYYY-MM-DD)，不指定则用今日
             limit: 返回数量
+            force_refresh: 是否强制绕过缓存读取最新数据
 
         返回:
             list: 板块数据列表 (camelCase: sectorName, changePct, limitUpCount, leaderStock, strength, ...)
@@ -46,9 +47,10 @@ class HotSectorsService:
 
         from core.cache_utils import dashboard_cache
         cache_key = f"hot_sectors_analysis_{trade_date or 'today'}_{limit}"
-        cached = dashboard_cache.get(cache_key)
-        if cached:
-            return cached
+        if not force_refresh:
+            cached = dashboard_cache.get(cache_key)
+            if cached:
+                return cached
 
         try:
             if trade_date:
@@ -314,6 +316,10 @@ class HotSectorsService:
                 result = await self.get_concept_board_realtime(save_to_db=True)
                 items = result.get("items", [])
                 logger.info(f"热点板块分析完成: {len(items)} 个板块")
+                from core.cache_utils import dashboard_cache
+                keys_to_delete = [k for k in list(dashboard_cache._cache.keys()) if k.startswith("hot_sectors_analysis_")]
+                for k in keys_to_delete:
+                    dashboard_cache.delete(k)
                 return len(items) > 0
             except Exception as e:
                 logger.error(f"热点板块分析失败: {e}")

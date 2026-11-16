@@ -2375,8 +2375,8 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                  leader_stock, leader_code, leader_change,
                  laggard_stock, laggard_code, laggard_change,
                  net_money_flow, main_inflow, main_outflow,
-                 five_day_flow, ten_day_flow, stock_count)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 five_day_flow, ten_day_flow, turnover, stock_count)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON DUPLICATE KEY UPDATE
                 sector_name=VALUES(sector_name), `rank`=VALUES(`rank`), change_pct=VALUES(change_pct),
                 five_day_change=VALUES(five_day_change), ten_day_change=VALUES(ten_day_change),
@@ -2387,7 +2387,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                 laggard_change=VALUES(laggard_change), net_money_flow=VALUES(net_money_flow),
                 main_inflow=VALUES(main_inflow), main_outflow=VALUES(main_outflow),
                 five_day_flow=VALUES(five_day_flow), ten_day_flow=VALUES(ten_day_flow),
-                stock_count=VALUES(stock_count)
+                turnover=VALUES(turnover), stock_count=VALUES(stock_count)
             """
             for item in items:
                 cursor.execute(sql, (
@@ -2413,6 +2413,7 @@ CREATE TABLE IF NOT EXISTS `lhb_detail` (
                     item.get("mainOutflow", 0),
                     item.get("fiveDayFlow", 0),
                     item.get("tenDayFlow", 0),
+                    item.get("turnover", 0),
                     item.get("stockCount", 0),
                 ))
 

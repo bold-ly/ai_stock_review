@@ -48,7 +48,7 @@ async def get_hot_sectors_analysis(
                 raise HTTPException(status_code=500, detail="热点板块分析失败")
 
         # 读取数据
-        raw = await hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit)
+        raw = await hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit, force_refresh=refresh)
 
         if raw is None:
             data = []
