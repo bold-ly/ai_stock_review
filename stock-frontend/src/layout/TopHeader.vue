@@ -17,10 +17,6 @@
         class="top-indices-scroll"
         tabindex="0"
         aria-label="全球主要指数行情，可横向滚动"
-        @mouseenter="isIndicesPaused = true"
-        @mouseleave="isIndicesPaused = false"
-        @focusin="isIndicesPaused = true"
-        @focusout="isIndicesPaused = false"
         @wheel="handleIndicesWheel"
         @keydown.left.prevent="scrollIndices(-240)"
         @keydown.right.prevent="scrollIndices(240)"
@@ -106,7 +102,6 @@ const userStore = useUserStore()
 const isMobile = inject('isMobile', false)
 const indicesData = ref([])
 const indicesScrollRef = ref(null)
-const isIndicesPaused = ref(false)
 const loginModalRef = ref(null)
 let timer = null
 let indicesAnimationFrame = null
@@ -170,11 +165,12 @@ const startIndicesAutoScroll = () => {
 
   const animate = (timestamp) => {
     const container = indicesScrollRef.value
-    if (container && !isIndicesPaused.value && container.scrollWidth > container.clientWidth) {
+    if (container && container.scrollWidth > container.clientWidth) {
       const elapsed = lastAnimationTime ? Math.min(timestamp - lastAnimationTime, 50) : 0
       container.scrollLeft += elapsed * 0.035
 
-      const loopWidth = container.scrollWidth / 2
+      const firstGroup = container.querySelector('.indices-loop-group')
+      const loopWidth = firstGroup?.offsetWidth || container.scrollWidth / 2
       if (container.scrollLeft >= loopWidth) {
         container.scrollLeft -= loopWidth
       }
@@ -185,6 +181,10 @@ const startIndicesAutoScroll = () => {
 
   lastAnimationTime = 0
   indicesAnimationFrame = requestAnimationFrame(animate)
+}
+
+const handleVisibilityChange = () => {
+  if (!document.hidden) startIndicesAutoScroll()
 }
 
 const handleIndicesWheel = (event) => {
@@ -215,6 +215,8 @@ const fetchIndices = async () => {
 onMounted(() => {
   fetchIndices()
   startIndicesAutoScroll()
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pageshow', startIndicesAutoScroll)
   // 10秒轮询，后端有60秒强缓存，不怕并发
   timer = setInterval(fetchIndices, 10000)
 })
@@ -222,6 +224,8 @@ onMounted(() => {
 onUnmounted(() => {
   if (timer) clearInterval(timer)
   if (indicesAnimationFrame) cancelAnimationFrame(indicesAnimationFrame)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pageshow', startIndicesAutoScroll)
 })
 
 const handleCommand = (command) => {
@@ -298,7 +302,7 @@ const handleCommand = (command) => {
   width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-color, #cfd5df) transparent;
   overscroll-behavior-x: contain;
