@@ -282,10 +282,26 @@ def _calc_stock_metrics_qmt(qmt_code: str, qmt_idx: str, start_date: str, end_da
     else:
         today_change = 0.0
 
-    # 个股区间涨幅
+    # 个股区间涨幅（严格对齐交易所规则：基准价优先取异动起始日前一交易日收盘价）
     stock_end = float(df_stock_range.iloc[-1]["close"])
-    stock_start = float(df_stock_range.iloc[0]["open"])
-    stock_return = round((stock_end / stock_start - 1) * 100, 2)
+    try:
+        matching_idx = df_stock.index.searchsorted(start_date)
+        if matching_idx > 0 and matching_idx < len(df_stock):
+            stock_start = float(df_stock.iloc[matching_idx - 1]["close"])
+            base_day = df_stock.index[matching_idx - 1]
+            use_pre_close = True
+        else:
+            stock_start = float(df_stock_range.iloc[0]["open"])
+            base_day = df_stock_range.index[0]
+            use_pre_close = False
+        if stock_start <= 0:
+            stock_start = float(df_stock_range.iloc[0]["close"])
+        stock_return = round((stock_end / stock_start - 1) * 100, 2)
+    except Exception:
+        stock_start = float(df_stock_range.iloc[0]["open"])
+        stock_return = round((stock_end / stock_start - 1) * 100, 2) if stock_start > 0 else 0.0
+        use_pre_close = False
+        base_day = df_stock_range.index[0]
 
     # 指数区间涨幅
     df_index = df_dict.get(qmt_idx)
@@ -297,8 +313,21 @@ def _calc_stock_metrics_qmt(qmt_code: str, qmt_idx: str, start_date: str, end_da
             deviation = stock_return
         else:
             idx_end = float(df_index_range.iloc[-1]["close"])
-            idx_start = float(df_index_range.iloc[0]["open"] if "open" in df_index_range else df_index_range.iloc[0]["close"])
-            idx_return = (idx_end / idx_start - 1) * 100
+            if use_pre_close:
+                try:
+                    idx_matching = df_index.index.searchsorted(base_day)
+                    if idx_matching < len(df_index) and df_index.index[idx_matching] == base_day:
+                        idx_start = float(df_index.iloc[idx_matching]["close"])
+                    elif idx_matching > 0:
+                        idx_start = float(df_index.iloc[idx_matching - 1]["close"])
+                    else:
+                        idx_start = float(df_index.iloc[0]["close"])
+                except Exception:
+                    idx_start = float(df_index_range.iloc[0]["open"])
+            else:
+                idx_start = float(df_index_range.iloc[0]["open"] if "open" in df_index_range else df_index_range.iloc[0]["close"])
+
+            idx_return = (idx_end / idx_start - 1) * 100 if idx_start > 0 else 0.0
             deviation = round(stock_return - idx_return, 2)
 
     return {
@@ -344,25 +373,13 @@ async def _fetch_sina_kline_async(client: httpx.AsyncClient, symbol: str, datale
 def _calc_stock_metrics_standalone_aligned(stock_kl: list, idx_kl: list, start_date: str) -> Optional[Dict[str, Any]]:
     """
     免客户端模式：基于日期严格物理对齐计算股票区间偏离值
-    解决停牌导致个股与基准指数计算窗口不一致的边界缺陷
+    严格遵守交易所规则：基准价优先取异动起始日前一交易日的收盘价（前收盘价），
+    解决停牌导致窗口不一致缺陷，同时避免首日开盘价丢失跳空涨跌幅的问题。
     """
-    if not stock_kl or len(stock_kl) < 2:
+    if not stock_kl or len(stock_kl) < 1:
         return None
 
-    # 按 start_date 截取
-    start_d_str = start_date[:10] if start_date else ""
-    if start_d_str:
-        filtered_stock = [k for k in stock_kl if k.get("day", "") >= start_d_str]
-        if filtered_stock:
-            stock_kl = filtered_stock
-
-    if not stock_kl:
-        return None
-
-    first_trade_day = stock_kl[0].get("day", "")
-    last_trade_day = stock_kl[-1].get("day", "")
-
-    # 今日涨跌幅（最后一天相比前一天）
+    # 1. 计算今日涨跌幅（最后一天相比前一天）
     try:
         if len(stock_kl) >= 2:
             prev_close = float(stock_kl[-2]["close"])
@@ -373,31 +390,71 @@ def _calc_stock_metrics_standalone_aligned(stock_kl: list, idx_kl: list, start_d
     except Exception:
         today_change = 0.0
 
-    # 个股区间涨幅
+    # 2. 定位异动起始日索引
+    start_d_str = start_date[:10] if start_date else ""
+    start_idx = 0
+    if start_d_str:
+        found = False
+        for i, k in enumerate(stock_kl):
+            if k.get("day", "") >= start_d_str:
+                start_idx = i
+                found = True
+                break
+        if not found:
+            # start_date 晚于所有 K 线日期（如未来日期或 K 线历史过于陈旧），无有效区间数据
+            return None
+
+    window_kl = stock_kl[start_idx:]
+    if not window_kl:
+        return None
+
+    last_trade_day = window_kl[-1].get("day", "")
+
+    # 3. 确定个股区间基准起始价与起始基准日
     try:
-        stock_start = float(stock_kl[0]["open"])
-        stock_end = float(stock_kl[-1]["close"])
+        stock_end = float(window_kl[-1]["close"])
+        if start_idx > 0:
+            # 标准交易所规则：以起始日前一交易日的收盘价为基数
+            stock_start = float(stock_kl[start_idx - 1]["close"])
+            base_day = stock_kl[start_idx - 1].get("day", "")
+            use_pre_close = True
+        else:
+            # 边界回退（如新股首日异动）：使用首日开盘价
+            stock_start = float(window_kl[0]["open"])
+            base_day = window_kl[0].get("day", "")
+            use_pre_close = False
+
+        if stock_start <= 0:
+            stock_start = float(window_kl[0]["close"])
         stock_return = round((stock_end / stock_start - 1) * 100, 2)
     except Exception:
         stock_return = 0.0
+        use_pre_close = False
+        base_day = window_kl[0].get("day", "")
 
-    # 指数区间涨跌幅：严格基于个股的首末实际交易日对齐
+    # 4. 指数区间涨跌幅：严格基于个股的首末实际交易日与基准规则对齐
+    deviation = stock_return
     if idx_kl:
-        aligned_idx = [k for k in idx_kl if first_trade_day <= k.get("day", "") <= last_trade_day]
-        if not aligned_idx and start_d_str:
-            aligned_idx = [k for k in idx_kl if k.get("day", "") >= start_d_str]
-        if not aligned_idx:
-            aligned_idx = idx_kl
-
         try:
-            idx_start = float(aligned_idx[0]["open"])
-            idx_end = float(aligned_idx[-1]["close"])
-            idx_return = (idx_end / idx_start - 1) * 100
+            if use_pre_close:
+                # 寻找 <= base_day 的最近指数收盘价作为起始价
+                idx_pre_candidates = [k for k in idx_kl if k.get("day", "") <= base_day]
+                idx_start = float(idx_pre_candidates[-1]["close"]) if idx_pre_candidates else float(idx_kl[0]["close"])
+                # 寻找 <= last_trade_day 的最近指数收盘价作为结束价
+                idx_end_candidates = [k for k in idx_kl if k.get("day", "") <= last_trade_day]
+                idx_end = float(idx_end_candidates[-1]["close"]) if idx_end_candidates else float(idx_kl[-1]["close"])
+                idx_return = (idx_end / idx_start - 1) * 100 if idx_start > 0 else 0.0
+            else:
+                aligned_idx = [k for k in idx_kl if base_day <= k.get("day", "") <= last_trade_day]
+                if not aligned_idx:
+                    aligned_idx = idx_kl
+                idx_start = float(aligned_idx[0]["open"])
+                idx_end = float(aligned_idx[-1]["close"])
+                idx_return = (idx_end / idx_start - 1) * 100 if idx_start > 0 else 0.0
+
             deviation = round(stock_return - idx_return, 2)
         except Exception:
             deviation = stock_return
-    else:
-        deviation = stock_return
 
     return {
         "todayChange": today_change,
@@ -540,14 +597,19 @@ def _fetch_severe_cards_qmt_sync(selected: list) -> Optional[Dict[str, Any]]:
     }
 
 def fetch_severe_cards_data() -> Optional[Dict[str, Any]]:
-    """同步调用兼容入口"""
+    """同步调用兼容入口（仅供纯 CLI / 离线脚本调用，严禁在运行中的事件循环中阻塞调用）"""
     try:
         loop = asyncio.get_running_loop()
-        import concurrent.futures
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(lambda: asyncio.run(fetch_severe_cards_data_async())).result(timeout=20)
     except RuntimeError:
-        return asyncio.run(fetch_severe_cards_data_async())
+        loop = None
+
+    if loop and loop.is_running():
+        raise RuntimeError(
+            "fetch_severe_cards_data 是同步阻塞方法，严禁在运行中的事件循环内调用！"
+            "在 FastAPI 或异步协程中请直接使用: await fetch_severe_cards_data_async()"
+        )
+
+    return asyncio.run(fetch_severe_cards_data_async())
 
 async def build_anomaly_monitor_cache(db_manager):
     """

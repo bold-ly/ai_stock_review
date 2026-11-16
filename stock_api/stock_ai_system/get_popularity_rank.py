@@ -627,12 +627,12 @@ def get_all_popularity_rank(retry_count: int = 3, db_manager=None) -> Dict[str, 
         loop = None
 
     if loop and loop.is_running():
-        # 若在已运行的事件循环内（如FastAPI主协程），提示应调用异步服务层或转入独立线程
-        import concurrent.futures
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            results = pool.submit(lambda: asyncio.run(_gather_both())).result(timeout=15.0)
-    else:
-        results = asyncio.run(_gather_both())
+        raise RuntimeError(
+            "get_all_popularity_rank 为同步阻塞入口，严禁在运行中的事件循环内调用！"
+            "在 FastAPI 或异步协程中请直接使用: await popularity_service.get_all_rank()"
+        )
+
+    results = asyncio.run(_gather_both())
 
     em_data = results[0] if isinstance(results[0], list) else []
     ths_data = results[1] if isinstance(results[1], list) else []

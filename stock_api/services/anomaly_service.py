@@ -18,13 +18,20 @@ def get_update_time() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 _build_task = None
+_build_lock: Optional[asyncio.Lock] = None
+
+def _get_build_lock() -> asyncio.Lock:
+    global _build_lock
+    if _build_lock is None:
+        _build_lock = asyncio.Lock()
+    return _build_lock
 
 async def _get_cache_or_build(tab_type: str, default_data: Any):
     """
     通用逻辑：
     1. 优先读取今日缓存
-    2. 今日未命中时，触发后台异步构建
-    3. 优雅回退：读取数据库中最近一个可用交易日的真实归档数据
+    2. 今日未命中时，触发后台异步单例构建（Stale-While-Revalidate 防并发击穿）
+    3. 优雅回退：立即返回数据库中最近一个可用交易日的真实归档数据，0ms 秒开无白屏
     4. 彻底杜绝使用写死的模拟假数据
     """
     global _build_task
@@ -38,11 +45,14 @@ async def _get_cache_or_build(tab_type: str, default_data: Any):
             return cached
             
         logger.info(f"严重异动监控今日缓存未命中: {tab_type} ({date_str})，后台触发异步构建并回退最新可用存档")
-        # 2. 触发后台无阻塞重构（防重入锁）
-        if _build_task is None or _build_task.done():
-            _build_task = asyncio.create_task(build_anomaly_monitor_cache(db))
+        # 2. 触发后台无阻塞单例重构（防重入互斥锁）
+        lock = _get_build_lock()
+        if not lock.locked():
+            async with lock:
+                if _build_task is None or _build_task.done():
+                    _build_task = asyncio.create_task(build_anomaly_monitor_cache(db))
 
-        # 3. 容灾回退：读取数据库中最新一个交易日的真实历史数据
+        # 3. 容灾回退：立即读取数据库中最新一个交易日的真实历史数据
         latest_cached = await db.get_latest_anomaly_cache(tab_type)
         if latest_cached:
             return latest_cached

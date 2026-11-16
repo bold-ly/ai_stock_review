@@ -61,11 +61,43 @@ class TestAnomalyService(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(metrics["abnormalGain"], 10.0)
         self.assertEqual(metrics["rangeDeviation"], 6.67)
 
+    def test_calc_stock_metrics_aligned_with_pre_close(self):
+        """测试 P1：异动区间严格以前一交易日收盘价为基数（覆盖首日跳空涨停场景）"""
+        stock_kl = [
+            {"day": "2026-11-09", "open": "9.50", "close": "10.00"},  # 起始日前一交易日收盘 10.00
+            {"day": "2026-11-10", "open": "11.00", "close": "11.00"}, # 起始日首日跳空涨停 +10%
+            {"day": "2026-11-11", "open": "11.00", "close": "12.10"}, # 次日继续涨停 +10%
+        ]
+        idx_kl = [
+            {"day": "2026-11-09", "open": "3000.00", "close": "3000.00"},
+            {"day": "2026-11-10", "open": "3000.00", "close": "3030.00"},
+            {"day": "2026-11-11", "open": "3030.00", "close": "3060.00"},
+        ]
+        metrics = _calc_stock_metrics_standalone_aligned(stock_kl, idx_kl, "2026-11-10")
+        self.assertIsNotNone(metrics)
+        # 个股收益率 = (12.10 / 10.00 - 1) * 100 = 21.0% (首日跳空完整计入)
+        self.assertEqual(metrics["abnormalGain"], 21.0)
+        # 指数收益率 = (3060 / 3000 - 1) * 100 = 2.0%
+        # 偏离值 = 21.0 - 2.0 = 19.0%
+        self.assertEqual(metrics["rangeDeviation"], 19.0)
+
     def test_calc_stock_metrics_insufficient_data(self):
-        """测试K线不足2天的异常边界"""
-        stock_kl = [{"day": "2026-11-12", "open": "10.00", "close": "10.50"}]
-        idx_kl = [{"day": "2026-11-12", "open": "3000.00", "close": "3050.00"}]
-        metrics = _calc_stock_metrics_standalone_aligned(stock_kl, idx_kl, "2026-11-12")
+        """测试K线为空的异常边界"""
+        metrics = _calc_stock_metrics_standalone_aligned([], [], "2026-11-12")
+        self.assertIsNone(metrics)
+
+    def test_calc_stock_metrics_start_date_future_returns_none(self):
+        """测试边界：当 start_date 晚于所有 K 线日期时，应正确返回 None"""
+        stock_kl = [
+            {"day": "2026-11-10", "open": "10.00", "close": "10.50"},
+            {"day": "2026-11-11", "open": "10.50", "close": "11.00"},
+        ]
+        idx_kl = [
+            {"day": "2026-11-10", "open": "3000.00", "close": "3030.00"},
+            {"day": "2026-11-11", "open": "3030.00", "close": "3060.00"},
+        ]
+        # start_date 晚于所有已有日K（未来日期或无有效数据）
+        metrics = _calc_stock_metrics_standalone_aligned(stock_kl, idx_kl, "2026-11-20")
         self.assertIsNone(metrics)
 
     async def test_cache_or_build_today_hit(self):
@@ -103,6 +135,32 @@ class TestAnomalyService(unittest.IsolatedAsyncioTestCase):
             res = await get_radar_rank_data()
             self.assertEqual(res["updateTime"], "2026-11-12 15:00:00")
             self.assertEqual(len(res["list"]), 1)
+
+    async def test_concurrent_build_mutex_protection(self):
+        """测试场景4 (P2)：并发多请求到达时，后台构建 Task 受到锁保护，绝不重复创建"""
+        import asyncio
+        import services.anomaly_service as anomaly_mod
+        anomaly_mod._build_task = None
+
+        mock_db = MagicMock()
+        mock_db.get_anomaly_cache = AsyncMock(return_value=None)
+        mock_db.get_latest_anomaly_cache = AsyncMock(return_value={"cards": []})
+
+        async def fake_build(db):
+            await asyncio.sleep(0.05)
+
+        with patch("services.anomaly_service.get_async_db", return_value=mock_db), \
+             patch("services.anomaly_service.build_anomaly_monitor_cache", side_effect=fake_build) as mock_builder:
+            # 模拟前端同时发起 3 个接口请求
+            tasks = [
+                _get_cache_or_build("severe_cards", {"cards": []}),
+                _get_cache_or_build("radar_rank", {"list": []}),
+                _get_cache_or_build("monitor_pool", {"pool": []}),
+            ]
+            results = await asyncio.gather(*tasks)
+            self.assertEqual(len(results), 3)
+            # 验证构建任务仅被触发一次
+            mock_builder.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -76,7 +76,7 @@ class PopularityService:
 
         if not self.concept_map_exists():
             logger.info("首次请求：快速构建行业映射以确保概念标签可用...")
-            self.build_industry_map()
+            await _asyncio.to_thread(self.build_industry_map)
 
         try:
             from stock_ai_system.get_popularity_rank import (
@@ -101,17 +101,17 @@ class PopularityService:
                 logger.warning(f"同花顺人气榜异步拉取异常: {results[1]}")
 
             # 1. 检查是否有平台获取失败，优先进行平台级降级补全 (前置补全以确保后续价格与概念关联有效)
-            has_em = bool(em_data)
-            has_ths = bool(ths_data)
+            em_is_live = bool(em_data)
+            ths_is_live = bool(ths_data)
 
-            if not has_em or not has_ths:
-                logger.warning(f"部分平台数据抓取为空 (EM={has_em}, THS={has_ths})，启动平台级降级补全...")
+            if not em_is_live or not ths_is_live:
+                logger.warning(f"部分平台数据抓取为空 (EM={em_is_live}, THS={ths_is_live})，启动平台级降级补全...")
                 fallback_snapshot = await self._get_fallback_snapshot()
                 if fallback_snapshot:
-                    if not has_em and fallback_snapshot.get('eastmoney'):
+                    if not em_is_live and fallback_snapshot.get('eastmoney'):
                         em_data = fallback_snapshot['eastmoney']
                         logger.info(f"东方财富已由历史/内存快照补全: {len(em_data)}条")
-                    if not has_ths and fallback_snapshot.get('tonghuashun'):
+                    if not ths_is_live and fallback_snapshot.get('tonghuashun'):
                         ths_data = fallback_snapshot['tonghuashun']
                         logger.info(f"同花顺已由历史/内存快照补全: {len(ths_data)}条")
 
@@ -142,6 +142,7 @@ class PopularityService:
             from stock_ai_system.get_popularity_rank import _enrich_concepts
             em_data = _enrich_concepts(em_data, concept_map)
 
+            is_fallback = not (em_is_live and ths_is_live)
             data = {
                 'eastmoney': em_data,
                 'tonghuashun': ths_data,
@@ -150,13 +151,20 @@ class PopularityService:
                 'totalDown': sum(1 for s in (em_data + ths_data) if s.get('changePct', 0) < 0),
                 'emCount': len(em_data),
                 'thsCount': len(ths_data),
-                'isFallback': not (has_em and has_ths),
+                'isFallback': is_fallback,
             }
 
             if data.get('eastmoney') or data.get('tonghuashun'):
                 self._mem_cache = data
                 self._mem_cache_time = _time.time()
-                await self._save_to_db(data)
+                # 仅将真实成功拉取的平台数据持久化入库，兜底数据严禁落库污染今日数据
+                db_save_payload = {}
+                if em_is_live and em_data:
+                    db_save_payload['eastmoney'] = em_data
+                if ths_is_live and ths_data:
+                    db_save_payload['tonghuashun'] = ths_data
+                if db_save_payload:
+                    await self._save_to_db(db_save_payload)
             return data
         except Exception as e:
             logger.error(f"实时抓取人气排行榜失败: {e}")
@@ -205,13 +213,8 @@ class PopularityService:
                             (trade_date, plat_code)
                         )
 
-                        for item in stocks:
-                            await cursor.execute("""
-                                INSERT INTO popularity_rank
-                                (trade_date, platform, `rank`, code, name, price, change_pct,
-                                 change_amount, hot_value, concept, reason, board_status, update_time)
-                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                            """, (
+                        records = [
+                            (
                                 trade_date,
                                 plat_code,
                                 item.get('rank', 0),
@@ -225,14 +228,21 @@ class PopularityService:
                                 (item.get('reason', '') or '')[:500],
                                 item.get('status', ''),
                                 datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                            ))
+                            )
+                            for item in stocks
+                        ]
+
+                        if records:
+                            await cursor.executemany("""
+                                INSERT INTO popularity_rank
+                                (trade_date, platform, `rank`, code, name, price, change_pct,
+                                 change_amount, hot_value, concept, reason, board_status, update_time)
+                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            """, records)
 
                     await conn.commit()
-                    logger.info("人气排行榜数据已精准保存到数据库")
+                    logger.info("人气排行榜数据已精准批量保存到数据库")
                     return True
-        except Exception as e:
-            logger.warning(f"保存人气榜数据失败: {e}")
-            return False
         except Exception as e:
             logger.warning(f"保存人气榜数据失败: {e}")
             return False
@@ -281,6 +291,12 @@ class PopularityService:
 
             all_stocks = eastmoney + tonghuashun
             logger.info(f"从数据库获取人气榜缓存: EM={len(eastmoney)}, THS={len(tonghuashun)}")
+
+            # 严格双平台完整性校验：若任一平台在今日数据库中缺失，判定缓存未完全就绪，返回 None 触发实时/降级补全
+            if not eastmoney or not tonghuashun:
+                logger.info(f"今日数据库缓存平台不完整 (EM={len(eastmoney)}, THS={len(tonghuashun)})，触发实时补全")
+                return None
+
             return {
                 'eastmoney': eastmoney,
                 'tonghuashun': tonghuashun,
@@ -389,6 +405,8 @@ class PopularityService:
         except Exception as e:
             logger.warning(f"获取最新历史快照异常: {e}")
             return None
+
+    def build_industry_map(self) -> bool:
         """
         快速构建申万行业分类映射 (耗时约3-5秒)
 

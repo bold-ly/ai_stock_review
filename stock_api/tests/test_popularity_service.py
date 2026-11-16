@@ -80,8 +80,41 @@ class TestPopularityRank(unittest.IsolatedAsyncioTestCase):
                         # 验证价格交叉补全成功
                         self.assertEqual(em_stocks[0]['price'], 3.4)
 
+    async def test_fallback_data_never_saved_to_db(self):
+        """测试核心安全底线（P0）：兜底数据严禁落库写入数据库，只有真实抓取的平台才允许入库"""
+        svc = PopularityService()
+        mock_ths = [{'code': '000001', 'name': '平安银行', 'rank': 1, 'price': 11.5}]
+        fallback_em = [{'code': '600715', 'name': '文投控股', 'rank': 1, 'price': 3.4}]
+
+        # 场景 A: 东财失败走兜底，同花顺成功 -> _save_to_db 只能收到同花顺，绝不能收到东财
+        with patch('stock_ai_system.get_popularity_rank.fetch_eastmoney_hot_rank', new_callable=AsyncMock) as m_em:
+            m_em.return_value = []
+            with patch('stock_ai_system.get_popularity_rank.fetch_tonghuashun_hot_rank', new_callable=AsyncMock) as m_ths:
+                m_ths.return_value = mock_ths
+                with patch.object(svc, '_get_fallback_snapshot', new_callable=AsyncMock) as mock_fb:
+                    mock_fb.return_value = {'eastmoney': fallback_em, 'tonghuashun': []}
+                    with patch.object(svc, '_save_to_db', new_callable=AsyncMock) as mock_save:
+                        res = await svc._fetch_realtime()
+                        self.assertTrue(res.get('isFallback'))
+                        mock_save.assert_called_once()
+                        saved_payload = mock_save.call_args[0][0]
+                        self.assertIn('tonghuashun', saved_payload)
+                        self.assertNotIn('eastmoney', saved_payload)  # 严格断言：兜底历史数据绝不落库！
+
+        # 场景 B: 双平台全失败走兜底 -> _save_to_db 调用次数为 0
+        with patch('stock_ai_system.get_popularity_rank.fetch_eastmoney_hot_rank', new_callable=AsyncMock) as m_em:
+            m_em.return_value = []
+            with patch('stock_ai_system.get_popularity_rank.fetch_tonghuashun_hot_rank', new_callable=AsyncMock) as m_ths:
+                m_ths.return_value = []
+                with patch.object(svc, '_get_fallback_snapshot', new_callable=AsyncMock) as mock_fb:
+                    mock_fb.return_value = {'eastmoney': fallback_em, 'tonghuashun': mock_ths}
+                    with patch.object(svc, '_save_to_db', new_callable=AsyncMock) as mock_save:
+                        res = await svc._fetch_realtime()
+                        self.assertTrue(res.get('isFallback'))
+                        mock_save.assert_not_called()  # 严格断言：全量兜底时零入库！
+
     async def test_db_save_isolation_on_empty_platform(self):
-        """测试数据库隔离保存：单平台为空时不抹掉该平台数据（ISSUE-03 验证）"""
+        """测试数据库隔离保存：单平台为空时不抹掉该平台数据，并验证 executemany 批量入库性能优化"""
         svc = PopularityService()
         mock_db = MagicMock()
         mock_conn = MagicMock()
@@ -110,15 +143,40 @@ class TestPopularityRank(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(delete_calls), 1)
             self.assertIn('ths', delete_calls[0][0][1])
 
-    def test_sync_compatibility_running_loop_safe(self):
-        """测试兼容层同步接口在异步环境中调用的安全性（ISSUE-02 验证）"""
-        with patch('stock_ai_system.get_popularity_rank.fetch_eastmoney_hot_rank', new_callable=AsyncMock) as m_em:
-            m_em.return_value = [{'code': '600715', 'name': '文投控股', 'rank': 1, 'price': 3.4, 'changePct': 0}]
-            with patch('stock_ai_system.get_popularity_rank.fetch_tonghuashun_hot_rank', new_callable=AsyncMock) as m_ths:
-                m_ths.return_value = []
-                data = get_all_popularity_rank()
-                self.assertIn('eastmoney', data)
-                self.assertEqual(len(data['eastmoney']), 1)
+            # 验证采用 executemany 进行批量插入
+            mock_cursor.executemany.assert_called_once()
+
+    async def test_db_cache_incomplete_platform_returns_none(self):
+        """测试缓存完整性：当今日数据库仅有单平台记录时，_get_from_db 返回 None 触发补全"""
+        svc = PopularityService()
+        mock_db = MagicMock()
+        mock_conn = MagicMock()
+        mock_cursor = AsyncMock()
+        mock_cursor_ctx = AsyncMock()
+        mock_cursor_ctx.__aenter__.return_value = mock_cursor
+        mock_conn.cursor.return_value = mock_cursor_ctx
+
+        mock_pool = MagicMock()
+        mock_acquire = AsyncMock()
+        mock_acquire.__aenter__.return_value = mock_conn
+        mock_pool.acquire.return_value = mock_acquire
+        mock_db.pool = mock_pool
+
+        # 模拟库中只有 em 记录，ths 为空
+        mock_rows = [
+            {'platform': 'em', 'rank': 1, 'code': '600715', 'name': '文投控股', 'price': 3.4, 'change_pct': 0, 'change_amount': 0, 'hot_value': '', 'concept': '', 'reason': '', 'board_status': ''}
+        ]
+        mock_cursor.fetchall.return_value = mock_rows
+
+        with patch.object(PopularityService, 'db_manager', new=mock_db):
+            cached = await svc._get_from_db()
+            self.assertIsNone(cached)  # 单平台不完整，必须返回 None
+
+    async def test_sync_compatibility_running_loop_safe(self):
+        """测试在运行中的事件循环中误调同步接口时，能立即触发防阻塞保护（P3 验证）"""
+        with self.assertRaises(RuntimeError) as ctx:
+            get_all_popularity_rank()
+        self.assertIn("严禁在运行中的事件循环内调用", str(ctx.exception))
 
 
 if __name__ == '__main__':
