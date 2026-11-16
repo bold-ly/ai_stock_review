@@ -7,25 +7,51 @@
       </div>
     </div>
     
-    <!-- 顶部核心指数行情跑马灯 / 水平列表 -->
+    <!-- 顶部核心指数行情横向滚动列表 -->
     <div class="top-indices-container">
-      <div class="top-indices-scroll">
-        <div 
-          v-for="(item, index) in indicesData" 
-          :key="index"
-          class="index-item"
-          @click="goToTHS(item.name)"
-          title="点击查看同花顺行情"
+      <button class="index-scroll-button" type="button" aria-label="向左查看指数" @click="scrollIndices(-420)">
+        <el-icon><ArrowLeft /></el-icon>
+      </button>
+      <div
+        ref="indicesScrollRef"
+        class="top-indices-scroll"
+        tabindex="0"
+        aria-label="全球主要指数行情，可横向滚动"
+        @mouseenter="isIndicesPaused = true"
+        @mouseleave="isIndicesPaused = false"
+        @focusin="isIndicesPaused = true"
+        @focusout="isIndicesPaused = false"
+        @wheel="handleIndicesWheel"
+        @keydown.left.prevent="scrollIndices(-240)"
+        @keydown.right.prevent="scrollIndices(240)"
+      >
+        <div
+          v-for="copyIndex in 2"
+          :key="copyIndex"
+          class="indices-loop-group"
+          :aria-hidden="copyIndex === 2 ? 'true' : undefined"
         >
-          <span class="index-name">{{ item.name }}</span>
-          <span class="index-price" :class="getPriceColor(item.change)">
-            {{ item.price ? item.price : '--' }}
-          </span>
-          <span class="index-change" :class="getPriceColor(item.change)">
-            {{ item.change > 0 ? '+' : '' }}{{ item.change }} {{ item.changePct > 0 ? '+' : '' }}{{ item.changePct }}%
-          </span>
+          <template v-for="(item, index) in indicesData" :key="`${copyIndex}-${item.name || index}`">
+            <span v-if="item.name === '道琼斯'" class="indices-section-label">全球</span>
+            <div
+              class="index-item"
+              @click="goToTHS(item.name)"
+              title="点击查看行情详情"
+            >
+              <span class="index-name">{{ item.name }}</span>
+              <span class="index-price" :class="getPriceColor(item.change)">
+                {{ item.price ? item.price : '--' }}
+              </span>
+              <span class="index-change" :class="getPriceColor(item.change)">
+                {{ item.change > 0 ? '+' : '' }}{{ item.change }} {{ item.changePct > 0 ? '+' : '' }}{{ item.changePct }}%
+              </span>
+            </div>
+          </template>
         </div>
       </div>
+      <button class="index-scroll-button" type="button" aria-label="向右查看指数" @click="scrollIndices(420)">
+        <el-icon><ArrowRight /></el-icon>
+      </button>
     </div>
 
     <div class="header-right">
@@ -66,7 +92,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
-import { ArrowDown, Expand } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ArrowRight, Expand } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
@@ -79,8 +105,12 @@ const router = useRouter()
 const userStore = useUserStore()
 const isMobile = inject('isMobile', false)
 const indicesData = ref([])
+const indicesScrollRef = ref(null)
+const isIndicesPaused = ref(false)
 const loginModalRef = ref(null)
 let timer = null
+let indicesAnimationFrame = null
+let lastAnimationTime = 0
 
 defineEmits(['toggle-drawer'])
 
@@ -115,12 +145,59 @@ const goToTHS = (name) => {
     '科创50': 'http://q.10jqka.com.cn/zs/detail/code/000688/',
     '北证50': 'http://q.10jqka.com.cn/zs/detail/code/899050/',
     '恒生指数': 'https://hk.10jqka.com.cn/HSI/',
+    '道琼斯': 'https://quote.eastmoney.com/gb/zsDJIA.html',
+    '纳斯达克': 'https://quote.eastmoney.com/gb/zsNDX.html',
+    '标普500': 'https://quote.eastmoney.com/gb/zsSPX.html',
+    '英国富时100': 'https://quote.eastmoney.com/gb/zsFTSE.html',
+    '恒生科技指数': 'https://quote.eastmoney.com/hk/zsHSTECH.html',
+    '日经225': 'https://quote.eastmoney.com/gb/zsN225.html',
+    '韩国KOSPI': 'https://quote.eastmoney.com/gb/zsKS11.html',
     '微盘股': 'http://q.10jqka.com.cn/thshy/detail/code/883418/'
   }
   const url = urlMap[name]
   if (url) {
     window.open(url, '_blank')
   }
+}
+
+const scrollIndices = (distance) => {
+  indicesScrollRef.value?.scrollBy({ left: distance, behavior: 'smooth' })
+}
+
+const startIndicesAutoScroll = () => {
+  if (indicesAnimationFrame) cancelAnimationFrame(indicesAnimationFrame)
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+  const animate = (timestamp) => {
+    const container = indicesScrollRef.value
+    if (container && !isIndicesPaused.value && container.scrollWidth > container.clientWidth) {
+      const elapsed = lastAnimationTime ? Math.min(timestamp - lastAnimationTime, 50) : 0
+      container.scrollLeft += elapsed * 0.035
+
+      const loopWidth = container.scrollWidth / 2
+      if (container.scrollLeft >= loopWidth) {
+        container.scrollLeft -= loopWidth
+      }
+    }
+    lastAnimationTime = timestamp
+    indicesAnimationFrame = requestAnimationFrame(animate)
+  }
+
+  lastAnimationTime = 0
+  indicesAnimationFrame = requestAnimationFrame(animate)
+}
+
+const handleIndicesWheel = (event) => {
+  const container = indicesScrollRef.value
+  if (!container || container.scrollWidth <= container.clientWidth) return
+
+  const distance = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+    ? event.deltaX
+    : event.deltaY
+  if (!distance) return
+
+  event.preventDefault()
+  container.scrollLeft += distance
 }
 
 const fetchIndices = async () => {
@@ -137,12 +214,14 @@ const fetchIndices = async () => {
 
 onMounted(() => {
   fetchIndices()
+  startIndicesAutoScroll()
   // 10秒轮询，后端有60秒强缓存，不怕并发
   timer = setInterval(fetchIndices, 10000)
 })
 
 onUnmounted(() => {
   if (timer) clearInterval(timer)
+  if (indicesAnimationFrame) cancelAnimationFrame(indicesAnimationFrame)
 })
 
 const handleCommand = (command) => {
@@ -187,22 +266,78 @@ const handleCommand = (command) => {
   margin: 0 20px;
   display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.index-scroll-button {
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-color-secondary, #909399);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.index-scroll-button:hover {
+  color: var(--el-color-primary);
+  background: var(--bg-color-hover, rgba(0, 0, 0, 0.06));
 }
 
 .top-indices-scroll {
   display: flex;
-  gap: 20px;
+  gap: 0;
   white-space: nowrap;
-  animation: scroll 30s linear infinite;
   align-items: center;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color, #cfd5df) transparent;
+  overscroll-behavior-x: contain;
+  padding-bottom: 2px;
 }
 
-.top-indices-scroll:hover {
-  animation-play-state: paused;
+.indices-loop-group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 20px;
+  padding-right: 20px;
+}
+
+.top-indices-scroll:focus-visible {
+  outline: 1px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+.top-indices-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+.top-indices-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.top-indices-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-color, #cfd5df);
+  border-radius: 999px;
+}
+
+.top-indices-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--text-color-secondary, #909399);
 }
 
 .index-item {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -214,6 +349,16 @@ const handleCommand = (command) => {
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s ease;
+}
+
+.indices-section-label {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: var(--el-color-primary, #409eff);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .index-item:hover {
@@ -246,15 +391,6 @@ const handleCommand = (command) => {
 }
 .text-gray {
   color: #909399;
-}
-
-@keyframes scroll {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
 }
 
 .header-right {

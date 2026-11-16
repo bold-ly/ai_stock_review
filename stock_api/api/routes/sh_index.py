@@ -167,7 +167,7 @@ async def get_sh_index_spot():
 
 @router.get("/topbar-indices", response_model=BaseResponse)
 async def get_topbar_indices():
-    """获取顶部导航栏核心指数（三源混合）"""
+    """获取顶部导航栏核心指数（A/H/美股混合行情）"""
     try:
         data = await sh_index_service.get_topbar_indices()
         return BaseResponse(

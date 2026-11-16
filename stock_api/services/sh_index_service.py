@@ -1053,7 +1053,7 @@ class ShIndexService:
             return None
 
     async def get_topbar_indices(self) -> List[Dict[str, Any]]:
-        """获取顶部导航栏 9 大核心指数（混合数据源）"""
+        """获取顶部导航栏核心指数（A/H/美股混合数据源）。"""
         from core.cache_utils import dashboard_cache
         try:
             from xtquant import xtdata
@@ -1062,7 +1062,8 @@ class ShIndexService:
         import asyncio
         import akshare as ak
         
-        cache_key = "topbar_indices_60s"
+        # 版本号避免发布后继续命中只包含 A/H 股指数的旧缓存。
+        cache_key = "topbar_indices_v3_60s"
         cached = dashboard_cache.get(cache_key)
         if cached:
             return cached
@@ -1107,20 +1108,81 @@ class ShIndexService:
                 return [{"name": name, "price": 0, "change": 0, "changePct": 0} for name in qmt_codes.values()]
 
         async def fetch_sina_hk():
+            targets = ("恒生指数", "恒生科技指数")
             try:
-                df = await asyncio.to_thread(ak.stock_hk_index_spot_sina)
-                target = df[df["名称"] == "恒生指数"]
-                if not target.empty:
+                df = await asyncio.wait_for(
+                    asyncio.to_thread(ak.stock_hk_index_spot_sina),
+                    timeout=10,
+                )
+                result = []
+                for name in targets:
+                    target = df[df["名称"] == name]
+                    if target.empty:
+                        result.append({"name": name, "price": 0, "change": 0, "changePct": 0})
+                        continue
                     row = target.iloc[0]
-                    return {
-                        "name": "恒生指数",
+                    result.append({
+                        "name": name,
                         "price": round(_safe_float(row.get("最新价", 0)), 2),
                         "change": round(_safe_float(row.get("涨跌额", 0)), 2),
                         "changePct": round(_safe_float(row.get("涨跌幅", 0)), 2)
-                    }
+                    })
+                return result
             except Exception as e:
-                logger.error(f"Sina获取恒生指数失败: {e}")
-            return {"name": "恒生指数", "price": 0, "change": 0, "changePct": 0}
+                logger.error(f"Sina获取港股指数失败: {e}")
+            return [{"name": name, "price": 0, "change": 0, "changePct": 0} for name in targets]
+
+        async def fetch_global_indices():
+            """从新浪实时行情接口提取欧美、日韩主要指数。"""
+            targets = (
+                ("gb_dji", "道琼斯", "gb"),
+                ("gb_ixic", "纳斯达克", "gb"),
+                ("gb_inx", "标普500", "gb"),
+                ("b_FTSE", "英国富时100", "brief"),
+                ("b_NKY", "日经225", "brief"),
+                ("b_KOSPI", "韩国KOSPI", "brief"),
+            )
+            empty_result = [
+                {"name": name, "price": 0, "change": 0, "changePct": 0}
+                for _, name, _ in targets
+            ]
+            try:
+                import httpx
+                async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+                    response = await client.get(
+                        "https://hq.sinajs.cn/list=" + ",".join(code for code, _, _ in targets),
+                        headers={"Referer": "https://finance.sina.com.cn/"},
+                    )
+                    response.raise_for_status()
+
+                payload = response.content.decode("gb18030", errors="ignore")
+                rows_by_code = {
+                    code: values.split(",")
+                    for code, values in re.findall(
+                        r'var hq_str_([^=]+)="([^"]*)";',
+                        payload,
+                    )
+                }
+                result = []
+                for code, name, row_type in targets:
+                    row = rows_by_code.get(code, [])
+                    if len(row) < 4:
+                        result.append({"name": name, "price": 0, "change": 0, "changePct": 0})
+                        continue
+                    if row_type == "gb":
+                        price, change, change_pct = row[1], row[4], row[2]
+                    else:
+                        price, change, change_pct = row[1], row[2], row[3]
+                    result.append({
+                        "name": name,
+                        "price": round(_safe_float(price), 2),
+                        "change": round(_safe_float(change), 2),
+                        "changePct": round(_safe_float(change_pct), 2),
+                    })
+                return result
+            except Exception as e:
+                logger.error(f"新浪获取全球指数失败: {e}")
+                return empty_result
 
         async def fetch_micro_cap():
             if not self.db_manager:
@@ -1155,14 +1217,23 @@ class ShIndexService:
             return {"name": "微盘股", "price": 0, "change": 0, "changePct": 0}
 
         # 异步并发执行核心获取任务（暂时移出 fetch_micro_cap，减少数据库I/O并隐藏不准确的微盘股指标）
-        qmt_res, hk_res = await asyncio.gather(
+        qmt_res, hk_res, global_res = await asyncio.gather(
             fetch_qmt(),
             fetch_sina_hk(),
+            fetch_global_indices(),
         )
 
         final_indices = []
         final_indices.extend(qmt_res)
-        final_indices.append(hk_res)
+        global_by_name = {item["name"]: item for item in [*hk_res, *global_res]}
+        for name in (
+            "道琼斯", "纳斯达克", "标普500", "英国富时100",
+            "恒生指数", "恒生科技指数", "日经225", "韩国KOSPI",
+        ):
+            final_indices.append(global_by_name.get(
+                name,
+                {"name": name, "price": 0, "change": 0, "changePct": 0},
+            ))
         # 若后续重新接入实时行情源启用微盘股，执行: final_indices.append(micro_res)
 
         # 写入 60 秒强缓存

@@ -1,6 +1,10 @@
 <template>
   <div class="top-metrics-container">
-    <div class="top-metrics-grid">
+    <button class="metrics-scroll-button metrics-scroll-left" type="button" aria-label="向左查看市场指标" @click="scrollMetrics(-1)">
+      ‹
+    </button>
+    <div ref="metricsScrollRef" class="top-metrics-scroll" tabindex="0" aria-label="市场指标，可手动左右滑动">
+      <div class="top-metrics-grid">
       <!-- 1. 上证指数 -->
       <div class="metric-card">
         <div class="card-title-row">
@@ -137,7 +141,11 @@
           <span>{{ sentimentData.summary }}</span>
         </div>
       </div>
+      </div>
     </div>
+    <button class="metrics-scroll-button metrics-scroll-right" type="button" aria-label="向右查看市场指标" @click="scrollMetrics(1)">
+      ›
+    </button>
   </div>
 </template>
 
@@ -168,6 +176,24 @@ const limitData = ref({ maxBoardCount: 0, maxBoardStock: '', limitUpCount: 0, bo
 
 // 市场情绪
 const sentimentData = ref({ score: 60, phase: '中性区', summary: '短线情绪平稳' })
+const metricsScrollRef = ref(null)
+
+const scrollMetrics = (direction = 1) => {
+  const container = metricsScrollRef.value
+  if (!container) return
+
+  const card = container.querySelector('.metric-card')
+  const distance = (card?.getBoundingClientRect().width || 220) + 12
+  const maxScrollLeft = container.scrollWidth - container.clientWidth
+  const reachedEnd = direction > 0 && container.scrollLeft >= maxScrollLeft - 4
+  const reachedStart = direction < 0 && container.scrollLeft <= 4
+
+  container.scrollTo({
+    left: reachedEnd ? 0 : reachedStart ? maxScrollLeft : container.scrollLeft + direction * distance,
+    behavior: 'smooth'
+  })
+
+}
 
 // 格式化辅助方法
 const formatNumber = (val) => {
@@ -387,16 +413,55 @@ defineExpose({
 .top-metrics-container {
   width: 100%;
   margin-bottom: 16px;
+  position: relative;
+}
+
+.top-metrics-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  scrollbar-width: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  overscroll-behavior-x: contain;
+  padding-bottom: 4px;
+}
+
+.top-metrics-scroll::-webkit-scrollbar {
+  height: 9px;
+}
+
+.top-metrics-scroll::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+.top-metrics-scroll::-webkit-scrollbar-thumb {
+  min-width: 56px;
+  background: var(--scrollbar-thumb);
+  border: 2px solid var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+.top-metrics-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.top-metrics-scroll:focus-visible {
+  outline: 1px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 .top-metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  display: flex;
   gap: 12px;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
 }
 
 .metric-card {
+  flex: 0 0 clamp(210px, 14vw, 232px);
+  box-sizing: border-box;
   background: var(--dash-box-bg, rgba(15, 23, 42, 0.65));
   border: 1px solid var(--dash-grid-border, rgba(0, 240, 255, 0.12));
   border-radius: 6px;
@@ -408,6 +473,41 @@ defineExpose({
   transition: all 0.2s ease;
   position: relative;
   overflow: hidden;
+}
+
+.metrics-scroll-button {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 28px;
+  height: 42px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.18));
+  border-radius: 6px;
+  color: var(--text-color-primary, #ffffff);
+  background: var(--dash-box-bg, rgba(15, 23, 42, 0.86));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.top-metrics-container:hover .metrics-scroll-button,
+.metrics-scroll-button:focus-visible {
+  opacity: 1;
+}
+
+.metrics-scroll-button:hover {
+  border-color: var(--el-color-primary);
+}
+
+.metrics-scroll-left {
+  left: 6px;
+}
+
+.metrics-scroll-right {
+  right: 6px;
 }
 
 .metric-card:hover {
@@ -560,16 +660,9 @@ defineExpose({
   color: #303133;
 }
 
-/* 响应式断点 */
-@media (max-width: 1560px) {
-  .top-metrics-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
 @media (max-width: 860px) {
-  .top-metrics-grid {
-    grid-template-columns: repeat(2, 1fr);
+  .metric-card {
+    flex-basis: min(78vw, 232px);
   }
 }
 </style>
