@@ -825,24 +825,39 @@ async def _job_qmt_intraday_refresh():
 #  Phase 2: QMT 全市场指标与成交额后台异步预热（防重入非阻塞锁）
 # ══════════════════════════════════════════════════════════════
 
-_qmt_preheat_lock = asyncio.Lock()
+_qmt_preheat_locks: Dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
+
+def _get_qmt_preheat_lock() -> asyncio.Lock:
+    """按事件循环隔离预热锁，防止跨 Loop 冲突"""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = asyncio.get_event_loop()
+
+    lock = _qmt_preheat_locks.get(loop)
+    if lock is None or (getattr(lock, "_loop", None) is not None and getattr(lock, "_loop", None) is not loop):
+        lock = asyncio.Lock()
+        _qmt_preheat_locks[loop] = lock
+    return lock
 
 async def _job_qmt_market_preheat(force: bool = False):
     """
     [Phase 2] 定时预热 QMT 全市场指标与成交额数据
-    - 运行在后台独立协程中，使用防并发重入锁 (_qmt_preheat_lock)
+    - 运行在后台独立协程中，使用防并发重入锁 (_get_qmt_preheat_lock)
     - 交易时段每 30 秒主动调用 force_refresh=True 抓取最新数据并写入 DB & 内存缓存
     - 前台接口只需 0.01ms 读内存或 2ms 读 DB，彻底消除页面切换与加载卡死
     """
     if not force and not _is_qmt_preheat_time():
         return
 
+    lock = _get_qmt_preheat_lock()
+
     # 防重入检测：若上一次外部请求仍在耗时周期内等待，跳过本次调度，杜绝并发堆积
-    if _qmt_preheat_lock.locked():
+    if lock.locked():
         logger.warning("[定时] 上一次 QMT 预热任务仍在执行中，跳过本次调度以防重入堆积")
         return
 
-    async with _qmt_preheat_lock:
+    async with lock:
         try:
             logger.info("[定时] 开始后台异步预热 QMT 全市场核心指标与成交额...")
             from services.qmt_market_service import qmt_market_service

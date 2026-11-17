@@ -1,10 +1,26 @@
 import httpx
 import json
 import logging
-from typing import Dict, Any
+import time
+import asyncio
+from typing import Dict, Any, Optional
 from core.config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def calculate_mimo_cost(prompt_tokens: int, completion_tokens: int) -> float:
+    """
+    根据小米 mimo-v2.6-flash 官方标准计算费用 (元)
+    计费标准：
+    - 输入（Prompt）：1.00 元 / 百万 Tokens (即 0.001 元 / 千 Tokens)
+    - 输出（Completion）：2.00 元 / 百万 Tokens (即 0.002 元 / 千 Tokens)
+    """
+    p = max(0, int(prompt_tokens or 0))
+    c = max(0, int(completion_tokens or 0))
+    cost = (p * 1.0 + c * 2.0) / 1000000.0
+    return round(cost, 6)
+
 
 class AILLMService:
     """大模型统一服务接口"""
@@ -20,8 +36,39 @@ class AILLMService:
         # 如果没有 key，仅报错不阻断初始化
         if not self.api_key:
             logger.warning("MIMO_API_KEY 未设置，AI 分析功能将无法正常使用。")
+
+    async def _async_record_usage(
+        self,
+        call_type: str,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        duration_ms: int = 0,
+        operator: str = "system",
+        status: str = "success",
+        error_message: Optional[str] = None
+    ):
+        """异步后台记录 Token 消耗日志，确保主事件循环及用户请求零延迟"""
+        try:
+            from stock_ai_system.db_manager_async import get_async_db
+            db = get_async_db()
+            cost = calculate_mimo_cost(prompt_tokens, completion_tokens)
+            await db.record_token_usage(
+                call_type=call_type,
+                model=self.model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                cost=cost,
+                operator=operator,
+                status=status,
+                duration_ms=duration_ms,
+                error_message=error_message
+            )
+        except Exception as e:
+            logger.warning(f"记录 Token 消耗流水日志失败 (已静默忽略，不影响业务): {e}")
             
-    async def analyze_daily_news(self, news_text: str) -> Dict[str, Any]:
+    async def analyze_daily_news(self, news_text: str, operator: str = "system") -> Dict[str, Any]:
         """向大模型发送今日新闻摘要并获取深度分析 JSON"""
         if not self.api_key:
             return {}
@@ -82,6 +129,7 @@ class AILLMService:
             "response_format": {"type": "json_object"}
         }
 
+        start_t = time.perf_counter()
         try:
             async with httpx.AsyncClient(timeout=60.0) as client:
                 response = await client.post(
@@ -91,7 +139,23 @@ class AILLMService:
                 )
                 response.raise_for_status()
                 result = response.json()
-                
+                duration_ms = int((time.perf_counter() - start_t) * 1000)
+
+                # 异步记录 Token 用量与折算费用 (非阻塞后台入库)
+                usage = result.get("usage") or {}
+                prompt_tokens = usage.get("prompt_tokens") or 0
+                completion_tokens = usage.get("completion_tokens") or 0
+                total_tokens = usage.get("total_tokens") or (prompt_tokens + completion_tokens)
+                asyncio.create_task(self._async_record_usage(
+                    call_type="daily_news_analysis",
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    duration_ms=duration_ms,
+                    operator=operator,
+                    status="success"
+                ))
+
                 content = result['choices'][0]['message']['content']
                 # 尝试清洗 markdown 标记
                 content = content.strip()
@@ -120,10 +184,22 @@ class AILLMService:
                     return {}
                     
         except Exception as e:
-            logger.error(f"大模型 API 调用失败: {e}")
+            err_msg = f"{e} - 返回详情: {e.response.text}" if hasattr(e, "response") and hasattr(e.response, "text") else str(e)
+            logger.error(f"大模型 API 调用失败: {err_msg}")
+            duration_ms = int((time.perf_counter() - start_t) * 1000)
+            asyncio.create_task(self._async_record_usage(
+                call_type="daily_news_analysis",
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                duration_ms=duration_ms,
+                operator=operator,
+                status="failed",
+                error_message=err_msg[:500]
+            ))
             return {}
 
-    async def refine_keywords_sentiment(self, keywords: list, news_text: str) -> dict:
+    async def refine_keywords_sentiment(self, keywords: list, news_text: str, operator: str = "system") -> dict:
         """向大模型发送热词列表和相关新闻，进行精准情感研判"""
         if not self.api_key:
             return {}
@@ -149,9 +225,8 @@ class AILLMService:
             "response_format": {"type": "json_object"}
         }
 
+        start_t = time.perf_counter()
         try:
-            import httpx
-            import json
             async with httpx.AsyncClient(timeout=90.0) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
@@ -160,6 +235,22 @@ class AILLMService:
                 )
                 response.raise_for_status()
                 result = response.json()
+                duration_ms = int((time.perf_counter() - start_t) * 1000)
+
+                # 异步记录 Token 用量与折算费用 (非阻塞后台入库)
+                usage = result.get("usage") or {}
+                prompt_tokens = usage.get("prompt_tokens") or 0
+                completion_tokens = usage.get("completion_tokens") or 0
+                total_tokens = usage.get("total_tokens") or (prompt_tokens + completion_tokens)
+                asyncio.create_task(self._async_record_usage(
+                    call_type="keyword_sentiment",
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    duration_ms=duration_ms,
+                    operator=operator,
+                    status="success"
+                ))
                 
                 content = result['choices'][0]['message']['content']
                 content = content.strip()
@@ -184,10 +275,22 @@ class AILLMService:
                             pass
                     return {}
         except Exception as e:
-            logger.error(f"词云情感重判 API 调用失败: {e}")
+            err_msg = f"{e} - 返回详情: {e.response.text}" if hasattr(e, "response") and hasattr(e.response, "text") else str(e)
+            logger.error(f"词云情感重判 API 调用失败: {err_msg}")
+            duration_ms = int((time.perf_counter() - start_t) * 1000)
+            asyncio.create_task(self._async_record_usage(
+                call_type="keyword_sentiment",
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                duration_ms=duration_ms,
+                operator=operator,
+                status="failed",
+                error_message=err_msg[:500]
+            ))
             return {}
 
-    async def generate_chain_research_report(self, keyword: str, graph_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def generate_chain_research_report(self, keyword: str, graph_data: Dict[str, Any], operator: str = "system") -> Dict[str, Any]:
         """向大模型发送局部知识图谱，生成产业链深度分析报告"""
         if not self.api_key:
             return {
@@ -225,8 +328,8 @@ class AILLMService:
             "response_format": {"type": "json_object"}
         }
 
+        start_t = time.perf_counter()
         try:
-            import httpx
             async with httpx.AsyncClient(timeout=90.0) as client:
                 response = await client.post(
                     f"{self.base_url}/chat/completions",
@@ -235,6 +338,22 @@ class AILLMService:
                 )
                 response.raise_for_status()
                 result = response.json()
+                duration_ms = int((time.perf_counter() - start_t) * 1000)
+
+                # 异步记录 Token 用量与折算费用 (非阻塞后台入库)
+                usage = result.get("usage") or {}
+                prompt_tokens = usage.get("prompt_tokens") or 0
+                completion_tokens = usage.get("completion_tokens") or 0
+                total_tokens = usage.get("total_tokens") or (prompt_tokens + completion_tokens)
+                asyncio.create_task(self._async_record_usage(
+                    call_type="chain_research",
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    duration_ms=duration_ms,
+                    operator=operator,
+                    status="success"
+                ))
                 
                 content = result['choices'][0]['message']['content'].strip()
                 if content.startswith("```json"): content = content[7:]
@@ -252,7 +371,19 @@ class AILLMService:
                         return json.loads(content[start_idx:end_idx+1])
                     return {"error": "解析大模型返回结果失败"}
         except Exception as e:
-            logger.error(f"产业链投研分析 API 调用失败: {e}")
+            err_msg = f"{e} - 返回详情: {e.response.text}" if hasattr(e, "response") and hasattr(e.response, "text") else str(e)
+            logger.error(f"产业链投研分析 API 调用失败: {err_msg}")
+            duration_ms = int((time.perf_counter() - start_t) * 1000)
+            asyncio.create_task(self._async_record_usage(
+                call_type="chain_research",
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                duration_ms=duration_ms,
+                operator=operator,
+                status="failed",
+                error_message=err_msg[:500]
+            ))
             return {"error": str(e)}
 
 ai_llm_service = AILLMService()

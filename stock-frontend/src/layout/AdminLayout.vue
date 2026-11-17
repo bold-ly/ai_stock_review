@@ -32,6 +32,13 @@
           </template>
           <el-menu-item index="/admin/logs">登录与使用记录</el-menu-item>
         </el-sub-menu>
+        <el-sub-menu index="ai">
+          <template #title>
+            <el-icon><Cpu /></el-icon>
+            <span>大模型监控</span>
+          </template>
+          <el-menu-item index="/admin/token-usage">Token用量统计</el-menu-item>
+        </el-sub-menu>
       </el-menu>
     </el-aside>
     <el-container class="admin-main-container">
@@ -68,7 +75,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Platform, DataBoard, User, Document, CaretBottom } from '@element-plus/icons-vue'
+import { Platform, DataBoard, User, Document, CaretBottom, Cpu } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()

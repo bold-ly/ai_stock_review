@@ -877,6 +877,25 @@ class AsyncDatabaseManager:
                 last_count INT DEFAULT 0,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 大模型 Token 用量流水表 ---
+            """CREATE TABLE IF NOT EXISTS token_usage_logs (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                call_type VARCHAR(64) NOT NULL COMMENT '调用场景',
+                model VARCHAR(64) NOT NULL DEFAULT 'mimo-v2.6-flash' COMMENT '模型标识',
+                prompt_tokens INT NOT NULL DEFAULT 0 COMMENT '输入Token数',
+                completion_tokens INT NOT NULL DEFAULT 0 COMMENT '输出Token数',
+                total_tokens INT NOT NULL DEFAULT 0 COMMENT '总Token数',
+                cost DECIMAL(12, 6) NOT NULL DEFAULT 0.000000 COMMENT '折算费用(元)',
+                operator VARCHAR(64) NOT NULL DEFAULT 'system' COMMENT '操作人或触发来源',
+                status VARCHAR(20) NOT NULL DEFAULT 'success' COMMENT '状态',
+                duration_ms INT NOT NULL DEFAULT 0 COMMENT '耗时(毫秒)',
+                error_message VARCHAR(500) DEFAULT NULL COMMENT '错误信息',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                INDEX idx_created_at (created_at),
+                INDEX idx_call_type (call_type),
+                INDEX idx_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -2764,33 +2783,55 @@ class AsyncDatabaseManager:
             return False
 
     async def get_sector_fund_flow_timeseries(self, date_str: str) -> list:
-        """获取某日的概念板块资金分时流向快照序列"""
+        """获取某日的概念板块资金分时流向快照序列 (使用线程池隔离 pymysql，避免 asyncmy 大数据包 BufferError)"""
+        import asyncio
         import json as _json
-        try:
-            async with self.pool.acquire() as conn:
-                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    await cursor.execute(
+        import pymysql
+
+        def _fetch_sync(date_param: str) -> list:
+            conn = pymysql.connect(
+                host=self.config['host'],
+                port=self.config['port'],
+                user=self.config['user'],
+                password=self.config['password'],
+                database=self.config['database'],
+                charset='utf8mb4',
+                cursorclass=pymysql.cursors.DictCursor,
+                connect_timeout=5,
+                read_timeout=15,
+            )
+            try:
+                with conn.cursor() as cursor:
+                    cursor.execute(
                         """
                         SELECT snapshot_time, data_json
                         FROM sector_fund_flow_timeseries
                         WHERE trade_date = %s
                         ORDER BY snapshot_time ASC
                         """,
-                        (date_str,)
+                        (date_param,)
                     )
-                    rows = await cursor.fetchall()
-            
-            result = []
-            for row in rows:
-                try:
-                    data = _json.loads(row['data_json'])
-                    result.append({
-                        "time": row['snapshot_time'],
-                        "data": data
-                    })
-                except Exception as e:
-                    pass
-            return result
+                    rows = cursor.fetchall()
+
+                result = []
+                for row in rows:
+                    try:
+                        data = _json.loads(row['data_json'])
+                        result.append({
+                            "time": row['snapshot_time'],
+                            "data": data
+                        })
+                    except Exception:
+                        pass
+                return result
+            finally:
+                conn.close()
+
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(_fetch_sync, date_str),
+                timeout=10.0
+            )
         except Exception as e:
             logger.error(f"读取概念板块资金快照失败: {e}")
             return []
@@ -4577,3 +4618,312 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"写入快讯源状态失败 source={source}: {e}")
             return False
+
+    # ── 大模型 Token 用量统计与日志 ─────────────────────────────────
+
+    async def ensure_token_usage_table(self):
+        """确保 token_usage_logs 表已创建"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS token_usage_logs (
+                            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            call_type VARCHAR(64) NOT NULL COMMENT '调用场景',
+                            model VARCHAR(64) NOT NULL DEFAULT 'mimo-v2.5' COMMENT '模型标识',
+                            prompt_tokens INT NOT NULL DEFAULT 0 COMMENT '输入Token数',
+                            completion_tokens INT NOT NULL DEFAULT 0 COMMENT '输出Token数',
+                            total_tokens INT NOT NULL DEFAULT 0 COMMENT '总Token数',
+                            cost DECIMAL(12, 6) NOT NULL DEFAULT 0.000000 COMMENT '折算费用(元)',
+                            operator VARCHAR(64) NOT NULL DEFAULT 'system' COMMENT '操作人或触发来源',
+                            status VARCHAR(20) NOT NULL DEFAULT 'success' COMMENT '状态',
+                            duration_ms INT NOT NULL DEFAULT 0 COMMENT '耗时(毫秒)',
+                            error_message VARCHAR(500) DEFAULT NULL COMMENT '错误信息',
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+                            INDEX idx_created_at (created_at),
+                            INDEX idx_call_type (call_type),
+                            INDEX idx_status (status)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+                        """
+                    )
+                    await conn.commit()
+        except Exception as e:
+            logger.error(f"ensure_token_usage_table 异常: {e}")
+
+    async def record_token_usage(
+        self,
+        call_type: str,
+        model: str = "mimo-v2.6-flash",
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        cost: float = 0.0,
+        operator: str = "system",
+        status: str = "success",
+        duration_ms: int = 0,
+        error_message: Optional[str] = None
+    ) -> bool:
+        """记录一次大模型 Token 用量及折算费用"""
+        try:
+            if not total_tokens:
+                total_tokens = prompt_tokens + completion_tokens
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """
+                        INSERT INTO token_usage_logs
+                        (call_type, model, prompt_tokens, completion_tokens, total_tokens, cost, operator, status, duration_ms, error_message)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """
+                    await cursor.execute(
+                        sql,
+                        (
+                            call_type,
+                            model,
+                            int(prompt_tokens),
+                            int(completion_tokens),
+                            int(total_tokens),
+                            float(cost),
+                            operator,
+                            status,
+                            int(duration_ms),
+                            error_message[:500] if error_message else None
+                        )
+                    )
+                    await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"记录 Token 用量日志失败: {e}")
+            return False
+
+    async def get_token_usage_stats(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        call_type: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """获取 Token 消耗统计数据 (KPI + 趋势图 + 场景分布)"""
+        try:
+            today_str = datetime.now().strftime("%Y-%m-%d")
+            first_day_of_month = datetime.now().strftime("%Y-%m-01")
+
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 1. KPI 概览数据
+                    # 1.1 今日数据
+                    await cursor.execute(
+                        """
+                        SELECT 
+                            COALESCE(SUM(total_tokens), 0) AS today_tokens,
+                            COALESCE(SUM(cost), 0.0) AS today_cost,
+                            COUNT(*) AS today_calls
+                        FROM token_usage_logs
+                        WHERE DATE(created_at) = %s AND status = 'success'
+                        """, (today_str,)
+                    )
+                    kpi_today = await cursor.fetchone() or {}
+
+                    # 1.2 本月数据
+                    await cursor.execute(
+                        """
+                        SELECT 
+                            COALESCE(SUM(total_tokens), 0) AS month_tokens,
+                            COALESCE(SUM(cost), 0.0) AS month_cost,
+                            COUNT(*) AS month_calls
+                        FROM token_usage_logs
+                        WHERE DATE(created_at) >= %s AND status = 'success'
+                        """, (first_day_of_month,)
+                    )
+                    kpi_month = await cursor.fetchone() or {}
+
+                    # 1.3 累计总用量 (全部)
+                    await cursor.execute(
+                        """
+                        SELECT 
+                            COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                            COALESCE(SUM(prompt_tokens), 0) AS total_prompt_tokens,
+                            COALESCE(SUM(completion_tokens), 0) AS total_completion_tokens,
+                            COALESCE(SUM(cost), 0.0) AS total_cost,
+                            COUNT(*) AS total_calls
+                        FROM token_usage_logs
+                        WHERE status = 'success'
+                        """
+                    )
+                    kpi_total = await cursor.fetchone() or {}
+
+                    # 2. 趋势数据 (根据传入的时间范围，默认近 15 天)
+                    trend_where = ["status = 'success'"]
+                    trend_params = []
+                    if start_date:
+                        trend_where.append("DATE(created_at) >= %s")
+                        trend_params.append(start_date)
+                    else:
+                        default_start = (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d")
+                        trend_where.append("DATE(created_at) >= %s")
+                        trend_params.append(default_start)
+
+                    if end_date:
+                        trend_where.append("DATE(created_at) <= %s")
+                        trend_params.append(end_date)
+                    if call_type:
+                        trend_where.append("call_type = %s")
+                        trend_params.append(call_type)
+
+                    trend_sql = f"""
+                        SELECT 
+                            DATE(created_at) AS stat_date,
+                            COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+                            COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+                            COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                            COALESCE(SUM(cost), 0.0) AS cost,
+                            COUNT(*) AS call_count
+                        FROM token_usage_logs
+                        WHERE {' AND '.join(trend_where)}
+                        GROUP BY DATE(created_at)
+                        ORDER BY stat_date ASC
+                    """
+                    await cursor.execute(trend_sql, tuple(trend_params))
+                    trend_rows = await cursor.fetchall() or []
+                    trend_data = []
+                    for r in trend_rows:
+                        trend_data.append({
+                            "date": str(r["stat_date"]),
+                            "prompt_tokens": int(r["prompt_tokens"]),
+                            "completion_tokens": int(r["completion_tokens"]),
+                            "total_tokens": int(r["total_tokens"]),
+                            "cost": round(float(r["cost"]), 6),
+                            "call_count": int(r["call_count"])
+                        })
+
+                    # 3. 场景分布数据
+                    dist_where = ["status = 'success'"]
+                    dist_params = []
+                    if start_date:
+                        dist_where.append("DATE(created_at) >= %s")
+                        dist_params.append(start_date)
+                    if end_date:
+                        dist_where.append("DATE(created_at) <= %s")
+                        dist_params.append(end_date)
+
+                    dist_sql = f"""
+                        SELECT 
+                            call_type,
+                            COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                            COALESCE(SUM(cost), 0.0) AS cost,
+                            COUNT(*) AS call_count
+                        FROM token_usage_logs
+                        WHERE {' AND '.join(dist_where)}
+                        GROUP BY call_type
+                        ORDER BY total_tokens DESC
+                    """
+                    await cursor.execute(dist_sql, tuple(dist_params))
+                    dist_rows = await cursor.fetchall() or []
+                    distribution = []
+                    for r in dist_rows:
+                        distribution.append({
+                            "call_type": str(r["call_type"]),
+                            "total_tokens": int(r["total_tokens"]),
+                            "cost": round(float(r["cost"]), 6),
+                            "call_count": int(r["call_count"])
+                        })
+
+            return {
+                "kpi": {
+                    "today_tokens": int(kpi_today.get("today_tokens") or 0),
+                    "today_cost": round(float(kpi_today.get("today_cost") or 0.0), 6),
+                    "today_calls": int(kpi_today.get("today_calls") or 0),
+                    "month_tokens": int(kpi_month.get("month_tokens") or 0),
+                    "month_cost": round(float(kpi_month.get("month_cost") or 0.0), 6),
+                    "month_calls": int(kpi_month.get("month_calls") or 0),
+                    "total_tokens": int(kpi_total.get("total_tokens") or 0),
+                    "total_prompt_tokens": int(kpi_total.get("total_prompt_tokens") or 0),
+                    "total_completion_tokens": int(kpi_total.get("total_completion_tokens") or 0),
+                    "total_cost": round(float(kpi_total.get("total_cost") or 0.0), 6),
+                    "total_calls": int(kpi_total.get("total_calls") or 0),
+                },
+                "trend": trend_data,
+                "distribution": distribution
+            }
+        except Exception as e:
+            logger.error(f"获取 Token 用量统计失败: {e}")
+            return {
+                "kpi": {
+                    "today_tokens": 0, "today_cost": 0.0, "today_calls": 0,
+                    "month_tokens": 0, "month_cost": 0.0, "month_calls": 0,
+                    "total_tokens": 0, "total_prompt_tokens": 0, "total_completion_tokens": 0,
+                    "total_cost": 0.0, "total_calls": 0
+                },
+                "trend": [],
+                "distribution": []
+            }
+
+    async def get_token_usage_logs(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        call_type: Optional[str] = None,
+        status: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """获取 Token 用量流水明细分页"""
+        try:
+            where_clauses = []
+            params = []
+            if start_date:
+                where_clauses.append("DATE(created_at) >= %s")
+                params.append(start_date)
+            if end_date:
+                where_clauses.append("DATE(created_at) <= %s")
+                params.append(end_date)
+            if call_type:
+                where_clauses.append("call_type = %s")
+                params.append(call_type)
+            if status:
+                where_clauses.append("status = %s")
+                params.append(status)
+
+            where_str = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 查总数
+                    count_sql = f"SELECT COUNT(*) AS cnt FROM token_usage_logs {where_str}"
+                    await cursor.execute(count_sql, tuple(params))
+                    res_cnt = await cursor.fetchone()
+                    total = res_cnt["cnt"] if res_cnt else 0
+
+                    # 查列表
+                    list_sql = f"""
+                        SELECT id, call_type, model, prompt_tokens, completion_tokens, 
+                               total_tokens, cost, operator, status, duration_ms, error_message, created_at
+                        FROM token_usage_logs
+                        {where_str}
+                        ORDER BY id DESC
+                        LIMIT %s OFFSET %s
+                    """
+                    list_params = list(params) + [limit, offset]
+                    await cursor.execute(list_sql, tuple(list_params))
+                    rows = await cursor.fetchall() or []
+
+                    formatted_list = []
+                    for row in rows:
+                        formatted_list.append({
+                            "id": row["id"],
+                            "call_type": row["call_type"],
+                            "model": row["model"],
+                            "prompt_tokens": int(row["prompt_tokens"]),
+                            "completion_tokens": int(row["completion_tokens"]),
+                            "total_tokens": int(row["total_tokens"]),
+                            "cost": round(float(row["cost"]), 6),
+                            "operator": row["operator"] or "system",
+                            "status": row["status"],
+                            "duration_ms": int(row["duration_ms"] or 0),
+                            "error_message": row["error_message"],
+                            "created_at": str(row["created_at"]) if row.get("created_at") else ""
+                        })
+
+                    return {"list": formatted_list, "total": total}
+        except Exception as e:
+            logger.error(f"获取 Token 用量流水明细失败: {e}")
+            return {"list": [], "total": 0}

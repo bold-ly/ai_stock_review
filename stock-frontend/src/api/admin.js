@@ -74,3 +74,25 @@ export function getAdminCdks(params) {
     params
   })
 }
+
+/**
+ * 获取大模型 Token 用量统计与折算费用概览
+ */
+export function getTokenUsageStats(params) {
+  return request({
+    url: '/api/v1/admin/token-stats',
+    method: 'get',
+    params
+  })
+}
+
+/**
+ * 获取大模型 Token 消耗流水明细
+ */
+export function getTokenUsageLogs(params) {
+  return request({
+    url: '/api/v1/admin/token-logs',
+    method: 'get',
+    params
+  })
+}

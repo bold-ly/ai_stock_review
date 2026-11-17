@@ -174,25 +174,33 @@ async def lifespan(app: FastAPI):
             if key_cnt < 10:
                 await macro_service.schedule_sync(force=True)
                 
-        # 7. 启动 AI 新闻深度分析定时任务 (交易时段每小时执行)
+        # 7. 启动 AI 新闻深度分析定时任务 (交易日关键时段：午盘11:35、收盘15:15、晚间20:00；周末休市跳过)
         async def _ai_news_scheduler():
-            await _asyncio.sleep(120) # 延迟启动
+            await _asyncio.sleep(120) # 延迟启动，避开开机并发
             from services.news_service import NewsService
             news_service_instance = NewsService()
-            last_run_time = ""
+            last_run_slot = ""
             
             while True:
-                now = datetime.now()
-                # 交易时段 (9:00 - 15:00) 的整点执行
-                if now.minute == 0 and 9 <= now.hour <= 15:
-                    current_run = now.strftime("%Y-%m-%d %H")
-                    if last_run_time != current_run:
-                        last_run_time = current_run
-                        try:
-                            logger.info(f"到达指定时间({current_run})，触发定时 AI 新闻分析...")
-                            await news_service_instance.generate_daily_ai_report()
-                        except Exception as e:
-                            logger.error(f"AI新闻定时任务执行失败: {e}")
+                try:
+                    now = datetime.now()
+                    # 1. 过滤周末休市 (5=周六, 6=周日)
+                    if now.weekday() < 5:
+                        # 2. 交易日三个高价值黄金时间点触发：午盘复盘(11:35)、全天收盘总结(15:15)、晚间策略展望(20:00)
+                        is_target_time = (
+                            (now.hour == 11 and now.minute == 35) or
+                            (now.hour == 15 and now.minute == 15) or
+                            (now.hour == 20 and now.minute == 0)
+                        )
+                        if is_target_time:
+                            current_slot = now.strftime("%Y-%m-%d %H:%M")
+                            if last_run_slot != current_slot:
+                                last_run_slot = current_slot
+                                logger.info(f"到达指定分析时间点({current_slot})，触发定时 AI 新闻分析...")
+                                await news_service_instance.generate_daily_ai_report(operator="scheduler")
+                except Exception as e:
+                    logger.error(f"AI新闻定时任务执行异常: {e}")
+
                 # 间隔 30 秒检查一次
                 await _asyncio.sleep(30)
                 

@@ -225,7 +225,7 @@ async function loadAllData(date, force = false, silent = false) {
   try {
     const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
       getLimitBoardData({ trade_date: tradeDate, force_refresh: force }),
-      getHotSectors({ trade_date: tradeDate, limit: 400, refresh: force }),
+      getHotSectors({ trade_date: tradeDate, limit: 600, refresh: force }),
       getNewsLimitStocks({ trade_date: tradeDate, group_limit: 5, stock_limit: 100, refresh: force }),
       getAllPopularityRank(),
     ])
@@ -310,7 +310,7 @@ async function loadRotationData() {
     const targetDates = dates.slice(0, 10)
 
     const results = await Promise.allSettled(
-      targetDates.map(d => getHotSectors({ trade_date: d, limit: 400 }))
+      targetDates.map(d => getHotSectors({ trade_date: d, limit: 600 }))
     )
 
     const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']

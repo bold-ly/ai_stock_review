@@ -71,6 +71,17 @@ async def listed_stat_list(
         logger.error(f"获取上榜统计列表数据失败: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
+def _normalize_flow_amount(val) -> float:
+    """自适应规范化资金流金额（统一输出为‘亿元’）"""
+    try:
+        v = float(val or 0)
+    except (ValueError, TypeError):
+        return 0.0
+    # 若绝对值大于 100,000 (10万)，说明是原始‘元’单位，自动除以 1亿 换算为‘亿元’
+    if abs(v) > 100000.0:
+        return v / 100000000.0
+    return v
+
 @router.get("/sector-intraday-flow")
 async def sector_intraday_flow(
     date: str = Query(None, description="基准日期 (YYYY-MM-DD), 默认当天"),
@@ -128,10 +139,10 @@ async def sector_intraday_flow(
         # 提取最新一个快照
         latest_snapshot = snapshots[-1]["data"]
         
-        # 按照“mainNetFlow”降序排序（正数在头部，负数在尾部）
+        # 按照“mainNetFlow”降序排序（正数在头部，负数在尾部，统一按亿元排序）
         sorted_latest = sorted(
             latest_snapshot, 
-            key=lambda x: float(x.get("mainNetFlow", 0) or 0), 
+            key=lambda x: _normalize_flow_amount(x.get("mainNetFlow", 0)), 
             reverse=True
         )
         
@@ -148,19 +159,19 @@ async def sector_intraday_flow(
                 
         selected_items = list(combined_dict.values())
         selected_items.sort(
-            key=lambda x: float(x.get("mainNetFlow", 0) or 0), 
+            key=lambda x: _normalize_flow_amount(x.get("mainNetFlow", 0)), 
             reverse=True
         )
         selected_names = [item.get("sectorName") for item in selected_items]
         
-        # 组装 latest_ranking (直接使用已是亿元的 mainNetFlow)
+        # 组装 latest_ranking (统一使用规范化后的亿元净额)
         latest_ranking = []
         for item in selected_items:
             latest_ranking.append({
                 "sector_name": item.get("sectorName", ""),
                 "sector_code": item.get("sectorCode", ""),
                 "change_pct": float(item.get("changePct", 0) or 0),
-                "net_amount": round(float(item.get("mainNetFlow", 0) or 0), 2),
+                "net_amount": round(_normalize_flow_amount(item.get("mainNetFlow", 0)), 2),
                 "main_buy": 0,
                 "turnover": 0, 
                 "leader_stock": item.get("leaderStock", "")
@@ -172,9 +183,18 @@ async def sector_intraday_flow(
         
         for s in snapshots:
             # 建立 name -> net_amount(亿) 的映射
-            snapshot_data = {item.get("sectorName"): float(item.get("mainNetFlow", 0) or 0) for item in s["data"]}
+            snapshot_data = {
+                item.get("sectorName"): _normalize_flow_amount(item.get("mainNetFlow", 0)) 
+                for item in s["data"] 
+                if item.get("sectorName")
+            }
             for name in selected_names:
-                series_map[name].append(round(snapshot_data.get(name, 0.0), 2))
+                if name in snapshot_data:
+                    series_map[name].append(round(snapshot_data[name], 2))
+                else:
+                    # 若该时刻快照中暂缺该板块，平滑继承上一时刻的数值，避免突降归零形成假断层
+                    prev_val = series_map[name][-1] if series_map[name] else 0.0
+                    series_map[name].append(prev_val)
                 
         series = [{"name": name, "data": data} for name, data in series_map.items()]
         

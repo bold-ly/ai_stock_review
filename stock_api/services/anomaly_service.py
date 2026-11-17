@@ -18,13 +18,20 @@ def get_update_time() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 _build_task = None
-_build_lock: Optional[asyncio.Lock] = None
+_build_locks: Dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
 
 def _get_build_lock() -> asyncio.Lock:
-    global _build_lock
-    if _build_lock is None:
-        _build_lock = asyncio.Lock()
-    return _build_lock
+    """按事件循环隔离构建锁，防止跨 Loop 冲突"""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = asyncio.get_event_loop()
+
+    lock = _build_locks.get(loop)
+    if lock is None or (getattr(lock, "_loop", None) is not None and getattr(lock, "_loop", None) is not loop):
+        lock = asyncio.Lock()
+        _build_locks[loop] = lock
+    return lock
 
 async def _get_cache_or_build(tab_type: str, default_data: Any):
     """

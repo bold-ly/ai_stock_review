@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # 大模型 API 配置 (小米 MIMO)
     MIMO_API_KEY: str = ""
     MIMO_BASE_URL: str = "https://api.xiaomimimo.com/v1"
-    MIMO_MODEL: str = "mi-lm-pro" # 默认模型名称，可调整
+    MIMO_MODEL: str = "mimo-v2.6-flash" # 默认模型名称，对齐 mimo-v2.6-flash
 
     # 短信服务配置 (SendCloud)
     SMS_USER: str = ""

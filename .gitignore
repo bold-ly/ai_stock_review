@@ -1,6 +1,9 @@
 .idea/
+.idea/vcs.xml
 .vscode/
 .obsidian/
+logs/
+*.log
 .agents/*
 !.agents/skills/
 .agents/skills/*

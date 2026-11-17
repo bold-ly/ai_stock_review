@@ -4,6 +4,7 @@
 """
 import sys
 import os
+import time
 import asyncio
 import jieba
 import logging
@@ -144,8 +145,45 @@ def extract_keywords(news_list: List[Dict[str, Any]], top_n: int = 150) -> List[
     return [{"name": w, "value": c} for w, c in counter.most_common(top_n)]
 
 
+class LoopBoundLockProxy:
+    """按事件循环严格隔离的自愈锁代理，解决跨线程/跨Loop异步锁污染问题"""
+    def __init__(self):
+        self._locks: Dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
+
+    def _get_lock(self) -> asyncio.Lock:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = asyncio.get_event_loop()
+        lock = self._locks.get(loop)
+        if lock is None or (getattr(lock, "_loop", None) is not None and getattr(lock, "_loop", None) is not loop):
+            lock = asyncio.Lock()
+            self._locks[loop] = lock
+        return lock
+
+    def locked(self) -> bool:
+        return self._get_lock().locked()
+
+    async def acquire(self):
+        return await self._get_lock().acquire()
+
+    def release(self):
+        return self._get_lock().release()
+
+    async def __aenter__(self):
+        return await self._get_lock().__aenter__()
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        return await self._get_lock().__aexit__(exc_type, exc_val, exc_tb)
+
+
 class NewsService:
     """新闻情绪分析服务类"""
+
+    _ai_generate_lock = LoopBoundLockProxy()
+    _last_ai_generated_at: float = 0.0
+    _last_ai_generated_by_date: Dict[str, float] = {}
+    _COOLDOWN_SECONDS: int = 600  # 10 分钟全局业务冷却
 
     @property
     def db_manager(self):
@@ -1029,28 +1067,32 @@ class NewsService:
         return False
 
     async def _get_sector_fund_flow_rank(self) -> List[Dict[str, Any]]:
-        """获取概念资金流排名"""
-        import akshare as ak
+        """获取概念及行业资金流排名（优先东财原生异步接口，回退至本地 DB）"""
         try:
-            df = await asyncio.to_thread(ak.stock_sector_fund_flow_rank, indicator="今日", sector_type="概念资金流")
+            from stock_ai_system.eastmoney_api import fetch_all_sector_fund_flows
+            flow_map = await fetch_all_sector_fund_flows()
+            if flow_map:
+                return [{"name": name, "netMoneyFlow": val} for name, val in flow_map.items()]
         except Exception as e:
-            logger.error(f"获取概念资金流失败: {e}")
-            return []
+            logger.warning(f"通过东财原生接口获取板块资金流失败: {e}")
 
-        if df is None or df.empty:
-            return []
-        
-        result = []
-        for _, row in df.iterrows():
-            # 兼容 akshare 可能更新列名的情况
-            net_flow = float(row.get("今日主力净流入-净额", row.get("主力净流入-净额", 0)) or 0)
-            if abs(net_flow) > 1000000:
-                net_flow = net_flow / 100000000.0
-            result.append({
-                "name": str(row.get("名称", "")).strip(),
-                "netMoneyFlow": net_flow,
-            })
-        return result
+        # 兜底回退：从本地 concept_board_daily 读取
+        if self.db_manager:
+            try:
+                rows = await self.db_manager.get_concept_board_daily(limit=600)
+                if rows:
+                    return [
+                        {
+                            "name": str(r.get("sectorName", "")).strip(),
+                            "netMoneyFlow": round(float(r.get("netMoneyFlow", 0)) / 1e8, 2),
+                        }
+                        for r in rows
+                        if r.get("sectorName")
+                    ]
+            except Exception as e:
+                logger.warning(f"从本地数据库读取板块资金流兜底失败: {e}")
+
+        return []
 
     async def get_news_limit_stocks(
         self,
@@ -1059,7 +1101,7 @@ class NewsService:
         stock_limit: int = 50,
         refresh: bool = False,
     ) -> Dict[str, Any]:
-        """聚合新闻情报站右侧“每日新闻涨停个股”数据。全面转向基于 akshare"""
+        """聚合新闻情报站右侧“每日新闻涨停个股”数据。全面转向基于东财高可用原生接口与本地DB"""
         if not self.db_manager:
             return {"tradeDate": "", "groups": []}
 
@@ -1068,37 +1110,39 @@ class NewsService:
         except ValueError:
             return {"tradeDate": trade_date or "", "groups": []}
 
-        # 尝试读缓存
+        # 尝试读缓存 (若缓存中全为 0 污染数据，自动失效重新计算)
         if not refresh:
             try:
                 cached_data = await self.db_manager.get_news_limit_stocks_cache(target_date)
                 if cached_data is not None:
-                    # 兼容老的缓存结构 (list) 以及新的字典结构 (dict)
-                    if isinstance(cached_data, list):
-                        cached_groups = cached_data
-                        total_count = sum(len(item.get("stocks", [])) for item in cached_groups[:group_limit])
-                        sector_count = len(cached_groups)
-                        main_net_total = sum(item.get("netMoneyFlow", 0) for item in cached_groups[:group_limit])
-                    else:
-                        cached_groups = cached_data.get("groups", [])
-                        total_count = cached_data.get("totalCount", 0)
-                        sector_count = cached_data.get("sectorCount", 0)
-                        main_net_total = cached_data.get("mainNetTotal", 0)
+                    groups_raw = cached_data if isinstance(cached_data, list) else cached_data.get("groups", [])
+                    has_valid_flow = any(g.get("netMoneyFlow", 0) != 0 for g in groups_raw) if groups_raw else True
+                    if has_valid_flow:
+                        if isinstance(cached_data, list):
+                            cached_groups = cached_data
+                            total_count = sum(len(item.get("stocks", [])) for item in cached_groups[:group_limit])
+                            sector_count = len(cached_groups)
+                            main_net_total = sum(item.get("netMoneyFlow", 0) for item in cached_groups[:group_limit])
+                        else:
+                            cached_groups = cached_data.get("groups", [])
+                            total_count = cached_data.get("totalCount", 0)
+                            sector_count = cached_data.get("sectorCount", 0)
+                            main_net_total = cached_data.get("mainNetTotal", 0)
 
-                    limited_groups = []
-                    for group in cached_groups[:group_limit]:
-                        group_copy = dict(group)
-                        group_copy["stocks"] = group.get("stocks", [])[:stock_limit]
-                        limited_groups.append(group_copy)
-                        
-                    return {
-                        "tradeDate": str(target_date),
-                        "dataSource": "limit_up_stocks_cache",
-                        "totalCount": total_count,
-                        "sectorCount": sector_count,
-                        "mainNetTotal": main_net_total,
-                        "groups": limited_groups,
-                    }
+                        limited_groups = []
+                        for group in cached_groups[:group_limit]:
+                            group_copy = dict(group)
+                            group_copy["stocks"] = group.get("stocks", [])[:stock_limit]
+                            limited_groups.append(group_copy)
+                            
+                        return {
+                            "tradeDate": str(target_date),
+                            "dataSource": "limit_up_stocks_cache",
+                            "totalCount": total_count,
+                            "sectorCount": sector_count,
+                            "mainNetTotal": main_net_total,
+                            "groups": limited_groups,
+                        }
             except Exception as e:
                 logger.warning(f"读取封板资金缓存失败: {e}")
 
@@ -1106,7 +1150,7 @@ class NewsService:
         sector_ranks = await self._get_sector_fund_flow_rank()
         sector_funds_map = {item["name"]: item["netMoneyFlow"] for item in sector_ranks}
         
-        main_net_total = sum(sector_funds_map.values())
+        main_net_total = round(sum(sector_funds_map.values()), 2)
         sector_count = len(sector_ranks)
 
         # 2. 获取当日涨停数据
@@ -1841,7 +1885,7 @@ class NewsService:
 
         return industries
 
-    async def generate_daily_ai_report(self, trade_date: str = None) -> bool:
+    async def generate_daily_ai_report(self, trade_date: str = None, operator: str = "system") -> bool:
         """每日收盘后生成 AI 深度新闻概览并入库"""
         from services.ai_llm_service import ai_llm_service
         import json
@@ -1869,33 +1913,34 @@ class NewsService:
             
         news_text = "\n".join(news_text_lines)
         
-        logger.info(f"开始向大模型请求 {target_date} 的新闻深度分析, 数据量: {len(valid_news)}条")
-        ai_result = await ai_llm_service.analyze_daily_news(news_text)
+        logger.info(f"开始向大模型请求 {target_date} 的新闻深度分析, 数据量: {len(valid_news)}条, 操作人: {operator}")
+        ai_result = await ai_llm_service.analyze_daily_news(news_text, operator=operator)
         
         if not ai_result:
             logger.error(f"{target_date} 大模型返回结果为空")
             return False
             
-        # 存入数据库
+        # 存入数据库 (使用连接池与 UPSERT 保证绝不静默丢失数据)
         ai_json_str = json.dumps(ai_result, ensure_ascii=False)
         try:
-            from core.config import settings
-            import asyncmy
-            conn = await asyncmy.connect(
-                host=settings.DB_HOST,
-                port=settings.DB_PORT,
-                user=settings.DB_USER,
-                password=settings.DB_PASSWORD,
-                database=settings.DB_NAME,
-                charset="utf8mb4"
-            )
-            async with conn.cursor() as cursor:
-                update_sql = "UPDATE news_overview SET ai_analysis_json = %s WHERE trade_date = %s"
-                await cursor.execute(update_sql, (ai_json_str, target_date))
-                await conn.commit()
-            conn.close()
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    upsert_sql = """
+                        INSERT INTO news_overview (trade_date, ai_analysis_json, update_time)
+                        VALUES (%s, %s, NOW())
+                        ON DUPLICATE KEY UPDATE
+                            ai_analysis_json = VALUES(ai_analysis_json),
+                            update_time = NOW()
+                    """
+                    await cursor.execute(upsert_sql, (target_date, ai_json_str))
+                    await conn.commit()
             logger.info(f"{target_date} AI 深度新闻分析报告已生成并入库")
-            
+
+            # 同步更新冷却水位 (无论是定时任务还是手动触发，成功后均统一进入冷却)
+            now_ts = time.time()
+            NewsService._last_ai_generated_at = now_ts
+            NewsService._last_ai_generated_by_date[str(target_date)] = now_ts
+
             # 清除缓存
             from core.cache_utils import dashboard_cache
             cache_key = f"news_overview_{target_date.strftime('%Y-%m-%d')}"
@@ -1905,36 +1950,115 @@ class NewsService:
             logger.error(f"保存 AI 结果到数据库失败: {e}")
             return False
 
-    async def refine_keywords_sentiment_by_ai(self, trade_date: str = None) -> Dict[str, Any]:
+    async def safe_generate_daily_ai_report(self, trade_date: str = None, operator: str = "system") -> Dict[str, Any]:
+        """
+        带并发互斥锁与 10 分钟全局业务冷却的安全大模型研报生成方法 (四重防刷保护)
+        返回:
+            {
+                "status": "generated" | "cooldown" | "in_progress" | "failed",
+                "message": str,
+                "cooldown_remaining": int,
+                "data": Dict[str, Any]
+            }
+        """
+        target_date_str = str(self._parse_optional_trade_date(trade_date))
+        now = time.time()
+        last_for_date = max(
+            NewsService._last_ai_generated_by_date.get(target_date_str, 0.0),
+            NewsService._last_ai_generated_at if not trade_date else 0.0
+        )
+        elapsed = now - last_for_date
+
+        # 1. 检查并发锁状态：若有其他请求正在等待大模型（耗时 30-50s），直接软性返回
+        if NewsService._ai_generate_lock.locked():
+            logger.info("当前已有大模型研报生成任务正在执行，软性返回当前数据")
+            current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
+            return {
+                "status": "in_progress",
+                "message": "AI 深度分析任务正在进行中，请耐心等待片刻...",
+                "cooldown_remaining": 60,
+                "data": current_data
+            }
+
+        # 2. 检查该日期的 10 分钟业务冷却
+        if last_for_date > 0 and elapsed < NewsService._COOLDOWN_SECONDS:
+            rem = int(NewsService._COOLDOWN_SECONDS - elapsed)
+            rem_min = max(1, (rem + 59) // 60)
+            logger.info(f"触发 {target_date_str} 的 10 分钟业务冷却拦截，剩余 {rem} 秒，直接返回当前最新数据")
+            current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
+            return {
+                "status": "cooldown",
+                "message": f"当前研报已是最新版本（距上次生成不足10分钟，冷却期剩余约 {rem_min} 分钟）",
+                "cooldown_remaining": rem,
+                "data": current_data
+            }
+
+        # 3. 争抢并发锁
+        async with NewsService._ai_generate_lock:
+            # 双重锁校验 (Double-checked locking)
+            now = time.time()
+            last_for_date = max(
+                NewsService._last_ai_generated_by_date.get(target_date_str, 0.0),
+                NewsService._last_ai_generated_at if not trade_date else 0.0
+            )
+            elapsed = now - last_for_date
+            if last_for_date > 0 and elapsed < NewsService._COOLDOWN_SECONDS:
+                rem = int(NewsService._COOLDOWN_SECONDS - elapsed)
+                rem_min = max(1, (rem + 59) // 60)
+                current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
+                return {
+                    "status": "cooldown",
+                    "message": f"当前研报已是最新版本（冷却期剩余约 {rem_min} 分钟）",
+                    "cooldown_remaining": rem,
+                    "data": current_data
+                }
+
+            # 4. 真正触发大模型分析与生成
+            success = await self.generate_daily_ai_report(trade_date=trade_date, operator=operator)
+            if success:
+                now_ts = time.time()
+                NewsService._last_ai_generated_at = now_ts
+                NewsService._last_ai_generated_by_date[target_date_str] = now_ts
+
+                latest_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
+                return {
+                    "status": "generated",
+                    "message": "AI 深度分析研报已重新生成并更新！",
+                    "cooldown_remaining": NewsService._COOLDOWN_SECONDS,
+                    "data": latest_data
+                }
+            else:
+                current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
+                return {
+                    "status": "failed",
+                    "message": "大模型生成未返回有效结果，已为您展示当前已有数据",
+                    "cooldown_remaining": 0,
+                    "data": current_data
+                }
+
+    async def refine_keywords_sentiment_by_ai(self, trade_date: str = None, operator: str = "system") -> Dict[str, Any]:
         """拉取当天的词云热词及新闻，使用大模型对词汇情绪进行重分类"""
         from services.ai_llm_service import ai_llm_service
         import json
         
         target_date = self._parse_optional_trade_date(trade_date)
         
-        # 1. 检查数据库是否已经有当天的 AI 词云结果
+        # 1. 检查数据库是否已经有当天的 AI 词云结果 (通过连接池读取)
         try:
             import asyncmy
-            from core.config import settings
-            conn = await asyncmy.connect(
-                host=settings.DB_HOST, port=settings.DB_PORT,
-                user=settings.DB_USER, password=settings.DB_PASSWORD,
-                database=settings.DB_NAME, charset="utf8mb4"
-            )
-            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                await cursor.execute("SELECT ai_keywords_json FROM news_overview WHERE trade_date = %s", (target_date,))
-                row = await cursor.fetchone()
-                if row and row.get("ai_keywords_json"):
-                    cached_json = row["ai_keywords_json"]
-                    conn.close()
-                    if isinstance(cached_json, str):
-                        try:
-                            return json.loads(cached_json)
-                        except Exception:
-                            pass
-                    elif isinstance(cached_json, dict):
-                        return cached_json
-            conn.close()
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("SELECT ai_keywords_json FROM news_overview WHERE trade_date = %s", (target_date,))
+                    row = await cursor.fetchone()
+                    if row and row.get("ai_keywords_json"):
+                        cached_json = row["ai_keywords_json"]
+                        if isinstance(cached_json, str):
+                            try:
+                                return json.loads(cached_json)
+                            except Exception:
+                                pass
+                        elif isinstance(cached_json, dict):
+                            return cached_json
         except Exception as e:
             logger.error(f"读取 AI 词云缓存失败: {e}")
 
@@ -1956,29 +2080,27 @@ class NewsService:
         selected_news = random.sample(news_list, min(len(news_list), 30))
         news_text = "\n".join([n.get("title", "") for n in selected_news if len(n.get("title", "")) > 5])
 
-        logger.info(f"开始向大模型请求 {target_date} 词云情感重塑, 词数: {len(keyword_names)}")
-        ai_result = await ai_llm_service.refine_keywords_sentiment(keyword_names, news_text)
+        logger.info(f"开始向大模型请求 {target_date} 词云情感重塑, 词数: {len(keyword_names)}, 操作人: {operator}")
+        ai_result = await ai_llm_service.refine_keywords_sentiment(keyword_names, news_text, operator=operator)
         
         if not ai_result:
             logger.error("大模型返回的词云情感结果为空")
             return {}
 
-        # 3. 将 AI 的分析结果落库缓存
+        # 3. 将 AI 的分析结果落库缓存 (使用连接池与原子 UPSERT)
         try:
             ai_json_str = json.dumps(ai_result, ensure_ascii=False)
-            conn = await asyncmy.connect(
-                host=settings.DB_HOST, port=settings.DB_PORT,
-                user=settings.DB_USER, password=settings.DB_PASSWORD,
-                database=settings.DB_NAME, charset="utf8mb4"
-            )
-            async with conn.cursor() as cursor:
-                # 兼容旧表可能没有这条记录，用 INSERT ON DUPLICATE KEY UPDATE 或直接 UPDATE
-                await cursor.execute(
-                    "UPDATE news_overview SET ai_keywords_json = %s WHERE trade_date = %s",
-                    (ai_json_str, target_date)
-                )
-                await conn.commit()
-            conn.close()
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    upsert_sql = """
+                        INSERT INTO news_overview (trade_date, ai_keywords_json, update_time)
+                        VALUES (%s, %s, NOW())
+                        ON DUPLICATE KEY UPDATE
+                            ai_keywords_json = VALUES(ai_keywords_json),
+                            update_time = NOW()
+                    """
+                    await cursor.execute(upsert_sql, (target_date, ai_json_str))
+                    await conn.commit()
             logger.info(f"{target_date} AI 词云情感重塑完毕，已入库")
         except Exception as e:
             logger.error(f"保存 AI 词云情感结果失败: {e}")

@@ -3,6 +3,7 @@
 """
 from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
 from typing import Optional
+from datetime import datetime
 from models.common import BaseResponse
 from services.news_service import NewsService
 from api.routes.auth import _get_current_user
@@ -69,7 +70,8 @@ async def get_ai_keywords_refine(
 
     # 2. 执行大模型任务
     try:
-        data = await news_service.refine_keywords_sentiment_by_ai(trade_date=trade_date)
+        operator = current_user.get("username") if current_user else "system"
+        data = await news_service.refine_keywords_sentiment_by_ai(trade_date=trade_date, operator=operator)
         if not data:
             return BaseResponse(success=False, message="AI 重判失败或暂无数据")
             
@@ -376,25 +378,25 @@ async def get_ai_overview(
 
 
 @router.post("/ai-overview/generate", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
-async def generate_ai_overview(current_user: dict = Depends(_get_current_user)):
-    """强制重新调用大模型生成当天的 AI 深度分析报告"""
+async def generate_ai_overview(
+    trade_date: Optional[str] = Query(None, description="指定分析日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    current_user: dict = Depends(_get_current_user)
+):
+    """强制重新调用大模型生成当天的 AI 深度分析报告 (受 VIP2、并发互斥锁与 10 分钟全局业务冷却多重保护)"""
+    if trade_date:
+        try:
+            datetime.strptime(trade_date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="日期格式不正确，应为 YYYY-MM-DD")
+
     try:
-        # 1. 触发大模型生成
-        success = await news_service.generate_daily_ai_report()
-        if not success:
-            raise HTTPException(status_code=500, detail="触发大模型生成失败")
-
-        # 2. 生成成功后，直接返回最新的聚合数据
-        data = await news_service.get_ai_overview(retry_count=3, trade_date=None)
-        if not data:
-            raise HTTPException(status_code=500, detail="生成成功，但读取最新数据失败")
-
+        operator = current_user.get("username") if current_user else "system"
+        res = await news_service.safe_generate_daily_ai_report(trade_date=trade_date, operator=operator)
         return BaseResponse(
             success=True,
-            message="强制生成AI分析数据成功",
-            data=data,
+            message=res.get("message", "ok"),
+            data=res,
         )
-
     except HTTPException:
         raise
     except Exception as e:

@@ -164,13 +164,28 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
 # 全市场快照缓存（增加 TTL，避免盘中数据不更新）
 _snapshot_cache: Optional[Dict[str, dict]] = None
 _snapshot_cache_time: float = 0
-_snapshot_lock: Optional[asyncio.Lock] = None
+_snapshot_locks: Dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}
 
 def _get_snapshot_lock() -> asyncio.Lock:
-    global _snapshot_lock
-    if _snapshot_lock is None:
-        _snapshot_lock = asyncio.Lock()
-    return _snapshot_lock
+    """
+    获取全A股快照并发防击穿锁。
+    按当前运行的事件循环（Event Loop）严格隔离与自愈，彻底杜绝跨 Loop / 跨线程死锁与状态污染。
+    """
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = asyncio.get_event_loop()
+
+    # 清理已关闭的历史 loop 引用，防止内存泄漏
+    if len(_snapshot_locks) > 10:
+        for closed_loop in [lp for lp in list(_snapshot_locks.keys()) if lp.is_closed()]:
+            _snapshot_locks.pop(closed_loop, None)
+
+    lock = _snapshot_locks.get(loop)
+    if lock is None or (getattr(lock, "_loop", None) is not None and getattr(lock, "_loop", None) is not loop):
+        lock = asyncio.Lock()
+        _snapshot_locks[loop] = lock
+    return lock
 
 async def fetch_all_stocks_snapshot_cached(force_refresh: bool = False, ttl_seconds: int = 60) -> Dict[str, dict]:
     """
@@ -479,9 +494,9 @@ async def fetch_concept_board_snapshot(
                 "laggardCode": str(s.get("f208", "")).strip(),
                 "laggardChange": _safe_float(s.get("f222")),
                 "turnover": _safe_float(s.get("f6")) or _safe_float(s.get("f4")),
-                "mainNetFlow": _safe_float(s.get("f62")),
-                "mainInflow": _safe_float(s.get("f64")) + _safe_float(s.get("f70")),
-                "mainOutflow": _safe_float(s.get("f65")) + _safe_float(s.get("f71")),
+                "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
+                "mainInflow": (_safe_float(s.get("f64")) + _safe_float(s.get("f70"))) / 100000000.0,
+                "mainOutflow": (_safe_float(s.get("f65")) + _safe_float(s.get("f71"))) / 100000000.0,
                 "totalValue": _safe_float(s.get("f20")),
             })
 
@@ -583,12 +598,12 @@ async def fetch_board_multi_day() -> dict:
         main_inflow = (
             _safe_float(stat1.get("f64")) + _safe_float(stat1.get("f70"))
             if ("f64" in stat1 or "f70" in stat1)
-            else _safe_float(base.get("mainInflow", 0))
+            else _safe_float(base.get("mainInflow", 0)) * 100000000.0
         )
         main_outflow = (
             _safe_float(stat1.get("f65")) + _safe_float(stat1.get("f71"))
             if ("f65" in stat1 or "f71" in stat1)
-            else _safe_float(base.get("mainOutflow", 0))
+            else _safe_float(base.get("mainOutflow", 0)) * 100000000.0
         )
         turnover = _safe_float(stat1.get("f6")) or _safe_float(base.get("turnover", 0))
 
@@ -988,4 +1003,55 @@ async def fetch_market_fund_flow_history(days: int = 30) -> List[Dict[str, Any]]
     except Exception as e:
         logger.warning(f"获取历史大盘资金流失败: {e}")
         return []
+
+
+async def fetch_all_sector_fund_flows() -> Dict[str, float]:
+    """
+    获取全量行业与概念板块主力净流入（单位：亿元）。
+    覆盖 fs=m:90+t:2+f:!50 (行业) 与 m:90+t:3+f:!50 (概念)，共约 1050 个板块（全量分页拉取）。
+    """
+    base_params = {
+        "pn": "1",
+        "pz": "100",
+        "po": "1",
+        "np": "1",
+        "fltt": "2",
+        "invt": "2",
+        "fid": "f62",
+        "fs": "m:90+t:2+f:!50,m:90+t:3+f:!50",
+        "fields": "f12,f14,f62",
+        "ut": UT,
+    }
+    try:
+        data = await _api_get(BASE_SPOT, base_params, timeout=12.0)
+        if not data:
+            return {}
+        items = list(data.get("data", {}).get("diff", []))
+        total = data.get("data", {}).get("total", 0)
+        pages = (total + 99) // 100
+
+        if pages > 1:
+            sem = asyncio.Semaphore(5)
+            async def _fetch_page(pn: int):
+                p = dict(base_params)
+                p["pn"] = str(pn)
+                async with sem:
+                    return await _api_get(BASE_SPOT, p, timeout=10.0)
+
+            tasks = [_fetch_page(pn) for pn in range(2, pages + 1)]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            for page_res in results:
+                if page_res and not isinstance(page_res, Exception):
+                    items.extend(page_res.get("data", {}).get("diff", []))
+
+        result = {}
+        for item in items:
+            name = str(item.get("f14", "")).strip()
+            if name:
+                result[name] = round(_safe_float(item.get("f62")) / 1e8, 2)
+        logger.info(f"成功获取全量行业与概念板块资金流: {len(result)} 个板块")
+        return result
+    except Exception as e:
+        logger.warning(f"获取全量行业与概念板块资金流失败: {e}")
+        return {}
 

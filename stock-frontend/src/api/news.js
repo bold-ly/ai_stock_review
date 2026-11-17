@@ -97,12 +97,14 @@ export function getAiOverview(params = {}) {
 
 /**
  * 强制触发 AI 重新生成深度分析概览
+ * @param {Object} params - 查询参数 (如 trade_date)
  * @returns {Promise}
  */
-export function generateAiOverview() {
+export function generateAiOverview(params = {}) {
   return request({
     url: '/api/v1/news/ai-overview/generate',
     method: 'post',
+    params,
     timeout: 300000
   })
 }

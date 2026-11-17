@@ -88,3 +88,29 @@ class AdminService:
             user_auth_cache.clear()
             return {"success": True, "message": "删除成功"}
         return {"success": False, "message": "删除失败"}
+
+    @staticmethod
+    async def get_token_stats(start_date: str = None, end_date: str = None, call_type: str = None) -> Dict[str, Any]:
+        """获取大模型 Token 消耗与费用统计概览"""
+        db = get_async_db()
+        return await db.get_token_usage_stats(start_date=start_date, end_date=end_date, call_type=call_type)
+
+    @staticmethod
+    async def get_token_logs(
+        limit: int = 20,
+        offset: int = 0,
+        start_date: str = None,
+        end_date: str = None,
+        call_type: str = None,
+        status: str = None
+    ) -> Dict[str, Any]:
+        """获取大模型 Token 消耗流水明细"""
+        db = get_async_db()
+        return await db.get_token_usage_logs(
+            limit=limit,
+            offset=offset,
+            start_date=start_date,
+            end_date=end_date,
+            call_type=call_type,
+            status=status
+        )

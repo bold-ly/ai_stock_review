@@ -611,7 +611,7 @@ const sectorRows = computed(() => {
       isLimitUp: stocks.length > 0,
       abnormal: dayDelta != null && Math.abs(dayDelta) >= 200,
       mainInflow: yuanToWan(item.mainInflow),
-      mainOutflow: yuanToWan(item.mainOutflow),
+      mainOutflow: -Math.abs(yuanToWan(item.mainOutflow)),
       stocks,
       raw: item,
       metricValue: query.metric === 'sum' ? yuanToWan(windowSumYi) : netWan,

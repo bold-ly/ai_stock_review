@@ -102,3 +102,37 @@ async def delete_admin_user_endpoint(
     """硬删除用户"""
     result = await AdminService.delete_user(user_id, admin_user.get("id"))
     return BaseResponse(success=result["success"], message=result["message"])
+
+
+@router.get("/token-stats", response_model=BaseResponse)
+async def get_admin_token_stats(
+    start_date: str = Query(None, description="开始日期 YYYY-MM-DD"),
+    end_date: str = Query(None, description="结束日期 YYYY-MM-DD"),
+    call_type: str = Query(None, description="调用场景筛选"),
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """获取大模型 Token 消耗及折算费用统计概览"""
+    data = await AdminService.get_token_stats(start_date=start_date, end_date=end_date, call_type=call_type)
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.get("/token-logs", response_model=BaseResponse)
+async def get_admin_token_logs(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    start_date: str = Query(None, description="开始日期 YYYY-MM-DD"),
+    end_date: str = Query(None, description="结束日期 YYYY-MM-DD"),
+    call_type: str = Query(None, description="调用场景筛选"),
+    status: str = Query(None, description="状态筛选 success/failed"),
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """获取大模型 Token 消耗流水明细"""
+    data = await AdminService.get_token_logs(
+        limit=limit,
+        offset=offset,
+        start_date=start_date,
+        end_date=end_date,
+        call_type=call_type,
+        status=status
+    )
+    return BaseResponse(success=True, message="ok", data=data)

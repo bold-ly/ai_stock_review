@@ -290,6 +290,12 @@ const routes = [
         name: 'AdminCdks',
         component: () => import('@/views/admin/Cdks.vue'),
         meta: { title: '卡密管理', admin: true }
+      },
+      {
+        path: 'token-usage',
+        name: 'AdminTokenUsage',
+        component: () => import('@/views/admin/TokenUsage.vue'),
+        meta: { title: 'Token用量统计', admin: true }
       }
     ]
   },
