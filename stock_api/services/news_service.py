@@ -1342,6 +1342,30 @@ class NewsService:
         """
         analysis_date = self._resolve_analysis_date(trade_date)
         overview = await self.get_news_overview(retry_count=retry_count, trade_date=trade_date)
+        is_fallback = False
+        fallback_date = ""
+        fallback_time = ""
+
+        # 若请求当日数据（未传 trade_date 或传的是今天），但当前概览尚无有效的大模型 AI 分析，
+        # 则自动智能回退查找历史最近一次有效的大模型研报，保证页面展示上一次最新分析内容
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        is_today_query = (not trade_date) or (str(analysis_date) == today_str)
+
+        ai_data = overview.get("ai_analysis_json", {}) if overview else {}
+        if is_today_query and (not ai_data or not isinstance(ai_data, dict) or not ai_data.get("market_characteristics")):
+            if self.db_manager:
+                latest_valid = await self.db_manager.get_latest_news_overview_with_ai()
+                if latest_valid and latest_valid.get("ai_analysis_json"):
+                    rec_date = str(latest_valid.get("trade_date", ""))
+                    if rec_date and rec_date != today_str:
+                        is_fallback = True
+                        fallback_date = rec_date
+                        fallback_time = str(latest_valid.get("update_time", ""))
+                    ai_data = latest_valid.get("ai_analysis_json", {})
+                    # 若今日概览完全为空或新闻为0，借用该条有效记录兜底，防止组件全空崩溃
+                    if not overview or overview.get("total_count", 0) == 0:
+                        overview = latest_valid
+
         if not overview:
             overview = {
                 "total_count": 0, "positive_count": 0, "neutral_count": 0,
@@ -1375,7 +1399,6 @@ class NewsService:
         industry_trends = self._build_industry_trends(keywords)
 
         # --- 读取大模型分析结果并深度覆盖 ---
-        ai_data = overview.get("ai_analysis_json", {})
         if ai_data:
             # 1. 覆盖市场特征和风险提示
             ai_char = ai_data.get("market_characteristics", "")
@@ -1482,7 +1505,10 @@ class NewsService:
             "cycleSentiment": cycle_sentiment,
             "industryTrends": industry_trends,
             "analysisDate": analysis_date.strftime("%Y-%m-%d"),
-            "updateTime": overview.get("update_time") or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "updateTime": (fallback_time if is_fallback else (overview.get("update_time") if overview else None)) or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "isFallback": is_fallback,
+            "fallbackDate": fallback_date,
+            "fallbackTime": fallback_time,
         }
 
     @staticmethod

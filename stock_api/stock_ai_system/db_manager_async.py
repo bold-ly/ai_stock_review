@@ -2160,6 +2160,57 @@ class AsyncDatabaseManager:
             logger.error(f"读取新闻概览数据错误: {e}")
             return None
 
+    async def get_latest_news_overview_with_ai(self) -> Optional[Dict[str, Any]]:
+        """获取数据库中最近一条包含有效 AI 分析结果的新闻概览记录（用于非交易日或盘前智能回退展示）"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT * FROM news_overview
+                        WHERE ai_analysis_json IS NOT NULL
+                          AND ai_analysis_json != ''
+                          AND ai_analysis_json != '{}'
+                        ORDER BY trade_date DESC, update_time DESC
+                        LIMIT 1
+                        """
+                    )
+                    result = await cursor.fetchone()
+            if not result:
+                return None
+            kw = result.get('keywords_json', '[]')
+            tn = result.get('top_negative_json', '[]')
+            tr = result.get('trend_json', '[]')
+            ai_json = result.get('ai_analysis_json', '{}')
+            if isinstance(kw, str): kw = _json.loads(kw)
+            if isinstance(tn, str): tn = _json.loads(tn)
+            if isinstance(tr, str): tr = _json.loads(tr)
+            if isinstance(ai_json, str) and ai_json.strip():
+                try: ai_json = _json.loads(ai_json)
+                except Exception: ai_json = {}
+            elif not ai_json: ai_json = {}
+
+            return {
+                'total_count': int(result.get('total_count', 0)),
+                'positive_count': int(result.get('positive_count', 0)),
+                'neutral_count': int(result.get('neutral_count', 0)),
+                'negative_count': int(result.get('negative_count', 0)),
+                'positive_pct': float(result.get('positive_pct', 0)),
+                'neutral_pct': float(result.get('neutral_pct', 0)),
+                'negative_pct': float(result.get('negative_pct', 0)),
+                'keywords': kw or [],
+                'top_negative': tn or [],
+                'trend': tr or [],
+                'ai_analysis_json': ai_json,
+                'trade_date': str(result.get('trade_date', '')),
+                'update_time': str(result.get('update_time', '')),
+                'from_database': True,
+            }
+        except Exception as e:
+            logger.error(f"读取最新有效AI研报概览错误: {e}")
+            return None
+
     @staticmethod
     def _parse_date_from_publish_time(publish_time: str) -> date:
         if not publish_time:

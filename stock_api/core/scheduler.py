@@ -6,6 +6,7 @@
 """
 import asyncio
 import logging
+from typing import Dict, Any, Optional, List
 from stock_ai_system.db_manager_async import get_async_db
 from stock_ai_system.index_hot_money.market_increase import build_market_increase_cache
 from stock_ai_system.get_anomaly_data import build_anomaly_monitor_cache
@@ -1286,12 +1287,69 @@ async def _job_macro_p0_sync():
         logger.error(f"[定时] 宏观 P0 同步失败: {e}", exc_info=True)
 
 
+async def _job_ai_news_analysis():
+    """
+    [AI新闻深度分析定时任务]
+    全天闭环时钟：盘中每小时 (9:35, 10:35, 11:30, 13:00, 14:00, 15:00) 及晚间总复盘 (20:00)
+    仅在 A 股法定交易日触发，非交易日完全跳过以节约 Token 消耗。
+    """
+    try:
+        from services.vip_service import VipService
+        is_trading = await VipService.is_trading_day_cached()
+        if not is_trading:
+            logger.info("[定时] 今日为非交易日(周末或法定节假日休市)，跳过 AI 新闻深度分析调度")
+            return
+    except Exception as e:
+        logger.warning(f"[定时] 检查交易日状态异常: {e}，将尝试基于星期判断")
+        if datetime.now().weekday() >= 5:
+            return
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    logger.info(f"[定时] 到达触发时段({now_str})，开始执行 AI 新闻深度分析与大模型研报生成...")
+    try:
+        from services.news_service import NewsService
+        news_service_instance = NewsService()
+        res = await news_service_instance.safe_generate_daily_ai_report(operator="scheduler")
+        status = res.get("status") if isinstance(res, dict) else None
+        msg = res.get("message", "") if isinstance(res, dict) else ""
+        if status == "generated":
+            logger.info("[定时] AI 新闻深度分析大模型研报生成成功并已入库")
+        elif status in ("cooldown", "in_progress"):
+            logger.info(f"[定时] AI 新闻研报处于保护状态({status})：{msg}，跳过本次调度")
+        else:
+            logger.warning(f"[定时] AI 新闻深度分析任务返回状态: {status}, 消息: {msg}")
+    except Exception as e:
+        logger.error(f"[定时] AI 新闻深度分析执行异常: {e}", exc_info=True)
+
+
 # ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
 
 def _register_all_jobs():
     """注册所有定时任务"""
+    # AI 新闻深度分析大模型研报全天闭环定时生成（周一至周五 9:35, 10:35, 11:30, 13:00, 14:00, 15:00, 20:00）
+    ai_news_schedule_points = [
+        ("0935", 9, 35, "AI新闻深度分析(开盘吸收09:35)"),
+        ("1035", 10, 35, "AI新闻深度分析(盘中10:35)"),
+        ("1130", 11, 30, "AI新闻深度分析(午间休市11:30)"),
+        ("1300", 13, 0, "AI新闻深度分析(午后开盘13:00)"),
+        ("1400", 14, 0, "AI新闻深度分析(盘中14:00)"),
+        ("1500", 15, 0, "AI新闻深度分析(全天收盘15:00)"),
+        ("2000", 20, 0, "AI新闻深度分析(晚间总复盘20:00)"),
+    ]
+    for tag, hour, minute, name in ai_news_schedule_points:
+        scheduler.add_job(
+            _job_ai_news_analysis,
+            trigger=CronTrigger(day_of_week='mon-fri', hour=hour, minute=minute),
+            id=f'job_ai_news_analysis_{tag}',
+            name=name,
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=300,
+        )
+
     scheduler.add_job(
         _job_concept_board_realtime,
         IntervalTrigger(minutes=3),

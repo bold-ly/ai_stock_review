@@ -6,6 +6,15 @@
       <div class="header-left">
         <h1 class="page-title">AI 新闻分析</h1>
         <span class="page-subtitle">市场复盘与智能投研平台</span>
+        <el-tag
+          v-if="aiData?.isFallback"
+          type="warning"
+          effect="light"
+          size="small"
+          class="fallback-badge"
+        >
+          展示上一次最新研报（{{ aiData.fallbackDate || (aiData.updateTime ? aiData.updateTime.slice(0, 10) : '') }} {{ (aiData.fallbackTime || aiData.updateTime || '').slice(11, 16) }}）
+        </el-tag>
       </div>
       <div class="header-right">
         <el-button-group class="date-shortcuts">
@@ -429,6 +438,12 @@ onUnmounted(() => {
   color: var(--dash-text-sub);
   padding-left: 12px;
   border-left: 2px solid var(--dash-grid-divider);
+}
+
+.fallback-badge {
+  margin-left: 8px;
+  font-weight: 500;
+  border-radius: 4px;
 }
 
 .header-right {

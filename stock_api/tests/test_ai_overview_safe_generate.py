@@ -148,6 +148,118 @@ class TestAiOverviewSafeGenerate(unittest.IsolatedAsyncioTestCase):
 
         app.dependency_overrides.clear()
 
+    async def test_job_ai_news_analysis_skip_on_non_trading_day(self):
+        """测试定时调度器：非交易日（周末或法定节假日）智能跳过大模型分析，0 Token 消耗"""
+        from core.scheduler import _job_ai_news_analysis
+        with patch("services.vip_service.VipService.is_trading_day_cached", AsyncMock(return_value=False)), \
+             patch("services.news_service.NewsService.safe_generate_daily_ai_report", AsyncMock()) as mock_safe_gen:
+
+            await _job_ai_news_analysis()
+
+            # 严格断言：大模型研报生成方法绝对未被调用
+            mock_safe_gen.assert_not_called()
+
+    async def test_job_ai_news_analysis_executes_on_trading_day(self):
+        """测试定时调度器：交易日正常触发调度，且 operator 标记为 scheduler"""
+        from core.scheduler import _job_ai_news_analysis
+        mock_result = {"status": "generated", "message": "成功"}
+        with patch("services.vip_service.VipService.is_trading_day_cached", AsyncMock(return_value=True)), \
+             patch("services.news_service.NewsService.safe_generate_daily_ai_report", AsyncMock(return_value=mock_result)) as mock_safe_gen:
+
+            await _job_ai_news_analysis()
+
+            mock_safe_gen.assert_called_once_with(operator="scheduler")
+
+    async def test_get_ai_overview_fallback_to_latest_historical(self):
+        """测试智能回退：今日尚未产生研报时，自动回退展示最近一次有效历史研报并打上 fallback 标记"""
+        svc = NewsService()
+        mock_db = MagicMock()
+        mock_db.get_daily_sentiment_stats = AsyncMock(return_value=None)
+        mock_db.get_news_overview = AsyncMock(return_value=None)
+
+        # 模拟今日概览无大模型研报
+        today_overview = {
+            "total_count": 10,
+            "positive_count": 5,
+            "neutral_count": 3,
+            "negative_count": 2,
+            "positive_pct": 50.0,
+            "neutral_pct": 30.0,
+            "negative_pct": 20.0,
+            "keywords": [{"name": "AI", "value": 5}],
+            "trend": [],
+            "ai_analysis_json": {}  # 今日尚无大模型研报
+        }
+
+        # 模拟库中上一交易日的有效研报记录
+        yesterday_record = {
+            "trade_date": "2026-11-18",
+            "update_time": "2026-11-18 20:00:00",
+            "total_count": 120,
+            "positive_count": 60,
+            "neutral_count": 40,
+            "negative_count": 20,
+            "positive_pct": 50.0,
+            "neutral_pct": 33.3,
+            "negative_pct": 16.7,
+            "keywords": [{"name": "半导体", "value": 15}],
+            "trend": [],
+            "ai_analysis_json": {
+                "market_characteristics": "大盘结构性震荡，科技主线领涨",
+                "risk_warning": "注意防范高位题材退潮风险"
+            }
+        }
+        mock_db.get_latest_news_overview_with_ai = AsyncMock(return_value=yesterday_record)
+        mock_db.get_daily_sentiment_stats = AsyncMock(return_value=None)
+        mock_db.get_news_overview = AsyncMock(return_value=None)
+
+        with patch("services.news_service.get_async_db", return_value=mock_db), \
+             patch.object(svc, "get_news_overview", AsyncMock(return_value=today_overview)):
+
+            data = await svc.get_ai_overview(trade_date=None)
+
+            # 验证回退标记与字段正确
+            self.assertTrue(data.get("isFallback"))
+            self.assertEqual(data.get("fallbackDate"), "2026-11-18")
+            self.assertEqual(data.get("fallbackTime"), "2026-11-18 20:00:00")
+            # 验证大模型深度结论已成功注入
+            self.assertEqual(data["marketProfile"]["conclusion"], "大盘结构性震荡，科技主线领涨")
+            self.assertEqual(data["marketProfile"]["riskNote"], "注意防范高位题材退潮风险")
+
+    async def test_get_ai_overview_normal_when_today_has_ai_analysis(self):
+        """测试正常模式：今日已产生大模型研报时，isFallback 为 False，不触发回退"""
+        svc = NewsService()
+        mock_db = MagicMock()
+        mock_db.get_daily_sentiment_stats = AsyncMock(return_value=None)
+        mock_db.get_news_overview = AsyncMock(return_value=None)
+
+        today_str = time.strftime("%Y-%m-%d")
+        today_overview = {
+            "total_count": 80,
+            "positive_count": 40,
+            "neutral_count": 20,
+            "negative_count": 20,
+            "positive_pct": 50.0,
+            "neutral_pct": 25.0,
+            "negative_pct": 25.0,
+            "keywords": [{"name": "机器人", "value": 20}],
+            "trend": [],
+            "update_time": f"{today_str} 09:35:00",
+            "ai_analysis_json": {
+                "market_characteristics": "早盘开盘放量反弹",
+                "risk_warning": "冲高回落压力"
+            }
+        }
+
+        with patch("services.news_service.get_async_db", return_value=mock_db), \
+             patch.object(svc, "get_news_overview", AsyncMock(return_value=today_overview)):
+            data = await svc.get_ai_overview(trade_date=None)
+
+            self.assertFalse(data.get("isFallback"))
+            self.assertEqual(data.get("fallbackDate"), "")
+            self.assertEqual(data["marketProfile"]["conclusion"], "早盘开盘放量反弹")
+            self.assertEqual(data["marketProfile"]["riskNote"], "冲高回落压力")
+
 
 if __name__ == "__main__":
     unittest.main()

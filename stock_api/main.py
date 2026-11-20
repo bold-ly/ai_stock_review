@@ -127,10 +127,16 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"启动映射后台构建失败: {e}")
 
-    # 4. 启动后台定时调度器（预计算热点数据）
+    # 4. 启动后台定时调度器（预计算热点数据，内置 AI 新闻分析黄金时段定时任务）
+    try:
+        from core.scheduler import start_scheduler
+        start_scheduler()
+    except Exception as e:
+        logger.error(f"启动后台定时调度器失败: {e}", exc_info=True)
+
+    # 5. 启动时主动预热触发一次 QMT 全市场指标/成交额 & 分时拉取 & 板块资金博弈分时缓存 & 基础板块数据兜底
     try:
         from core.scheduler import (
-            start_scheduler,
             _job_qmt_intraday_refresh,
             _job_stock_kline_sync,
             _job_unified_indices_kline,
@@ -139,9 +145,6 @@ async def lifespan(app: FastAPI):
             _job_sector_fund_flow_intraday,
             _job_qmt_market_preheat,
         )
-        start_scheduler()
-
-        # 5. 启动时主动预热触发一次 QMT 全市场指标/成交额 & 分时拉取 & 板块资金博弈分时缓存 & 基础板块数据兜底
         import asyncio as _asyncio
 
         async def _delayed_stock_kline_sync():
@@ -164,7 +167,8 @@ async def lifespan(app: FastAPI):
             await _asyncio.sleep(310)
             await _job_unified_indices_kline()
         _asyncio.create_task(_delayed_unified_indices_kline())
-        # 6. 启动 5 分钟后后台同步全市场个股 K 线（盘后 16:00 另有定时任务）
+
+        # 启动 5 分钟后后台同步全市场个股 K 线（盘后 16:00 另有定时任务）
         _asyncio.create_task(_delayed_stock_kline_sync())
 
         async def _delayed_macro_sync():
@@ -173,43 +177,10 @@ async def lifespan(app: FastAPI):
             key_cnt = await macro_service.db.count_macro_indicator_keys()
             if key_cnt < 10:
                 await macro_service.schedule_sync(force=True)
-                
-        # 7. 启动 AI 新闻深度分析定时任务 (交易日关键时段：午盘11:35、收盘15:15、晚间20:00；周末休市跳过)
-        async def _ai_news_scheduler():
-            await _asyncio.sleep(120) # 延迟启动，避开开机并发
-            from services.news_service import NewsService
-            news_service_instance = NewsService()
-            last_run_slot = ""
-            
-            while True:
-                try:
-                    now = datetime.now()
-                    # 1. 过滤周末休市 (5=周六, 6=周日)
-                    if now.weekday() < 5:
-                        # 2. 交易日三个高价值黄金时间点触发：午盘复盘(11:35)、全天收盘总结(15:15)、晚间策略展望(20:00)
-                        is_target_time = (
-                            (now.hour == 11 and now.minute == 35) or
-                            (now.hour == 15 and now.minute == 15) or
-                            (now.hour == 20 and now.minute == 0)
-                        )
-                        if is_target_time:
-                            current_slot = now.strftime("%Y-%m-%d %H:%M")
-                            if last_run_slot != current_slot:
-                                last_run_slot = current_slot
-                                logger.info(f"到达指定分析时间点({current_slot})，触发定时 AI 新闻分析...")
-                                await news_service_instance.generate_daily_ai_report(operator="scheduler")
-                except Exception as e:
-                    logger.error(f"AI新闻定时任务执行异常: {e}")
-
-                # 间隔 30 秒检查一次
-                await _asyncio.sleep(30)
-                
-        _asyncio.create_task(_ai_news_scheduler())
-
 
         _asyncio.create_task(_delayed_macro_sync())
     except Exception as e:
-        logger.warning(f"启动调度器或预热失败: {e}")
+        logger.warning(f"启动预热任务失败: {e}", exc_info=True)
 
     logger.info(f"启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info("=" * 80)
