@@ -1242,6 +1242,7 @@ class NewsService:
                     "bombed": open_times > 0,
                     "record": record,
                     "turnover": turnover_text,
+                    "turnoverRate": turnover_rate,
                     "latestPrice": stock["latest_price"],
                     "sealAmount": stock["seal_amount"],
                     "amount": stock["amount"], # 单股成交额

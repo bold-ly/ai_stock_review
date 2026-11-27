@@ -51,7 +51,7 @@ const menuConfig = [
     ],
   },
   {
-    id: 'research', label: 'AI投研', icon: 'Aim', children: [
+    id: 'research', label: '投研', icon: 'Aim', children: [
       { id: 'industry-chain', label: '产业链图谱', path: '/industry-chain', icon: 'Connection' }
     ]
   },

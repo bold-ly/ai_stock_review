@@ -23,10 +23,10 @@
           />
           <button
             class="header-refresh"
-            :class="{ loading: loading.page }"
-            :disabled="loading.page"
+            :class="{ loading: isPageRefreshing }"
+            :disabled="isPageRefreshing"
             aria-label="刷新页面"
-            @click="refreshPage"
+            @click="handleManualRefresh"
           >
             <el-icon><Refresh /></el-icon>
           </button>
@@ -78,15 +78,15 @@
     <section class="analysis-panel">
       <div class="analysis-toolbar">
         <div class="toolbar-pill draw-pill">
-          <span class="ctrl-label">拉取</span>
+          <span class="ctrl-label">周期</span>
           <strong class="pull-count">{{ query.pullCount }}</strong>
-          <el-button size="small" type="danger" round :loading="loading.page" @click="confirmPull">确认</el-button>
+          <span class="ctrl-subtext">交易日</span>
         </div>
         <el-segmented v-model="query.window" :options="windowOptions" class="window-switch" />
         <div class="metric-switch">
-          <button :class="{ active: query.metric === 'daily' }" @click="query.metric = 'daily'">基准日净额</button>
-          <button :class="{ active: query.metric === 'sum' }" @click="query.metric = 'sum'">{{ query.window }}累计</button>
-          <span class="badge">{{ loadedDateCount }}</span>
+          <button :class="{ active: query.metric === 'window' }" @click="query.metric = 'window'">{{ query.window }}净额</button>
+          <button :class="{ active: query.metric === 'daily' }" @click="query.metric = 'daily'">基准单日净额</button>
+          <span class="badge" title="已缓存交易日数">{{ loadedDateCount }}</span>
         </div>
         <el-button class="soft-btn" round @click="goLatest">回到最新</el-button>
       </div>
@@ -95,7 +95,7 @@
       <article class="grid-cell rank-panel">
         <div class="rank-head">
           <div class="rank-title red"><span></span>净流入 TOP（万）</div>
-          <span class="rank-base">（基准日 {{ mockData.rankBaseDate || '--' }}）</span>
+          <span class="rank-base">（{{ rankCycleLabel }}）</span>
           <div class="rank-title green"><span></span>净流出TOP（万）</div>
         </div>
 
@@ -126,7 +126,7 @@
         <div class="panel-header">
           <div>
             <strong>资金翻转</strong>
-            <span> · 基准日净额</span>
+            <span> · {{ flipCycleLabel }}</span>
           </div>
           <span class="date-range">{{ mockData.flipRange }}</span>
         </div>
@@ -157,7 +157,7 @@
 
       <div class="bottom-grid">
       <article class="grid-cell acceleration-panel">
-        <h3>资金环比加速变动（今日较昨日）</h3>
+        <h3>资金环比加速变动（{{ accelerationCycleLabel }}）</h3>
         <div class="acceleration-columns">
           <div>
             <div class="mini-heading red"><span></span>净流入（万）</div>
@@ -201,15 +201,27 @@
             v-for="(item, index) in mockData.windowTop"
             :key="item.name"
             class="window-card"
+            :title="`${item.name} · 近${query.window}累计净额：${formatAmountWanDetailed(item.value)}${item.leader ? ` | 领涨股：${item.leader} (${fmtSigned(item.leaderPct, 2)}%)` : ''}`"
           >
             <span class="window-rank">{{ index + 1 }}</span>
-            <div class="window-main">
-              <div class="window-name">{{ item.name }}</div>
-              <div class="window-leader">领涨：{{ item.leader || '--' }}</div>
+            <div class="window-content">
+              <div class="window-header-row">
+                <span class="window-name" :title="item.name">{{ item.name }}</span>
+                <strong :class="valueClass(item.value)" class="window-amount">
+                  {{ formatAmountWanAuto(item.value) }}
+                </strong>
+              </div>
+              <div class="window-leader-row">
+                <span class="leader-prefix">领涨：</span>
+                <template v-if="item.leader">
+                  <span class="leader-stock-name" :title="item.leader">{{ item.leader }}</span>
+                  <span v-if="item.leaderPct != null" :class="valueClass(item.leaderPct)" class="leader-stock-pct">
+                    {{ fmtSigned(item.leaderPct, 2) }}%
+                  </span>
+                </template>
+                <span v-else class="leader-empty">--</span>
+              </div>
             </div>
-            <strong :class="valueClass(item.value)" :title="fmtSigned(item.value, 0)">
-              {{ fmtSigned(item.value, 0) }}
-            </strong>
           </div>
         </div>
         <div v-else class="empty-mini">暂无窗口累计数据</div>
@@ -471,7 +483,7 @@ const query = reactive({
   baseDate: '',
   pullCount: 5,
   window: '近5日',
-  metric: 'daily',
+  metric: 'window',
 })
 
 const limitQuery = reactive({
@@ -484,6 +496,7 @@ const loading = reactive({
   page: false,
   limitFlow: false,
 })
+const isPageRefreshing = ref(false)
 
 const windowOptions = ['今日', '近5日', '近10日']
 const activeDetailTab = ref('all')
@@ -535,9 +548,38 @@ const limitWindowDays = computed(() => {
   return matched ? Number(matched[0]) : 5
 })
 const windowDatesDesc = computed(() => historyDatesDesc.value.slice(0, Math.min(windowDays.value, historyDatesDesc.value.length)))
+const prevWindowDatesDesc = computed(() => {
+  const w = windowDays.value
+  return historyDatesDesc.value.slice(w, Math.min(w * 2, historyDatesDesc.value.length))
+})
 const windowDatesAsc = computed(() => windowDatesDesc.value.slice().reverse())
 const loadedDateCount = computed(() => windowDatesDesc.value.filter(date => Array.isArray(sectorCache[date])).length)
 const previousTradeDate = computed(() => historyDatesDesc.value[1] || '')
+const rankCycleLabel = computed(() => {
+  if (query.metric === 'daily') return `基准单日 ${query.baseDate || '--'}`
+  return `${query.window}累计`
+})
+const flipCycleLabel = computed(() => {
+  if (query.window === '今日') return '今日 vs 昨日'
+  return `${query.window} vs 上一${query.window}`
+})
+const accelerationCycleLabel = computed(() => {
+  if (query.window === '今日') return '今日较昨日'
+  return `${query.window}较前一${query.window}`
+})
+const flipRangeLabel = computed(() => {
+  if (query.window === '今日') {
+    return previousTradeDate.value ? `（${previousTradeDate.value} → ${query.baseDate}）` : '（暂无上一交易日）'
+  }
+  const currStart = windowDatesDesc.value[windowDatesDesc.value.length - 1]
+  const currEnd = windowDatesDesc.value[0]
+  const prevStart = prevWindowDatesDesc.value[prevWindowDatesDesc.value.length - 1]
+  const prevEnd = prevWindowDatesDesc.value[0]
+  if (currStart && prevStart) {
+    return `（${prevStart}~${prevEnd} → ${currStart}~${currEnd}）`
+  }
+  return `（近${windowDays.value}日对比）`
+})
 const chartWindowLabel = computed(() => `${windowDatesAsc.value.length}个交易日`)
 const selectedLimitDateIndex = computed(() => {
   const index = availableDates.value.indexOf(limitQuery.baseDate)
@@ -587,12 +629,39 @@ const sectorRows = computed(() => {
       const row = historyIndexByDate.value[date]?.get(sectorName)
       return sum + (row?.netMoneyFlow || 0)
     }, 0)
+    const prevWindowSumYi = prevWindowDatesDesc.value.reduce((sum, date) => {
+      const row = historyIndexByDate.value[date]?.get(sectorName)
+      return sum + (row?.netMoneyFlow || 0)
+    }, 0)
     const stocks = resolveSectorStocks(item)
     const netWan = yuanToWan(item.netMoneyFlow)
     const previousNetWan = previousRow ? yuanToWan(previousRow.netMoneyFlow) : null
     const dayDelta = previousNetWan == null ? null : netWan - previousNetWan
     const rankDelta = previousRow ? (previousRow.rank || 0) - (item.rank || 0) : null
     const streak = buildStreak(sectorName)
+
+    // 优先采用东方财富原生入库的 5日/10日 净流入；若未落库或为0则回退到本地窗口累加
+    let windowNetWan = yuanToWan(windowSumYi)
+    if (query.window === '近5日' && item.fiveDayFlow) {
+      windowNetWan = yuanToWan(item.fiveDayFlow)
+    } else if (query.window === '近10日' && item.tenDayFlow) {
+      windowNetWan = yuanToWan(item.tenDayFlow)
+    }
+
+    const prevWindowNetWan = prevWindowDatesDesc.value.length ? yuanToWan(prevWindowSumYi) : null
+    const cycleDelta = query.window === '今日' ? dayDelta : (prevWindowNetWan != null ? windowNetWan - prevWindowNetWan : dayDelta)
+    const activeNet = query.window === '今日' ? netWan : windowNetWan
+    const prevActiveNet = query.window === '今日' ? (previousNetWan ?? 0) : (prevWindowNetWan ?? 0)
+
+    // 指标值：如果用户主动切换了 metric 则按 metric，否则默认与 window 保持全局联动
+    let metricValue = netWan
+    if (query.metric === 'window') {
+      metricValue = query.window === '今日' ? netWan : windowNetWan
+    } else if (query.metric === 'daily') {
+      metricValue = netWan
+    } else {
+      metricValue = query.window === '今日' ? netWan : windowNetWan
+    }
 
     return {
       name: sectorName,
@@ -603,7 +672,11 @@ const sectorRows = computed(() => {
       industryPct: null,
       net: netWan,
       dayDelta,
-      fiveDaySum: yuanToWan(windowSumYi),
+      cycleDelta,
+      activeNet,
+      prevActiveNet,
+      windowNetWan,
+      fiveDaySum: windowNetWan,
       streak: streak.text,
       streakType: streak.type,
       rankDelta,
@@ -614,7 +687,7 @@ const sectorRows = computed(() => {
       mainOutflow: -Math.abs(yuanToWan(item.mainOutflow)),
       stocks,
       raw: item,
-      metricValue: query.metric === 'sum' ? yuanToWan(windowSumYi) : netWan,
+      metricValue,
     }
   })
 })
@@ -698,29 +771,34 @@ const mockData = computed(() => {
     .slice(0, TOP_LIMIT)
     .map(row => ({ name: row.name, value: row.metricValue }))
   const turnPositive = sectorRows.value
-    .filter(row => row.raw?.netMoneyFlow > 0 && row.raw?.netMoneyFlow != null && row.dayDelta != null && row.net - row.dayDelta < 0)
-    .sort((a, b) => b.net - a.net)
+    .filter(row => row.activeNet > 0 && row.prevActiveNet < 0)
+    .sort((a, b) => b.activeNet - a.activeNet)
     .slice(0, 15)
-    .map(row => ({ name: row.name, value: row.net }))
+    .map(row => ({ name: row.name, value: row.activeNet }))
   const turnNegative = sectorRows.value
-    .filter(row => row.raw?.netMoneyFlow < 0 && row.dayDelta != null && row.net - row.dayDelta > 0)
-    .sort((a, b) => a.net - b.net)
+    .filter(row => row.activeNet < 0 && row.prevActiveNet > 0)
+    .sort((a, b) => a.activeNet - b.activeNet)
     .slice(0, 15)
-    .map(row => ({ name: row.name, value: row.net }))
+    .map(row => ({ name: row.name, value: row.activeNet }))
   const acceleratingIn = sectorRows.value
-    .filter(row => row.dayDelta != null && row.dayDelta > 0)
-    .sort((a, b) => b.dayDelta - a.dayDelta)
+    .filter(row => row.cycleDelta != null && row.cycleDelta > 0)
+    .sort((a, b) => b.cycleDelta - a.cycleDelta)
     .slice(0, 14)
-    .map(row => ({ name: row.name, value: row.dayDelta }))
+    .map(row => ({ name: row.name, value: row.cycleDelta }))
   const acceleratingOut = sectorRows.value
-    .filter(row => row.dayDelta != null && row.dayDelta < 0)
-    .sort((a, b) => a.dayDelta - b.dayDelta)
+    .filter(row => row.cycleDelta != null && row.cycleDelta < 0)
+    .sort((a, b) => a.cycleDelta - b.cycleDelta)
     .slice(0, 14)
-    .map(row => ({ name: row.name, value: row.dayDelta }))
+    .map(row => ({ name: row.name, value: row.cycleDelta }))
   const windowTop = [...sectorRows.value]
     .sort((a, b) => b.fiveDaySum - a.fiveDaySum)
     .slice(0, 10)
-    .map(row => ({ name: row.name, leader: row.leader, value: row.fiveDaySum }))
+    .map(row => ({
+      name: row.name,
+      leader: row.leader,
+      leaderPct: row.leaderPct,
+      value: row.fiveDaySum
+    }))
   const lineSource = [...sectorRows.value]
     .sort((a, b) => Math.abs(b.metricValue) - Math.abs(a.metricValue))
     .slice(0, CHART_LIMIT)
@@ -735,7 +813,7 @@ const mockData = computed(() => {
   }))
 
   return {
-    flipRange: previousTradeDate.value ? `（${previousTradeDate.value} → ${query.baseDate}）` : '（暂无上一交易日）',
+    flipRange: flipRangeLabel.value,
     rankBaseDate: query.baseDate,
     turnPositive,
     turnNegative,
@@ -880,6 +958,10 @@ function normalizeSectorList(list) {
       upCount: toNumber(item.upCount),
       downCount: toNumber(item.downCount),
       netMoneyFlow: toNumber(item.netMoneyFlow),
+      fiveDayFlow: toNumber(item.fiveDayFlow),
+      tenDayFlow: toNumber(item.tenDayFlow),
+      fiveDayChange: toNumber(item.fiveDayChange),
+      tenDayChange: toNumber(item.tenDayChange),
       mainInflow: toNumber(item.mainInflow),
       mainOutflow: toNumber(item.mainOutflow),
       turnover: toNumber(item.turnover),
@@ -910,8 +992,8 @@ function normalizeLimitGroupsPayload(payload) {
             sealTime: String(stock.firstTime || '--').trim(),
             sealAmount: toNullableNumber(stock.sealAmount),
             amount: toNullableNumber(stock.amount),
-            turnover: null,
-            turnoverRate: null,
+            turnover: toNullableNumber(stock.amount),
+            turnoverRate: toNullableNumber(stock.turnoverRate ?? (typeof stock.turnover === 'string' ? parseFloat(stock.turnover) : stock.turnover)),
             industry: String(stock.industry || '').trim(),
             label: String(stock.leaderType || '').trim(),
             theme: String(stock.leaderType || '').trim(),
@@ -1037,6 +1119,29 @@ function formatWan(value, digits = 1) {
   return text === '--' ? '--' : `${text}万`
 }
 
+function formatAmountWanAuto(val) {
+  if (val == null || val === '') return '--'
+  const num = Number(val)
+  if (!Number.isFinite(num)) return '--'
+  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
+  const abs = Math.abs(num)
+  if (abs >= 10000) {
+    return `${sign}${(abs / 10000).toFixed(2)}亿`
+  }
+  return `${sign}${abs.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}万`
+}
+
+function formatAmountWanDetailed(val) {
+  if (val == null || val === '') return '--'
+  const num = Number(val)
+  if (!Number.isFinite(num)) return '--'
+  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
+  const abs = Math.abs(num)
+  const yiText = (abs / 10000).toFixed(2)
+  const wanText = abs.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+  return `${sign}${yiText} 亿元 (${sign}${wanText} 万元)`
+}
+
 function formatRawMoneyWan(value) {
   if (value == null || value === '') return '--'
   const number = Number(value)
@@ -1130,9 +1235,9 @@ async function ensureSectorSnapshots(dates, force = false) {
   
   const baseDate = targetDates[0]
 
-  // 1. Fetch full snapshot for baseDate
+  // 1. Fetch full snapshot for baseDate (强制刷新时透传 force，清除后台与前端陈旧缓存)
   if (force || !Array.isArray(sectorCache[baseDate])) {
-    const res = await getHotSectors({ trade_date: baseDate, limit: FETCH_LIMIT, refresh: false })
+    const res = await getHotSectors({ trade_date: baseDate, limit: FETCH_LIMIT, refresh: force })
     if (res?.success) {
       sectorCache[baseDate] = normalizeSectorList(res.data)
     } else {
@@ -1310,18 +1415,28 @@ async function syncLimitToBase() {
 }
 
 async function refreshPage(silent = false) {
-  const [pageRes] = await Promise.allSettled([
-    loadPageData(true, silent),
-    intradayFlowRef.value?.fetchData?.(silent)
-  ])
-  const loaded = pageRes.status === 'fulfilled' && pageRes.value
-  if (!silent) {
-    if (loaded) {
-      ElMessage.success('数据已刷新')
-    } else {
-      ElMessage.warning('数据刷新失败')
+  if (isPageRefreshing.value) return
+  isPageRefreshing.value = true
+  try {
+    const [pageRes] = await Promise.allSettled([
+      loadPageData(true, silent),
+      intradayFlowRef.value?.fetchData?.(silent)
+    ])
+    const loaded = pageRes.status === 'fulfilled' && pageRes.value
+    if (!silent) {
+      if (loaded) {
+        ElMessage.success('数据已刷新')
+      } else {
+        ElMessage.warning('数据刷新失败')
+      }
     }
+  } finally {
+    isPageRefreshing.value = false
   }
+}
+
+function handleManualRefresh() {
+  refreshPage(false)
 }
 
 // 接入全局自动刷新心跳调度器 (离开页面自动注销)
@@ -1396,11 +1511,15 @@ watch(
 
 watch(
   () => query.window,
-  async () => {
+  async (newWindow) => {
     query.pullCount = windowDays.value
+    // 切换周期时自动联动 metric 为窗口净额
+    query.metric = 'window'
     detailPage.value = 1
     if (query.baseDate) {
-      await ensureSectorSnapshots(windowDatesDesc.value)
+      // 需要保证当前周期以及对比周期的所有历史交易日数据均已拉取
+      const neededDates = [...windowDatesDesc.value, ...prevWindowDatesDesc.value]
+      await ensureSectorSnapshots(neededDates)
     }
     await nextTick()
     renderLineChart()
@@ -2140,18 +2259,34 @@ onBeforeUnmount(() => {
 .window-card {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 58px;
-  padding: 10px 10px 10px 34px;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 60px;
+  padding: 8px 10px 8px 34px;
   border-radius: 6px;
   background: var(--dash-box-bg);
   border: 1px solid var(--dash-grid-border);
   overflow: hidden;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.window-main {
-  flex: 1;
+.window-card:hover {
+  border-color: var(--el-color-primary, #409eff);
+}
+
+.window-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.window-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -2188,33 +2323,60 @@ onBeforeUnmount(() => {
   color: var(--dash-text-label);
   font-size: var(--dash-content-sm);
   font-weight: 700;
-  line-height: 1.35;
-  white-space: normal;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.window-leader {
-  margin-top: 3px;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
   line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
 }
 
-.window-card strong {
+.window-amount {
   flex-shrink: 0;
-  align-self: center;
   font-size: var(--dash-content-sm);
   font-weight: 800;
   font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
   white-space: nowrap;
   line-height: 1.2;
-  max-width: none;
-  overflow: visible;
-  text-overflow: unset;
+}
+
+.window-leader-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dash-text-sub);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.leader-prefix {
+  flex-shrink: 0;
+  color: var(--dash-text-sub);
+  opacity: 0.85;
+}
+
+.leader-stock-name {
+  color: var(--text-color-primary, #e6edf3);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 90px;
+}
+
+.leader-stock-pct {
+  flex-shrink: 0;
+  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.leader-empty {
+  color: var(--dash-text-sub);
 }
 
 .detail-panel {
