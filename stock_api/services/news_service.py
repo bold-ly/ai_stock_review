@@ -1193,13 +1193,21 @@ class NewsService:
 
         total_limit_count = len(limit_stocks) # 所有独立的涨停股数
 
-        # 3. 获取股票映射并分发
+        # 3. 获取股票映射与全市场个股主力净额快照
         try:
             from stock_ai_system.concept_map_cache import load_concept_map
             concept_map = load_concept_map()
         except Exception as e:
             logger.debug(f"读取股票概念映射失败: {e}")
             concept_map = {}
+
+        # 尝试获取全市场个股快照以补充个股真实主力净额
+        stock_snapshot_map = {}
+        try:
+            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
+            stock_snapshot_map = await fetch_all_stocks_snapshot_cached(ttl_seconds=60)
+        except Exception as e:
+            logger.debug(f"读取全市场个股快照补充资金流失败: {e}")
 
         # 过滤非实质性、行情统计类宽泛杂质标签，聚焦核心行业与实质性题材
         IGNORED_CONCEPTS = {
@@ -1234,6 +1242,38 @@ class NewsService:
                 turnover_rate = stock["turnover_rate"]
                 turnover_text = f"{turnover_rate:.2f}%" if turnover_rate else "--"
 
+                # 从快照获取个股主力净额（单位：元）
+                snap = stock_snapshot_map.get(code, {})
+                main_net_inflow = snap.get("netMoneyFlow")
+
+                # 生成涨停原因与涨停解读
+                # 涨停原因优先展示个股的核心概念（排除宽泛概念），若无则降级所属行业
+                reason_text = " + ".join(valid_concepts[:3]) if valid_concepts else stock.get("industry", "--")
+                
+                # 涨停解读：结合封单资金、首封时间、炸板及连板状态生成专业盘口解读
+                seal_yi = (stock["seal_amount"] or 0) / 100000000.0
+                first_t = stock["first_limit_time"] or "--"
+                logic_parts = []
+                if board_count > 1:
+                    logic_parts.append(f"{board_count}连板龙头")
+                elif board_count == 1:
+                    logic_parts.append("首板突破")
+                
+                if first_t.startswith("0925") or first_t.startswith("09:25"):
+                    logic_parts.append("一字集合竞价秒封")
+                elif first_t and first_t != "--":
+                    logic_parts.append(f"{first_t[:2]}:{first_t[2:4] if len(first_t)>=4 else first_t}早盘封板" if first_t < "1130" else f"{first_t[:2]}:{first_t[2:4] if len(first_t)>=4 else first_t}封板")
+                
+                if seal_yi >= 1.0:
+                    logic_parts.append(f"封单{seal_yi:.2f}亿资金坚决")
+                elif seal_yi > 0:
+                    logic_parts.append(f"封单{seal_yi * 10000:.0f}万")
+                    
+                if open_times > 0:
+                    logic_parts.append(f"盘中开板{open_times}次换手充分")
+
+                logic_text = "，".join(logic_parts) if logic_parts else f"所属【{stock.get('industry', '题材')}】，首封时间【{first_t}】"
+
                 grouped[concept].append({
                     "date": str(target_date),
                     "name": stock["name"],
@@ -1246,10 +1286,11 @@ class NewsService:
                     "latestPrice": stock["latest_price"],
                     "sealAmount": stock["seal_amount"],
                     "amount": stock["amount"], # 单股成交额
+                    "mainNetInflow": main_net_inflow, # 单股主力净流入(元)
                     "limitStat": stock["limit_stat"] or record or "--",
-                    "reason": "", # 可省略，如果需要可进一步提取
+                    "reason": reason_text,
                     "industry": stock["industry"],
-                    "logic": "",
+                    "logic": logic_text,
                     "boardCount": board_count,
                     "changePct": stock["change_pct"],
                     "openTimes": open_times,

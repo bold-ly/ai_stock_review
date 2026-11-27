@@ -2,14 +2,21 @@
   <div class="chain-module-wrapper">
     <!-- 面包屑 + 工具栏 -->
     <div class="chain-header-bar">
-      <el-breadcrumb separator="/">
-        <el-breadcrumb-item :to="{ path: '/dashboard' }">📊 股票复盘系统</el-breadcrumb-item>
-        <el-breadcrumb-item>🔗 产业链图谱</el-breadcrumb-item>
-      </el-breadcrumb>
+      <div class="header-left">
+        <el-breadcrumb separator="/">
+          <el-breadcrumb-item :to="{ path: '/dashboard' }">📊 股票复盘系统</el-breadcrumb-item>
+          <el-breadcrumb-item>投研</el-breadcrumb-item>
+          <el-breadcrumb-item>🔗 产业链图谱</el-breadcrumb-item>
+        </el-breadcrumb>
+        <span class="chain-badge-tag" v-if="boardData.keyword">
+          {{ boardData.keyword }}
+        </span>
+      </div>
+
       <div class="chain-toolbar">
         <el-input
           v-model="searchKeyword"
-          placeholder="搜索行业、个股、产品关键词..."
+          placeholder="搜索产业链、股票名、代码、产品..."
           class="chain-search-input"
           clearable
           @keyup.enter="handleSearch"
@@ -18,208 +25,405 @@
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-button @click="exportGraph">
-          <el-icon><Download /></el-icon>导出图谱
+
+        <!-- 视图切换：流向看板 ⇋ 拓扑图 -->
+        <el-radio-group v-model="viewMode" size="default" class="view-switch-group">
+          <el-radio-button label="board">
+            <el-icon><DataBoard /></el-icon> 流向看板
+          </el-radio-button>
+          <el-radio-button label="graph">
+            <el-icon><Connection /></el-icon> 拓扑网络
+          </el-radio-button>
+        </el-radio-group>
+
+        <el-button @click="refreshCurrentChain" :loading="loading" plain>
+          <el-icon><Refresh /></el-icon> 刷新
         </el-button>
-        <el-button type="primary" @click="generateReport">
-          <el-icon><Document /></el-icon>生成研报
+        <el-button type="primary" @click="generateReport" :loading="reportLoading">
+          <el-icon><Document /></el-icon> 生成AI研报
         </el-button>
       </div>
     </div>
 
-    <!-- 主体三栏布局 -->
+    <!-- 主体布局 -->
     <el-container class="chain-body-container">
-      <!-- 左侧：行业分类树 -->
-      <el-aside width="240px" class="chain-sidebar">
-        <div class="sidebar-header">
-          <el-icon><FolderOpened /></el-icon>
-          <span>行业分类</span>
-        </div>
-        <el-tree
-          :data="industryTree"
-          :props="treeProps"
-          node-key="id"
-          :default-expanded-keys="['electronics', 'ic_design']"
-          :highlight-current="true"
-          @node-click="handleTreeClick"
-          class="industry-tree"
-        >
-          <template #default="{ node, data }">
-            <span class="tree-node-content">
-              <span class="tree-label">{{ node.label }}</span>
-              <!-- <el-tag v-if="data.count" size="small" class="tree-count">{{ data.count }}</el-tag> -->
-            </span>
-          </template>
-        </el-tree>
-      </el-aside>
-
-      <!-- 中间：ECharts 画布 -->
-      <el-main class="chain-canvas-main">
-        <div class="canvas-header">
-          <div>
-            <h3 class="canvas-title">📍 {{ currentIndustry }}产业链</h3>
-            <p class="canvas-subtitle">
-              ChainKnowledgeGraph 骨架 + AKShare 实时行情
-              <el-divider direction="vertical" />
-              共 {{ graphData.nodes?.length || 0 }} 个节点，{{ graphData.links?.length || 0 }} 条关系
-            </p>
+      <!-- 左侧：热门风口 / 全景分类 双Tab -->
+      <el-aside width="270px" class="chain-sidebar">
+        <div class="sidebar-tabs-header">
+          <div
+            class="tab-btn"
+            :class="{ active: sidebarTab === 'hot' }"
+            @click="sidebarTab = 'hot'"
+          >
+            🔥 热门风口
+          </div>
+          <div
+            class="tab-btn"
+            :class="{ active: sidebarTab === 'tree' }"
+            @click="sidebarTab = 'tree'"
+          >
+            📂 全景行业
           </div>
         </div>
 
-        <!-- 悬浮控制面板 -->
-        <div class="float-control-panel">
-          <div class="float-row">
-            <span class="float-label">展开深度</span>
-            <el-radio-group v-model="depth" size="small" @change="handleDepthChange">
-              <el-radio-button label="1">1层</el-radio-button>
-              <el-radio-button label="2">2层</el-radio-button>
-              <el-radio-button label="3">3层</el-radio-button>
-            </el-radio-group>
-          </div>
-          <div class="float-row">
-            <span class="float-label">布局模式</span>
-            <el-radio-group v-model="layoutMode" size="small" @change="handleLayoutChange">
-              <el-radio-button label="tree">树形</el-radio-button>
-              <el-radio-button label="force">力导向</el-radio-button>
-            </el-radio-group>
-          </div>
-          <div class="float-row">
-            <span class="float-label">显示行情</span>
-            <el-switch v-model="showPrice" @change="handlePriceToggle" />
-          </div>
-          <div class="float-row">
-            <span class="float-label">节点大小</span>
-            <el-radio-group v-model="nodeSize" size="small" @change="handleNodeSizeChange">
-              <el-radio-button label="small">小</el-radio-button>
-              <el-radio-button label="medium">中</el-radio-button>
-              <el-radio-button label="large">大</el-radio-button>
-            </el-radio-group>
-          </div>
-        </div>
-
-        <!-- ECharts 容器 -->
-        <div ref="chartRef" class="echarts-container"></div>
-
-        <!-- 图例 -->
-        <div class="canvas-legend">
-          <div class="legend-item">
-            <span class="legend-dot" style="background:#e6a23c;"></span>
-            <span>上游原材料</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-dot" style="background:#409eff;"></span>
-            <span>中游制造</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-dot" style="background:#67c23a;"></span>
-            <span>下游应用</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-dot" style="background:#f56c6c;"></span>
-            <span>当前选中</span>
-          </div>
-          <el-divider style="margin: 8px 0;" />
-          <div style="font-size: 11px; color: #909399; line-height: 1.6;">
-            🦴 骨架: ChainKnowledgeGraph<br>
-            🩸 血液: AKShare 实时行情
-          </div>
-        </div>
-
-        <!-- 折叠按钮 -->
-        <div class="detail-toggle-btn" @click="toggleDetailPanel">
-          <el-icon><ArrowLeft v-if="!detailCollapsed" /><ArrowRight v-else /></el-icon>
-        </div>
-      </el-main>
-
-      <!-- 右侧：详情面板 -->
-      <el-aside
-        :width="detailCollapsed ? '0px' : '360px'"
-        class="chain-detail-panel"
-        :class="{ collapsed: detailCollapsed }"
-      >
-        <div v-if="selectedNode" class="detail-inner">
-          <div class="detail-header">
-            <h3>📋 {{ selectedNode.name }}</h3>
-            <el-icon class="detail-close" @click="toggleDetailPanel"><Close /></el-icon>
-          </div>
-
-          <el-tabs v-model="activeTab" class="detail-tabs">
-            <el-tab-pane label="概览" name="overview">
-              <div class="tab-content">
-                <div class="detail-section">
-                  <div class="section-title">📊 板块实时行情</div>
-                  <el-card shadow="never" class="info-card">
-                    <div class="info-row">
-                      <span class="label">板块涨幅</span>
-                      <span class="value" :class="getChangeClass(selectedNode.changePct)">
-                        {{ formatChange(selectedNode.changePct) }}
-                      </span>
-                    </div>
-                    <div class="info-row">
-                      <span class="label">板块成交额</span>
-                      <span class="value">{{ selectedNode.turnover || '--' }}</span>
-                    </div>
-                  </el-card>
+        <!-- 热门风口列表 -->
+        <div v-if="sidebarTab === 'hot'" class="hot-chains-list">
+          <div
+            v-for="item in hotChains"
+            :key="item.id"
+            class="hot-chain-card"
+            :class="{ active: currentIndustry === item.name || currentIndustry === item.id }"
+            @click="switchChain(item.name)"
+          >
+            <div class="card-main">
+              <span class="chain-icon">{{ item.icon || '⚡' }}</span>
+              <div class="chain-info">
+                <div class="chain-name-row">
+                  <span class="chain-name">{{ item.name }}</span>
+                  <span class="hot-badge" v-if="item.isHot">热度 {{ item.hotLevel || 95 }}</span>
                 </div>
-
-                <div class="detail-section" v-if="selectedNode.level">
-                  <div class="section-title">🔗 产业链位置</div>
-                  <el-card shadow="never" class="info-card">
-                    <div class="info-row">
-                      <span class="label">当前层级</span>
-                      <span class="value">{{ selectedNode.level === 'upstream' ? '上游' : (selectedNode.level === 'downstream' ? '下游' : '中游') }}</span>
-                    </div>
-                  </el-card>
+                <div class="chain-tags">
+                  <span v-for="tag in (item.tags || []).slice(0, 2)" :key="tag" class="tag-item">
+                    {{ tag }}
+                  </span>
                 </div>
               </div>
-            </el-tab-pane>
+            </div>
+            <div class="chain-desc">{{ item.summary }}</div>
+          </div>
+        </div>
 
-            <el-tab-pane label="关联个股" name="stocks">
-              <div class="tab-content">
-                <div class="detail-section">
-                  <div class="section-title">🏢 核心标的 (实时行情)</div>
-                  <div
-                    v-for="stock in relatedStocks"
-                    :key="stock.code"
-                    class="stock-card"
-                    @click="highlightStock(stock.code)"
-                    :class="{ active: highlightedStock === stock.code }"
-                  >
-                    <div class="stock-info">
-                      <div class="stock-code">{{ stock.code }}</div>
-                      <div class="stock-name">{{ stock.name }}</div>
+        <!-- 全景行业树 -->
+        <div v-else class="industry-tree-wrap">
+          <el-tree
+            :data="industryTree"
+            :props="treeProps"
+            node-key="id"
+            :default-expanded-keys="['electronics', 'ic_design', 'computing', 'robotics']"
+            :highlight-current="true"
+            @node-click="handleTreeClick"
+            class="industry-tree"
+          >
+            <template #default="{ node, data }">
+              <span class="tree-node-content">
+                <span class="tree-label">{{ node.label }}</span>
+                <el-tag v-if="data.count" size="small" class="tree-count" type="info">
+                  {{ data.count }}
+                </el-tag>
+              </span>
+            </template>
+          </el-tree>
+        </div>
+      </el-aside>
+
+      <!-- 中间内容区 -->
+      <el-main class="chain-main-content">
+        <!-- 顶部 AI 战情速览横幅 -->
+        <div class="ai-briefing-banner" v-if="aiBriefing.catalyst">
+          <div class="ai-banner-header">
+            <div class="title-wrap">
+              <span class="ai-spark-icon">🤖</span>
+              <span class="ai-banner-title">AI 产业链战情研判 · {{ boardData.keyword || currentIndustry }}</span>
+              <span class="ai-time-tag" v-if="aiBriefing.timestamp">{{ aiBriefing.timestamp }}</span>
+            </div>
+            <div class="ai-header-tags">
+              <el-tag size="small" type="danger" effect="dark" v-if="boardData.hottestSegment">
+                🔥 抢筹焦点: {{ boardData.hottestSegment }}
+              </el-tag>
+              <el-tag size="small" type="success" effect="plain" v-if="boardData.totalNetText">
+                全链主力: {{ boardData.totalNetText }}
+              </el-tag>
+            </div>
+          </div>
+
+          <div class="ai-briefing-grid">
+            <div class="brief-item catalyst-box">
+              <div class="item-label">🎯 核心催化</div>
+              <div class="item-text">{{ aiBriefing.catalyst }}</div>
+            </div>
+            <div class="brief-item capital-box">
+              <div class="item-label">💰 资金进攻方向</div>
+              <div class="item-text">{{ aiBriefing.capitalFlow }}</div>
+            </div>
+            <div class="brief-item strategy-box">
+              <div class="item-label">🏆 选股策略与标的</div>
+              <div class="item-text">{{ aiBriefing.keyTakeaway }}</div>
+            </div>
+            <div class="brief-item risk-box" v-if="aiBriefing.risk">
+              <div class="item-label">⚠️ 风险提示</div>
+              <div class="item-text">{{ aiBriefing.risk }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 模式一：全新三段泳道流向看板 (默认) -->
+        <div v-show="viewMode === 'board'" class="swimlane-board-view" v-loading="loading">
+          <!-- 链条状态信息条 -->
+          <div class="chain-stats-bar">
+            <div class="stat-meta">
+              <span class="meta-label">全链覆盖标的：</span>
+              <span class="meta-val highlight">{{ boardData.totalStocks || 0 }} 只</span>
+              <el-divider direction="vertical" />
+              <span class="meta-label">全链平均涨幅：</span>
+              <span class="meta-val" :class="getValClass(boardData.avgChangePct)">
+                {{ formatPct(boardData.avgChangePct) }}
+              </span>
+              <el-divider direction="vertical" />
+              <span class="meta-label">全链主力净流入：</span>
+              <span class="meta-val" :class="getValClass(boardData.totalNetMoneyFlow)">
+                {{ boardData.totalNetText || '--' }}
+              </span>
+            </div>
+
+            <div class="top-leaders-wrap" v-if="boardData.topLeaders && boardData.topLeaders.length">
+              <span class="leaders-title">🎖️ 领涨龙头：</span>
+              <div
+                v-for="leader in boardData.topLeaders"
+                :key="leader.code"
+                class="leader-chip"
+                @click="selectStock(leader)"
+              >
+                <span class="l-name">{{ leader.name }}</span>
+                <span class="l-pct" :class="getValClass(leader.changePct)">
+                  {{ formatPct(leader.changePct) }}
+                </span>
+                <span class="l-net">{{ leader.mainNetText }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 三段流向看板主体 -->
+          <div class="swimlanes-container">
+            <!-- 循环渲染三大泳道 -->
+            <template v-for="(lane, idx) in boardData.swimlanes" :key="lane.level">
+              <!-- 泳道卡片 -->
+              <div
+                class="swimlane-card"
+                :class="[
+                  `lane-${lane.level}`,
+                  { 'is-hottest': boardData.hottestSegment && boardData.hottestSegment.includes(lane.name) }
+                ]"
+              >
+                <!-- 泳道头部 -->
+                <div class="lane-header">
+                  <div class="lane-title-group">
+                    <span class="lane-badge">{{ laneStepText(lane.level) }}</span>
+                    <h3 class="lane-title">{{ lane.name }}</h3>
+                  </div>
+
+                  <div class="lane-stats-summary">
+                    <div class="sub-stat">
+                      <span class="lbl">均涨:</span>
+                      <span class="val" :class="getValClass(lane.avgChangePct)">
+                        {{ formatPct(lane.avgChangePct) }}
+                      </span>
                     </div>
-                    <div class="stock-price">
-                      <div class="price">¥{{ stock.price }}</div>
-                      <div class="pct" :class="getChangeClass(stock.changePct)">
-                        {{ formatChange(stock.changePct) }}
+                    <div class="sub-stat">
+                      <span class="lbl">主力净额:</span>
+                      <span class="val" :class="getValClass(lane.totalNetMoneyFlow)">
+                        {{ lane.totalNetText || '--' }}
+                      </span>
+                    </div>
+                    <div class="sub-stat">
+                      <span class="lbl">标的:</span>
+                      <span class="val">{{ lane.stockCount }}只</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 细分产品/环节列表 -->
+                <div class="lane-subsegments-list">
+                  <div
+                    v-for="(sub, subIdx) in lane.subSegments"
+                    :key="subIdx"
+                    class="subsegment-block"
+                  >
+                    <div class="sub-header">
+                      <div class="sub-title-row">
+                        <span class="sub-dot"></span>
+                        <span class="sub-name">{{ sub.name }}</span>
+                      </div>
+                      <span class="sub-desc" v-if="sub.desc">{{ sub.desc }}</span>
+                    </div>
+
+                    <!-- 股票标的网格 -->
+                    <div class="stocks-grid">
+                      <div
+                        v-for="stock in sub.stocks"
+                        :key="stock.code"
+                        class="stock-tile"
+                        :class="{
+                          selected: selectedStock?.code === stock.code,
+                          'limit-up': stock.isLimitUp
+                        }"
+                        @click="selectStock(stock, sub.name, lane.name)"
+                      >
+                        <div class="tile-top">
+                          <span class="stk-name">{{ stock.name }}</span>
+                          <span class="stk-code">{{ stock.code }}</span>
+                        </div>
+
+                        <div class="tile-mid">
+                          <span class="stk-price">¥{{ stock.price }}</span>
+                          <span class="stk-pct" :class="getValClass(stock.changePct)">
+                            {{ formatPct(stock.changePct) }}
+                          </span>
+                        </div>
+
+                        <div class="tile-bot">
+                          <span class="stk-flow" :class="getValClass(stock.mainNetInflow)">
+                            主力: {{ stock.mainNetText || '--' }}
+                          </span>
+                          <el-tag
+                            v-if="stock.isLimitUp"
+                            size="small"
+                            type="danger"
+                            effect="dark"
+                            class="limit-tag"
+                          >
+                            涨停
+                          </el-tag>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
+
+              <!-- 泳道间流向连接指示器 (仅在前两段后渲染) -->
+              <div v-if="idx < (boardData.swimlanes?.length || 0) - 1" class="flow-arrow-separator">
+                <div class="arrow-line"></div>
+                <div class="arrow-bubble">
+                  <el-icon><Right /></el-icon>
+                  <span class="flow-text">供需传导</span>
+                </div>
+                <div class="arrow-line"></div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 模式二：ECharts 拓扑图 (备选网络视图) -->
+        <div v-show="viewMode === 'graph'" class="topology-graph-view">
+          <div class="canvas-header-ctrl">
+            <div class="ctrl-group">
+              <span class="ctrl-label">布局模式:</span>
+              <el-radio-group v-model="layoutMode" size="small" @change="handleLayoutChange">
+                <el-radio-button label="force">力导向</el-radio-button>
+                <el-radio-button label="tree">树形</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div class="ctrl-group">
+              <span class="ctrl-label">展开深度:</span>
+              <el-radio-group v-model="depth" size="small" @change="handleDepthChange">
+                <el-radio-button label="1">1层</el-radio-button>
+                <el-radio-button label="2">2层</el-radio-button>
+                <el-radio-button label="3">3层</el-radio-button>
+              </el-radio-group>
+            </div>
+          </div>
+          <div ref="chartRef" class="echarts-container"></div>
+        </div>
+      </el-main>
+
+      <!-- 右侧：环节 & 标的 AI 深度解析抽屉 -->
+      <el-aside
+        :width="detailCollapsed ? '0px' : '360px'"
+        class="chain-detail-panel"
+        :class="{ collapsed: detailCollapsed }"
+      >
+        <div v-if="selectedStock" class="detail-inner">
+          <div class="detail-header">
+            <div class="stock-title-row">
+              <h3>{{ selectedStock.name }}</h3>
+              <span class="stk-code-badge">{{ selectedStock.code }}</span>
+            </div>
+            <el-icon class="detail-close" @click="closeDetail"><Close /></el-icon>
+          </div>
+
+          <div class="stock-quick-metrics">
+            <div class="metric-box">
+              <div class="lbl">最新价</div>
+              <div class="val">¥{{ selectedStock.price }}</div>
+            </div>
+            <div class="metric-box">
+              <div class="lbl">今日涨跌幅</div>
+              <div class="val" :class="getValClass(selectedStock.changePct)">
+                {{ formatPct(selectedStock.changePct) }}
+              </div>
+            </div>
+            <div class="metric-box">
+              <div class="lbl">主力净流入</div>
+              <div class="val" :class="getValClass(selectedStock.mainNetInflow)">
+                {{ selectedStock.mainNetText }}
+              </div>
+            </div>
+          </div>
+
+          <el-tabs v-model="detailActiveTab" class="detail-tabs">
+            <el-tab-pane label="环节穿透" name="segment">
+              <div class="panel-section">
+                <div class="sec-title">🔗 产业链位置与主营定位</div>
+                <div class="info-cell">
+                  <span class="c-lbl">所在层级:</span>
+                  <span class="c-val highlight">{{ currentSelectedLane }}</span>
+                </div>
+                <div class="info-cell">
+                  <span class="c-lbl">细分环节:</span>
+                  <span class="c-val">{{ currentSelectedSub || selectedStock.productRole }}</span>
+                </div>
+                <div class="info-cell">
+                  <span class="c-lbl">主营匹配:</span>
+                  <span class="c-val">{{ selectedStock.productRole || '核心标的' }}</span>
+                </div>
+              </div>
+
+              <div class="panel-section">
+                <div class="sec-title-row">
+                  <span class="sec-title">🧠 AI 核心投资逻辑解析</span>
+                  <span v-if="stockInsight.isLLM" class="ai-source-badge">✨ 大模型实时生成</span>
+                  <span v-else class="ai-source-badge quant">📊 量化投研透视</span>
+                </div>
+
+                <div v-if="stockInsightLoading" class="insight-loading">
+                  <el-icon class="is-loading"><Loading /></el-icon>
+                  <span>AI 正在深度剖析该标的业务壁垒与主力动向...</span>
+                </div>
+
+                <div v-else class="ai-logic-card">
+                  <div class="logic-row">
+                    <span class="l-tag tag-bottleneck">🛡️ 技术壁垒与卡脖子</span>
+                    <p class="l-desc">{{ stockInsight.bottleneck || '该标的具备关键制程准入门槛，是产业链自主可控的核心一环。' }}</p>
+                  </div>
+                  <div class="logic-row">
+                    <span class="l-tag tag-business">🚀 业务看点与放量弹性</span>
+                    <p class="l-desc">{{ stockInsight.businessAdvantage || '受益于行业高景气上行与下游订单高确定性放量。' }}</p>
+                  </div>
+                  <div class="logic-row">
+                    <span class="l-tag tag-capital">💰 主力资金博弈意图</span>
+                    <p class="l-desc">{{ stockInsight.capitalIntent || '主力资金积极主买承接，筹码结构处于良性进攻态势。' }}</p>
+                  </div>
+                  <div class="logic-row" v-if="stockInsight.risk">
+                    <span class="l-tag tag-risk">⚠️ 关键风险提示</span>
+                    <p class="l-desc">{{ stockInsight.risk }}</p>
+                  </div>
+                </div>
+              </div>
             </el-tab-pane>
 
-            <el-tab-pane label="深度研报" name="report">
-              <div class="tab-content">
-                <div class="detail-section">
-                  <div class="section-title">🧠 LLM 产业链深度分析</div>
-                  <div class="report-tags">
-                    <el-tag type="primary" size="small">🦴 骨架数据</el-tag>
-                    <el-tag type="warning" size="small">🩸 AKShare 行情</el-tag>
-                    <el-tag type="success" size="small">🧠 LLM 洞察</el-tag>
-                  </div>
-                  <el-button
-                    type="primary"
-                    class="generate-report-btn"
-                    :loading="reportLoading"
-                    @click="generateReport"
-                  >
-                    <el-icon><Document /></el-icon>
-                    生成产业链深度研报
+            <el-tab-pane label="AI 完整研报" name="report">
+              <div class="panel-section">
+                <div class="sec-title">📄 产业链深度投研报告</div>
+                <div v-if="reportLoading" class="report-loading">
+                  <el-icon class="is-loading"><Loading /></el-icon>
+                  <span>AI 大模型正在全网投研检索中...</span>
+                </div>
+                <div v-else-if="reportContent" class="report-content" v-html="renderedReport"></div>
+                <div v-else class="report-empty">
+                  <p>暂无缓存研报，点击下方一键生成该链深度研报</p>
+                  <el-button type="primary" size="small" @click="generateReport">
+                    生成研报
                   </el-button>
-
-                  <div v-if="reportContent" class="report-content" v-html="renderedReport"></div>
                 </div>
               </div>
             </el-tab-pane>
@@ -227,7 +431,7 @@
         </div>
 
         <div v-else class="detail-empty">
-          <el-empty description="点击图谱节点查看详情" :image-size="80">
+          <el-empty description="点击任意环节或股票卡片查看 AI 穿透解析" :image-size="80">
             <template #image>
               <el-icon :size="48" color="#c0c4cc"><Pointer /></el-icon>
             </template>
@@ -239,40 +443,79 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick, computed, watch, toRaw } from 'vue'
+import { ref, onMounted, onUnmounted, computed, toRaw, watch, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { marked } from 'marked'
 import {
-  Search, Download, Document, FolderOpened,
-  ArrowLeft, ArrowRight, Close, Pointer
+  Search, Refresh, Document, DataBoard, Connection,
+  Right, Close, Pointer, Loading
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { 
-  getIndustryChainGraph, 
-  getIndustryChainCompanies, 
+import {
+  getHotIndustryChains,
+  getIndustryChainBoard,
+  getIndustryChainAiBriefing,
+  getIndustryChainStockInsight,
+  getIndustryChainGraph,
   getIndustryChainResearchReport,
-  getChainPrices 
+  getChainPrices
 } from '@/api/industryChain'
 import config from '@/utils/echarts-chain-config'
 
 // ==================== 响应式状态 ====================
-const chartRef = ref(null)
-const miniKlineRef = ref(null)
-let chartInstance = null
-let miniKlineInstance = null
-
 const searchKeyword = ref('')
-const currentIndustry = ref('存储芯片')
-const selectedNode = ref(null)
-const detailCollapsed = ref(false)
-const activeTab = ref('overview')
-const highlightedStock = ref('')
+const currentIndustry = ref('CPO / 光模块')
+const viewMode = ref('board') // 'board' (流向看板) | 'graph' (拓扑图)
+const sidebarTab = ref('hot') // 'hot' | 'tree'
+const loading = ref(false)
 
-// 控制面板状态
-const depth = ref('3')
+// 选中的标的与右侧抽屉
+const selectedStock = ref(null)
+const currentSelectedSub = ref('')
+const currentSelectedLane = ref('')
+const detailCollapsed = ref(false)
+const detailActiveTab = ref('segment')
+
+// 标的级 AI 深度透视
+const stockInsightLoading = ref(false)
+const stockInsight = ref({
+  bottleneck: '',
+  businessAdvantage: '',
+  capitalIntent: '',
+  risk: '',
+  isLLM: false
+})
+
+// 产业链看板数据
+const boardData = ref({
+  keyword: 'CPO / 光模块',
+  totalStocks: 0,
+  avgChangePct: 0.0,
+  totalNetMoneyFlow: 0.0,
+  totalNetText: '--',
+  hottestSegment: '',
+  topLeaders: [],
+  swimlanes: []
+})
+
+// AI 战情速览
+const aiBriefing = ref({
+  catalyst: '',
+  capitalFlow: '',
+  keyTakeaway: '',
+  risk: '',
+  timestamp: ''
+})
+
+// 热门产业链列表
+const hotChains = ref([])
+
+// 拓扑图状态
+const chartRef = ref(null)
+let chartInstance = null
+const depth = ref('2')
 const layoutMode = ref('force')
-const showPrice = ref(true)
-const nodeSize = ref('medium')
+const graphData = ref({ nodes: [], links: [] })
 
 // 研报
 const reportLoading = ref(false)
@@ -281,874 +524,1245 @@ const renderedReport = computed(() => {
   return reportContent.value ? marked.parse(reportContent.value) : ''
 })
 
-// ==================== 行业树数据 ====================
-const treeProps = {
-  children: 'children',
-  label: 'label'
-}
-
+// 行业树静态结构
+const treeProps = { children: 'children', label: 'label' }
 const industryTree = ref([
   {
     id: 'electronics',
-    label: '电子',
+    label: '电子 / 半导体',
     count: 511,
     children: [
+      { id: 'cpo', label: 'CPO / 光模块', count: 48 },
+      { id: 'storage', label: '存储芯片', count: 35 },
       { id: 'semi_equip', label: '半导体设备', count: 32 },
       { id: 'semi_mat', label: '半导体材料', count: 28 },
-      {
-        id: 'ic_design',
-        label: '集成电路设计',
-        count: 156,
-        children: [
-          { id: 'ai_chip', label: 'AI芯片', count: 18 },
-          { id: 'storage_chip', label: '存储芯片', count: 24 },
-          { id: 'analog_chip', label: '模拟芯片', count: 31 }
-        ]
-      }
+      { id: 'ic_design', label: '集成电路设计', count: 64 }
+    ]
+  },
+  {
+    id: 'computing',
+    label: '计算机 / 算力',
+    count: 320,
+    children: [
+      { id: 'servers', label: '算力 / 服务器', count: 42 },
+      { id: 'huawei_ascend', label: '华为产业链 / 昇腾鸿蒙', count: 56 },
+      { id: 'ai_cloud', label: '算力租赁与调度', count: 28 }
+    ]
+  },
+  {
+    id: 'robotics',
+    label: '机械 / 机器人',
+    count: 240,
+    children: [
+      { id: 'robot', label: '人形机器人', count: 45 },
+      { id: 'reducer', label: '精密减速器', count: 18 },
+      { id: 'screw', label: '行星滚柱丝杠', count: 15 }
     ]
   },
   {
     id: 'new_energy',
-    label: '电力设备',
-    count: 203,
+    label: '电力设备 / 新能源',
+    count: 280,
     children: [
-      { id: 'solar', label: '光伏', count: 68 },
-      { id: 'wind', label: '风电', count: 45 },
-      { id: 'battery', label: '锂电池', count: 89 }
+      { id: 'solid_battery', label: '固态电池', count: 38 },
+      { id: 'solar', label: '光伏设备', count: 52 },
+      { id: 'battery', label: '锂电池', count: 68 }
     ]
   },
   {
-    id: 'medicine',
-    label: '医药生物',
-    count: 387,
+    id: 'military',
+    label: '国防军工 / 空天',
+    count: 160,
     children: [
-      { id: 'cxo', label: 'CXO', count: 32 },
-      { id: 'innov_drug', label: '创新药', count: 56 },
-      { id: 'medical_dev', label: '医疗器械', count: 78 }
-    ]
-  },
-  {
-    id: 'automotive',
-    label: '汽车',
-    count: 176,
-    children: [
-      { id: 'auto_parts', label: '汽车零部件', count: 89 },
-      { id: 'new_energy_vehicle', label: '新能源汽车', count: 45 },
-      { id: 'auto_elec', label: '汽车电子', count: 42 }
+      { id: 'low_alt', label: '低空经济 / eVTOL', count: 36 },
+      { id: 'aerospace', label: '商业航天', count: 24 }
     ]
   }
 ])
 
-// ==================== 图谱数据 ====================
-const graphData = ref({
-  nodes: [],
-  links: []
-})
-
-// 关联个股
-const relatedStocks = ref([])
-
-// ==================== 初始化 ECharts ====================
-onMounted(() => {
-  initChart()
-  loadGraphData('storage_chip')
+// ==================== 生命周期 ====================
+onMounted(async () => {
+  await loadHotChains()
+  await loadChainData(currentIndustry.value)
   window.addEventListener('resize', handleResize)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
   if (chartInstance) chartInstance.dispose()
-  if (miniKlineInstance) miniKlineInstance.dispose()
 })
-
-function initChart() {
-  if (!chartRef.value) return
-  chartInstance = echarts.init(chartRef.value)
-  chartInstance.on('click', handleChartClick)
-}
 
 function handleResize() {
   chartInstance?.resize()
-  miniKlineInstance?.resize()
 }
 
-// ==================== 数据加载 ====================
-async function loadGraphData(industryName) {
-  if (!chartInstance) chartInstance = echarts.init(chartRef.value);
-  chartInstance.showLoading();
+// ==================== 数据请求 ====================
+async function loadHotChains() {
   try {
-    const res = await getIndustryChainGraph(industryName, depth.value);
-    if (!res || !res.nodes) {
-        chartInstance.hideLoading();
-        return;
+    const list = await getHotIndustryChains()
+    if (list && list.length) {
+      hotChains.value = list
     }
-    
-    // Fetch prices for company nodes
-    const companyCodes = res.nodes
-        .filter(n => n.stocks && n.stocks.length > 0)
-        .map(n => n.stocks);
-        
-    let pricesMap = {};
-    if (companyCodes.length > 0) {
-        const pricesRes = await getChainPrices(companyCodes.join(','));
-        if (pricesRes && pricesRes.data) {
-            pricesMap = pricesRes.data;
-        }
-    }
-    
-    // Map prices back to nodes
-    res.nodes = res.nodes.map(n => {
-        const priceData = pricesMap[n.stocks] || {};
-        return {
-            ...n,
-            changePct: priceData.change_pct || 0,
-            price: priceData.price || 0,
-            turnover: priceData.turnover || 0
-        };
-    });
-    
-    // Apply tree coordinates
-    res.nodes = config.calculateTreeLayout(res.nodes);
-    
-    graphData.value = res;
-    renderGraph();
-  } catch (error) {
-    console.error("Failed to load graph:", error);
-    ElMessage.error("加载图谱失败");
-  } finally {
-    chartInstance.hideLoading();
+  } catch (e) {
+    console.error('获取热门风口失败:', e)
+    ElMessage.warning('热门风口加载失败，可直接搜索产业链名称')
   }
 }
 
+async function loadChainData(keyword) {
+  loading.value = true
+  try {
+    // 并行获取看板数据与 AI 战情速览
+    const [boardRes, briefRes] = await Promise.all([
+      getIndustryChainBoard(keyword),
+      getIndustryChainAiBriefing(keyword)
+    ])
 
-// ==================== ECharts 渲染 ====================
-function renderGraph() {
-  if (!chartInstance) return
-
-  const option = config.buildChainGraphOption(toRaw(graphData.value), {
-    layoutMode: layoutMode.value,
-    showPrice: showPrice.value,
-    nodeSize: nodeSize.value,
-    selectedId: selectedNode.value?.id
-  })
-
-  chartInstance.setOption(option, true)
-}
-
-// 监听配置变化自动重绘
-watch([layoutMode, showPrice, nodeSize], () => {
-  renderGraph()
-})
-
-// ==================== 事件处理 ====================
-function handleTreeClick(data) {
-  if (!data.children || data.children.length === 0) {
-    currentIndustry.value = data.label
-    loadGraphData(data.label)
-    selectedNode.value = null
-    detailCollapsed.value = false
-  }
-}
-
-function handleChartClick(params) {
-  if (params.dataType === 'node') {
-    const node = graphData.value.nodes.find(n => n.id === params.data.id)
-    if (node) {
-      selectedNode.value = node
-      detailCollapsed.value = false
-      activeTab.value = 'overview'
+    if (boardRes) {
+      boardData.value = boardRes
+      if (boardRes.keyword) currentIndustry.value = boardRes.keyword
       
-      // Fetch related stocks
-      relatedStocks.value = []
-      if (node.category === 0 && node.stocks) {
-        // It's already a company, show itself
-        relatedStocks.value = [{
-          code: node.stocks,
-          name: node.name,
-          price: node.price,
-          changePct: node.changePct
-        }]
-      } else {
-        // Fetch related companies for product/industry
-        getIndustryChainCompanies(node.name).then(async comps => {
-          if (comps && comps.length > 0) {
-            const codes = comps.map(c => c.code)
-            try {
-              const pricesRes = await getChainPrices(codes.join(','))
-              const pMap = pricesRes?.data || {}
-              relatedStocks.value = comps.map(c => ({
-                code: c.code,
-                name: c.name,
-                price: pMap[c.code]?.price || 0,
-                changePct: pMap[c.code]?.change_pct || 0
-              }))
-            } catch (e) {
-              relatedStocks.value = comps
-            }
-          }
-        })
+      // 默认选中第一只领跑标的，方便展示右侧
+      if (boardRes.topLeaders && boardRes.topLeaders.length) {
+        selectedStock.value = boardRes.topLeaders[0]
+        currentSelectedLane.value = boardRes.hottestSegment || '中游制造'
+        currentSelectedSub.value = boardRes.topLeaders[0].productRole || '核心标的'
+        fetchStockInsight(boardRes.topLeaders[0], currentSelectedSub.value, currentSelectedLane.value)
       }
     }
+
+    if (briefRes) {
+      aiBriefing.value = briefRes
+    }
+
+    // 若当前为拓扑网络视图，按需加载拓扑数据
+    if (viewMode.value === 'graph') {
+      loadGraphData(keyword)
+    }
+  } catch (e) {
+    console.error('加载产业链数据失败:', e)
+    ElMessage.error('加载产业链数据失败')
+  } finally {
+    loading.value = false
   }
+}
+
+async function loadGraphData(keyword) {
+  if (!chartRef.value) return
+  if (!chartInstance) {
+    chartInstance = echarts.init(chartRef.value)
+    chartInstance.on('click', handleChartClick)
+  }
+  chartInstance.showLoading()
+
+  try {
+    const res = await getIndustryChainGraph(keyword, depth.value)
+    if (!res || !res.nodes) {
+      chartInstance.hideLoading()
+      return
+    }
+
+    const companyCodes = res.nodes
+      .filter(n => n.stocks && n.stocks.length > 0)
+      .map(n => n.stocks)
+
+    let pricesMap = {}
+    if (companyCodes.length > 0) {
+      const pricesRes = await getChainPrices(companyCodes.join(','))
+      if (pricesRes && pricesRes.data) {
+        pricesMap = pricesRes.data
+      }
+    }
+
+    res.nodes = res.nodes.map(n => {
+      const priceData = pricesMap[n.stocks] || {}
+      return {
+        ...n,
+        changePct: priceData.change_pct || 0,
+        price: priceData.price || 0,
+        turnover: priceData.turnover || 0
+      }
+    })
+
+    res.nodes = config.calculateTreeLayout(res.nodes)
+    graphData.value = res
+
+    const option = config.buildChainGraphOption(toRaw(graphData.value), {
+      layoutMode: layoutMode.value,
+      showPrice: true,
+      nodeSize: 'medium',
+      selectedId: selectedStock.value?.code
+    })
+    chartInstance.setOption(option, true)
+  } catch (e) {
+    console.error('加载拓扑图失败:', e)
+    ElMessage.error('拓扑图加载失败')
+  } finally {
+    chartInstance?.hideLoading()
+  }
+}
+
+watch(viewMode, async (mode) => {
+  if (mode !== 'graph') return
+  await nextTick()
+  await loadGraphData(currentIndustry.value)
+  chartInstance?.resize()
+})
+
+// ==================== 交互事件 ====================
+function switchChain(name) {
+  currentIndustry.value = name
+  searchKeyword.value = name
+  loadChainData(name)
 }
 
 function handleSearch() {
-  if (!searchKeyword.value || !chartInstance) return
-  
-  const targetNode = graphData.value.nodes.find(n => n.name.includes(searchKeyword.value) || (n.stocks && n.stocks.includes(searchKeyword.value)))
-  
-  if (targetNode) {
-    // 触发 ECharts 高亮和定位
-    chartInstance.dispatchAction({
-      type: 'focusNodeAdjacency',
-      seriesIndex: 0,
-      dataIndex: graphData.value.nodes.indexOf(targetNode)
-    })
-    
-    // 打开右侧详情
-    selectedNode.value = targetNode
-    detailCollapsed.value = false
-    activeTab.value = 'overview'
-  } else {
-    ElMessage.warning(`未在当前图谱中找到与 "${searchKeyword.value}" 相关的节点`)
-  }
-}
-
-function handleDepthChange(val) {
-  loadGraphData(currentIndustry.value)
-}
-
-function handleLayoutChange(val) {
-  renderGraph()
-}
-
-function handlePriceToggle(val) {
-  renderGraph()
-}
-
-function handleNodeSizeChange(val) {
-  renderGraph()
-}
-
-function toggleDetailPanel() {
-  detailCollapsed.value = !detailCollapsed.value
-}
-
-function highlightStock(code) {
-  highlightedStock.value = code
-}
-
-function getChangeClass(pct) {
-  if (pct > 0) return 'up'
-  if (pct < 0) return 'down'
-  return 'flat'
-}
-
-function formatChange(pct) {
-  if (pct === undefined || pct === null) return '--'
-  const sign = pct > 0 ? '+' : ''
-  return `${sign}${pct.toFixed(2)}%`
-}
-
-function exportGraph() {
-  if (!chartInstance) return
-  const url = chartInstance.getDataURL({ type: 'png', pixelRatio: 2 })
-  const link = document.createElement('a')
-  link.download = `${currentIndustry.value}_产业链图谱.png`
-  link.href = url
-  link.click()
-}
-
-// ==================== 研报生成 ====================
-async function generateReport() {
-  if (!selectedNode.value) {
-    ElMessage.warning('请先选中一个产业链节点')
+  const keyword = searchKeyword.value.trim()
+  if (!keyword) {
+    ElMessage.warning('请输入产业链、产品或公司名称')
     return
   }
+  currentIndustry.value = keyword
+  loadChainData(keyword)
+}
 
+function refreshCurrentChain() {
+  loadChainData(currentIndustry.value)
+}
+
+function handleTreeClick(node) {
+  if (!node.children || node.children.length === 0) {
+    switchChain(node.label)
+  }
+}
+
+function selectStock(stock, subName, laneName) {
+  selectedStock.value = stock
+  if (subName) currentSelectedSub.value = subName
+  if (laneName) currentSelectedLane.value = laneName
+  detailCollapsed.value = false
+  fetchStockInsight(stock, currentSelectedSub.value, currentSelectedLane.value)
+}
+
+async function fetchStockInsight(stock, subName, laneName) {
+  if (!stock || !stock.code || stock.code === '--') return
+  stockInsightLoading.value = true
+  try {
+    const res = await getIndustryChainStockInsight({
+      code: stock.code,
+      name: stock.name || '',
+      chain: boardData.value?.keyword || currentIndustry.value || '',
+      segment: subName || currentSelectedSub.value || '',
+      product_role: stock.productRole || ''
+    })
+    if (res) {
+      stockInsight.value = res
+    }
+  } catch (e) {
+    console.error('获取AI标的透视失败:', e)
+  } finally {
+    stockInsightLoading.value = false
+  }
+}
+
+function closeDetail() {
+  detailCollapsed.value = true
+}
+
+function handleChartClick(params) {
+  if (params.dataType === 'node' && params.data) {
+    const node = params.data
+    const stk = {
+      name: node.name,
+      code: node.code || node.stocks || '--',
+      price: node.price || '--',
+      changePct: node.changePct || 0,
+      mainNetText: '--',
+      productRole: node.level === 'upstream' ? '上游部件' : (node.level === 'downstream' ? '下游应用' : '中游制造')
+    }
+    selectedStock.value = stk
+    currentSelectedLane.value = node.level === 'upstream' ? '上游' : (node.level === 'downstream' ? '下游' : '中游')
+    currentSelectedSub.value = node.name
+    detailCollapsed.value = false
+    if (stk.code && stk.code !== '--') {
+      fetchStockInsight(stk, currentSelectedSub.value, currentSelectedLane.value)
+    }
+  }
+}
+
+function handleLayoutChange() {
+  if (viewMode.value === 'graph') {
+    loadGraphData(currentIndustry.value)
+  }
+}
+
+function handleDepthChange() {
+  if (viewMode.value === 'graph') {
+    loadGraphData(currentIndustry.value)
+  }
+}
+
+async function generateReport() {
   reportLoading.value = true
-  reportContent.value = ''
+  detailCollapsed.value = false
+  detailActiveTab.value = 'report'
 
   try {
-    const res = await getIndustryChainResearchReport(selectedNode.value.name);
+    const res = await getIndustryChainResearchReport(currentIndustry.value)
     if (res && !res.error) {
-        // Convert JSON to Markdown
-        let md = `## 📄 ${selectedNode.value.name} 深度分析报告
-
-`;
-        if (res.investment_logic) md += `### 一、核心投资逻辑
-${res.investment_logic}
-
-`;
-        if (res.value_distribution) md += `### 二、价值分布
-${res.value_distribution}
-
-`;
-        if (res.bottleneck) md += `### 三、卡脖子与壁垒环节
-${res.bottleneck}
-
-`;
-        if (res.cycle_position) md += `### 四、周期位置
-${res.cycle_position}
-
-`;
-        if (res.risk_warning) md += `### 五、风险警告
-${res.risk_warning}
-
-`;
-        
-        md += `
-> **生成时间**: ${new Date().toLocaleString()} | **数据源**: AI 投研引擎
-`;
-        reportContent.value = md;
+      reportContent.value = `### 📑【${currentIndustry.value}】产业链顶级投研深度分析\n\n`
+        + `#### 1. 价值分布利润池\n${res.value_distribution || '暂无数据'}\n\n`
+        + `#### 2. 卡脖子与扩产壁垒\n${res.bottleneck || '暂无数据'}\n\n`
+        + `#### 3. 供需周期位置\n${res.cycle_position || '暂无数据'}\n\n`
+        + `#### 4. 反证校验与风险预警\n${res.risk_warning || '暂无数据'}\n\n`
+        + `#### 5. 核心投资逻辑\n**${res.investment_logic || '暂无数据'}**`
     } else {
-        throw new Error(res.error || '生成失败');
+      ElMessage.warning(res?.error || '生成研报失败')
     }
-  } catch (err) {
-    ElMessage.error('研报生成失败: ' + err.message)
+  } catch (e) {
+    ElMessage.error('生成研报失败')
   } finally {
     reportLoading.value = false
   }
 }
 
-
-// ==================== 迷你K线 ====================
-function initMiniKline() {
-  if (!miniKlineRef.value) return
-  if (miniKlineInstance) miniKlineInstance.dispose()
-
-  miniKlineInstance = echarts.init(miniKlineRef.value)
-
-  // 模拟10日K线数据 [open, close, low, high]
-  const data = [
-    [20, 22, 19, 23], [22, 21, 20, 24], [21, 25, 20, 26],
-    [25, 24, 23, 27], [24, 26, 23, 28], [26, 29, 25, 30],
-    [29, 28, 27, 31], [28, 32, 27, 33], [32, 30, 29, 34], [30, 33, 29, 35]
-  ]
-
-  const option = {
-    grid: { top: 5, bottom: 5, left: 0, right: 0 },
-    xAxis: {
-      type: 'category',
-      data: ['08-05', '08-06', '08-07', '08-08', '08-11', '08-12', '08-13', '08-14', '08-15', '08-18'],
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { fontSize: 10, color: '#909399', interval: 0 }
-    },
-    yAxis: {
-      type: 'value',
-      scale: true,
-      splitLine: { show: false },
-      axisLabel: { show: false }
-    },
-    series: [{
-      type: 'candlestick',
-      data: data,
-      itemStyle: {
-        color: '#f56c6c',
-        color0: '#67c23a',
-        borderColor: '#f56c6c',
-        borderColor0: '#67c23a'
-      }
-    }]
-  }
-
-  miniKlineInstance.setOption(option)
+// ==================== 格式化与样式辅助 ====================
+function laneStepText(level) {
+  if (level === 'upstream') return 'STEP 1 · 上游'
+  if (level === 'midstream') return 'STEP 2 · 中游'
+  return 'STEP 3 · 下游'
 }
 
+function formatPct(val) {
+  if (val === undefined || val === null || isNaN(val)) return '0.00%'
+  const num = Number(val)
+  return (num > 0 ? '+' : '') + num.toFixed(2) + '%'
+}
+
+function getValClass(val) {
+  const num = Number(val)
+  if (isNaN(num) || num === 0) return 'text-neutral'
+  return num > 0 ? 'text-up' : 'text-down'
+}
 </script>
 
-<style scoped>
-/* ==================== 布局框架 ==================== */
+<style scoped lang="scss">
 .chain-module-wrapper {
-  height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--page-bg-color, #f5f7fa);
-  color: var(--text-color-primary, #303133);
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', Arial, sans-serif;
+  height: calc(100vh - 64px);
+  background-color: #f6f8fc;
+  overflow: hidden;
 }
 
+/* 顶部导航与工具栏 */
 .chain-header-bar {
-  height: 52px;
-  background: var(--card-bg-color, #fff);
-  border-bottom: 1px solid var(--border-color-base, #e4e7ed);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  flex-shrink: 0;
+  padding: 10px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #e4e7ed;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  z-index: 10;
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    .chain-badge-tag {
+      font-size: 13px;
+      font-weight: 600;
+      color: #409eff;
+      background: #ecf5ff;
+      border: 1px solid #d9ecff;
+      padding: 2px 10px;
+      border-radius: 12px;
+    }
+  }
+
+  .chain-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    .chain-search-input {
+      width: 260px;
+    }
+
+    .view-switch-group {
+      :deep(.el-radio-button__inner) {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 8px 14px;
+      }
+    }
+  }
 }
 
-.chain-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.chain-search-input {
-  width: 280px;
-}
-
+/* 主体容器 */
 .chain-body-container {
   flex: 1;
+  display: flex;
   overflow: hidden;
 }
 
-/* ==================== 左侧边栏 ==================== */
+/* 左侧栏 */
 .chain-sidebar {
-  background: var(--card-bg-color, #fff);
-  border-right: 1px solid var(--border-color-base, #e4e7ed);
+  background: #ffffff;
+  border-right: 1px solid #e4e7ed;
   display: flex;
   flex-direction: column;
+
+  .sidebar-tabs-header {
+    display: flex;
+    border-bottom: 1px solid #ebeef5;
+    background: #fbfcfe;
+
+    .tab-btn {
+      flex: 1;
+      text-align: center;
+      padding: 12px 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #606266;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+
+      &:hover {
+        color: #409eff;
+      }
+
+      &.active {
+        color: #409eff;
+        background: #ffffff;
+        border-bottom-color: #409eff;
+      }
+    }
+  }
+
+  .hot-chains-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    .hot-chain-card {
+      padding: 10px 12px;
+      background: #f8fafc;
+      border: 1px solid #ebeef5;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+
+      &:hover {
+        background: #ecf5ff;
+        border-color: #c6e2ff;
+        transform: translateY(-1px);
+      }
+
+      &.active {
+        background: #ecf5ff;
+        border-color: #409eff;
+        box-shadow: 0 2px 8px rgba(64, 158, 255, 0.15);
+      }
+
+      .card-main {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+
+        .chain-icon {
+          font-size: 18px;
+          line-height: 1.2;
+        }
+
+        .chain-info {
+          flex: 1;
+
+          .chain-name-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+
+            .chain-name {
+              font-size: 13px;
+              font-weight: 600;
+              color: #303133;
+            }
+
+            .hot-badge {
+              font-size: 10px;
+              color: #f56c6c;
+              background: #fef0f0;
+              padding: 1px 6px;
+              border-radius: 4px;
+            }
+          }
+
+          .chain-tags {
+            display: flex;
+            gap: 4px;
+            margin-top: 4px;
+
+            .tag-item {
+              font-size: 10px;
+              color: #909399;
+              background: #ffffff;
+              padding: 1px 4px;
+              border-radius: 3px;
+              border: 1px solid #e4e7ed;
+            }
+          }
+        }
+      }
+
+      .chain-desc {
+        font-size: 11px;
+        color: #909399;
+        margin-top: 6px;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+    }
+  }
+
+  .industry-tree-wrap {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+
+    .tree-node-content {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding-right: 8px;
+
+      .tree-label {
+        font-size: 13px;
+      }
+    }
+  }
 }
 
-.sidebar-header {
-  padding: 14px 16px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-color-primary, #303133);
-  border-bottom: 1px solid var(--border-color-base, #ebeef5);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.industry-tree {
+/* 主内容区 */
+.chain-main-content {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px;
   overflow-y: auto;
-  padding: 8px;
+  gap: 14px;
 }
 
-.tree-node-content {
+/* 顶部 AI 战情横幅 */
+.ai-briefing-banner {
+  background: linear-gradient(135deg, #f0f7ff 0%, #ffffff 100%);
+  border: 1px solid #d0e4ff;
+  border-radius: 10px;
+  padding: 14px 18px;
+  box-shadow: 0 2px 10px rgba(64, 158, 255, 0.08);
+
+  .ai-banner-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed #dbeafe;
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .ai-spark-icon {
+        font-size: 18px;
+      }
+
+      .ai-banner-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: #1e3a8a;
+      }
+
+      .ai-time-tag {
+        font-size: 11px;
+        color: #6b7280;
+      }
+    }
+
+    .ai-header-tags {
+      display: flex;
+      gap: 8px;
+    }
+  }
+
+  .ai-briefing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr) 0.8fr;
+    gap: 12px;
+
+    @media (max-width: 1400px) {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .brief-item {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 8px 12px;
+
+      .item-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        margin-bottom: 4px;
+      }
+
+      .item-text {
+        font-size: 12px;
+        color: #1e293b;
+        line-height: 1.5;
+      }
+
+      &.catalyst-box {
+        border-left: 3px solid #3b82f6;
+      }
+
+      &.capital-box {
+        border-left: 3px solid #ef4444;
+      }
+
+      &.strategy-box {
+        border-left: 3px solid #10b981;
+      }
+
+      &.risk-box {
+        border-left: 3px solid #f59e0b;
+      }
+    }
+  }
+}
+
+/* 链条全景统计条 */
+.chain-stats-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  padding-right: 8px;
+  background: #ffffff;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #e4e7ed;
+
+  .stat-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+
+    .meta-label {
+      color: #606266;
+    }
+
+    .meta-val {
+      font-weight: 700;
+
+      &.highlight {
+        color: #303133;
+      }
+    }
+  }
+
+  .top-leaders-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .leaders-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #606266;
+    }
+
+    .leader-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #fdf6ec;
+      border: 1px solid #faecd8;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.2s;
+
+      &:hover {
+        background: #faecd8;
+        transform: scale(1.02);
+      }
+
+      .l-name {
+        font-weight: 600;
+        color: #303133;
+      }
+
+      .l-pct {
+        font-weight: 700;
+      }
+
+      .l-net {
+        color: #e6a23c;
+      }
+    }
+  }
 }
 
-.tree-label {
-  font-size: 13px;
+/* 三段泳道流向看板 */
+.swimlane-board-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+
+  .swimlanes-container {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    min-height: 480px;
+
+    .swimlane-card {
+      flex: 1;
+      background: #ffffff;
+      border: 1px solid #e4e7ed;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+      transition: all 0.2s;
+
+      &.is-hottest {
+        border-color: #fca5a5;
+        box-shadow: 0 4px 16px rgba(239, 68, 68, 0.08);
+
+        .lane-header {
+          background: linear-gradient(135deg, #fff5f5 0%, #ffffff 100%);
+        }
+      }
+
+      .lane-header {
+        padding: 12px 14px;
+        border-bottom: 1px solid #ebeef5;
+        background: #fafbfc;
+        border-top-left-radius: 10px;
+        border-top-right-radius: 10px;
+
+        .lane-title-group {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          margin-bottom: 6px;
+
+          .lane-badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #e0f2fe;
+            color: #0284c7;
+          }
+
+          .lane-title {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 700;
+            color: #1e293b;
+          }
+        }
+
+        .lane-stats-summary {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          font-size: 11px;
+
+          .sub-stat {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+
+            .lbl {
+              color: #94a3b8;
+            }
+
+            .val {
+              font-weight: 700;
+            }
+          }
+        }
+      }
+
+      .lane-subsegments-list {
+        flex: 1;
+        overflow-y: auto;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+
+        .subsegment-block {
+          background: #f8fafc;
+          border: 1px solid #edf2f7;
+          border-radius: 8px;
+          padding: 8px 10px;
+
+          .sub-header {
+            margin-bottom: 8px;
+
+            .sub-title-row {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+
+              .sub-dot {
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: #3b82f6;
+              }
+
+              .sub-name {
+                font-size: 12px;
+                font-weight: 700;
+                color: #334155;
+              }
+            }
+
+            .sub-desc {
+              font-size: 10px;
+              color: #94a3b8;
+              display: block;
+              margin-top: 2px;
+            }
+          }
+
+          .stocks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 6px;
+
+            .stock-tile {
+              background: #ffffff;
+              border: 1px solid #e2e8f0;
+              border-radius: 6px;
+              padding: 6px 8px;
+              cursor: pointer;
+              transition: all 0.2s;
+
+              &:hover {
+                border-color: #3b82f6;
+                transform: translateY(-1px);
+                box-shadow: 0 2px 6px rgba(59, 130, 246, 0.1);
+              }
+
+              &.selected {
+                border-color: #3b82f6;
+                background: #eff6ff;
+              }
+
+              &.limit-up {
+                border-color: #f87171;
+                background: #fff5f5;
+              }
+
+              .tile-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+
+                .stk-name {
+                  font-size: 12px;
+                  font-weight: 600;
+                  color: #1e293b;
+                }
+
+                .stk-code {
+                  font-size: 10px;
+                  color: #94a3b8;
+                }
+              }
+
+              .tile-mid {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-top: 4px;
+
+                .stk-price {
+                  font-size: 11px;
+                  font-weight: 700;
+                  color: #334155;
+                }
+
+                .stk-pct {
+                  font-size: 11px;
+                  font-weight: 700;
+                }
+              }
+
+              .tile-bot {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-top: 4px;
+
+                .stk-flow {
+                  font-size: 10px;
+                  font-weight: 600;
+                }
+
+                .limit-tag {
+                  font-size: 9px;
+                  height: 16px;
+                  padding: 0 4px;
+                  line-height: 16px;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    /* 泳道之间的传导箭头 */
+    .flow-arrow-separator {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      flex-shrink: 0;
+
+      .arrow-line {
+        flex: 1;
+        width: 1px;
+        background: dashed #cbd5e1;
+      }
+
+      .arrow-bubble {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        background: #f1f5f9;
+        border: 1px solid #cbd5e1;
+        padding: 6px 3px;
+        border-radius: 14px;
+        color: #64748b;
+        font-size: 12px;
+
+        .flow-text {
+          font-size: 9px;
+          writing-mode: vertical-rl;
+          margin-top: 4px;
+          letter-spacing: 2px;
+        }
+      }
+    }
+  }
 }
 
-.tree-count {
-  margin-left: 8px;
-  font-size: 11px;
-  height: 18px;
-  line-height: 16px;
-  padding: 0 6px;
-}
-
-/* ==================== 中间画布 ==================== */
-.chain-canvas-main {
+/* 拓扑网络视图 */
+.topology-graph-view {
+  flex: 1;
+  background: #ffffff;
+  border-radius: 10px;
+  border: 1px solid #e4e7ed;
+  display: flex;
+  flex-direction: column;
   position: relative;
-  padding: 0 !important;
-  overflow: hidden;
-  background: #fff;
+
+  .canvas-header-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 16px;
+    border-bottom: 1px solid #ebeef5;
+    background: #fafbfc;
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+
+      .ctrl-label {
+        font-size: 12px;
+        color: #606266;
+      }
+    }
+  }
+
+  .echarts-container {
+    flex: 1;
+    width: 100%;
+    min-height: 520px;
+  }
 }
 
-.canvas-header {
-  position: absolute;
-  top: 16px;
-  left: 20px;
-  z-index: 10;
-  background: rgba(255, 255, 255, 0.95);
-  padding: 10px 16px;
-  border-radius: 8px;
-  border: 1px solid #e4e7ed;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-}
-
-.canvas-title {
-  margin: 0;
-  font-size: 16px;
-  color: #303133;
-  font-weight: 600;
-}
-
-.canvas-subtitle {
-  margin: 4px 0 0 0;
-  font-size: 12px;
-  color: #909399;
-}
-
-.echarts-container {
-  width: 100%;
-  height: 100%;
-}
-
-/* 悬浮控制面板 */
-.float-control-panel {
-  position: absolute;
-  top: 16px;
-  right: 20px;
-  z-index: 10;
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  padding: 14px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-  min-width: 180px;
-}
-
-.float-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-
-.float-row:last-child {
-  margin-bottom: 0;
-}
-
-.float-label {
-  font-size: 12px;
-  color: #606266;
-  margin-right: 10px;
-  white-space: nowrap;
-}
-
-/* 图例 */
-.canvas-legend {
-  position: absolute;
-  bottom: 16px;
-  left: 20px;
-  z-index: 10;
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  padding: 12px 16px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-  font-size: 12px;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.legend-item:last-child {
-  margin-bottom: 0;
-}
-
-.legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-/* 折叠按钮 */
-.detail-toggle-btn {
-  position: absolute;
-  right: 360px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 15;
-  width: 20px;
-  height: 48px;
-  background: #fff;
-  border: 1px solid #e4e7ed;
-  border-right: none;
-  border-radius: 4px 0 0 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: #909399;
-  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.05);
-  transition: right 0.3s ease;
-}
-
-.detail-toggle-btn:hover {
-  color: #409eff;
-  background: #f5f7fa;
-}
-
-/* ==================== 右侧详情面板 ==================== */
+/* 右侧详情抽屉 */
 .chain-detail-panel {
-  background: #fff;
+  background: #ffffff;
   border-left: 1px solid #e4e7ed;
-  transition: width 0.3s ease;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-.chain-detail-panel.collapsed {
-  border: none;
-}
-
-.detail-inner {
-  width: 360px;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.detail-header {
-  padding: 14px 16px;
-  border-bottom: 1px solid #ebeef5;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.detail-header h3 {
-  margin: 0;
-  font-size: 15px;
-  color: #303133;
-  font-weight: 600;
-}
-
-.detail-close {
-  cursor: pointer;
-  color: #909399;
-  font-size: 16px;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.detail-close:hover {
-  background: #f5f7fa;
-  color: #409eff;
-}
-
-.detail-tabs {
-  flex-shrink: 0;
-}
-
-.detail-tabs :deep(.el-tabs__header) {
-  margin: 0;
-  padding: 0 12px;
-}
-
-.tab-content {
-  padding: 16px;
+  transition: width 0.3s;
   overflow-y: auto;
-  flex: 1;
+
+  &.collapsed {
+    border-left: none;
+  }
+
+  .detail-inner {
+    padding: 16px;
+
+    .detail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+
+      .stock-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        h3 {
+          margin: 0;
+          font-size: 16px;
+          font-weight: 700;
+          color: #1e293b;
+        }
+
+        .stk-code-badge {
+          font-size: 11px;
+          color: #64748b;
+          background: #f1f5f9;
+          padding: 2px 6px;
+          border-radius: 4px;
+        }
+      }
+
+      .detail-close {
+        cursor: pointer;
+        color: #94a3b8;
+        &:hover { color: #1e293b; }
+      }
+    }
+
+    .stock-quick-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+
+      .metric-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 8px;
+        text-align: center;
+
+        .lbl {
+          font-size: 10px;
+          color: #64748b;
+          margin-bottom: 2px;
+        }
+
+        .val {
+          font-size: 13px;
+          font-weight: 700;
+          color: #1e293b;
+        }
+      }
+    }
+
+    .panel-section {
+      margin-bottom: 16px;
+
+      .sec-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+
+        .sec-title {
+          font-size: 13px;
+          font-weight: 700;
+          color: #334155;
+          margin-bottom: 0;
+        }
+
+        .ai-source-badge {
+          font-size: 10px;
+          color: #7c3aed;
+          background: #f5f3ff;
+          border: 1px solid #ddd6fe;
+          padding: 1px 6px;
+          border-radius: 4px;
+          font-weight: 600;
+
+          &.quant {
+            color: #0369a1;
+            background: #f0f9ff;
+            border-color: #bae6fd;
+          }
+        }
+      }
+
+      .sec-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: #334155;
+        margin-bottom: 8px;
+      }
+
+      .insight-loading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 16px;
+        color: #6366f1;
+        font-size: 12px;
+        background: #f5f3ff;
+        border-radius: 6px;
+        border: 1px dashed #c7d2fe;
+      }
+
+      .info-cell {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px dashed #f1f5f9;
+        font-size: 12px;
+
+        .c-lbl {
+          color: #64748b;
+        }
+
+        .c-val {
+          font-weight: 600;
+          color: #1e293b;
+
+          &.highlight {
+            color: #3b82f6;
+          }
+        }
+      }
+
+      .ai-logic-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 10px;
+
+        .logic-row {
+          margin-bottom: 10px;
+          &:last-child { margin-bottom: 0; }
+
+          .l-tag {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 3px;
+
+            &.tag-bottleneck {
+              color: #b45309;
+              background: #fef3c7;
+            }
+
+            &.tag-business {
+              color: #047857;
+              background: #d1fae5;
+            }
+
+            &.tag-capital {
+              color: #b91c1c;
+              background: #fee2e2;
+            }
+
+            &.tag-risk {
+              color: #c2410c;
+              background: #ffedd5;
+            }
+          }
+
+          .l-desc {
+            margin: 4px 0 0 0;
+            font-size: 12px;
+            color: #1e293b;
+            line-height: 1.5;
+          }
+        }
+      }
+    }
+
+    .report-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 30px 0;
+      color: #64748b;
+      font-size: 12px;
+    }
+
+    .report-content {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #334155;
+
+      :deep(h3), :deep(h4) {
+        margin: 10px 0 4px 0;
+        color: #1e293b;
+      }
+
+      :deep(p) {
+        margin: 0 0 8px 0;
+      }
+    }
+
+    .report-empty {
+      text-align: center;
+      padding: 24px 0;
+      color: #94a3b8;
+      font-size: 12px;
+    }
+  }
+
+  .detail-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 20px;
+  }
 }
 
-.detail-empty {
-  width: 360px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* 通用涨跌颜色 */
+.text-up {
+  color: #ef4444 !important;
 }
 
-/* ==================== 详情内容样式 ==================== */
-.detail-section {
-  margin-bottom: 20px;
+.text-down {
+  color: #10b981 !important;
 }
 
-.section-title {
-  font-size: 12px;
-  color: #909399;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 10px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.info-card {
-  background: #f5f7fa;
-  border: 1px solid #ebeef5;
-}
-
-.info-card :deep(.el-card__body) {
-  padding: 12px;
-}
-
-.info-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  margin-bottom: 8px;
-}
-
-.info-row:last-child {
-  margin-bottom: 0;
-}
-
-.info-row .label {
-  color: #606266;
-}
-
-.info-row .value {
-  color: #303133;
-  font-weight: 500;
-}
-
-.info-row .value.up {
-  color: #f56c6c;
-}
-
-.info-row .value.down {
-  color: #67c23a;
-}
-
-.info-row .value.flat {
-  color: #909399;
-}
-
-/* 个股卡片 */
-.stock-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  background: var(--card-bg-color, #fff);
-  border: 1px solid var(--border-color-base, #ebeef5);
-  border-radius: 6px;
-  margin-bottom: 8px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.stock-card:hover {
-  border-color: var(--el-color-primary, #409eff);
-  background-color: var(--tab-hover-bg, rgba(0, 240, 255, 0.05));
-  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.1);
-}
-
-.stock-card.active {
-  border-color: var(--el-color-primary, #409eff);
-  background: var(--el-color-primary-light-9, #ecf5ff);
-}
-
-html.dark .stock-card.active {
-  background: linear-gradient(90deg, rgba(0, 240, 255, 0.18) 0%, rgba(13, 19, 36, 0.9) 100%);
-  border-color: #00f0ff;
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
-}
-
-.stock-info {
-  flex: 1;
-}
-
-.stock-code {
-  font-size: 12px;
-  color: var(--text-color-secondary, #909399);
-  font-family: var(--font-family-mono, monospace);
-}
-
-.stock-name {
-  font-size: 14px;
-  color: var(--text-color-primary, #303133);
-  font-weight: 600;
-  margin-top: 2px;
-}
-
-.stock-card.active .stock-name {
-  color: var(--el-color-primary, #409eff);
-}
-
-html.dark .stock-card.active .stock-name {
-  color: #00f0ff;
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
-}
-
-.stock-price {
-  text-align: right;
-}
-
-.stock-price .price {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-color-primary, #303133);
-  font-family: var(--font-family-mono, monospace);
-}
-
-.stock-price .pct {
-  font-size: 12px;
-  margin-top: 2px;
-}
-
-.stock-price .pct.up {
-  color: #f56c6c;
-}
-
-.stock-price .pct.down {
-  color: #67c23a;
-}
-
-/* 迷你K线 */
-.mini-kline-chart {
-  width: 100%;
-  height: 80px;
-}
-
-/* 研报区域 */
-.report-tags {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-.generate-report-btn {
-  width: 100%;
-  height: 40px;
-  font-size: 14px;
-}
-
-.report-content {
-  margin-top: 16px;
-  padding: 16px;
-  background: #f5f7fa;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  font-size: 13px;
-  line-height: 1.8;
-  color: #606266;
-  max-height: 400px;
-  overflow-y: auto;
-}
-
-.report-content :deep(h2) {
-  font-size: 15px;
-  color: #303133;
-  margin: 16px 0 8px 0;
-  border-bottom: 1px solid #e4e7ed;
-  padding-bottom: 6px;
-}
-
-.report-content :deep(h3) {
-  font-size: 14px;
-  color: #303133;
-  margin: 12px 0 6px 0;
-}
-
-.report-content :deep(strong) {
-  color: #303133;
-}
-
-.report-content :deep(ul) {
-  margin: 8px 0;
-  padding-left: 20px;
-}
-
-.report-content :deep(li) {
-  margin-bottom: 4px;
-}
-
-.report-content :deep(blockquote) {
-  margin: 12px 0;
-  padding: 10px 14px;
-  background: #fff;
-  border-left: 3px solid #409eff;
-  border-radius: 0 4px 4px 0;
-  font-size: 12px;
+.text-neutral {
+  color: #64748b !important;
 }
 </style>

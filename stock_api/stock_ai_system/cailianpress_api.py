@@ -1,11 +1,43 @@
 import asyncio
 import logging
 from datetime import datetime
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
-from playwright.async_api import async_playwright
+from playwright.sync_api import sync_playwright
 
 logger = logging.getLogger(__name__)
+
+
+def _scrape_telegraph_sync() -> Optional[dict]:
+    """在独立线程里用同步 Playwright 抓取。Windows 的 Selector 事件循环无法创建子进程。"""
+    intercepted_data = None
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            context = browser.new_context(
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"
+            )
+            page = context.new_page()
+
+            def handle_response(response):
+                nonlocal intercepted_data
+                if "api/cache" in response.url and "name=telegraph" in response.url:
+                    try:
+                        intercepted_data = response.json()
+                    except Exception as e:
+                        logger.error(f"解析财联社 JSON 失败: {e}")
+
+            page.on("response", handle_response)
+            logger.info("开始访问财联社电报页面...")
+            page.goto("https://www.cls.cn/telegraph", timeout=15000)
+            for _ in range(10):
+                if intercepted_data is not None:
+                    break
+                page.wait_for_timeout(1000)
+        finally:
+            browser.close()
+    return intercepted_data
+
 
 async def fetch_telegraph_news() -> List[Dict[str, Any]]:
     """
@@ -13,42 +45,13 @@ async def fetch_telegraph_news() -> List[Dict[str, Any]]:
     返回格式化后的新闻列表，包含 title, content, heat, fires, time, stock_list 等
     """
     news_list = []
-    
-    # 临时变量用于接收拦截到的数据
-    intercepted_data = None
-    
     try:
-        async with async_playwright() as playwright:
-            browser = await playwright.chromium.launch(headless=True)
-            context = await browser.new_context(
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"
-            )
-            page = await context.new_page()
-
-            async def handle_response(response):
-                nonlocal intercepted_data
-                if "api/cache" in response.url and "name=telegraph" in response.url:
-                    try:
-                        intercepted_data = await response.json()
-                    except Exception as e:
-                        logger.error(f"解析财联社 JSON 失败: {e}")
-
-            page.on("response", handle_response)
-            
-            logger.info("开始访问财联社电报页面...")
-            # 访问页面触发 API 请求
-            await page.goto("https://www.cls.cn/telegraph")
-            
-            # 留出足够时间等待数据返回
-            for _ in range(10):
-                await asyncio.sleep(1)
-                if intercepted_data is not None:
-                    break
-                    
-            await browser.close()
-            
+        intercepted_data = await asyncio.wait_for(
+            asyncio.to_thread(_scrape_telegraph_sync),
+            timeout=25.0,
+        )
     except Exception as e:
-        logger.error(f"Playwright 抓取财联社电报异常: {e}")
+        logger.error("Playwright 抓取财联社电报异常: %s", e or type(e).__name__)
         return []
 
     if not intercepted_data:

@@ -3,7 +3,7 @@ import json
 import logging
 from datetime import datetime
 from typing import List, Dict, Any
-from playwright.async_api import async_playwright
+from playwright.sync_api import sync_playwright
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +13,45 @@ class THSHotCrawler:
     def __init__(self, db_manager):
         self.db = db_manager
 
+    @staticmethod
+    def _scrape_sync(query_type: str) -> Dict[str, Any]:
+        """同步 Playwright 放在线程里跑，避开 Windows Selector 事件循环不能创建子进程的问题。"""
+        raw_data = {'stock': None, 'plate': None}
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+
+                def handle_response(response):
+                    if 'v1/stock' in response.url and f'type={query_type}' in response.url:
+                        try:
+                            raw_data['stock'] = response.json()
+                            logger.info(f"成功拦截热股接口: {response.url}")
+                        except Exception as e:
+                            logger.error(f"解析热股JSON失败: {e}")
+                    elif 'v1/plate' in response.url and 'type=concept' in response.url:
+                        try:
+                            raw_data['plate'] = response.json()
+                            logger.info(f"成功拦截板块接口: {response.url}")
+                        except Exception as e:
+                            logger.error(f"解析板块JSON失败: {e}")
+
+                page.on('response', handle_response)
+                stock_url = (
+                    "https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock"
+                    f"?stock_type=a&type={query_type}&list_type=normal"
+                )
+                page.goto(stock_url, timeout=15000)
+                page.wait_for_timeout(2000)
+                page.goto(
+                    "https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/plate?type=concept",
+                    timeout=15000,
+                )
+                page.wait_for_timeout(2000)
+            finally:
+                browser.close()
+        return raw_data
+
     async def fetch_and_save_data(self, query_type: str = 'hour') -> bool:
         """
         拦截同花顺接口并获取数据，清洗后存入数据库
@@ -20,47 +59,14 @@ class THSHotCrawler:
         """
         logger.info(f"开始爬取同花顺热点数据 (type={query_type})...")
         
-        raw_data = {
-            'stock': None,
-            'plate': None
-        }
-
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
-            page = await browser.new_page()
-            
-            async def handle_response(response):
-                # 拦截热股
-                if 'v1/stock' in response.url and f'type={query_type}' in response.url:
-                    try:
-                        raw_data['stock'] = await response.json()
-                        logger.info(f"成功拦截热股接口: {response.url}")
-                    except Exception as e:
-                        logger.error(f"解析热股JSON失败: {e}")
-                # 拦截热门板块
-                elif 'v1/plate' in response.url and 'type=concept' in response.url:
-                    try:
-                        raw_data['plate'] = await response.json()
-                        logger.info(f"成功拦截板块接口: {response.url}")
-                    except Exception as e:
-                        logger.error(f"解析板块JSON失败: {e}")
-
-            page.on('response', handle_response)
-            
-            try:
-                # 触发热股接口
-                stock_url = f"https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock?stock_type=a&type={query_type}&list_type=normal"
-                await page.goto(stock_url, timeout=15000)
-                await asyncio.sleep(2)
-                
-                # 触发板块接口
-                plate_url = "https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/plate?type=concept"
-                await page.goto(plate_url, timeout=15000)
-                await asyncio.sleep(2)
-            except Exception as e:
-                logger.error(f"访问同花顺页面失败: {e}")
-            finally:
-                await browser.close()
+        try:
+            raw_data = await asyncio.wait_for(
+                asyncio.to_thread(self._scrape_sync, query_type),
+                timeout=25.0,
+            )
+        except Exception as e:
+            logger.error("访问同花顺页面失败: %s", e or type(e).__name__)
+            return False
                 
         # 开始解析入库
         current_time = datetime.now()

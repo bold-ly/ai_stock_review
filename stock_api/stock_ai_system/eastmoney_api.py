@@ -137,6 +137,7 @@ async def fetch_all_stocks_snapshot() -> Dict[str, dict]:
                 "preClose": _safe_float(s.get("f18")),
                 "high": _safe_float(s.get("f15")),
                 "low": _safe_float(s.get("f16")),
+                "netMoneyFlow": _safe_float(s.get("f62")),
             }
 
     _collect(data)
