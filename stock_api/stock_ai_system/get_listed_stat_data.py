@@ -7,6 +7,8 @@
 
 聚合输出: chart_data (板块环形图) + list_data (上榜频次明细表)
 """
+import os
+import json
 import logging
 from datetime import datetime, timedelta
 from collections import defaultdict
@@ -130,21 +132,77 @@ def fetch_institution_data() -> Dict[str, Dict[str, float]]:
 # ── 板块映射 ────────────────────────────────────────────────
 
 _sector_cache: Optional[Dict[str, str]] = None
+_industry_cache: Optional[Dict[str, str]] = None
+
+# 杂质/宽泛概念（属于交易统计、宽基指数、风格指数、资金持仓标签，非实质产业板块）
+JUNK_CONCEPTS = {
+    "融资融券", "深股通", "沪股通", "昨日涨停", "昨日触板", "富时罗素", "MSCI中国",
+    "标普道琼斯A股", "转债标的", "破净股", "微盘股", "低价股", "证金持股", "央企国企改革",
+    "国企改革", "地方国企改革", "预盈预增", "预亏预减", "股权激励", "机构重仓", "社保重仓",
+    "QFII重仓", "基金重仓", "百元股", "次新股", "注册制次新股", "送转填权", "昨日连板",
+    "昨日连板_含一字", "连板池", "创业成份", "深成500", "沪深300", "中证500", "上证180",
+    "上证380", "科创50", "科创100", "北证50", "标准普尔", "中字头", "AH股", "一带一路",
+    "最近多板", "昨日打二板以上表现", "昨日首板表现", "昨日涨停_含一字", "昨日换手连板",
+    "基金减仓", "基金增仓", "保险新进", "社保新进", "高股息", "微盘股", "中特估",
+    "北京板块", "广东板块", "浙江板块", "江苏板块", "上海板块", "山东板块", "深圳特区",
+    "创业板综", "深证综指", "上证综指", "大盘成长", "大盘价值", "中盘成长", "中盘价值",
+    "小盘成长", "小盘价值", "茅指数", "宁组合", "核心资产", "2026中报预增", "2026年报预增",
+    "2026三季报预增", "2026一季报预增"
+}
+
+
+def _load_industry_map() -> Dict[str, str]:
+    """加载行业映射缓存 (东财行业分类)"""
+    global _industry_cache
+    if _industry_cache is not None:
+        return _industry_cache
+    cache_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "cache", "stock_industry_map.json")
+    if os.path.exists(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            _industry_cache = data.get("map", {})
+            return _industry_cache
+        except Exception as e:
+            logger.warning(f"加载行业映射缓存失败: {e}")
+    return {}
 
 
 def _load_sector_map() -> Dict[str, str]:
-    """全量加载股票→板块映射 (从文件缓存, 内存缓存)"""
+    """全量加载股票→板块映射 (融合实质概念 + 行业兜底)"""
     global _sector_cache
     if _sector_cache is not None and len(_sector_cache) > 0:
         return _sector_cache
     try:
         from stock_ai_system.concept_map_cache import load_concept_map
-        raw = load_concept_map(force_reload=True)
+        raw_concepts = load_concept_map(allow_stale=True)
+        industry_map = _load_industry_map()
+
         _sector_cache = {}
-        for code, concepts in raw.items():
+        all_codes = set(raw_concepts.keys()) | set(industry_map.keys())
+        for code in all_codes:
+            concepts = raw_concepts.get(code, [])
+            chosen_concept = None
             if concepts:
+                for c in concepts:
+                    if c not in JUNK_CONCEPTS:
+                        chosen_concept = c
+                        break
+
+            # 优先级: 实质概念 > 官方行业分类 > 首个概念标签 > 未知板块
+            if chosen_concept:
+                _sector_cache[code] = chosen_concept
+            elif code in industry_map:
+                _sector_cache[code] = industry_map[code]
+            elif concepts:
                 _sector_cache[code] = concepts[0]
-        logger.info(f"板块映射加载完成: {len(_sector_cache)} 只股票")
+            else:
+                _sector_cache[code] = "未知板块"
+
+        logger.info(
+            f"板块映射加载完成: {_sector_cache and len(_sector_cache)} 只股票 "
+            f"(概念源: {len(raw_concepts)}, 行业源: {len(industry_map)})"
+        )
     except Exception as e:
         logger.warning(f"板块映射加载失败: {e}")
         _sector_cache = None
@@ -152,9 +210,17 @@ def _load_sector_map() -> Dict[str, str]:
 
 
 def get_stock_sector(code: str) -> str:
-    """查询个股所属概念板块"""
+    """查询个股所属概念板块（支持可转债识别与行业降级）"""
+    if code.startswith(("11", "12")):
+        return "可转债"
     mapping = _load_sector_map()
-    return mapping.get(code, "未知板块")
+    sector = mapping.get(code)
+    if sector and sector != "未知板块":
+        return sector
+    ind_map = _load_industry_map()
+    if code in ind_map:
+        return ind_map[code]
+    return "未知板块"
 
 
 # ── 核心聚合 ────────────────────────────────────────────────

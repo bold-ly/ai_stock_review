@@ -153,19 +153,20 @@ def save_concept_map(mapping: Dict[str, List[str]]) -> None:
             os.remove(tmp_path)
 
 
-def load_concept_map(force_reload: bool = False) -> Dict[str, List[str]]:
+def load_concept_map(force_reload: bool = False, allow_stale: bool = True) -> Dict[str, List[str]]:
     """
-    从 JSON 文件加载概念映射到内存（仅当天缓存有效）
+    从 JSON 文件加载概念映射到内存
 
     参数:
         force_reload: 是否强制重新从文件加载（忽略内存缓存）
+        allow_stale: 是否允许使用过期的缓存文件作为兜底（默认 True，防止换日/周末导致系统全量失效）
 
     返回:
-        {code: [concept_name, ...]}  或 {} 表示缓存过期/不存在
+        {code: [concept_name, ...]}  或 {} 表示缓存不可用/不存在
     """
     global _memory_cache
 
-    if _memory_cache is not None and not force_reload:
+    if _memory_cache is not None and len(_memory_cache) > 0 and not force_reload:
         return _memory_cache
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -178,11 +179,15 @@ def load_concept_map(force_reload: bool = False) -> Dict[str, List[str]]:
         with open(CACHE_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
         cache_date = data.get("update_date", "")
+        cached_map = data.get("map", {})
+        
         if cache_date != today:
-            logger.info(f"概念映射缓存已过期 ({cache_date} != {today})，将触发重建")
-            return {}
+            logger.info(f"概念映射缓存日期非当天 ({cache_date} != {today})")
+            if not allow_stale:
+                return {}
+            logger.info(f"启用非当天概念映射缓存作为降级热备: {len(cached_map)} 只股票 (缓存日期: {cache_date})")
 
-        _memory_cache = data.get("map", {})
+        _memory_cache = cached_map
         logger.info(f"概念映射加载完成: {len(_memory_cache)} 只股票 (日期: {cache_date})")
         return _memory_cache
     except Exception as e:
