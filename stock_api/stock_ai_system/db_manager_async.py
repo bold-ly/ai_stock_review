@@ -896,6 +896,18 @@ class AsyncDatabaseManager:
                 INDEX idx_call_type (call_type),
                 INDEX idx_status (status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 用户自选股表 ---
+            """CREATE TABLE IF NOT EXISTS user_watchlist (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL COMMENT '用户ID',
+                stock_code VARCHAR(10) NOT NULL COMMENT '6位股票代码',
+                stock_name VARCHAR(50) DEFAULT '' COMMENT '股票名称',
+                group_name VARCHAR(30) DEFAULT '主线核心' COMMENT '分组名称',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_user_stock (user_id, stock_code),
+                INDEX idx_user_id (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -4978,3 +4990,125 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"获取 Token 用量流水明细失败: {e}")
             return {"list": [], "total": 0}
+
+    # ══════════════════════════════════════════════════════════
+    #  用户自选股与个股诊断查询
+    # ══════════════════════════════════════════════════════════
+
+    async def get_user_watchlist(self, user_id: int) -> list:
+        """获取指定用户的自选股列表（仅返回该 user_id 所属记录）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT id, user_id, stock_code, stock_name, group_name, created_at "
+                        "FROM user_watchlist WHERE user_id = %s ORDER BY id DESC",
+                        (user_id,),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [
+                {
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "code": r["stock_code"],
+                    "name": r["stock_name"] or "",
+                    "groupName": r["group_name"] or "主线核心",
+                    "createdAt": str(r["created_at"]) if r.get("created_at") else "",
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.error(f"查询用户自选股失败: {e}")
+            return []
+
+    async def add_user_watchlist(
+        self, user_id: int, stock_code: str, stock_name: str = "", group_name: str = "主线核心"
+    ) -> bool:
+        """新增或更新用户自选股"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO user_watchlist (user_id, stock_code, stock_name, group_name)
+                           VALUES (%s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             stock_name = IF(VALUES(stock_name) != '', VALUES(stock_name), stock_name),
+                             group_name = VALUES(group_name)""",
+                        (user_id, stock_code, stock_name, group_name),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"添加自选股失败: {e}")
+            return False
+
+    async def remove_user_watchlist(self, user_id: int, stock_code: str) -> bool:
+        """删除用户自选股（严格校验 user_id 防越权）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "DELETE FROM user_watchlist WHERE user_id = %s AND stock_code = %s",
+                        (user_id, stock_code),
+                    )
+                    affected = cursor.rowcount
+                await conn.commit()
+            return affected > 0
+        except Exception as e:
+            logger.error(f"删除自选股失败: {e}")
+            return False
+
+    async def update_user_watchlist_group(
+        self, user_id: int, stock_code: str, group_name: str
+    ) -> bool:
+        """更新自选股分组（严格校验 user_id 防越权）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "UPDATE user_watchlist SET group_name = %s WHERE user_id = %s AND stock_code = %s",
+                        (group_name, user_id, stock_code),
+                    )
+                    affected = cursor.rowcount
+                await conn.commit()
+            return affected > 0
+        except Exception as e:
+            logger.error(f"更新自选股分组失败: {e}")
+            return False
+
+    async def get_stock_recent_lhb(self, stock_code: str, days: int = 10) -> list:
+        """查询某只个股近 N 天的龙虎榜明细记录"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT trade_date, code, name, net_buy_amount, buy_amount,
+                                  sell_amount, reason, buy_seats, sell_seats
+                           FROM lhb_detail
+                           WHERE code = %s AND trade_date >= DATE_SUB(CURDATE(), INTERVAL %s DAY)
+                           ORDER BY trade_date DESC LIMIT 20""",
+                        (stock_code, days),
+                    )
+                    rows = await cursor.fetchall() or []
+            result = []
+            for r in rows:
+                buy_seats = r.get("buy_seats")
+                if isinstance(buy_seats, str):
+                    try:
+                        buy_seats = json.loads(buy_seats)
+                    except Exception:
+                        buy_seats = []
+                result.append({
+                    "tradeDate": str(r["trade_date"]),
+                    "code": r["code"],
+                    "name": r["name"],
+                    "netBuyAmount": float(r["net_buy_amount"] or 0),
+                    "buyAmount": float(r["buy_amount"] or 0),
+                    "sellAmount": float(r["sell_amount"] or 0),
+                    "reason": r.get("reason") or "",
+                    "buySeats": buy_seats if isinstance(buy_seats, list) else [],
+                })
+            return result
+        except Exception as e:
+            logger.error(f"查询个股近{days}日龙虎榜失败: {e}")
+            return []

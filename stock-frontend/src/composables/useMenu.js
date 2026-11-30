@@ -5,7 +5,7 @@ import {
   Histogram, DataAnalysis, Refresh, DataLine, Sunrise, Aim, Connection,
   CollectionTag, Files, Rank, Odometer, Switch, Watch, Lightning,
   Avatar, Sunny, MagicStick, Link, Top, Bell, Monitor, UserFilled,
-  Lock, Search, Warning, PieChart, ChatDotRound
+  Lock, Search, Warning, PieChart, ChatDotRound, Star
 } from '@element-plus/icons-vue'
 
 const iconMap = {
@@ -14,11 +14,12 @@ const iconMap = {
   Histogram, DataAnalysis, Refresh, DataLine, Sunrise, Aim, Connection,
   CollectionTag, Files, Rank, Odometer, Switch, Watch, Lightning,
   Avatar, Sunny, MagicStick, Link, Top, Bell, Monitor, UserFilled,
-  Lock, Search, Warning, PieChart, ChatDotRound
+  Lock, Search, Warning, PieChart, ChatDotRound, Star
 }
 
 const menuConfig = [
   { id: 'home', label: '首页', path: '/dashboard', icon: 'Platform' },
+  { id: 'watchlist', label: '自选', path: '/watchlist', icon: 'Star' },
   { id: 'macro-data', label: '宏观', path: '/macro-data', icon: 'Compass' },
   {
     id: 'news', label: '新闻', icon: 'Notification', children: [
