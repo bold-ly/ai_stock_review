@@ -2,7 +2,7 @@
 核心龙头API路由
 """
 from fastapi import APIRouter, HTTPException, Query, Depends
-from api.dependencies import require_vip
+from api.dependencies import get_current_user, require_vip
 from typing import Optional
 from models.common import BaseResponse
 from services.core_leader_service import CoreLeaderService
@@ -11,7 +11,7 @@ router = APIRouter()
 core_leader_service = CoreLeaderService()
 
 
-@router.get("/analysis", response_model=BaseResponse)
+@router.get("/analysis", response_model=BaseResponse, dependencies=[Depends(get_current_user)])
 async def get_core_leader_analysis(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),

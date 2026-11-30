@@ -1,8 +1,9 @@
 """
 市场情绪API路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional
+from api.dependencies import resolve_force_refresh
 from models.common import BaseResponse
 from models.sentiment import MarketSentiment, SentimentSummary, TimeseriesItem
 from services.sentiment_service import SentimentService
@@ -44,7 +45,7 @@ async def get_sentiment_info():
 @router.get("/market", response_model=BaseResponse)
 async def get_market_sentiment(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
-    force_refresh: bool = Query(False, description="是否强制刷新数据"),
+    force_refresh: bool = Depends(resolve_force_refresh),
     trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)")
 ):
     """获取完整市场情绪数据"""
@@ -112,7 +113,7 @@ async def get_market_sentiment(
 @router.get("/summary", response_model=BaseResponse)
 async def get_sentiment_summary(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
-    force_refresh: bool = Query(False, description="是否强制刷新数据")
+    force_refresh: bool = Depends(resolve_force_refresh)
 ):
     """获取市场情绪摘要"""
     try:

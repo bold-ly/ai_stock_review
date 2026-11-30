@@ -4,9 +4,10 @@
 """
 import sys
 import os
+import asyncio
 import logging
 from datetime import datetime, date, timedelta
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
 from collections import defaultdict
 
 current_dir = os.path.dirname(__file__)
@@ -20,6 +21,40 @@ logger = logging.getLogger(__name__)
 
 class SectorLimitUpService:
     """板块涨停聚合分析服务"""
+
+    # 类级别指纹缓存与单飞锁（跨请求/定时任务共享，避免并发重复聚合）
+    _last_fingerprint: Dict[date, Tuple[int, int, float]] = {}
+    _build_locks: Dict[date, asyncio.Lock] = {}
+
+    @classmethod
+    def _get_build_lock(cls, target_date: date) -> asyncio.Lock:
+        lock = cls._build_locks.get(target_date)
+        if lock is None:
+            lock = asyncio.Lock()
+            cls._build_locks[target_date] = lock
+        return lock
+
+    @staticmethod
+    def _get_concept_map_mtime() -> float:
+        """获取概念映射缓存文件的最后修改时间"""
+        try:
+            from stock_ai_system.concept_map_cache import CACHE_FILE
+            return os.path.getmtime(CACHE_FILE) if os.path.exists(CACHE_FILE) else 0.0
+        except Exception:
+            return 0.0
+
+    async def _compute_fingerprint(self, target_date: date) -> Tuple[int, int, float]:
+        """
+        计算影响板块涨停聚合结果的轻量数据指纹：
+        (涨停股数量, 涨停股代码集合哈希, concept_map 文件 mtime)
+        """
+        limit_up_stocks = await self.db_manager.get_limit_up_stocks(trade_date=target_date)
+        zt_codes = frozenset(
+            str(s.get("code", "")).strip()
+            for s in (limit_up_stocks or [])
+            if str(s.get("code", "")).strip()
+        )
+        return (len(zt_codes), hash(zt_codes), self._get_concept_map_mtime())
 
     @staticmethod
     def _get_trading_days_ending(end: date, count: int) -> List[str]:
@@ -159,9 +194,16 @@ class SectorLimitUpService:
 
         # 6. 入库
         if result_items:
-            await self.db_manager.save_sector_limit_up_analysis(
+            saved = await self.db_manager.save_sector_limit_up_analysis(
                 items=result_items, trade_date=target_date
             )
+            if saved:
+                zt_codes = frozenset(zt_lookup.keys())
+                self._last_fingerprint[target_date] = (
+                    len(zt_codes),
+                    hash(zt_codes),
+                    self._get_concept_map_mtime(),
+                )
 
         logger.info(f"[SectorLimitUp] 聚合完成: {len(result_items)} 个板块 "
                     f"(有涨停: {sum(1 for i in result_items if i['limit_up_count'] > 0)})")
@@ -188,19 +230,40 @@ class SectorLimitUpService:
             trade_date=target_date, order_by=order_by, limit=200
         )
 
-        if items:
+        # 轻量一致性校验：当日数据若缓存缺失，或 limit_up_stocks / concept_map 已更新，触发单飞重算
+        is_today = (target_date == date.today())
+        need_rebuild = not items
+        if items and is_today:
+            current_fp = await self._compute_fingerprint(target_date)
+            if self._last_fingerprint.get(target_date) != current_fp:
+                need_rebuild = True
+                logger.info(
+                    f"[SectorLimitUp] 检测到 {target_date} 涨停池或概念映射已变更，触发一致性重算..."
+                )
+
+        if not need_rebuild:
             source = "database"
         else:
-            # 缓存未命中 → 实时构建
-            logger.info(f"[SectorLimitUp] {target_date} 缓存未命中，实时构建...")
-            build_result = await self.build_analysis(target_date=target_date)
-            if build_result.get("success"):
-                items = await self.db_manager.get_sector_limit_up_analysis(
-                    trade_date=target_date, order_by=order_by, limit=200
-                )
-                source = "实时计算"
-            else:
-                source = "empty"
+            lock = self._get_build_lock(target_date)
+            async with lock:
+                # 双重检查：若并发等待期间已有其他协程完成重算，直接读库
+                recheck_fp = await self._compute_fingerprint(target_date) if is_today else None
+                if items and is_today and self._last_fingerprint.get(target_date) == recheck_fp:
+                    items = await self.db_manager.get_sector_limit_up_analysis(
+                        trade_date=target_date, order_by=order_by, limit=200
+                    )
+                    source = "database"
+                else:
+                    logger.info(f"[SectorLimitUp] {target_date} 开始实时构建聚合数据...")
+                    build_result = await self.build_analysis(target_date=target_date)
+                    if build_result.get("success"):
+                        items = await self.db_manager.get_sector_limit_up_analysis(
+                            trade_date=target_date, order_by=order_by, limit=200
+                        )
+                        source = "实时计算"
+                    else:
+                        # 真实性兜底：若上游板块行情/快照暂不可用，保留已有真实 DB 数据，不伪造也不覆盖为空
+                        source = "database" if items else "empty"
 
         # 只返回有涨停股的板块
         filtered = [i for i in items if i["limit_up_count"] > 0]

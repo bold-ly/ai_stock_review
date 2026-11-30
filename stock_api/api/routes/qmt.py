@@ -2,15 +2,16 @@
 """
 QMT 数据API路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional, List
 from datetime import date, datetime
 
+from api.dependencies import get_current_user
 from models.intraday import IntradayDataResponse
 from models.common import BaseResponse
 from services.qmt_service import QMTService
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 qmt_service = QMTService()
 
 

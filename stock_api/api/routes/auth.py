@@ -16,21 +16,25 @@ from models.user import (
     SmsSendRequest, SmsLoginRequest
 )
 from services.auth_service import AuthService
+from core.config import settings
 from core.security import decode_access_token
 from core.limiter import limiter
 
 def get_client_ip(request: Request) -> str:
-    x_forwarded_for = request.headers.get("X-Forwarded-For")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
-    return request.client.host if request.client else "127.0.0.1"
+    """仅当请求来自受信任的反向代理时，才采信 X-Forwarded-For，防止伪造 IP 绕过限流"""
+    direct_ip = request.client.host if request.client else "127.0.0.1"
+    if direct_ip in settings.TRUSTED_PROXY_IPS:
+        x_forwarded_for = request.headers.get("X-Forwarded-For")
+        if x_forwarded_for:
+            return x_forwarded_for.split(",")[0].strip()
+    return direct_ip
 
 router = APIRouter()
 auth_service = AuthService()
 _bearer = HTTPBearer()
 
 
-from api.dependencies import get_current_user as _get_current_user
+from api.dependencies import get_current_user as _get_current_user, get_current_admin_user
 
 # ── 认证端点 ──────────────────────────────────────────────
 
@@ -246,10 +250,8 @@ async def redeem_cdk(
 @router.post("/admin/generate-cdk", response_model=BaseResponse)
 async def admin_generate_cdk(
     req: __import__('models.user').user.CdkGenerateRequest,
-    current_user: dict = Depends(_get_current_user)
+    admin_user: dict = Depends(get_current_admin_user)
 ):
     """管理员批量生成卡密"""
-    if not current_user.get("is_admin") and current_user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="需要管理员权限")
     result = await auth_service.generate_cdks(req.count, req.vip_level, req.duration_days)
     return BaseResponse(success=True, message="生成成功", data=result["data"])

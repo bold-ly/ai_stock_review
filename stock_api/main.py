@@ -32,6 +32,7 @@ from api.routes import websocket as ws_route
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
+from core.auth_middleware import GlobalAuthMiddleware
 from core.limiter import limiter
 from models.common import BaseResponse
 from datetime import datetime
@@ -245,8 +246,9 @@ app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="股票AI系统API接口",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if settings.DEBUG else None,
+    redoc_url="/redoc" if settings.DEBUG else None,
+    openapi_url="/openapi.json" if settings.DEBUG else None,
     lifespan=lifespan,
 )
 
@@ -254,6 +256,8 @@ app = FastAPI(
 os.makedirs("uploads/avatars", exist_ok=True)
 app.mount("/api/v1/uploads", StaticFiles(directory="uploads"), name="uploads")
 
+# 全局默认拒绝鉴权中间件（置于 CORSMiddleware 内层，确保 401 响应仍携带 CORS 头）
+app.add_middleware(GlobalAuthMiddleware)
 
 # 添加日志中间件
 app.add_middleware(LoggingMiddleware)

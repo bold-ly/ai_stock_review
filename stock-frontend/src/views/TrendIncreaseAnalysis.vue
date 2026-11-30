@@ -116,8 +116,8 @@
     </div>
 
     <!-- 个股详情弹窗 -->
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="800px" destroy-on-close>
-      <el-table :data="dialogData" border stripe v-loading="dialogLoading">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="840px" destroy-on-close>
+      <el-table :data="pagedDialogData" border stripe max-height="520" v-loading="dialogLoading">
         <el-table-column prop="code" label="股票代码" align="center" width="100">
           <template #default="{ row }">
             <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none;">{{ row.code }}</a>
@@ -148,10 +148,13 @@
       </el-table>
       <div class="dialog-pagination">
         <el-pagination
+          v-model:current-page="dialogPage"
+          v-model:page-size="dialogPageSize"
+          :page-sizes="[10, 20, 50, 100]"
           background
-          layout="total"
+          layout="total, sizes, prev, pager, next"
           :total="dialogData.length"
-          :page-size="50"
+          @size-change="dialogPage = 1"
         />
       </div>
     </el-dialog>
@@ -160,7 +163,7 @@
 
 <script setup>
 import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, onMounted, nextTick, shallowRef, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, onMounted, nextTick, shallowRef, onBeforeUnmount, watch } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
@@ -189,6 +192,12 @@ const dialogVisible = ref(false)
 const dialogLoading = ref(false)
 const dialogTitle = ref('')
 const dialogData = ref([])
+const dialogPage = ref(1)
+const dialogPageSize = ref(10)
+const pagedDialogData = computed(() => {
+  const start = (dialogPage.value - 1) * dialogPageSize.value
+  return dialogData.value.slice(start, start + dialogPageSize.value)
+})
 
 // 曲线图
 const curveKeyword = ref('')
@@ -278,6 +287,8 @@ function getIncreaseClass(val) {
 // ===== 弹窗 =====
 const openDetailsDialog = async (row) => {
   dialogTitle.value = `${row._sectorName} - 涨停个股详情 (共${row.limitUpCount}只)`
+  dialogPage.value = 1
+  dialogData.value = []
   dialogVisible.value = true
   dialogLoading.value = true
   try {

@@ -98,7 +98,7 @@ import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 import AutoRefreshControl from '@/components/AutoRefreshControl.vue'
 import LoginModal from '@/components/LoginModal.vue'
-import axios from 'axios'
+import request from '@/utils/request'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
@@ -206,11 +206,18 @@ const handleIndicesWheel = (event) => {
 }
 
 const fetchIndices = async () => {
+  if (!userStore.token && !localStorage.getItem('auth_token')) {
+    return
+  }
   try {
-    const res = await axios.get('/api/v1/sh-index/topbar-indices')
-    if (res.data && res.data.success && Array.isArray(res.data.data)) {
+    const res = await request({
+      url: '/api/v1/sh-index/topbar-indices',
+      method: 'get',
+      _silent: true,
+    })
+    if (res && res.success && Array.isArray(res.data)) {
       // 过滤隐藏微盘股指标（防御旧缓存与接口返回污染）
-      indicesData.value = res.data.data.filter(item => item && item.name !== '微盘股')
+      indicesData.value = res.data.filter(item => item && item.name !== '微盘股')
     }
   } catch (error) {
     console.error('获取顶部导航指数失败:', error)

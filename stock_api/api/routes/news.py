@@ -10,7 +10,7 @@ from api.routes.auth import _get_current_user
 from api.dependencies import require_vip
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(_get_current_user)])
 news_service = NewsService()
 
 

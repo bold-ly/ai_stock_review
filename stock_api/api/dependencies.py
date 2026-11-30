@@ -1,4 +1,5 @@
-from fastapi import Depends, HTTPException, status
+from typing import Optional
+from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from core.security import decode_access_token
 from services.auth_service import AuthService
@@ -56,3 +57,45 @@ def require_vip(required_level: int):
             )
         return effective_vip
     return vip_checker
+
+
+def is_admin_user(user: Optional[dict]) -> bool:
+    """判断用户是否具备管理员权限"""
+    if not user:
+        return False
+    return bool(user.get("is_admin")) or user.get("role") == "admin"
+
+
+async def get_current_admin_user(current_user: dict = Depends(get_current_user)) -> dict:
+    """路由层依赖：获取当前登录的管理员用户，非管理员返回 403"""
+    if not is_admin_user(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="无权限访问后台管理系统",
+        )
+    return current_user
+
+
+async def resolve_force_refresh(
+    request: Request,
+    force_refresh: bool = Query(False, description="是否强制刷新数据"),
+) -> bool:
+    """
+    管控 force_refresh 参数：仅管理员允许穿透缓存强制刷新，
+    普通登录用户或匿名用户传入 force_refresh=True 时自动降级为 False（走缓存）。
+    """
+    if not force_refresh:
+        return False
+
+    user = getattr(request.state, "current_user", None)
+    if user is None:
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            payload = decode_access_token(auth_header[7:].strip())
+            username = payload.get("sub") if payload else None
+            if username:
+                user = await auth_service.get_current_user(username)
+                if user and user.get("session_id") and payload.get("session_id") != user.get("session_id"):
+                    user = None
+
+    return is_admin_user(user)

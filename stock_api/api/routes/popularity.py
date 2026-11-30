@@ -1,7 +1,8 @@
 """
 人气排行榜API路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
+from api.dependencies import get_current_admin_user, resolve_force_refresh
 from services.popularity_service import PopularityService
 from models.common import BaseResponse
 
@@ -29,7 +30,7 @@ async def get_popularity_info():
 
 @router.get("/all", response_model=BaseResponse)
 async def get_all_popularity_rank(
-    force_refresh: bool = Query(False, description="是否强制刷新（实时抓取）"),
+    force_refresh: bool = Depends(resolve_force_refresh),
 ):
     """获取双平台人气排行榜汇总数据"""
     try:
@@ -63,7 +64,7 @@ async def get_all_popularity_rank(
 
 @router.get("/eastmoney", response_model=BaseResponse)
 async def get_eastmoney_rank(
-    force_refresh: bool = Query(False, description="是否强制刷新"),
+    force_refresh: bool = Depends(resolve_force_refresh),
 ):
     """获取东方财富人气榜 Top100"""
     try:
@@ -89,7 +90,7 @@ async def get_eastmoney_rank(
 
 @router.get("/tonghuashun", response_model=BaseResponse)
 async def get_tonghuashun_rank(
-    force_refresh: bool = Query(False, description="是否强制刷新"),
+    force_refresh: bool = Depends(resolve_force_refresh),
 ):
     """获取同花顺人气榜 Top100"""
     try:
@@ -116,6 +117,7 @@ async def get_tonghuashun_rank(
 @router.post("/build-concept-map", response_model=BaseResponse)
 async def build_concept_map(
     max_concepts: int = Query(150, description="最多扫描的概念数", ge=50, le=400),
+    admin_user: dict = Depends(get_current_admin_user),
 ):
     """
     构建概念板块映射缓存

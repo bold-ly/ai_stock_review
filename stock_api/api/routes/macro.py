@@ -1,8 +1,9 @@
 """
 宏观数据 API（P0）
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from api.dependencies import get_current_admin_user
 from models.common import BaseResponse
 from services.macro_service import macro_service
 
@@ -58,6 +59,7 @@ async def get_macro_series(
 async def sync_macro_data(
     force: bool = Query(True, description="是否强制全量同步"),
     background: bool = Query(False, description="是否后台异步同步（推荐，不阻塞页面）"),
+    admin_user: dict = Depends(get_current_admin_user),
 ):
     try:
         if background:

@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     # CORS配置
     ALLOWED_ORIGINS: List[str] = ["*"]
 
+    # 受信任的反向代理 IP（仅来自这些 IP 的请求才采信 X-Forwarded-For）
+    TRUSTED_PROXY_IPS: List[str] = ["127.0.0.1", "::1"]
+
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> Union[List[str], str]:

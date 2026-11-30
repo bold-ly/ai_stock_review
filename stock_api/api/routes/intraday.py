@@ -1,10 +1,11 @@
 """
 分时数据API路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import Optional, List
 from datetime import date, datetime
 
+from api.dependencies import get_current_user
 from models.intraday import (
     IntradayRequest, IntradayDataResponse, 
     BatchIntradayRequest, BatchIntradayResponse
@@ -13,7 +14,7 @@ from models.common import BaseResponse, ErrorResponse
 from services.intraday_service import IntradayService
 from services.qmt_service import QMTService
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 intraday_service = IntradayService()
 qmt_service = QMTService()
 

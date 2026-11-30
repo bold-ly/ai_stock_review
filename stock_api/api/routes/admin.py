@@ -2,27 +2,15 @@
 后台管理 API 路由
 提供数据概览、用户日志查询等功能
 """
-from fastapi import APIRouter, HTTPException, Depends, Query, status
+from fastapi import APIRouter, Depends, Query
 from models.common import BaseResponse
-from api.routes.auth import _get_current_user
+from api.dependencies import get_current_admin_user
 
 # 导入抽离出的业务服务与模型
 from models.admin import CreateAdminUserReq, UpdateAdminUserReq
 from services.admin_service import AdminService
 
 router = APIRouter()
-
-# ── 权限依赖 ──────────────────────────────────────────────
-
-async def get_current_admin_user(current_user: dict = Depends(_get_current_user)):
-    """获取当前登录的管理员用户"""
-    # 按照需求，以 is_admin == 1 优先
-    if not current_user.get("is_admin"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="无权限访问后台管理系统"
-        )
-    return current_user
 
 
 # ── 后台端点 ──────────────────────────────────────────────

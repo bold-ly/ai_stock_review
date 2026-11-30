@@ -1,16 +1,43 @@
 """
 成交额API路由
 """
-from fastapi import APIRouter, HTTPException, Query
+import logging
+from datetime import date, datetime
 from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from api.dependencies import resolve_force_refresh
 from models.common import BaseResponse
 from models.volume import MarketVolumeResponse, VolumeData, FundsData, VolumeTrendItem
 from services.volume_service import VolumeService
 from services.qmt_market_service import qmt_market_service
 
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter()
 volume_service = VolumeService()
+
+
+def _as_float(value, default=0.0) -> float:
+    if value is None or value == "":
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _as_trade_date(value) -> str:
+    """库里的 trade_date 是 date，响应模型要求 YYYY-MM-DD 字符串。"""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)[:10]
 
 
 @router.get("/", response_model=BaseResponse)
@@ -37,7 +64,7 @@ async def get_volume_info():
 async def get_market_data(
     trade_date: Optional[str] = Query(None, description="交易日期(YYYY-MM-DD)"),
     days: int = Query(30, description="趋势数据天数", ge=1, le=120),
-    force_refresh: bool = Query(False, description="是否强制刷新数据")
+    force_refresh: bool = Depends(resolve_force_refresh)
 ):
     """获取完整市场成交额和资金流向数据"""
     try:
@@ -134,7 +161,7 @@ async def get_market_data(
 
 @router.get("/volume", response_model=BaseResponse)
 async def get_market_volume(
-    force_refresh: bool = Query(False, description="是否强制刷新数据")
+    force_refresh: bool = Depends(resolve_force_refresh)
 ):
     """获取市场成交额数据"""
     try:
@@ -143,13 +170,13 @@ async def get_market_volume(
             raise HTTPException(status_code=500, detail="获取成交额数据失败")
         
         volume_data = VolumeData(
-            sh_volume=data.get('sh_volume', 0),
-            sz_volume=data.get('sz_volume', 0),
-            total_volume=data.get('total_volume', 0),
-            yesterday_volume=data.get('yesterday_volume', 0),
-            volume_change=data.get('volume_change', 0),
-            volume_change_pct=data.get('volume_change_pct', 0),
-            trade_date=data.get('trade_date', data.get('date', ''))
+            sh_volume=_as_float(data.get('sh_volume')),
+            sz_volume=_as_float(data.get('sz_volume')),
+            total_volume=_as_float(data.get('total_volume')),
+            yesterday_volume=_as_float(data.get('yesterday_volume')),
+            volume_change=_as_float(data.get('volume_change')),
+            volume_change_pct=_as_float(data.get('volume_change_pct')),
+            trade_date=_as_trade_date(data.get('trade_date', data.get('date', '')))
         )
         
         return BaseResponse(
@@ -157,8 +184,11 @@ async def get_market_volume(
             message="获取成交额数据成功",
             data=volume_data.dict()
         )
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
+        logger.exception("获取成交额数据失败")
         raise HTTPException(status_code=500, detail=f"获取成交额数据失败: {str(e)}")
 
 

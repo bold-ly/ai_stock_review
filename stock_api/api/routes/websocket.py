@@ -10,7 +10,9 @@ import json
 import logging
 import uuid
 from typing import Optional, Set
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, Query, status
+from api.dependencies import auth_service, get_current_admin_user
+from core.security import decode_access_token
 from core.websocket_manager import ws_manager
 
 logger = logging.getLogger(__name__)
@@ -29,17 +31,46 @@ ALLOWED_CHANNELS: Set[str] = {
 MAX_SUBSCRIBE_PER_CLIENT = 20
 
 
+async def _reject_websocket(websocket: WebSocket, reason: str) -> None:
+    """先完成握手再以 1008 关闭。未 accept 就 close 时，浏览器只能看到 1006，前端会当成断线一直重连。拒绝的连接不进入在线表。"""
+    try:
+        await websocket.accept()
+    except Exception:
+        return
+    try:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=reason)
+    except Exception:
+        logger.debug("WebSocket 拒绝时连接已断开: %s", reason)
+
+
 @router.websocket("/ws/market")
 async def market_websocket_endpoint(
         websocket: WebSocket,
         client_id: Optional[str] = Query(None, description="客户端唯一标识（未传则自动生成）"),
-        token: Optional[str] = Query(None, description="用户鉴权 Token（可选）")
+        token: Optional[str] = Query(None, description="用户鉴权 Token（必填）")
 ):
     """
     行情推送全双工长连接通道
-    接入地址: ws://<host>:<port>/api/v1/ws/market?client_id=xxx
+    接入地址: ws://<host>:<port>/api/v1/ws/market?client_id=xxx&token=xxx
     """
-    assigned_client_id = client_id or f"anon_{uuid.uuid4().hex[:8]}"
+    payload = decode_access_token(token) if token else None
+    username = payload.get("sub") if payload else None
+    if not username:
+        await _reject_websocket(websocket, "未提供有效的身份认证令牌")
+        return
+
+    user = await auth_service.get_current_user(username)
+    if not user:
+        await _reject_websocket(websocket, "用户不存在或已被删除")
+        return
+
+    token_session_id = payload.get("session_id")
+    db_session_id = user.get("session_id")
+    if db_session_id and token_session_id != db_session_id:
+        await _reject_websocket(websocket, "您的账号已在其他设备登录")
+        return
+
+    assigned_client_id = client_id or f"user_{user.get('id', uuid.uuid4().hex[:8])}"
 
     try:
         # 1. 握手并在账本登记（移入 try...finally 确保任何早期异常都能执行清理）
@@ -149,7 +180,7 @@ async def market_websocket_endpoint(
 
 
 @router.get("/ws/status")
-async def get_websocket_status():
+async def get_websocket_status(admin_user: dict = Depends(get_current_admin_user)):
     """查看当前 WebSocket 在线总人数与各频道订阅情况（监控排查用）"""
     return {
         "success": True,
