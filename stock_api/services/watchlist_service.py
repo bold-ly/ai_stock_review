@@ -314,8 +314,8 @@ class WatchlistService:
             "lhb": lhb_list,
         }
 
-    async def generate_ai_diagnosis(self, user: dict, code: str) -> Dict[str, Any]:
-        """生成 AI 一键大白话体检（含 30 分钟缓存与每日配额控制）"""
+    async def _prepare_ai_diagnosis_context(self, user: dict, code: str) -> Dict[str, Any]:
+        """校验代码、缓存、VIP每日配额并组装 AI 体检提示词"""
         clean_code = str(code or "").strip()
         if not _is_valid_stock_code(clean_code):
             return {"success": False, "status_code": 400, "message": "股票代码格式不正确"}
@@ -324,7 +324,7 @@ class WatchlistService:
         cache_key = f"stock_ai_diag_{clean_code}_{today_str}"
         cached = dashboard_cache.get(cache_key)
         if cached is not None:
-            return {"success": True, "data": {**cached, "fromCache": True}}
+            return {"success": True, "cached": cached, "code": clean_code}
 
         user_id = int(user["id"])
         effective_vip = await VipService.calculate_effective_vip_level(user)
@@ -354,13 +354,36 @@ class WatchlistService:
         )
         prompt = (
             "你是一位面向普通A股股民的投顾助手，请用通俗易懂的大白话（禁止堆砌晦涩术语），"
-            "根据以下客观数据输出 150 字以内的个股体检结论，包含【核心看点】和【风险提示】两部分：\n"
+            "根据以下客观数据输出 150 字以内的个股体检结论。\n"
+            "排版要求：使用规范的 Markdown 格式，标题和加粗标签内部不要留多余空格，严格按以下三段输出：\n"
+            f"### {diag['name']}（{diag['code']}）个股体检结论\n"
+            "**核心看点**：...\n\n"
+            "**风险提示**：...\n\n"
+            "客观数据如下：\n"
             f"- 股票：{diag['name']}（{diag['code']}），最新价 {diag['price']}，涨跌幅 {diag['changePct']}%\n"
             f"- 连板/涨停状态：{diag['boardTag'] or '未涨停'}\n"
             f"- 所属概念：{', '.join(diag['concepts']) or '暂无'}\n"
             f"- 异动监控：{diag['anomaly']['title']}\n"
             f"- 龙虎榜资金：{lhb_desc}\n"
         )
+        return {
+            "success": True,
+            "cached": None,
+            "code": clean_code,
+            "cache_key": cache_key,
+            "usage_key": usage_key,
+            "used": used,
+            "operator": str(user.get("username", "user")),
+            "prompt": prompt,
+        }
+
+    async def generate_ai_diagnosis(self, user: dict, code: str) -> Dict[str, Any]:
+        """生成 AI 一键大白话体检（含 30 分钟缓存与每日配额控制）"""
+        ctx = await self._prepare_ai_diagnosis_context(user, code)
+        if not ctx["success"]:
+            return ctx
+        if ctx["cached"] is not None:
+            return {"success": True, "data": {**ctx["cached"], "fromCache": True}}
 
         start_t = time.perf_counter()
         try:
@@ -370,14 +393,14 @@ class WatchlistService:
                     headers=self.llm.headers,
                     json={
                         "model": self.llm.model,
-                        "messages": [{"role": "user", "content": prompt}],
+                        "messages": [{"role": "user", "content": ctx["prompt"]}],
                         "temperature": 0.4,
                     },
                 )
                 resp.raise_for_status()
                 res_json = resp.json()
         except Exception as e:
-            logger.error(f"AI 个股体检调用失败 ({clean_code}): {e}")
+            logger.error(f"AI 个股体检调用失败 ({ctx['code']}): {e}")
             return {"success": False, "status_code": 500, "message": "AI 体检服务暂时繁忙，请稍后再试"}
 
         duration_ms = int((time.perf_counter() - start_t) * 1000)
@@ -389,7 +412,7 @@ class WatchlistService:
                 completion_tokens=usage.get("completion_tokens") or 0,
                 total_tokens=usage.get("total_tokens") or 0,
                 duration_ms=duration_ms,
-                operator=str(user.get("username", "user")),
+                operator=ctx["operator"],
                 status="success",
             )
         )
@@ -398,15 +421,109 @@ class WatchlistService:
         if not content:
             return {"success": False, "status_code": 500, "message": "AI 未返回有效诊断内容"}
 
-        self._daily_ai_usage[usage_key] = used + 1
+        self._daily_ai_usage[ctx["usage_key"]] = ctx["used"] + 1
         result_payload = {
-            "code": clean_code,
+            "code": ctx["code"],
             "summary": content,
             "generatedAt": datetime.now().strftime("%H:%M:%S"),
             "fromCache": False,
         }
-        dashboard_cache.set(cache_key, result_payload, ttl_seconds=1800)
+        dashboard_cache.set(ctx["cache_key"], result_payload, ttl_seconds=1800)
         return {"success": True, "data": result_payload}
+
+    async def stream_ai_diagnosis_events(self, ctx: Dict[str, Any]):
+        """以 SSE 事件流输出 AI 个股体检内容，结束后记录 Token 消耗与 30 分钟缓存"""
+        import json as _json
+
+        def _sse(payload: Dict[str, Any]) -> str:
+            return f"data: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        if ctx.get("cached") is not None:
+            cached = ctx["cached"]
+            yield _sse({"type": "delta", "content": cached["summary"]})
+            yield _sse({
+                "type": "done",
+                "code": ctx["code"],
+                "generatedAt": cached["generatedAt"],
+                "fromCache": True,
+            })
+            return
+
+        start_t = time.perf_counter()
+        chunks: List[str] = []
+        usage: Dict[str, Any] = {}
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                async with client.stream(
+                    "POST",
+                    f"{self.llm.base_url}/chat/completions",
+                    headers=self.llm.headers,
+                    json={
+                        "model": self.llm.model,
+                        "messages": [{"role": "user", "content": ctx["prompt"]}],
+                        "temperature": 0.4,
+                        "stream": True,
+                        "stream_options": {"include_usage": True},
+                    },
+                ) as resp:
+                    resp.raise_for_status()
+                    async for raw_line in resp.aiter_lines():
+                        line = (raw_line or "").strip()
+                        if not line or not line.startswith("data:"):
+                            continue
+                        data_str = line[5:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        try:
+                            evt = _json.loads(data_str)
+                        except Exception:
+                            continue
+                        if evt.get("usage"):
+                            usage = evt["usage"]
+                        choices = evt.get("choices") or []
+                        if choices:
+                            delta = (choices[0].get("delta") or {}).get("content") or ""
+                            if delta:
+                                chunks.append(delta)
+                                yield _sse({"type": "delta", "content": delta})
+        except Exception as e:
+            logger.error(f"AI 个股体检流式调用失败 ({ctx['code']}): {e}")
+            yield _sse({"type": "error", "message": "AI 体检服务暂时繁忙，请稍后再试"})
+            return
+
+        content = "".join(chunks).strip()
+        if not content:
+            yield _sse({"type": "error", "message": "AI 未返回有效诊断内容"})
+            return
+
+        duration_ms = int((time.perf_counter() - start_t) * 1000)
+        asyncio.create_task(
+            self.llm._async_record_usage(
+                call_type="stock_diagnosis",
+                prompt_tokens=usage.get("prompt_tokens") or 0,
+                completion_tokens=usage.get("completion_tokens") or 0,
+                total_tokens=usage.get("total_tokens") or 0,
+                duration_ms=duration_ms,
+                operator=ctx["operator"],
+                status="success",
+            )
+        )
+
+        self._daily_ai_usage[ctx["usage_key"]] = ctx["used"] + 1
+        generated_at = datetime.now().strftime("%H:%M:%S")
+        result_payload = {
+            "code": ctx["code"],
+            "summary": content,
+            "generatedAt": generated_at,
+            "fromCache": False,
+        }
+        dashboard_cache.set(ctx["cache_key"], result_payload, ttl_seconds=1800)
+        yield _sse({
+            "type": "done",
+            "code": ctx["code"],
+            "generatedAt": generated_at,
+            "fromCache": False,
+        })
 
 
 watchlist_service = WatchlistService()

@@ -163,6 +163,14 @@ class TestWatchlistAndDiagnosis(unittest.TestCase):
             r_quota_exceeded = self.client.post("/api/v1/stock/600099/ai-diagnosis", headers={"Authorization": f"Bearer {self.token_a}"})
             self.assertEqual(r_quota_exceeded.status_code, 403)
 
+            # 3. 命中缓存的股票走 SSE 流式接口 -> 立即返回 delta + done 且不扣配额
+            with self.client.stream("POST", "/api/v1/stock/600000/ai-diagnosis/stream", headers={"Authorization": f"Bearer {self.token_a}"}) as r_stream:
+                self.assertEqual(r_stream.status_code, 200)
+                body = "".join(r_stream.iter_text())
+                self.assertIn('"type": "delta"', body)
+                self.assertIn('"type": "done"', body)
+                self.assertIn('"fromCache": true', body)
+
     def test_get_watchlist_handles_non_limit_up_stock_without_none_error(self):
         mock_db = MagicMock()
         mock_db.get_user_watchlist = AsyncMock(return_value=[

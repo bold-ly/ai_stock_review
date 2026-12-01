@@ -129,6 +129,17 @@ function closeAllTabs() {
   saveTabs()
 }
 
+/** 退出登录或切换账号时重置标签页状态 */
+export function resetTabsState() {
+  tabs.value = [{ path: HOME_TAB_PATH, label: '首页', closable: false }]
+  activeTab.value = HOME_TAB_PATH
+  try {
+    sessionStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
 /** 拖拽重排（首页固定在第一位） */
 function reorderTabs(fromIndex, toIndex) {
   if (fromIndex === toIndex) return

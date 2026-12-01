@@ -25,7 +25,7 @@
       <DynamicTabs />
 
       <!-- 内容工作区 -->
-      <div class="layout-content">
+      <div class="layout-content" :key="userStore.userInfo?.id || 'guest'">
         <LockOverlay :isLocked="isRouteLocked" :requiredVip="currentRequiredVip">
           <router-view v-slot="{ Component }">
             <keep-alive :max="15">

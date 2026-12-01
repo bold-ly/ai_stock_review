@@ -119,8 +119,9 @@
         </div>
         <div class="ai-box">
           <template v-if="aiResult">
-            <div class="ai-text">{{ aiResult.summary }}</div>
-            <div class="ai-meta">
+            <div class="ai-markdown" v-html="renderedAiHtml"></div>
+            <span v-if="aiStreaming" class="stream-cursor">|</span>
+            <div v-if="aiResult.generatedAt" class="ai-meta">
               生成时间：{{ aiResult.generatedAt }}{{ aiResult.fromCache ? '（命中缓存，不扣配额）' : '' }}
             </div>
           </template>
@@ -134,12 +135,13 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
+import { marked } from 'marked'
 import { getEastMoneyUrl } from '@/utils/stockUtils'
 import {
   getStockDiagnosis,
-  runStockAiDiagnosis,
+  streamStockAiDiagnosis,
   addWatchlist,
   removeWatchlist,
 } from '@/api/watchlist'
@@ -159,8 +161,24 @@ const drawerVisible = computed({
 
 const loading = ref(false)
 const aiLoading = ref(false)
+const aiStreaming = ref(false)
 const detail = ref({})
 const aiResult = ref(null)
+let streamAbortController = null
+
+function normalizeAiMarkdown(raw) {
+  if (!raw) return ''
+  // 转义潜在原始 HTML，避免 XSS
+  const escaped = raw.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  // 修正模型偶发输出的带空格粗体标记（如 ** 【核心看点】 ** -> **【核心看点】**）
+  return escaped.replace(/\*\*\s*([^*\n]+?)\s*\*\*/g, (_, inner) => `**${inner.trim()}**`)
+}
+
+const renderedAiHtml = computed(() => {
+  const text = aiResult.value?.summary || ''
+  if (!text) return ''
+  return marked.parse(normalizeAiMarkdown(text), { breaks: true, gfm: true })
+})
 
 const changeClass = computed(() => {
   const v = Number(detail.value?.changePct || 0)
@@ -180,8 +198,18 @@ function formatWan(val) {
   return `${n >= 0 ? '+' : ''}${n.toFixed(0)}万`
 }
 
+function abortAiStream() {
+  if (streamAbortController) {
+    streamAbortController.abort()
+    streamAbortController = null
+  }
+  aiStreaming.value = false
+  aiLoading.value = false
+}
+
 async function fetchDetail() {
   if (!props.stockCode) return
+  abortAiStream()
   loading.value = true
   aiResult.value = null
   try {
@@ -198,18 +226,53 @@ async function fetchDetail() {
 
 async function handleAiDiagnosis() {
   if (!props.stockCode) return
+  abortAiStream()
   aiLoading.value = true
+  aiStreaming.value = true
+  aiResult.value = { summary: '', generatedAt: '', fromCache: false }
+  const controller = new AbortController()
+  streamAbortController = controller
+  let streamError = ''
+
   try {
-    const res = await runStockAiDiagnosis(props.stockCode)
-    if (res && res.success) {
-      aiResult.value = res.data
+    await streamStockAiDiagnosis(props.stockCode, {
+      signal: controller.signal,
+      onDelta: (chunk) => {
+        if (aiResult.value) {
+          aiResult.value.summary += chunk
+        }
+      },
+      onDone: (meta) => {
+        if (aiResult.value) {
+          aiResult.value.generatedAt = meta.generatedAt || ''
+          aiResult.value.fromCache = !!meta.fromCache
+        }
+      },
+      onError: (msg) => {
+        streamError = msg
+      },
+    })
+    if (streamError) {
+      ElMessage.warning(streamError)
+      if (!aiResult.value?.summary) aiResult.value = null
     }
   } catch (e) {
-    // request.js 已提示错误信息（如配额上限）
+    if (e?.name !== 'AbortError') {
+      ElMessage.warning(e?.message || 'AI 体检服务暂时繁忙，请稍后再试')
+      if (!aiResult.value?.summary) aiResult.value = null
+    }
   } finally {
+    if (streamAbortController === controller) {
+      streamAbortController = null
+    }
+    aiStreaming.value = false
     aiLoading.value = false
   }
 }
+
+onBeforeUnmount(() => {
+  abortAiStream()
+})
 
 async function handleAdd() {
   const code = detail.value.code || props.stockCode
@@ -360,8 +423,46 @@ watch(
   font-size: 13px;
   line-height: 1.65;
 }
-.ai-text {
-  white-space: pre-wrap;
+.ai-markdown {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
+}
+.ai-markdown :deep(h1),
+.ai-markdown :deep(h2),
+.ai-markdown :deep(h3),
+.ai-markdown :deep(h4) {
+  margin: 0 0 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.ai-markdown :deep(p) {
+  margin: 0 0 8px 0;
+}
+.ai-markdown :deep(p:last-child) {
+  margin-bottom: 0;
+}
+.ai-markdown :deep(ul),
+.ai-markdown :deep(ol) {
+  margin: 4px 0 8px 18px;
+  padding: 0;
+}
+.ai-markdown :deep(strong) {
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+.stream-cursor {
+  display: inline-block;
+  margin-left: 2px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  animation: blink-cursor 0.9s steps(2, start) infinite;
+}
+@keyframes blink-cursor {
+  to {
+    visibility: hidden;
+  }
 }
 .ai-meta {
   margin-top: 8px;

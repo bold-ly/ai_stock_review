@@ -122,6 +122,12 @@ const routes = [
         meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金', requiredVip: 3 },
       },
       {
+        path: 'capital-national-team',
+        name: 'NationalTeam',
+        component: () => import('@/views/NationalTeam.vue'),
+        meta: { title: '国家队动向', icon: 'Aim', category: '资金', requiredVip: 2 },
+      },
+      {
         path: 'capital-daily',
         name: 'CapitalDaily',
         component: () => import('@/views/CapitalDaily.vue'),

@@ -1605,6 +1605,15 @@ def _register_all_jobs():
         misfire_grace_time=3600,
     )
 
+    scheduler.add_job(
+        _job_national_team_etf_sync,
+        CronTrigger(day_of_week="mon-fri", hour="18,20", minute=30),
+        id="national_team_etf_sync",
+        name="国家队宽基ETF份额日更",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+
     logger.info("所有定时任务已注册")
 
 
@@ -1763,6 +1772,16 @@ def start_scheduler():
 
     scheduler.start()
     logger.info("后台调度器已启动")
+
+
+async def _job_national_team_etf_sync():
+    """盘后同步国家队宽基 ETF 最新份额与申赎净流入"""
+    try:
+        from services.national_team_service import national_team_service
+        res = await national_team_service.sync_latest_day()
+        logger.info(f"[定时] 国家队宽基ETF同步结果: {res}")
+    except Exception as e:
+        logger.error(f"[定时] 国家队宽基ETF同步异常: {e}", exc_info=True)
 
 
 def stop_scheduler():

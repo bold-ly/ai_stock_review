@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { resetTabsState } from '@/composables/useTabs'
 
 export const useUserStore = defineStore('user', () => {
   // state
@@ -27,6 +28,13 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function login(data) {
+    const prevUserId = userInfo.value?.id
+    const nextUserId = data?.user?.id
+    if (prevUserId && nextUserId && prevUserId !== nextUserId) {
+      resetTabsState()
+    } else if (!prevUserId) {
+      resetTabsState()
+    }
     setToken(data.token.access_token, data.token.refresh_token)
     setUserInfo(data.user)
   }
@@ -38,6 +46,7 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('auth_token')
     localStorage.removeItem('refresh_token')
     localStorage.removeItem('auth_user')
+    resetTabsState()
   }
 
   return {

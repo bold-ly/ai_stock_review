@@ -908,6 +908,23 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_user_stock (user_id, stock_code),
                 INDEX idx_user_id (user_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 国家队宽基 ETF 每日份额与申赎净流入表 ---
+            """CREATE TABLE IF NOT EXISTS etf_daily_flow (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL COMMENT '统计日期',
+                etf_code VARCHAR(10) NOT NULL COMMENT 'ETF代码',
+                etf_name VARCHAR(60) NOT NULL COMMENT 'ETF名称',
+                category VARCHAR(30) NOT NULL COMMENT '宽基分类',
+                exchange VARCHAR(10) NOT NULL COMMENT 'SSE/SZSE',
+                shares DECIMAL(20, 2) NOT NULL COMMENT '基金总份额(份)',
+                nav DECIMAL(10, 4) NOT NULL DEFAULT 0 COMMENT '单位净值',
+                net_inflow DECIMAL(16, 4) NOT NULL DEFAULT 0 COMMENT '当日申赎净流入(亿元)',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_etf (trade_date, etf_code),
+                INDEX idx_trade_date (trade_date),
+                INDEX idx_category (category)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -5112,3 +5129,170 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"查询个股近{days}日龙虎榜失败: {e}")
             return []
+
+    # ══════════════════════════════════════════════════════════
+    #  国家队宽基 ETF 申赎净流入
+    # ══════════════════════════════════════════════════════════
+
+    async def save_etf_daily_flows(self, items: list) -> int:
+        """批量写入或更新 ETF 每日份额与净流入数据"""
+        if not items:
+            return 0
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO etf_daily_flow
+                           (trade_date, etf_code, etf_name, category, exchange, shares, nav, net_inflow)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             etf_name = VALUES(etf_name),
+                             category = VALUES(category),
+                             shares = VALUES(shares),
+                             nav = VALUES(nav),
+                             net_inflow = VALUES(net_inflow)""",
+                        [
+                            (
+                                it["trade_date"],
+                                it["etf_code"],
+                                it["etf_name"],
+                                it["category"],
+                                it["exchange"],
+                                it["shares"],
+                                it["nav"],
+                                it["net_inflow"],
+                            )
+                            for it in items
+                        ],
+                    )
+                await conn.commit()
+            return len(items)
+        except Exception as e:
+            logger.error(f"保存 ETF 每日净流入失败: {e}")
+            return 0
+
+    async def get_etf_daily_flows(self, start_date: str = None, end_date: str = None) -> list:
+        """查询区间内的宽基 ETF 每日份额与净流入"""
+        try:
+            conds = []
+            params = []
+            if start_date:
+                conds.append("trade_date >= %s")
+                params.append(start_date)
+            if end_date:
+                conds.append("trade_date <= %s")
+                params.append(end_date)
+            where_sql = f"WHERE {' AND '.join(conds)}" if conds else ""
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT trade_date, etf_code, etf_name, category, exchange, shares, nav, net_inflow "
+                        f"FROM etf_daily_flow {where_sql} ORDER BY trade_date ASC, etf_code ASC",
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [
+                {
+                    "tradeDate": str(r["trade_date"]),
+                    "etfCode": r["etf_code"],
+                    "etfName": r["etf_name"],
+                    "category": r["category"],
+                    "exchange": r["exchange"],
+                    "shares": float(r["shares"] or 0),
+                    "nav": float(r["nav"] or 0),
+                    "netInflow": float(r["net_inflow"] or 0),
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.error(f"查询 ETF 每日净流入失败: {e}")
+            return []
+
+    async def get_etf_existing_dates(self, exchange: str = "SSE") -> set:
+        """获取指定交易所已有记录的交易日集合（用于断点续传跳过）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "SELECT DISTINCT trade_date FROM etf_daily_flow WHERE exchange = %s",
+                        (exchange,),
+                    )
+                    rows = await cursor.fetchall() or []
+            return {str(r[0]) for r in rows}
+        except Exception as e:
+            logger.error(f"查询已有 ETF 交易日失败: {e}")
+            return set()
+
+    async def get_latest_etf_shares_before(self, trade_date: str, max_gap_days: int = 15) -> dict:
+        """获取某日之前最近一次（限定 max_gap_days 天内）每只 ETF 的份额 {etf_code: shares}"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT t1.etf_code, t1.shares
+                           FROM etf_daily_flow t1
+                           INNER JOIN (
+                               SELECT etf_code, MAX(trade_date) AS max_d
+                               FROM etf_daily_flow
+                               WHERE trade_date < %s AND trade_date >= DATE_SUB(%s, INTERVAL %s DAY)
+                               GROUP BY etf_code
+                           ) t2 ON t1.etf_code = t2.etf_code AND t1.trade_date = t2.max_d""",
+                        (trade_date, trade_date, max_gap_days),
+                    )
+                    rows = await cursor.fetchall() or []
+            return {r["etf_code"]: float(r["shares"] or 0) for r in rows}
+        except Exception as e:
+            logger.error(f"查询前一日 ETF 份额失败: {e}")
+            return {}
+
+    async def save_sh_index_kline_batch(self, items: list) -> int:
+        """批量写入上证指数日 K 线到 sh_index_kline"""
+        if not items:
+            return 0
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO sh_index_kline
+                           (trade_date, open_price, high_price, low_price, close_price, volume)
+                           VALUES (%s, %s, %s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             open_price = VALUES(open_price),
+                             high_price = VALUES(high_price),
+                             low_price = VALUES(low_price),
+                             close_price = VALUES(close_price),
+                             volume = VALUES(volume)""",
+                        [
+                            (
+                                it["trade_date"],
+                                it["open_price"],
+                                it["high_price"],
+                                it["low_price"],
+                                it["close_price"],
+                                it["volume"],
+                            )
+                            for it in items
+                        ],
+                    )
+                await conn.commit()
+            return len(items)
+        except Exception as e:
+            logger.error(f"批量保存上证指数 K 线失败: {e}")
+            return 0
+
+    async def get_sh_index_close_map(self, start_date: str = None) -> dict:
+        """从 sh_index_kline 读取上证指数收盘价映射 {YYYY-MM-DD: close_price}"""
+        try:
+            where_sql = "WHERE trade_date >= %s" if start_date else ""
+            params = (start_date,) if start_date else ()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT trade_date, close_price FROM sh_index_kline {where_sql} ORDER BY trade_date ASC",
+                        params,
+                    )
+                    rows = await cursor.fetchall() or []
+            return {str(r["trade_date"]): float(r["close_price"] or 0) for r in rows}
+        except Exception as e:
+            logger.error(f"查询上证指数收盘价失败: {e}")
+            return {}

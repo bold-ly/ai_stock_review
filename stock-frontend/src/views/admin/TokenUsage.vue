@@ -83,9 +83,12 @@
         <el-form-item label="调用场景">
           <el-select v-model="filters.call_type" placeholder="全部场景" clearable style="width: 170px" @change="fetchData">
             <el-option label="全部场景" value="" />
-            <el-option label="今日新闻分析" value="daily_news_analysis" />
+            <el-option label="今日核心新闻分析" value="daily_news_analysis" />
             <el-option label="词云情绪研判" value="keyword_sentiment" />
             <el-option label="产业链投研报告" value="chain_research" />
+            <el-option label="产业链 AI 简报" value="chain_briefing" />
+            <el-option label="产业链个股洞察" value="chain_stock_insight" />
+            <el-option label="自选个股 AI 体检" value="stock_diagnosis" />
           </el-select>
         </el-form-item>
         <el-form-item label="调用状态">
@@ -315,7 +318,10 @@ const formatCallTypeName = (type) => {
   const map = {
     'daily_news_analysis': '今日核心新闻分析',
     'keyword_sentiment': '词云情绪研判',
-    'chain_research': '产业链投研报告'
+    'chain_research': '产业链投研报告',
+    'chain_briefing': '产业链 AI 简报',
+    'chain_stock_insight': '产业链个股洞察',
+    'stock_diagnosis': '自选个股 AI 体检'
   }
   return map[type] || type || '其他'
 }
@@ -324,7 +330,10 @@ const getCallTypeTagType = (type) => {
   const map = {
     'daily_news_analysis': 'primary',
     'keyword_sentiment': 'success',
-    'chain_research': 'warning'
+    'chain_research': 'warning',
+    'chain_briefing': 'warning',
+    'chain_stock_insight': 'success',
+    'stock_diagnosis': 'primary'
   }
   return map[type] || 'info'
 }

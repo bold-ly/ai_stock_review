@@ -43,6 +43,7 @@ const menuConfig = [
       { id: 'capital-hot-money-direction', label: '游资方向', path: '/capital-hot-money-direction', icon: 'Opportunity' },
       { id: 'capital-listed-stat', label: '上榜统计', path: '/capital-listed-stat', icon: 'Histogram' },
       { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'PieChart' },
+      { id: 'capital-national-team', label: '国家队动向', path: '/capital-national-team', icon: 'Aim' },
     ],
   },
   {
