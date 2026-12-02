@@ -1,5 +1,5 @@
 """
-国家队动向（宽基 ETF 申赎净流向）服务层
+国家队持仓（宽基 ETF 申赎净流向）服务层
 数据源：
 1. 上交所 ETF 每日份额：ak.fund_etf_scale_sse(date=YYYYMMDD)（支持 2022 至今历史回溯）
 2. 深交所 ETF 最新份额：深交所官方 ShowReport xlsx + io.BytesIO（每日增量累积）
@@ -259,6 +259,61 @@ class NationalTeamService:
         sh_saved = await self.ensure_sh_index_history(ROUND1_START, target_date=target_date_str)
 
         target_d = datetime.strptime(target_date_str, "%Y-%m-%d").date()
+
+        # 检查最近 7 天内是否有遗漏的上交所交易日（例如某天盘后服务未开机导致漏采），按时间正序补齐
+        existing_sse_dates = await self.db.get_etf_existing_dates("SSE")
+        missed_dates: List[date] = []
+        for offset in range(1, 8):
+            cand_d = target_d - timedelta(days=offset)
+            if cand_d.weekday() >= 5:
+                continue
+            cand_str = cand_d.strftime("%Y-%m-%d")
+            if cand_str not in existing_sse_dates:
+                missed_dates.append(cand_d)
+        missed_dates.sort()  # 从旧到新依次入库，确保前一日份额连续
+
+        missed_saved = 0
+        if missed_dates:
+            missed_sse_list = await asyncio.gather(
+                *[self._fetch_sse_scale_day(d.strftime("%Y%m%d")) for d in missed_dates],
+                return_exceptions=True,
+            )
+            valid_missed = [
+                (d.strftime("%Y-%m-%d"), res)
+                for d, res in zip(missed_dates, missed_sse_list)
+                if not isinstance(res, Exception) and res
+            ]
+            if valid_missed:
+                nav_start = (missed_dates[0] - timedelta(days=10)).strftime("%Y%m%d")
+                nav_end = today.strftime("%Y%m%d")
+                missed_codes = sorted({c for _, m in valid_missed for c in m.keys()})
+                missed_nav_list = await asyncio.gather(
+                    *[self._fetch_etf_nav_history(c, nav_start, nav_end) for c in missed_codes],
+                    return_exceptions=True,
+                )
+                missed_nav_map = {
+                    c: (r if not isinstance(r, Exception) else {})
+                    for c, r in zip(missed_codes, missed_nav_list)
+                }
+                for m_date_str, m_sse in valid_missed:
+                    m_prev = await self.db.get_latest_etf_shares_before(m_date_str, max_gap_days=15)
+                    m_rows = []
+                    for c, sh in m_sse.items():
+                        nav_d = missed_nav_map.get(c) or {}
+                        nav_v = nav_d.get(m_date_str) or (list(nav_d.values())[-1] if nav_d else 1.0)
+                        meta = ETF_BASKET[c]
+                        m_rows.append({
+                            "trade_date": m_date_str,
+                            "etf_code": c,
+                            "etf_name": meta["name"],
+                            "category": meta["category"],
+                            "exchange": "SSE",
+                            "shares": sh,
+                            "nav": nav_v,
+                            "net_inflow": _compute_net_inflow_yi(sh, m_prev.get(c), nav_v),
+                        })
+                    missed_saved += await self.db.save_etf_daily_flows(m_rows)
+
         prev_shares_map = await self.db.get_latest_etf_shares_before(target_date_str, max_gap_days=15)
 
         # 若最近15天内没有前一日上交所基准份额（例如回溯尚停在早年），先补拉紧邻前一交易日确保最新日净流入立即可用
@@ -321,7 +376,7 @@ class NationalTeamService:
         return {
             "success": True,
             "tradeDate": target_date_str,
-            "saved": saved,
+            "saved": saved + missed_saved,
             "shIndexSaved": sh_saved,
         }
 

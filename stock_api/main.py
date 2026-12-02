@@ -330,7 +330,7 @@ app.include_router(
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
 app.include_router(watchlist.router, prefix="/api/v1/watchlist", tags=["我的自选"])
 app.include_router(stock_diagnosis.router, prefix="/api/v1/stock", tags=["个股诊断"])
-app.include_router(national_team.router, prefix="/api/v1/national-team", tags=["国家队动向"])
+app.include_router(national_team.router, prefix="/api/v1/national-team", tags=["国家队持仓"])
 
 app.include_router(ws_route.router, prefix="/api/v1", tags=["WebSocket行情推送"])
 

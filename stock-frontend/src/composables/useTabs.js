@@ -162,6 +162,22 @@ export function useTabs() {
   const router = useRouter()
   const route = useRoute()
 
+  // 启动时将 sessionStorage 恢复的旧标签名称与最新路由 meta.title 同步
+  const routeTitleMap = new Map(
+    router.getRoutes()
+      .filter(r => r.path && r.meta?.title)
+      .map(r => [normalizePath(r.path), r.meta.title])
+  )
+  let synced = false
+  for (const tab of tabs.value) {
+    const latestTitle = routeTitleMap.get(normalizePath(tab.path))
+    if (latestTitle && tab.label !== latestTitle) {
+      tab.label = latestTitle
+      synced = true
+    }
+  }
+  if (synced) saveTabs()
+
   watch(() => route.path, (path) => {
     const normalized = normalizePath(path)
     const label = route.meta && route.meta.title
@@ -181,7 +197,7 @@ export function useTabs() {
         saveTabs()
       }
     }
-  })
+  }, { immediate: true })
 
   watch(activeTab, (path) => {
     const normalized = normalizePath(path)

@@ -3,7 +3,7 @@
     <!-- 顶部控制栏 -->
     <div class="header-bar">
       <div class="header-title">
-        <h2>国家队动向 · 宽基 ETF 申赎追踪</h2>
+        <h2>国家队持仓 · 宽基 ETF 申赎追踪</h2>
         <span class="sub-desc">
           口径：上交所/深交所每日 ETF 份额变动 × 单位净值（深交所创业板自上线日起每日累积）
         </span>
@@ -308,7 +308,7 @@ async function loadAll() {
     renderTrendChart()
     renderBarChart()
   } catch (e) {
-    ElMessage.warning('加载国家队动向数据失败')
+    ElMessage.warning('加载国家队持仓数据失败')
   } finally {
     loading.value = false
   }

@@ -1614,6 +1614,16 @@ def _register_all_jobs():
         misfire_grace_time=3600,
     )
 
+    scheduler.add_job(
+        _job_national_team_etf_sync,
+        trigger="date",
+        run_date=datetime.now() + timedelta(seconds=15),
+        id="national_team_etf_startup_catchup",
+        name="国家队宽基ETF启动自动补漏",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+
     logger.info("所有定时任务已注册")
 
 

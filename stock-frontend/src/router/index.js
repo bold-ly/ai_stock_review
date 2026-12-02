@@ -125,7 +125,7 @@ const routes = [
         path: 'capital-national-team',
         name: 'NationalTeam',
         component: () => import('@/views/NationalTeam.vue'),
-        meta: { title: '国家队动向', icon: 'Aim', category: '资金', requiredVip: 2 },
+        meta: { title: '国家队持仓', icon: 'Aim', category: '资金', requiredVip: 2 },
       },
       {
         path: 'capital-daily',

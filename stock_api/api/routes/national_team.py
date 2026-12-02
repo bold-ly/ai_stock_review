@@ -1,5 +1,5 @@
 """
-国家队动向（宽基 ETF 申赎净流向）API 路由
+国家队持仓（宽基 ETF 申赎净流向）API 路由
 权限：VIP2 及以上可查看；手动同步/回溯仅管理员可用
 """
 import asyncio
@@ -16,9 +16,9 @@ router = APIRouter(dependencies=[Depends(require_vip(2))])
 async def get_national_team_overview(
     period: str = Query("all", description="统计周期: all / round1 / round2"),
 ):
-    """获取国家队动向 KPI 卡片与阶段动态摘要"""
+    """获取国家队持仓 KPI 卡片与阶段动态摘要"""
     data = await national_team_service.get_overview(period=period)
-    return BaseResponse(success=True, message="获取国家队动向概览成功", data=data)
+    return BaseResponse(success=True, message="获取国家队持仓概览成功", data=data)
 
 
 @router.get("/trend", response_model=BaseResponse)
@@ -27,7 +27,7 @@ async def get_national_team_trend(
 ):
     """获取累计净流入与上证指数双轴趋势"""
     data = await national_team_service.get_trend(period=period)
-    return BaseResponse(success=True, message="获取国家队动向趋势成功", data=data)
+    return BaseResponse(success=True, message="获取国家队持仓趋势成功", data=data)
 
 
 @router.get("/structure", response_model=BaseResponse)

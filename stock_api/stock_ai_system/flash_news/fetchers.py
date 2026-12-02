@@ -151,17 +151,32 @@ async def fetch_cls() -> List[Dict[str, Any]]:
     return out
 
 
+WSCN_LIVES_URLS = (
+    "https://api-one-wscn.awtmt.com/apiv1/content/lives",
+    "https://api-one.wallstcn.com/apiv1/content/lives",
+)
+
+
 async def fetch_wscn() -> List[Dict[str, Any]]:
-    url = "https://api-one.wallstcn.com/apiv1/content/lives"
     headers = {
         "User-Agent": UA,
         "Referer": "https://wallstreetcn.com/",
         "Origin": "https://wallstreetcn.com",
     }
+    payload = None
+    last_err: Exception | None = None
     async with httpx.AsyncClient(timeout=TIMEOUT, headers=headers) as client:
-        resp = await client.get(url, params={"channel": "global-channel", "client": "pc", "limit": 20})
-        resp.raise_for_status()
-        payload = resp.json()
+        for url in WSCN_LIVES_URLS:
+            try:
+                resp = await client.get(url, params={"channel": "global-channel", "client": "pc", "limit": 20})
+                resp.raise_for_status()
+                payload = resp.json()
+                break
+            except Exception as exc:
+                last_err = exc
+    if payload is None:
+        assert last_err is not None
+        raise last_err
     rows = (payload.get("data") or {}).get("items") or []
     out = []
     for row in rows:

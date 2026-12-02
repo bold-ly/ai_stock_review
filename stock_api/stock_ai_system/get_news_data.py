@@ -275,7 +275,7 @@ async def fetch_news_cx(retry_count: int = 3) -> List[Dict[str, Any]]:
 async def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) -> List[Dict[str, Any]]:
     """
     获取华尔街见闻新闻数据
-    接口: api-prod.wallstreetcn.com
+    接口: api-one-wscn.awtmt.com
     数据源: 7x24快讯 (A股+全球) + 资讯文章 (A股+全球)
 
     参数:
@@ -306,7 +306,7 @@ async def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) ->
             while len(items) < max_items:
                 page += 1
                 url = (
-                    f"https://api-prod.wallstreetcn.com/apiv1/content/lives"
+                    f"https://api-one-wscn.awtmt.com/apiv1/content/lives"
                     f"?channel={channel}&client=pc&cursor={cursor}&limit=50"
                 )
                 for attempt in range(retry_count):
@@ -365,7 +365,7 @@ async def fetch_news_wallstreetcn(retry_count: int = 3, max_items: int = 200) ->
             print(f"  正在获取{label} [articles/{category}]...")
             items = []
             url = (
-                f"https://api-prod.wallstreetcn.com/apiv1/content/articles"
+                f"https://api-one-wscn.awtmt.com/apiv1/content/articles"
                 f"?category={category}&limit=50&platform=wscn-platform"
             )
             for attempt in range(retry_count):

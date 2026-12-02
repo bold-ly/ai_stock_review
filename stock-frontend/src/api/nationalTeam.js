@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 
 /**
- * 获取国家队动向 KPI 概览与阶段动态摘要
+ * 获取国家队持仓 KPI 概览与阶段动态摘要
  */
 export function getNationalTeamOverview(period = 'all') {
   return request({
