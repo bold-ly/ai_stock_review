@@ -1,0 +1,811 @@
+"""
+自选股与站内个股诊断服务层
+"""
+import asyncio
+import logging
+import os
+import re
+import sys
+import time
+from datetime import date, datetime
+from typing import Any, Dict, List, Optional
+
+import httpx
+
+current_dir = os.path.dirname(__file__)
+stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
+if os.path.abspath(stock_ai_system_path) not in sys.path:
+    sys.path.insert(0, os.path.abspath(stock_ai_system_path))
+
+from core.cache_utils import dashboard_cache
+from core.config import settings
+from services.ai_llm_service import AILLMService
+from services.vip_service import VipService
+from stock_ai_system.db_manager_async import get_async_db
+
+logger = logging.getLogger(__name__)
+
+FREE_WATCHLIST_LIMIT = 15
+POOL_CAPS = {
+    "hold": 20,
+    "chance": 10,
+}
+AI_DAILY_QUOTA_BY_VIP = {
+    0: 5,
+    1: 20,
+    2: 50,
+}
+
+
+def _is_valid_stock_code(code: str) -> bool:
+    return bool(re.fullmatch(r"\d{6}", str(code or "").strip()))
+
+
+def _normalize_pool(group_name: str) -> str:
+    g = str(group_name or "").strip().lower()
+    return "chance" if g in ("chance", "机会池") else "hold"
+
+
+def _to_tx_symbol(code: str) -> str:
+    c = str(code or "").strip()
+    if c.startswith(("6", "9")):
+        return f"sh{c}"
+    if c.startswith(("4", "8")):
+        return f"bj{c}"
+    return f"sz{c}"
+
+
+def _to_em_secid(code: str) -> str:
+    c = str(code or "").strip()
+    if c.startswith("6") or c.startswith("90"):
+        return f"1.{c}"
+    return f"0.{c}"
+
+
+class WatchlistService:
+    """自选股与个股诊断服务"""
+
+    def __init__(self):
+        self.llm = AILLMService()
+        # 每日 AI 体检配额内存计数 {(user_id, date_str): count}
+        self._daily_ai_usage: Dict[tuple, int] = {}
+
+    @property
+    def db(self):
+        return get_async_db()
+
+    def _load_concept_map(self) -> Dict[str, List[str]]:
+        try:
+            from stock_ai_system.concept_map_cache import load_concept_map
+            return load_concept_map() or {}
+        except Exception as e:
+            logger.warning(f"加载概念映射失败: {e}")
+            return {}
+
+    def _load_industry_map(self) -> Dict[str, str]:
+        try:
+            from stock_ai_system.get_listed_stat_data import _load_industry_map
+            return _load_industry_map() or {}
+        except Exception as e:
+            logger.warning(f"加载行业映射失败: {e}")
+            return {}
+
+    async def _get_snapshot_safe(self) -> Dict[str, dict]:
+        try:
+            from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
+            return await fetch_all_stocks_snapshot_cached()
+        except Exception as e:
+            logger.warning(f"获取全市场快照失败: {e}")
+            return {}
+
+    async def _get_today_limit_up_map(self) -> Dict[str, dict]:
+        try:
+            rows = await self.db.get_limit_up_stocks(trade_date=date.today())
+            return {str(r.get("code", "")).strip(): r for r in (rows or [])}
+        except Exception as e:
+            logger.warning(f"获取今日涨停池失败: {e}")
+            return {}
+
+    async def _get_anomaly_codes(self) -> Dict[str, str]:
+        """从异动监控缓存表提取个股异动状态 {code: level}"""
+        try:
+            today_str = date.today().isoformat()
+            cached = await self.db.get_anomaly_cache(today_str, "severe_cards")
+            if not cached:
+                cached = await self.db.get_latest_anomaly_cache("severe_cards")
+            if not cached or not isinstance(cached, dict):
+                return {}
+            result: Dict[str, str] = {}
+            for item in (cached.get("cards") or cached.get("list") or []):
+                code = str(item.get("code", "")).strip()
+                if code:
+                    result[code] = "danger"
+            return result
+        except Exception as e:
+            logger.warning(f"读取异动监控缓存失败: {e}")
+            return {}
+
+    # ── 自选股管理 ──────────────────────────────────────────
+
+    async def search_stocks(self, keyword: str, limit: int = 15) -> List[Dict[str, Any]]:
+        """按代码或名称模糊检索 A 股（仅读取内存/TTL快照）"""
+        q = str(keyword or "").strip().lower()
+        if not q:
+            return []
+        snapshot = await self._get_snapshot_safe()
+        matched: List[Dict[str, Any]] = []
+        for code, info in snapshot.items():
+            name = str(info.get("name", ""))
+            if q in code.lower() or q in name.lower():
+                matched.append({
+                    "code": code,
+                    "name": name,
+                    "price": info.get("price", 0),
+                    "changePct": info.get("changePct", 0),
+                })
+                if len(matched) >= limit:
+                    break
+        return matched
+
+    async def _fetch_em_now_volumes(
+        self, client: httpx.AsyncClient, secids: str
+    ) -> Dict[str, float]:
+        """并发兜底拉取东财现量（f30），带多域名重试防偶发断连"""
+        if not secids:
+            return {}
+        urls = (
+            "https://91.push2.eastmoney.com/api/qt/ulist.np/get",
+            "https://push2delay.eastmoney.com/api/qt/ulist.np/get",
+            "https://push2.eastmoney.com/api/qt/ulist.np/get",
+            "http://push2.eastmoney.com/api/qt/ulist.np/get",
+        )
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://quote.eastmoney.com/",
+            "Connection": "close",
+        }
+        for idx, url in enumerate(urls):
+            try:
+                if idx > 0:
+                    await asyncio.sleep(0.25)
+                resp = await client.get(
+                    url,
+                    params={"secids": secids, "fields": "f12,f30"},
+                    headers=headers,
+                    timeout=5.0,
+                )
+                resp.raise_for_status()
+                diff = (resp.json().get("data") or {}).get("diff") or []
+                now_map: Dict[str, float] = {}
+                for item in diff:
+                    c = str(item.get("f12") or "").strip()
+                    if c:
+                        try:
+                            now_map[c] = float(item.get("f30") or 0)
+                        except Exception:
+                            pass
+                if now_map:
+                    return now_map
+            except Exception as e:
+                logger.debug(f"拉取东财现量第 {idx + 1} 次失败({url}): {e}")
+        return {}
+
+    async def _fetch_tencent_batch_quotes(self, codes: List[str]) -> Dict[str, Dict[str, Any]]:
+        """批量拉取腾讯行情（含最新价、涨跌、总量、现量、市盈率），带 20 秒内存缓存"""
+        clean_codes = [c for c in codes if _is_valid_stock_code(c)]
+        if not clean_codes:
+            return {}
+        cache_key = f"tx_quotes_{'_'.join(sorted(clean_codes))}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        symbols = ",".join(_to_tx_symbol(c) for c in clean_codes)
+        secids = ",".join(_to_em_secid(c) for c in clean_codes)
+        result: Dict[str, Dict[str, Any]] = {}
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                tx_res, em_res = await asyncio.gather(
+                    client.get(f"https://qt.gtimg.cn/q={symbols}"),
+                    self._fetch_em_now_volumes(client, secids),
+                    return_exceptions=True,
+                )
+
+                em_now_vol: Dict[str, float] = em_res if isinstance(em_res, dict) else {}
+
+                if isinstance(tx_res, Exception):
+                    raise tx_res
+                tx_res.raise_for_status()
+                for line in tx_res.text.strip().split(";"):
+                    if "~" not in line:
+                        continue
+                    parts = line.split("~")
+                    if len(parts) <= 39:
+                        continue
+                    code = str(parts[2] or "").strip()
+                    if not code:
+                        continue
+                    def _f(idx: int) -> float:
+                        try:
+                            return float(parts[idx] or 0)
+                        except Exception:
+                            return 0.0
+                    # p[29] 为最近逐笔成交，若腾讯未返回则使用东财 f30（正数主动买、负数主动卖，单位：手）
+                    now_vol = 0.0
+                    if len(parts) > 29 and parts[29]:
+                        try:
+                            first_tick = parts[29].split("|")[0].split("/")
+                            if len(first_tick) >= 3:
+                                now_vol = float(first_tick[2] or 0)
+                        except Exception:
+                            now_vol = 0.0
+                    if not now_vol:
+                        now_vol = em_now_vol.get(code, 0.0)
+                    result[code] = {
+                        "name": str(parts[1] or "").strip(),
+                        "price": _f(3),
+                        "preClose": _f(4),
+                        "volume": _f(6),       # 成交量（手）
+                        "nowVolume": now_vol,  # 现量（手），>0 主动买、<0 主动卖，0 时前端显示 --
+                        "chgAmt": _f(31),      # 涨跌额
+                        "changePct": _f(32),   # 涨跌幅%
+                        "turnoverRate": _f(38),
+                        "pe": _f(39),          # 市盈率
+                    }
+            # 东财现量未取到时仅短缓存 3 秒，正常行情缓存 5 秒以匹配盘中高频刷新
+            ttl = 5 if em_now_vol else 3
+            dashboard_cache.set(cache_key, result, ttl_seconds=ttl)
+        except Exception as e:
+            logger.warning(f"批量拉取腾讯行情失败: {e}")
+        return result
+
+    async def get_watchlist(self, user_id: int, pool: Optional[str] = None) -> Dict[str, Any]:
+        """获取当前用户的自选股看板数据（支持 hold/chance 双池隔离与 10 列事实数据）"""
+        all_rows = await self.db.get_user_watchlist(user_id)
+        hold_rows = [r for r in all_rows if _normalize_pool(r.get("groupName")) == "hold"]
+        chance_rows = [r for r in all_rows if _normalize_pool(r.get("groupName")) == "chance"]
+        counts = {
+            "hold": len(hold_rows),
+            "holdCap": POOL_CAPS["hold"],
+            "chance": len(chance_rows),
+            "chanceCap": POOL_CAPS["chance"],
+        }
+
+        target_pool = _normalize_pool(pool) if pool else None
+        rows = hold_rows if target_pool == "hold" else (chance_rows if target_pool == "chance" else all_rows)
+        if not rows:
+            return {
+                "items": [],
+                "counts": counts,
+                "summary": {"total": 0, "strongCount": 0, "anomalyCount": 0, "lhbCount": 0},
+            }
+
+        codes = [r["code"] for r in rows]
+        tx_quotes, snapshot, concept_map, industry_map, zt_map, anomaly_map = await asyncio.gather(
+            self._fetch_tencent_batch_quotes(codes),
+            self._get_snapshot_safe(),
+            asyncio.to_thread(self._load_concept_map),
+            asyncio.to_thread(self._load_industry_map),
+            self._get_today_limit_up_map(),
+            self._get_anomaly_codes(),
+        )
+
+        # 批量查每只自选股近期是否有龙虎榜记录
+        lhb_results = await asyncio.gather(
+            *[self.db.get_stock_recent_lhb(r["code"], days=10) for r in rows],
+            return_exceptions=True,
+        )
+
+        items: List[Dict[str, Any]] = []
+        strong_count = 0
+        anomaly_count = 0
+        lhb_count = 0
+
+        for idx, r in enumerate(rows):
+            code = r["code"]
+            tx = tx_quotes.get(code) or {}
+            snap = snapshot.get(code) or {}
+            price = float(tx.get("price") or snap.get("price") or 0)
+            change_pct = float(tx.get("changePct") if tx else (snap.get("changePct") or 0))
+            pre_close = float(tx.get("preClose") or snap.get("preClose") or 0)
+            chg_amt = float(tx.get("chgAmt")) if tx else (round(price - pre_close, 2) if pre_close > 0 else 0.0)
+            volume = float(tx.get("volume") or 0)
+            now_volume = float(tx.get("nowVolume") or 0)
+            pe = float(tx.get("pe") or 0)
+            amount = float(snap.get("amount") or 0)
+            name = str(tx.get("name") or snap.get("name") or r["name"] or code)
+            concepts = (concept_map.get(code) or [])[:3]
+            sector = str(industry_map.get(code) or "").strip() or (concepts[0] if concepts else "未分类")
+            zt_info = zt_map.get(code)
+            board_tag = ""
+            if zt_info:
+                bc = int(zt_info.get("board_count") or 1)
+                raw_stat = str(zt_info.get("limit_stat") or "").strip()
+                if raw_stat:
+                    board_tag = re.sub(r"^(\d+)\s*/\s*(\d+)$", r"\1天\2板", raw_stat)
+                else:
+                    board_tag = f"{bc}连板" if bc > 1 else "涨停"
+
+            anomaly_level = anomaly_map.get(code, "safe")
+            lhb_rows = lhb_results[idx] if not isinstance(lhb_results[idx], Exception) else []
+            has_lhb = len(lhb_rows) > 0
+
+            # 客观状态与事件文案（不含买卖点建议）
+            event_parts: List[str] = []
+            event_level = "g"
+            if anomaly_level == "danger":
+                event_parts.append("触发严重异动")
+                event_level = "r"
+            elif anomaly_level == "warn":
+                event_parts.append("异动预警池")
+                event_level = "w"
+            if board_tag:
+                event_parts.append(board_tag)
+                if event_level == "g":
+                    event_level = "r"
+            if has_lhb:
+                event_parts.append(f"近10日龙虎榜{len(lhb_rows)}次")
+                if event_level == "g":
+                    event_level = "w"
+            event_text = " · ".join(event_parts) if event_parts else "近10日无触发事件"
+
+            if change_pct >= 5.0 or zt_info:
+                strong_count += 1
+            if anomaly_level != "safe":
+                anomaly_count += 1
+            if has_lhb:
+                lhb_count += 1
+
+            items.append({
+                "code": code,
+                "name": name,
+                "pool": _normalize_pool(r.get("groupName")),
+                "groupName": r["groupName"],
+                "sector": sector,
+                "price": round(price, 2),
+                "chgAmt": round(chg_amt, 2),
+                "changePct": round(change_pct, 2),
+                "volume": volume,
+                "nowVolume": now_volume,
+                "pe": round(pe, 2),
+                "turnover": f"{amount / 1e8:.2f}亿" if amount > 0 else "--",
+                "concepts": concepts,
+                "boardTag": board_tag,
+                "anomalyLevel": anomaly_level,
+                "hasLhb": has_lhb,
+                "eventText": event_text,
+                "eventLevel": event_level,
+                "createdAt": r["createdAt"],
+            })
+
+        return {
+            "items": items,
+            "counts": counts,
+            "summary": {
+                "total": len(items),
+                "strongCount": strong_count,
+                "anomalyCount": anomaly_count,
+                "lhbCount": lhb_count,
+            },
+        }
+
+    async def add_watchlist(
+        self, user: dict, code: str, name: str = "", group_name: str = "主线核心"
+    ) -> Dict[str, Any]:
+        """添加自选股（含 VIP0 15只上限校验，user_id 仅取自登录态）"""
+        clean_code = str(code or "").strip()
+        if not _is_valid_stock_code(clean_code):
+            return {"success": False, "status_code": 400, "message": "股票代码必须是6位数字"}
+
+        user_id = int(user["id"])
+        existing = await self.db.get_user_watchlist(user_id)
+        already_exists = any(item["code"] == clean_code for item in existing)
+
+        effective_vip = await VipService.calculate_effective_vip_level(user)
+        is_admin = bool(user.get("is_admin")) or user.get("role") == "admin"
+
+        if not already_exists and not is_admin and effective_vip == 0 and len(existing) >= FREE_WATCHLIST_LIMIT:
+            return {
+                "success": False,
+                "status_code": 403,
+                "message": f"免费用户最多支持 {FREE_WATCHLIST_LIMIT} 只自选股，升级 VIP 可享不限数量",
+            }
+
+        clean_name = str(name or "").strip()
+        if not clean_name:
+            snapshot = await self._get_snapshot_safe()
+            clean_name = str(snapshot.get(clean_code, {}).get("name") or "")
+
+        ok = await self.db.add_user_watchlist(
+            user_id=user_id,
+            stock_code=clean_code,
+            stock_name=clean_name,
+            group_name=(group_name or "主线核心").strip(),
+        )
+        if not ok:
+            return {"success": False, "status_code": 500, "message": "添加自选股失败"}
+        return {"success": True, "message": "已加入自选"}
+
+    async def batch_add_watchlist(self, user: dict, pool: str, raw_text: str) -> Dict[str, Any]:
+        """批量添加自选股到持仓(hold<=20)或机会池(chance<=10)，仅导入代码不导入成本价"""
+        target_pool = _normalize_pool(pool)
+        cap = POOL_CAPS[target_pool]
+        pool_label = "持仓" if target_pool == "hold" else "机会池"
+
+        tokens = [t.strip() for t in re.split(r"[\s,，;；]+", str(raw_text or "").strip()) if t.strip()]
+        if not tokens:
+            return {"success": False, "status_code": 400, "message": "请输入至少一个股票代码"}
+
+        bad_codes = [t for t in tokens if not _is_valid_stock_code(t)]
+        if bad_codes:
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"代码格式错误（须为 6 位数字）：{'、'.join(bad_codes[:3])}",
+            }
+
+        uniq_codes: List[str] = list(dict.fromkeys(tokens))
+        user_id = int(user["id"])
+        existing = await self.db.get_user_watchlist(user_id)
+        existing_pool_map = {r["code"]: _normalize_pool(r.get("groupName")) for r in existing}
+        pool_items = [r for r in existing if _normalize_pool(r.get("groupName")) == target_pool]
+
+        same_dupes = [c for c in uniq_codes if existing_pool_map.get(c) == target_pool]
+        if same_dupes:
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"{pool_label}中已存在：{'、'.join(same_dupes[:5])}",
+            }
+
+        other_pool = "chance" if target_pool == "hold" else "hold"
+        other_label = "机会池" if other_pool == "chance" else "持仓"
+        cross_dupes = [c for c in uniq_codes if existing_pool_map.get(c) == other_pool]
+        if cross_dupes:
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"代码 {'、'.join(cross_dupes[:5])} 已在{other_label}中，请勿重复添加（如需调整请使用转池）",
+            }
+
+        cur_count = len(pool_items)
+        if cur_count + len(uniq_codes) > cap:
+            avail = max(0, cap - cur_count)
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"超过{pool_label}上限：现有 {cur_count} 个，最多 {cap} 个，本次最多可加 {avail} 个",
+            }
+
+        snapshot = await self._get_snapshot_safe()
+        items_to_save = [
+            {"code": c, "name": str(snapshot.get(c, {}).get("name") or "")}
+            for c in uniq_codes
+        ]
+        saved = await self.db.batch_add_user_watchlist(user_id, items_to_save, group_name=target_pool)
+        if saved <= 0:
+            return {"success": False, "status_code": 500, "message": "批量添加自选股失败"}
+        return {
+            "success": True,
+            "message": f"已添加 {saved} 个标的至{pool_label}",
+            "data": {"added": saved, "pool": target_pool, "codes": uniq_codes},
+        }
+
+    async def remove_watchlist(self, user_id: int, code: str) -> Dict[str, Any]:
+        clean_code = str(code or "").strip()
+        if not _is_valid_stock_code(clean_code):
+            return {"success": False, "status_code": 400, "message": "股票代码格式不正确"}
+        ok = await self.db.remove_user_watchlist(user_id, clean_code)
+        if not ok:
+            return {"success": False, "status_code": 404, "message": "自选股不存在或无权限删除"}
+        return {"success": True, "message": "已移出自选"}
+
+    async def update_group(self, user_id: int, code: str, group_name: str) -> Dict[str, Any]:
+        clean_code = str(code or "").strip()
+        clean_group = str(group_name or "").strip()
+        if not _is_valid_stock_code(clean_code) or not clean_group:
+            return {"success": False, "status_code": 400, "message": "参数不正确"}
+
+        if clean_group.lower() in ("hold", "chance", "持仓", "机会池"):
+            target_pool = _normalize_pool(clean_group)
+            cap = POOL_CAPS[target_pool]
+            pool_label = "持仓" if target_pool == "hold" else "机会池"
+            existing = await self.db.get_user_watchlist(user_id)
+            target_count = sum(
+                1 for r in existing
+                if r["code"] != clean_code and _normalize_pool(r.get("groupName")) == target_pool
+            )
+            if target_count >= cap:
+                return {
+                    "success": False,
+                    "status_code": 400,
+                    "message": f"超过{pool_label}上限：目标池现有 {target_count} 个，最多 {cap} 个，无法转入",
+                }
+            clean_group = target_pool
+
+        ok = await self.db.update_user_watchlist_group(user_id, clean_code, clean_group)
+        if not ok:
+            return {"success": False, "status_code": 404, "message": "自选股不存在或无权限修改"}
+        return {"success": True, "message": "分组已更新"}
+
+    # ── 个股四段式诊断与 AI 体检 ───────────────────────────
+
+    async def get_stock_diagnosis(self, user_id: int, code: str) -> Dict[str, Any]:
+        """获取个股四段式诊断数据"""
+        clean_code = str(code or "").strip()
+        if not _is_valid_stock_code(clean_code):
+            return {}
+
+        snapshot, concept_map, zt_map, anomaly_map, lhb_list, user_watchlist = await asyncio.gather(
+            self._get_snapshot_safe(),
+            asyncio.to_thread(self._load_concept_map),
+            self._get_today_limit_up_map(),
+            self._get_anomaly_codes(),
+            self.db.get_stock_recent_lhb(clean_code, days=10),
+            self.db.get_user_watchlist(user_id),
+        )
+
+        snap = snapshot.get(clean_code, {})
+        zt_info = zt_map.get(clean_code)
+        in_watchlist = any(w["code"] == clean_code for w in user_watchlist)
+
+        name = str(snap.get("name") or (zt_info.get("name") if zt_info else "") or clean_code)
+        price = float(snap.get("price") or (zt_info.get("latest_price") if zt_info else 0) or 0)
+        change_pct = float(snap.get("changePct") or (zt_info.get("change_pct") if zt_info else 0) or 0)
+        amount = float(snap.get("amount") or (zt_info.get("amount") if zt_info else 0) or 0)
+        turnover_rate = float(snap.get("turnoverRate") or (zt_info.get("turnover_rate") if zt_info else 0) or 0)
+
+        board_tag = ""
+        if zt_info:
+            bc = int(zt_info.get("board_count") or 1)
+            board_tag = f"{bc}连板" if bc > 1 else "今日涨停"
+
+        anomaly_level = anomaly_map.get(clean_code, "safe")
+        if anomaly_level == "danger":
+            anomaly_info = {
+                "level": "danger",
+                "title": "已列入严重异动监控池",
+                "desc": "该股近期偏离度触及交易所重点监控阈值，短线接力波动风险极高。",
+            }
+        elif anomaly_level == "warn":
+            anomaly_info = {
+                "level": "warn",
+                "title": "接近严重异动偏离阈值",
+                "desc": "近期累计涨幅较大，若继续连续拉升需防范触及异动监管问询。",
+            }
+        else:
+            anomaly_info = {
+                "level": "safe",
+                "title": "异动状态正常",
+                "desc": "暂未触发或逼近交易所严重异动重点监控线。",
+            }
+
+        concepts = concept_map.get(clean_code, [])[:8]
+
+        return {
+            "code": clean_code,
+            "name": name,
+            "price": round(price, 2),
+            "changePct": round(change_pct, 2),
+            "turnover": f"{amount / 1e8:.2f}亿" if amount > 0 else "--",
+            "turnoverRate": f"{turnover_rate:.2f}%" if turnover_rate > 0 else "--",
+            "boardTag": board_tag,
+            "inWatchlist": in_watchlist,
+            "concepts": concepts,
+            "anomaly": anomaly_info,
+            "lhb": lhb_list,
+        }
+
+    async def _prepare_ai_diagnosis_context(self, user: dict, code: str) -> Dict[str, Any]:
+        """校验代码、缓存、VIP每日配额并组装 AI 体检提示词"""
+        clean_code = str(code or "").strip()
+        if not _is_valid_stock_code(clean_code):
+            return {"success": False, "status_code": 400, "message": "股票代码格式不正确"}
+
+        today_str = date.today().isoformat()
+        cache_key = f"stock_ai_diag_{clean_code}_{today_str}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return {"success": True, "cached": cached, "code": clean_code}
+
+        user_id = int(user["id"])
+        effective_vip = await VipService.calculate_effective_vip_level(user)
+        is_admin = bool(user.get("is_admin")) or user.get("role") == "admin"
+
+        usage_key = (user_id, today_str)
+        used = self._daily_ai_usage.get(usage_key, 0)
+        quota = None if (is_admin or effective_vip >= 3) else AI_DAILY_QUOTA_BY_VIP.get(effective_vip, 5)
+        if quota is not None and used >= quota:
+            return {
+                "success": False,
+                "status_code": 403,
+                "message": f"今日 AI 个股体检次数已达上限（{quota}次/日），升级 VIP 可获取更多配额",
+            }
+
+        diag = await self.get_stock_diagnosis(user_id, clean_code)
+        if not diag:
+            return {"success": False, "status_code": 404, "message": "未找到该股票信息"}
+
+        if not self.llm.api_key:
+            return {"success": False, "status_code": 503, "message": "AI 模型服务未配置"}
+
+        lhb_desc = (
+            f"近10日上榜{len(diag['lhb'])}次，最近一次净买入{diag['lhb'][0]['netBuyAmount'] / 1e4:.0f}万元"
+            if diag["lhb"]
+            else "近10日暂无龙虎榜上榜记录"
+        )
+        prompt = (
+            "你是一位面向普通A股股民的投顾助手，请用通俗易懂的大白话（禁止堆砌晦涩术语），"
+            "根据以下客观数据输出 150 字以内的个股体检结论。\n"
+            "排版要求：使用规范的 Markdown 格式，标题和加粗标签内部不要留多余空格，严格按以下三段输出：\n"
+            f"### {diag['name']}（{diag['code']}）个股体检结论\n"
+            "**核心看点**：...\n\n"
+            "**风险提示**：...\n\n"
+            "客观数据如下：\n"
+            f"- 股票：{diag['name']}（{diag['code']}），最新价 {diag['price']}，涨跌幅 {diag['changePct']}%\n"
+            f"- 连板/涨停状态：{diag['boardTag'] or '未涨停'}\n"
+            f"- 所属概念：{', '.join(diag['concepts']) or '暂无'}\n"
+            f"- 异动监控：{diag['anomaly']['title']}\n"
+            f"- 龙虎榜资金：{lhb_desc}\n"
+        )
+        return {
+            "success": True,
+            "cached": None,
+            "code": clean_code,
+            "cache_key": cache_key,
+            "usage_key": usage_key,
+            "used": used,
+            "operator": str(user.get("username", "user")),
+            "prompt": prompt,
+        }
+
+    async def generate_ai_diagnosis(self, user: dict, code: str) -> Dict[str, Any]:
+        """生成 AI 一键大白话体检（含 30 分钟缓存与每日配额控制）"""
+        ctx = await self._prepare_ai_diagnosis_context(user, code)
+        if not ctx["success"]:
+            return ctx
+        if ctx["cached"] is not None:
+            return {"success": True, "data": {**ctx["cached"], "fromCache": True}}
+
+        start_t = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                resp = await client.post(
+                    f"{self.llm.base_url}/chat/completions",
+                    headers=self.llm.headers,
+                    json={
+                        "model": self.llm.model,
+                        "messages": [{"role": "user", "content": ctx["prompt"]}],
+                        "temperature": 0.4,
+                    },
+                )
+                resp.raise_for_status()
+                res_json = resp.json()
+        except Exception as e:
+            logger.error(f"AI 个股体检调用失败 ({ctx['code']}): {e}")
+            return {"success": False, "status_code": 500, "message": "AI 体检服务暂时繁忙，请稍后再试"}
+
+        duration_ms = int((time.perf_counter() - start_t) * 1000)
+        usage = res_json.get("usage") or {}
+        asyncio.create_task(
+            self.llm._async_record_usage(
+                call_type="stock_diagnosis",
+                prompt_tokens=usage.get("prompt_tokens") or 0,
+                completion_tokens=usage.get("completion_tokens") or 0,
+                total_tokens=usage.get("total_tokens") or 0,
+                duration_ms=duration_ms,
+                operator=ctx["operator"],
+                status="success",
+            )
+        )
+
+        content = (res_json.get("choices") or [{}])[0].get("message", {}).get("content", "").strip()
+        if not content:
+            return {"success": False, "status_code": 500, "message": "AI 未返回有效诊断内容"}
+
+        self._daily_ai_usage[ctx["usage_key"]] = ctx["used"] + 1
+        result_payload = {
+            "code": ctx["code"],
+            "summary": content,
+            "generatedAt": datetime.now().strftime("%H:%M:%S"),
+            "fromCache": False,
+        }
+        dashboard_cache.set(ctx["cache_key"], result_payload, ttl_seconds=1800)
+        return {"success": True, "data": result_payload}
+
+    async def stream_ai_diagnosis_events(self, ctx: Dict[str, Any]):
+        """以 SSE 事件流输出 AI 个股体检内容，结束后记录 Token 消耗与 30 分钟缓存"""
+        import json as _json
+
+        def _sse(payload: Dict[str, Any]) -> str:
+            return f"data: {_json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        if ctx.get("cached") is not None:
+            cached = ctx["cached"]
+            yield _sse({"type": "delta", "content": cached["summary"]})
+            yield _sse({
+                "type": "done",
+                "code": ctx["code"],
+                "generatedAt": cached["generatedAt"],
+                "fromCache": True,
+            })
+            return
+
+        start_t = time.perf_counter()
+        chunks: List[str] = []
+        usage: Dict[str, Any] = {}
+        try:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                async with client.stream(
+                    "POST",
+                    f"{self.llm.base_url}/chat/completions",
+                    headers=self.llm.headers,
+                    json={
+                        "model": self.llm.model,
+                        "messages": [{"role": "user", "content": ctx["prompt"]}],
+                        "temperature": 0.4,
+                        "stream": True,
+                        "stream_options": {"include_usage": True},
+                    },
+                ) as resp:
+                    resp.raise_for_status()
+                    async for raw_line in resp.aiter_lines():
+                        line = (raw_line or "").strip()
+                        if not line or not line.startswith("data:"):
+                            continue
+                        data_str = line[5:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        try:
+                            evt = _json.loads(data_str)
+                        except Exception:
+                            continue
+                        if evt.get("usage"):
+                            usage = evt["usage"]
+                        choices = evt.get("choices") or []
+                        if choices:
+                            delta = (choices[0].get("delta") or {}).get("content") or ""
+                            if delta:
+                                chunks.append(delta)
+                                yield _sse({"type": "delta", "content": delta})
+        except Exception as e:
+            logger.error(f"AI 个股体检流式调用失败 ({ctx['code']}): {e}")
+            yield _sse({"type": "error", "message": "AI 体检服务暂时繁忙，请稍后再试"})
+            return
+
+        content = "".join(chunks).strip()
+        if not content:
+            yield _sse({"type": "error", "message": "AI 未返回有效诊断内容"})
+            return
+
+        duration_ms = int((time.perf_counter() - start_t) * 1000)
+        asyncio.create_task(
+            self.llm._async_record_usage(
+                call_type="stock_diagnosis",
+                prompt_tokens=usage.get("prompt_tokens") or 0,
+                completion_tokens=usage.get("completion_tokens") or 0,
+                total_tokens=usage.get("total_tokens") or 0,
+                duration_ms=duration_ms,
+                operator=ctx["operator"],
+                status="success",
+            )
+        )
+
+        self._daily_ai_usage[ctx["usage_key"]] = ctx["used"] + 1
+        generated_at = datetime.now().strftime("%H:%M:%S")
+        result_payload = {
+            "code": ctx["code"],
+            "summary": content,
+            "generatedAt": generated_at,
+            "fromCache": False,
+        }
+        dashboard_cache.set(ctx["cache_key"], result_payload, ttl_seconds=1800)
+        yield _sse({
+            "type": "done",
+            "code": ctx["code"],
+            "generatedAt": generated_at,
+            "fromCache": False,
+        })
+
+
+watchlist_service = WatchlistService()

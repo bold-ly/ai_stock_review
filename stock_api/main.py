@@ -26,7 +26,7 @@ from api.routes import (
     capital, index_hot_money, sh_index, theme_echelon, theme_trend,
     hot_sector_growth, theme_search, intraday, auth, trend_increase,
     sentiment_limit_switch, theme_rotation, macro, theme_promotion_board,
-    hot_tomorrow, admin, flash_news
+    hot_tomorrow, admin, flash_news, watchlist, stock_diagnosis, national_team
 )
 from api.routes import websocket as ws_route
 from fastapi import Depends
@@ -328,6 +328,9 @@ app.include_router(
     dependencies=[Depends(require_vip(1))],
 )
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
+app.include_router(watchlist.router, prefix="/api/v1/watchlist", tags=["我的自选"])
+app.include_router(stock_diagnosis.router, prefix="/api/v1/stock", tags=["个股诊断"])
+app.include_router(national_team.router, prefix="/api/v1/national-team", tags=["国家队持仓"])
 
 app.include_router(ws_route.router, prefix="/api/v1", tags=["WebSocket行情推送"])
 

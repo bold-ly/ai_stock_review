@@ -20,6 +20,13 @@ const routes = [
         component: () => import('@/views/Dashboard.vue'),
         meta: { title: '首页', icon: 'HomeFilled', requiredVip: 0 },
       },
+      // ===== 自选 =====
+      {
+        path: 'watchlist',
+        name: 'Watchlist',
+        component: () => import('@/views/Watchlist.vue'),
+        meta: { title: '自选', icon: 'Star', category: '自选', requiredVip: 0 },
+      },
       {
         path: 'admin-dashboard',
         name: 'AdminDashboard',
@@ -113,6 +120,12 @@ const routes = [
         name: 'CapitalHotMoneyStat',
         component: () => import('@/views/CapitalHotMoneyStat.vue'),
         meta: { title: '游资统计', icon: 'DataAnalysis', category: '资金', requiredVip: 3 },
+      },
+      {
+        path: 'capital-national-team',
+        name: 'NationalTeam',
+        component: () => import('@/views/NationalTeam.vue'),
+        meta: { title: '国家队持仓', icon: 'Aim', category: '资金', requiredVip: 2 },
       },
       {
         path: 'capital-daily',

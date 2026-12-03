@@ -129,6 +129,17 @@ function closeAllTabs() {
   saveTabs()
 }
 
+/** 退出登录或切换账号时重置标签页状态 */
+export function resetTabsState() {
+  tabs.value = [{ path: HOME_TAB_PATH, label: '首页', closable: false }]
+  activeTab.value = HOME_TAB_PATH
+  try {
+    sessionStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
 /** 拖拽重排（首页固定在第一位） */
 function reorderTabs(fromIndex, toIndex) {
   if (fromIndex === toIndex) return
@@ -151,6 +162,22 @@ export function useTabs() {
   const router = useRouter()
   const route = useRoute()
 
+  // 启动时将 sessionStorage 恢复的旧标签名称与最新路由 meta.title 同步
+  const routeTitleMap = new Map(
+    router.getRoutes()
+      .filter(r => r.path && r.meta?.title)
+      .map(r => [normalizePath(r.path), r.meta.title])
+  )
+  let synced = false
+  for (const tab of tabs.value) {
+    const latestTitle = routeTitleMap.get(normalizePath(tab.path))
+    if (latestTitle && tab.label !== latestTitle) {
+      tab.label = latestTitle
+      synced = true
+    }
+  }
+  if (synced) saveTabs()
+
   watch(() => route.path, (path) => {
     const normalized = normalizePath(path)
     const label = route.meta && route.meta.title
@@ -170,7 +197,7 @@ export function useTabs() {
         saveTabs()
       }
     }
-  })
+  }, { immediate: true })
 
   watch(activeTab, (path) => {
     const normalized = normalizePath(path)
