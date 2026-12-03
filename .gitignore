@@ -27,3 +27,5 @@ stock_api/scratch/ChainKnowledgeGraph/
 .env.local
 stock_api/.env
 stock_api/.env.local
+stock_api/uploads/
+scratch/
