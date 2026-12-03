@@ -5059,6 +5059,28 @@ class AsyncDatabaseManager:
             logger.error(f"添加自选股失败: {e}")
             return False
 
+    async def batch_add_user_watchlist(
+        self, user_id: int, items: list, group_name: str = "hold"
+    ) -> int:
+        """批量新增自选股（使用 executemany 避免 N+1）"""
+        if not items:
+            return 0
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO user_watchlist (user_id, stock_code, stock_name, group_name)
+                           VALUES (%s, %s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             stock_name = IF(VALUES(stock_name) != '', VALUES(stock_name), stock_name)""",
+                        [(user_id, it["code"], it.get("name", ""), group_name) for it in items],
+                    )
+                await conn.commit()
+            return len(items)
+        except Exception as e:
+            logger.error(f"批量添加自选股失败: {e}")
+            return 0
+
     async def remove_user_watchlist(self, user_id: int, stock_code: str) -> bool:
         """删除用户自选股（严格校验 user_id 防越权）"""
         try:

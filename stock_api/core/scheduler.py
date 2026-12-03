@@ -13,7 +13,7 @@ from stock_ai_system.get_anomaly_data import build_anomaly_monitor_cache
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # 引入 LHB 服务
 from services.lhb_detail_service import force_refresh_lhb_data
@@ -207,7 +207,7 @@ async def _job_market_increase_aggregate():
         return
     logger.info("[定时] 开始聚合市场总涨幅数据...")
     try:
-        from datetime import datetime, timedelta
+        from datetime import datetime, timedelta, timedelta
         db = get_async_db()
 
         # 必须构建：今日 + 昨日
@@ -446,7 +446,7 @@ async def _job_hot_money_refresh():
         return
     try:
         logger.info("[定时] 开始刷新游资去向与龙虎榜...")
-        from datetime import datetime
+        from datetime import datetime, timedelta
         today = datetime.now().strftime("%Y-%m-%d")
         
         # 预热游资去向与龙虎榜（并发触发）
@@ -472,7 +472,7 @@ async def _job_hot_money_refresh():
 async def _job_lhb_bias_trend_refresh():
     """盘后计算并预热龙虎榜机构净额偏向聚合趋势"""
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         logger.info("[定时] 开始计算并预热龙虎榜机构偏向数据...")
         today = datetime.now().strftime("%Y-%m-%d")
         from services.lhb_bias_service import calculate_and_save_daily_bias
@@ -492,7 +492,7 @@ async def _job_theme_and_sectors_refresh():
         return
     try:
         logger.info("[定时] 开始预热题材梯队缓存...")
-        from datetime import datetime
+        from datetime import datetime, timedelta
         today = datetime.now().strftime("%Y-%m-%d")
 
         # 热点板块全量分析已由 _job_concept_board_realtime（每3分钟）独立处理，此处不再重复调用 trigger_analysis()
@@ -514,7 +514,7 @@ async def _job_theme_promotion_board_refresh():
     if not _is_trading_time():
         return
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from services.theme_promotion_board_service import theme_promotion_board_service
         from core.cache_utils import dashboard_cache
 
@@ -537,7 +537,7 @@ async def _job_theme_promotion_board_refresh():
 async def _job_theme_promotion_board_after_close():
     """收盘后再次入库当日涨停池，并预热 days=1 + days=10 缓存"""
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from services.theme_promotion_board_service import theme_promotion_board_service
         from core.cache_utils import dashboard_cache
 
@@ -563,7 +563,7 @@ async def _job_sector_fund_flow_intraday(force: bool = False):
     if not force and not _is_extended_hours():
         return
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from stock_ai_system.db_manager_async import get_async_db
         from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
 
@@ -607,7 +607,7 @@ async def _job_stock_fund_flow_sync():
     if not _is_trading_time():
         return
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from stock_ai_system.get_fund_flow import get_fund_flow_for_codes
         from services.theme_echelon_service import ThemeEchelonService
         from core.cache_utils import dashboard_cache
@@ -652,7 +652,7 @@ async def _job_kline_recent_sync():
     if not _is_trading_time():
         return
     try:
-        from datetime import datetime
+        from datetime import datetime, timedelta
         from services.stock_kline_sync_service import stock_kline_sync_service
         from services.theme_echelon_service import ThemeEchelonService
 
@@ -976,7 +976,7 @@ UNIFIED_INDEX_LIST = [
 
 async def _job_unified_indices_kline():
     """每日统一拉取五大指数日K线，首选 ak.stock_zh_index_daily_tx，备选 ak.index_zh_a_hist"""
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timedelta
     import akshare as ak
     import pandas as pd
     from stock_ai_system.db_manager_async import get_async_db

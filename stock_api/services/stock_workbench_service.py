@@ -1,0 +1,847 @@
+"""
+自选工作台个股事实数据服务（K线+指标+筹码估算、四Tab资料、财务摘要）
+复用 sh_index_service._fetch_stock_kline_external 与 db_manager_async，严格异步非阻塞与 TTL 缓存。
+"""
+import asyncio
+import json
+import logging
+import re
+import time
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+import akshare as ak
+import httpx
+
+from core.cache_utils import dashboard_cache
+from services.sh_index_service import sh_index_service
+from services.vip_service import VipService
+from stock_ai_system.db_manager_async import get_async_db
+
+logger = logging.getLogger(__name__)
+
+# 放行客观事实语境中的词（如龙虎榜净买入/净卖出、研报买入评级、免责声明不构成买入/卖出等）
+BENIGN_COMPLIANCE_RE = re.compile(
+    r"(净买入|净卖出|买入理由|买入评级|卖出评级|评级[：:]\s*(?:买入|卖出)|"
+    r"(?:不构成|非|禁止|不做)(?:任何)?买入(?:或卖出)?|买入[与或/]卖出)"
+)
+
+# 二级合规词拦截正则（仅匹配真正的交易指令/目标价/涨跌预测词）
+FORBIDDEN_COMPLIANCE_RE = re.compile(
+    r"(买入|卖出|加仓|减仓|清仓|建仓|抄底|逃顶|逢低吸纳|目标价|止盈价|止损价|预计上涨|有望突破|大概率回调)"
+)
+
+
+def check_compliance_forbidden_words(text: str) -> Optional[str]:
+    """扫描文本是否命中禁止交易指令/价格预测词（自动放行客观事实词），命中则返回匹配词"""
+    cleaned = BENIGN_COMPLIANCE_RE.sub("", str(text or ""))
+    m = FORBIDDEN_COMPLIANCE_RE.search(cleaned)
+    return m.group(0) if m else None
+
+
+def sanitize_8dim_report(report_obj: Dict[str, Any]) -> List[str]:
+    """对八维报告做局部安全替换，命中真违规词时仅替换该句、保留其余全部结构化内容"""
+    hits: List[str] = []
+
+    overall = report_obj.get("overall")
+    if isinstance(overall, dict):
+        summary = str(overall.get("one_line_summary") or "")
+        hw = check_compliance_forbidden_words(summary)
+        if hw:
+            hits.append(f"overall:{hw}")
+            overall["one_line_summary"] = "已基于客观行情、财务与资金事实完成八维整理，仅供研究辅助参考。"
+
+    for dim in report_obj.get("dimensions") or []:
+        if not isinstance(dim, dict):
+            continue
+        did = dim.get("id") or "D?"
+        inf = str(dim.get("inference") or "")
+        hw_inf = check_compliance_forbidden_words(inf)
+        if hw_inf:
+            hits.append(f"{did}.inference:{hw_inf}")
+            dim["inference"] = "该维度仅展示客观事实数据，不作方向性推断。"
+        fal = str(dim.get("falsifier") or "")
+        hw_fal = check_compliance_forbidden_words(fal)
+        if hw_fal:
+            hits.append(f"{did}.falsifier:{hw_fal}")
+            dim["falsifier"] = "若后续客观核心指标出现明显恶化，则需重新评估。"
+
+    dm = report_obj.get("decision_mapping")
+    if isinstance(dm, dict):
+        for k in ("theme_fit", "position_chips", "capital_risk"):
+            val = str(dm.get(k) or "")
+            hw = check_compliance_forbidden_words(val)
+            if hw:
+                hits.append(f"dm.{k}:{hw}")
+                dm[k] = "详见上方对应维度客观事实指标。"
+        if isinstance(dm.get("watch_points"), list):
+            safe_pts = []
+            for idx, pt in enumerate(dm["watch_points"]):
+                hw = check_compliance_forbidden_words(str(pt))
+                if hw:
+                    hits.append(f"dm.watch[{idx}]:{hw}")
+                else:
+                    safe_pts.append(pt)
+            dm["watch_points"] = safe_pts or ["关注后续量价与公告基本面客观变化"]
+
+    return hits
+
+
+def _is_valid_code(code: str) -> bool:
+    return bool(re.fullmatch(r"\d{6}", str(code or "").strip()))
+
+
+def _to_float(val: Any, default: float = 0.0) -> float:
+    if val is None:
+        return default
+    try:
+        s = str(val).replace(",", "").replace("%", "").strip()
+        if not s or s in ("--", "nan", "None", "NaN"):
+            return default
+        return float(s)
+    except Exception:
+        return default
+
+
+def _aggregate_kline(daily_rows: List[Dict[str, Any]], period: str) -> List[Dict[str, Any]]:
+    """将日 K 线聚合为周 K / 月 K（保持客观 OHLCV 事实）"""
+    if period == "day" or not daily_rows:
+        return daily_rows
+
+    buckets: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for r in daily_rows:
+        dt_str = str(r.get("date", ""))[:10]
+        if len(dt_str) < 10:
+            continue
+        if period == "month":
+            key = dt_str[:7]
+        else:
+            d = datetime.strptime(dt_str, "%Y-%m-%d").date()
+            iso = d.isocalendar()
+            key = f"{iso.year}-W{iso.week:02d}"
+        buckets[key].append(r)
+
+    out: List[Dict[str, Any]] = []
+    for key in sorted(buckets.keys()):
+        grp = buckets[key]
+        out.append({
+            "date": grp[-1]["date"],
+            "open": grp[0]["open"],
+            "high": max(x["high"] for x in grp),
+            "low": min(x["low"] for x in grp),
+            "close": grp[-1]["close"],
+            "volume": sum(x.get("volume", 0) for x in grp),
+        })
+    return out
+
+
+def _compute_fact_indicators(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """基于 OHLCV 事实计算 MA5/10/20、MACD(12,26,9)、KDJ(9,3,3)，不做买卖点标注"""
+    closes = [float(r["close"]) for r in rows]
+    highs = [float(r["high"]) for r in rows]
+    lows = [float(r["low"]) for r in rows]
+    n = len(closes)
+
+    def _ma(win: int) -> List[Optional[float]]:
+        res: List[Optional[float]] = []
+        for i in range(n):
+            if i + 1 < win:
+                res.append(None)
+            else:
+                res.append(round(sum(closes[i - win + 1 : i + 1]) / win, 2))
+        return res
+
+    # MACD (12, 26, 9)
+    ema12, ema26, dif, dea, hist = [], [], [], [], []
+    e12 = closes[0] if n else 0.0
+    e26 = closes[0] if n else 0.0
+    dea_val = 0.0
+    for i, c in enumerate(closes):
+        e12 = c if i == 0 else (c * 2 / 13 + e12 * 11 / 13)
+        e26 = c if i == 0 else (c * 2 / 27 + e26 * 25 / 27)
+        d_val = e12 - e26
+        dea_val = d_val if i == 0 else (d_val * 2 / 10 + dea_val * 8 / 10)
+        ema12.append(e12)
+        ema26.append(e26)
+        dif.append(round(d_val, 3))
+        dea.append(round(dea_val, 3))
+        hist.append(round((d_val - dea_val) * 2, 3))
+
+    # KDJ (9, 3, 3)
+    k_list, d_list, j_list = [], [], []
+    k_val, d_val = 50.0, 50.0
+    for i in range(n):
+        start = max(0, i - 8)
+        hh = max(highs[start : i + 1])
+        ll = min(lows[start : i + 1])
+        rsv = 50.0 if hh == ll else ((closes[i] - ll) / (hh - ll) * 100.0)
+        k_val = 2 / 3 * k_val + 1 / 3 * rsv
+        d_val = 2 / 3 * d_val + 1 / 3 * k_val
+        j_val = 3 * k_val - 2 * d_val
+        k_list.append(round(k_val, 2))
+        d_list.append(round(d_val, 2))
+        j_list.append(round(j_val, 2))
+
+    return {
+        "ma5": _ma(5),
+        "ma10": _ma(10),
+        "ma20": _ma(20),
+        "macd": {"dif": dif, "dea": dea, "hist": hist},
+        "kdj": {"k": k_list, "d": d_list, "j": j_list},
+    }
+
+
+def _compute_chip_distribution(daily_rows: List[Dict[str, Any]], lookback: int = 60, bins: int = 24) -> Dict[str, Any]:
+    """基于近 N 日真实成交量价分布计算筹码分布（规避东财 push2 限流）"""
+    recent = daily_rows[-lookback:] if len(daily_rows) > lookback else daily_rows
+    if not recent:
+        return {"bins": [], "profitRatio": None, "currentPrice": 0, "source": "量价事实估算"}
+
+    cur_price = float(recent[-1]["close"])
+    lo = min(float(r["low"]) for r in recent)
+    hi = max(float(r["high"]) for r in recent)
+    if hi <= lo:
+        return {"bins": [], "profitRatio": 50.0, "currentPrice": cur_price, "source": "量价事实估算"}
+
+    step = (hi - lo) / bins
+    weights = [0.0] * bins
+    total_vol = 0.0
+    for idx, r in enumerate(recent):
+        vol = max(float(r.get("volume") or 0), 1.0)
+        # 越近交易日权重略高（线性衰减因子 0.4 ~ 1.0）
+        decay = 0.4 + 0.6 * ((idx + 1) / len(recent))
+        w = vol * decay
+        avg_p = (float(r["open"]) + float(r["high"]) + float(r["low"]) + float(r["close"])) / 4.0
+        b_idx = min(bins - 1, max(0, int((avg_p - lo) / step)))
+        weights[b_idx] += w
+        total_vol += w
+
+    out_bins = []
+    profit_vol = 0.0
+    for i in range(bins):
+        price_mid = round(lo + (i + 0.5) * step, 2)
+        ratio = round((weights[i] / total_vol) * 100.0, 2) if total_vol > 0 else 0.0
+        is_profit = price_mid <= cur_price
+        if is_profit:
+            profit_vol += weights[i]
+        out_bins.append({"price": price_mid, "ratio": ratio, "isProfit": is_profit})
+
+    profit_ratio = round((profit_vol / total_vol) * 100.0, 1) if total_vol > 0 else None
+    return {
+        "bins": out_bins,
+        "profitRatio": profit_ratio,
+        "currentPrice": cur_price,
+        "source": f"近{len(recent)}日量价事实分布",
+    }
+
+
+class StockWorkbenchService:
+    """自选工作台个股事实数据服务"""
+
+    @property
+    def db(self):
+        return get_async_db()
+
+    async def get_kline_facts(self, code: str, period: str = "day") -> Dict[str, Any]:
+        clean_code = str(code or "").strip()
+        if not _is_valid_code(clean_code):
+            return {}
+        clean_period = period if period in ("day", "week", "month") else "day"
+        cache_key = f"wb_kline_{clean_code}_{clean_period}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        end_d = date.today()
+        start_d = end_d - timedelta(days=420 if clean_period == "day" else 1400)
+        daily_raw = await sh_index_service._fetch_stock_kline_external(
+            clean_code,
+            start_d.strftime("%Y%m%d"),
+            end_d.strftime("%Y%m%d"),
+        )
+        daily_rows = [
+            {
+                "date": str(r.get("date", ""))[:10],
+                "open": _to_float(r.get("open")),
+                "high": _to_float(r.get("high")),
+                "low": _to_float(r.get("low")),
+                "close": _to_float(r.get("close")),
+                "volume": _to_float(r.get("volume")),
+            }
+            for r in (daily_raw or [])
+            if r.get("date")
+        ]
+
+        series = _aggregate_kline(daily_rows, clean_period)
+        series = series[-250:] if len(series) > 250 else series
+        indicators = _compute_fact_indicators(series)
+        chips = _compute_chip_distribution(daily_rows)
+
+        # 客观事件标记（龙虎榜上榜日期，非买卖点）
+        lhb_rows = await self.db.get_stock_recent_lhb(clean_code, days=60)
+        lhb_dates = {str(x.get("tradeDate", ""))[:10]: x for x in (lhb_rows or [])}
+        event_markers = []
+        for idx, bar in enumerate(series):
+            if bar["date"] in lhb_dates:
+                nb = float(lhb_dates[bar["date"]].get("netBuyAmount") or 0)
+                event_markers.append({
+                    "index": idx,
+                    "date": bar["date"],
+                    "price": bar["close"],
+                    "sentiment": "pos" if nb >= 0 else "neg",
+                    "label": f"龙虎榜净买 {nb / 1e4:.0f}万（事实·非买卖点）",
+                })
+
+        payload = {
+            "code": clean_code,
+            "period": clean_period,
+            "bars": series,
+            "indicators": indicators,
+            "chips": chips,
+            "eventMarkers": event_markers,
+        }
+        if series:
+            dashboard_cache.set(cache_key, payload, ttl_seconds=600)
+        return payload
+
+    async def _fetch_daily_notice_map(self) -> Dict[str, List[Dict[str, Any]]]:
+        """拉取全市场当日/前日公告并按代码索引，缓存 30 分钟"""
+        today_d = date.today()
+        cache_key = f"wb_notice_all_{today_d.isoformat()}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        notice_map: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for offset in range(3):
+            d_str = (today_d - timedelta(days=offset)).strftime("%Y%m%d")
+            try:
+                df = await asyncio.wait_for(
+                    asyncio.to_thread(ak.stock_notice_report, symbol="全部", date=d_str),
+                    timeout=12.0,
+                )
+                if df is not None and not df.empty:
+                    for _, row in df.iterrows():
+                        c = str(row.get("代码", "")).strip()
+                        if not c:
+                            continue
+                        notice_map[c].append({
+                            "title": str(row.get("公告标题", "")).strip(),
+                            "meta": f"{str(row.get('公告日期', ''))[:10]} · {row.get('公告类型', '交易所公告')}",
+                            "url": str(row.get("网址", "")).strip(),
+                            "sentiment": "neu",
+                        })
+                    break
+            except Exception as e:
+                logger.warning(f"拉取全市场公告失败 ({d_str}): {e}")
+        result = dict(notice_map)
+        if result:
+            dashboard_cache.set(cache_key, result, ttl_seconds=1800)
+        return result
+
+    async def _fetch_stock_news_list(self, code: str) -> List[Dict[str, Any]]:
+        cache_key = f"wb_news_{code}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        items: List[Dict[str, Any]] = []
+        try:
+            df = await asyncio.wait_for(
+                asyncio.to_thread(ak.stock_news_em, symbol=code),
+                timeout=8.0,
+            )
+            if df is not None and not df.empty:
+                if "发布时间" in df.columns:
+                    df = df.sort_values("发布时间", ascending=False)
+                for _, row in df.head(15).iterrows():
+                    items.append({
+                        "title": str(row.get("新闻标题", "")).strip(),
+                        "meta": f"{str(row.get('发布时间', ''))[:16]} · {row.get('文章来源', '东方财富')}",
+                        "url": str(row.get("新闻链接", "")).strip(),
+                        "sentiment": "neu",
+                    })
+            dashboard_cache.set(cache_key, items, ttl_seconds=600)
+        except Exception as e:
+            logger.warning(f"拉取个股新闻失败 ({code}): {e}")
+        return items
+
+    async def _fetch_stock_research_list(self, code: str) -> List[Dict[str, Any]]:
+        cache_key = f"wb_research_{code}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        items: List[Dict[str, Any]] = []
+        try:
+            df = await asyncio.wait_for(
+                asyncio.to_thread(ak.stock_research_report_em, symbol=code),
+                timeout=8.0,
+            )
+            if df is not None and not df.empty:
+                if "日期" in df.columns:
+                    df = df.sort_values("日期", ascending=False)
+                for _, row in df.head(12).iterrows():
+                    inst = str(row.get("机构", "券商机构")).strip()
+                    rating = str(row.get("东财评级", "")).strip()
+                    dt = str(row.get("日期", "") or "")[:10]
+                    title = str(row.get("报告名称", "")).strip()
+                    senti = "pos" if any(k in rating for k in ("买入", "增持", "推荐")) else "neu"
+                    items.append({
+                        "title": f"{inst}：{title}" + (f"（评级：{rating}）" if rating else ""),
+                        "meta": f"{dt} · 研报库 · 机构观点，非系统结论",
+                        "url": "",
+                        "sentiment": senti,
+                    })
+            dashboard_cache.set(cache_key, items, ttl_seconds=1800)
+        except Exception as e:
+            logger.warning(f"拉取个股研报失败 ({code}): {e}")
+        return items
+
+    async def get_financial_summary(self, code: str) -> Dict[str, Any]:
+        """获取同花顺按报告期财务摘要（带 1 小时缓存）"""
+        clean_code = str(code or "").strip()
+        cache_key = f"wb_fin_{clean_code}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        try:
+            df = await asyncio.wait_for(
+                asyncio.to_thread(ak.stock_financial_abstract_ths, symbol=clean_code, indicator="按报告期"),
+                timeout=8.0,
+            )
+            if df is None or df.empty:
+                return {}
+            if "报告期" in df.columns:
+                df = df.sort_values("报告期", ascending=False)
+            latest = df.iloc[0]
+            res = {
+                "reportDate": str(latest.get("报告期", "")),
+                "revenueYoy": str(latest.get("营业总收入同比增长率", "")),
+                "profitYoy": str(latest.get("净利润同比增长率", "")),
+                "roe": str(latest.get("净资产收益率", "") or ""),
+                "grossMargin": str(latest.get("销售毛利率", "") or ""),
+            }
+            dashboard_cache.set(cache_key, res, ttl_seconds=3600)
+            return res
+        except Exception as e:
+            logger.warning(f"拉取财务摘要失败 ({clean_code}): {e}")
+            return {}
+
+    async def get_materials(self, code: str, tab: str = "events") -> Dict[str, Any]:
+        """获取资料四 Tab：events(大事) | news(资讯) | notice(公告) | report(研究报告)"""
+        clean_code = str(code or "").strip()
+        if not _is_valid_code(clean_code):
+            raise ValueError("无效的股票代码")
+
+        if tab == "news":
+            items = await self._fetch_stock_news_list(clean_code)
+        elif tab == "notice":
+            notice_map = await self._fetch_daily_notice_map()
+            items = notice_map.get(clean_code, [])[:15]
+        elif tab == "report":
+            items = await self._fetch_stock_research_list(clean_code)
+        else:
+            # 大事：聚合龙虎榜 + 异动监控(get_anomaly_cache) + 涨停 + 公告，并用 try 包住显式报错
+            today_str = date.today().isoformat()
+            try:
+                async def _get_anomaly_safe():
+                    c = await self.db.get_anomaly_cache(today_str, "severe_cards")
+                    if not c:
+                        c = await self.db.get_latest_anomaly_cache("severe_cards")
+                    return c
+
+                lhb_rows, anomaly_cached, zt_rows, notice_map = await asyncio.gather(
+                    self.db.get_stock_recent_lhb(clean_code, days=30),
+                    _get_anomaly_safe(),
+                    self.db.get_limit_up_stocks(trade_date=date.today()),
+                    self._fetch_daily_notice_map(),
+                )
+            except Exception as exc:
+                logger.error(f"聚合个股大事失败 ({clean_code}): {exc}", exc_info=True)
+                raise RuntimeError(f"获取大事资料失败: {exc}") from exc
+
+            items = []
+            for z in zt_rows or []:
+                if str(z.get("code", "")).strip() == clean_code:
+                    bc = int(z.get("board_count") or 1)
+                    raw_stat = str(z.get("limit_stat") or "").strip()
+                    stat_label = re.sub(r"^(\d+)\s*/\s*(\d+)$", r"\1天\2板", raw_stat) if raw_stat else (f"{bc}连板" if bc > 1 else "涨停")
+                    items.append({
+                        "title": f"今日涨停：{stat_label}",
+                        "meta": f"{today_str} · 涨停池",
+                        "sentiment": "pos",
+                    })
+            if isinstance(anomaly_cached, dict):
+                for it in (anomaly_cached.get("cards") or anomaly_cached.get("list") or []):
+                    if str(it.get("code", "")).strip() == clean_code:
+                        items.append({
+                            "title": f"触发严重异动监控（{it.get('reason') or '偏离度监控'}）",
+                            "meta": f"{today_str} · 异动监控",
+                            "sentiment": "neg",
+                        })
+            for lhb in (lhb_rows or [])[:5]:
+                nb = float(lhb.get("netBuyAmount") or 0)
+                items.append({
+                    "title": f"登上龙虎榜：净买入 {nb / 1e4:.0f} 万元（{lhb.get('reason') or '交易异动'}）",
+                    "meta": f"{lhb.get('tradeDate', '')} · 龙虎榜",
+                    "sentiment": "pos" if nb >= 0 else "neg",
+                })
+            for n in (notice_map.get(clean_code, []) or [])[:3]:
+                items.append(n)
+            items.sort(key=lambda x: str(x.get("meta") or "")[:16], reverse=True)
+
+        return {"code": clean_code, "tab": tab, "items": items}
+
+    async def _prepare_8dim_context(self, user: dict, code: str, pool: str = "hold") -> Dict[str, Any]:
+        """校验代码、缓存、VIP配额与模型配置，返回上下文"""
+        from services.watchlist_service import AI_DAILY_QUOTA_BY_VIP, _normalize_pool, watchlist_service
+
+        clean_code = str(code or "").strip()
+        if not _is_valid_code(clean_code):
+            return {"success": False, "status_code": 400, "message": "股票代码格式不正确"}
+
+        target_pool = _normalize_pool(pool)
+        today_str = date.today().isoformat()
+        cache_key = f"wb_ai8_{clean_code}_{target_pool}_{today_str}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            if cached.get("_degraded"):
+                return {"success": False, "status_code": 200, "message": cached["message"]}
+            return {"success": True, "cached": cached, "code": clean_code, "pool": target_pool}
+
+        user_id = int(user["id"])
+        effective_vip = await VipService.calculate_effective_vip_level(user)
+        is_admin = bool(user.get("is_admin")) or user.get("role") == "admin"
+        usage_key = (user_id, today_str)
+        used = watchlist_service._daily_ai_usage.get(usage_key, 0)
+        quota = None if (is_admin or effective_vip >= 3) else AI_DAILY_QUOTA_BY_VIP.get(effective_vip, 5)
+        if quota is not None and used >= quota:
+            return {
+                "success": False,
+                "status_code": 403,
+                "message": f"今日 AI 个股诊断次数已达上限（{quota}次/日），升级 VIP 可获取更多配额",
+            }
+
+        if not watchlist_service.llm.api_key:
+            return {"success": False, "status_code": 503, "message": "AI 模型服务未配置"}
+
+        return {
+            "success": True,
+            "cached": None,
+            "code": clean_code,
+            "pool": target_pool,
+            "today_str": today_str,
+            "cache_key": cache_key,
+            "user_id": user_id,
+            "usage_key": usage_key,
+            "used": used,
+            "operator": str(user.get("username", "user")),
+        }
+
+    async def _build_8dim_snapshot_and_prompt(self, ctx: Dict[str, Any]) -> Optional[tuple]:
+        """并发采集不可变事实快照并组装 System/User Prompt"""
+        from services.watchlist_service import watchlist_service
+
+        clean_code = ctx["code"]
+        target_pool = ctx["pool"]
+        today_str = ctx["today_str"]
+        user_id = ctx["user_id"]
+
+        tx_quotes, diag, kline_facts, financials, reports = await asyncio.gather(
+            watchlist_service._fetch_tencent_batch_quotes([clean_code]),
+            watchlist_service.get_stock_diagnosis(user_id, clean_code),
+            self.get_kline_facts(clean_code, period="day"),
+            self.get_financial_summary(clean_code),
+            self.get_materials(clean_code, tab="report"),
+        )
+        if not diag:
+            return None
+
+        notice_map = dashboard_cache.get(f"wb_notice_all_{today_str}") or {}
+        if not notice_map:
+            asyncio.create_task(self._fetch_daily_notice_map())
+        notices_list = notice_map.get(clean_code, [])[:10]
+
+        tx = tx_quotes.get(clean_code) or {}
+        bars = kline_facts.get("bars") or []
+        ma20_list = (kline_facts.get("indicators") or {}).get("ma20") or []
+        last_close = float(tx.get("price") or diag.get("price") or (bars[-1]["close"] if bars else 0))
+        last_ma20 = ma20_list[-1] if ma20_list else None
+        ma20_diff_pct = round((last_close - last_ma20) / last_ma20 * 100, 2) if (last_ma20 and last_ma20 > 0) else None
+        recent_20 = bars[-20:] if len(bars) >= 20 else bars
+        hi20 = max((b["high"] for b in recent_20), default=None)
+        lo20 = min((b["low"] for b in recent_20), default=None)
+        range_20d_pct = (
+            round((last_close - lo20) / (hi20 - lo20) * 100, 1)
+            if (hi20 is not None and lo20 is not None and hi20 > lo20 and last_close > 0)
+            else None
+        )
+        chips_profit = (kline_facts.get("chips") or {}).get("profitRatio")
+
+        fact_snapshot = {
+            "as_of": today_str,
+            "user_pool": "持仓观察" if target_pool == "hold" else "机会池观察",
+            "code": clean_code,
+            "name": tx.get("name") or diag.get("name") or clean_code,
+            "price": last_close,
+            "changePct": tx.get("changePct") if tx else diag.get("changePct"),
+            "pe_ttm": tx.get("pe") or None,
+            "turnoverRate": tx.get("turnoverRate") or None,
+            "concepts": diag.get("concepts") or [],
+            "boardTag": diag.get("boardTag") or "未涨停",
+            "financials": financials or None,
+            "trend_facts": {
+                "ma20": last_ma20,
+                "ma20_diff_pct": ma20_diff_pct,
+                "high_20d": hi20,
+                "low_20d": lo20,
+                "range_20d_position_pct": range_20d_pct,
+            },
+            "chips_profit_ratio": chips_profit,
+            "lhb_recent_10d": diag.get("lhb") or [],
+            "anomaly": diag.get("anomaly") or {},
+            "notices_count": len(notices_list),
+            "reports_count": len(reports.get("items") or []),
+        }
+
+        system_prompt = (
+            "你是「开宝乐 · 多维度 AI 诊断引擎」，角色为面向普通 A 股股民的研究辅助分析师，不提供买卖建议。\n"
+            "【硬性约束】\n"
+            "1. 禁止输出交易指令词：买入、卖出、加仓、减仓、清仓、建仓、抄底、逃顶、逢低吸纳、目标价、止盈价、止损价。\n"
+            "2. 禁止预测未来价格、涨跌幅或方向；禁止「预计上涨/有望突破/大概率回调」等表述。\n"
+            "3. 严格区分【事实】与【推断】：每条推断必须附一条可证伪条件，语言尽量通俗大白话。\n"
+            "4. 不得编造输入中不存在的数值；某维度数据不足时 score 置 null、evidence 为 []、note 写「数据不足，本维度不评分」。\n"
+            "5. 第8维 D8「综合定位与观察要点」必须结合 user_pool（持仓观察侧重筹码稳固与风险预警，机会池观察侧重题材热度与位置性价比），"
+            "给出 0-100 客观评分及大白话观察要点。\n"
+            "6. score 与 weighted_score 必须锁死为 0-100 的数字（或数据不足时为 null），严禁输出字符串或小数分位。\n"
+            "7. 只输出合法 JSON，不含 markdown 代码块标记、不含注释、不含尾逗号或任何多余文字。\n"
+            "固定 JSON 样例（严格按此键名与数据类型输出）：\n"
+            '{"meta":{"code":"300033","name":"同花顺","as_of":"2026-12-02","engine":"KB-AI-Diagnosis v1.0","freshness":"ok"},'
+            '"overall":{"weighted_score":68,"logic_status":"震荡均衡","confidence":"mid","one_line_summary":"事实：PE为37.6，位于20日区间62%分位。推断：当前多空相对均衡。"},'
+            '"dimensions":['
+            '{"id":"D1","name":"基本面质量","score":72,"evidence":[{"fact":"营收同比+12%","value":"+12%","source":"季报","as_of":"2026-09-30"}],"inference":"推断：增长平稳。","falsifier":"若连续两季转负则推断为错。","confidence":"mid","note":""},'
+            '{"id":"D2","name":"估值水平","score":64,"evidence":[],"inference":"推断：估值中性。","falsifier":"若PE升至历史高位则推断为错。","confidence":"mid","note":""},'
+            '{"id":"D3","name":"趋势与技术位置","score":58,"evidence":[],"inference":"仅陈述价格位置事实。","falsifier":"本维度不做方向性推断。","confidence":"high","note":""},'
+            '{"id":"D4","name":"资金与筹码","score":62,"evidence":[],"inference":"推断：筹码获利盘过半。","falsifier":"若获利盘跌破30%则推断为错。","confidence":"mid","note":""},'
+            '{"id":"D5","name":"事件与催化","score":65,"evidence":[],"inference":"推断：暂无重大事件。","falsifier":"若出现重大负向公告则推断为错。","confidence":"mid","note":""},'
+            '{"id":"D6","name":"情绪与热度","score":60,"evidence":[],"inference":"仅陈述热度事实。","falsifier":"若热度骤降则推断为错。","confidence":"low","note":""},'
+            '{"id":"D7","name":"风险扫描","score":70,"evidence":[],"inference":"未检索到风险事件。","falsifier":"若新增监管问询则推断为错。","confidence":"mid","note":""},'
+            '{"id":"D8","name":"综合定位与观察要点","score":66,"evidence":[],"inference":"推断：整体处于温和观察区间。","falsifier":"若跌破MA20且放量走弱则定位下调。","confidence":"mid","note":""}],'
+            '"decision_mapping":{"theme_fit":"属于金融科技概念，暂无连板催化","position_chips":"位于近20日区间62%分位，筹码获利盘约58%","capital_risk":"近10日未上龙虎榜，异动监控正常","watch_points":["关注收盘价与20日均线的相对位置变化","留意成交量能否温和配合","跟踪后续财报与重要公告"]}}'
+        )
+        return fact_snapshot, system_prompt
+
+    def _finalize_8dim_response(
+        self, ctx: Dict[str, Any], raw_content: str, usage: Dict[str, Any], duration_ms: int
+    ) -> Dict[str, Any]:
+        """统一执行合规拦截、结构修补 JSON 解析、Token 记账与缓存落盘"""
+        from services.watchlist_service import watchlist_service
+
+        clean_code = ctx["code"]
+        cache_key = ctx["cache_key"]
+        clean_json_str = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_content.strip(), flags=re.IGNORECASE).strip()
+        clean_json_str = re.sub(r",\s*([}\]])", r"\1", clean_json_str)
+
+        def _parse_report_json(text: str) -> Dict[str, Any]:
+            obj = json.loads(text)
+            if not isinstance(obj, dict) or not isinstance(obj.get("dimensions"), list):
+                raise ValueError("missing dimensions")
+            return obj
+
+        try:
+            report_obj = _parse_report_json(clean_json_str)
+        except Exception:
+            repaired_json_str = re.sub(
+                r'("fact"\s*:\s*"[^"]*")\s*,\s*("[^"]*")(?=\s*[,}])',
+                r'\1,"value":\2',
+                clean_json_str,
+            )
+            try:
+                report_obj = _parse_report_json(repaired_json_str)
+            except Exception as parse_err:
+                masked_raw = re.sub(r"\d{11}", "***", raw_content[:600]).replace("\n", " ")
+                logger.warning(f"八维 AI 诊断 JSON 解析失败 ({clean_code}): {parse_err} | raw={masked_raw}")
+                asyncio.create_task(
+                    watchlist_service.llm._async_record_usage(
+                        call_type="stock_diagnosis",
+                        prompt_tokens=usage.get("prompt_tokens") or 0,
+                        completion_tokens=usage.get("completion_tokens") or 0,
+                        total_tokens=usage.get("total_tokens") or 0,
+                        duration_ms=duration_ms,
+                        operator=ctx["operator"],
+                        status="parse_failed",
+                    )
+                )
+                degraded_msg = "诊断暂不可用（输出格式异常），已保留原始客观数据"
+                dashboard_cache.set(cache_key, {"_degraded": True, "message": degraded_msg}, ttl_seconds=120)
+                return {"success": False, "status_code": 200, "message": degraded_msg}
+
+        sanitized_hits = sanitize_8dim_report(report_obj)
+        if sanitized_hits:
+            logger.warning(f"[AI合规局部净化] {clean_code} 已安全替换违规词 {sanitized_hits}，保留其余结构化内容")
+
+        asyncio.create_task(
+            watchlist_service.llm._async_record_usage(
+                call_type="stock_diagnosis",
+                prompt_tokens=usage.get("prompt_tokens") or 0,
+                completion_tokens=usage.get("completion_tokens") or 0,
+                total_tokens=usage.get("total_tokens") or 0,
+                duration_ms=duration_ms,
+                operator=ctx["operator"],
+                status="success",
+            )
+        )
+        watchlist_service._daily_ai_usage[ctx["usage_key"]] = ctx["used"] + 1
+        payload = {
+            "report": report_obj,
+            "generatedAt": datetime.now().strftime("%H:%M:%S"),
+            "fromCache": False,
+        }
+        dashboard_cache.set(cache_key, payload, ttl_seconds=1800)
+        return {"success": True, "data": payload}
+
+    async def generate_8dim_diagnosis(self, user: dict, code: str, pool: str = "hold") -> Dict[str, Any]:
+        """生成 PRD 规范八维 AI 诊断 JSON（非流式兼容接口）"""
+        from services.watchlist_service import watchlist_service
+
+        ctx = await self._prepare_8dim_context(user, code, pool=pool)
+        if not ctx["success"]:
+            return ctx
+        if ctx.get("cached") is not None:
+            return {"success": True, "data": {**ctx["cached"], "fromCache": True}}
+
+        built = await self._build_8dim_snapshot_and_prompt(ctx)
+        if built is None:
+            return {"success": False, "status_code": 404, "message": "未找到该股票信息"}
+        fact_snapshot, system_prompt = built
+
+        start_t = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=95.0) as client:
+                resp = await client.post(
+                    f"{watchlist_service.llm.base_url}/chat/completions",
+                    headers=watchlist_service.llm.headers,
+                    json={
+                        "model": watchlist_service.llm.model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": f"请基于以下不可变事实快照输出八维诊断 JSON：\n{json.dumps(fact_snapshot, ensure_ascii=False)}"},
+                        ],
+                        "temperature": 0.2,
+                    },
+                )
+                resp.raise_for_status()
+                res_json = resp.json()
+        except Exception as e:
+            logger.error(f"八维 AI 诊断调用失败 ({ctx['code']}): {e}")
+            return {"success": False, "status_code": 200, "message": "诊断暂不可用（模型服务繁忙），已保留原始客观数据"}
+
+        duration_ms = int((time.perf_counter() - start_t) * 1000)
+        usage = res_json.get("usage") or {}
+        raw_content = (res_json.get("choices") or [{}])[0].get("message", {}).get("content", "")
+        return self._finalize_8dim_response(ctx, raw_content, usage, duration_ms)
+
+    async def stream_8dim_diagnosis_events(self, ctx: Dict[str, Any]):
+        """以 SSE 进度流方式执行八维 AI 诊断，实时反馈 D1~D8 分析进度并在合规校验后输出完整结构化报告"""
+        from services.watchlist_service import watchlist_service
+
+        def _sse(payload: Dict[str, Any]) -> str:
+            return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        if ctx.get("cached") is not None:
+            cached = ctx["cached"]
+            yield _sse({
+                "type": "done",
+                "report": cached["report"],
+                "generatedAt": cached["generatedAt"],
+                "fromCache": True,
+            })
+            return
+
+        yield _sse({"type": "progress", "stage": "正在采集行情、K线、筹码与财务快照...", "percent": 15})
+        built = await self._build_8dim_snapshot_and_prompt(ctx)
+        if built is None:
+            yield _sse({"type": "error", "message": "未找到该股票信息"})
+            return
+        fact_snapshot, system_prompt = built
+
+        yield _sse({"type": "progress", "stage": "快照采集完成，正在启动八维诊断...", "percent": 28})
+
+        dim_stages = [
+            ("D1", "正在分析 D1 · 基本面质量...", 36),
+            ("D2", "正在分析 D2 · 估值水平...", 44),
+            ("D3", "正在分析 D3 · 趋势与技术位置...", 52),
+            ("D4", "正在分析 D4 · 资金与筹码...", 60),
+            ("D5", "正在分析 D5 · 事件与催化...", 68),
+            ("D6", "正在分析 D6 · 情绪与热度...", 76),
+            ("D7", "正在分析 D7 · 风险扫描...", 84),
+            ("D8", "正在分析 D8 · 综合定位与观察要点...", 92),
+        ]
+        emitted_dims = set()
+        chunks: List[str] = []
+        usage: Dict[str, Any] = {}
+        start_t = time.perf_counter()
+
+        try:
+            async with httpx.AsyncClient(timeout=110.0) as client:
+                async with client.stream(
+                    "POST",
+                    f"{watchlist_service.llm.base_url}/chat/completions",
+                    headers=watchlist_service.llm.headers,
+                    json={
+                        "model": watchlist_service.llm.model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": f"请基于以下不可变事实快照输出八维诊断 JSON：\n{json.dumps(fact_snapshot, ensure_ascii=False)}"},
+                        ],
+                        "temperature": 0.2,
+                        "stream": True,
+                        "stream_options": {"include_usage": True},
+                    },
+                ) as resp:
+                    resp.raise_for_status()
+                    async for raw_line in resp.aiter_lines():
+                        line = (raw_line or "").strip()
+                        if not line or not line.startswith("data:"):
+                            continue
+                        data_str = line[5:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        try:
+                            evt = json.loads(data_str)
+                        except Exception:
+                            continue
+                        if evt.get("usage"):
+                            usage = evt["usage"]
+                        choices = evt.get("choices") or []
+                        if choices:
+                            delta = (choices[0].get("delta") or {}).get("content") or ""
+                            if delta:
+                                chunks.append(delta)
+                                full_so_far = "".join(chunks)
+                                for dim_id, msg, pct in dim_stages:
+                                    if dim_id not in emitted_dims and f'"{dim_id}"' in full_so_far:
+                                        emitted_dims.add(dim_id)
+                                        yield _sse({"type": "progress", "dim": dim_id, "stage": msg, "percent": pct})
+        except Exception as e:
+            logger.error(f"八维 AI 诊断流式调用失败 ({ctx['code']}): {e}")
+            yield _sse({"type": "error", "message": "诊断暂不可用（模型服务繁忙），已保留原始客观数据"})
+            return
+
+        yield _sse({"type": "progress", "stage": "正在执行合规词拦截与结构化校验...", "percent": 96})
+        duration_ms = int((time.perf_counter() - start_t) * 1000)
+        final_res = self._finalize_8dim_response(ctx, "".join(chunks), usage, duration_ms)
+        if not final_res["success"]:
+            yield _sse({"type": "error", "message": final_res["message"]})
+            return
+
+        data = final_res["data"]
+        yield _sse({
+            "type": "done",
+            "report": data["report"],
+            "generatedAt": data["generatedAt"],
+            "fromCache": False,
+        })
+
+
+stock_workbench_service = StockWorkbenchService()

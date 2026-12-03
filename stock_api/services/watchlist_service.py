@@ -26,6 +26,10 @@ from stock_ai_system.db_manager_async import get_async_db
 logger = logging.getLogger(__name__)
 
 FREE_WATCHLIST_LIMIT = 15
+POOL_CAPS = {
+    "hold": 20,
+    "chance": 10,
+}
 AI_DAILY_QUOTA_BY_VIP = {
     0: 5,
     1: 20,
@@ -35,6 +39,20 @@ AI_DAILY_QUOTA_BY_VIP = {
 
 def _is_valid_stock_code(code: str) -> bool:
     return bool(re.fullmatch(r"\d{6}", str(code or "").strip()))
+
+
+def _normalize_pool(group_name: str) -> str:
+    g = str(group_name or "").strip().lower()
+    return "chance" if g in ("chance", "机会池") else "hold"
+
+
+def _to_tx_symbol(code: str) -> str:
+    c = str(code or "").strip()
+    if c.startswith(("6", "9")):
+        return f"sh{c}"
+    if c.startswith(("4", "8")):
+        return f"bj{c}"
+    return f"sz{c}"
 
 
 class WatchlistService:
@@ -57,6 +75,14 @@ class WatchlistService:
             logger.warning(f"加载概念映射失败: {e}")
             return {}
 
+    def _load_industry_map(self) -> Dict[str, str]:
+        try:
+            from stock_ai_system.get_listed_stat_data import _load_industry_map
+            return _load_industry_map() or {}
+        except Exception as e:
+            logger.warning(f"加载行业映射失败: {e}")
+            return {}
+
     async def _get_snapshot_safe(self) -> Dict[str, dict]:
         try:
             from stock_ai_system.eastmoney_api import fetch_all_stocks_snapshot_cached
@@ -76,20 +102,20 @@ class WatchlistService:
     async def _get_anomaly_codes(self) -> Dict[str, str]:
         """从异动监控缓存表提取个股异动状态 {code: level}"""
         try:
-            cached = await self.db.get_anomaly_monitor_cache()
+            today_str = date.today().isoformat()
+            cached = await self.db.get_anomaly_cache(today_str, "severe_cards")
+            if not cached:
+                cached = await self.db.get_latest_anomaly_cache("severe_cards")
             if not cached or not isinstance(cached, dict):
                 return {}
             result: Dict[str, str] = {}
-            for item in cached.get("monitorPool", []) or []:
+            for item in (cached.get("cards") or cached.get("list") or []):
                 code = str(item.get("code", "")).strip()
                 if code:
                     result[code] = "danger"
-            for item in cached.get("severeMonitor", []) or []:
-                code = str(item.get("code", "")).strip()
-                if code and code not in result:
-                    result[code] = "warn"
             return result
-        except Exception:
+        except Exception as e:
+            logger.warning(f"读取异动监控缓存失败: {e}")
             return {}
 
     # ── 自选股管理 ──────────────────────────────────────────
@@ -114,18 +140,88 @@ class WatchlistService:
                     break
         return matched
 
-    async def get_watchlist(self, user_id: int) -> Dict[str, Any]:
-        """获取当前用户的自选股看板数据"""
-        rows = await self.db.get_user_watchlist(user_id)
+    async def _fetch_tencent_batch_quotes(self, codes: List[str]) -> Dict[str, Dict[str, Any]]:
+        """批量拉取腾讯行情（含最新价、涨跌、总量、现量、市盈率），带 20 秒内存缓存"""
+        clean_codes = [c for c in codes if _is_valid_stock_code(c)]
+        if not clean_codes:
+            return {}
+        cache_key = f"tx_quotes_{'_'.join(sorted(clean_codes))}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        symbols = ",".join(_to_tx_symbol(c) for c in clean_codes)
+        result: Dict[str, Dict[str, Any]] = {}
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(f"https://qt.gtimg.cn/q={symbols}")
+                resp.raise_for_status()
+                for line in resp.text.strip().split(";"):
+                    if "~" not in line:
+                        continue
+                    parts = line.split("~")
+                    if len(parts) <= 39:
+                        continue
+                    code = str(parts[2] or "").strip()
+                    if not code:
+                        continue
+                    def _f(idx: int) -> float:
+                        try:
+                            return float(parts[idx] or 0)
+                        except Exception:
+                            return 0.0
+                    # p[29] 为最近逐笔成交（如 14:59:58/201.57/38/S/...），休市无逐笔时现量为 0（前端显示 --）
+                    now_vol = 0.0
+                    if len(parts) > 29 and parts[29]:
+                        try:
+                            first_tick = parts[29].split("|")[0].split("/")
+                            if len(first_tick) >= 3:
+                                now_vol = float(first_tick[2] or 0)
+                        except Exception:
+                            now_vol = 0.0
+                    result[code] = {
+                        "name": str(parts[1] or "").strip(),
+                        "price": _f(3),
+                        "preClose": _f(4),
+                        "volume": _f(6),       # 成交量（手）
+                        "nowVolume": now_vol,  # 现量（手），0 时前端显示 --
+                        "chgAmt": _f(31),      # 涨跌额
+                        "changePct": _f(32),   # 涨跌幅%
+                        "turnoverRate": _f(38),
+                        "pe": _f(39),          # 市盈率
+                    }
+            dashboard_cache.set(cache_key, result, ttl_seconds=20)
+        except Exception as e:
+            logger.warning(f"批量拉取腾讯行情失败: {e}")
+        return result
+
+    async def get_watchlist(self, user_id: int, pool: Optional[str] = None) -> Dict[str, Any]:
+        """获取当前用户的自选股看板数据（支持 hold/chance 双池隔离与 10 列事实数据）"""
+        all_rows = await self.db.get_user_watchlist(user_id)
+        hold_rows = [r for r in all_rows if _normalize_pool(r.get("groupName")) == "hold"]
+        chance_rows = [r for r in all_rows if _normalize_pool(r.get("groupName")) == "chance"]
+        counts = {
+            "hold": len(hold_rows),
+            "holdCap": POOL_CAPS["hold"],
+            "chance": len(chance_rows),
+            "chanceCap": POOL_CAPS["chance"],
+        }
+
+        target_pool = _normalize_pool(pool) if pool else None
+        rows = hold_rows if target_pool == "hold" else (chance_rows if target_pool == "chance" else all_rows)
         if not rows:
             return {
                 "items": [],
+                "counts": counts,
                 "summary": {"total": 0, "strongCount": 0, "anomalyCount": 0, "lhbCount": 0},
             }
 
-        snapshot, concept_map, zt_map, anomaly_map = await asyncio.gather(
+        codes = [r["code"] for r in rows]
+        tx_quotes, snapshot, concept_map, industry_map, zt_map, anomaly_map = await asyncio.gather(
+            self._fetch_tencent_batch_quotes(codes),
             self._get_snapshot_safe(),
             asyncio.to_thread(self._load_concept_map),
+            asyncio.to_thread(self._load_industry_map),
             self._get_today_limit_up_map(),
             self._get_anomaly_codes(),
         )
@@ -143,21 +239,51 @@ class WatchlistService:
 
         for idx, r in enumerate(rows):
             code = r["code"]
+            tx = tx_quotes.get(code) or {}
             snap = snapshot.get(code) or {}
-            price = float(snap.get("price") or 0)
-            change_pct = float(snap.get("changePct") or 0)
+            price = float(tx.get("price") or snap.get("price") or 0)
+            change_pct = float(tx.get("changePct") if tx else (snap.get("changePct") or 0))
+            pre_close = float(tx.get("preClose") or snap.get("preClose") or 0)
+            chg_amt = float(tx.get("chgAmt")) if tx else (round(price - pre_close, 2) if pre_close > 0 else 0.0)
+            volume = float(tx.get("volume") or 0)
+            now_volume = float(tx.get("nowVolume") or 0)
+            pe = float(tx.get("pe") or 0)
             amount = float(snap.get("amount") or 0)
-            name = str(snap.get("name") or r["name"] or code)
+            name = str(tx.get("name") or snap.get("name") or r["name"] or code)
             concepts = (concept_map.get(code) or [])[:3]
+            sector = str(industry_map.get(code) or "").strip() or (concepts[0] if concepts else "未分类")
             zt_info = zt_map.get(code)
             board_tag = ""
             if zt_info:
                 bc = int(zt_info.get("board_count") or 1)
-                board_tag = zt_info.get("limit_stat") or (f"{bc}连板" if bc > 1 else "涨停")
+                raw_stat = str(zt_info.get("limit_stat") or "").strip()
+                if raw_stat:
+                    board_tag = re.sub(r"^(\d+)\s*/\s*(\d+)$", r"\1天\2板", raw_stat)
+                else:
+                    board_tag = f"{bc}连板" if bc > 1 else "涨停"
 
             anomaly_level = anomaly_map.get(code, "safe")
             lhb_rows = lhb_results[idx] if not isinstance(lhb_results[idx], Exception) else []
             has_lhb = len(lhb_rows) > 0
+
+            # 客观状态与事件文案（不含买卖点建议）
+            event_parts: List[str] = []
+            event_level = "g"
+            if anomaly_level == "danger":
+                event_parts.append("触发严重异动")
+                event_level = "r"
+            elif anomaly_level == "warn":
+                event_parts.append("异动预警池")
+                event_level = "w"
+            if board_tag:
+                event_parts.append(board_tag)
+                if event_level == "g":
+                    event_level = "r"
+            if has_lhb:
+                event_parts.append(f"近10日龙虎榜{len(lhb_rows)}次")
+                if event_level == "g":
+                    event_level = "w"
+            event_text = " · ".join(event_parts) if event_parts else "近10日无触发事件"
 
             if change_pct >= 5.0 or zt_info:
                 strong_count += 1
@@ -169,19 +295,28 @@ class WatchlistService:
             items.append({
                 "code": code,
                 "name": name,
+                "pool": _normalize_pool(r.get("groupName")),
                 "groupName": r["groupName"],
-                "price": price,
+                "sector": sector,
+                "price": round(price, 2),
+                "chgAmt": round(chg_amt, 2),
                 "changePct": round(change_pct, 2),
+                "volume": volume,
+                "nowVolume": now_volume,
+                "pe": round(pe, 2),
                 "turnover": f"{amount / 1e8:.2f}亿" if amount > 0 else "--",
                 "concepts": concepts,
                 "boardTag": board_tag,
                 "anomalyLevel": anomaly_level,
                 "hasLhb": has_lhb,
+                "eventText": event_text,
+                "eventLevel": event_level,
                 "createdAt": r["createdAt"],
             })
 
         return {
             "items": items,
+            "counts": counts,
             "summary": {
                 "total": len(items),
                 "strongCount": strong_count,
@@ -227,6 +362,71 @@ class WatchlistService:
             return {"success": False, "status_code": 500, "message": "添加自选股失败"}
         return {"success": True, "message": "已加入自选"}
 
+    async def batch_add_watchlist(self, user: dict, pool: str, raw_text: str) -> Dict[str, Any]:
+        """批量添加自选股到持仓(hold<=20)或机会池(chance<=10)，仅导入代码不导入成本价"""
+        target_pool = _normalize_pool(pool)
+        cap = POOL_CAPS[target_pool]
+        pool_label = "持仓" if target_pool == "hold" else "机会池"
+
+        tokens = [t.strip() for t in re.split(r"[\s,，;；]+", str(raw_text or "").strip()) if t.strip()]
+        if not tokens:
+            return {"success": False, "status_code": 400, "message": "请输入至少一个股票代码"}
+
+        bad_codes = [t for t in tokens if not _is_valid_stock_code(t)]
+        if bad_codes:
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"代码格式错误（须为 6 位数字）：{'、'.join(bad_codes[:3])}",
+            }
+
+        uniq_codes: List[str] = list(dict.fromkeys(tokens))
+        user_id = int(user["id"])
+        existing = await self.db.get_user_watchlist(user_id)
+        existing_pool_map = {r["code"]: _normalize_pool(r.get("groupName")) for r in existing}
+        pool_items = [r for r in existing if _normalize_pool(r.get("groupName")) == target_pool]
+
+        same_dupes = [c for c in uniq_codes if existing_pool_map.get(c) == target_pool]
+        if same_dupes:
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"{pool_label}中已存在：{'、'.join(same_dupes[:5])}",
+            }
+
+        other_pool = "chance" if target_pool == "hold" else "hold"
+        other_label = "机会池" if other_pool == "chance" else "持仓"
+        cross_dupes = [c for c in uniq_codes if existing_pool_map.get(c) == other_pool]
+        if cross_dupes:
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"代码 {'、'.join(cross_dupes[:5])} 已在{other_label}中，请勿重复添加（如需调整请使用转池）",
+            }
+
+        cur_count = len(pool_items)
+        if cur_count + len(uniq_codes) > cap:
+            avail = max(0, cap - cur_count)
+            return {
+                "success": False,
+                "status_code": 400,
+                "message": f"超过{pool_label}上限：现有 {cur_count} 个，最多 {cap} 个，本次最多可加 {avail} 个",
+            }
+
+        snapshot = await self._get_snapshot_safe()
+        items_to_save = [
+            {"code": c, "name": str(snapshot.get(c, {}).get("name") or "")}
+            for c in uniq_codes
+        ]
+        saved = await self.db.batch_add_user_watchlist(user_id, items_to_save, group_name=target_pool)
+        if saved <= 0:
+            return {"success": False, "status_code": 500, "message": "批量添加自选股失败"}
+        return {
+            "success": True,
+            "message": f"已添加 {saved} 个标的至{pool_label}",
+            "data": {"added": saved, "pool": target_pool, "codes": uniq_codes},
+        }
+
     async def remove_watchlist(self, user_id: int, code: str) -> Dict[str, Any]:
         clean_code = str(code or "").strip()
         if not _is_valid_stock_code(clean_code):
@@ -241,6 +441,24 @@ class WatchlistService:
         clean_group = str(group_name or "").strip()
         if not _is_valid_stock_code(clean_code) or not clean_group:
             return {"success": False, "status_code": 400, "message": "参数不正确"}
+
+        if clean_group.lower() in ("hold", "chance", "持仓", "机会池"):
+            target_pool = _normalize_pool(clean_group)
+            cap = POOL_CAPS[target_pool]
+            pool_label = "持仓" if target_pool == "hold" else "机会池"
+            existing = await self.db.get_user_watchlist(user_id)
+            target_count = sum(
+                1 for r in existing
+                if r["code"] != clean_code and _normalize_pool(r.get("groupName")) == target_pool
+            )
+            if target_count >= cap:
+                return {
+                    "success": False,
+                    "status_code": 400,
+                    "message": f"超过{pool_label}上限：目标池现有 {target_count} 个，最多 {cap} 个，无法转入",
+                }
+            clean_group = target_pool
+
         ok = await self.db.update_user_watchlist_group(user_id, clean_code, clean_group)
         if not ok:
             return {"success": False, "status_code": 404, "message": "自选股不存在或无权限修改"}

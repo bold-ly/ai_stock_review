@@ -119,7 +119,8 @@ class TestWatchlistAndDiagnosis(unittest.TestCase):
         mock_db = MagicMock()
         mock_db.get_user_watchlist = AsyncMock(return_value=[{"code": "002872", "name": "天圣制药", "groupName": "主线核心", "createdAt": ""}])
         mock_db.get_limit_up_stocks = AsyncMock(return_value=[{"code": "002872", "name": "天圣制药", "board_count": 2, "latest_price": 7.58, "change_pct": 10.01, "amount": 280000000}])
-        mock_db.get_anomaly_monitor_cache = AsyncMock(return_value={"severeMonitor": [{"code": "002872"}], "monitorPool": []})
+        mock_db.get_anomaly_cache = AsyncMock(return_value={"cards": [{"code": "002872"}]})
+        mock_db.get_latest_anomaly_cache = AsyncMock(return_value=None)
         mock_db.get_stock_recent_lhb = AsyncMock(return_value=[{"tradeDate": "2026-11-30", "netBuyAmount": 41200000.0, "reason": "涨停"}])
 
         mock_llm_resp = MagicMock()
@@ -144,7 +145,7 @@ class TestWatchlistAndDiagnosis(unittest.TestCase):
             d = res_diag.json()["data"]
             self.assertTrue(d["inWatchlist"])
             self.assertEqual(d["boardTag"], "2连板")
-            self.assertEqual(d["anomaly"]["level"], "warn")
+            self.assertEqual(d["anomaly"]["level"], "danger")
             self.assertEqual(len(d["lhb"]), 1)
 
             # 2. VIP0 每日 5 次 AI 体检配额 + 缓存命中不扣配额
@@ -177,7 +178,8 @@ class TestWatchlistAndDiagnosis(unittest.TestCase):
             {"id": 1, "user_id": 101, "code": "600519", "name": "贵州茅台", "groupName": "主线核心", "createdAt": ""}
         ])
         mock_db.get_limit_up_stocks = AsyncMock(return_value=[])
-        mock_db.get_anomaly_monitor_cache = AsyncMock(return_value={})
+        mock_db.get_anomaly_cache = AsyncMock(return_value=None)
+        mock_db.get_latest_anomaly_cache = AsyncMock(return_value=None)
         mock_db.get_stock_recent_lhb = AsyncMock(return_value=[])
 
         with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user_lookup)), \
@@ -191,6 +193,118 @@ class TestWatchlistAndDiagnosis(unittest.TestCase):
             items = res.json()["data"]["items"]
             self.assertEqual(len(items), 1)
             self.assertEqual(items[0]["boardTag"], "")
+
+    def test_batch_add_dual_pool_caps_and_dedupe(self):
+        mock_db = MagicMock()
+        mock_db.get_user_watchlist = AsyncMock(return_value=[
+            {"id": i, "user_id": 101, "code": f"30000{i}", "name": "", "groupName": "chance", "createdAt": ""}
+            for i in range(9)
+        ])
+        mock_db.batch_add_user_watchlist = AsyncMock(return_value=1)
+
+        with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user_lookup)), \
+             patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user_lookup)), \
+             patch.object(type(watchlist_service), "db", new_callable=lambda: property(lambda self: mock_db)), \
+             patch.object(watchlist_service, "_get_snapshot_safe", AsyncMock(return_value={"600519": {"name": "贵州茅台"}})):
+
+            # 1. 格式错误（列出前3个）
+            r_bad = self.client.post(
+                "/api/v1/watchlist/batch-add",
+                json={"pool": "chance", "codes_text": "abc 12345 999"},
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_bad.status_code, 400)
+            self.assertIn("abc", r_bad.json().get("message", r_bad.json().get("detail", "")))
+
+            # 2. 组内重复 & 跨池重复拦截
+            r_dupe = self.client.post(
+                "/api/v1/watchlist/batch-add",
+                json={"pool": "chance", "codes_text": "300000"},
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_dupe.status_code, 400)
+            self.assertIn("已存在", r_dupe.json().get("message", r_dupe.json().get("detail", "")))
+
+            r_cross = self.client.post(
+                "/api/v1/watchlist/batch-add",
+                json={"pool": "hold", "codes_text": "300000"},
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_cross.status_code, 400)
+            self.assertIn("已在机会池中", r_cross.json().get("message", r_cross.json().get("detail", "")))
+
+            # 3. 机会池上限 10（已有9个，再加3个应拦截并提示可加1个）
+            r_cap = self.client.post(
+                "/api/v1/watchlist/batch-add",
+                json={"pool": "chance", "codes_text": "600519 600000 600036"},
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_cap.status_code, 400)
+            self.assertIn("可加 1 个", r_cap.json().get("message", r_cap.json().get("detail", "")))
+
+            # 4. 加1个合法新代码成功
+            r_ok = self.client.post(
+                "/api/v1/watchlist/batch-add",
+                json={"pool": "chance", "codes_text": "600519"},
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            self.assertEqual(r_ok.json()["data"]["added"], 1)
+
+    def test_8dim_ai_compliance_filter_and_null_handling(self):
+        import json
+        from services.stock_workbench_service import stock_workbench_service, check_compliance_forbidden_words
+
+        # 放行客观事实词（净买入/买入评级/不构成买入建议），仅拦截真违规词
+        self.assertIsNone(check_compliance_forbidden_words('{"fact": "近10日龙虎榜净买入4120万元，机构买入评级，不构成买入或卖出建议"}'))
+        self.assertEqual(check_compliance_forbidden_words('{"one_line_summary": "建议买入，目标价250元"}'), "买入")
+
+        bad_llm_resp = MagicMock()
+        bad_llm_resp.raise_for_status = MagicMock()
+        bad_llm_resp.json.return_value = {
+            "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+            "choices": [{"message": {"content": json.dumps({
+                "meta": {"code": "300033", "name": "同花顺", "as_of": "2026-12-02", "engine": "KB-AI-Diagnosis v1.0"},
+                "overall": {"weighted_score": 70, "logic_status": "震荡均衡", "confidence": "mid", "one_line_summary": "建议逢低买入，目标价220元"},
+                "dimensions": [{"id": "D1", "name": "基本面质量", "score": 72, "inference": "增长平稳", "falsifier": "连续两季转负"}],
+                "decision_mapping": {"theme_fit": "金融科技", "watch_points": ["关注MA20支撑", "建议立即加仓"]},
+            }, ensure_ascii=False)}}],
+        }
+        mock_http_client = MagicMock()
+        mock_http_client.__aenter__ = AsyncMock(return_value=mock_http_client)
+        mock_http_client.__aexit__ = AsyncMock(return_value=False)
+        mock_http_client.post = AsyncMock(return_value=bad_llm_resp)
+
+        with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user_lookup)), \
+             patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user_lookup)), \
+             patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(return_value=1)), \
+             patch.object(watchlist_service, "_fetch_tencent_batch_quotes", AsyncMock(return_value={"300033": {"name": "同花顺", "price": 200.0, "changePct": 1.0, "pe": 37.6}})), \
+             patch.object(watchlist_service, "get_stock_diagnosis", AsyncMock(return_value={"code": "300033", "name": "同花顺", "price": 200.0, "changePct": 1.0, "concepts": ["金融科技"], "boardTag": "", "anomaly": {"title": "正常"}, "lhb": []})), \
+             patch.object(stock_workbench_service, "get_kline_facts", AsyncMock(return_value={"bars": [{"date": "2026-12-01", "open": 198, "high": 202, "low": 197, "close": 200, "volume": 1000}], "indicators": {"ma20": [195.0]}, "chips": {"profitRatio": 65.0}})), \
+             patch.object(stock_workbench_service, "get_financial_summary", AsyncMock(return_value={})), \
+             patch.object(stock_workbench_service, "get_materials", AsyncMock(return_value={"items": []})), \
+             patch("services.stock_workbench_service.httpx.AsyncClient", return_value=mock_http_client):
+
+            watchlist_service.llm.api_key = "test-key"
+            r_sanitized = self.client.post(
+                "/api/v1/stock/300033/ai-diagnosis/v2",
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_sanitized.status_code, 200)
+            self.assertTrue(r_sanitized.json()["success"])
+            rpt = r_sanitized.json()["data"]["report"]
+            self.assertNotIn("买入", rpt["overall"]["one_line_summary"])
+            self.assertNotIn("加仓", "".join(rpt["decision_mapping"]["watch_points"]))
+            self.assertEqual(rpt["dimensions"][0]["score"], 72)
+
+            # 再次点击同一只股票，直接命中缓存，不再重复打大模型
+            r_cached = self.client.post(
+                "/api/v1/stock/300033/ai-diagnosis/v2",
+                headers={"Authorization": f"Bearer {self.token_a}"},
+            )
+            self.assertEqual(r_cached.status_code, 200)
+            self.assertTrue(r_cached.json()["data"]["fromCache"])
+            self.assertEqual(mock_http_client.post.await_count, 1)
 
 
 if __name__ == "__main__":
