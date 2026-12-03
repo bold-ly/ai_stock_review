@@ -549,6 +549,12 @@ class NationalTeamService:
         r2_cost = round(r2_weighted_sum / r2_weight_total) if r2_weight_total > 0 else 0
         latest_date = sorted_dates[-1]
         latest_sh = round(sh_map.get(latest_date, 0))
+        szse_dates = [
+            str(r.get("trade_date") or "")[:10]
+            for r in flows
+            if r.get("exchange") == "SZSE" and r.get("trade_date")
+        ]
+        szse_start_date = min(szse_dates) if szse_dates else "2026-12-01"
 
         top_cats = sorted(r2_by_cat.items(), key=lambda x: x[1], reverse=True)
         top1_str = f"{top_cats[0][0]} {top_cats[0][1]:,.0f} 亿" if len(top_cats) >= 1 else "暂无"
@@ -557,6 +563,7 @@ class NationalTeamService:
         res = {
             "hasData": True,
             "syncInProgress": self._sync_running,
+            "szseStartDate": szse_start_date,
             "kpis": {
                 "round1PeakWanYi": round(r1_peak_yi / 10000, 2),
                 "round1PeakDate": r1_peak_date,

@@ -1,296 +1,151 @@
 # 开宝乐 (A-Stock Market Dashboard)
 
-基于 Vue3 + Element Plus + FastAPI 技术栈开发的专业A股市场复盘系统，提供实时市场数据分析、情绪监控和投资决策支持。
+基于 **Vue 3 + Element Plus + ECharts + FastAPI** 构建的 A 股市场复盘、资金情绪监控、自选工作台与 AI 投研决策辅助系统，提供多维行情分析、实时快讯聚合、产业链透视与大模型流式诊断能力。
 
-## 🎯 系统特性
+---
 
-### 📊 核心功能
-- **大盘指数监控** - 实时追踪上证指数、深证成指、创业板指、科创综指
-- **市场成交分析** - 成交额统计、资金流向分析、北向资金监控
-- **涨跌分布统计** - 市场涨跌家数分布、情绪温度计算
-- **情绪指标分析** - 市场情绪评分、涨停板表现、连板高度统计
-- **涨停强度分析** - 炸板率、封板资金、连板梯队分布
-- **赚钱效应评估** - 打板成功率、盈利率、收益分布分析
+## 📊 核心功能模块
 
-### 🎨 界面特色
-- **专业金融设计** - Element Plus 设计语言，极简商务风格
-- **响应式布局** - 2x2网格桌面布局，移动端单列自适应
-- **实时数据刷新** - 30秒自动刷新，保持数据时效性
-- **交互式图表** - ECharts 可视化，支持 hover 详情展示
-- **主题切换支持** - 深色/浅色主题，适应不同使用场景
+### 1. 大盘与市场总览
+- **实时指数与全球行情**：顶部支持上证、深证、创业板、科创、北证及全球主要指数滚动追踪。
+- **市场成交与涨跌分布**：全市场成交额、资金流向对比、九档涨跌幅分布及市场情绪温度评估。
+- **周期与情绪监控**：市场周期、情绪周期、短线情绪、涨跌停切换与赚钱效应追踪。
 
-### 🔧 技术架构
-- **前端**: Vue 3 + Element Plus + ECharts + Axios + Vite
-- **后端**: FastAPI + Pydantic + akshare + pandas
-- **数据源**: 东方财富、akshare金融数据接口
-- **样式**: SCSS + CSS变量 + 响应式设计
+### 2. 自选股与个股工作台 (`Watchlist`)
+- **双池隔离管理**：支持「持仓（上限 20）」与「机会池（上限 10）」分组管理、代码/名称/题材检索与同板块过滤。
+- **实时行情与量能监控**：覆盖代码、名称、所属行业、最新价、涨跌、涨幅、`总量(手)`、`现量(手)`（腾讯 + 东财 `f30` 并发补齐，红买绿卖方向区分）、市盈率及近 10 日事件标签。
+- **四宫格深度联动**：集成日/周/月 K 线与筹码分布（均线/筹码/KDJ/MACD/量能开关）、个股大事/资讯/公告/研报 Tab，以及 **八维 AI 流式体检诊断**。
+
+### 3. 资金、游资与国家队追踪
+- **板块与个股资金**：今日 / 5 日 / 10 日多周期板块资金流向、每日资金统计、封板资金与暗盘资金监控。
+- **龙虎榜与游资**：龙虎榜明细、游资动向、上榜统计（机构 / 游资净额拆解）与指数游资增幅。
+- **国家队持仓与动向**：追踪国家队相关 ETF 与持仓动向变化。
+
+### 4. 题材、产业链与龙头梯队
+- **产业链图谱**：默认「上游原料/设备 → 中游制造 → 下游应用」三段泳道看板，支持切换网络拓扑图，内置 AI 战情速览与标的级深度透视。
+- **题材与热点**：热门概念、题材轮动、题材梯队、题材晋级、热门板块成长、明日热点与当日预期。
+- **龙头与异动**：涨停强度、连板梯队、核心龙头、趋势涨幅分析、人气榜与严重异动基准偏离监控。
+
+### 5. 多源快讯与 AI 投研
+- **快讯要闻**：聚合财联社、雪球、华尔街见闻、金十等多源快讯。
+- **定时 AI 研报**：基于 `APScheduler` 按交易日 7 时段自动调度新闻研报生成，支持历史研报智能回退与防刷保护。
+
+### 6. 鉴权、VIP 权限与管理后台
+- **安全鉴权**：JWT Access/Refresh Token 鉴权、HTTP 与 WebSocket 全链路权限校验。
+- **会员与后台**：支持 VIP 权限分级、CDK 兑换管理、用户管理及大模型 Token 用量统计流水看板。
+
+---
+
+## 🔧 技术架构
+
+- **前端 (`stock-frontend`)**：Vue 3.3 + Vite 4.5 + Element Plus 2.4 + Pinia 4 + ECharts 5.4 + Axios + SCSS
+- **后端 (`stock_api`)**：FastAPI + Uvicorn + Pydantic Settings + `aiomysql` 异步连接池 + `APScheduler` + `httpx` + `akshare` + `pandas`
+- **数据源与 AI**：东方财富、腾讯行情、财联社 / 雪球 / 华尔街见闻 / 金十、`akshare`，以及兼容 OpenAI 协议的大模型服务（默认配置支持小米 MIMO `mimo-v2.6-flash`）
+
+---
 
 ## 🚀 快速开始
 
 ### 环境要求
-- Node.js 16+ 
-- Python 3.8+
-- npm 或 yarn
+- **Node.js** 16+（推荐 18+）
+- **Python** 3.10+
+- **MySQL** 8.0+
 
 ### 1. 克隆项目
 ```bash
-git clone <repository-url>
-cd stock-market-dashboard
+git clone https://gitee.com/Liuyou-bold/ai_stock.git
+cd ai_stock
 ```
 
-### 2. 后端设置
+### 2. 后端配置与启动 (`stock_api`)
+在 `stock_api/.env` 中配置必要环境变量（可参考 `stock_api/core/config.py`）：
+```ini
+# 服务端口（默认 8000；若配合前端 vite.config.js 默认代理端口可设为 8007）
+HOST=0.0.0.0
+PORT=8007
+
+# MySQL 数据库配置
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=stock_db
+DB_USER=root
+DB_PASSWORD=your_password
+
+# JWT 密钥（生产环境务必配置强随机字符串）
+SECRET_KEY=your_jwt_secret_key
+
+# 大模型配置（用于 AI 研报与自选八维诊断）
+MIMO_API_KEY=your_api_key
+MIMO_BASE_URL=https://api.xiaomimimo.com/v1
+MIMO_MODEL=mimo-v2.6-flash
+```
+
+安装依赖并启动后端服务：
 ```bash
-# 进入后端目录
 cd stock_api
-
-# 安装Python依赖
 pip install -r requirements.txt
-
-# 启动API服务
 python main.py
 ```
+- API 文档（Swagger UI）：`http://localhost:8007/docs`（若使用默认端口则为 `8000`）
+- ReDoc 文档：`http://localhost:8007/redoc`
+- 健康检查：`http://localhost:8007/health`
 
-后端服务将在 `http://localhost:8000` 启动
-
-### 3. 前端设置
+### 3. 前端配置与启动 (`stock-frontend`)
 ```bash
-# 进入前端目录
 cd stock-frontend
-
-# 安装依赖
 npm install
-
-# 启动开发服务器
 npm run dev
 ```
-
-前端服务将在 `http://localhost:8080` 启动
-
-### 4. 系统测试
-```bash
-# 运行API连通性测试
-python test_system.py
-```
-
-## 📁 项目结构
-
-```
-├── stock_api/                 # 后端API服务
-│   ├── api/routes/           # API路由定义
-│   ├── models/               # 数据模型
-│   ├── services/             # 业务逻辑服务
-│   ├── core/                 # 核心配置
-│   ├── stock_ai_system/      # 数据获取脚本
-│   └── main.py               # API入口文件
-├── stock-frontend/           # 前端Vue应用
-│   ├── src/
-│   │   ├── components/       # Vue组件
-│   │   │   └── dashboard/    # 仪表盘组件
-│   │   ├── views/            # 页面视图
-│   │   ├── api/              # API接口封装
-│   │   ├── utils/            # 工具函数
-│   │   ├── styles/           # 样式文件
-│   │   └── router/           # 路由配置
-│   ├── public/               # 静态资源
-│   └── package.json          # 前端依赖配置
-├── backend/                  # 备用后端(可选)
-├── test_system.py            # 系统测试脚本
-└── README.md                 # 项目文档
-```
-
-## 🔌 API接口文档
-
-### 核心端点
-
-#### 分时数据
-- `GET /api/v1/intraday/{index_code}` - 获取指数分时数据
-- `GET /api/v1/intraday/default` - 获取默认指数数据
-
-#### 市场成交
-- `GET /api/v1/volume/market` - 获取市场成交额和资金流向
-- `GET /api/v1/volume/trend` - 获取成交额趋势数据
-
-#### 涨跌分布
-- `GET /api/v1/distribution/market` - 获取市场涨跌分布数据
-
-#### 市场情绪
-- `GET /api/v1/sentiment/market` - 获取完整市场情绪数据
-- `GET /api/v1/sentiment/summary` - 获取市场情绪摘要
-
-#### 涨停板分析
-- `GET /api/v1/limit-board/statistics` - 获取涨停板统计数据
-- `GET /api/v1/limit-board/effect` - 获取打板效应数据
-
-### API文档访问
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
-
-## 🎨 组件说明
-
-### 仪表盘组件
-
-#### IndexCard - 大盘指数卡片
-- 支持四大指数切换(上证/深证/创业板/科创综指)
-- 实时价格、涨跌额、涨跌幅显示
-- 分时图表展示，红色填充面积图
-- 关键时间点标注(09:30/11:30/15:00)
-
-#### VolumeCard - 成交额卡片  
-- 当日总成交额及较昨日变化
-- 北向资金、主力资金净流入显示
-- 成交额+北向资金双轴组合图表
-- 蓝色柱状图+红色折线图
-
-#### DistributionCard - 涨跌分布卡片
-- 九档涨跌幅区间分布柱状图
-- 上涨/下跌/平盘家数统计及占比
-- 市场情绪自动解读文案
-- 红涨绿跌配色规范
-
-#### SentimentCard - 市场情绪卡片
-- 情绪温度计显示(0-100℃)
-- 昨日涨停表现、连板高度、涨跌停数量
-- 涨跌停分时双折线图
-- 情绪等级自动判断
-
-#### LimitBoardCard - 涨停强度卡片
-- 涨停强度环形进度条
-- 炸板率、封板资金关键指标
-- 最高连板股票信息展示
-- 连板梯队分布表格
-
-#### LimitBoardEffectCard - 赚钱效应卡片
-- 打板成功率、盈利率、综合评分
-- 效应等级和风险等级评估
-- 昨日涨停次日涨幅分布柱状图
-- 非一字涨停数量统计
-
-## 🎯 配色规范
-
-遵循中国金融市场约定：
-- **红色 (#f56c6c)** - 上涨、涨停、资金流入
-- **绿色 (#67c23a)** - 下跌、跌停、资金流出  
-- **蓝色 (#409eff)** - 中性指标、主题色
-- **灰色 (#909399)** - 平盘、辅助信息
-
-## 📱 响应式设计
-
-### 桌面端 (≥768px)
-- 2x2网格布局，四个主要卡片
-- 扩展模块可折叠展示
-- 图表完整功能展示
-
-### 移动端 (<768px)  
-- 单列堆叠布局
-- 卡片内容自适应调整
-- 保持核心功能可用性
-
-## 🔄 数据刷新机制
-
-- **自动刷新**: 30秒间隔自动更新所有数据
-- **手动刷新**: 支持用户主动触发刷新
-- **错误处理**: 网络异常时显示友好提示
-- **加载状态**: Element Plus loading 组件反馈
-
-## 🛠️ 开发指南
-
-### 添加新组件
-1. 在 `src/components/dashboard/` 创建组件文件
-2. 在 `src/api/` 添加对应API接口
-3. 在 `Dashboard.vue` 中引入和使用
-4. 添加响应式样式适配
-
-### 自定义样式
-- 全局样式: `src/styles/index.scss`
-- 变量定义: `src/styles/variables.scss`
-- 组件样式: 使用 scoped CSS
-
-### API集成
-- 基础请求: `src/utils/request.js`
-- 接口定义: `src/api/*.js`
-- 错误处理: 统一拦截器处理
-
-## 🐛 故障排除
-
-### 常见问题
-
-#### 1. API连接失败
-```bash
-# 检查后端服务状态
-curl http://localhost:8000/health
-
-# 检查端口占用
-netstat -an | grep 8000
-```
-
-#### 2. 前端构建失败
-```bash
-# 清除缓存重新安装
-rm -rf node_modules package-lock.json
-npm install
-```
-
-#### 3. 数据获取异常
-- 检查网络连接
-- 验证akshare数据源可用性
-- 查看后端日志输出
-
-### 日志查看
-- 后端日志: 控制台输出
-- 前端日志: 浏览器开发者工具
-- API测试: 使用 `test_system.py`
-
-## 📈 性能优化
-
-### 前端优化
-- 组件懒加载
-- 图表按需渲染
-- 请求防抖处理
-- 缓存策略应用
-
-### 后端优化  
-- 数据库连接池
-- 响应数据压缩
-- 异步处理机制
-- 错误重试策略
-
-## 🔮 未来规划
-
-### 功能扩展
-- [ ] 新闻词云图模块
-- [ ] 自定义指标配置
-- [ ] 历史数据回测
-- [ ] 预警通知系统
-- [ ] 多市场支持
-
-### 技术升级
-- [ ] TypeScript 重构
-- [ ] PWA 支持
-- [ ] 微服务架构
-- [ ] 实时WebSocket推送
-- [ ] 移动端原生应用
-
-## 📄 许可证
-
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情
-
-## 🤝 贡献指南
-
-欢迎提交 Issue 和 Pull Request 来改进项目！
-
-### 贡献步骤
-1. Fork 本仓库
-2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
-3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
-4. 推送到分支 (`git push origin feature/AmazingFeature`)
-5. 开启 Pull Request
-
-## 📞 联系方式
-
-如有问题或建议，请通过以下方式联系：
-- 提交 GitHub Issue
-- 发送邮件至项目维护者
+- 本地开发访问：`http://localhost:8080`（`vite.config.js` 默认将 `/api` 代理至 `http://127.0.0.1:8007`）
+- 生产构建：`npm run build`
+- 单元测试：`npm test`
 
 ---
 
-**⚡ 让数据驱动投资决策，让技术赋能财富增长！**
+## 📁 项目结构
+
+```text
+├── stock_api/                  # FastAPI 后端服务
+│   ├── api/routes/             # 路由层（行情、自选、资金、题材、龙头、新闻、鉴权、后台等）
+│   ├── services/               # 业务逻辑与缓存/AI 服务层
+│   ├── models/                 # Pydantic 数据模型
+│   ├── core/                   # 配置(config.py)、定时调度(scheduler.py)、缓存与中间件
+│   ├── stock_ai_system/        # 异步数据库管理(db_manager_async.py)与外部数据适配器
+│   ├── requirements.txt        # 后端依赖
+│   └── main.py                 # 应用入口
+├── stock-frontend/             # Vue 3 前端应用
+│   ├── src/
+│   │   ├── views/              # 页面视图（Watchlist、Dashboard、IndustryChainMap 等）
+│   │   ├── components/         # 业务与图表组件
+│   │   ├── api/                # Axios 接口封装
+│   │   ├── router/             # 路由与权限守卫
+│   │   ├── stores/             # Pinia 状态管理
+│   │   ├── utils/              # 请求拦截、交易时间工具与单测
+│   │   └── styles/             # SCSS 样式与主题变量
+│   ├── vite.config.js          # Vite 与代理配置
+│   └── package.json            # 前端依赖与脚本
+├── service_monitor/            # 服务监控相关脚本
+├── docs/                       # 重构方案、数据源说明与复盘文档
+├── AGENTS.md                   # 项目工程规范与防阻塞守则
+└── README.md                   # 项目说明文档
+```
+
+---
+
+## 🛠️ 开发规范与质量检查
+
+本项目后端采用 FastAPI + Uvicorn 单线程事件循环架构，开发与修改后端代码时须严格遵守 [AGENTS.md](AGENTS.md) 中的异步非阻塞规范：
+1. 严禁在 `async def` 中调用 `time.sleep()`、同步 `requests` 或直接阻塞调用 `akshare`；
+2. 同步第三方库调用须通过 `await asyncio.wait_for(asyncio.to_thread(...), timeout=N)` 卸载并设置硬超时；
+3. 列表批量 I/O 优先使用 `await asyncio.gather(..., return_exceptions=True)` 并发执行，高频全市场数据须加内存 TTL 缓存。
+
+提交 Python 代码前，请运行内置静态扫描脚本验证无阻塞调用：
+```bash
+python .agents/skills/prevent-eventloop-blocking/scripts/check_blocking_calls.py stock_api
+```
+
+---
+
+## 📄 许可证
+
+本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。

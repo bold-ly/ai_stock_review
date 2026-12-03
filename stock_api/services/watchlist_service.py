@@ -55,6 +55,13 @@ def _to_tx_symbol(code: str) -> str:
     return f"sz{c}"
 
 
+def _to_em_secid(code: str) -> str:
+    c = str(code or "").strip()
+    if c.startswith("6") or c.startswith("90"):
+        return f"1.{c}"
+    return f"0.{c}"
+
+
 class WatchlistService:
     """自选股与个股诊断服务"""
 
@@ -140,6 +147,49 @@ class WatchlistService:
                     break
         return matched
 
+    async def _fetch_em_now_volumes(
+        self, client: httpx.AsyncClient, secids: str
+    ) -> Dict[str, float]:
+        """并发兜底拉取东财现量（f30），带多域名重试防偶发断连"""
+        if not secids:
+            return {}
+        urls = (
+            "https://91.push2.eastmoney.com/api/qt/ulist.np/get",
+            "https://push2delay.eastmoney.com/api/qt/ulist.np/get",
+            "https://push2.eastmoney.com/api/qt/ulist.np/get",
+            "http://push2.eastmoney.com/api/qt/ulist.np/get",
+        )
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://quote.eastmoney.com/",
+            "Connection": "close",
+        }
+        for idx, url in enumerate(urls):
+            try:
+                if idx > 0:
+                    await asyncio.sleep(0.25)
+                resp = await client.get(
+                    url,
+                    params={"secids": secids, "fields": "f12,f30"},
+                    headers=headers,
+                    timeout=5.0,
+                )
+                resp.raise_for_status()
+                diff = (resp.json().get("data") or {}).get("diff") or []
+                now_map: Dict[str, float] = {}
+                for item in diff:
+                    c = str(item.get("f12") or "").strip()
+                    if c:
+                        try:
+                            now_map[c] = float(item.get("f30") or 0)
+                        except Exception:
+                            pass
+                if now_map:
+                    return now_map
+            except Exception as e:
+                logger.debug(f"拉取东财现量第 {idx + 1} 次失败({url}): {e}")
+        return {}
+
     async def _fetch_tencent_batch_quotes(self, codes: List[str]) -> Dict[str, Dict[str, Any]]:
         """批量拉取腾讯行情（含最新价、涨跌、总量、现量、市盈率），带 20 秒内存缓存"""
         clean_codes = [c for c in codes if _is_valid_stock_code(c)]
@@ -151,12 +201,22 @@ class WatchlistService:
             return cached
 
         symbols = ",".join(_to_tx_symbol(c) for c in clean_codes)
+        secids = ",".join(_to_em_secid(c) for c in clean_codes)
         result: Dict[str, Dict[str, Any]] = {}
         try:
             async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.get(f"https://qt.gtimg.cn/q={symbols}")
-                resp.raise_for_status()
-                for line in resp.text.strip().split(";"):
+                tx_res, em_res = await asyncio.gather(
+                    client.get(f"https://qt.gtimg.cn/q={symbols}"),
+                    self._fetch_em_now_volumes(client, secids),
+                    return_exceptions=True,
+                )
+
+                em_now_vol: Dict[str, float] = em_res if isinstance(em_res, dict) else {}
+
+                if isinstance(tx_res, Exception):
+                    raise tx_res
+                tx_res.raise_for_status()
+                for line in tx_res.text.strip().split(";"):
                     if "~" not in line:
                         continue
                     parts = line.split("~")
@@ -170,7 +230,7 @@ class WatchlistService:
                             return float(parts[idx] or 0)
                         except Exception:
                             return 0.0
-                    # p[29] 为最近逐笔成交（如 14:59:58/201.57/38/S/...），休市无逐笔时现量为 0（前端显示 --）
+                    # p[29] 为最近逐笔成交，若腾讯未返回则使用东财 f30（正数主动买、负数主动卖，单位：手）
                     now_vol = 0.0
                     if len(parts) > 29 and parts[29]:
                         try:
@@ -179,18 +239,22 @@ class WatchlistService:
                                 now_vol = float(first_tick[2] or 0)
                         except Exception:
                             now_vol = 0.0
+                    if not now_vol:
+                        now_vol = em_now_vol.get(code, 0.0)
                     result[code] = {
                         "name": str(parts[1] or "").strip(),
                         "price": _f(3),
                         "preClose": _f(4),
                         "volume": _f(6),       # 成交量（手）
-                        "nowVolume": now_vol,  # 现量（手），0 时前端显示 --
+                        "nowVolume": now_vol,  # 现量（手），>0 主动买、<0 主动卖，0 时前端显示 --
                         "chgAmt": _f(31),      # 涨跌额
                         "changePct": _f(32),   # 涨跌幅%
                         "turnoverRate": _f(38),
                         "pe": _f(39),          # 市盈率
                     }
-            dashboard_cache.set(cache_key, result, ttl_seconds=20)
+            # 东财现量未取到时仅短缓存 3 秒，正常行情缓存 5 秒以匹配盘中高频刷新
+            ttl = 5 if em_now_vol else 3
+            dashboard_cache.set(cache_key, result, ttl_seconds=ttl)
         except Exception as e:
             logger.warning(f"批量拉取腾讯行情失败: {e}")
         return result

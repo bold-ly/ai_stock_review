@@ -4,9 +4,14 @@
     <div class="header-bar">
       <div class="header-title">
         <h2>国家队持仓 · 宽基 ETF 申赎追踪</h2>
-        <span class="sub-desc">
-          口径：上交所/深交所每日 ETF 份额变动 × 单位净值（深交所创业板自上线日起每日累积）
-        </span>
+        <div class="sub-meta-row">
+          <span class="sub-desc">
+            口径：上交所/深交所每日 ETF 份额变动 × 单位净值
+          </span>
+          <span class="szse-notice-badge">
+            深交所/创业板自 {{ overview?.szseStartDate || '2026-12-01' }} 起每日累积（此前无官方历史接口）
+          </span>
+        </div>
       </div>
       <div class="header-actions">
         <el-radio-group v-model="period" size="small" @change="loadAll">
@@ -366,9 +371,27 @@ onBeforeUnmount(() => {
   font-size: 17px;
   font-weight: 700;
 }
+.sub-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
 .sub-desc {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--el-text-color-secondary, #909399);
+}
+.szse-notice-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
 }
 .header-actions {
   display: flex;

@@ -2,6 +2,7 @@
 六源异步抓取。每源独立超时，失败抛给上层记状态，不互相牵连。
 禁止在 async 里用 requests / akshare。
 """
+import asyncio
 import logging
 import re
 from datetime import datetime
@@ -151,10 +152,7 @@ async def fetch_cls() -> List[Dict[str, Any]]:
     return out
 
 
-WSCN_LIVES_URLS = (
-    "https://api-one-wscn.awtmt.com/apiv1/content/lives",
-    "https://api-one.wallstcn.com/apiv1/content/lives",
-)
+WSCN_LIVES_URL = "https://api-one-wscn.awtmt.com/apiv1/content/lives"
 
 
 async def fetch_wscn() -> List[Dict[str, Any]]:
@@ -162,13 +160,19 @@ async def fetch_wscn() -> List[Dict[str, Any]]:
         "User-Agent": UA,
         "Referer": "https://wallstreetcn.com/",
         "Origin": "https://wallstreetcn.com",
+        "Connection": "close",
     }
     payload = None
     last_err: Exception | None = None
     async with httpx.AsyncClient(timeout=TIMEOUT, headers=headers) as client:
-        for url in WSCN_LIVES_URLS:
+        for attempt in range(3):
             try:
-                resp = await client.get(url, params={"channel": "global-channel", "client": "pc", "limit": 20})
+                if attempt > 0:
+                    await asyncio.sleep(0.35)
+                resp = await client.get(
+                    WSCN_LIVES_URL,
+                    params={"channel": "global-channel", "client": "pc", "limit": 20},
+                )
                 resp.raise_for_status()
                 payload = resp.json()
                 break
