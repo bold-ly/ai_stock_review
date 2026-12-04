@@ -219,6 +219,7 @@ import {
 } from '@element-plus/icons-vue'
 import SectorStockDialog from '@/components/SectorStockDialog.vue'
 import { getSectorsRealtime, getSectorDates } from '@/api/hotSectors'
+import { isRequestCanceled } from '@/utils/request'
 import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
 const PAGE_SIZE = 50
@@ -425,11 +426,14 @@ const sortIconClass = (key) => ({
 })
 
 function handleRefresh() {
+  const isPreview = Boolean(window.__PREVIEW_MODE__)
+  if (!isPreview && (window.__LOGGING_OUT__ || !localStorage.getItem('auth_token'))) {
+    return
+  }
   loading.value = true
   const today = getLatestDate()
   const useDb = query.value.date && query.value.date !== today
 
-  const isPreview = Boolean(window.__PREVIEW_MODE__)
   if (!useDb && !isPreview) {
     ElMessage.info('正在获取实时成分股数据，预计需要 30-60 秒...')
   }
@@ -463,6 +467,7 @@ function handleRefresh() {
       }
     })
     .catch(err => {
+      if (isRequestCanceled(err)) return
       console.error('获取概念板块数据失败:', err)
       ElMessage.warning('获取数据失败，请检查后端服务')
       apiItems.value = []

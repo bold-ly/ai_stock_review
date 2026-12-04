@@ -1,6 +1,7 @@
 from typing import Optional
 from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from core.cache_utils import revoked_session_cache
 from core.security import decode_access_token
 from services.auth_service import AuthService
 from services.vip_service import VipService
@@ -29,6 +30,11 @@ async def get_current_user(payload: dict = Depends(get_token_payload)) -> dict:
         )
         
     token_session_id = payload.get("session_id")
+    if token_session_id and revoked_session_cache.get(token_session_id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="登录状态已失效，请重新登录",
+        )
     db_session_id = user.get("session_id")
     
     if db_session_id and token_session_id != db_session_id:

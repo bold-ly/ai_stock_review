@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from api.routes import (
     market, sentiment, limit_board, hot_sectors,
@@ -277,8 +277,20 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 logger.info("CORS中间件已配置")
 
 # 限流中间件（防暴力破解）
+async def rate_limit_exception_handler(request: Request, exc: RateLimitExceeded):
+    """统一 429 限流响应为 BaseResponse 中文友好提示"""
+    return JSONResponse(
+        status_code=429,
+        content={
+            "success": False,
+            "message": "操作过于频繁，请稍后再试",
+            "data": None,
+        },
+    )
+
+
 app.state.limiter = limiter
-app.add_exception_handler(429, _rate_limit_exceeded_handler)
+app.add_exception_handler(429, rate_limit_exception_handler)
 app.add_middleware(SlowAPIMiddleware)
 logger.info("限流中间件已配置 (登录5次/分钟, 注册3次/分钟)")
 

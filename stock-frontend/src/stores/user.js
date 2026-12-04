@@ -5,6 +5,8 @@ import { abortPendingRequests } from '@/utils/request'
 import { useRefreshStore } from '@/stores/refresh'
 
 export const useUserStore = defineStore('user', () => {
+  let logoutMuteTimer = null
+
   // state
   const token = ref(localStorage.getItem('auth_token') || '')
   const refreshToken = ref(localStorage.getItem('refresh_token') || '')
@@ -30,6 +32,11 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function login(data) {
+    if (logoutMuteTimer) {
+      clearTimeout(logoutMuteTimer)
+      logoutMuteTimer = null
+    }
+    window.__LOGGING_OUT__ = false
     const prevUserId = userInfo.value?.id
     const nextUserId = data?.user?.id
     if (prevUserId && nextUserId && prevUserId !== nextUserId) {
@@ -42,6 +49,13 @@ export const useUserStore = defineStore('user', () => {
   }
 
   function logout() {
+    window.__LOGGING_OUT__ = true
+    if (logoutMuteTimer) clearTimeout(logoutMuteTimer)
+    logoutMuteTimer = setTimeout(() => {
+      window.__LOGGING_OUT__ = false
+      logoutMuteTimer = null
+    }, 1500)
+
     token.value = ''
     refreshToken.value = ''
     userInfo.value = null

@@ -41,3 +41,4 @@ class MemoryTTLCache:
 # 全局共享实例
 dashboard_cache = MemoryTTLCache()
 user_auth_cache = MemoryTTLCache()
+revoked_session_cache = MemoryTTLCache()

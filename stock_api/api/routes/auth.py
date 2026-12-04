@@ -120,6 +120,9 @@ async def refresh_access_token(req: RefreshTokenRequest):
         raise HTTPException(status_code=401, detail="无效的令牌内容")
         
     # 校验 session_id 以维持单设备登录状态
+    from core.cache_utils import revoked_session_cache
+    if token_session_id and revoked_session_cache.get(token_session_id):
+        raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录")
     user = await auth_service.get_current_user(username)
     if not user:
         raise HTTPException(status_code=401, detail="用户不存在")
@@ -154,12 +157,14 @@ async def update_me(
     current_user: dict = Depends(_get_current_user),
 ):
     """更新当前用户信息"""
-    from stock_ai_system.db_manager_async import get_async_db
-    db = get_async_db()
-    updates = {k: v for k, v in req.dict(exclude_unset=True).items() if v is not None}
+    updates = {k: v for k, v in req.model_dump(exclude_unset=True).items() if v is not None}
     if not updates:
         raise HTTPException(status_code=400, detail="没有需要更新的字段")
-    ok = await db.update_user(current_user["username"], updates)
+    if "email" in updates and updates["email"]:
+        existing_email = await auth_service._db.get_user_by_email(updates["email"])
+        if existing_email and existing_email.get("username") != current_user["username"]:
+            raise HTTPException(status_code=400, detail="该邮箱已被其他账号绑定")
+    ok = await auth_service.update_user(current_user["username"], updates)
     if not ok:
         raise HTTPException(status_code=500, detail="更新失败")
     # 返回最新数据
@@ -209,10 +214,8 @@ async def upload_avatar(
     # 完整 URL 需要考虑 Nginx 代理，通过增加 /api/v1/ 前缀，Nginx 会自动将其代理到后端
     avatar_url = f"/api/v1/uploads/avatars/{filename}"
     
-    # 更新数据库
-    from stock_ai_system.db_manager_async import get_async_db
-    db = get_async_db()
-    ok = await db.update_user(current_user["username"], {"avatar": avatar_url})
+    # 更新数据库并失效鉴权缓存
+    ok = await auth_service.update_user(current_user["username"], {"avatar": avatar_url})
     if not ok:
         raise HTTPException(status_code=500, detail="更新用户头像失败")
 

@@ -2,11 +2,10 @@
   <div class="sidebar-menu" :class="{ collapsed }">
     <!-- Logo 区域 -->
     <div class="sidebar-logo" @click="$router.push('/')">
-      <div class="logo-icon">
-        <span class="logo-icon-char">K</span>
-      </div>
+      <KeppleLogo size="sm" :show-text="!collapsed" />
       <transition name="logo-text">
         <div v-show="!collapsed" class="logo-text">
+          <span class="logo-divider"></span>
           <span class="logo-title">开宝乐</span>
         </div>
       </transition>
@@ -74,6 +73,7 @@
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { DArrowLeft, DArrowRight, TrendCharts, Lock } from '@element-plus/icons-vue'
+import KeppleLogo from '@/components/KeppleLogo.vue'
 import { useMenu } from '@/composables/useMenu'
 import { useTabs } from '@/composables/useTabs'
 import { useUserStore } from '@/stores/user'
@@ -169,14 +169,23 @@ const isMenuLocked = (path) => {
 }
 
 .logo-text {
-  margin-left: 10px;
+  margin-left: 8px;
   overflow: hidden;
   display: flex;
   align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.logo-divider {
+  width: 1px;
+  height: 15px;
+  background: rgba(148, 163, 184, 0.45);
+  flex-shrink: 0;
 }
 
 .logo-title {
-  font-size: 21px;
+  font-size: 17px;
   font-weight: 800;
   background: linear-gradient(90deg, #00f0ff 0%, #38bdf8 50%, #3b82f6 100%);
   -webkit-background-clip: text;

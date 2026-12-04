@@ -2,8 +2,31 @@
 用户认证相关 Pydantic 模型
 """
 from datetime import datetime
+import re
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_INVITE_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+
+
+def _validate_password_complexity(v: str) -> str:
+    """密码复杂度校验：6~20位且必须同时包含字母和数字"""
+    if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+        raise ValueError("密码必须同时包含字母和数字")
+    return v
+
+
+def _validate_optional_email(v: Optional[str]) -> Optional[str]:
+    """可选邮箱校验：空串归一化为 None，非空则转小写并校验基本邮箱格式"""
+    if v is None:
+        return None
+    cleaned = v.strip().lower()
+    if not cleaned:
+        return None
+    if not _EMAIL_RE.match(cleaned):
+        raise ValueError("邮箱格式不正确")
+    return cleaned
 
 
 # ── 请求模型 ─────────────────────────────────────────────
@@ -13,14 +36,59 @@ class UserRegisterRequest(BaseModel):
     username: str = Field(..., min_length=2, max_length=50, description="用户名")
     phone: Optional[str] = Field(None, pattern=r"^1[3-9]\d{9}$", description="手机号")
     email: Optional[str] = Field(None, description="邮箱")
-    password: str = Field(..., min_length=6, max_length=20, description="密码(6~20位)")
+    password: str = Field(..., min_length=6, max_length=20, description="密码(6~20位，需包含字母和数字)")
     invite_code: Optional[str] = Field(None, max_length=20, description="邀请码（选填）")
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("用户名去除首尾空格后至少需要2个字符")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_email(v)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return _validate_password_complexity(v)
+
+    @field_validator("invite_code")
+    @classmethod
+    def validate_invite_code(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        if not _INVITE_CODE_RE.match(cleaned):
+            raise ValueError("邀请码格式不正确（仅支持1~20位字母、数字、下划线或短横线）")
+        return cleaned
 
 
 class UserLoginRequest(BaseModel):
     """登录请求"""
-    username: str = Field(..., description="用户名/手机号/邮箱")
-    password: str = Field(..., description="密码")
+    username: str = Field(..., min_length=1, description="用户名/手机号/邮箱")
+    password: str = Field(..., min_length=1, description="密码")
+
+    @field_validator("username")
+    @classmethod
+    def validate_login_username(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("登录账号不能为空")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def validate_login_password(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("密码不能为空或纯空格")
+        return v
 
 class SmsSendRequest(BaseModel):
     """发送验证码请求"""
@@ -38,10 +106,20 @@ class UserUpdateRequest(BaseModel):
     nickname: Optional[str] = None
     avatar: Optional[str] = None
 
+    @field_validator("email")
+    @classmethod
+    def validate_update_email(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_optional_email(v)
+
 class UserPasswordUpdateRequest(BaseModel):
     """修改密码请求"""
     old_password: str = Field(..., min_length=6, max_length=20)
     new_password: str = Field(..., min_length=6, max_length=20)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return _validate_password_complexity(v)
 
 class CdkRedeemRequest(BaseModel):
     """核销卡密请求"""

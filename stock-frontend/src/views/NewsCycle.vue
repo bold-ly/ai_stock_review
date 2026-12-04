@@ -241,6 +241,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { CaretTop, Search, Timer, StarFilled, Collection, Calendar } from '@element-plus/icons-vue'
 import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
+import { isRequestCanceled } from '@/utils/request'
 import { ElMessage } from 'element-plus'
 
 import { getLatestDate } from '@/utils/dateDefaults'

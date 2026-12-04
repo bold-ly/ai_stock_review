@@ -251,6 +251,9 @@ service.interceptors.response.use(
         case 404:
           message = '请求的资源不存在'
           break
+        case 429:
+          message = backendMsg || '操作过于频繁，请稍后再试'
+          break
         case 500:
           message = backendMsg ? '服务繁忙，请稍后重试' : '服务繁忙，请稍后重试'
           break
@@ -276,6 +279,7 @@ service.interceptors.response.use(
     }
 
     if (!silent) {
+      error._handled = true
       if (level === 'error') {
         ElMessage.error(message)
       } else {

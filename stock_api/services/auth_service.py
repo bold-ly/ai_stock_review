@@ -3,13 +3,14 @@
 提供用户注册、登录、信息查询等业务逻辑
 """
 import logging
+import math
 import uuid
 import asyncio
 from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any
 
 from core.security import hash_password, verify_password, create_access_token, create_refresh_token
-from core.cache_utils import user_auth_cache
+from core.cache_utils import user_auth_cache, revoked_session_cache
 from stock_ai_system.db_manager_async import get_async_db
 # ── 会员等级映射 ──────────────────────────────────────────
 
@@ -77,9 +78,19 @@ MEMBER_PLANS = [
 class AuthService:
     """用户认证服务"""
 
+    _auth_cache_epoch: Dict[str, int] = {}
+
     @property
     def _db(self):
         return get_async_db()
+
+    @classmethod
+    def _invalidate_user_auth_cache(cls, username: str, old_session_id: Optional[str] = None) -> None:
+        """递增用户缓存版本号并清理/吊销旧会话，防止并发读将过期 session_id 写回缓存"""
+        cls._auth_cache_epoch[username] = cls._auth_cache_epoch.get(username, 0) + 1
+        user_auth_cache.delete(f"auth_user_{username}")
+        if old_session_id:
+            revoked_session_cache.set(old_session_id, True, ttl_seconds=60)
 
     # ── 试用特权与通用响应封装 ──────────────────────────
 
@@ -171,10 +182,16 @@ class AuthService:
             if existing_phone:
                 return {"success": False, "message": "注册失败，请检查输入信息"}
 
-        # 3. 密码哈希
+        # 3. 检查邮箱是否已存在
+        if email:
+            existing_email = await self._db.get_user_by_email(email)
+            if existing_email:
+                return {"success": False, "message": "注册失败，请检查输入信息"}
+
+        # 4. 密码哈希
         password_hash = await asyncio.to_thread(hash_password, password)
 
-        # 4. 入库
+        # 5. 入库
         user_id = await self._db.create_user(
             username=username,
             password_hash=password_hash,
@@ -194,8 +211,19 @@ class AuthService:
         }
         await self._db.update_user(username, trial_updates)
 
-        await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
-        logger.info(f"新用户注册成功并已激活 7 天试用: {username} (id={user_id})")
+        activity_detail = f"invite_code={invite_code}" if invite_code else None
+        await self._db.log_user_activity(
+            user_id=user_id,
+            username=username,
+            action_type="register",
+            ip_address=ip_address,
+            status="success",
+            detail=activity_detail,
+        )
+        logger.info(
+            f"新用户注册成功并已激活 7 天试用: {username} (id={user_id})"
+            + (f", invite_code={invite_code}" if invite_code else "")
+        )
 
         return {
             "success": True,
@@ -204,6 +232,19 @@ class AuthService:
         }
 
     # ── 密码登录 ──────────────────────────────────────────
+
+    @staticmethod
+    def _get_lock_remaining_minutes(user: dict) -> Optional[int]:
+        """校验账号是否处于锁定期（统一按 UTC 比对），返回剩余锁定分钟数（至少 1 分钟）"""
+        locked_until = user.get("locked_until")
+        if not locked_until:
+            return None
+        now = datetime.utcnow()
+        if isinstance(locked_until, str):
+            locked_until = datetime.fromisoformat(locked_until)
+        if locked_until > now:
+            return max(1, math.ceil((locked_until - now).total_seconds() / 60))
+        return None
 
     async def login(self, username: str, password: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
         """用户登录，成功返回 token 和用户信息"""
@@ -214,17 +255,12 @@ class AuthService:
             return {"success": False, "message": "用户名或密码错误"}
 
         # 2. 检查账号是否被锁定
-        locked_until = user.get("locked_until")
-        if locked_until:
-            now = datetime.utcnow()
-            if isinstance(locked_until, str):
-                locked_until = datetime.fromisoformat(locked_until)
-            if locked_until > now:
-                remaining = int((locked_until - now).total_seconds() / 60)
-                return {
-                    "success": False,
-                    "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
-                }
+        remaining = self._get_lock_remaining_minutes(user)
+        if remaining is not None:
+            return {
+                "success": False,
+                "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
+            }
 
         # 3. 验证密码
         is_valid_password = await asyncio.to_thread(verify_password, password, user.get("password_hash", ""))
@@ -368,17 +404,12 @@ class AuthService:
         if not user.get("is_active", 1):
             return {"success": False, "message": "账号已被禁用"}
             
-        locked_until = user.get("locked_until")
-        if locked_until:
-            now = datetime.utcnow()
-            if isinstance(locked_until, str):
-                locked_until = datetime.fromisoformat(locked_until)
-            if locked_until > now:
-                remaining = int((locked_until - now).total_seconds() / 60)
-                return {
-                    "success": False,
-                    "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
-                }
+        remaining = self._get_lock_remaining_minutes(user)
+        if remaining is not None:
+            return {
+                "success": False,
+                "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
+            }
 
         # 4. 登录成功
         session_id = uuid.uuid4().hex
@@ -412,21 +443,24 @@ class AuthService:
         if cached is not None:
             return cached
 
+        epoch = self._auth_cache_epoch.get(username, 0)
         user = await self._db.get_user_by_username(username)
         if not user:
             return None
         res = self._build_user_response(user)
-        # 缓存 20 秒：极大降低多接口并发/页面切换时的 DB 查询，同时保持多设备踢下线的及时性
-        user_auth_cache.set(cache_key, res, ttl_seconds=20)
+        # 仅当查询期间未发生状态变更时才写入缓存，防止并发写回过期 session
+        if self._auth_cache_epoch.get(username, 0) == epoch:
+            user_auth_cache.set(cache_key, res, ttl_seconds=20)
         return res
 
     # ── 用户信息与密码修改 ──────────────────────────────
 
     async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
         """更新用户信息（例如更新电话、邮箱、昵称、头像）"""
+        self._invalidate_user_auth_cache(username)
         ok = await self._db.update_user(username, updates)
         if ok:
-            user_auth_cache.delete(f"auth_user_{username}")
+            self._invalidate_user_auth_cache(username)
         return ok
 
     async def update_password(self, username: str, old_password: str, new_password: str) -> Dict[str, Any]:
@@ -440,13 +474,19 @@ class AuthService:
         if not is_old_valid:
             return {"success": False, "message": "原密码错误"}
 
-        # 更新新密码
+        # 更新新密码并轮换 session_id，强制所有设备旧 Token 失效重新登录（吊销旧 session + 双删缓存）
         new_password_hash = await asyncio.to_thread(hash_password, new_password)
-        success = await self._db.update_user(username, {"password_hash": new_password_hash})
+        new_session_id = uuid.uuid4().hex
+        old_session_id = user.get("session_id")
+        self._invalidate_user_auth_cache(username, old_session_id=old_session_id)
+        success = await self._db.update_user(
+            username,
+            {"password_hash": new_password_hash, "session_id": new_session_id},
+        )
         if not success:
             return {"success": False, "message": "修改密码失败，请重试"}
 
-        user_auth_cache.delete(f"auth_user_{username}")
+        self._invalidate_user_auth_cache(username, old_session_id=old_session_id)
         return {"success": True, "message": "修改密码成功"}
 
     # ── 获取会员中心信息 ──────────────────────────────────
