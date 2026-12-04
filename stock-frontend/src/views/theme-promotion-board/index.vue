@@ -58,7 +58,12 @@
       <!-- 中部图表区域 -->
       <div class="layout-row row-mid">
         <div class="col-half">
-          <ThemeDistribution :data="dashboard.distribution" />
+          <ThemeDistribution
+            :data="dashboard.distribution"
+            :active-theme="selectedTheme"
+            @select="handleThemeSelect"
+            @drill-down="handleThemeDrillDown"
+          />
         </div>
         <div class="col-half">
           <LimitUpTimeline :data="dashboard.timeline" :theme-name="selectedTheme" />
@@ -79,11 +84,91 @@
         <OperationSuggestion :data="dashboard.suggestion" class="flex-1" />
       </div>
     </div>
+
+    <!-- 双击气泡穿透：涨停题材详情弹窗 -->
+    <el-dialog
+      v-model="drillDialogVisible"
+      :title="`${drillTheme?.name || ''} · 涨停题材详情`"
+      width="880px"
+      destroy-on-close
+    >
+      <div v-if="drillTheme" class="drill-wrap">
+        <div class="drill-summary">
+          <div class="ds-item">
+            <span class="ds-lbl">涨停家数</span>
+            <b class="ds-val">{{ drillTheme.limitUpCount }} 只</b>
+          </div>
+          <div class="ds-item">
+            <span class="ds-lbl">最高连板</span>
+            <b class="ds-val">{{ drillTheme.leaderHeight }}</b>
+          </div>
+          <div class="ds-item">
+            <span class="ds-lbl">龙头封单</span>
+            <b class="ds-val">{{ drillTheme.leaderSeal }}</b>
+          </div>
+          <div class="ds-item">
+            <span class="ds-lbl">板块涨幅</span>
+            <b class="ds-val">{{ drillTheme.sectorChange }}</b>
+          </div>
+          <div class="ds-roles">
+            <el-tag v-if="drillTheme.leaderInfo" type="danger" size="small" effect="plain">
+              龙头：{{ drillTheme.leaderInfo.name }} ({{ drillTheme.leaderInfo.height }})
+            </el-tag>
+            <el-tag v-if="drillTheme.mainInfo" type="warning" size="small" effect="plain">
+              中军：{{ drillTheme.mainInfo.name }} ({{ drillTheme.mainInfo.height }})
+            </el-tag>
+            <el-tag v-if="drillTheme.coreInfo" type="primary" size="small" effect="plain">
+              核心：{{ drillTheme.coreInfo.name }} ({{ drillTheme.coreInfo.height }})
+            </el-tag>
+          </div>
+        </div>
+
+        <div class="drill-toolbar">
+          <el-input
+            v-model="drillSearch"
+            placeholder="搜索股票代码 / 名称"
+            clearable
+            size="small"
+            style="width: 220px"
+          />
+          <span class="drill-count">共 {{ filteredDrillStocks.length }} 只涨停股</span>
+        </div>
+
+        <el-table :data="filteredDrillStocks" stripe size="small" max-height="400">
+          <el-table-column prop="code" label="代码" width="90" />
+          <el-table-column prop="name" label="名称" min-width="100" />
+          <el-table-column prop="role" label="角色" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                :type="row.role === '龙头' ? 'danger' : row.role === '中军' ? 'warning' : row.role === '核心' ? 'primary' : 'info'"
+                effect="plain"
+              >
+                {{ row.role }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="boardCount" label="连板" width="80" sortable align="center">
+            <template #default="{ row }">{{ row.boardCount }}板</template>
+          </el-table-column>
+          <el-table-column prop="firstSealTime" label="首封时间" width="95" sortable align="center" />
+          <el-table-column prop="sealAmountYi" label="封单(亿)" width="95" sortable align="right">
+            <template #default="{ row }">{{ row.sealAmountYi > 0 ? row.sealAmountYi.toFixed(2) : '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="turnoverRate" label="换手(%)" width="90" sortable align="right">
+            <template #default="{ row }">{{ row.turnoverRate.toFixed(1) }}%</template>
+          </el-table-column>
+          <el-table-column prop="scoreVal" label="晋级评分" width="95" sortable align="right">
+            <template #default="{ row }">{{ row.scoreVal != null ? row.scoreVal.toFixed(2) : '—' }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { Refresh, DataAnalysis } from '@element-plus/icons-vue'
 import { getThemePromotionDashboard } from '@/api/themePromotionBoard'
 import { getLatestDate } from '@/utils/dateDefaults'
@@ -265,6 +350,40 @@ function handleThemeSelect(theme) {
   if (leader) selectStock(leader)
 }
 
+const drillDialogVisible = ref(false)
+const drillSearch = ref('')
+const drillTheme = ref(null)
+
+const filteredDrillStocks = computed(() => {
+  const list = drillTheme.value?.stocks || []
+  const kw = drillSearch.value.trim().toLowerCase()
+  if (!kw) return list
+  return list.filter(
+    s => String(s.code || '').toLowerCase().includes(kw) || String(s.name || '').toLowerCase().includes(kw)
+  )
+})
+
+function handleThemeDrillDown(theme) {
+  if (!theme || !theme.name) return
+  handleThemeSelect(theme)
+  const ranking = dashboard.value._rankingsRaw?.find(r => r.themeName === theme.name)
+  if (!ranking) return
+  const summary = buildCurrentTheme(ranking)
+  const stocks = (ranking.stocks || []).map(s => ({
+    code: s.code || '',
+    name: s.name || '',
+    role: s.role || s._role || '后排',
+    boardCount: Number(s.boardCount || 0),
+    firstSealTime: s.firstSealTime || '—',
+    sealAmountYi: s.sealAmount ? Number(s.sealAmount) / 1e8 : 0,
+    turnoverRate: Number(s.turnoverRate || 0),
+    scoreVal: s._score?.total != null ? Number(s._score.total) : (typeof s._score === 'number' ? s._score : null),
+  }))
+  drillTheme.value = { ...summary, stocks }
+  drillSearch.value = ''
+  drillDialogVisible.value = true
+}
+
 onMounted(() => { fetchData() })
 </script>
 
@@ -427,5 +546,49 @@ onMounted(() => { fetchData() })
       margin-right: 8px;
     }
   }
+}
+
+.drill-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.drill-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  border: 1px solid var(--el-border-color-light, #ebeef5);
+}
+.ds-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ds-lbl {
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary, #909399);
+}
+.ds-val {
+  font-size: 15px;
+  color: var(--el-text-color-primary, #303133);
+}
+.ds-roles {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.drill-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.drill-count {
+  font-size: 12px;
+  color: var(--el-text-color-secondary, #909399);
 }
 </style>

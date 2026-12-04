@@ -50,19 +50,49 @@ function initChart() {
     itemStyle: { color: item.color || '#409EFF' }
   }))
 
+  const needZoom = sourceData.length > 10
+  const startIdx = needZoom ? sourceData.length - 10 : 0
+  const endIdx = Math.max(0, sourceData.length - 1)
+
   const option = {
     grid: {
       left: '3%',
-      right: '6%',
-      bottom: '3%',
-      top: '10%',
+      right: needZoom ? '12%' : '8%',
+      bottom: '6%',
+      top: '8%',
       containLabel: true
     },
     tooltip: {
-      formatter: function (param) {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: function (params) {
+        const param = Array.isArray(params) ? params[0] : params
+        if (!param) return ''
         return `${param.name}<br/>封板时间: ${param.data.timeStr}`
       }
     },
+    dataZoom: needZoom
+      ? [
+          {
+            type: 'inside',
+            yAxisIndex: 0,
+            startValue: startIdx,
+            endValue: endIdx,
+            zoomOnMouseWheel: false,
+            moveOnMouseWheel: true,
+          },
+          {
+            type: 'slider',
+            yAxisIndex: 0,
+            right: 6,
+            width: 12,
+            startValue: startIdx,
+            endValue: endIdx,
+            showDataShadow: false,
+            labelFormatter: '',
+          },
+        ]
+      : [],
     xAxis: {
       type: 'value',
       name: '分钟(M)',
@@ -77,11 +107,12 @@ function initChart() {
       data: yAxisData,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#303133', fontWeight: 'bold' }
+      axisLabel: { color: '#303133', fontWeight: 'bold', fontSize: 11 }
     },
     series: [{
       type: 'bar',
-      barWidth: 16,
+      barMaxWidth: 16,
+      barCategoryGap: '32%',
       data: seriesData,
       label: {
         show: true,
@@ -100,18 +131,22 @@ function initChart() {
     }]
   }
   
-  chart.setOption(option)
+  chart.setOption(option, true)
+}
+
+function handleResize() {
+  chart?.resize()
 }
 
 watch(() => props.data, initChart, { deep: true })
 
 onMounted(() => {
   initChart()
-  window.addEventListener('resize', () => chart?.resize())
+  window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', () => chart?.resize())
+  window.removeEventListener('resize', handleResize)
   chart?.dispose()
 })
 </script>

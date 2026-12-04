@@ -3,25 +3,28 @@
     <!-- 顶部控制栏 -->
     <div class="page-header control-bar">
       <div class="control-left">
-        <div class="control-pill date-pill">
-          <el-icon class="pill-icon"><Filter /></el-icon>
-          <span class="pill-label">选择日期范围</span>
-          <el-date-picker
-            v-model="dateRange"
-            type="daterange"
-            range-separator="-"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-            format="YYYY-MM-DD"
-            :clearable="false"
-            class="custom-date-picker"
-          />
-        </div>
+        <template v-if="!isPreview">
+          <div class="control-pill date-pill">
+            <el-icon class="pill-icon"><Filter /></el-icon>
+            <span class="pill-label">选择日期范围</span>
+            <el-date-picker
+              v-model="dateRange"
+              type="daterange"
+              range-separator="-"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              value-format="YYYY-MM-DD"
+              format="YYYY-MM-DD"
+              :clearable="false"
+              class="custom-date-picker"
+            />
+          </div>
 
-        <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
+          <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
+            <el-icon><Refresh /></el-icon> 刷新
+          </el-button>
+        </template>
+        <span v-else class="preview-badge">示例周期预览</span>
 
         <span class="data-hint">数据提示: {{ chartData.length }}个交易日 · 四图联动缩放 · Y轴随可见区间自适应</span>
       </div>
@@ -195,6 +198,18 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
+}
+
+.preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dash-link);
+  background: rgba(59, 113, 255, 0.1);
+  border: 1px solid rgba(59, 113, 255, 0.25);
 }
 
 .control-pill {

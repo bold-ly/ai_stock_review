@@ -60,6 +60,15 @@ export function useDataSource() {
         }
         return null
       } catch (err) {
+        // 已退出登录 / 请求被中止 / 401 未鉴权时直接向外抛出，不再回退实时接口或弹「暂无今日数据」
+        if (
+          err?.code === 'ERR_CANCELED' ||
+          err?.isAuthCanceled ||
+          err?.response?.status === 401 ||
+          !localStorage.getItem('auth_token')
+        ) {
+          throw err
+        }
         console.debug(`[DataSource] ${source} 获取失败:`, err.message)
         return null
       }

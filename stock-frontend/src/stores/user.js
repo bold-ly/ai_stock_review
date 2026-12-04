@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { resetTabsState } from '@/composables/useTabs'
+import { abortPendingRequests } from '@/utils/request'
+import { useRefreshStore } from '@/stores/refresh'
 
 export const useUserStore = defineStore('user', () => {
   // state
@@ -46,6 +48,10 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('auth_token')
     localStorage.removeItem('refresh_token')
     localStorage.removeItem('auth_user')
+    abortPendingRequests()
+    try {
+      useRefreshStore().resetOnLogout()
+    } catch (_) {}
     resetTabsState()
   }
 

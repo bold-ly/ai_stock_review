@@ -173,11 +173,17 @@
     <!-- Preview Modal -->
     <el-dialog
       v-model="previewVisible"
-      :title="currentPreview?.title"
-      width="800px"
+      width="min(1360px, 95vw)"
+      top="2.5vh"
       class="preview-dialog"
       destroy-on-close
     >
+      <template #header>
+        <div class="preview-dialog-header">
+          <span class="preview-dialog-title">{{ currentPreview?.title }}</span>
+          <el-tag type="primary" effect="light" size="small" round>示例数据预览</el-tag>
+        </div>
+      </template>
       <div class="preview-content-actual">
         <div class="preview-scroll-container">
           <!-- 当日热点特殊处理：展示两个组件 -->
@@ -220,6 +226,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.__PREVIEW_MODE__ = false
   if (prevHadDark) {
     initTheme()
   }
@@ -245,6 +252,7 @@ const componentMap = {
   '涨停复盘': LeaderLimitUp,
   '游资动向': CapitalHotMoneyDirection,
   '龙虎榜': DragonTigerList,
+  '当日热点': HotDayExpectation,
 }
 
 const router = useRouter()
@@ -705,25 +713,33 @@ const handlePreviewRegister = () => {
 }
 
 /* Preview Actual Component Styles */
+.preview-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.preview-dialog-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2937;
+}
 .preview-content-actual {
   display: flex;
   flex-direction: column;
-  height: 70vh; /* Fixed height for the modal content */
-  background: #f0f2f5;
-  border-radius: 8px;
+  height: 82vh;
+  background: #f4f6fa;
+  border-radius: 0 0 12px 12px;
   overflow: hidden;
 
   .preview-scroll-container {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 16px;
-    
-    /* Optional: scale down the component slightly if it's too large */
+    padding: 8px 10px;
+
     .preview-scale {
-      transform-origin: top center;
-      zoom: 0.9;
-      pointer-events: none; /* Disable interaction in preview mode */
+      width: 100%;
+      pointer-events: none;
     }
 
     .compound-preview {
@@ -742,8 +758,8 @@ const handlePreviewRegister = () => {
   .mock-footer {
     display: flex;
     justify-content: flex-end;
-    gap: 16px;
-    padding: 16px 24px;
+    gap: 12px;
+    padding: 12px 20px;
     background: #ffffff;
     border-top: 1px solid #ebeef5;
     flex-shrink: 0;
@@ -755,7 +771,7 @@ const handlePreviewRegister = () => {
   overflow: hidden;
   .el-dialog__header {
     margin-right: 0;
-    padding: 20px 24px;
+    padding: 14px 20px;
     border-bottom: 1px solid #ebeef5;
   }
   .el-dialog__body {

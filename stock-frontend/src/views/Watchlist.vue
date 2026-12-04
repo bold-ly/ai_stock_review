@@ -564,8 +564,15 @@ async function loadWatchlist(options = {}) {
         selectedCode.value = rawItems.value[0]?.code || ''
       }
     }
-  } catch {
-    if (!silent) ElMessage.warning('加载自选列表失败')
+  } catch (err) {
+    if (
+      !silent &&
+      err?.code !== 'ERR_CANCELED' &&
+      !err?.isAuthCanceled &&
+      localStorage.getItem('auth_token')
+    ) {
+      ElMessage.warning('加载自选列表失败')
+    }
   } finally {
     if (!silent) listLoading.value = false
   }

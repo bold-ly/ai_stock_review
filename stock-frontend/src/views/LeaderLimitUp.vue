@@ -1,14 +1,15 @@
 <template>
-  <div class="leader-limit-up-page custom-container">
+  <div class="leader-limit-up-page custom-container" :class="{ 'is-preview': isPreview }">
     <!-- 统一数据面板：标题 + 控制栏 + 内容区 -->
     <div class="data-panel">
       <div class="panel-header">
         <el-icon class="panel-icon"><Medal /></el-icon>
         <h2 class="panel-title">涨停龙头</h2>
+        <span v-if="isPreview" class="preview-badge">示例 5 日复盘预览</span>
         <span class="panel-subtitle">显示从选择日期开始的5个交易日涨停龙头数据，点击股票卡片可跳转K线</span>
       </div>
 
-      <div class="panel-toolbar">
+      <div v-if="!isPreview" class="panel-toolbar">
         <div class="toolbar-left">
           <span class="label field-label">选择日期</span>
           <el-date-picker
@@ -437,5 +438,46 @@ onBeforeUnmount(() => {
 
 .cards-list {
   padding: 14px;
+}
+
+.preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dash-link);
+  background: rgba(59, 113, 255, 0.1);
+  border: 1px solid rgba(59, 113, 255, 0.25);
+}
+
+.leader-limit-up-page.is-preview {
+  padding: 8px 12px;
+}
+
+.leader-limit-up-page.is-preview .panel-header {
+  padding: 12px 16px;
+}
+
+.leader-limit-up-page.is-preview .scroll-container {
+  padding: 12px;
+}
+
+.leader-limit-up-page.is-preview .columns-wrapper {
+  gap: 10px;
+}
+
+.leader-limit-up-page.is-preview .day-column {
+  min-width: 170px;
+  border-width: 2px;
+}
+
+.leader-limit-up-page.is-preview .column-header {
+  padding: 10px 8px;
+}
+
+.leader-limit-up-page.is-preview .cards-list {
+  padding: 8px;
 }
 </style>

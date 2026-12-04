@@ -52,6 +52,8 @@ export const useRefreshStore = defineStore('refresh', () => {
 
   // 是否具备执行条件
   const canExecute = computed(() => {
+    if (window.__PREVIEW_MODE__) return false
+    if (!localStorage.getItem('auth_token')) return false
     if (!enabled.value) return false
     if (!isTabVisible.value) return false
     if (isRefreshing.value) return false // 反压互斥锁
@@ -108,6 +110,17 @@ export const useRefreshStore = defineStore('refresh', () => {
   }
 
   /**
+   * 退出登录时清空当前注册的页面刷新回调并复位计时器
+   */
+  function resetOnLogout() {
+    activePageName.value = ''
+    activeHandler.value = null
+    activeIntervalSeconds.value = null
+    isRefreshing.value = false
+    countdown.value = interval.value
+  }
+
+  /**
    * 执行单次安全刷新（带反压互斥锁与异常保护）
    * @param {boolean} [silent=true] 是否静默刷新
    */
@@ -159,8 +172,8 @@ export const useRefreshStore = defineStore('refresh', () => {
       // 动态更新时段状态
       isTrading.value = isAsharesTradingTime()
 
-      // 处于禁用、不可见或休市状态时，倒计时冻结不扣减
-      if (!enabled.value || !isTabVisible.value || (!forceTrading.value && !isTrading.value)) {
+      // 预览模式、未登录或处于禁用、不可见、休市状态时，倒计时冻结不扣减
+      if (window.__PREVIEW_MODE__ || !localStorage.getItem('auth_token') || !enabled.value || !isTabVisible.value || (!forceTrading.value && !isTrading.value)) {
         return
       }
 
@@ -201,6 +214,7 @@ export const useRefreshStore = defineStore('refresh', () => {
     setForceTrading,
     registerPage,
     unregisterPage,
+    resetOnLogout,
     executeRefresh,
     triggerManualRefresh,
     initMasterClock
