@@ -1,34 +1,60 @@
 <template>
   <div class="welcome-container">
+    <!-- 顶部发光装饰 -->
+    <div class="bg-glow glow-1"></div>
+    <div class="bg-glow glow-2"></div>
+
     <!-- Header -->
     <header class="welcome-header">
-      <div class="logo">
-        <el-icon :size="24" color="#409eff"><TrendCharts /></el-icon>
-        <span class="logo-text">开宝乐</span>
-      </div>
-      <div class="header-actions">
-        <el-button round class="action-btn" @click="showLoginPanel('login')">登录</el-button>
-        <el-button round class="action-btn" @click="showLoginPanel('register')">注册</el-button>
-        <!-- <el-button link class="text-btn">帮助中心</el-button> -->
-        <!-- <el-button link class="text-btn">关于我们</el-button> -->
+      <div class="header-inner">
+        <div class="logo" @click="scrollToTop">
+          <KeppleLogo size="md" />
+          <span class="logo-divider"></span>
+          <span class="logo-text">开宝乐</span>
+          <span class="logo-sub">智能复盘</span>
+        </div>
+
+        <nav class="header-nav">
+          <a href="#features" class="nav-link" @click.prevent="scrollToSection('features')">核心功能</a>
+          <a href="#comparison" class="nav-link" @click.prevent="scrollToSection('comparison')">效率对比</a>
+          <a href="#workflow" class="nav-link" @click.prevent="scrollToSection('workflow')">复盘流程</a>
+          <a href="#faq" class="nav-link" @click.prevent="scrollToSection('faq')">常见问题</a>
+        </nav>
+
+        <div class="header-actions">
+          <el-button round class="action-btn" @click="showLoginPanel('login')">登录</el-button>
+          <el-button type="primary" round class="action-btn-primary" @click="showLoginPanel('register')">免费注册</el-button>
+        </div>
       </div>
     </header>
 
-    <!-- Main Content -->
-    <main class="welcome-main">
+    <!-- Main Hero Section -->
+    <main id="features" class="welcome-main">
       <!-- Left Content -->
       <div class="left-content">
-        <div class="badge">AI 智能驱动的开宝乐平台</div>
+        <div class="badge">
+          <span class="badge-dot"></span>
+          AI 智能驱动的复盘平台
+        </div>
         <h1 class="main-title">
           让复盘更简单<br />
           让投资更<span class="highlight">智能</span>
         </h1>
         <p class="subtitle">
-          集成 AI 新闻分析、板块资金流向、市场涨跌停、情绪周期等<br />
-          核心功能，助力投资者精准把握市场先机，提升决策效率
+          集成 AI 新闻分析、板块资金流向、情绪周期等九大核心模块，
+          <span class="subtitle-strong">3 分钟看清市场主线</span>，告别盲目盯盘。
         </p>
 
-        <!-- Feature Cards -->
+        <div class="hero-cta-row">
+          <el-button type="primary" size="large" round class="hero-btn-primary" @click="openPreviewByTitle('系统总览')">
+            立即免费体验
+          </el-button>
+          <el-button size="large" round class="hero-btn-secondary" @click="showLoginPanel('login')">
+            登录 / 注册
+          </el-button>
+        </div>
+
+        <!-- Feature Cards (3x3) -->
         <div class="feature-grid">
           <div
             v-for="(card, index) in featureCards"
@@ -36,8 +62,12 @@
             class="feature-card"
             @click="openPreviewModal(card)"
           >
-            <div class="card-icon">{{ card.icon }}</div>
+            <span class="preview-pill">可预览</span>
+            <div class="card-icon-box" :style="{ background: card.bg, color: card.color }">
+              <el-icon :size="20"><component :is="card.iconComp" /></el-icon>
+            </div>
             <div class="card-title">{{ card.title }}</div>
+            <div class="card-desc">{{ card.desc }}</div>
           </div>
         </div>
 
@@ -47,28 +77,31 @@
             <div class="stat-value">50+</div>
             <div class="stat-label">核心指标</div>
           </div>
+          <div class="stat-divider"></div>
           <div class="stat-item">
             <div class="stat-value">40+</div>
             <div class="stat-label">数据追踪</div>
           </div>
+          <div class="stat-divider"></div>
           <div class="stat-item">
-            <div class="stat-value">10</div>
-            <div class="stat-label">分析模块</div>
+            <div class="stat-value">9</div>
+            <div class="stat-label">可预览分析模块</div>
           </div>
         </div>
       </div>
 
-      <!-- Right Panel (Login / Register) -->
-      <transition name="fade-slide">
-        <div v-if="activePanel" class="right-panel">
-          <div class="auth-card">
-            <el-icon class="close-btn" @click="closePanel"><Close /></el-icon>
-            
+      <!-- Right Panel: Default Mini Dashboard OR Slide-in Auth Card -->
+      <div ref="rightPanelRef" class="right-panel">
+        <transition name="fade-slide" mode="out-in">
+          <!-- 登录 / 注册卡片 -->
+          <div v-if="activePanel" key="auth" class="auth-card">
+            <el-icon class="close-btn" title="返回今日复盘速览" @click="closePanel"><Close /></el-icon>
+
             <!-- Login View -->
             <div v-if="activePanel === 'login'" class="auth-view">
               <h2 class="auth-title">欢迎回来</h2>
               <p class="auth-subtitle">登录账号，开启智能复盘之旅</p>
-              
+
               <div class="auth-tabs">
                 <div class="auth-tab active">登录</div>
                 <div class="auth-tab" @click="showLoginPanel('register')">注册</div>
@@ -79,7 +112,7 @@
                 <el-form-item>
                   <el-input v-model="loginForm.username" placeholder="请输入手机号或邮箱" size="large" />
                 </el-form-item>
-                
+
                 <div class="form-label">密码</div>
                 <el-form-item>
                   <el-input
@@ -93,23 +126,19 @@
 
                 <div class="form-options">
                   <el-checkbox v-model="loginForm.remember">记住我</el-checkbox>
-                  <!-- <el-button link type="primary" class="forgot-pwd">忘记密码？</el-button> -->
                 </div>
 
-                <el-button type="primary" size="large" class="submit-btn" native-type="submit">
+                <el-button type="primary" size="large" class="submit-btn" :loading="loginLoading" native-type="submit">
                   登录
                 </el-button>
               </el-form>
-
-              <div class="auth-agreement">
-                <!-- 登录即表示同意《用户协议》和《隐私政策》 -->
-              </div>
             </div>
 
             <!-- Register View -->
             <div v-if="activePanel === 'register'" class="auth-view">
               <h2 class="auth-title">创建账号</h2>
-              
+              <p class="auth-subtitle">免费注册，解锁全部实时复盘看板</p>
+
               <div class="auth-tabs">
                 <div class="auth-tab" @click="showLoginPanel('login')">登录</div>
                 <div class="auth-tab active">注册</div>
@@ -120,7 +149,7 @@
                 <el-form-item prop="phone">
                   <el-input v-model="registerForm.phone" placeholder="请输入手机号" size="large" />
                 </el-form-item>
-                
+
                 <div class="form-label">邮箱</div>
                 <el-form-item prop="email">
                   <el-input v-model="registerForm.email" placeholder="请输入邮箱" size="large" />
@@ -153,31 +182,213 @@
                   <el-input v-model="registerForm.inviteCode" placeholder="请输入邀请码" size="large" />
                 </el-form-item>
 
-                <el-button type="primary" size="large" class="submit-btn" native-type="submit">
+                <el-button type="primary" size="large" class="submit-btn" :loading="registerLoading" native-type="submit">
                   立即注册
                 </el-button>
               </el-form>
+            </div>
+          </div>
 
-              <div class="auth-agreement">
-                <!-- 登录即表示同意《用户协议》和《隐私政策》 -->
+          <!-- 默认：今日复盘速览微缩看板 -->
+          <div v-else key="preview" class="mini-dashboard-card">
+            <div class="mini-card-header">
+              <div class="mini-header-left">
+                <span class="live-dot"></span>
+                <span class="mini-title">今日复盘速览</span>
+              </div>
+              <span class="mini-tag">实时风向标示例</span>
+            </div>
+
+            <!-- 市场情绪仪表盘 -->
+            <div class="sentiment-gauge-box">
+              <svg class="gauge-svg" viewBox="0 0 180 100" aria-hidden="true">
+                <path
+                  d="M 20 88 A 70 70 0 0 1 160 88"
+                  fill="none"
+                  stroke="#e6eefc"
+                  stroke-width="14"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 20 88 A 70 70 0 0 1 160 88"
+                  fill="none"
+                  stroke="url(#gaugeGrad)"
+                  stroke-width="14"
+                  stroke-linecap="round"
+                  stroke-dasharray="220"
+                  stroke-dashoffset="62"
+                />
+                <defs>
+                  <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#3b71ff" />
+                    <stop offset="55%" stop-color="#f59e0b" />
+                    <stop offset="100%" stop-color="#ef4444" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-score">72<span class="gauge-unit">分</span></div>
+                <div class="gauge-label">市场情绪：<span class="hot-text">活跃 · 主升发酵</span></div>
               </div>
             </div>
 
+            <!-- AI 核心结论 -->
+            <div class="ai-summary-box">
+              <div class="ai-box-title">
+                <el-icon color="#3b71ff"><Reading /></el-icon>
+                <span>AI 核心结论</span>
+              </div>
+              <ul class="ai-bullets">
+                <li>算力与半导体领涨两市，增量资金聚焦科技主线</li>
+                <li>涨停家数保持高位，连板梯队完整，短线情绪活跃</li>
+              </ul>
+            </div>
+
+            <!-- 主力资金净流入 Top 3 -->
+            <div class="top-sectors-box">
+              <div class="sectors-box-header">
+                <span>主力资金净流入 Top 3</span>
+                <span class="sectors-unit">单位：亿元</span>
+              </div>
+              <div v-for="sec in miniTopSectors" :key="sec.name" class="sector-bar-row">
+                <span class="sector-name">{{ sec.name }}</span>
+                <div class="sector-bar-track">
+                  <div class="sector-bar-fill" :style="{ width: sec.percent + '%' }"></div>
+                </div>
+                <span class="sector-val">+{{ sec.value }}亿</span>
+              </div>
+            </div>
+
+            <!-- 底部引导 -->
+            <div class="mini-card-footer">
+              <el-button link type="primary" class="mini-detail-btn" @click="openPreviewByTitle('系统总览')">
+                查看完整总览 →
+              </el-button>
+              <el-button type="primary" round size="small" @click="showLoginPanel('register')">
+                立即解锁实时数据
+              </el-button>
+            </div>
+          </div>
+        </transition>
+      </div>
+    </main>
+
+    <!-- Section 2: 效率对比 -->
+    <section id="comparison" class="landing-section">
+      <div class="section-inner">
+        <div v-reveal class="section-header">
+          <span class="section-eyebrow">为什么选择开宝乐</span>
+          <h2 class="section-title">告别低效手工复盘，3 分钟掌握全局</h2>
+          <p class="section-desc">把原本分散在行情软件、资讯网站、表格统计中的复盘工作，一站式自动化呈现</p>
+        </div>
+
+        <div class="compare-grid">
+          <div v-reveal="{ delay: 80 }" class="compare-card is-muted">
+            <div class="compare-badge muted">传统手工复盘</div>
+            <h3 class="compare-heading">耗时 2 小时+ · 数据割裂易遗漏</h3>
+            <ul class="compare-list">
+              <li><span class="dot-x">✕</span> 手动翻阅数十条财经新闻，难辨真假利好</li>
+              <li><span class="dot-x">✕</span> 多个软件来回切换查涨停板、龙虎榜席位</li>
+              <li><span class="dot-x">✕</span> 凭主观感觉判断市场情绪，容易追高踩坑</li>
+              <li><span class="dot-x">✕</span> 板块资金与个股龙头缺乏联动，复盘不成体系</li>
+            </ul>
+          </div>
+
+          <div v-reveal="{ delay: 180 }" class="compare-card is-highlight">
+            <div class="compare-badge primary">开宝乐智能复盘</div>
+            <h3 class="compare-heading">仅需 3 分钟 · 九大看板一键直达</h3>
+            <ul class="compare-list">
+              <li><span class="dot-ok">✓</span> AI 自动提炼当日消息面核心主线与利好利空</li>
+              <li><span class="dot-ok">✓</span> 板块资金、涨停梯队、游资席位一屏聚合追踪</li>
+              <li><span class="dot-ok">✓</span> 量化情绪周期曲线，客观定位冰点与高潮拐点</li>
+              <li><span class="dot-ok">✓</span> 盘前到盘后全链路串联，普通投资者也能轻松上手</li>
+            </ul>
           </div>
         </div>
-      </transition>
-    </main>
+      </div>
+    </section>
+
+    <!-- Section 3: 全天候复盘工作流 -->
+    <section id="workflow" class="landing-section alt-bg">
+      <div class="section-inner">
+        <div v-reveal class="section-header">
+          <span class="section-eyebrow">全天候复盘工作流</span>
+          <h2 class="section-title">盘前 · 盘中 · 盘后，每一步都清晰从容</h2>
+          <p class="section-desc">点击下方任意模块标签，无需注册即可直接体验真实数据看板</p>
+        </div>
+
+        <div class="workflow-grid">
+          <div v-for="(step, idx) in workflowSteps" :key="step.num" v-reveal="{ delay: idx * 100 }" class="workflow-card">
+            <div class="workflow-step-num">{{ step.num }}</div>
+            <h3 class="workflow-title">{{ step.title }}</h3>
+            <p class="workflow-desc">{{ step.desc }}</p>
+            <div class="workflow-tags">
+              <button
+                v-for="mod in step.modules"
+                :key="mod"
+                type="button"
+                class="workflow-pill"
+                @click="openPreviewByTitle(mod)"
+              >
+                {{ mod }} ↗
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: 常见问题 FAQ -->
+    <section id="faq" class="landing-section">
+      <div class="section-inner">
+        <div v-reveal class="section-header">
+          <span class="section-eyebrow">常见问题</span>
+          <h2 class="section-title">快速了解开宝乐</h2>
+        </div>
+
+        <div class="faq-grid">
+          <div v-for="(item, idx) in faqList" :key="idx" v-reveal="{ delay: idx * 80 }" class="faq-card">
+            <h4 class="faq-q">{{ item.q }}</h4>
+            <p class="faq-a">{{ item.a }}</p>
+          </div>
+        </div>
+
+        <!-- Bottom CTA Banner -->
+        <div v-reveal="{ delay: 120 }" class="bottom-cta-banner">
+          <div class="cta-text-group">
+            <h2 class="cta-title">开启你的智能复盘之旅</h2>
+            <p class="cta-sub">立即注册账号，解锁全部实时行情追踪、AI 新闻解析与情绪周期工具</p>
+          </div>
+          <div class="cta-actions">
+            <el-button size="large" round class="cta-white-btn" @click="showLoginPanel('register')">
+              免费注册体验
+            </el-button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="welcome-footer">
+      <span>© {{ new Date().getFullYear() }} 开宝乐 · AI 智能复盘平台</span>
+      <span class="footer-tip">本平台数据与分析仅供参考，不构成投资建议</span>
+    </footer>
 
 
 
     <!-- Preview Modal -->
     <el-dialog
       v-model="previewVisible"
-      :title="currentPreview?.title"
-      width="800px"
+      width="min(1360px, 95vw)"
+      top="2.5vh"
       class="preview-dialog"
       destroy-on-close
     >
+      <template #header>
+        <div class="preview-dialog-header">
+          <span class="preview-dialog-title">{{ currentPreview?.title }}</span>
+          <el-tag type="primary" effect="light" size="small" round>示例数据预览</el-tag>
+        </div>
+      </template>
       <div class="preview-content-actual">
         <div class="preview-scroll-container">
           <!-- 当日热点特殊处理：展示两个组件 -->
@@ -205,13 +416,47 @@
 <script setup>
 import { ref, reactive, defineAsyncComponent, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { TrendCharts, Close } from '@element-plus/icons-vue'
+import {
+  TrendCharts, Close, Reading, Wallet, DataAnalysis,
+  Opportunity, Odometer, Compass, Trophy, Sunny, Aim
+} from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { login as loginApi, register as registerApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { initTheme } from '@/composables/useTheme'
+import KeppleLogo from '@/components/KeppleLogo.vue'
 
 let prevHadDark = false
+let revealObserver = null
+
+const vReveal = {
+  mounted(el, binding) {
+    const delay = binding.value?.delay || 0
+    el.classList.add('reveal-item')
+    el.style.setProperty('--reveal-delay', `${delay}ms`)
+
+    if (typeof IntersectionObserver === 'undefined') {
+      el.classList.add('is-revealed')
+      return
+    }
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-revealed')
+            } else {
+              entry.target.classList.remove('is-revealed')
+            }
+          })
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+      )
+    }
+    revealObserver.observe(el)
+  },
+}
+
 onMounted(() => {
   prevHadDark = document.documentElement.classList.contains('dark')
   if (prevHadDark) {
@@ -220,6 +465,11 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.__PREVIEW_MODE__ = false
+  if (revealObserver) {
+    revealObserver.disconnect()
+    revealObserver = null
+  }
   if (prevHadDark) {
     initTheme()
   }
@@ -245,28 +495,93 @@ const componentMap = {
   '涨停复盘': LeaderLimitUp,
   '游资动向': CapitalHotMoneyDirection,
   '龙虎榜': DragonTigerList,
+  '当日热点': HotDayExpectation,
 }
 
 const router = useRouter()
 
-// Feature Cards Data
+// Feature Cards Data (9 大核心功能)
 const featureCards = ref([
-  { title: 'AI新闻分析', icon: '📖' },
-  { title: '板块资金', icon: '💰' },
-  { title: '系统总览', icon: '📊' },
-  { title: '概念题材', icon: '💡' },
-  { title: '情绪周期', icon: '🌡️' },
-  { title: '涨停复盘', icon: '🚀' },
-  { title: '游资动向', icon: '🏆' },
-  { title: '龙虎榜', icon: '🎖️' },
-  { title: '当日热点', icon: '🔥' },
+  { title: 'AI新闻分析', desc: '3秒提炼消息面利好利空', iconComp: Reading, color: '#3b71ff', bg: 'linear-gradient(135deg, #e8f0ff, #d5e4ff)' },
+  { title: '板块资金', desc: '主力资金净流入实时追踪', iconComp: Wallet, color: '#059669', bg: 'linear-gradient(135deg, #e6f9f0, #cef2e2)' },
+  { title: '系统总览', desc: '大盘分时与核心指标总览', iconComp: DataAnalysis, color: '#2563eb', bg: 'linear-gradient(135deg, #e0edff, #c7dfff)' },
+  { title: '概念题材', desc: '热门概念与领涨龙头挖掘', iconComp: Opportunity, color: '#d97706', bg: 'linear-gradient(135deg, #fef3c7, #fde68a)' },
+  { title: '情绪周期', desc: '精准识别冰点与高潮拐点', iconComp: Odometer, color: '#7c3aed', bg: 'linear-gradient(135deg, #f3e8ff, #e4d4ff)' },
+  { title: '涨停复盘', desc: '连板梯队与晋级脉络复盘', iconComp: TrendCharts, color: '#dc2626', bg: 'linear-gradient(135deg, #fee2e2, #fecaca)' },
+  { title: '游资动向', desc: '一线游资席位与主攻方向', iconComp: Compass, color: '#0284c7', bg: 'linear-gradient(135deg, #e0f2fe, #bae6fd)' },
+  { title: '龙虎榜', desc: '机构与游资净买额排行', iconComp: Trophy, color: '#ea580c', bg: 'linear-gradient(135deg, #ffedd5, #fed7aa)' },
+  { title: '当日热点', desc: '盘面焦点与人气榜聚合', iconComp: Sunny, color: '#e11d48', bg: 'linear-gradient(135deg, #ffe4e6, #fecdd3)' },
 ])
 
-// Auth Panel State
-const activePanel = ref('login') // null, 'login', 'register'
+// 首页微缩看板示例数据
+const miniTopSectors = [
+  { name: 'AI算力', value: '38.5', percent: 92 },
+  { name: '半导体设备', value: '27.4', percent: 68 },
+  { name: '人形机器人', value: '19.2', percent: 48 },
+]
+
+// 全天候复盘工作流
+const workflowSteps = [
+  {
+    num: '01',
+    title: '盘前定方向',
+    desc: '快速过一遍隔夜消息面与市场预期热点，开盘前做到心中有数。',
+    modules: ['AI新闻分析', '当日热点'],
+  },
+  {
+    num: '02',
+    title: '盘中看主线',
+    desc: '实时追踪主力资金净流入板块与概念题材强度，紧盯核心领涨方向。',
+    modules: ['板块资金', '概念题材', '系统总览'],
+  },
+  {
+    num: '03',
+    title: '盘后做复盘',
+    desc: '结合情绪周期定位市场冷暖，复盘连板梯队、龙虎榜与一线游资动向。',
+    modules: ['情绪周期', '涨停复盘', '游资动向', '龙虎榜'],
+  },
+]
+
+// 常见问题 FAQ
+const faqList = [
+  {
+    q: 'Q: 首页展示的 9 大看板可以直接体验吗？',
+    a: '可以。点击首页任意功能卡片或工作流标签，即可直接打开包含完整图表的交互式预览弹窗，先体验再决定是否注册。',
+  },
+  {
+    q: 'Q: 新手投资者也能快速看懂这些指标吗？',
+    a: '可以。开宝乐把复杂的多维数据整理成情绪温度计、资金排行与 AI 总结结论，无需自己编写公式或翻阅多个软件。',
+  },
+  {
+    q: 'Q: 平台数据多久更新一次？',
+    a: '盘中行情、板块资金与人气榜保持高频同步刷新；盘后涨停复盘、龙虎榜与游资席位会在每日收盘后自动归档更新。',
+  },
+  {
+    q: 'Q: 注册后可以使用哪些核心能力？',
+    a: '注册登录后可接入真实实时市场数据、历史交易日回溯对比、自选股联动跟踪以及每日 AI 新闻深度研判。',
+  },
+]
+
+// Auth Panel State (默认 null 展示今日复盘速览微缩看板)
+const activePanel = ref(null) // null, 'login', 'register'
+const rightPanelRef = ref(null)
+
+const scrollToTop = () => {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+const scrollToSection = (id) => {
+  const el = document.getElementById(id)
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
 
 const showLoginPanel = (type) => {
   activePanel.value = type
+  if (window.scrollY > 180) {
+    scrollToTop()
+  }
 }
 
 const closePanel = () => {
@@ -302,10 +617,12 @@ const handleLogin = async () => {
       ElMessage.warning(res.message || '登录失败')
     }
   } catch (err) {
-    // 兼容多种错误结构，防止降级为不友好的网络提示
-    const backendData = err.response?.data
-    const msg = backendData?.detail || backendData?.message || err.message || '登录失败，请检查网络连接'
-    ElMessage.warning(msg)
+    if (!err?._handled) {
+      // 兼容多种错误结构，防止降级为不友好的网络提示
+      const backendData = err.response?.data
+      const msg = backendData?.message || backendData?.detail || err.message || '登录失败，请检查网络连接'
+      ElMessage.warning(msg)
+    }
   } finally {
     loginLoading.value = false
   }
@@ -414,6 +731,13 @@ const openPreviewModal = (card) => {
   previewVisible.value = true
 }
 
+const openPreviewByTitle = (title) => {
+  const found = featureCards.value.find(c => c.title === title)
+  if (found) {
+    openPreviewModal(found)
+  }
+}
+
 const handlePreviewRegister = () => {
   previewVisible.value = false
   showLoginPanel('register')
@@ -423,158 +747,815 @@ const handlePreviewRegister = () => {
 <style scoped lang="scss">
 .welcome-container {
   min-height: 100vh;
-  background: linear-gradient(135deg, #e3f0ff 0%, #ebf4ff 100%);
+  background: linear-gradient(160deg, #e5f0ff 0%, #f1f6ff 38%, #f8fbff 100%);
   display: flex;
   flex-direction: column;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   overflow-x: hidden;
+  position: relative;
+}
+
+.bg-glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.glow-1 {
+  width: 520px;
+  height: 520px;
+  top: -140px;
+  left: -120px;
+  background: rgba(59, 113, 255, 0.14);
+}
+
+.glow-2 {
+  width: 460px;
+  height: 460px;
+  top: 80px;
+  right: -100px;
+  background: rgba(64, 158, 255, 0.12);
 }
 
 .welcome-header {
-  height: 64px;
-  padding: 0 40px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: 68px;
+  background: rgba(244, 248, 255, 0.82);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(59, 113, 255, 0.08);
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  
+
+  .header-inner {
+    width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
   .logo {
     display: flex;
     align-items: center;
-    gap: 8px;
-    
+    gap: 10px;
+    cursor: pointer;
+
+    .logo-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b71ff 0%, #5b9dff 100%);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(59, 113, 255, 0.25);
+    }
+
+    .logo-divider {
+      width: 1px;
+      height: 18px;
+      background: rgba(148, 163, 184, 0.45);
+      margin: 0 2px;
+    }
+
     .logo-text {
-      font-size: 18px;
+      font-size: 19px;
+      font-weight: 700;
+      color: #1e293b;
+      letter-spacing: 0.5px;
+    }
+
+    .logo-sub {
+      font-size: 12px;
       font-weight: 600;
-      color: #333;
+      color: #3b71ff;
+      background: #e6efff;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+  }
+
+  .header-nav {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+
+    .nav-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: #475569;
+      text-decoration: none;
+      transition: color 0.2s;
+
+      &:hover {
+        color: #3b71ff;
+      }
     }
   }
 
   .header-actions {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
 
     .action-btn {
-      width: 80px;
-      border-color: #a0cfff;
-      color: #409eff;
+      min-width: 78px;
+      border-color: #b3d2ff;
+      color: #3b71ff;
+      background: rgba(255, 255, 255, 0.8);
+      font-weight: 600;
       &:hover {
         background-color: #ecf5ff;
       }
     }
-    .text-btn {
-      color: #606266;
-      font-size: 14px;
-      margin-left: 8px;
-      &:hover {
-        color: #409eff;
-      }
+
+    .action-btn-primary {
+      min-width: 96px;
+      font-weight: 600;
+      background: linear-gradient(135deg, #3b71ff 0%, #409eff 100%);
+      border: none;
+      box-shadow: 0 4px 12px rgba(59, 113, 255, 0.25);
     }
   }
 }
 
 .welcome-main {
-  flex: 1;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 40px 32px 64px;
   display: flex;
-  padding: 40px 80px;
-  gap: 60px;
+  gap: 48px;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: space-between;
+  box-sizing: border-box;
 }
 
 .left-content {
   flex: 1;
-  max-width: 700px;
-  padding-top: 20px;
+  min-width: 0;
+  max-width: 680px;
 
   .badge {
-    display: inline-block;
-    padding: 6px 16px;
-    background-color: #d9ecff;
-    color: #409eff;
-    border-radius: 20px;
-    font-size: 14px;
-    margin-bottom: 24px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background-color: rgba(217, 236, 255, 0.85);
+    border: 1px solid rgba(59, 113, 255, 0.16);
+    color: #2563eb;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 18px;
+
+    .badge-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3b71ff;
+      box-shadow: 0 0 0 3px rgba(59, 113, 255, 0.2);
+    }
   }
 
   .main-title {
-    font-size: 48px;
-    font-weight: 700;
-    line-height: 1.3;
-    color: #1f2d3d;
-    margin: 0 0 24px 0;
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 1.24;
+    color: #0f172a;
+    margin: 0 0 16px 0;
+    letter-spacing: -0.5px;
 
     .highlight {
-      color: #409eff;
+      background: linear-gradient(135deg, #3b71ff 0%, #0ea5e9 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
     }
   }
 
   .subtitle {
     font-size: 16px;
-    color: #606266;
-    line-height: 1.6;
-    margin-bottom: 40px;
+    color: #475569;
+    line-height: 1.65;
+    margin: 0 0 24px 0;
+
+    .subtitle-strong {
+      color: #1e293b;
+      font-weight: 600;
+    }
+  }
+
+  .hero-cta-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 28px;
+
+    .hero-btn-primary {
+      height: 44px;
+      padding: 0 26px;
+      font-size: 15px;
+      font-weight: 600;
+      background: linear-gradient(135deg, #3b71ff 0%, #409eff 100%);
+      border: none;
+      box-shadow: 0 8px 20px rgba(59, 113, 255, 0.28);
+    }
+
+    .hero-btn-secondary {
+      height: 44px;
+      padding: 0 22px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #334155;
+      border-color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.85);
+      &:hover {
+        color: #3b71ff;
+        border-color: #93c5fd;
+        background: #ffffff;
+      }
+    }
   }
 
   .feature-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-    margin-bottom: 48px;
-    max-width: 600px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 30px;
 
     .feature-card {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 20px;
+      position: relative;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(59, 113, 255, 0.1);
+      border-radius: 14px;
+      padding: 16px 14px 14px;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
+      align-items: flex-start;
       cursor: pointer;
-      transition: all 0.3s ease;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
 
       &:hover {
         transform: translateY(-4px);
-        box-shadow: 0 8px 24px rgba(64, 158, 255, 0.15);
+        background: #ffffff;
+        border-color: rgba(59, 113, 255, 0.35);
+        box-shadow: 0 12px 26px rgba(59, 113, 255, 0.14);
+
+        .preview-pill {
+          background: #3b71ff;
+          color: #ffffff;
+        }
       }
 
-      .card-icon {
-        font-size: 28px;
-        margin-bottom: 12px;
+      .preview-pill {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #3b71ff;
+        background: #eef4ff;
+        padding: 2px 8px;
+        border-radius: 999px;
+        transition: all 0.2s;
+      }
+
+      .card-icon-box {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        margin-bottom: 10px;
       }
 
       .card-title {
-        font-size: 14px;
-        color: #303133;
-        font-weight: 500;
+        font-size: 15px;
+        color: #1e293b;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+
+      .card-desc {
+        font-size: 12px;
+        color: #64748b;
+        line-height: 1.45;
       }
     }
   }
 
   .stats-container {
     display: flex;
-    gap: 60px;
+    align-items: center;
+    gap: 32px;
+
+    .stat-divider {
+      width: 1px;
+      height: 32px;
+      background: rgba(148, 163, 184, 0.3);
+    }
 
     .stat-item {
       .stat-value {
-        font-size: 28px;
-        font-weight: 600;
-        color: #409eff;
+        font-size: 26px;
+        font-weight: 700;
+        color: #3b71ff;
+        line-height: 1.1;
         margin-bottom: 4px;
       }
       .stat-label {
         font-size: 13px;
-        color: #909399;
+        color: #64748b;
       }
     }
   }
 }
 
 .right-panel {
-  width: 440px;
+  width: 430px;
   flex-shrink: 0;
+  padding-top: 8px;
+}
+
+/* ===== 默认：今日复盘速览微缩看板 ===== */
+.mini-dashboard-card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(59, 113, 255, 0.16);
+  border-radius: 22px;
+  padding: 26px;
+  box-shadow: 0 24px 48px rgba(30, 64, 175, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+
+  .mini-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    .mini-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.18);
+      }
+
+      .mini-title {
+        font-size: 17px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+    }
+
+    .mini-tag {
+      font-size: 11px;
+      font-weight: 600;
+      color: #3b71ff;
+      background: #eef4ff;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+  }
+
+  .sentiment-gauge-box {
+    background: linear-gradient(180deg, #f8fbff 0%, #f1f6ff 100%);
+    border: 1px solid rgba(59, 113, 255, 0.1);
+    border-radius: 16px;
+    padding: 14px 16px 16px;
+    text-align: center;
+
+    .gauge-svg {
+      width: 176px;
+      height: 92px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .gauge-center {
+      margin-top: -18px;
+
+      .gauge-score {
+        font-size: 28px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.1;
+
+        .gauge-unit {
+          font-size: 13px;
+          font-weight: 600;
+          color: #64748b;
+          margin-left: 2px;
+        }
+      }
+
+      .gauge-label {
+        margin-top: 4px;
+        font-size: 13px;
+        color: #475569;
+        font-weight: 500;
+
+        .hot-text {
+          color: #ea580c;
+          font-weight: 700;
+        }
+      }
+    }
+  }
+
+  .ai-summary-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+
+    .ai-box-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 8px;
+    }
+
+    .ai-bullets {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 12.5px;
+      color: #475569;
+      line-height: 1.65;
+
+      li + li {
+        margin-top: 4px;
+      }
+    }
+  }
+
+  .top-sectors-box {
+    .sectors-box-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 10px;
+
+      .sectors-unit {
+        font-size: 11px;
+        font-weight: 500;
+        color: #94a3b8;
+      }
+    }
+
+    .sector-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+
+      .sector-name {
+        width: 72px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #334155;
+        white-space: nowrap;
+      }
+
+      .sector-bar-track {
+        flex: 1;
+        height: 8px;
+        border-radius: 999px;
+        background: #edf2f7;
+        overflow: hidden;
+
+        .sector-bar-fill {
+          height: 100%;
+          border-radius: 999px;
+          background: linear-gradient(90deg, #3b71ff 0%, #38bdf8 100%);
+        }
+      }
+
+      .sector-val {
+        width: 56px;
+        text-align: right;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #dc2626;
+      }
+    }
+  }
+
+  .mini-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 10px;
+    border-top: 1px solid #eef2f7;
+
+    .mini-detail-btn {
+      font-weight: 600;
+      padding: 0;
+    }
+  }
+}
+
+/* ===== 滚动落地页区块 ===== */
+.landing-section {
+  position: relative;
+  z-index: 1;
+  padding: 68px 32px;
+
+  &.alt-bg {
+    background: rgba(255, 255, 255, 0.58);
+    border-top: 1px solid rgba(59, 113, 255, 0.08);
+    border-bottom: 1px solid rgba(59, 113, 255, 0.08);
+  }
+
+  .section-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+
+  .section-header {
+    text-align: center;
+    margin-bottom: 40px;
+
+    .section-eyebrow {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #3b71ff;
+      background: #e6efff;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: 30px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 0 0 10px 0;
+    }
+
+    .section-desc {
+      font-size: 15px;
+      color: #64748b;
+      margin: 0;
+    }
+  }
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+
+  .compare-card {
+    border-radius: 18px;
+    padding: 28px 30px;
+    background: #ffffff;
+
+    &.is-muted {
+      border: 1px solid #e2e8f0;
+      background: rgba(248, 250, 252, 0.9);
+    }
+
+    &.is-highlight {
+      border: 2px solid #3b71ff;
+      box-shadow: 0 16px 36px rgba(59, 113, 255, 0.12);
+    }
+
+    .compare-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+
+      &.muted {
+        background: #e2e8f0;
+        color: #475569;
+      }
+
+      &.primary {
+        background: #e6efff;
+        color: #3b71ff;
+      }
+    }
+
+    .compare-heading {
+      font-size: 20px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 18px 0;
+    }
+
+    .compare-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 14.5px;
+      color: #334155;
+
+      li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .dot-x {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #fee2e2;
+        color: #dc2626;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+
+      .dot-ok {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #dcfce7;
+        color: #16a34a;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+    }
+  }
+}
+
+.workflow-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+
+  .workflow-card {
+    background: #ffffff;
+    border: 1px solid rgba(59, 113, 255, 0.12);
+    border-radius: 18px;
+    padding: 26px;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+    display: flex;
+    flex-direction: column;
+
+    .workflow-step-num {
+      font-size: 28px;
+      font-weight: 800;
+      color: #3b71ff;
+      opacity: 0.85;
+      margin-bottom: 8px;
+    }
+
+    .workflow-title {
+      font-size: 19px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 10px 0;
+    }
+
+    .workflow-desc {
+      font-size: 14px;
+      color: #475569;
+      line-height: 1.6;
+      margin: 0 0 18px 0;
+      flex: 1;
+    }
+
+    .workflow-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+
+      .workflow-pill {
+        border: 1px solid #bfdbfe;
+        background: #eff6ff;
+        color: #2563eb;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: all 0.2s;
+
+        &:hover {
+          background: #3b71ff;
+          border-color: #3b71ff;
+          color: #ffffff;
+        }
+      }
+    }
+  }
+}
+
+.faq-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 44px;
+
+  .faq-card {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(59, 113, 255, 0.1);
+    border-radius: 14px;
+    padding: 20px 24px;
+
+    .faq-q {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 8px 0;
+    }
+
+    .faq-a {
+      font-size: 13.5px;
+      color: #475569;
+      line-height: 1.65;
+      margin: 0;
+    }
+  }
+}
+
+.bottom-cta-banner {
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 55%, #0ea5e9 100%);
+  border-radius: 22px;
+  padding: 34px 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  box-shadow: 0 20px 40px rgba(37, 99, 235, 0.22);
+
+  .cta-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: #ffffff;
+    margin: 0 0 6px 0;
+  }
+
+  .cta-sub {
+    font-size: 14.5px;
+    color: rgba(255, 255, 255, 0.88);
+    margin: 0;
+  }
+
+  .cta-white-btn {
+    height: 44px;
+    padding: 0 28px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #2563eb;
+    background: #ffffff;
+    border: none;
+    &:hover {
+      background: #f0f7ff;
+    }
+  }
+}
+
+.welcome-footer {
+  padding: 22px 32px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748b;
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  border-top: 1px solid rgba(59, 113, 255, 0.08);
 }
 
 .auth-card {
@@ -705,25 +1686,33 @@ const handlePreviewRegister = () => {
 }
 
 /* Preview Actual Component Styles */
+.preview-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.preview-dialog-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f2937;
+}
 .preview-content-actual {
   display: flex;
   flex-direction: column;
-  height: 70vh; /* Fixed height for the modal content */
-  background: #f0f2f5;
-  border-radius: 8px;
+  height: 82vh;
+  background: #f4f6fa;
+  border-radius: 0 0 12px 12px;
   overflow: hidden;
 
   .preview-scroll-container {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 16px;
-    
-    /* Optional: scale down the component slightly if it's too large */
+    padding: 8px 10px;
+
     .preview-scale {
-      transform-origin: top center;
-      zoom: 0.9;
-      pointer-events: none; /* Disable interaction in preview mode */
+      width: 100%;
+      pointer-events: none;
     }
 
     .compound-preview {
@@ -742,8 +1731,8 @@ const handlePreviewRegister = () => {
   .mock-footer {
     display: flex;
     justify-content: flex-end;
-    gap: 16px;
-    padding: 16px 24px;
+    gap: 12px;
+    padding: 12px 20px;
     background: #ffffff;
     border-top: 1px solid #ebeef5;
     flex-shrink: 0;
@@ -755,7 +1744,7 @@ const handlePreviewRegister = () => {
   overflow: hidden;
   .el-dialog__header {
     margin-right: 0;
-    padding: 20px 24px;
+    padding: 14px 20px;
     border-bottom: 1px solid #ebeef5;
   }
   .el-dialog__body {
@@ -763,5 +1752,81 @@ const handlePreviewRegister = () => {
   }
 }
 
+@media (max-width: 1024px) {
+  .welcome-header .header-nav {
+    display: none;
+  }
 
+  .welcome-main {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 28px 24px 48px;
+    gap: 32px;
+  }
+
+  .left-content {
+    max-width: 100%;
+  }
+
+  .right-panel {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  .compare-grid,
+  .workflow-grid,
+  .faq-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bottom-cta-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 28px 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .welcome-header .header-inner {
+    padding: 0 16px;
+  }
+
+  .left-content {
+    .main-title {
+      font-size: 34px;
+    }
+
+    .feature-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stats-container {
+      gap: 20px;
+    }
+  }
+}
+
+/* ===== 滚动上浮渐显动效 ===== */
+.reveal-item {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+.reveal-item.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-item {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
 </style>

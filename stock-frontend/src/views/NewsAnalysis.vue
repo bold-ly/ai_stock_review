@@ -16,7 +16,7 @@
           展示上一次最新研报（{{ aiData.fallbackDate || (aiData.updateTime ? aiData.updateTime.slice(0, 10) : '') }} {{ (aiData.fallbackTime || aiData.updateTime || '').slice(11, 16) }}）
         </el-tag>
       </div>
-      <div class="header-right">
+      <div v-if="!isPreview" class="header-right">
         <el-button-group class="date-shortcuts">
           <el-button
             size="small"
@@ -65,6 +65,9 @@
           @click="refreshAll"
           class="refresh-btn"
         />
+      </div>
+      <div v-else class="header-right">
+        <el-tag type="info" effect="plain" size="small">示例研报预览 · 每日盘中/盘后定时更新</el-tag>
       </div>
       </div>
     </div>

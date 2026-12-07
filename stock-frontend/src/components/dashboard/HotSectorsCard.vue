@@ -290,7 +290,9 @@ async function refreshData() {
       dataSourceInfo.value = '最新数据'
     }
   } catch (err) {
-    console.error('获取热点题材失败:', err)
+    if (err?.code !== 'ERR_CANCELED' && !err?.isAuthCanceled) {
+      console.error('获取热点题材失败:', err)
+    }
   } finally {
     loading.value = false
   }

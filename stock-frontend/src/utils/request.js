@@ -5,6 +5,24 @@ import { getMockDataForUrl } from '@/utils/previewMockData'
 
 let isRefreshing = false
 let requestsQueue = []
+let sessionController = new AbortController()
+
+const PUBLIC_API_PREFIXES = ['/api/v1/auth/', '/health', '/api/v1/system/']
+
+function isPublicApiUrl(url = '') {
+  return PUBLIC_API_PREFIXES.some(prefix => String(url).includes(prefix))
+}
+
+/**
+ * 退出登录或会话失效时立即中止所有在途请求，并重建 AbortController 供下次登录使用
+ */
+export function abortPendingRequests() {
+  try {
+    sessionController.abort()
+  } catch (_) {}
+  sessionController = new AbortController()
+  processQueue(new axios.CanceledError('Session ended'), null)
+}
 
 function processQueue(error, token = null) {
   requestsQueue.forEach(prom => {
@@ -47,7 +65,7 @@ service.interceptors.request.use(
       if (mockData) {
         config.adapter = async function () {
           return {
-            data: { success: true, data: mockData, errorCode: null, message: 'success' },
+            data: { code: 200, success: true, data: mockData, errorCode: null, message: 'success' },
             status: 200,
             statusText: 'OK',
             headers: {},
@@ -59,7 +77,7 @@ service.interceptors.request.use(
         // 如果没有找到特定的 Mock 数据，也强行返回空成功，避免网络报错
         config.adapter = async function () {
           return {
-            data: { success: true, data: null, errorCode: null, message: 'success' },
+            data: { code: 200, success: true, data: null, errorCode: null, message: 'success' },
             status: 200,
             statusText: 'OK',
             headers: {},
@@ -74,6 +92,15 @@ service.interceptors.request.use(
     const token = localStorage.getItem('auth_token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
+    } else if (!window.__PREVIEW_MODE__ && !isPublicApiUrl(config.url)) {
+      // 无 token 时直接中止非公开接口，防止退出登录后继续向后端发 401 请求
+      const err = new axios.CanceledError('Not authenticated')
+      err.isAuthCanceled = true
+      return Promise.reject(err)
+    }
+
+    if (!config.signal) {
+      config.signal = sessionController.signal
     }
     return config
   },
@@ -85,6 +112,10 @@ service.interceptors.request.use(
 )
 
 // 响应拦截器
+export function isRequestCanceled(error) {
+  return Boolean(axios.isCancel(error) || error?.code === 'ERR_CANCELED' || error?.isAuthCanceled)
+}
+
 service.interceptors.response.use(
   response => {
     // 检查后端是否返回了 errorCode（如 NON_TRADING_TIME / NO_DATA）
@@ -96,6 +127,10 @@ service.interceptors.response.use(
     return data
   },
   error => {
+    if (isRequestCanceled(error)) {
+      return Promise.reject(error)
+    }
+
     console.error('Response error:', error)
 
     const silent = error.config?._silent === true
@@ -143,6 +178,7 @@ service.interceptors.response.use(
             localStorage.removeItem('auth_token')
             localStorage.removeItem('refresh_token')
             localStorage.removeItem('auth_user')
+            abortPendingRequests()
             router.push('/login')
             if (!silent) ElMessage.error('未授权，请重新登录')
             return Promise.reject(error)
@@ -215,6 +251,9 @@ service.interceptors.response.use(
         case 404:
           message = '请求的资源不存在'
           break
+        case 429:
+          message = backendMsg || '操作过于频繁，请稍后再试'
+          break
         case 500:
           message = backendMsg ? '服务繁忙，请稍后重试' : '服务繁忙，请稍后重试'
           break
@@ -240,6 +279,7 @@ service.interceptors.response.use(
     }
 
     if (!silent) {
+      error._handled = true
       if (level === 'error') {
         ElMessage.error(message)
       } else {

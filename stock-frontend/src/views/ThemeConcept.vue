@@ -1,9 +1,9 @@
 <template>
-  <div class="theme-concept-page">
+  <div class="theme-concept-page" :class="{ 'is-preview': isPreview }">
     <!-- 顶部控制栏 -->
     <header class="page-header control-bar">
       <div class="control-left">
-        <div class="control-pill date-pill">
+        <div v-if="!isPreview" class="control-pill date-pill">
           <span class="field-label">数据日期</span>
           <el-date-picker
             v-model="query.date"
@@ -22,19 +22,22 @@
           <el-segmented v-model="query.window" :options="windowOptions" class="window-switch" />
         </div>
 
-        <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
+        <el-button v-if="!isPreview" type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
 
-        <el-button round class="action-btn soft-btn" @click="goLatest">
+        <el-button v-if="!isPreview" round class="action-btn soft-btn" @click="goLatest">
           返回实时数据
         </el-button>
       </div>
 
-      <div class="control-right">
+      <div v-if="!isPreview" class="control-right">
         <span class="info-text">
           追踪市场热门概念板块 · 数据日期:{{ query.date || '--' }} 最后更新:{{ lastUpdateTime }}
         </span>
+      </div>
+      <div v-else class="control-right">
+        <span class="info-text">支持多日涨幅切换、搜索排序及点击板块查看成分股</span>
       </div>
     </header>
 
@@ -216,6 +219,7 @@ import {
 } from '@element-plus/icons-vue'
 import SectorStockDialog from '@/components/SectorStockDialog.vue'
 import { getSectorsRealtime, getSectorDates } from '@/api/hotSectors'
+import { isRequestCanceled } from '@/utils/request'
 import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 
 const PAGE_SIZE = 50
@@ -422,11 +426,15 @@ const sortIconClass = (key) => ({
 })
 
 function handleRefresh() {
+  const isPreview = Boolean(window.__PREVIEW_MODE__)
+  if (!isPreview && (window.__LOGGING_OUT__ || !localStorage.getItem('auth_token'))) {
+    return
+  }
   loading.value = true
   const today = getLatestDate()
   const useDb = query.value.date && query.value.date !== today
 
-  if (!useDb) {
+  if (!useDb && !isPreview) {
     ElMessage.info('正在获取实时成分股数据，预计需要 30-60 秒...')
   }
 
@@ -442,14 +450,16 @@ function handleRefresh() {
         apiItems.value = items
         lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 
-        if (useDb) {
-          if (items.length > 0) {
-            ElMessage.success(`已加载 ${query.value.date} 历史数据，共 ${items.length} 个板块`)
+        if (!isPreview) {
+          if (useDb) {
+            if (items.length > 0) {
+              ElMessage.success(`已加载 ${query.value.date} 历史数据，共 ${items.length} 个板块`)
+            } else {
+              ElMessage.warning(`${query.value.date} 暂无历史数据，系统将在每日首次加载时自动保存`)
+            }
           } else {
-            ElMessage.warning(`${query.value.date} 暂无历史数据，系统将在每日首次加载时自动保存`)
+            ElMessage.success(`数据已刷新，共 ${items.length} 个概念板块 (${query.value.window})`)
           }
-        } else {
-          ElMessage.success(`数据已刷新，共 ${items.length} 个概念板块 (${query.value.window})`)
         }
       } else {
         ElMessage.warning(res?.message || '暂无数据')
@@ -457,6 +467,7 @@ function handleRefresh() {
       }
     })
     .catch(err => {
+      if (isRequestCanceled(err)) return
       console.error('获取概念板块数据失败:', err)
       ElMessage.warning('获取数据失败，请检查后端服务')
       apiItems.value = []
@@ -1024,5 +1035,99 @@ onMounted(() => {
   .concept-table {
     min-width: 900px;
   }
+}
+
+/* ===== 预览模式紧凑排版 ===== */
+.theme-concept-page.is-preview {
+  padding: 8px 12px 14px;
+  gap: 12px;
+}
+
+.theme-concept-page.is-preview .control-bar {
+  padding: 10px 16px;
+}
+
+.theme-concept-page.is-preview .control-pill {
+  height: 36px;
+  padding: 0 12px;
+}
+
+.theme-concept-page.is-preview .stats-card {
+  padding: 14px 16px;
+  gap: 12px;
+}
+
+.theme-concept-page.is-preview .stats-icon-wrap {
+  width: 44px;
+  height: 44px;
+}
+
+.theme-concept-page.is-preview .stats-value {
+  font-size: 22px;
+}
+
+.theme-concept-page.is-preview .panel-header {
+  min-height: 48px;
+  padding: 10px 16px;
+}
+
+.theme-concept-page.is-preview .search-input {
+  width: 220px;
+}
+
+.theme-concept-page.is-preview .table-wrap {
+  padding: 0 12px;
+}
+
+.theme-concept-page.is-preview .concept-table {
+  min-width: 0;
+  width: 100%;
+}
+
+.theme-concept-page.is-preview .concept-table th {
+  height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+
+.theme-concept-page.is-preview .concept-table td {
+  min-height: 44px;
+  padding: 8px 8px;
+  font-size: 13px;
+}
+
+.theme-concept-page.is-preview .col-name {
+  width: 120px;
+}
+
+.theme-concept-page.is-preview .col-change {
+  width: 92px;
+}
+
+.theme-concept-page.is-preview .col-updown {
+  width: 82px;
+}
+
+.theme-concept-page.is-preview .col-limit {
+  width: 76px;
+}
+
+.theme-concept-page.is-preview .col-leader,
+.theme-concept-page.is-preview .col-laggard {
+  width: auto;
+}
+
+.theme-concept-page.is-preview .col-fund {
+  width: 92px;
+}
+
+.theme-concept-page.is-preview .stock-tag {
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: 12px;
+}
+
+.theme-concept-page.is-preview .table-pagination {
+  padding: 10px 16px 12px;
 }
 </style>

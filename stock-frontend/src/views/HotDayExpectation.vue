@@ -1,7 +1,7 @@
 <template>
-  <div class="hot-day-expectation-page">
+  <div class="hot-day-expectation-page" :class="{ 'is-preview': isPreview }">
     <!-- 顶部控制栏 -->
-    <header class="page-header control-bar">
+    <header v-if="!isPreview" class="page-header control-bar">
       <div class="control-left">
         <div class="control-pill date-pill">
           <el-icon class="field-icon"><Filter /></el-icon>
@@ -541,6 +541,19 @@ onMounted(() => {
   color: var(--text-color-primary);
   font-size: var(--dash-content-sm);
   font-weight: 600;
+}
+
+.hot-day-expectation-page.is-preview {
+  padding: 8px 12px;
+  gap: 14px;
+}
+
+.hot-day-expectation-page.is-preview .panel-header {
+  padding: 12px 16px;
+}
+
+.hot-day-expectation-page.is-preview .table-wrap {
+  padding: 0 12px;
 }
 </style>
 

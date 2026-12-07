@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { getMockDataForUrl } from '@/utils/previewMockData'
 
 const baseURL = import.meta.env.VITE_API_BASE_URL !== undefined 
   ? import.meta.env.VITE_API_BASE_URL 
@@ -11,6 +12,17 @@ const silentRequest = axios.create({
 
 silentRequest.interceptors.request.use(
   config => {
+    if (window.__PREVIEW_MODE__) {
+      const mockData = getMockDataForUrl(config.url || '')
+      config.adapter = async () => ({
+        data: { code: 200, success: true, data: mockData ?? null },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      })
+      return config
+    }
     const token = localStorage.getItem('auth_token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`

@@ -1,5 +1,5 @@
 <template>
-  <div class="dashboard-container">
+  <div class="dashboard-container" :class="{ 'is-preview': isPreview }">
     <!-- 主要内容区域 -->
     <el-main class="dashboard-main">
       <!-- 顶部核心指标看板 -->
@@ -140,19 +140,19 @@ const refreshAllData = async (silent = false) => {
 
     if (successCount > 0) {
       updateCurrentTime()
-      // 仅在非静默（用户主动手动刷新）模式下弹出提示
-      if (!silent) {
+      // 仅在已登录且非静默（用户主动手动刷新）模式下弹出提示
+      if (!silent && localStorage.getItem('auth_token')) {
         if (failCount > 0) {
           ElMessage.warning(`部分数据刷新成功 (${successCount}/${componentsToRefresh.length})`)
         } else {
           ElMessage.success('数据刷新成功')
         }
       }
-    } else if (failCount > 0 && !silent) {
+    } else if (failCount > 0 && !silent && localStorage.getItem('auth_token')) {
       ElMessage.warning('数据刷新失败，请检查后端服务')
     }
   } catch (error) {
-    if (!silent) {
+    if (!silent && localStorage.getItem('auth_token')) {
       ElMessage.warning('数据刷新异常，请稍后重试')
     }
   }
@@ -362,6 +362,35 @@ onUnmounted(() => {
   .expand-grid-panel .grid-cell:not(:last-child) {
     border-bottom: 3px solid transparent;
     border-image: var(--dash-grid-h-line) 1;
+  }
+}
+
+/* 预览弹窗模式：保持 2x2 双列核心栅格与紧凑呼吸感 */
+@media (min-width: 960px) {
+  .dashboard-container.is-preview .dashboard-main {
+    padding: 12px;
+  }
+
+  .dashboard-container.is-preview .main-grid-panel,
+  .dashboard-container.is-preview .expand-grid-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 16px;
+  }
+
+  .dashboard-container.is-preview .main-grid-panel .grid-cell {
+    min-height: 430px;
+  }
+
+  .dashboard-container.is-preview .dashboard-grid-panel .grid-cell::after {
+    display: block !important;
+  }
+
+  .dashboard-container.is-preview .main-grid-panel .grid-cell:nth-child(-n + 2)::before {
+    display: block;
+  }
+
+  .dashboard-container.is-preview .expand-grid-panel .grid-cell:not(:last-child) {
+    border-bottom: none;
   }
 }
 </style>

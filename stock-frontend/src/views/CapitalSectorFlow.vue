@@ -6,7 +6,7 @@
           <h1 class="page-title">板块资金流向</h1>
           <span class="page-subtitle">板块净额 · 资金翻转 · 排行分析</span>
         </div>
-        <div class="header-right">
+        <div v-if="!isPreview" class="header-right">
           <span class="ctrl-label">基准日</span>
           <el-date-picker
             v-model="query.baseDate"
@@ -30,6 +30,9 @@
           >
             <el-icon><Refresh /></el-icon>
           </button>
+        </div>
+        <div v-else class="header-right">
+          <el-tag type="info" effect="plain" size="small">示例资金预览 · 多周期资金流向与翻转</el-tag>
         </div>
       </div>
     </header>

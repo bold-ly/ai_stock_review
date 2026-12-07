@@ -1,7 +1,7 @@
 <template>
-  <div class="hot-money-direction-page">
+  <div class="hot-money-direction-page" :class="{ 'is-preview': isPreview }">
     <div class="overview-panel">
-      <div class="overview-toolbar">
+      <div v-if="!isPreview" class="overview-toolbar">
         <div class="toolbar-left">
           <span class="ctrl-label">基准日</span>
           <el-date-picker
@@ -389,5 +389,28 @@ onMounted(async () => {
     margin-left: 0;
     width: 100%;
   }
+}
+
+.hot-money-direction-page.is-preview {
+  --direction-panel-min-height: auto;
+  padding: 8px 12px;
+  gap: 14px;
+}
+
+.hot-money-direction-page.is-preview .main-grid {
+  grid-template-columns: 1fr;
+  min-height: auto;
+}
+
+.hot-money-direction-page.is-preview .grid-col {
+  min-height: auto;
+}
+
+.hot-money-direction-page.is-preview .list-col::after {
+  display: none;
+}
+
+.hot-money-direction-page.is-preview .list-col {
+  border-bottom: 3px solid var(--dash-grid-border);
 }
 </style>

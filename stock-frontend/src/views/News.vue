@@ -255,6 +255,7 @@ import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Document, TrendCharts, Minus, Bottom, Search, Refresh, DataBoard, Loading } from '@element-plus/icons-vue'
 import { getNewsOverview, getNewsKeywords, getNewsList, getAiKeywordsRefine } from '@/api/news'
+import { isRequestCanceled } from '@/utils/request'
 import * as echarts from 'echarts'
 import 'echarts-wordcloud'
 import { chartLegend, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
@@ -395,6 +396,7 @@ async function fetchData() {
       ElMessage.warning(res.message || '获取新闻数据失败')
     }
   } catch (err) {
+    if (isRequestCanceled(err)) return
     console.error('获取新闻数据失败:', err)
     ElMessage.warning('获取新闻数据失败')
   } finally {

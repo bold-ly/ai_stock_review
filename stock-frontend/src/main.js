@@ -3,7 +3,7 @@ import App from './App.vue'
 import router from './router'
 
 // Element Plus
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessage } from 'element-plus'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
@@ -27,6 +27,19 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 
 app.use(ElementPlus)
 app.use(router)
+
+// 退出登录静默窗口期保护：屏蔽由中止在途请求或失权触发的 warning/error/info 弹框
+;['warning', 'error', 'info'].forEach((level) => {
+  const orig = ElMessage[level]
+  if (typeof orig === 'function') {
+    ElMessage[level] = (...args) => {
+      if (window.__LOGGING_OUT__) {
+        return { close: () => {} }
+      }
+      return orig(...args)
+    }
+  }
+})
 
 // ── 全局异常保护网 ──────────────────────────────────────────
 

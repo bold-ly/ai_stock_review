@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from api.dependencies import auth_service, get_current_user
+from core.cache_utils import revoked_session_cache
 from core.config import settings
 from core.security import decode_access_token
 
@@ -103,6 +104,11 @@ class GlobalAuthMiddleware(BaseHTTPMiddleware):
             )
 
         token_session_id = payload.get("session_id")
+        if token_session_id and revoked_session_cache.get(token_session_id):
+            return JSONResponse(
+                status_code=401,
+                content={"success": False, "message": "登录状态已失效，请重新登录", "data": None},
+            )
         db_session_id = user.get("session_id")
         if db_session_id and token_session_id != db_session_id:
             return JSONResponse(

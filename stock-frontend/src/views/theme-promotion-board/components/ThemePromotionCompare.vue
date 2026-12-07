@@ -30,25 +30,48 @@ function initChart() {
   
   const xData = props.data.map(item => item.name)
   const yData = props.data.map(item => item.score)
+  const needZoom = xData.length > 10
 
   const option = {
     grid: {
       left: '3%',
       right: '3%',
-      bottom: '5%',
-      top: '15%',
+      bottom: needZoom ? 34 : '5%',
+      top: '16%',
       containLabel: true
     },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' }
     },
+    dataZoom: needZoom
+      ? [
+          {
+            type: 'inside',
+            xAxisIndex: 0,
+            startValue: 0,
+            endValue: 9,
+            zoomOnMouseWheel: false,
+            moveOnMouseWheel: true,
+          },
+          {
+            type: 'slider',
+            xAxisIndex: 0,
+            bottom: 4,
+            height: 14,
+            startValue: 0,
+            endValue: 9,
+            showDataShadow: false,
+            labelFormatter: '',
+          },
+        ]
+      : [],
     xAxis: {
       type: 'category',
       data: xData,
       axisLabel: {
         interval: 0,
-        rotate: 30,
+        rotate: 28,
         color: '#909399',
         fontSize: 10
       },
@@ -66,31 +89,37 @@ function initChart() {
     },
     series: [{
       type: 'bar',
-      barWidth: 20,
+      barMaxWidth: 22,
+      barCategoryGap: '34%',
       data: yData,
-      itemStyle: { color: '#D32F2F' }, // 深红色
+      itemStyle: { color: '#D32F2F', borderRadius: [3, 3, 0, 0] },
       label: {
         show: true,
         position: 'top',
         color: '#303133',
         fontSize: 11,
         fontWeight: 'bold'
-      }
+      },
+      labelLayout: { hideOverlap: true }
     }]
   }
   
-  chart.setOption(option)
+  chart.setOption(option, true)
+}
+
+function handleResize() {
+  chart?.resize()
 }
 
 watch(() => props.data, initChart, { deep: true })
 
 onMounted(() => {
   initChart()
-  window.addEventListener('resize', () => chart?.resize())
+  window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', () => chart?.resize())
+  window.removeEventListener('resize', handleResize)
   chart?.dispose()
 })
 </script>

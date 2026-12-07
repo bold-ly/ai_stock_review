@@ -661,7 +661,7 @@ class AsyncDatabaseManager:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_username (username),
                 UNIQUE KEY uk_phone (phone),
-                INDEX idx_email (email)
+                UNIQUE KEY uk_email (email)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- VIP 会员卡密表 ---
@@ -3292,10 +3292,11 @@ class AsyncDatabaseManager:
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    normalized_email = email.strip().lower() if email and email.strip() else None
                     await cursor.execute(
                         """INSERT INTO users (username, phone, email, password_hash, nickname, avatar, role)
                            VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-                        (username, phone if phone else None, email, password_hash, nickname, avatar, role),
+                        (username, phone if phone else None, normalized_email, password_hash, nickname, avatar, role),
                     )
                     user_id = cursor.lastrowid
                 await conn.commit()
@@ -3392,8 +3393,28 @@ class AsyncDatabaseManager:
             logger.error(f"查询用户失败 (phone={phone}): {e}")
             return None
 
+    async def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
+        """根据邮箱查询用户（大小写不敏感）"""
+        if not email or not str(email).strip():
+            return None
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT * FROM users WHERE email = %s LIMIT 1", (email.strip().lower(),)
+                    )
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as e:
+            logger.error(f"查询用户失败 (email={email}): {e}")
+            return None
+
     async def get_user_by_login(self, login: str) -> Optional[Dict[str, Any]]:
         """根据用户名/手机号/邮箱查询用户（登录用）"""
+        if not login or not str(login).strip():
+            return None
+        clean_login = str(login).strip()
+        email_login = clean_login.lower() if "@" in clean_login else clean_login
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
@@ -3401,7 +3422,7 @@ class AsyncDatabaseManager:
                         """SELECT * FROM users
                            WHERE username = %s OR phone = %s OR email = %s
                            LIMIT 1""",
-                        (login, login, login),
+                        (clean_login, clean_login, email_login),
                     )
                     row = await cursor.fetchone()
             return dict(row) if row else None
@@ -3521,7 +3542,7 @@ class AsyncDatabaseManager:
             async with self.pool.acquire() as conn:
                 async with conn.cursor() as cursor:
                     await cursor.execute(
-                        "UPDATE users SET locked_until = DATE_ADD(NOW(), INTERVAL %s MINUTE) WHERE username = %s",
+                        "UPDATE users SET locked_until = DATE_ADD(UTC_TIMESTAMP(), INTERVAL %s MINUTE) WHERE username = %s",
                         (duration_minutes, username),
                     )
                 await conn.commit()

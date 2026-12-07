@@ -76,9 +76,11 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Platform, DataBoard, User, Document, CaretBottom, Cpu } from '@element-plus/icons-vue'
+import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 
 const currentRouteTitle = computed(() => route.meta.title || '概览')
 
@@ -91,9 +93,7 @@ const goToProfile = () => {
 }
 
 const logout = () => {
-  localStorage.removeItem('auth_token')
-  localStorage.removeItem('refresh_token')
-  localStorage.removeItem('auth_user')
+  userStore.logout()
   router.push('/login')
 }
 </script>

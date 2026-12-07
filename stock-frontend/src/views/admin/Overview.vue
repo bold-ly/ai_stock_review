@@ -118,6 +118,7 @@
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { getAdminOverviewStats, getRecentUserLogs } from '@/api/admin'
+import { isRequestCanceled } from '@/utils/request'
 import { ElMessage } from 'element-plus'
 
 const loading = ref(false)
@@ -236,6 +237,7 @@ const loadData = async () => {
       logs.value = logsRes.data.list
     }
   } catch (error) {
+    if (isRequestCanceled(error)) return
     console.error(error)
     ElMessage.error('加载后台数据失败')
   } finally {

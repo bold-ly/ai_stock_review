@@ -143,6 +143,7 @@ import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getSentimentData, getSentimentDataFromDB, getSentimentCycleData } from '@/api/sentiment'
 import { getIndexKline } from '@/api/cycleIndex'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import { isRequestCanceled } from '@/utils/request'
 
 // 使用数据源混入
 const { loading, fetchWithFallback } = useDataSource()
@@ -583,6 +584,7 @@ async function fetchData(silent = false) {
         updateChartDaily(dailyIndexData.value, dailySentData.value)
         lastKlineFetchTime = Date.now()
       } catch (e) {
+        if (isRequestCanceled(e)) return
         console.warn('获取日线数据失败', e)
       } finally {
         chartLoading.value = false
