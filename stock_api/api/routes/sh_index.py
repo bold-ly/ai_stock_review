@@ -1,9 +1,11 @@
 """
 上证指数 (SH Index) API 路由
 """
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from typing import Optional
 from datetime import datetime, timedelta
+from api.dependencies import get_current_user, require_vip
+from core.limiter import limiter
 from models.common import BaseResponse
 from services.sh_index_service import ShIndexService
 import logging
@@ -23,20 +25,24 @@ def _validate_date(date_str: str):
 
 
 @router.get("/kline", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_sh_index_kline(
+    request: Request,
     start_date: Optional[str] = Query(None, description="开始日期 (YYYY-MM-DD)，默认近 500 个交易日"),
     end_date: Optional[str] = Query(None, description="结束日期 (YYYY-MM-DD)，默认今天"),
     keyword: Optional[str] = Query(None, description="股票代码或名称；为空则显示上证指数"),
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
 ):
     """获取 K 线数据、实时行情和涨停热点（默认上证指数，支持搜索个股）"""
     try:
         bounds = await sh_index_service.get_kline_date_bounds(keyword)
 
+        today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        today_str = today_dt.strftime("%Y-%m-%d")
+
         if end_date is None:
-            if bounds.get("max"):
-                end_dt = datetime.strptime(bounds["max"], "%Y-%m-%d")
-            else:
-                end_dt = datetime.now()
+            end_dt = today_dt
         else:
             _validate_date(end_date)
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
@@ -53,14 +59,22 @@ async def get_sh_index_kline(
         if start_dt > end_dt:
             raise HTTPException(status_code=400, detail="开始日期不能晚于结束日期")
 
+        if end_dt > today_dt:
+            raise HTTPException(status_code=400, detail="结束日期不能晚于今天")
+
         if bounds.get("min") and bounds.get("max"):
             db_min = datetime.strptime(bounds["min"], "%Y-%m-%d")
-            db_max = datetime.strptime(bounds["max"], "%Y-%m-%d")
-            if start_dt < db_min or end_dt > db_max:
+            if start_dt < db_min:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"日期范围超出数据库已有区间（{bounds['min']} ~ {bounds['max']}）",
+                    detail=f"开始日期不能早于数据库最早记录（{bounds['min']}）",
                 )
+
+        if bounds.get("min"):
+            bounds = {
+                "min": bounds["min"],
+                "max": max(bounds["max"] or today_str, today_str),
+            }
 
         start_str = start_dt.strftime("%Y%m%d")
         end_str = end_dt.strftime("%Y%m%d")
@@ -73,6 +87,7 @@ async def get_sh_index_kline(
             end_date=end_dt.strftime("%Y-%m-%d"),
             keyword=keyword,
         )
+        data["dateBounds"] = bounds
 
         symbol_name = data.get("symbolName") or "上证指数"
         symbol_type = data.get("symbolType")
@@ -82,6 +97,7 @@ async def get_sh_index_kline(
                 success=False,
                 message=f"未找到与「{keyword.strip()}」匹配的股票或指数",
                 data=data,
+                errorCode="NO_DATA",
             )
 
         if not data.get("kline"):
@@ -106,12 +122,16 @@ async def get_sh_index_kline(
         raise
     except Exception as e:
         logger.error(f"获取上证指数 K 线数据失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取上证指数 K 线数据失败: {str(e)}")
+        return BaseResponse(success=False, message=f"获取上证指数 K 线数据失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/zt-pool", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_zt_pool(
+    request: Request,
     date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，默认今天"),
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
 ):
     """获取涨停热点板块数据"""
     try:
@@ -139,11 +159,16 @@ async def get_zt_pool(
         raise
     except Exception as e:
         logger.error(f"获取涨停热点板块失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取涨停热点板块失败: {str(e)}")
+        return BaseResponse(success=False, message=f"获取涨停热点板块失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/spot", response_model=BaseResponse)
-async def get_sh_index_spot():
+@limiter.limit("60/minute")
+async def get_sh_index_spot(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
+):
     """获取上证指数实时行情"""
     try:
         data = await sh_index_service.get_realtime_spot()
@@ -162,11 +187,15 @@ async def get_sh_index_spot():
         )
     except Exception as e:
         logger.error(f"获取实时行情失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取实时行情失败: {str(e)}")
+        return BaseResponse(success=False, message=f"获取实时行情失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/topbar-indices", response_model=BaseResponse)
-async def get_topbar_indices():
+@limiter.limit("60/minute")
+async def get_topbar_indices(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
     """获取顶部导航栏核心指数（A/H/美股混合行情）"""
     try:
         data = await sh_index_service.get_topbar_indices()
@@ -177,12 +206,15 @@ async def get_topbar_indices():
         )
     except Exception as e:
         logger.error(f"获取导航栏核心指数失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取导航栏核心指数失败: {str(e)}")
+        return BaseResponse(success=False, message=f"获取导航栏核心指数失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/avg-price-kline", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_avg_price_kline(
+    request: Request,
     months: int = Query(3, description="查询月数", ge=1, le=12),
+    current_user: dict = Depends(get_current_user),
 ):
     """获取A股平均股价(800005)日K线数据"""
     try:
@@ -193,7 +225,8 @@ async def get_avg_price_kline(
             data=data,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取A股平均股价K线失败: {str(e)}")
+        logger.error(f"获取A股平均股价K线失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取A股平均股价K线失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 # 支持的指数代码
@@ -201,9 +234,12 @@ INDEX_KLINE_CODES = {"sh000001", "sz399001", "sh000046", "sh000688", "800005"}
 
 
 @router.get("/kline/{code}", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_index_kline(
+    request: Request,
     code: str,
     months: int = Query(3, description="查询月数", ge=1, le=12),
+    current_user: dict = Depends(get_current_user),
 ):
     """获取指定指数日K线数据 (sh000001/sz399001/sh000680/sh000688/800005)"""
     if code not in INDEX_KLINE_CODES:
@@ -216,4 +252,5 @@ async def get_index_kline(
             data=data,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取指数K线失败: {str(e)}")
+        logger.error(f"获取指数K线失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取指数K线失败: {str(e)}", errorCode="INTERNAL_ERROR")

@@ -1111,11 +1111,10 @@ onBeforeUnmount(() => {
 .custom-tooltip {
   position: absolute;
   z-index: 999;
-  background: rgba(18, 22, 32, 0.96);
+  background: var(--card-bg-color);
+  color: var(--text-color-primary);
   border-radius: 8px;
-  box-shadow:
-    0 0 0 1px rgba(88, 166, 255, 0.25),
-    0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
   border: 1px solid var(--dash-grid-border);
   width: 250px;
   padding: 14px 16px;
@@ -1125,6 +1124,13 @@ onBeforeUnmount(() => {
   &.volume-only {
     width: 180px;
   }
+}
+
+:global(html[data-theme="tech"]) .custom-tooltip {
+  background: rgba(18, 22, 32, 0.96);
+  box-shadow:
+    0 0 0 1px rgba(88, 166, 255, 0.25),
+    0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 .tooltip-header {
@@ -1200,6 +1206,26 @@ onBeforeUnmount(() => {
   }
 
   &.hotspot-0 {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, rgba(220, 38, 38, 0.05) 100%);
+    border: 1px solid rgba(239, 68, 68, 0.32);
+
+    .hotspot-label {
+      color: #b91c1c;
+    }
+  }
+
+  &.hotspot-1 {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(37, 99, 235, 0.05) 100%);
+    border: 1px solid rgba(59, 130, 246, 0.32);
+
+    .hotspot-label {
+      color: #1d4ed8;
+    }
+  }
+}
+
+:global(html[data-theme="tech"]) .hotspot-item {
+  &.hotspot-0 {
     background: linear-gradient(135deg, rgba(236, 64, 64, 0.22) 0%, rgba(180, 40, 40, 0.12) 100%);
     border: 1px solid rgba(255, 120, 120, 0.45);
 
@@ -1230,11 +1256,18 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   padding: 18px 20px;
   border-radius: 12px;
-  background: rgba(8, 12, 22, 0.98);
-  border: 1px solid rgba(120, 170, 255, 0.5);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  background: var(--card-bg-color);
+  color: var(--text-color-primary);
+  border: 1px solid var(--dash-grid-border-accent);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
   pointer-events: auto;
   overflow: hidden;
+}
+
+:global(html[data-theme="tech"]) .hotspot-popover-panel {
+  background: rgba(8, 12, 22, 0.98);
+  border-color: rgba(120, 170, 255, 0.5);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 .hotspot-stock-list {
@@ -1271,7 +1304,7 @@ onBeforeUnmount(() => {
   gap: 18px;
   padding: 11px 8px;
   text-align: center;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+  border-bottom: 1px dashed var(--dash-grid-border);
 
   &:last-child {
     border-bottom: none;

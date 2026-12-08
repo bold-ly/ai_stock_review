@@ -101,19 +101,26 @@ const disableInvalidDate = (date) => {
   const dateStr = `${y}-${m}-${d}`
 
   if (dateBounds.value.min && dateStr < dateBounds.value.min) return true
-  if (dateBounds.value.max && dateStr > dateBounds.value.max) return true
-  
+
   const today = new Date()
   const ty = today.getFullYear()
   const tm = String(today.getMonth() + 1).padStart(2, '0')
   const td = String(today.getDate()).padStart(2, '0')
   const todayStr = `${ty}-${tm}-${td}`
-  
+
   return dateStr > todayStr
 }
 
 const applyDateBounds = (bounds, resetSelection = false) => {
-  if (!bounds?.min || !bounds?.max) return
+  if (!bounds?.min || !bounds?.max) {
+    dateBounds.value = { min: '', max: '' }
+    if (resetSelection) {
+      rangeStart.value = ''
+      rangeEnd.value = ''
+      dateRangeReady.value = false
+    }
+    return
+  }
   dateBounds.value = { min: bounds.min, max: bounds.max }
   if (resetSelection || !dateRangeReady.value) {
     rangeStart.value = bounds.min
@@ -146,7 +153,7 @@ const fetchIndexData = async (options = {}) => {
     const kw = searchKeyword.value?.trim()
     params.keyword = kw || ''
 
-    if (dateRangeReady.value && rangeStart.value && rangeEnd.value) {
+    if (!resetDateRange && dateRangeReady.value && rangeStart.value && rangeEnd.value) {
       params.start_date = rangeStart.value
       params.end_date = rangeEnd.value
     }

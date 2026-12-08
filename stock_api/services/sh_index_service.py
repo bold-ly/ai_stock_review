@@ -21,6 +21,7 @@ current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, "../stock_ai_system")
 sys.path.insert(0, os.path.abspath(stock_ai_system_path))
 
+from core.cache import async_cache
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ class ShIndexService:
 
     async def get_kline_date_bounds(self, keyword: Optional[str] = None) -> Dict[str, Optional[str]]:
         """获取 K 线数据的日期边界"""
-        meta = self._resolve_keyword(keyword)
+        meta = await self._resolve_keyword(keyword)
         is_index = meta is None or meta.get("use_index_api", True)
         symbol = meta["code"] if meta else "sh000001"
         
@@ -87,7 +88,7 @@ class ShIndexService:
                     if is_index:
                         await cursor.execute("SELECT MIN(trade_date) as min_dt, MAX(trade_date) as max_dt FROM sh_index_kline")
                     else:
-                        await cursor.execute("SELECT MIN(trade_date) as min_dt, MAX(trade_date) as max_dt FROM stock_kline WHERE code = %s", (symbol,))
+                        await cursor.execute("SELECT MIN(trade_date) as min_dt, MAX(trade_date) as max_dt FROM stock_kline_daily WHERE code = %s", (symbol,))
                     
                     row = await cursor.fetchone()
                     if row:
@@ -120,15 +121,45 @@ class ShIndexService:
 
         # 先查数据库
         db_data = await self._get_kline_from_db(start, end)
+        end_norm = f"{end[:4]}-{end[4:6]}-{end[6:8]}" if len(end) == 8 else end[:10]
         if db_data and len(db_data) > 0:
+            latest_db_date = db_data[-1]["date"]
+            if end_norm > latest_db_date:
+                next_dt = (datetime.strptime(latest_db_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y%m%d")
+                try:
+                    extra_df = await self._call_ak(
+                        ak.stock_zh_index_daily_tx,
+                        symbol="sh000001",
+                        start_date=next_dt,
+                        end_date=end,
+                        timeout=8.0,
+                    )
+                    if extra_df is not None and not extra_df.empty:
+                        await self._save_kline_to_db(extra_df)
+                        extra_rows = self._format_kline_data(extra_df)
+                        seen = {r["date"] for r in db_data}
+                        for r in extra_rows:
+                            if r["date"] not in seen and r["date"] <= end_norm:
+                                db_data.append(r)
+                                seen.add(r["date"])
+                except Exception as e:
+                    logger.warning(f"增量拉取上证指数最新 K 线失败({next_dt}~{end})，回退已有数据: {e}")
             logger.info(f"从数据库获取到 {len(db_data)} 条 K 线数据")
             return db_data
 
         # 数据库无数据，调用 AkShare (腾讯数据源，不易被封)
         logger.info(f"调用 ak.stock_zh_index_daily_tx: {start} ~ {end}")
         try:
-            df = await asyncio.to_thread(ak.stock_zh_index_daily_tx, symbol="sh000001",
-                                         start_date=start, end_date=end)
+            df = await self._call_ak(
+                ak.stock_zh_index_daily_tx,
+                symbol="sh000001",
+                start_date=start,
+                end_date=end,
+                timeout=12.0,
+            )
+        except asyncio.TimeoutError:
+            logger.warning(f"AkShare stock_zh_index_daily_tx 超时: {start} ~ {end}")
+            return []
         except Exception as e:
             logger.error(f"AkShare stock_zh_index_daily_tx 调用失败: {e}")
             return []
@@ -145,14 +176,14 @@ class ShIndexService:
         # 转换为前端格式
         return self._format_kline_data(df)
 
-    def _load_stock_maps(self) -> None:
-        """加载 A 股名称↔代码映射（内存缓存）"""
+    async def _load_stock_maps(self) -> None:
+        """异步加载 A 股名称↔代码映射（内存缓存，线程池隔离+硬超时）"""
         if self._stock_name_to_code is not None:
             return
         name_to_code: Dict[str, str] = {}
         code_to_name: Dict[str, str] = {}
         try:
-            df = ak.stock_info_a_code_name()
+            df = await self._call_ak(ak.stock_info_a_code_name, timeout=12.0)
             if df is not None and not df.empty:
                 for _, row in df.iterrows():
                     code = str(row.get("code", "") or "").strip()
@@ -161,12 +192,14 @@ class ShIndexService:
                         name_to_code[name] = code
                         code_to_name[code] = name
                 logger.info(f"股票名称映射加载完成，共 {len(name_to_code)} 支")
+        except asyncio.TimeoutError:
+            logger.warning("加载股票名称映射超时")
         except Exception as e:
             logger.error(f"加载股票名称映射失败: {e}")
         self._stock_name_to_code = name_to_code
         self._stock_code_to_name = code_to_name
 
-    def _resolve_keyword(self, keyword: Optional[str]) -> Optional[Dict[str, Any]]:
+    async def _resolve_keyword(self, keyword: Optional[str]) -> Optional[Dict[str, Any]]:
         """
         解析搜索关键词 → 指数或个股
         返回: { type, code, name, use_index_api } 或 None（未匹配）
@@ -189,7 +222,7 @@ class ShIndexService:
             }
 
         if re.fullmatch(r"\d{6}", kw):
-            self._load_stock_maps()
+            await self._load_stock_maps()
             name = (self._stock_code_to_name or {}).get(kw, kw)
             return {
                 "type": "stock",
@@ -198,7 +231,7 @@ class ShIndexService:
                 "use_index_api": False,
             }
 
-        self._load_stock_maps()
+        await self._load_stock_maps()
         name_map = self._stock_name_to_code or {}
 
         if kw in name_map:
@@ -247,9 +280,12 @@ class ShIndexService:
             return f"bj{raw}"
         return f"sz{raw}"
 
-    async def _call_ak(self, func, *args, **kwargs):
-        """在线程池中调用同步 AkShare 接口，避免阻塞事件循环"""
-        return await asyncio.to_thread(func, *args, **kwargs)
+    async def _call_ak(self, func, *args, timeout: float = 10.0, **kwargs):
+        """在线程池中调用同步 AkShare 接口，并设置硬超时熔断"""
+        return await asyncio.wait_for(
+            asyncio.to_thread(func, *args, **kwargs),
+            timeout=timeout,
+        )
 
     async def get_stock_kline_history(
         self, symbol: str, start_date: str, end_date: str
@@ -263,6 +299,21 @@ class ShIndexService:
                 symbol, start_norm, end_norm
             )
             if db_data:
+                latest_db_date = db_data[-1]["date"]
+                if end_norm > latest_db_date:
+                    next_dt = (datetime.strptime(latest_db_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+                    try:
+                        extra_rows = await self._fetch_stock_kline_external(symbol, next_dt, end_norm)
+                        if extra_rows:
+                            await self.db_manager.save_stock_kline_daily_batch(symbol, extra_rows)
+                            seen = {r["date"] for r in db_data}
+                            for r in extra_rows:
+                                if r["date"] not in seen and r["date"] <= end_norm:
+                                    db_data.append(r)
+                                    seen.add(r["date"])
+                    except Exception as e:
+                        logger.warning(f"增量拉取个股 {symbol} 最新 K 线失败({next_dt}~{end_norm})，回退已有数据: {e}")
+                self._normalize_stock_kline_volumes(db_data)
                 logger.info(f"从数据库获取个股 {symbol} K线 {len(db_data)} 条")
                 return db_data
 
@@ -291,7 +342,7 @@ class ShIndexService:
             )
             if df is not None and not df.empty:
                 logger.info(f"Tencent 获取到 {len(df)} 条个股 {symbol} K 线")
-                return self._format_kline_data(df)
+                return self._format_tx_stock_kline_data(df, symbol)
         except Exception as e:
             logger.warning(f"Tencent stock_zh_a_hist_tx 失败: {e}")
 
@@ -345,7 +396,7 @@ class ShIndexService:
             close_price = _safe_float(row.get("close"))
             high_price = _safe_float(row.get("high"))
             low_price = _safe_float(row.get("low"))
-            volume = _safe_int(row.get("volume"))
+            volume = _safe_int(round(_safe_float(row.get("volume")) / 100))
 
             if prev_close and prev_close > 0:
                 change_val = round(close_price - prev_close, 2)
@@ -397,8 +448,71 @@ class ShIndexService:
             })
         return result
 
+    @staticmethod
+    def _normalize_stock_kline_volumes(rows: List[Dict[str, Any]]) -> None:
+        """将混合了「股/手」的历史成交量统一归一化为「手」"""
+        for r in rows:
+            vol = _safe_float(r.get("volume"))
+            amt = _safe_float(r.get("amount"))
+            close = _safe_float(r.get("close"))
+            if vol > 0 and amt > 0 and close > 0:
+                approx_shares = amt / close
+                # 若 volume 与估算股数同量级（>= 0.2 倍），说明该条记录以「股」入库，需换算为「手」
+                if vol >= approx_shares * 0.2:
+                    r["volume"] = int(round(vol / 100))
+
+    @staticmethod
+    def _db_volume_from_shares(code: str, shares: float) -> int:
+        """腾讯 volume 统一为股，入库统一换算为手。"""
+        return _safe_int(round(_safe_float(shares) / 100))
+
+    def _format_tx_stock_kline_data(self, df: pd.DataFrame, code: str) -> List[Dict[str, Any]]:
+        """将 stock_zh_a_hist_tx 转为个股 K 线。
+
+        当前接口列：date, open, close, high, low, volume(股), turnover, amount(元)。
+        不能复用指数格式化：指数接口的 amount 才是成交量(手)。
+        """
+        result = []
+        prev_close = None
+        for _, row in df.iterrows():
+            trade_date = row.get("date")
+            if hasattr(trade_date, "strftime"):
+                trade_date = trade_date.strftime("%Y-%m-%d")
+            trade_date = str(trade_date or "")[:10]
+
+            open_price = _safe_float(row.get("open"))
+            close_price = _safe_float(row.get("close"))
+            high_price = _safe_float(row.get("high"))
+            low_price = _safe_float(row.get("low"))
+            volume = self._db_volume_from_shares(code, row.get("volume"))
+
+            if prev_close and prev_close > 0:
+                change_val = round(close_price - prev_close, 2)
+                change_pct = round((close_price - prev_close) / prev_close * 100, 4)
+                amplitude = round((high_price - low_price) / prev_close * 100, 4)
+            else:
+                change_val = 0.0
+                change_pct = 0.0
+                amplitude = 0.0
+            prev_close = close_price
+
+            result.append({
+                "date": trade_date,
+                "open": round(open_price, 2),
+                "close": round(close_price, 2),
+                "high": round(high_price, 2),
+                "low": round(low_price, 2),
+                "volume": volume,
+                "amount": round(_safe_float(row.get("amount")), 2),
+                "amplitude": amplitude,
+                "changePct": change_pct,
+                "changeVal": change_val,
+                "turnover": round(_safe_float(row.get("turnover")) * 100, 4),
+            })
+        return result
+
     def _format_kline_data(self, df: pd.DataFrame) -> List[Dict[str, Any]]:
-        """将 AkShare DataFrame 转换为前端 K 线格式
+        """将指数 AkShare DataFrame 转换为前端 K 线格式
 
         stock_zh_index_daily_tx 返回字段:
             date, open, close, high, low, amount(手)
@@ -562,6 +676,7 @@ class ShIndexService:
 
     # ── 2. 涨停热点板块 ──────────────────────────────────────
 
+    @async_cache(ttl_seconds=30)
     async def get_zt_pool(self, date: str) -> List[Dict[str, Any]]:
         """
         获取涨停热点板块数据
@@ -578,7 +693,10 @@ class ShIndexService:
         # 调用 AkShare
         logger.info(f"调用 ak.stock_zt_pool_em: date={ak_date}")
         try:
-            df = await asyncio.to_thread(ak.stock_zt_pool_em, date=ak_date)
+            df = await self._call_ak(ak.stock_zt_pool_em, date=ak_date, timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.warning(f"AkShare stock_zt_pool_em 超时: date={ak_date}")
+            return []
         except Exception as e:
             logger.error(f"AkShare stock_zt_pool_em 调用失败: {e}")
             return []
@@ -736,8 +854,10 @@ class ShIndexService:
         # 调用 AkShare
         try:
             logger.info(f"调用 ak.stock_zt_pool_dtgc_em: date={ak_date}")
-            # akshare 是同步接口，放在线程池运行
-            df = await asyncio.to_thread(ak.stock_zt_pool_dtgc_em, date=ak_date)
+            df = await self._call_ak(ak.stock_zt_pool_dtgc_em, date=ak_date, timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.warning(f"调用 ak.stock_zt_pool_dtgc_em 超时: date={ak_date}")
+            return []
         except Exception as e:
             logger.error(f"调用 ak.stock_zt_pool_dtgc_em 失败: {e}")
             return []
@@ -833,7 +953,10 @@ class ShIndexService:
         # 调用 AkShare
         try:
             logger.info(f"调用 ak.stock_zt_pool_zbgc_em: date={ak_date}")
-            df = await asyncio.to_thread(ak.stock_zt_pool_zbgc_em, date=ak_date)
+            df = await self._call_ak(ak.stock_zt_pool_zbgc_em, date=ak_date, timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.warning(f"调用 ak.stock_zt_pool_zbgc_em 超时: date={ak_date}")
+            return []
         except Exception as e:
             logger.error(f"调用 ak.stock_zt_pool_zbgc_em 失败: {e}")
             return []
@@ -920,6 +1043,7 @@ class ShIndexService:
 
     # ── 3. 实时行情 ─────────────────────────────────────────
 
+    @async_cache(ttl_seconds=20)
     async def get_realtime_spot(self) -> Optional[Dict[str, Any]]:
         """
         获取上证指数实时行情
@@ -937,7 +1061,10 @@ class ShIndexService:
         # 调用 AkShare
         logger.info("调用 ak.stock_zh_index_spot_sina()")
         try:
-            df = await asyncio.to_thread(ak.stock_zh_index_spot_sina)
+            df = await self._call_ak(ak.stock_zh_index_spot_sina, timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.warning("AkShare stock_zh_index_spot_sina 超时")
+            return None
         except Exception as e:
             logger.error(f"AkShare stock_zh_index_spot_sina 调用失败: {e}")
             return None
@@ -1250,7 +1377,7 @@ class ShIndexService:
         keyword: Optional[str] = None,
     ) -> Dict[str, Any]:
         """获取 K 线页面完整数据（默认上证指数，支持 keyword 搜索个股）"""
-        resolved = self._resolve_keyword(keyword)
+        resolved = await self._resolve_keyword(keyword)
         if resolved is None:
             return {"kline": [], "spot": None, "ztPool": [],
                     "summary": {"latestClose": 0, "changeVal": 0, "changePct": 0, "totalDays": 0},
@@ -1323,7 +1450,7 @@ class ShIndexService:
 
         # 2. 优先调用新浪接口 gn0100007，覆盖并更新最新权威数据
         try:
-            df = await asyncio.to_thread(ak.stock_zh_index_daily, symbol="gn0100007")
+            df = await self._call_ak(ak.stock_zh_index_daily, symbol="gn0100007", timeout=10.0)
             if df is not None and not df.empty:
                 df["date_str"] = df["date"].astype(str).str.split(" ").str[0]
                 rows_for_db = []

@@ -1,11 +1,15 @@
 """
 题材趋势API路由
 """
-from fastapi import APIRouter, HTTPException, Query
-from typing import Optional, List
+import logging
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from typing import Optional
+from api.dependencies import get_current_user, require_vip
+from core.limiter import limiter
 from models.common import BaseResponse
 from services.theme_trend_service import ThemeTrendService
 
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 theme_trend_service = ThemeTrendService()
@@ -31,9 +35,13 @@ async def get_theme_trend_info():
 
 
 @router.get("/scatter", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_scatter_data(
+    request: Request,
     date: Optional[str] = Query(None, description="截止日期 (YYYY-MM-DD)，默认今日"),
     period: int = Query(20, description="计算周期天数", ge=5, le=120),
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
 ):
     """
     获取板块波动率散点图数据（20日涨幅 × 年化波动率）
@@ -50,14 +58,19 @@ async def get_scatter_data(
             data=result,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取散点图数据失败: {str(e)}")
+        logger.error(f"获取散点图数据失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取散点图数据失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/line", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_line_data(
+    request: Request,
     sectors: str = Query(..., description="板块名称，逗号分隔，最多10个"),
     start_date: Optional[str] = Query(None, description="开始日期 (YYYY-MM-DD)，默认6个月前"),
     end_date: Optional[str] = Query(None, description="结束日期 (YYYY-MM-DD)，默认今日"),
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
 ):
     """
     获取板块指数走势对比数据（归一化到起点=100）
@@ -86,13 +99,18 @@ async def get_line_data(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取折线图数据失败: {str(e)}")
+        logger.error(f"获取折线图数据失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取折线图数据失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/table", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_table_data(
+    request: Request,
     date: Optional[str] = Query(None, description="截止日期 (YYYY-MM-DD)，默认今日"),
     period: int = Query(20, description="计算周期天数", ge=5, le=120),
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
 ):
     """
     获取板块排行表格数据（含20日涨幅、年化波动率、区间指标）
@@ -109,13 +127,18 @@ async def get_table_data(
             data=result,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取表格数据失败: {str(e)}")
+        logger.error(f"获取表格数据失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取表格数据失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/stocks", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_stocks_data(
+    request: Request,
     sector_code: str = Query(..., description="板块代码，如 BK0890"),
     period: int = Query(20, description="计算周期天数", ge=5, le=120),
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
 ):
     """
     获取板块成分股数据（含20日涨幅、年化波动率）
@@ -134,11 +157,17 @@ async def get_stocks_data(
             data=result,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取成分股数据失败: {str(e)}")
+        logger.error(f"获取成分股数据失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取成分股数据失败: {str(e)}", errorCode="INTERNAL_ERROR")
 
 
 @router.get("/sectors", response_model=BaseResponse)
-async def get_available_sectors():
+@limiter.limit("60/minute")
+async def get_available_sectors(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    _: int = Depends(require_vip(1)),
+):
     """获取所有可用板块名称列表（供折线图多选框使用）"""
     try:
         sectors = await theme_trend_service.get_available_sectors()
@@ -148,4 +177,5 @@ async def get_available_sectors():
             data=sectors,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取板块列表失败: {str(e)}")
+        logger.error(f"获取板块列表失败: {e}", exc_info=True)
+        return BaseResponse(success=False, message=f"获取板块列表失败: {str(e)}", errorCode="INTERNAL_ERROR")

@@ -745,6 +745,8 @@ async def _job_qmt_stock_kline_daily():
             prices.append(lp)
             vol = int(t.get('volume', 0) or 0)
             amt = float(t.get('amount', 0) or 0)
+            if vol > 0 and amt > 0 and lp > 0 and vol >= (amt / lp) * 0.2:
+                vol = int(round(vol / 100))
             code_rows.append((code, today_str, round(lp,4), round(lp,4), round(lp,4), round(lp,4), vol, amt))
         avg_price = round(sum(prices) / len(prices), 2) if prices else None
 

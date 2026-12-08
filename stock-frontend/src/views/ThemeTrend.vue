@@ -358,11 +358,25 @@ const renderScatterChart = async (data) => {
   const xMax = Math.ceil(Math.max(...xValues) / 10) * 10 + 10
   const yMax = Math.ceil(Math.max(...yValues) / 20) * 20 + 20
 
+  // 仅对少数极值/代表性板块常驻展示标签，避免密集区文字糊成一团
+  const byReturnDesc = [...data].sort((a, b) => Number(b.x) - Number(a.x))
+  const byVolDesc = [...data].sort((a, b) => Number(b.y) - Number(a.y))
+  const highlightNames = new Set([
+    ...byReturnDesc.slice(0, 5).map(d => d.name),
+    ...byReturnDesc.slice(-3).map(d => d.name),
+    ...byVolDesc.slice(0, 2).map(d => d.name),
+  ])
+  const isTech = document.documentElement.getAttribute('data-theme') === 'tech'
+  const borderCol = isTech ? 'rgba(13, 19, 36, 0.85)' : '#ffffff'
+
   const seriesData = data.map(item => ({
     name: item.name,
     value: [item.x, item.y],
     itemStyle: {
-      color: item.isPositive ? '#f56c6c' : '#20c997'
+      color: item.isPositive ? '#f56c6c' : '#20c997',
+      opacity: 0.72,
+      borderColor: borderCol,
+      borderWidth: 1,
     }
   }))
 
@@ -375,6 +389,10 @@ const renderScatterChart = async (data) => {
       textStyle: { color: t.textColor },
       formatter: (params) => `${params.data.name}<br/>20日总涨幅: ${params.value[0]}%<br/>年化波动率: ${params.value[1]}%`
     },
+    dataZoom: [
+      { type: 'inside', xAxisIndex: 0, filterMode: 'none' },
+      { type: 'inside', yAxisIndex: 0, filterMode: 'none' }
+    ],
     grid: {
       left: '8%',
       right: '5%',
@@ -402,19 +420,37 @@ const renderScatterChart = async (data) => {
     },
     series: [{
       type: 'scatter',
-      symbolSize: 14,
+      symbolSize: (val) => Math.min(14, Math.max(8, 8 + Math.abs(Number(val[0]) || 0) * 0.12)),
       data: seriesData,
+      labelLayout: {
+        hideOverlap: true
+      },
       label: {
         show: true,
-        formatter: (params) => {
-          if (Math.abs(params.value[0]) > 15 || params.value[1] > 50) {
-            return params.data.name
-          }
-          return ''
-        },
+        formatter: (params) => (highlightNames.has(params.data.name) ? params.data.name : ''),
         position: 'top',
         color: t.textColor,
-        fontSize: 12
+        fontSize: 11
+      },
+      emphasis: {
+        scale: 1.5,
+        itemStyle: {
+          opacity: 1,
+          borderWidth: 2
+        },
+        label: {
+          show: true,
+          formatter: (params) => params.data.name,
+          fontWeight: 'bold',
+          fontSize: 12
+        }
+      },
+      markLine: {
+        silent: true,
+        symbol: 'none',
+        lineStyle: { type: 'dashed', color: t.axisLineColor, width: 1 },
+        label: { show: false },
+        data: [{ xAxis: 0 }]
       }
     }]
   }, true)

@@ -67,17 +67,19 @@ async def lifespan(app: FastAPI):
             charset="utf8mb4",
             connect_timeout=10,
         )
-        async with conn.cursor() as cursor:
-            # 先检查是否存在，避免直接 CREATE DATABASE 引发 Metadata Lock 死锁
-            await cursor.execute(f"SHOW DATABASES LIKE '{settings.DB_NAME}'")
-            db_exists = await cursor.fetchone()
-            if not db_exists:
-                logger.info(f"数据库 {settings.DB_NAME} 不存在，尝试创建...")
-                await cursor.execute(
-                    f"CREATE DATABASE IF NOT EXISTS `{settings.DB_NAME}` "
-                    f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                )
-        conn.close()
+        try:
+            async with conn.cursor() as cursor:
+                # 先检查是否存在，避免直接 CREATE DATABASE 引发 Metadata Lock 死锁
+                await cursor.execute(f"SHOW DATABASES LIKE '{settings.DB_NAME}'")
+                db_exists = await cursor.fetchone()
+                if not db_exists:
+                    logger.info(f"数据库 {settings.DB_NAME} 不存在，尝试创建...")
+                    await cursor.execute(
+                        f"CREATE DATABASE IF NOT EXISTS `{settings.DB_NAME}` "
+                        f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                    )
+        finally:
+            conn.close()
         logger.info(f"数据库 {settings.DB_NAME} 已确认存在")
     except Exception as e:
         logger.error(f"确保数据库存在时发生异常: {e}")

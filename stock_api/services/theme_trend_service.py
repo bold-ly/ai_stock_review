@@ -387,19 +387,31 @@ class ThemeTrendService:
     ) -> Dict[str, Any]:
         """
         获取板块成分股数据（含20日涨幅/波动率）
-        内存缓存 300s，避免重复计算K线
-
-        参数:
-            sector_code: 板块代码，如 BK0890
-            period: 计算周期天数，默认20
+        旁路缓存策略：内存缓存(1800s) → 数据库缓存(theme_trend_cache) → 本地 stock_kline_daily 批量查询(缺失才补拉) → 回写双缓存
         """
         from core.cache_utils import dashboard_cache
+        from stock_ai_system.db_manager_async import get_async_db
 
         cache_key = f"theme_trend:stocks:{sector_code}:{period}"
         cached = dashboard_cache.get(cache_key)
         if cached:
-            logger.info(f"成分股K线缓存命中: {sector_code} (period={period})")
+            logger.info(f"成分股内存缓存命中: {sector_code} (period={period})")
             return cached
+
+        today_obj = datetime.now().date()
+        db_cache_type = f"stocks:{sector_code}"[:20]
+        db = None
+        try:
+            db = get_async_db()
+            if db:
+                db_cached = await db.get_theme_trend_cache(today_obj, period, db_cache_type)
+                if db_cached:
+                    result = {"data": db_cached, "total": len(db_cached)}
+                    dashboard_cache.set(cache_key, result, ttl_seconds=1800)
+                    logger.info(f"成分股DB缓存命中并回写内存: {sector_code} ({len(db_cached)} 只)")
+                    return result
+        except Exception as e:
+            logger.warning(f"成分股读DB缓存失败({sector_code}): {e}")
 
         try:
             from stock_ai_system.eastmoney_api import (
@@ -418,12 +430,38 @@ class ThemeTrendService:
             start_dt = datetime.now() - timedelta(days=period * 2)
             start_date = start_dt.strftime("%Y-%m-%d")
 
-            # 3. 批量拉取个股K线
-            stock_codes = [s["code"] for s in stock_items]
-            logger.info(f"成分股: 拉取 {len(stock_codes)} 只股票K线 ({sector_code})...")
-            kline_map = await fetch_stocks_kline_batch(
-                stock_codes, start_date, end_date, max_workers=5
-            )
+            # 3. 优先从本地 stock_kline_daily 批量查询，缺失的再回退外部补拉
+            stock_codes = [s["code"] for s in stock_items if s.get("code")]
+            kline_map: Dict[str, List[dict]] = {}
+            if db and db.pool and stock_codes:
+                try:
+                    placeholders = ",".join(["%s"] * len(stock_codes))
+                    async with db.pool.acquire() as conn:
+                        async with conn.cursor() as cur:
+                            await cur.execute(
+                                f"""
+                                SELECT code, close_price
+                                FROM stock_kline_daily
+                                WHERE code IN ({placeholders})
+                                  AND trade_date >= %s AND trade_date <= %s
+                                ORDER BY code ASC, trade_date ASC
+                                """,
+                                (*stock_codes, start_date, end_date),
+                            )
+                            for c, close_p in await cur.fetchall():
+                                kline_map.setdefault(c, []).append({"close": float(close_p or 0)})
+                except Exception as e:
+                    logger.warning(f"批量查 stock_kline_daily 失败({sector_code}): {e}")
+
+            missing_codes = [c for c in stock_codes if len(kline_map.get(c, [])) < 2]
+            if missing_codes:
+                logger.info(f"成分股 {sector_code}: 本地命中 {len(stock_codes) - len(missing_codes)} 只，补拉缺失 {len(missing_codes)} 只")
+                extra_map = await fetch_stocks_kline_batch(
+                    missing_codes, start_date, end_date, max_workers=10
+                )
+                kline_map.update(extra_map)
+            else:
+                logger.info(f"成分股 {sector_code}: 全部 {len(stock_codes)} 只命中本地 stock_kline_daily")
 
             # 4. 组装数据
             stocks_data = []
@@ -470,7 +508,14 @@ class ThemeTrendService:
                 "total": len(stocks_data),
             }
             if stocks_data:
-                dashboard_cache.set(cache_key, result, ttl_seconds=300)
+                if db:
+                    try:
+                        await db.save_theme_trend_cache(
+                            today_obj, period, db_cache_type, stocks_data, len(stocks_data)
+                        )
+                    except Exception as e:
+                        logger.warning(f"成分股写DB缓存失败({sector_code}): {e}")
+                dashboard_cache.set(cache_key, result, ttl_seconds=1800)
             return result
         except Exception as e:
             logger.error(f"获取成分股数据失败 ({sector_code}): {e}")

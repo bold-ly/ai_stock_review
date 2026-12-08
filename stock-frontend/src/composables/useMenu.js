@@ -49,6 +49,7 @@ const menuConfig = [
   {
     id: 'cycle', label: '周期', icon: 'Refresh', children: [
       { id: 'cycle-index', label: '指数周期', path: '/cycle-index', icon: 'DataLine' },
+      { id: 'index-sh-stocks', label: '上证(个股)指数', path: '/index-sh-stocks', icon: 'TrendCharts' },
       { id: 'cycle-sentiment', label: '情绪周期', path: '/cycle-sentiment', icon: 'Sunrise' },
     ],
   },
@@ -60,6 +61,8 @@ const menuConfig = [
   {
     id: 'theme', label: '题材', icon: 'CollectionTag', children: [
       { id: 'theme-concept', label: '概念题材', path: '/theme-concept', icon: 'Files' },
+      { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
+      { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
       { id: 'theme-echelon', label: '题材梯队', path: '/theme-echelon', icon: 'Sort' },
       { id: 'theme-promotion-board', label: '多题材连板晋级看板', path: '/theme-promotion-board', icon: 'Rank' },
       { id: 'theme-hot-sector-growth', label: '热点板块涨幅数据', path: '/theme-hot-sector-growth', icon: 'DataLine' },

@@ -15,12 +15,14 @@ core_leader_service = CoreLeaderService()
 async def get_core_leader_analysis(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
+    force_refresh: bool = Query(False, description="是否强制刷新数据"),
 ):
     """获取核心龙头分析数据"""
     try:
         data = await core_leader_service.get_analysis(
             retry_count=retry_count,
             trade_date=trade_date,
+            force_refresh=force_refresh,
         )
 
         if not data:

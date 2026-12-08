@@ -98,6 +98,31 @@ class WatchlistService:
             logger.warning(f"获取全市场快照失败: {e}")
             return {}
 
+    async def _fetch_fund_flow_fallback(self, codes: List[str]) -> Dict[str, float]:
+        """当全市场快照未取到主力净流入时，使用东财原生个股资金流向接口兜底（带 30s 缓存）"""
+        clean = [c for c in codes if _is_valid_stock_code(c)]
+        if not clean:
+            return {}
+        cache_key = f"wl_ff_{'_'.join(sorted(clean))}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        result: Dict[str, float] = {}
+        try:
+            from stock_ai_system.eastmoney_api import fetch_stocks_fund_flow_batch
+            flow_map = await asyncio.wait_for(
+                fetch_stocks_fund_flow_batch(clean, max_workers=8),
+                timeout=8.0,
+            )
+            for c, flows in (flow_map or {}).items():
+                if flows:
+                    result[c] = float(flows[-1].get("mainNetInflow") or 0)
+            if result:
+                dashboard_cache.set(cache_key, result, ttl_seconds=30)
+        except Exception as e:
+            logger.warning(f"兜底拉取个股主力净流入失败: {e}")
+        return result
+
     async def _get_today_limit_up_map(self) -> Dict[str, dict]:
         try:
             rows = await self.db.get_limit_up_stocks(trade_date=date.today())
@@ -149,8 +174,8 @@ class WatchlistService:
 
     async def _fetch_em_now_volumes(
         self, client: httpx.AsyncClient, secids: str
-    ) -> Dict[str, float]:
-        """并发兜底拉取东财现量（f30），带多域名重试防偶发断连"""
+    ) -> Dict[str, Dict[str, Any]]:
+        """并发拉取东财现量（f30）及分档资金流向（主力/超大/大/中/小单），带多域名重试"""
         if not secids:
             return {}
         urls = (
@@ -164,30 +189,59 @@ class WatchlistService:
             "Referer": "https://quote.eastmoney.com/",
             "Connection": "close",
         }
+        fields = "f12,f30,f62,f184,f64,f65,f66,f69,f70,f71,f72,f75,f76,f77,f78,f81,f82,f83,f84,f87"
+
+        def _num(item: dict, key: str) -> Optional[float]:
+            val = item.get(key)
+            if val is None or val == "-":
+                return None
+            try:
+                return float(val)
+            except Exception:
+                return None
+
         for idx, url in enumerate(urls):
             try:
                 if idx > 0:
                     await asyncio.sleep(0.25)
                 resp = await client.get(
                     url,
-                    params={"secids": secids, "fields": "f12,f30"},
+                    params={"fltt": 2, "secids": secids, "fields": fields},
                     headers=headers,
                     timeout=5.0,
                 )
                 resp.raise_for_status()
                 diff = (resp.json().get("data") or {}).get("diff") or []
-                now_map: Dict[str, float] = {}
+                em_map: Dict[str, Dict[str, Any]] = {}
                 for item in diff:
                     c = str(item.get("f12") or "").strip()
-                    if c:
-                        try:
-                            now_map[c] = float(item.get("f30") or 0)
-                        except Exception:
-                            pass
-                if now_map:
-                    return now_map
+                    if not c:
+                        continue
+                    em_map[c] = {
+                        "nowVolume": _num(item, "f30") or 0.0,
+                        "mainNetInflow": _num(item, "f62"),
+                        "mainNetRatio": _num(item, "f184"),
+                        "superInflow": _num(item, "f64"),
+                        "superOutflow": _num(item, "f65"),
+                        "superNet": _num(item, "f66"),
+                        "superRatio": _num(item, "f69"),
+                        "bigInflow": _num(item, "f70"),
+                        "bigOutflow": _num(item, "f71"),
+                        "bigNet": _num(item, "f72"),
+                        "bigRatio": _num(item, "f75"),
+                        "midInflow": _num(item, "f76"),
+                        "midOutflow": _num(item, "f77"),
+                        "midNet": _num(item, "f78"),
+                        "midRatio": _num(item, "f81"),
+                        "smallInflow": _num(item, "f82"),
+                        "smallOutflow": _num(item, "f83"),
+                        "smallNet": _num(item, "f84"),
+                        "smallRatio": _num(item, "f87"),
+                    }
+                if em_map:
+                    return em_map
             except Exception as e:
-                logger.debug(f"拉取东财现量第 {idx + 1} 次失败({url}): {e}")
+                logger.debug(f"拉取东财现量/资金流第 {idx + 1} 次失败({url}): {e}")
         return {}
 
     async def _fetch_tencent_batch_quotes(self, codes: List[str]) -> Dict[str, Dict[str, Any]]:
@@ -211,7 +265,7 @@ class WatchlistService:
                     return_exceptions=True,
                 )
 
-                em_now_vol: Dict[str, float] = em_res if isinstance(em_res, dict) else {}
+                em_extra_map: Dict[str, Dict[str, Any]] = em_res if isinstance(em_res, dict) else {}
 
                 if isinstance(tx_res, Exception):
                     raise tx_res
@@ -239,21 +293,36 @@ class WatchlistService:
                                 now_vol = float(first_tick[2] or 0)
                         except Exception:
                             now_vol = 0.0
+                    em_extra = em_extra_map.get(code) or {}
                     if not now_vol:
-                        now_vol = em_now_vol.get(code, 0.0)
+                        now_vol = float(em_extra.get("nowVolume") or 0)
                     result[code] = {
                         "name": str(parts[1] or "").strip(),
                         "price": _f(3),
                         "preClose": _f(4),
-                        "volume": _f(6),       # 成交量（手）
-                        "nowVolume": now_vol,  # 现量（手），>0 主动买、<0 主动卖，0 时前端显示 --
-                        "chgAmt": _f(31),      # 涨跌额
-                        "changePct": _f(32),   # 涨跌幅%
-                        "turnoverRate": _f(38),
-                        "pe": _f(39),          # 市盈率
+                        "openPrice": _f(5),     # 今开
+                        "volume": _f(6),        # 成交量（手）
+                        "bid1": _f(9),          # 买入价(买一)
+                        "ask1": _f(19),         # 卖出价(卖一)
+                        "nowVolume": now_vol,   # 现量（手），>0 主动买、<0 主动卖，0 时前端显示 --
+                        "chgAmt": _f(31),       # 涨跌额
+                        "changePct": _f(32),    # 涨跌幅%
+                        "highPrice": _f(33),    # 最高价
+                        "lowPrice": _f(34),     # 最低价
+                        "amountWan": _f(37),    # 成交额(万元)
+                        "turnoverRate": _f(38), # 换手率%
+                        "pe": _f(39),           # 市盈率
+                        "amplitude": _f(43),    # 振幅%
+                        "floatMvYi": _f(44),    # 流通市值(亿元)
+                        "totalMvYi": _f(45),    # 总市值(亿元)
+                        "pb": _f(46),           # 市净率
+                        "limitUpPrice": _f(47), # 涨停价
+                        "limitDownPrice": _f(48), # 跌停价
+                        "volumeRatio": _f(49),  # 量比
+                        "fundFlow": em_extra,   # 东财分档资金流向
                     }
             # 东财现量未取到时仅短缓存 3 秒，正常行情缓存 5 秒以匹配盘中高频刷新
-            ttl = 5 if em_now_vol else 3
+            ttl = 5 if em_extra_map else 3
             dashboard_cache.set(cache_key, result, ttl_seconds=ttl)
         except Exception as e:
             logger.warning(f"批量拉取腾讯行情失败: {e}")
@@ -296,6 +365,13 @@ class WatchlistService:
             return_exceptions=True,
         )
 
+        # 若全市场快照缺少某只股票的主力净流入，用东财个股资金流向接口兜底
+        missing_ff_codes = [
+            c for c in codes
+            if not snapshot.get(c) or snapshot[c].get("netMoneyFlow") is None
+        ]
+        fallback_ff = await self._fetch_fund_flow_fallback(missing_ff_codes) if missing_ff_codes else {}
+
         items: List[Dict[str, Any]] = []
         strong_count = 0
         anomaly_count = 0
@@ -313,6 +389,13 @@ class WatchlistService:
             now_volume = float(tx.get("nowVolume") or 0)
             pe = float(tx.get("pe") or 0)
             amount = float(snap.get("amount") or 0)
+            ff = tx.get("fundFlow") or {}
+            raw_ff = (
+                ff.get("mainNetInflow")
+                if ff.get("mainNetInflow") is not None
+                else (snap.get("netMoneyFlow") if snap.get("netMoneyFlow") is not None else fallback_ff.get(code))
+            )
+            main_net_inflow = round(float(raw_ff), 2) if raw_ff is not None else None
             name = str(tx.get("name") or snap.get("name") or r["name"] or code)
             concepts = (concept_map.get(code) or [])[:3]
             sector = str(industry_map.get(code) or "").strip() or (concepts[0] if concepts else "未分类")
@@ -363,11 +446,44 @@ class WatchlistService:
                 "groupName": r["groupName"],
                 "sector": sector,
                 "price": round(price, 2),
+                "preClose": round(pre_close, 2),
+                "openPrice": round(float(tx.get("openPrice") or 0), 2),
+                "highPrice": round(float(tx.get("highPrice") or 0), 2),
+                "lowPrice": round(float(tx.get("lowPrice") or 0), 2),
+                "bid1": round(float(tx.get("bid1") or 0), 2),
+                "ask1": round(float(tx.get("ask1") or 0), 2),
+                "limitUpPrice": round(float(tx.get("limitUpPrice") or 0), 2),
+                "limitDownPrice": round(float(tx.get("limitDownPrice") or 0), 2),
                 "chgAmt": round(chg_amt, 2),
                 "changePct": round(change_pct, 2),
                 "volume": volume,
                 "nowVolume": now_volume,
+                "amountWan": round(float(tx.get("amountWan") or (amount / 1e4 if amount > 0 else 0)), 2),
+                "turnoverRate": round(float(tx.get("turnoverRate") or 0), 2),
+                "amplitude": round(float(tx.get("amplitude") or 0), 2),
+                "volumeRatio": round(float(tx.get("volumeRatio") or 0), 2),
                 "pe": round(pe, 2),
+                "mainNetInflow": main_net_inflow,
+                "mainNetRatio": ff.get("mainNetRatio"),
+                "superInflow": ff.get("superInflow"),
+                "superOutflow": ff.get("superOutflow"),
+                "superNet": ff.get("superNet"),
+                "superRatio": ff.get("superRatio"),
+                "bigInflow": ff.get("bigInflow"),
+                "bigOutflow": ff.get("bigOutflow"),
+                "bigNet": ff.get("bigNet"),
+                "bigRatio": ff.get("bigRatio"),
+                "midInflow": ff.get("midInflow"),
+                "midOutflow": ff.get("midOutflow"),
+                "midNet": ff.get("midNet"),
+                "midRatio": ff.get("midRatio"),
+                "smallInflow": ff.get("smallInflow"),
+                "smallOutflow": ff.get("smallOutflow"),
+                "smallNet": ff.get("smallNet"),
+                "smallRatio": ff.get("smallRatio"),
+                "pb": round(float(tx.get("pb") or 0), 2),
+                "totalMvYi": round(float(tx.get("totalMvYi") or 0), 2),
+                "floatMvYi": round(float(tx.get("floatMvYi") or 0), 2),
                 "turnover": f"{amount / 1e8:.2f}亿" if amount > 0 else "--",
                 "concepts": concepts,
                 "boardTag": board_tag,

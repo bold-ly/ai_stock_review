@@ -76,6 +76,7 @@ class AsyncDatabaseManager:
             charset=DB_CONFIG.get("charset", "utf8mb4"),
             minsize=minsize,
             maxsize=maxsize,
+            pool_recycle=1800,
             connect_timeout=10,
             echo=False,
             autocommit=True,
@@ -106,18 +107,20 @@ class AsyncDatabaseManager:
                 charset="utf8mb4",
                 connect_timeout=10,
             )
-            logger.info("conn_for_init 创建成功，准备检查并创建数据库")
-            async with conn_for_init.cursor(asyncmy.cursors.DictCursor) as cursor:
-                # 检查是否存在，避免触发 Schema Metadata Lock
-                await cursor.execute(f"SHOW DATABASES LIKE '{self.config['database']}'")
-                db_exists = await cursor.fetchone()
-                if not db_exists:
-                    await cursor.execute(
-                        f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
-                        f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                    )
-            logger.info("数据库检查完毕，准备关闭 conn_for_init")
-            conn_for_init.close()
+            try:
+                logger.info("conn_for_init 创建成功，准备检查并创建数据库")
+                async with conn_for_init.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    # 检查是否存在，避免触发 Schema Metadata Lock
+                    await cursor.execute(f"SHOW DATABASES LIKE '{self.config['database']}'")
+                    db_exists = await cursor.fetchone()
+                    if not db_exists:
+                        await cursor.execute(
+                            f"CREATE DATABASE IF NOT EXISTS `{self.config['database']}` "
+                            f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                        )
+            finally:
+                logger.info("数据库检查完毕，准备关闭 conn_for_init")
+                conn_for_init.close()
             logger.info("conn_for_init 已关闭，准备创建表结构")
 
             # 创建表（用已有的连接池）

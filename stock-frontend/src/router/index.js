@@ -141,6 +141,12 @@ const routes = [
         meta: { title: '指数周期', icon: 'Histogram', category: '周期', requiredVip: 3 },
       },
       {
+        path: 'index-sh-stocks',
+        name: 'IndexShStocks',
+        component: () => import('@/views/IndexShStocks.vue'),
+        meta: { title: '上证(个股)指数', icon: 'TrendCharts', category: '周期', requiredVip: 1 },
+      },
+      {
         path: 'cycle-sentiment',
         name: 'CycleSentiment',
         component: () => import('@/views/CycleSentiment.vue'),
@@ -159,6 +165,18 @@ const routes = [
         name: 'ThemeConcept',
         component: () => import('@/views/ThemeConcept.vue'),
         meta: { title: '概念题材', icon: 'Collection', category: '题材', requiredVip: 0 },
+      },
+      {
+        path: 'theme-search',
+        name: 'ThemeSearch',
+        component: () => import('@/views/ThemeSearch.vue'),
+        meta: { title: '题材搜索', icon: 'Search', category: '题材', requiredVip: 0 },
+      },
+      {
+        path: 'theme-trend',
+        name: 'ThemeTrend',
+        component: () => import('@/views/ThemeTrend.vue'),
+        meta: { title: '题材趋势', icon: 'TrendCharts', category: '题材', requiredVip: 1 },
       },
       {
         path: 'theme-echelon',

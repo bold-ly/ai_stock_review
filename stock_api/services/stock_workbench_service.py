@@ -305,8 +305,58 @@ class StockWorkbenchService:
             dashboard_cache.set(cache_key, payload, ttl_seconds=600)
         return payload
 
+    async def _fetch_stock_notices(self, code: str, limit: int = 15) -> List[Dict[str, Any]]:
+        """异步按个股拉取历史公告（不限于近3天），仅非空结果写入 30 分钟缓存"""
+        cache_key = f"wb_notice_stock_{code}_{limit}"
+        cached = dashboard_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        url = "https://np-anotice-stock.eastmoney.com/api/security/ann"
+        params = {
+            "sr": -1,
+            "page_size": limit,
+            "page_index": 1,
+            "ann_type": "A",
+            "client_source": "web",
+            "stock_list": code,
+        }
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": f"https://data.eastmoney.com/notices/stock/{code}.html",
+        }
+        items: List[Dict[str, Any]] = []
+        try:
+            async with httpx.AsyncClient(timeout=8.0, headers=headers, trust_env=False) as client:
+                resp = await client.get(url, params=params)
+                resp.raise_for_status()
+                raw_list = ((resp.json().get("data") or {}).get("list") or [])
+                for row in raw_list:
+                    title = str(row.get("title") or "").strip()
+                    if not title:
+                        continue
+                    dt = str(row.get("notice_date") or "")[:10]
+                    cols = [c.get("column_name") for c in (row.get("columns") or []) if c.get("column_name")]
+                    col_label = cols[0] if cols else "公司公告"
+                    art_code = str(row.get("art_code") or "").strip()
+                    detail_url = f"https://data.eastmoney.com/notices/detail/{code}/{art_code}.html" if art_code else ""
+                    senti = "pos" if any(k in title for k in ("回购", "增持", "预增", "分红", "中标", "签订")) else (
+                        "neg" if any(k in title for k in ("减持", "预亏", "警示", "问询", "立案", "诉讼")) else "neu"
+                    )
+                    items.append({
+                        "title": title,
+                        "meta": f"{dt} · {col_label}",
+                        "url": detail_url,
+                        "sentiment": senti,
+                    })
+            if items:
+                dashboard_cache.set(cache_key, items, ttl_seconds=1800)
+        except Exception as e:
+            logger.warning(f"拉取个股历史公告失败 ({code}): {e}")
+        return items
+
     async def _fetch_daily_notice_map(self) -> Dict[str, List[Dict[str, Any]]]:
-        """拉取全市场当日/前日公告并按代码索引，缓存 30 分钟"""
+        """保留兼容：全市场当日/前日公告索引（供 8 维诊断批量汇总使用）"""
         today_d = date.today()
         cache_key = f"wb_notice_all_{today_d.isoformat()}"
         cached = dashboard_cache.get(cache_key)
@@ -361,7 +411,8 @@ class StockWorkbenchService:
                         "url": str(row.get("新闻链接", "")).strip(),
                         "sentiment": "neu",
                     })
-            dashboard_cache.set(cache_key, items, ttl_seconds=600)
+            if items:
+                dashboard_cache.set(cache_key, items, ttl_seconds=600)
         except Exception as e:
             logger.warning(f"拉取个股新闻失败 ({code}): {e}")
         return items
@@ -392,7 +443,8 @@ class StockWorkbenchService:
                         "url": "",
                         "sentiment": senti,
                     })
-            dashboard_cache.set(cache_key, items, ttl_seconds=1800)
+            if items:
+                dashboard_cache.set(cache_key, items, ttl_seconds=1800)
         except Exception as e:
             logger.warning(f"拉取个股研报失败 ({code}): {e}")
         return items
@@ -436,12 +488,11 @@ class StockWorkbenchService:
         if tab == "news":
             items = await self._fetch_stock_news_list(clean_code)
         elif tab == "notice":
-            notice_map = await self._fetch_daily_notice_map()
-            items = notice_map.get(clean_code, [])[:15]
+            items = await self._fetch_stock_notices(clean_code, limit=15)
         elif tab == "report":
             items = await self._fetch_stock_research_list(clean_code)
         else:
-            # 大事：聚合龙虎榜 + 异动监控(get_anomaly_cache) + 涨停 + 公告，并用 try 包住显式报错
+            # 大事：聚合龙虎榜 + 异动监控 + 涨停 + 个股近期重要公告（财报/回购/增减持/调研/分红等）
             today_str = date.today().isoformat()
             try:
                 async def _get_anomaly_safe():
@@ -450,11 +501,11 @@ class StockWorkbenchService:
                         c = await self.db.get_latest_anomaly_cache("severe_cards")
                     return c
 
-                lhb_rows, anomaly_cached, zt_rows, notice_map = await asyncio.gather(
+                lhb_rows, anomaly_cached, zt_rows, stock_notices = await asyncio.gather(
                     self.db.get_stock_recent_lhb(clean_code, days=30),
                     _get_anomaly_safe(),
                     self.db.get_limit_up_stocks(trade_date=date.today()),
-                    self._fetch_daily_notice_map(),
+                    self._fetch_stock_notices(clean_code, limit=15),
                 )
             except Exception as exc:
                 logger.error(f"聚合个股大事失败 ({clean_code}): {exc}", exc_info=True)
@@ -486,7 +537,7 @@ class StockWorkbenchService:
                     "meta": f"{lhb.get('tradeDate', '')} · 龙虎榜",
                     "sentiment": "pos" if nb >= 0 else "neg",
                 })
-            for n in (notice_map.get(clean_code, []) or [])[:3]:
+            for n in (stock_notices or [])[:8]:
                 items.append(n)
             items.sort(key=lambda x: str(x.get("meta") or "")[:16], reverse=True)
 

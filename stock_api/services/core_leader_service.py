@@ -76,22 +76,48 @@ class CoreLeaderService:
                 logger.info("从内存 TTL 缓存获取核心龙头数据")
                 return cached_data
                 
-            # 2. 如果内存没命中，优先查数据库当天的最新记录
+            # 2. 如果内存没命中，优先查数据库当天的最新记录（盘中超过5分钟或不足5条时自动刷新）
             if self.db_manager:
                 try:
                     today = date.today()
                     cached = await self.db_manager.get_core_leader(trade_date=today)
                     if cached:
-                        logger.info("从数据库获取到今日核心龙头数据(纯读库)")
-                        cached["from_cache"] = True
-                        dashboard_cache.set(cache_key, cached, ttl_seconds=30)
-                        return cached
+                        is_stale = False
+                        try:
+                            from stock_ai_system.trading_utils import is_trading_time
+                            if is_trading_time():
+                                leaders_cnt = len(cached.get("leaders") or [])
+                                upd_str = str(cached.get("updateTime") or "").strip()
+                                age_sec = 9999
+                                if upd_str:
+                                    try:
+                                        upd_dt = datetime.strptime(upd_str[:19], "%Y-%m-%d %H:%M:%S")
+                                        age_sec = (datetime.now() - upd_dt).total_seconds()
+                                    except Exception:
+                                        pass
+                                if leaders_cnt < 5 or age_sec > 300:
+                                    is_stale = True
+                                    logger.info(f"盘中核心龙头库缓存过期(count={leaders_cnt}, age={age_sec:.0f}s)，触发刷新")
+                        except Exception:
+                            pass
+                        if not is_stale:
+                            logger.info("从数据库获取到今日核心龙头数据(纯读库)")
+                            cached["from_cache"] = True
+                            dashboard_cache.set(cache_key, cached, ttl_seconds=30)
+                            return cached
                 except Exception as e:
                     logger.warning(f"从数据库获取今日核心龙头失败: {e}")
-            
-        # 3. 强制刷新 或 数据库没数据时，拉取外网实时数据
-        logger.info("开始拉取核心龙头数据(强制刷新或数据库无数据)...")
-        data = await asyncio.to_thread(get_core_leaders, retry_count)
+
+        # 3. 强制刷新 或 数据库没数据/盘中过期时，拉取外网实时数据（带硬超时）
+        logger.info("开始拉取核心龙头数据(强制刷新或数据库无数据/过期)...")
+        try:
+            data = await asyncio.wait_for(
+                asyncio.to_thread(get_core_leaders, retry_count),
+                timeout=15.0,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("拉取核心龙头数据超时(15s)，回退读库")
+            data = None
 
         if not data or not data.get("leaders"):
             logger.warning("未获取到核心龙头数据")

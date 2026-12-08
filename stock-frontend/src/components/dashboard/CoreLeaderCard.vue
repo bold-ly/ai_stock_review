@@ -18,7 +18,7 @@
             circle
             size="small"
             :loading="loading"
-            @click="fetchData"
+            @click="fetchData(false, true)"
             class="refresh-btn"
             title="刷新数据"
           />
@@ -200,7 +200,7 @@ function labelClass(type) {
   return 'label-normal'
 }
 
-async function fetchData(silent = false) {
+async function fetchData(silent = false, forceRefresh = false) {
   const processLeaderData = (data) => {
     leaders.value = data.leaders || []
     review.value = data.review || ''
@@ -211,6 +211,7 @@ async function fetchData(silent = false) {
 
   const params = {}
   if (props.tradeDate) params.trade_date = props.tradeDate
+  if (forceRefresh) params.force_refresh = true
 
   return await fetchWithFallback(
     () => getCoreLeaderAnalysis(params),

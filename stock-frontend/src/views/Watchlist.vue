@@ -1,6 +1,6 @@
 <template>
   <div class="wb-page" :class="{ 'is-tech': isTechTheme }">
-    <!-- 顶栏：仅保留持仓 / 机会池双 Tab -->
+    <!-- 顶栏：左=持仓 / 机会池，右=容量统计 / 指标设置 / 刷新 -->
     <div class="wb-top">
       <div class="pool-tabs" role="tablist">
         <button
@@ -18,18 +18,29 @@
           机会池
         </button>
       </div>
+      <div class="bar-spacer" />
+      <div class="wb-top-actions">
+        <span class="mini-stat">
+          持仓 {{ counts.hold }} / {{ counts.holdCap }} · 机会池 {{ counts.chance }} / {{ counts.chanceCap }}
+        </span>
+        <el-button size="small" @click="colsVisible = true">指标设置</el-button>
+        <el-button size="small" :loading="listLoading" @click="loadWatchlist">刷新</el-button>
+      </div>
     </div>
 
-    <!-- 工具条 -->
+    <!-- 子栏：左=视图胶囊 + 筛选，右=搜索 + 添加自选 -->
     <div class="wb-bar">
-      <el-input
-        v-model="searchKw"
-        placeholder="搜索代码 / 名称 / 题材"
-        clearable
-        size="small"
-        style="width: 220px"
-        @keydown.esc="searchKw = ''"
-      />
+      <div class="chips preset-chips" title="快捷切换指标视图">
+        <button
+          v-for="p in viewPresets"
+          :key="p.key"
+          :class="['chip', 'preset-chip', { on: activePreset === p.key }]"
+          @click="applyViewPreset(p.key)"
+        >
+          {{ p.label }}
+        </button>
+      </div>
+      <span class="bar-divider" />
       <div class="chips">
         <button :class="['chip', { on: filterMode === 'all' }]" @click="filterMode = 'all'">
           全部
@@ -38,13 +49,16 @@
           同板块
         </button>
       </div>
-      <el-button type="primary" size="small" @click="openAddModal">+ 添加自选</el-button>
       <div class="bar-spacer" />
-      <span class="mini-stat">
-        持仓 {{ counts.hold }} / {{ counts.holdCap }} · 机会池 {{ counts.chance }} / {{ counts.chanceCap }}
-      </span>
-      <el-button size="small" @click="colsVisible = true">列设置</el-button>
-      <el-button size="small" :loading="listLoading" @click="loadWatchlist">刷新</el-button>
+      <el-input
+        v-model="searchKw"
+        placeholder="搜索代码 / 名称 / 题材"
+        clearable
+        size="small"
+        style="width: 220px"
+        @keydown.esc="searchKw = ''"
+      />
+      <el-button type="primary" size="small" @click="openAddModal">+ 添加自选</el-button>
     </div>
 
     <!-- 上半区：左=10列行情表，右=资料四Tab -->
@@ -64,6 +78,7 @@
                   <span v-if="sortKey === col.key" class="sort-ar">{{ sortAsc ? '▲' : '▼' }}</span>
                 </th>
                 <th style="width: 110px">操作</th>
+                <th class="add-col-th" @click="colsVisible = true" title="点击增删列表指标">+ 增加指标</th>
               </tr>
             </thead>
             <tbody>
@@ -83,8 +98,22 @@
                   <template v-else-if="col.key === 'sector'">
                     <span class="tag">{{ row.sector }}</span>
                   </template>
+                  <template v-else-if="col.key === 'concepts'">
+                    <span class="concepts-txt">{{ (row.concepts || []).join(' / ') || '--' }}</span>
+                  </template>
                   <template v-else-if="col.key === 'price'">
                     <b>{{ row.price ? row.price.toFixed(2) : '--' }}</b>
+                  </template>
+                  <template v-else-if="col.key === 'bid1' || col.key === 'ask1' || col.key === 'openPrice' || col.key === 'preClose' || col.key === 'highPrice' || col.key === 'lowPrice'">
+                    <span :class="priceToneClass(row[col.key], row.preClose)">
+                      {{ row[col.key] ? row[col.key].toFixed(2) : '--' }}
+                    </span>
+                  </template>
+                  <template v-else-if="col.key === 'limitUpPrice'">
+                    <span class="up">{{ row.limitUpPrice ? row.limitUpPrice.toFixed(2) : '--' }}</span>
+                  </template>
+                  <template v-else-if="col.key === 'limitDownPrice'">
+                    <span class="down">{{ row.limitDownPrice ? row.limitDownPrice.toFixed(2) : '--' }}</span>
                   </template>
                   <template v-else-if="col.key === 'chgAmt'">
                     <span :class="row.chgAmt >= 0 ? 'up' : 'down'">
@@ -105,8 +134,41 @@
                     </span>
                     <template v-else>--</template>
                   </template>
+                  <template v-else-if="col.key === 'amountWan'">
+                    {{ formatAmountWan(row.amountWan) }}
+                  </template>
+                  <template v-else-if="col.key === 'turnoverRate' || col.key === 'amplitude'">
+                    {{ row[col.key] ? `${row[col.key].toFixed(2)}%` : '--' }}
+                  </template>
+                  <template v-else-if="col.key === 'volumeRatio' || col.key === 'pb'">
+                    {{ row[col.key] ? row[col.key].toFixed(2) : '--' }}
+                  </template>
+                  <template v-else-if="col.key === 'totalMvYi' || col.key === 'floatMvYi'">
+                    {{ row[col.key] ? `${row[col.key].toFixed(1)}亿` : '--' }}
+                  </template>
                   <template v-else-if="col.key === 'pe'">
                     {{ row.pe ? row.pe.toFixed(1) : '--' }}
+                  </template>
+                  <template v-else-if="col.key === 'mainNetInflow' || col.key === 'superNet' || col.key === 'bigNet' || col.key === 'midNet' || col.key === 'smallNet'">
+                    <span v-if="row[col.key] !== null && row[col.key] !== undefined && row[col.key] !== 0" :class="row[col.key] > 0 ? 'up' : 'down'">
+                      {{ formatSignedMoney(row[col.key]) }}
+                    </span>
+                    <template v-else-if="row[col.key] === 0">0</template>
+                    <template v-else>--</template>
+                  </template>
+                  <template v-else-if="col.key === 'superInflow' || col.key === 'bigInflow' || col.key === 'midInflow' || col.key === 'smallInflow'">
+                    <span v-if="row[col.key]" class="up">{{ formatUnsignedMoney(row[col.key]) }}</span>
+                    <template v-else>--</template>
+                  </template>
+                  <template v-else-if="col.key === 'superOutflow' || col.key === 'bigOutflow' || col.key === 'midOutflow' || col.key === 'smallOutflow'">
+                    <span v-if="row[col.key]" class="down">{{ formatUnsignedMoney(row[col.key]) }}</span>
+                    <template v-else>--</template>
+                  </template>
+                  <template v-else-if="col.key === 'mainNetRatio' || col.key === 'superRatio' || col.key === 'bigRatio' || col.key === 'midRatio' || col.key === 'smallRatio'">
+                    <span v-if="row[col.key] !== null && row[col.key] !== undefined" :class="row[col.key] > 0 ? 'up' : (row[col.key] < 0 ? 'down' : '')">
+                      {{ row[col.key].toFixed(2) }}%
+                    </span>
+                    <template v-else>--</template>
                   </template>
                   <template v-else-if="col.key === 'eventText'">
                     <span :class="['evt', row.eventLevel]">{{ row.eventText }}</span>
@@ -118,9 +180,10 @@
                   </el-button>
                   <el-button link type="danger" size="small" @click="removeRow(row)">移出</el-button>
                 </td>
+                <td class="add-col-td" @click.stop="colsVisible = true" title="增加指标">···</td>
               </tr>
               <tr v-if="!displayedRows.length">
-                <td :colspan="visibleColumns.length + 1" class="empty-td">
+                <td :colspan="visibleColumns.length + 2" class="empty-td">
                   暂无匹配标的 · 可调整筛选或点击「+ 添加自选」导入代码
                 </td>
               </tr>
@@ -415,15 +478,20 @@
       </template>
     </el-dialog>
 
-    <!-- 列设置弹窗 -->
-    <el-dialog v-model="colsVisible" title="列设置" width="380px">
-      <div class="col-checks">
-        <el-checkbox v-for="col in allColumns" :key="col.key" v-model="col.on">
-          {{ col.label }}
-        </el-checkbox>
+    <!-- 列设置 / 增加指标弹窗 -->
+    <el-dialog v-model="colsVisible" title="指标设置（自定义显示列）" width="540px">
+      <div v-for="grp in columnGroups" :key="grp.key" class="col-group">
+        <div class="col-group-title">{{ grp.label }}</div>
+        <div class="col-checks">
+          <el-checkbox v-for="col in grp.cols" :key="col.key" v-model="col.on" @change="activePreset = 'custom'">
+            {{ col.label }}
+          </el-checkbox>
+        </div>
       </div>
-      <div class="dlg-hint">列设置仅控制「看什么」，不改变诊断结论。</div>
+      <div class="dlg-hint">列设置会自动保存至本地浏览器，仅控制「看什么」，不改变诊断结论。</div>
       <template #footer>
+        <el-button @click="applyViewPreset('default')">恢复默认</el-button>
+        <el-button @click="applyViewPreset('all')">全选</el-button>
         <el-button type="primary" @click="colsVisible = false">完成</el-button>
       </template>
     </el-dialog>
@@ -467,18 +535,154 @@ const listLoading = ref(false)
 const rawItems = ref([])
 const counts = ref({ hold: 0, holdCap: 20, chance: 0, chanceCap: 10 })
 
+const COLS_STORAGE_KEY = 'watchlist_visible_columns_v1'
+const DEFAULT_COL_KEYS = [
+  'code', 'name', 'sector', 'price', 'chgAmt', 'changePct',
+  'volume', 'nowVolume', 'mainNetInflow', 'pe', 'eventText'
+]
+const viewPresets = [
+  { key: 'default', label: '默认行情', keys: DEFAULT_COL_KEYS },
+  {
+    key: 'fundFlow',
+    label: '资金流向',
+    keys: ['code', 'name', 'price', 'changePct', 'mainNetInflow', 'mainNetRatio', 'superNet', 'superRatio', 'bigNet', 'bigRatio', 'midNet', 'midRatio', 'smallNet', 'smallRatio']
+  },
+  {
+    key: 'trading',
+    label: '盘口交易',
+    keys: ['code', 'name', 'price', 'changePct', 'bid1', 'ask1', 'highPrice', 'lowPrice', 'limitUpPrice', 'limitDownPrice', 'volume', 'amountWan', 'mainNetInflow', 'volumeRatio', 'turnoverRate']
+  },
+  {
+    key: 'valuation',
+    label: '估值概念',
+    keys: ['code', 'name', 'sector', 'concepts', 'price', 'changePct', 'mainNetInflow', 'pe', 'pb', 'totalMvYi', 'floatMvYi', 'turnoverRate', 'amplitude']
+  },
+  { key: 'all', label: '全量指标', keys: null },
+]
+const activePreset = ref('default')
+
 const allColumns = reactive([
-  { key: 'code', label: '代码', on: true, num: false },
-  { key: 'name', label: '名称', on: true, num: false },
-  { key: 'sector', label: '所属行业', on: true, num: false },
-  { key: 'price', label: '最新', on: true, num: true },
-  { key: 'chgAmt', label: '涨跌', on: true, num: true },
-  { key: 'changePct', label: '涨幅', on: true, num: true },
-  { key: 'volume', label: '总量(手)', on: true, num: true },
-  { key: 'nowVolume', label: '现量(手)', on: true, num: true },
-  { key: 'pe', label: '市盈率', on: true, num: true },
-  { key: 'eventText', label: '状态与事件', on: true, num: false },
+  { key: 'code', label: '代码', on: true, num: false, group: 'base' },
+  { key: 'name', label: '名称', on: true, num: false, group: 'base' },
+  { key: 'sector', label: '所属行业', on: true, num: false, group: 'base' },
+  { key: 'concepts', label: '所属概念', on: false, num: false, group: 'base' },
+  { key: 'price', label: '最新', on: true, num: true, group: 'quote' },
+  { key: 'chgAmt', label: '涨跌', on: true, num: true, group: 'quote' },
+  { key: 'changePct', label: '涨幅', on: true, num: true, group: 'quote' },
+  { key: 'bid1', label: '买入价', on: false, num: true, group: 'quote' },
+  { key: 'ask1', label: '卖出价', on: false, num: true, group: 'quote' },
+  { key: 'openPrice', label: '今开', on: false, num: true, group: 'quote' },
+  { key: 'preClose', label: '昨收', on: false, num: true, group: 'quote' },
+  { key: 'highPrice', label: '最高价', on: false, num: true, group: 'quote' },
+  { key: 'lowPrice', label: '最低价', on: false, num: true, group: 'quote' },
+  { key: 'limitUpPrice', label: '涨停价', on: false, num: true, group: 'quote' },
+  { key: 'limitDownPrice', label: '跌停价', on: false, num: true, group: 'quote' },
+  { key: 'volume', label: '总量(手)', on: true, num: true, group: 'valuation' },
+  { key: 'nowVolume', label: '现量(手)', on: true, num: true, group: 'valuation' },
+  { key: 'amountWan', label: '成交额', on: false, num: true, group: 'valuation' },
+  { key: 'turnoverRate', label: '换手率', on: false, num: true, group: 'valuation' },
+  { key: 'amplitude', label: '振幅', on: false, num: true, group: 'valuation' },
+  { key: 'volumeRatio', label: '量比', on: false, num: true, group: 'valuation' },
+  { key: 'mainNetInflow', label: '主力净流入', on: true, num: true, group: 'fund' },
+  { key: 'mainNetRatio', label: '主力净占比', on: false, num: true, group: 'fund' },
+  { key: 'superInflow', label: '超大单流入', on: false, num: true, group: 'fund' },
+  { key: 'superOutflow', label: '超大单流出', on: false, num: true, group: 'fund' },
+  { key: 'superNet', label: '超大单净额', on: false, num: true, group: 'fund' },
+  { key: 'superRatio', label: '超大单净占比', on: false, num: true, group: 'fund' },
+  { key: 'bigInflow', label: '大单流入', on: false, num: true, group: 'fund' },
+  { key: 'bigOutflow', label: '大单流出', on: false, num: true, group: 'fund' },
+  { key: 'bigNet', label: '大单净额', on: false, num: true, group: 'fund' },
+  { key: 'bigRatio', label: '大单净占比', on: false, num: true, group: 'fund' },
+  { key: 'midInflow', label: '中单流入', on: false, num: true, group: 'fund' },
+  { key: 'midOutflow', label: '中单流出', on: false, num: true, group: 'fund' },
+  { key: 'midNet', label: '中单净额', on: false, num: true, group: 'fund' },
+  { key: 'midRatio', label: '中单净占比', on: false, num: true, group: 'fund' },
+  { key: 'smallInflow', label: '小单流入', on: false, num: true, group: 'fund' },
+  { key: 'smallOutflow', label: '小单流出', on: false, num: true, group: 'fund' },
+  { key: 'smallNet', label: '小单净额', on: false, num: true, group: 'fund' },
+  { key: 'smallRatio', label: '小单净占比', on: false, num: true, group: 'fund' },
+  { key: 'pe', label: '市盈率', on: true, num: true, group: 'valuation' },
+  { key: 'pb', label: '市净率', on: false, num: true, group: 'valuation' },
+  { key: 'totalMvYi', label: '总市值', on: false, num: true, group: 'valuation' },
+  { key: 'floatMvYi', label: '流通市值', on: false, num: true, group: 'valuation' },
+  { key: 'eventText', label: '状态与事件', on: true, num: false, group: 'base' },
 ])
+
+// 从 localStorage 恢复列配置
+try {
+  const saved = localStorage.getItem(COLS_STORAGE_KEY)
+  if (saved) {
+    const savedKeys = JSON.parse(saved)
+    if (Array.isArray(savedKeys) && savedKeys.length > 0) {
+      const set = new Set(savedKeys)
+      allColumns.forEach(c => { c.on = set.has(c.key) })
+      activePreset.value = 'custom'
+    }
+  }
+} catch (_) {}
+
+watch(
+  () => allColumns.map(c => (c.on ? c.key : '')).filter(Boolean),
+  (keys) => {
+    try {
+      localStorage.setItem(COLS_STORAGE_KEY, JSON.stringify(keys))
+    } catch (_) {}
+  }
+)
+
+const applyViewPreset = (presetKey) => {
+  const preset = viewPresets.find(p => p.key === presetKey)
+  if (!preset) return
+  activePreset.value = preset.key
+  if (!preset.keys) {
+    allColumns.forEach(c => { c.on = true })
+    return
+  }
+  const set = new Set(preset.keys)
+  allColumns.forEach(c => { c.on = set.has(c.key) })
+}
+
+const columnGroups = computed(() => [
+  { key: 'base', label: '基础与板块', cols: allColumns.filter(c => c.group === 'base') },
+  { key: 'quote', label: '行情与盘口报价', cols: allColumns.filter(c => c.group === 'quote') },
+  { key: 'fund', label: '资金流向（主力/分档）', cols: allColumns.filter(c => c.group === 'fund') },
+  { key: 'valuation', label: '量价与估值指标', cols: allColumns.filter(c => c.group === 'valuation') },
+])
+
+const formatAmountWan = (wan) => {
+  const v = Number(wan) || 0
+  if (!v) return '--'
+  if (v >= 10000) return `${(v / 10000).toFixed(2)}亿`
+  return `${v.toFixed(1)}万`
+}
+
+const formatSignedMoney = (yuan) => {
+  const v = Number(yuan)
+  if (!Number.isFinite(v) || v === 0) return '--'
+  const sign = v > 0 ? '+' : '-'
+  const abs = Math.abs(v)
+  if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}亿`
+  if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(1)}万`
+  return `${sign}${abs.toFixed(0)}`
+}
+
+const formatUnsignedMoney = (yuan) => {
+  const v = Number(yuan)
+  if (!Number.isFinite(v) || v <= 0) return '--'
+  if (v >= 1e8) return `${(v / 1e8).toFixed(2)}亿`
+  if (v >= 1e4) return `${(v / 1e4).toFixed(1)}万`
+  return `${v.toFixed(0)}`
+}
+
+const priceToneClass = (val, preClose) => {
+  const v = Number(val) || 0
+  const pc = Number(preClose) || 0
+  if (!v || !pc) return ''
+  if (v > pc) return 'up'
+  if (v < pc) return 'down'
+  return ''
+}
+
 const visibleColumns = computed(() => allColumns.filter(c => c.on))
 const colsVisible = ref(false)
 
@@ -1429,7 +1633,40 @@ onBeforeUnmount(() => {
 .dlg-hint { font-size: 11px; color: var(--text-color-secondary, #93a0b4); margin-top: 6px; line-height: 1.5; }
 .dlg-err { font-size: 11.5px; color: var(--color-rise, #D93025); margin-top: 6px; }
 .search-opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12.5px; }
-.col-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.col-group { margin-bottom: 14px; }
+.col-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-color-regular, #5a6678);
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed var(--border-color-base, #e3e8f0);
+}
+.col-checks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 14px; }
+.add-col-th {
+  color: var(--el-color-primary, #1f6fd0) !important;
+  cursor: pointer;
+  font-weight: 700 !important;
+  text-align: center !important;
+  min-width: 92px;
+}
+.add-col-th:hover { opacity: 0.85; }
+.add-col-td {
+  text-align: center;
+  color: var(--text-color-secondary, #93a0b4);
+  cursor: pointer;
+  letter-spacing: 2px;
+}
+.add-col-td:hover { color: var(--el-color-primary, #1f6fd0); }
+.concepts-txt { font-size: 11.5px; color: var(--text-color-secondary, #64748b); }
+.preset-chips { margin-left: 0; }
+.wb-top-actions { display: flex; align-items: center; gap: 10px; }
+.bar-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border-color-base, #e3e8f0);
+  margin: 0 2px;
+}
 
 /* 科技风（暗色主题）专属适配 */
 .wb-page.is-tech .wb-table thead th {
