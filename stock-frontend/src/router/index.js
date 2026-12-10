@@ -40,6 +40,19 @@ const routes = [
         component: () => import('@/views/MacroData.vue'),
         meta: { title: '宏观数据看板', icon: 'DataAnalysis', category: '宏观', requiredVip: 0 },
       },
+      // ===== 市场 =====
+      {
+        path: 'market-analysis',
+        name: 'MarketAnalysis',
+        component: () => import('@/views/MarketAnalysis.vue'),
+        meta: { title: '市场分析', icon: 'TrendCharts', category: '市场', requiredVip: 1 },
+      },
+      {
+        path: 'industry-panorama',
+        name: 'IndustryPanorama',
+        component: () => import('@/views/IndustryPanorama.vue'),
+        meta: { title: '行业全景', icon: 'DataBoard', category: '市场', requiredVip: 1 },
+      },
       // ===== 新闻 =====
       {
         path: 'capital-flash-news',

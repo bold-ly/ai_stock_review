@@ -24,6 +24,13 @@ async def get_stock_diagnosis(
     return BaseResponse(success=True, message="获取个股诊断成功", data=data)
 
 
+@router.get("/{code}/fund-flow", response_model=BaseResponse)
+async def get_stock_fund_flow(code: str):
+    """异步懒加载个股主力净流入"""
+    data = await watchlist_service.get_stock_fund_flow(code)
+    return BaseResponse(success=True, message="获取主力净流入成功", data=data)
+
+
 @router.post("/{code}/ai-diagnosis", response_model=BaseResponse)
 async def run_stock_ai_diagnosis(
     code: str,

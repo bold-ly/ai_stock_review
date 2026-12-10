@@ -1,28 +1,54 @@
-import { ref, computed } from 'vue'
+import { ref, h, markRaw } from 'vue'
+import MenuNavIcon from '@/components/icons/MenuNavIcon.vue'
 import {
   Platform, Compass, Notification, Cloudy, Cpu, Tickets, Timer,
   Coin, TrendCharts, TopRight, Sort, Trophy, Medal, Opportunity,
-  Histogram, DataAnalysis, Refresh, DataLine, Sunrise, Aim, Connection,
+  Histogram, DataAnalysis, DataBoard, Refresh, DataLine, Sunrise, Aim, Connection,
   CollectionTag, Files, Rank, Odometer, Switch, Watch, Lightning,
   Avatar, Sunny, MagicStick, Link, Top, Bell, Monitor, UserFilled,
   Lock, Search, Warning, PieChart, ChatDotRound, Star
 } from '@element-plus/icons-vue'
 
+const makeNavIcon = (name) => markRaw({
+  name: `NavIcon_${name}`,
+  render: () => h(MenuNavIcon, { name })
+})
+
 const iconMap = {
+  NavHome: makeNavIcon('home'),
+  NavWatchlist: makeNavIcon('watchlist'),
+  NavMacro: makeNavIcon('macro'),
+  NavMarket: makeNavIcon('market'),
+  NavNews: makeNavIcon('news'),
+  NavCapital: makeNavIcon('capital'),
+  NavCycle: makeNavIcon('cycle'),
+  NavResearch: makeNavIcon('research'),
+  NavTheme: makeNavIcon('theme'),
+  NavSentiment: makeNavIcon('sentiment'),
+  NavHot: makeNavIcon('hot'),
+  NavLeader: makeNavIcon('leader'),
+  NavTrend: makeNavIcon('trend'),
+  NavAbnormal: makeNavIcon('abnormal'),
   Platform, Compass, Notification, Cloudy, Cpu, Tickets, Timer,
   Coin, TrendCharts, TopRight, Sort, Trophy, Medal, Opportunity,
-  Histogram, DataAnalysis, Refresh, DataLine, Sunrise, Aim, Connection,
+  Histogram, DataAnalysis, DataBoard, Refresh, DataLine, Sunrise, Aim, Connection,
   CollectionTag, Files, Rank, Odometer, Switch, Watch, Lightning,
   Avatar, Sunny, MagicStick, Link, Top, Bell, Monitor, UserFilled,
   Lock, Search, Warning, PieChart, ChatDotRound, Star
 }
 
 const menuConfig = [
-  { id: 'home', label: '首页', path: '/dashboard', icon: 'Platform' },
-  { id: 'watchlist', label: '自选', path: '/watchlist', icon: 'Star' },
-  { id: 'macro-data', label: '宏观', path: '/macro-data', icon: 'Compass' },
+  { id: 'home', label: '首页', path: '/dashboard', icon: 'NavHome' },
+  { id: 'watchlist', label: '自选', path: '/watchlist', icon: 'NavWatchlist' },
+  { id: 'macro-data', label: '宏观', path: '/macro-data', icon: 'NavMacro' },
   {
-    id: 'news', label: '新闻', icon: 'Notification', children: [
+    id: 'market', label: '市场', icon: 'NavMarket', children: [
+      { id: 'market-analysis', label: '市场分析', path: '/market-analysis', icon: 'TrendCharts' },
+      { id: 'industry-panorama', label: '行业全景', path: '/industry-panorama', icon: 'DataBoard' },
+    ],
+  },
+  {
+    id: 'news', label: '新闻', icon: 'NavNews', children: [
       { id: 'flash-news', label: '快讯要闻', path: '/capital-flash-news', icon: 'ChatDotRound' },
       { id: 'news-cloud', label: '新闻词云图', path: '/news', icon: 'Cloudy' },
       { id: 'news-analysis', label: 'AI新闻分析', path: '/news-analysis', icon: 'Cpu' },
@@ -31,7 +57,7 @@ const menuConfig = [
     ],
   },
   {
-    id: 'capital', label: '资金', icon: 'Coin', children: [
+    id: 'capital', label: '资金', icon: 'NavCapital', children: [
       { id: 'capital-sector-flow', label: '板块资金流向', path: '/capital-sector-flow', icon: 'TrendCharts' },
       { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'TopRight' },
       ...(window.location.search.includes('debug=true') 
@@ -47,19 +73,19 @@ const menuConfig = [
     ],
   },
   {
-    id: 'cycle', label: '周期', icon: 'Refresh', children: [
+    id: 'cycle', label: '周期', icon: 'NavCycle', children: [
       { id: 'cycle-index', label: '指数周期', path: '/cycle-index', icon: 'DataLine' },
       { id: 'index-sh-stocks', label: '上证(个股)指数', path: '/index-sh-stocks', icon: 'TrendCharts' },
       { id: 'cycle-sentiment', label: '情绪周期', path: '/cycle-sentiment', icon: 'Sunrise' },
     ],
   },
   {
-    id: 'research', label: '投研', icon: 'Aim', children: [
+    id: 'research', label: '投研', icon: 'NavResearch', children: [
       { id: 'industry-chain', label: '产业链图谱', path: '/industry-chain', icon: 'Connection' }
     ]
   },
   {
-    id: 'theme', label: '题材', icon: 'CollectionTag', children: [
+    id: 'theme', label: '题材', icon: 'NavTheme', children: [
       { id: 'theme-concept', label: '概念题材', path: '/theme-concept', icon: 'Files' },
       { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
       { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
@@ -69,32 +95,32 @@ const menuConfig = [
     ],
   },
   {
-    id: 'sentiment', label: '情绪', icon: 'Odometer', children: [
+    id: 'sentiment', label: '情绪', icon: 'NavSentiment', children: [
       { id: 'sentiment-limit-switch', label: '涨停情绪与切换', path: '/sentiment-limit-switch', icon: 'Switch' },
       { id: 'sentiment-short-term', label: '短线交易情绪', path: '/sentiment-short-term', icon: 'Watch' },
     ],
   },
   {
-    id: 'hot', label: '热点', icon: 'Lightning', children: [
+    id: 'hot', label: '热点', icon: 'NavHot', children: [
       { id: 'popularity-rank', label: 'A股排行榜', path: '/popularity-rank', icon: 'Avatar' },
       { id: 'hot-day-expectation', label: '当日 & 预期热点股', path: '/hot-day-expectation', icon: 'Sunny' },
       { id: 'hot-tomorrow', label: '明天炒什么', path: '/hot-tomorrow', icon: 'MagicStick' },
     ],
   },
   {
-    id: 'leader', label: '龙头', icon: 'Trophy', children: [
+    id: 'leader', label: '龙头', icon: 'NavLeader', children: [
       { id: 'leader-consecutive', label: '连板龙头股票', path: '/leader-consecutive', icon: 'Link' },
       { id: 'leader-limit-up', label: '涨停龙头', path: '/leader-limit-up', icon: 'Top' },
       { id: 'leader-echelon', label: '涨停梯队', path: '/leader-echelon', icon: 'Histogram' },
     ],
   },
   {
-    id: 'trend', label: '趋势', icon: 'TopRight', children: [
+    id: 'trend', label: '趋势', icon: 'NavTrend', children: [
       { id: 'trend-increase-analysis', label: '涨幅分析', path: '/trend-increase-analysis', icon: 'DataAnalysis' },
     ],
   },
   {
-    id: 'abnormal', label: '异动', icon: 'Bell', children: [
+    id: 'abnormal', label: '异动', icon: 'NavAbnormal', children: [
       { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
     ],
   },

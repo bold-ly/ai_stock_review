@@ -581,14 +581,32 @@ const industryTree = ref([
 ])
 
 // ==================== 生命周期 ====================
+let themeObserver = null
+
 onMounted(async () => {
   await loadHotChains()
   await loadChainData(currentIndustry.value)
   window.addEventListener('resize', handleResize)
+  themeObserver = new MutationObserver(() => {
+    if (viewMode.value === 'graph' && chartInstance && graphData.value) {
+      const option = config.buildChainGraphOption(toRaw(graphData.value), {
+        layoutMode: layoutMode.value,
+        showPrice: true,
+        nodeSize: 'medium',
+        selectedId: selectedStock.value?.code
+      })
+      chartInstance.setOption(option, true)
+    }
+  })
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'class']
+  })
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
+  themeObserver?.disconnect()
   if (chartInstance) chartInstance.dispose()
 })
 
@@ -851,7 +869,8 @@ function getValClass(val) {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 64px);
-  background-color: #f6f8fc;
+  background-color: transparent;
+  color: var(--dash-text-label);
   overflow: hidden;
 }
 
@@ -861,9 +880,9 @@ function getValClass(val) {
   align-items: center;
   justify-content: space-between;
   padding: 10px 20px;
-  background: #ffffff;
-  border-bottom: 1px solid #e4e7ed;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background: var(--dash-metric-bg);
+  border-bottom: 1px solid var(--dash-panel-border-color);
+  box-shadow: var(--dash-panel-shadow);
   z-index: 10;
 
   .header-left {
@@ -874,9 +893,9 @@ function getValClass(val) {
     .chain-badge-tag {
       font-size: 13px;
       font-weight: 600;
-      color: #409eff;
-      background: #ecf5ff;
-      border: 1px solid #d9ecff;
+      color: var(--dash-link);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid var(--dash-grid-border-accent);
       padding: 2px 10px;
       border-radius: 12px;
     }
@@ -911,15 +930,15 @@ function getValClass(val) {
 
 /* 左侧栏 */
 .chain-sidebar {
-  background: #ffffff;
-  border-right: 1px solid #e4e7ed;
+  background: var(--dash-metric-bg);
+  border-right: 1px solid var(--dash-panel-border-color);
   display: flex;
   flex-direction: column;
 
   .sidebar-tabs-header {
     display: flex;
-    border-bottom: 1px solid #ebeef5;
-    background: #fbfcfe;
+    border-bottom: 1px solid var(--dash-grid-border);
+    background: var(--dash-tab-bg);
 
     .tab-btn {
       flex: 1;
@@ -927,19 +946,19 @@ function getValClass(val) {
       padding: 12px 0;
       font-size: 13px;
       font-weight: 600;
-      color: #606266;
+      color: var(--dash-text-sub);
       cursor: pointer;
       border-bottom: 2px solid transparent;
       transition: all 0.2s;
 
       &:hover {
-        color: #409eff;
+        color: var(--dash-link);
       }
 
       &.active {
-        color: #409eff;
-        background: #ffffff;
-        border-bottom-color: #409eff;
+        color: var(--dash-link);
+        background: var(--dash-metric-bg);
+        border-bottom-color: var(--dash-link);
       }
     }
   }
@@ -954,22 +973,22 @@ function getValClass(val) {
 
     .hot-chain-card {
       padding: 10px 12px;
-      background: #f8fafc;
-      border: 1px solid #ebeef5;
+      background: var(--dash-box-bg);
+      border: 1px solid var(--dash-grid-border);
       border-radius: 8px;
       cursor: pointer;
       transition: all 0.2s;
 
       &:hover {
-        background: #ecf5ff;
-        border-color: #c6e2ff;
+        background: var(--dash-box-hover);
+        border-color: var(--dash-link);
         transform: translateY(-1px);
       }
 
       &.active {
-        background: #ecf5ff;
-        border-color: #409eff;
-        box-shadow: 0 2px 8px rgba(64, 158, 255, 0.15);
+        background: var(--dash-tab-hover);
+        border-color: var(--dash-link);
+        box-shadow: 0 2px 10px rgba(56, 189, 248, 0.16);
       }
 
       .card-main {
@@ -993,13 +1012,13 @@ function getValClass(val) {
             .chain-name {
               font-size: 13px;
               font-weight: 600;
-              color: #303133;
+              color: var(--dash-text-label);
             }
 
             .hot-badge {
               font-size: 10px;
-              color: #f56c6c;
-              background: #fef0f0;
+              color: #f43f5e;
+              background: rgba(244, 63, 94, 0.14);
               padding: 1px 6px;
               border-radius: 4px;
             }
@@ -1012,11 +1031,11 @@ function getValClass(val) {
 
             .tag-item {
               font-size: 10px;
-              color: #909399;
-              background: #ffffff;
+              color: var(--dash-text-sub);
+              background: var(--dash-tab-bg);
               padding: 1px 4px;
               border-radius: 3px;
-              border: 1px solid #e4e7ed;
+              border: 1px solid var(--dash-grid-border);
             }
           }
         }
@@ -1024,7 +1043,7 @@ function getValClass(val) {
 
       .chain-desc {
         font-size: 11px;
-        color: #909399;
+        color: var(--dash-text-sub);
         margin-top: 6px;
         line-height: 1.4;
         display: -webkit-box;
@@ -1049,6 +1068,7 @@ function getValClass(val) {
 
       .tree-label {
         font-size: 13px;
+        color: var(--dash-text-label);
       }
     }
   }
@@ -1066,11 +1086,11 @@ function getValClass(val) {
 
 /* 顶部 AI 战情横幅 */
 .ai-briefing-banner {
-  background: linear-gradient(135deg, #f0f7ff 0%, #ffffff 100%);
-  border: 1px solid #d0e4ff;
+  background: var(--dash-metric-bg);
+  border: 1px solid var(--dash-grid-border-accent);
   border-radius: 10px;
   padding: 14px 18px;
-  box-shadow: 0 2px 10px rgba(64, 158, 255, 0.08);
+  box-shadow: var(--dash-panel-shadow);
 
   .ai-banner-header {
     display: flex;
@@ -1078,7 +1098,7 @@ function getValClass(val) {
     justify-content: space-between;
     margin-bottom: 10px;
     padding-bottom: 8px;
-    border-bottom: 1px dashed #dbeafe;
+    border-bottom: 1px dashed var(--dash-grid-border);
 
     .title-wrap {
       display: flex;
@@ -1092,12 +1112,12 @@ function getValClass(val) {
       .ai-banner-title {
         font-size: 14px;
         font-weight: 700;
-        color: #1e3a8a;
+        color: var(--dash-link);
       }
 
       .ai-time-tag {
         font-size: 11px;
-        color: #6b7280;
+        color: var(--dash-text-sub);
       }
     }
 
@@ -1117,21 +1137,21 @@ function getValClass(val) {
     }
 
     .brief-item {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: var(--dash-box-bg);
+      border: 1px solid var(--dash-grid-border);
       border-radius: 6px;
       padding: 8px 12px;
 
       .item-label {
         font-size: 11px;
         font-weight: 700;
-        color: #475569;
+        color: var(--dash-text-sub);
         margin-bottom: 4px;
       }
 
       .item-text {
         font-size: 12px;
-        color: #1e293b;
+        color: var(--dash-text-label);
         line-height: 1.5;
       }
 
@@ -1159,10 +1179,11 @@ function getValClass(val) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #ffffff;
+  background: var(--dash-metric-bg);
   padding: 8px 14px;
   border-radius: 8px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--dash-panel-border-color);
+  box-shadow: var(--dash-panel-shadow);
 
   .stat-meta {
     display: flex;
@@ -1171,14 +1192,14 @@ function getValClass(val) {
     font-size: 13px;
 
     .meta-label {
-      color: #606266;
+      color: var(--dash-text-sub);
     }
 
     .meta-val {
       font-weight: 700;
 
       &.highlight {
-        color: #303133;
+        color: var(--dash-number);
       }
     }
   }
@@ -1191,15 +1212,15 @@ function getValClass(val) {
     .leaders-title {
       font-size: 12px;
       font-weight: 600;
-      color: #606266;
+      color: var(--dash-text-sub);
     }
 
     .leader-chip {
       display: flex;
       align-items: center;
       gap: 6px;
-      background: #fdf6ec;
-      border: 1px solid #faecd8;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
       padding: 3px 8px;
       border-radius: 12px;
       font-size: 11px;
@@ -1207,13 +1228,13 @@ function getValClass(val) {
       transition: all 0.2s;
 
       &:hover {
-        background: #faecd8;
+        background: rgba(245, 158, 11, 0.22);
         transform: scale(1.02);
       }
 
       .l-name {
         font-weight: 600;
-        color: #303133;
+        color: var(--dash-text-label);
       }
 
       .l-pct {
@@ -1221,7 +1242,7 @@ function getValClass(val) {
       }
 
       .l-net {
-        color: #e6a23c;
+        color: #f59e0b;
       }
     }
   }
@@ -1241,27 +1262,27 @@ function getValClass(val) {
 
     .swimlane-card {
       flex: 1;
-      background: #ffffff;
-      border: 1px solid #e4e7ed;
+      background: var(--dash-metric-bg);
+      border: 1px solid var(--dash-panel-border-color);
       border-radius: 10px;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
+      box-shadow: var(--dash-panel-shadow);
       transition: all 0.2s;
 
       &.is-hottest {
-        border-color: #fca5a5;
-        box-shadow: 0 4px 16px rgba(239, 68, 68, 0.08);
+        border-color: rgba(244, 63, 94, 0.55);
+        box-shadow: 0 4px 16px rgba(244, 63, 94, 0.14);
 
         .lane-header {
-          background: linear-gradient(135deg, #fff5f5 0%, #ffffff 100%);
+          background: linear-gradient(135deg, rgba(244, 63, 94, 0.14) 0%, var(--dash-box-bg) 100%);
         }
       }
 
       .lane-header {
         padding: 12px 14px;
-        border-bottom: 1px solid #ebeef5;
-        background: #fafbfc;
+        border-bottom: 1px solid var(--dash-grid-border);
+        background: var(--dash-box-bg);
         border-top-left-radius: 10px;
         border-top-right-radius: 10px;
 
@@ -1276,15 +1297,15 @@ function getValClass(val) {
             font-weight: 700;
             padding: 2px 6px;
             border-radius: 4px;
-            background: #e0f2fe;
-            color: #0284c7;
+            background: rgba(56, 189, 248, 0.16);
+            color: var(--dash-link);
           }
 
           .lane-title {
             margin: 0;
             font-size: 14px;
             font-weight: 700;
-            color: #1e293b;
+            color: var(--dash-text-label);
           }
         }
 
@@ -1300,7 +1321,7 @@ function getValClass(val) {
             gap: 4px;
 
             .lbl {
-              color: #94a3b8;
+              color: var(--dash-text-sub);
             }
 
             .val {
@@ -1319,8 +1340,8 @@ function getValClass(val) {
         gap: 10px;
 
         .subsegment-block {
-          background: #f8fafc;
-          border: 1px solid #edf2f7;
+          background: var(--dash-box-bg);
+          border: 1px solid var(--dash-grid-border);
           border-radius: 8px;
           padding: 8px 10px;
 
@@ -1336,19 +1357,19 @@ function getValClass(val) {
                 width: 6px;
                 height: 6px;
                 border-radius: 50%;
-                background: #3b82f6;
+                background: var(--dash-link);
               }
 
               .sub-name {
                 font-size: 12px;
                 font-weight: 700;
-                color: #334155;
+                color: var(--dash-text-label);
               }
             }
 
             .sub-desc {
               font-size: 10px;
-              color: #94a3b8;
+              color: var(--dash-text-sub);
               display: block;
               margin-top: 2px;
             }
@@ -1360,27 +1381,27 @@ function getValClass(val) {
             gap: 6px;
 
             .stock-tile {
-              background: #ffffff;
-              border: 1px solid #e2e8f0;
+              background: var(--dash-metric-bg);
+              border: 1px solid var(--dash-grid-border);
               border-radius: 6px;
               padding: 6px 8px;
               cursor: pointer;
               transition: all 0.2s;
 
               &:hover {
-                border-color: #3b82f6;
+                border-color: var(--dash-link);
+                background: var(--dash-box-hover);
                 transform: translateY(-1px);
-                box-shadow: 0 2px 6px rgba(59, 130, 246, 0.1);
               }
 
               &.selected {
-                border-color: #3b82f6;
-                background: #eff6ff;
+                border-color: var(--dash-link);
+                background: var(--dash-tab-hover);
               }
 
               &.limit-up {
-                border-color: #f87171;
-                background: #fff5f5;
+                border-color: rgba(244, 63, 94, 0.65);
+                background: rgba(244, 63, 94, 0.12);
               }
 
               .tile-top {
@@ -1391,12 +1412,12 @@ function getValClass(val) {
                 .stk-name {
                   font-size: 12px;
                   font-weight: 600;
-                  color: #1e293b;
+                  color: var(--dash-text-label);
                 }
 
                 .stk-code {
                   font-size: 10px;
-                  color: #94a3b8;
+                  color: var(--dash-text-sub);
                 }
               }
 
@@ -1409,7 +1430,7 @@ function getValClass(val) {
                 .stk-price {
                   font-size: 11px;
                   font-weight: 700;
-                  color: #334155;
+                  color: var(--dash-number);
                 }
 
                 .stk-pct {
@@ -1454,18 +1475,18 @@ function getValClass(val) {
       .arrow-line {
         flex: 1;
         width: 1px;
-        background: dashed #cbd5e1;
+        border-left: 1px dashed var(--dash-grid-border);
       }
 
       .arrow-bubble {
         display: flex;
         flex-direction: column;
         align-items: center;
-        background: #f1f5f9;
-        border: 1px solid #cbd5e1;
+        background: var(--dash-box-bg);
+        border: 1px solid var(--dash-grid-border);
         padding: 6px 3px;
         border-radius: 14px;
-        color: #64748b;
+        color: var(--dash-text-sub);
         font-size: 12px;
 
         .flow-text {
@@ -1482,9 +1503,10 @@ function getValClass(val) {
 /* 拓扑网络视图 */
 .topology-graph-view {
   flex: 1;
-  background: #ffffff;
+  background: var(--dash-metric-bg);
   border-radius: 10px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--dash-panel-border-color);
+  box-shadow: var(--dash-panel-shadow);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -1494,8 +1516,8 @@ function getValClass(val) {
     align-items: center;
     gap: 16px;
     padding: 8px 16px;
-    border-bottom: 1px solid #ebeef5;
-    background: #fafbfc;
+    border-bottom: 1px solid var(--dash-grid-border);
+    background: var(--dash-box-bg);
 
     .ctrl-group {
       display: flex;
@@ -1504,7 +1526,7 @@ function getValClass(val) {
 
       .ctrl-label {
         font-size: 12px;
-        color: #606266;
+        color: var(--dash-text-sub);
       }
     }
   }
@@ -1518,8 +1540,8 @@ function getValClass(val) {
 
 /* 右侧详情抽屉 */
 .chain-detail-panel {
-  background: #ffffff;
-  border-left: 1px solid #e4e7ed;
+  background: var(--dash-metric-bg);
+  border-left: 1px solid var(--dash-panel-border-color);
   transition: width 0.3s;
   overflow-y: auto;
 
@@ -1545,13 +1567,13 @@ function getValClass(val) {
           margin: 0;
           font-size: 16px;
           font-weight: 700;
-          color: #1e293b;
+          color: var(--dash-text-label);
         }
 
         .stk-code-badge {
           font-size: 11px;
-          color: #64748b;
-          background: #f1f5f9;
+          color: var(--dash-text-code);
+          background: var(--dash-tab-bg);
           padding: 2px 6px;
           border-radius: 4px;
         }
@@ -1559,8 +1581,8 @@ function getValClass(val) {
 
       .detail-close {
         cursor: pointer;
-        color: #94a3b8;
-        &:hover { color: #1e293b; }
+        color: var(--dash-text-sub);
+        &:hover { color: var(--dash-text-label); }
       }
     }
 
@@ -1571,22 +1593,22 @@ function getValClass(val) {
       margin-bottom: 16px;
 
       .metric-box {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--dash-box-bg);
+        border: 1px solid var(--dash-grid-border);
         border-radius: 6px;
         padding: 8px;
         text-align: center;
 
         .lbl {
           font-size: 10px;
-          color: #64748b;
+          color: var(--dash-text-sub);
           margin-bottom: 2px;
         }
 
         .val {
           font-size: 13px;
           font-weight: 700;
-          color: #1e293b;
+          color: var(--dash-number);
         }
       }
     }
@@ -1603,23 +1625,23 @@ function getValClass(val) {
         .sec-title {
           font-size: 13px;
           font-weight: 700;
-          color: #334155;
+          color: var(--dash-text-label);
           margin-bottom: 0;
         }
 
         .ai-source-badge {
           font-size: 10px;
-          color: #7c3aed;
-          background: #f5f3ff;
-          border: 1px solid #ddd6fe;
+          color: #a78bfa;
+          background: rgba(139, 92, 246, 0.14);
+          border: 1px solid rgba(139, 92, 246, 0.35);
           padding: 1px 6px;
           border-radius: 4px;
           font-weight: 600;
 
           &.quant {
-            color: #0369a1;
-            background: #f0f9ff;
-            border-color: #bae6fd;
+            color: var(--dash-link);
+            background: rgba(56, 189, 248, 0.14);
+            border-color: var(--dash-grid-border-accent);
           }
         }
       }
@@ -1627,7 +1649,7 @@ function getValClass(val) {
       .sec-title {
         font-size: 13px;
         font-weight: 700;
-        color: #334155;
+        color: var(--dash-text-label);
         margin-bottom: 8px;
       }
 
@@ -1636,37 +1658,37 @@ function getValClass(val) {
         align-items: center;
         gap: 8px;
         padding: 16px;
-        color: #6366f1;
+        color: #818cf8;
         font-size: 12px;
-        background: #f5f3ff;
+        background: rgba(99, 102, 241, 0.12);
         border-radius: 6px;
-        border: 1px dashed #c7d2fe;
+        border: 1px dashed rgba(129, 140, 248, 0.4);
       }
 
       .info-cell {
         display: flex;
         justify-content: space-between;
         padding: 6px 0;
-        border-bottom: 1px dashed #f1f5f9;
+        border-bottom: 1px dashed var(--dash-grid-border);
         font-size: 12px;
 
         .c-lbl {
-          color: #64748b;
+          color: var(--dash-text-sub);
         }
 
         .c-val {
           font-weight: 600;
-          color: #1e293b;
+          color: var(--dash-text-label);
 
           &.highlight {
-            color: #3b82f6;
+            color: var(--dash-link);
           }
         }
       }
 
       .ai-logic-card {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: var(--dash-box-bg);
+        border: 1px solid var(--dash-grid-border);
         border-radius: 6px;
         padding: 10px;
 
@@ -1681,30 +1703,30 @@ function getValClass(val) {
             border-radius: 3px;
 
             &.tag-bottleneck {
-              color: #b45309;
-              background: #fef3c7;
+              color: #f59e0b;
+              background: rgba(245, 158, 11, 0.15);
             }
 
             &.tag-business {
-              color: #047857;
-              background: #d1fae5;
+              color: #10b981;
+              background: rgba(16, 185, 129, 0.15);
             }
 
             &.tag-capital {
-              color: #b91c1c;
-              background: #fee2e2;
+              color: #f43f5e;
+              background: rgba(244, 63, 94, 0.15);
             }
 
             &.tag-risk {
-              color: #c2410c;
-              background: #ffedd5;
+              color: #fb923c;
+              background: rgba(251, 146, 60, 0.15);
             }
           }
 
           .l-desc {
             margin: 4px 0 0 0;
             font-size: 12px;
-            color: #1e293b;
+            color: var(--dash-ai-text);
             line-height: 1.5;
           }
         }
@@ -1717,18 +1739,18 @@ function getValClass(val) {
       align-items: center;
       gap: 10px;
       padding: 30px 0;
-      color: #64748b;
+      color: var(--dash-text-sub);
       font-size: 12px;
     }
 
     .report-content {
       font-size: 12px;
       line-height: 1.6;
-      color: #334155;
+      color: var(--dash-ai-text);
 
       :deep(h3), :deep(h4) {
         margin: 10px 0 4px 0;
-        color: #1e293b;
+        color: var(--dash-text-label);
       }
 
       :deep(p) {
@@ -1739,7 +1761,7 @@ function getValClass(val) {
     .report-empty {
       text-align: center;
       padding: 24px 0;
-      color: #94a3b8;
+      color: var(--dash-text-sub);
       font-size: 12px;
     }
   }
@@ -1755,7 +1777,7 @@ function getValClass(val) {
 
 /* 通用涨跌颜色 */
 .text-up {
-  color: #ef4444 !important;
+  color: #f43f5e !important;
 }
 
 .text-down {
@@ -1763,6 +1785,6 @@ function getValClass(val) {
 }
 
 .text-neutral {
-  color: #64748b !important;
+  color: var(--dash-text-sub) !important;
 }
 </style>

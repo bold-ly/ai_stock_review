@@ -1,20 +1,27 @@
 """
 题材搜索API路由
 """
-from fastapi import APIRouter, HTTPException, Query
-from typing import Optional
+import logging
+from fastapi import APIRouter, Depends, Query, Request
+from api.dependencies import get_current_user
+from core.limiter import limiter
 from models.common import BaseResponse
 from services.theme_search_service import ThemeSearchService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 service = ThemeSearchService()
 
 
 @router.get("/search", response_model=BaseResponse)
+@limiter.limit("30/minute")
 async def search_theme_stocks(
+    request: Request,
     keyword: str = Query(..., description="搜索关键词，支持逗号分隔多关键词"),
     page: int = Query(1, ge=1, description="页码"),
     pageSize: int = Query(50, ge=1, le=200, description="每页条数"),
+    current_user: dict = Depends(get_current_user),
 ):
     """
     题材搜索 — 根据关键词搜索相关股票
@@ -37,13 +44,22 @@ async def search_theme_stocks(
             data=result,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"题材搜索失败: {str(e)}")
+        logger.error(f"题材搜索失败({keyword}): {e}", exc_info=True)
+        return BaseResponse(
+            success=False,
+            message=f"题材搜索失败: {str(e)}",
+            data={"items": [], "total": 0, "keyword": keyword, "cachedAt": ""},
+            errorCode="INTERNAL_ERROR",
+        )
 
 
 @router.get("/concept-suggest", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_concept_suggest(
+    request: Request,
     keyword: str = Query(..., description="输入片段"),
     limit: int = Query(10, ge=1, le=20, description="返回数量"),
+    current_user: dict = Depends(get_current_user),
 ):
     """
     概念板块自动补全 — 根据输入片段返回匹配的概念板块名称
@@ -59,12 +75,21 @@ async def get_concept_suggest(
             data=suggestions,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"概念补全失败: {str(e)}")
+        logger.error(f"概念补全失败({keyword}): {e}", exc_info=True)
+        return BaseResponse(
+            success=False,
+            message=f"概念补全失败: {str(e)}",
+            data=[],
+            errorCode="INTERNAL_ERROR",
+        )
 
 
 @router.get("/kpl-detail", response_model=BaseResponse)
+@limiter.limit("30/minute")
 async def get_kpl_theme_detail(
+    request: Request,
     keyword: str = Query(..., description="题材关键词"),
+    current_user: dict = Depends(get_current_user),
 ):
     """
     KPL题材库详情 — 根据题材名称获取弹窗详情数据
@@ -78,6 +103,7 @@ async def get_kpl_theme_detail(
                 success=True,
                 message=f"未找到'{keyword}'相关题材",
                 data=None,
+                errorCode="NO_DATA",
             )
         return BaseResponse(
             success=True,
@@ -85,4 +111,10 @@ async def get_kpl_theme_detail(
             data=result,
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取KPL题材详情失败: {str(e)}")
+        logger.error(f"获取KPL题材详情失败({keyword}): {e}", exc_info=True)
+        return BaseResponse(
+            success=False,
+            message=f"获取KPL题材详情失败: {str(e)}",
+            data=None,
+            errorCode="INTERNAL_ERROR",
+        )

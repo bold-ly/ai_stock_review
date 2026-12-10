@@ -129,7 +129,45 @@ export function autoAssignLayerIndex(nodes) {
  * 
  * @returns {Object} ECharts option 配置对象
  */
+/** 判断当前是否为科技深色主题 */
+function getThemePalette() {
+  const isDark =
+    typeof document !== 'undefined' &&
+    (document.documentElement.classList.contains('dark') ||
+      document.documentElement.getAttribute('data-theme') === 'tech')
+  return isDark
+    ? {
+        isDark: true,
+        nodeBg: 'rgba(13, 19, 36, 0.92)',
+        nodeSelectedBg: 'rgba(30, 41, 59, 0.96)',
+        textPrimary: '#f1f5f9',
+        textSub: '#94a3b8',
+        edgeLabelBg: 'rgba(13, 19, 36, 0.9)',
+        edgeLabelBorder: 'rgba(56, 189, 248, 0.25)',
+        tooltipBg: 'rgba(13, 19, 36, 0.96)',
+        tooltipBorder: 'rgba(56, 189, 248, 0.35)',
+        upBg: 'rgba(244, 63, 94, 0.18)',
+        downBg: 'rgba(16, 185, 129, 0.18)',
+        flatBg: 'rgba(148, 163, 184, 0.16)'
+      }
+    : {
+        isDark: false,
+        nodeBg: '#ffffff',
+        nodeSelectedBg: '#fdf6ec',
+        textPrimary: '#303133',
+        textSub: '#909399',
+        edgeLabelBg: 'rgba(255,255,255,0.9)',
+        edgeLabelBorder: '#e4e7ed',
+        tooltipBg: 'rgba(255,255,255,0.96)',
+        tooltipBorder: '#e4e7ed',
+        upBg: '#fef0f0',
+        downBg: '#f0f9eb',
+        flatBg: '#f4f4f5'
+      }
+}
+
 export function buildChainGraphOption(data, config = {}) {
+  const palette = getThemePalette()
   const {
     layoutMode = 'tree',
     showPrice = true,
@@ -154,7 +192,8 @@ export function buildChainGraphOption(data, config = {}) {
       showPrice,
       changeColor,
       changeSign,
-      fontSize: sizeCfg.fontSize
+      fontSize: sizeCfg.fontSize,
+      palette
     })
 
     // 树形布局：使用预计算坐标；力导向：不设置 x,y
@@ -169,7 +208,7 @@ export function buildChainGraphOption(data, config = {}) {
       value: [node.x, node.y], // 保留坐标供 tooltip 使用
       symbol: 'roundRect',
       symbolSize: [nodeW, nodeH],
-      itemStyle: buildNodeStyle(node, { isSelected, levelColor }),
+      itemStyle: buildNodeStyle(node, { isSelected, levelColor, palette }),
       label: {
         show: true,
         formatter: labelRich.formatter,
@@ -206,11 +245,11 @@ export function buildChainGraphOption(data, config = {}) {
         show: true,
         formatter: link.relation,
         fontSize: 10,
-        color: '#909399',
-        backgroundColor: 'rgba(255,255,255,0.9)',
+        color: palette.textSub,
+        backgroundColor: palette.edgeLabelBg,
         padding: [2, 5],
         borderRadius: 3,
-        borderColor: '#e4e7ed',
+        borderColor: palette.edgeLabelBorder,
         borderWidth: 0.5
       },
       symbol: ['none', 'arrow'],
@@ -227,7 +266,7 @@ export function buildChainGraphOption(data, config = {}) {
   // 3. 构建完整 Option
   return {
     backgroundColor: 'transparent',
-    tooltip: buildTooltipConfig(),
+    tooltip: buildTooltipConfig(palette),
     animationDuration: layoutMode === 'force' ? 1500 : 800,
     animationEasingUpdate: 'quinticInOut',
     series: [{
@@ -291,9 +330,9 @@ export function buildChainGraphOption(data, config = {}) {
 /**
  * 构建节点样式
  */
-function buildNodeStyle(node, { isSelected, levelColor }) {
+function buildNodeStyle(node, { isSelected, levelColor, palette }) {
   return {
-    color: isSelected ? '#fdf6ec' : '#ffffff',
+    color: isSelected ? palette.nodeSelectedBg : palette.nodeBg,
     borderColor: isSelected ? CHAIN_COLORS.selected : levelColor,
     borderWidth: isSelected ? 3 : 2,
     borderRadius: 6,
@@ -309,8 +348,8 @@ function buildNodeStyle(node, { isSelected, levelColor }) {
 /**
  * 构建节点富文本标签
  */
-function buildNodeLabel(node, { isSelected, showPrice, changeColor, changeSign, fontSize }) {
-  const nameColor = isSelected ? CHAIN_COLORS.selected : '#303133'
+function buildNodeLabel(node, { isSelected, showPrice, changeColor, changeSign, fontSize, palette }) {
+  const nameColor = isSelected ? CHAIN_COLORS.selected : palette.textPrimary
 
   const rich = {
     name: {
@@ -322,7 +361,7 @@ function buildNodeLabel(node, { isSelected, showPrice, changeColor, changeSign, 
     },
     stocks: {
       fontSize: fontSize - 2,
-      color: '#909399',
+      color: palette.textSub,
       padding: [0, 0, 2, 0],
       align: 'center',
       width: 100,
@@ -333,8 +372,8 @@ function buildNodeLabel(node, { isSelected, showPrice, changeColor, changeSign, 
       fontWeight: 'bold',
       color: changeColor,
       backgroundColor: node.changePct > 0
-        ? '#fef0f0'
-        : (node.changePct < 0 ? '#f0f9eb' : '#f4f4f5'),
+        ? palette.upBg
+        : (node.changePct < 0 ? palette.downBg : palette.flatBg),
       padding: [2, 6],
       borderRadius: 3,
       align: 'center'
@@ -351,28 +390,28 @@ function buildNodeLabel(node, { isSelected, showPrice, changeColor, changeSign, 
 /**
  * 构建 Tooltip 配置
  */
-function buildTooltipConfig() {
+function buildTooltipConfig(palette) {
   return {
     trigger: 'item',
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderColor: '#e4e7ed',
+    backgroundColor: palette.tooltipBg,
+    borderColor: palette.tooltipBorder,
     borderWidth: 1,
     padding: [12, 16],
     textStyle: {
-      color: '#303133',
+      color: palette.textPrimary,
       fontSize: 12
     },
     extraCssText: `
-      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
       border-radius: 8px;
       backdrop-filter: blur(4px);
     `,
     formatter: (params) => {
       if (params.dataType === 'node') {
-        return formatNodeTooltip(params.data.raw)
+        return formatNodeTooltip(params.data.raw, palette)
       }
       if (params.dataType === 'edge') {
-        return formatEdgeTooltip(params.data)
+        return formatEdgeTooltip(params.data, palette)
       }
       return ''
     }
@@ -382,7 +421,7 @@ function buildTooltipConfig() {
 /**
  * 节点 Tooltip 格式化
  */
-function formatNodeTooltip(node) {
+function formatNodeTooltip(node, palette) {
   if (!node) return ''
   const color = getChangeColor(node.changePct)
   const sign = node.changePct > 0 ? '+' : ''
@@ -394,15 +433,15 @@ function formatNodeTooltip(node) {
 
   return `
     <div style="min-width:180px;">
-      <div style="font-weight:600;font-size:14px;margin-bottom:6px;color:#303133;">
+      <div style="font-weight:600;font-size:14px;margin-bottom:6px;color:${palette.textPrimary};">
         ${node.name}
-        <span style="font-size:11px;color:#909399;margin-left:6px;">(${levelText})</span>
+        <span style="font-size:11px;color:${palette.textSub};margin-left:6px;">(${levelText})</span>
       </div>
-      <div style="color:#606266;font-size:12px;margin-bottom:4px;">
+      <div style="color:${palette.textSub};font-size:12px;margin-bottom:4px;">
         关联个股: ${node.stocks || '—'}
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
-        <span style="font-size:12px;color:#909399;">板块涨跌</span>
+        <span style="font-size:12px;color:${palette.textSub};">板块涨跌</span>
         <span style="font-weight:600;color:${color};font-size:14px;">
           ${sign}${(node.changePct || 0).toFixed(2)}%
         </span>
@@ -414,9 +453,9 @@ function formatNodeTooltip(node) {
 /**
  * 连线 Tooltip 格式化
  */
-function formatEdgeTooltip(edge) {
+function formatEdgeTooltip(edge, palette) {
   return `
-    <div style="font-size:12px;color:#606266;">
+    <div style="font-size:12px;color:${palette.textSub};">
       关系: <span style="font-weight:600;color:#409eff;">${edge.value}</span>
     </div>
   `

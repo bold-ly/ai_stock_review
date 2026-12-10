@@ -789,9 +789,10 @@ const handleResize = () => {
       }
       
       &.x-axis {
-        bottom: 10px;
-        left: 50%;
-        transform: translateX(-50%);
+        position: static;
+        text-align: center;
+        margin-top: 6px;
+        transform: none;
       }
     }
   }

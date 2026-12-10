@@ -286,10 +286,34 @@ const isMenuLocked = (path) => {
   color: var(--sidebar-active-color);
 }
 
+.sidebar-el-menu :deep(.el-menu-item:hover .menu-nav-icon),
+.sidebar-el-menu :deep(.el-sub-menu__title:hover .menu-nav-icon) {
+  transform: scale(1.1) translateY(-0.5px);
+}
+
+.sidebar-el-menu :deep(.el-menu-item:hover .duotone-fill),
+.sidebar-el-menu :deep(.el-sub-menu__title:hover .duotone-fill) {
+  opacity: 0.28;
+}
+
+.sidebar-el-menu :deep(.el-menu-item.is-active),
+.sidebar-el-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  color: var(--sidebar-active-color);
+}
+
 .sidebar-el-menu :deep(.el-menu-item.is-active) {
   background: var(--sidebar-active-bg);
-  color: var(--sidebar-active-color);
   font-weight: 700;
+}
+
+.sidebar-el-menu :deep(.el-menu-item.is-active .menu-nav-icon),
+.sidebar-el-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title .menu-nav-icon) {
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.35));
+}
+
+.sidebar-el-menu :deep(.el-menu-item.is-active .duotone-fill),
+.sidebar-el-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title .duotone-fill) {
+  opacity: 0.34;
 }
 
 /* Collapsed state adjustments */

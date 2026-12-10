@@ -255,23 +255,93 @@ class StockWorkbenchService:
 
         end_d = date.today()
         start_d = end_d - timedelta(days=420 if clean_period == "day" else 1400)
-        daily_raw = await sh_index_service._fetch_stock_kline_external(
-            clean_code,
-            start_d.strftime("%Y%m%d"),
-            end_d.strftime("%Y%m%d"),
-        )
-        daily_rows = [
-            {
-                "date": str(r.get("date", ""))[:10],
-                "open": _to_float(r.get("open")),
-                "high": _to_float(r.get("high")),
-                "low": _to_float(r.get("low")),
-                "close": _to_float(r.get("close")),
-                "volume": _to_float(r.get("volume")),
-            }
-            for r in (daily_raw or [])
-            if r.get("date")
-        ]
+        daily_rows = []
+        try:
+            if self.db and self.db.pool:
+                async with self.db.pool.acquire() as conn:
+                    async with conn.cursor() as cur:
+                        await cur.execute(
+                            "SELECT trade_date, open_price, high_price, low_price, close_price, volume, amount "
+                            "FROM stock_kline_daily "
+                            "WHERE code = %s AND trade_date >= %s AND trade_date <= %s "
+                            "ORDER BY trade_date ASC",
+                            (clean_code, start_d, end_d),
+                        )
+                        for td, op, hi, lo, cl, vol, amt in await cur.fetchall():
+                            daily_rows.append({
+                                "date": td.strftime("%Y-%m-%d") if hasattr(td, "strftime") else str(td)[:10],
+                                "open": _to_float(op),
+                                "high": _to_float(hi),
+                                "low": _to_float(lo),
+                                "close": _to_float(cl),
+                                "volume": _to_float(vol),
+                                "amount": _to_float(amt),
+                            })
+                if daily_rows:
+                    sh_index_service._normalize_stock_kline_volumes(daily_rows)
+        except Exception as e:
+            logger.warning(f"本地查询 stock_kline_daily 失败({clean_code}): {e}")
+
+        if len(daily_rows) < 30:
+            daily_raw = await sh_index_service._fetch_stock_kline_external(
+                clean_code,
+                start_d.strftime("%Y%m%d"),
+                end_d.strftime("%Y%m%d"),
+            )
+            daily_rows = [
+                {
+                    "date": str(r.get("date", ""))[:10],
+                    "open": _to_float(r.get("open")),
+                    "high": _to_float(r.get("high")),
+                    "low": _to_float(r.get("low")),
+                    "close": _to_float(r.get("close")),
+                    "volume": _to_float(r.get("volume")),
+                }
+                for r in (daily_raw or [])
+                if r.get("date")
+            ]
+        else:
+            # 计算最近应有交易日（工作日 15:05 后应包含今日，盘中/盘前及周末回溯至上一工作日）
+            now_dt = datetime.now()
+            exp_d = end_d
+            if exp_d.weekday() >= 5:
+                exp_d = exp_d - timedelta(days=exp_d.weekday() - 4)
+            elif now_dt.hour < 15 or (now_dt.hour == 15 and now_dt.minute < 5):
+                exp_d = exp_d - timedelta(days=3 if exp_d.weekday() == 0 else 1)
+
+            last_db_str = daily_rows[-1]["date"]
+            if last_db_str < exp_d.strftime("%Y-%m-%d"):
+                try:
+                    last_dt = datetime.strptime(last_db_str, "%Y-%m-%d").date()
+                    inc_start = (last_dt + timedelta(days=1)).strftime("%Y%m%d")
+                    extra_raw = await asyncio.wait_for(
+                        sh_index_service._fetch_stock_kline_external(
+                            clean_code, inc_start, end_d.strftime("%Y%m%d")
+                        ),
+                        timeout=6.0,
+                    )
+                    if extra_raw:
+                        by_date = {r["date"]: r for r in daily_rows}
+                        to_save = []
+                        for r in extra_raw:
+                            d_str = str(r.get("date", ""))[:10]
+                            if not d_str or d_str <= last_db_str:
+                                continue
+                            row_obj = {
+                                "date": d_str,
+                                "open": _to_float(r.get("open")),
+                                "high": _to_float(r.get("high")),
+                                "low": _to_float(r.get("low")),
+                                "close": _to_float(r.get("close")),
+                                "volume": _to_float(r.get("volume")),
+                            }
+                            by_date[d_str] = row_obj
+                            to_save.append(r)
+                        daily_rows = [by_date[k] for k in sorted(by_date.keys())]
+                        if to_save and self.db:
+                            await self.db.save_stock_kline_daily_batch(clean_code, to_save)
+                except Exception as e:
+                    logger.debug(f"增量补拉最新K线跳过({clean_code}): {e}")
 
         series = _aggregate_kline(daily_rows, clean_period)
         series = series[-250:] if len(series) > 250 else series

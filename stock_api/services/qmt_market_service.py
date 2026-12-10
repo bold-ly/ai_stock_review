@@ -223,7 +223,8 @@ class QMTMarketService:
                 high_price = tick.get('high', 0)
                 amount = tick.get('amount', 0)
                 
-                if pre_close <= 0: continue
+                if pre_close <= 0 or last_price <= 0:
+                    continue
                 
                 try:
                     total_amount += float(amount or 0)
@@ -886,7 +887,8 @@ class QMTMarketService:
             for symbol, tick in full_ticks.items():
                 last_price = tick.get('lastPrice', 0)
                 pre_close = tick.get('lastClose', 0)
-                if pre_close <= 0: continue
+                if pre_close <= 0 or last_price <= 0:
+                    continue
                 
                 if (last_price - pre_close) / pre_close * 100 >= 9.9:
                     bid_price = tick.get('bidPrice', [0])

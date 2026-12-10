@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="tech">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>行业全景 · 跨市场热力 × 产业链纵深投研台（原型）</title>
+  <style>
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111a2e;
+      --bg-card-alt: #16223b;
+      --bg-hover: #1d2c4d;
+      --border-color: rgba(56, 189, 248, 0.18);
+      --border-strong: rgba(56, 189, 248, 0.48);
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.16);
+      --rise: #f43f5e;
+      --rise-bg: rgba(244, 63, 94, 0.18);
+      --rise-border: rgba(244, 63, 94, 0.42);
+      --fall: #10b981;
+      --fall-bg: rgba(16, 185, 129, 0.18);
+      --fall-border: rgba(16, 185, 129, 0.42);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --purple: #a78bfa;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+    html[data-theme="simple"] {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-card-alt: #f8fafc;
+      --bg-hover: #eff6ff;
+      --border-color: #e2e8f0;
+      --border-strong: #2563eb;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --accent: #2563eb;
+      --accent-glow: rgba(37, 99, 235, 0.1);
+      --rise: #e11d48;
+      --rise-bg: rgba(225, 29, 72, 0.1);
+      --rise-border: rgba(225, 29, 72, 0.35);
+      --fall: #059669;
+      --fall-bg: rgba(5, 150, 105, 0.1);
+      --fall-border: rgba(5, 150, 105, 0.35);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --purple: #7c3aed;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .app-shell {
+      max-width: 1700px;
+      margin: 0 auto;
+      padding: 16px 22px 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .badge {
+      background: linear-gradient(135deg, var(--accent), var(--purple));
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; }
+    .brand p { font-size: 12px; color: var(--text-secondary); }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-box {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      width: 210px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    .btn {
+      border: 1px solid var(--border-color);
+      background: var(--bg-card-alt);
+      color: var(--text-primary);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { opacity: 0.9; color: #fff; }
+
+    /* ── Cross-Market Panorama Matrix (Images 2 & 3) ────────── */
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .panel-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .panel-sub { font-size: 12px; color: var(--text-secondary); }
+
+    .market-band {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .market-band-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .market-stats { display: flex; gap: 10px; font-weight: 600; }
+    .rise-txt { color: var(--rise); }
+    .fall-txt { color: var(--fall); }
+
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+      gap: 8px;
+    }
+    .sector-tile {
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .sector-tile.up { background: var(--rise-bg); border-color: var(--rise-border); }
+    .sector-tile.down { background: var(--fall-bg); border-color: var(--fall-border); }
+    .sector-tile:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .sector-tile.active {
+      outline: 2px solid var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+    .tile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .tile-bot {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* ── Deep Research Workbench ────────────────────────────── */
+    .workbench {
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) { .workbench { grid-template-columns: 1fr; } }
+
+    .tree-sidebar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 760px;
+      overflow-y: auto;
+    }
+    .tree-cat {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      padding: 6px 8px 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .tree-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.12s;
+    }
+    .tree-item:hover { background: var(--bg-hover); }
+    .tree-item.active { background: var(--accent-glow); color: var(--accent); border: 1px solid var(--border-strong); }
+
+    .research-main {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: var(--accent); color: #fff; }
+
+    .chain-pills {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chain-chip {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border-color);
+      background: var(--bg-card-alt);
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .chain-chip.active {
+      background: var(--accent-glow);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .trend-split {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 1180px) { .trend-split { grid-template-columns: 1fr; } }
+
+    .chart-box {
+      position: relative;
+      height: 250px;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .svg-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 11px;
+      display: none;
+      box-shadow: var(--shadow);
+      z-index: 10;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      max-height: 250px;
+      overflow-y: auto;
+    }
+    .table-wrap.tall { max-height: 360px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-color);
+      text-align: right;
+    }
+    th {
+      background: var(--bg-card-alt);
+      color: var(--text-secondary);
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      cursor: pointer;
+    }
+    th:hover { color: var(--accent); }
+    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { text-align: left; }
+    tbody tr:hover td { background: var(--bg-hover); }
+    .stock-link { color: var(--accent); font-weight: 700; cursor: pointer; }
+    .stock-link:hover { text-decoration: underline; }
+    .pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent-glow);
+      color: var(--accent);
+    }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); }
+
+    /* ── Quick Stock Modal ──────────────────────────────────── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.52);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 99;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 500px;
+      max-width: 92vw;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .kv-box {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .kv-box label { display: block; font-size: 11px; color: var(--text-secondary); }
+    .kv-box strong { font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="badge">PROTOTYPE · 行业全景</div>
+        <div>
+          <h1>行业全景 · 跨市场热力联动 × 行业纵深投研台</h1>
+          <p>集成 A/美/港跨市场热力矩阵与子板块拆解、行业指数/大宗商品趋势、关联上市公司 PE/PB/市值/周月涨幅及主力资金流</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <input class="search-box" id="sectorSearchInput" placeholder="搜索板块或标的（如 PCB / 钢铁）..." />
+        <button class="btn" id="themeBtn">🌙 切换简约浅色</button>
+        <button class="btn primary" id="resetBtn">↻ 刷新全景</button>
+      </div>
+    </header>
+
+    <!-- 上半区：跨市场行业热力矩阵（竞品图2-3核心能力 + 系统主力资金流） -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">
+            跨市场行业热力矩阵（A股 / 美股 / 港股）
+            <span class="pill" id="activeMatchBadge">已联动高亮：PCB</span>
+          </div>
+          <div class="panel-sub">点击任意板块卡片，自动高亮三地同名/映射板块，并在下方展开「纵深走势 + 子板块拆解 + 关联上市公司估值」</div>
+        </div>
+        <div class="panel-sub">行情同步 17:41:14 · 已覆盖 A股 20 / 美股 16 / 港股 16 核心行业</div>
+      </div>
+
+      <div class="market-band">
+        <div class="market-band-head">
+          <span>🇨🇳 A股核心行业（含主力净流入）</span>
+          <div class="market-stats" id="aStats"></div>
+        </div>
+        <div class="tile-grid" id="aGrid"></div>
+      </div>
+
+      <div class="market-band">
+        <div class="market-band-head">
+          <span>🇺🇸 美股映射行业</span>
+          <div class="market-stats" id="usStats"></div>
+        </div>
+        <div class="tile-grid" id="usGrid"></div>
+      </div>
+
+      <div class="market-band">
+        <div class="market-band-head">
+          <span>🇭🇰 港股映射行业</span>
+          <div class="market-stats" id="hkStats"></div>
+        </div>
+        <div class="tile-grid" id="hkGrid"></div>
+      </div>
+    </section>
+
+    <!-- 下半区：左树右纵深投研区 -->
+    <section class="workbench">
+      <!-- 左侧行业分类树 -->
+      <aside class="tree-sidebar" id="treeSidebar"></aside>
+
+      <!-- 右侧纵深内容区 -->
+      <div class="research-main">
+        <!-- 走势与每日明细（智能双曲线） -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">
+                <span id="detailTitle">PCB · 电子信息行业纵深走势</span>
+                <span class="pill warn" id="commodityBadge" style="display:none;">支持商品期货参考</span>
+              </div>
+              <div class="panel-sub" id="detailSub">融合板块指数走势、系统主力资金流与细分板块拆解</div>
+            </div>
+            <div class="seg-group" id="curveModeTabs">
+              <button class="seg-btn active" data-mode="index">板块指数 + 主力资金</button>
+              <button class="seg-btn" data-mode="commodity" id="commodityTabBtn">大宗商品期货参考</button>
+            </div>
+          </div>
+
+          <!-- 系统三段式产业链 & 竞品子板块切换 -->
+          <div class="chain-pills" id="subSectorPills"></div>
+
+          <div class="trend-split">
+            <div class="chart-box" id="trendChartBox">
+              <svg id="trendSvg" width="100%" height="100%"></svg>
+              <div class="svg-tooltip" id="trendTooltip"></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead id="histHead"></thead>
+                <tbody id="histBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 关联上市公司 -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">关联上市公司与估值涨幅明细（<span id="stockCountText">0</span> 只）</div>
+              <div class="panel-sub">展示 PE(TTM) / PB(MRQ) / 流通市值(亿) / 近一周% / 近一月% / 所属细分与主力净流入（点击代码/名称可查看速览）</div>
+            </div>
+          </div>
+          <div class="table-wrap tall">
+            <table>
+              <thead id="stockHead"></thead>
+              <tbody id="stockBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 标的速览弹窗 -->
+  <div class="modal-backdrop" id="stockModalBackdrop">
+    <div class="modal">
+      <div class="panel-head" style="padding-bottom:8px;">
+        <div>
+          <h3 id="modalStockTitle" style="font-size:16px;">--</h3>
+          <p id="modalStockSub" style="font-size:12px;color:var(--text-secondary);">--</p>
+        </div>
+        <button class="btn" id="closeModalBtn">关闭</button>
+      </div>
+      <div class="kv-grid" id="modalKvGrid"></div>
+    </div>
+  </div>
+
+  <script>
+    const A_SECTORS = [
+      { id:"PCB", name:"PCB", match:"PCB", pct:4.11, flow:"+18.4亿", cat:"电子科技" },
+      { id:"CPO", name:"CPO光模块", match:"CPO", pct:3.58, flow:"+24.1亿", cat:"电子科技" },
+      { id:"SEMI", name:"半导体", match:"半导体", pct:4.78, flow:"+42.6亿", cat:"电子科技" },
+      { id:"MEM", name:"存储芯片", match:"存储", pct:4.15, flow:"+15.8亿", cat:"电子科技" },
+      { id:"ROBOT", name:"机器人", match:"机器人", pct:6.19, flow:"+36.9亿", cat:"高端制造" },
+      { id:"STEEL", name:"钢铁", match:"钢铁", pct:1.42, flow:"+4.3亿", cat:"能源资源" },
+      { id:"GOLD", name:"黄金", match:"黄金", pct:4.42, flow:"+12.7亿", cat:"能源资源" },
+      { id:"LITH", name:"锂电池", match:"锂电池", pct:2.82, flow:"+9.5亿", cat:"高端制造" },
+      { id:"OIL", name:"石油", match:"石油", pct:1.58, flow:"+3.1亿", cat:"能源资源" },
+      { id:"GRID", name:"电网设备", match:"电网", pct:3.19, flow:"+11.2亿", cat:"高端制造" },
+      { id:"AUTO", name:"无人驾驶", match:"无人驾驶", pct:3.67, flow:"+14.0亿", cat:"高端制造" },
+      { id:"PHARMA", name:"创新药", match:"创新药", pct:3.00, flow:"+8.6亿", cat:"医药消费" },
+      { id:"BANK", name:"银行", match:"银行", pct:-0.25, flow:"-6.4亿", cat:"金融地产" },
+      { id:"BROKER", name:"证券", match:"证券", pct:1.52, flow:"+7.8亿", cat:"金融地产" },
+      { id:"CLOUD", name:"云计算", match:"云计算", pct:2.77, flow:"+10.3亿", cat:"电子科技" },
+      { id:"MIL", name:"军工", match:"军工", pct:4.52, flow:"+19.1亿", cat:"高端制造" }
+    ];
+
+    const US_SECTORS = [
+      { name:"PCB/电子元件", match:"PCB", pct:-4.54 },
+      { name:"CPO", match:"CPO", pct:-5.02 },
+      { name:"半导体", match:"半导体", pct:-4.51 },
+      { name:"存储", match:"存储", pct:-6.67 },
+      { name:"机器人", match:"机器人", pct:-3.33 },
+      { name:"有色/钢铁", match:"钢铁", pct:-1.44 },
+      { name:"黄金", match:"黄金", pct:-1.00 },
+      { name:"锂电池", match:"锂电池", pct:-5.14 },
+      { name:"石油", match:"石油", pct:-1.47 },
+      { name:"电网", match:"电网", pct:-5.13 },
+      { name:"无人驾驶", match:"无人驾驶", pct:-2.01 },
+      { name:"生物医药", match:"创新药", pct:-2.01 },
+      { name:"银行", match:"银行", pct:-0.93 },
+      { name:"云计算", match:"云计算", pct:-1.02 },
+      { name:"军工", match:"军工", pct:-1.89 }
+    ];
+
+    const HK_SECTORS = [
+      { name:"电子设备与元件", match:"PCB", pct:3.13 },
+      { name:"半导体", match:"半导体", pct:2.41 },
+      { name:"数据中心/CPO", match:"CPO", pct:0.48 },
+      { name:"机器人", match:"机器人", pct:1.65 },
+      { name:"有色/钢铁", match:"钢铁", pct:2.58 },
+      { name:"黄金", match:"黄金", pct:2.46 },
+      { name:"锂电池", match:"锂电池", pct:0.98 },
+      { name:"石油", match:"石油", pct:2.00 },
+      { name:"电网", match:"电网", pct:1.47 },
+      { name:"无人驾驶", match:"无人驾驶", pct:-0.03 },
+      { name:"创新药", match:"创新药", pct:1.61 },
+      { name:"银行", match:"银行", pct:-0.23 },
+      { name:"金融", match:"证券", pct:0.20 },
+      { name:"云计算", match:"云计算", pct:1.53 },
+      { name:"军工", match:"军工", pct:1.04 }
+    ];
+
+    const SECTOR_DETAILS = {
+      PCB: {
+        title: "PCB · 印制电路板行业纵深",
+        hasCommodity: false,
+        commodityName: "",
+        subSectors: [
+          { name:"全部", pct:4.11 }, { name:"PCB设备", pct:4.76 }, { name:"PCB化学品", pct:4.18 },
+          { name:"PTFE", pct:4.11 }, { name:"PCB覆铜板", pct:4.06 }, { name:"服务器PCB", pct:2.58 }
+        ],
+        history: [
+          { date:"2026-12-08", idx:2846.20, chg:112.40, pct:4.11, flow:18.4 },
+          { date:"2026-12-07", idx:2733.80, chg:-34.10, pct:-1.23, flow:-4.2 },
+          { date:"2026-12-04", idx:2767.90, chg:-48.50, pct:-1.72, flow:-6.8 },
+          { date:"2026-12-03", idx:2816.40, chg:62.30, pct:2.26, flow:9.5 },
+          { date:"2026-12-02", idx:2754.10, chg:41.20, pct:1.52, flow:7.1 },
+          { date:"2026-12-01", idx:2712.90, chg:29.80, pct:1.11, flow:5.4 },
+          { date:"2026-11-30", idx:2683.10, chg:88.60, pct:3.41, flow:14.2 },
+          { date:"2026-11-27", idx:2594.50, chg:104.20, pct:4.18, flow:19.6 }
+        ],
+        stocks: [
+          { code:"688456", name:"有研粉材", sub:"PCB化学品", stage:"上游", price:44.80, pct:15.36, pe:58.20, pb:3.94, mv:46.40, w1:18.40, m1:31.20, flow:8620 },
+          { code:"300606", name:"金太阳",   sub:"PCB设备",   stage:"上游", price:29.15, pct:10.90, pe:62.45, pb:4.12, mv:38.20, w1:14.25, m1:22.80, flow:6150 },
+          { code:"002916", name:"深南电路", sub:"服务器PCB", stage:"中游", price:118.60, pct:6.84, pe:32.10, pb:5.40, mv:608.30, w1:9.12, m1:16.45, flow:24100 },
+          { code:"002463", name:"沪电股份", sub:"服务器PCB", stage:"中游", price:42.30, pct:5.92, pe:28.40, pb:6.15, mv:810.50, w1:8.40, m1:19.30, flow:31800 },
+          { code:"600183", name:"生益科技", sub:"PCB覆铜板", stage:"上游", price:24.85, pct:4.65, pe:29.80, pb:3.82, mv:582.10, w1:6.30, m1:11.20, flow:12400 },
+          { code:"688630", name:"芯碁微装", sub:"PCB设备",   stage:"上游", price:72.40, pct:7.83, pe:44.60, pb:4.75, mv:95.30, w1:11.10, m1:24.50, flow:5430 },
+          { code:"300476", name:"胜宏科技", sub:"服务器PCB", stage:"下游", price:48.90, pct:6.12, pe:34.20, pb:4.90, mv:421.80, w1:7.95, m1:18.10, flow:18900 }
+        ]
+      },
+      STEEL: {
+        title: "钢铁 · 螺纹钢与特钢行业纵深",
+        hasCommodity: true,
+        commodityName: "螺纹钢期货价格(元/吨)",
+        subSectors: [
+          { name:"全部", pct:1.42 }, { name:"普钢", pct:1.25 }, { name:"特钢", pct:2.18 }, { name:"铁矿石", pct:0.95 }
+        ],
+        history: [
+          { date:"2026-12-08", idx:1184.50, chg:16.60, pct:1.42, flow:4.3, comm:3024.00, commChg:-11.00, commPct:-0.36 },
+          { date:"2026-12-07", idx:1167.90, chg:-9.20, pct:-0.78, flow:-1.8, comm:3035.00, commChg:-24.00, commPct:-0.78 },
+          { date:"2026-12-04", idx:1177.10, chg:2.40,  pct:0.20, flow:0.9,  comm:3059.00, commChg:6.00,   commPct:0.20 },
+          { date:"2026-12-03", idx:1174.70, chg:0.00,  pct:0.00, flow:0.2,  comm:3053.00, commChg:0.00,   commPct:0.00 },
+          { date:"2026-12-02", idx:1174.70, chg:3.80,  pct:0.33, flow:1.5,  comm:3053.00, commChg:10.00,  commPct:0.33 },
+          { date:"2026-12-01", idx:1170.90, chg:-10.70,pct:-0.91,flow:-2.1, comm:3043.00, commChg:-28.00, commPct:-0.91 },
+          { date:"2026-11-30", idx:1181.60, chg:-0.80, pct:-0.07,flow:0.4,  comm:3071.00, commChg:-2.00,  commPct:-0.07 },
+          { date:"2026-11-27", idx:1182.40, chg:3.90,  pct:0.33, flow:1.1,  comm:3073.00, commChg:10.00,  commPct:0.33 }
+        ],
+        stocks: [
+          { code:"000709", name:"河钢股份", sub:"普钢", stage:"中游", price:2.24, pct:1.36, pe:21.65, pb:0.36, mv:189.14, w1:-2.14, m1:-6.63, flow:1420 },
+          { code:"000717", name:"中南股份", sub:"普钢", stage:"中游", price:2.58, pct:1.98, pe:null,  pb:0.67, mv:44.35,  w1:-1.61, m1:-9.41, flow:890 },
+          { code:"000778", name:"新兴铸管", sub:"特钢", stage:"下游", price:3.84, pct:2.40, pe:19.07, pb:0.50, mv:129.65, w1:-0.60, m1:-4.31, flow:2150 },
+          { code:"000932", name:"华菱钢铁", sub:"特钢", stage:"中游", price:4.62, pct:1.54, pe:65.06, pb:0.42, mv:228.19, w1:0.00,  m1:-2.06, flow:3210 },
+          { code:"600507", name:"方大特钢", sub:"特钢", stage:"上游", price:4.15, pct:1.22, pe:18.40, pb:0.89, mv:96.70,  w1:0.50,  m1:-1.40, flow:640 }
+        ]
+      },
+      GOLD: {
+        title: "黄金 · 贵金属资源行业纵深",
+        hasCommodity: true,
+        commodityName: "沪金主力期货(元/克)",
+        subSectors: [
+          { name:"全部", pct:4.42 }, { name:"黄金采选", pct:4.85 }, { name:"黄金冶炼", pct:3.90 }, { name:"黄金饰品", pct:2.64 }
+        ],
+        history: [
+          { date:"2026-12-08", idx:1964.10, chg:83.10, pct:4.42, flow:12.7, comm:618.40, commChg:14.20, commPct:2.35 },
+          { date:"2026-12-07", idx:1881.00, chg:21.40, pct:1.15, flow:4.6,  comm:604.20, commChg:5.10,  commPct:0.85 },
+          { date:"2026-12-04", idx:1859.60, chg:-12.80,pct:-0.68,flow:-2.1, comm:599.10, commChg:-3.40, commPct:-0.56 },
+          { date:"2026-12-03", idx:1872.40, chg:18.90, pct:1.02, flow:3.4,  comm:602.50, commChg:4.80,  commPct:0.80 },
+          { date:"2026-12-02", idx:1853.50, chg:9.40,  pct:0.51, flow:1.9,  comm:597.70, commChg:2.10,  commPct:0.35 }
+        ],
+        stocks: [
+          { code:"600547", name:"山东黄金", sub:"黄金采选", stage:"上游", price:28.40, pct:5.12, pe:34.20, pb:3.45, mv:1024.50, w1:7.80, m1:14.60, flow:14200 },
+          { code:"600489", name:"中金黄金", sub:"黄金采选", stage:"上游", price:14.65, pct:4.49, pe:21.80, pb:2.60, mv:710.20,  w1:6.40, m1:11.20, flow:9800 },
+          { code:"000975", name:"山金国际", sub:"黄金冶炼", stage:"中游", price:18.20, pct:4.88, pe:23.10, pb:4.10, mv:452.60,  w1:7.10, m1:15.30, flow:7650 }
+        ]
+      }
+    };
+
+    // 为其余行业生成一致的真实感默认明细
+    A_SECTORS.forEach(s => {
+      if (!SECTOR_DETAILS[s.id]) {
+        SECTOR_DETAILS[s.id] = {
+          title: `${s.name} · 行业纵深`,
+          hasCommodity: ["石油","锂电池"].includes(s.id),
+          commodityName: s.id === "石油" ? "布伦特原油(美元/桶)" : (s.id === "锂电池" ? "碳酸锂期货(元/吨)" : ""),
+          subSectors: [{ name:"全部", pct:s.pct }, { name:`${s.name}核心设备`, pct:+(s.pct*1.12).toFixed(2) }, { name:`${s.name}材料/应用`, pct:+(s.pct*0.86).toFixed(2) }],
+          history: [
+            { date:"2026-12-08", idx:1520.4, chg:+(1520.4*s.pct/100).toFixed(2), pct:s.pct, flow:parseFloat(s.flow), comm:76500, commChg:850, commPct:1.12 },
+            { date:"2026-12-07", idx:1460.2, chg:12.4, pct:0.86, flow:3.2, comm:75650, commChg:-420, commPct:-0.55 },
+            { date:"2026-12-04", idx:1447.8, chg:-18.1, pct:-1.23, flow:-4.1, comm:76070, commChg:310, commPct:0.41 },
+            { date:"2026-12-03", idx:1465.9, chg:22.0, pct:1.52, flow:6.4, comm:75760, commChg:520, commPct:0.69 },
+            { date:"2026-12-02", idx:1443.9, chg:9.5, pct:0.66, flow:2.8, comm:75240, commChg:-180, commPct:-0.24 }
+          ],
+          stocks: [
+            { code:"300750", name:`${s.name}龙头A`, sub:`${s.name}核心设备`, stage:"上游", price:64.20, pct:+(s.pct*1.45).toFixed(2), pe:28.50, pb:3.60, mv:420.50, w1:8.20, m1:16.40, flow:12400 },
+            { code:"603501", name:`${s.name}核心B`, sub:`${s.name}材料/应用`, stage:"中游", price:38.90, pct:+(s.pct*1.10).toFixed(2), pe:34.10, pb:2.95, mv:215.80, w1:5.40, m1:11.90, flow:7820 },
+            { code:"002475", name:`${s.name}应用C`, sub:`${s.name}材料/应用`, stage:"下游", price:22.15, pct:+(s.pct*0.80).toFixed(2), pe:24.80, pb:2.10, mv:148.30, w1:3.60, m1:8.40,  flow:4120 }
+          ]
+        };
+      }
+    });
+
+    let state = {
+      selectedId: "PCB",
+      selectedMatch: "PCB",
+      curveMode: "index", // 'index' | 'commodity'
+      subSector: "全部",
+      chainStage: "all",
+      search: "",
+      sortKey: "pct",
+      sortAsc: false
+    };
+
+    function renderMarketGrids() {
+      const q = state.search.trim().toLowerCase();
+      const filterFn = s => !q || s.name.toLowerCase().includes(q) || s.match.toLowerCase().includes(q);
+
+      const renderBand = (list, gridId, statsId, isA) => {
+        const filtered = list.filter(filterFn);
+        const up = filtered.filter(x => x.pct > 0).length;
+        const down = filtered.filter(x => x.pct < 0).length;
+        document.getElementById(statsId).innerHTML =
+          `<span>${filtered.length} 个</span><span class="rise-txt">涨 ${up}</span><span class="fall-txt">跌 ${down}</span>`;
+
+        document.getElementById(gridId).innerHTML = filtered.map(s => {
+          const isUp = s.pct >= 0;
+          const isMatch = s.match === state.selectedMatch;
+          return `
+            <div class="sector-tile ${isUp ? 'up' : 'down'} ${isMatch ? 'active' : ''}" data-match="${s.match}" data-id="${s.id || ''}">
+              <div class="tile-top">
+                <span>${s.name}</span>
+                <span class="${isUp ? 'rise-txt' : 'fall-txt'}">${isUp ? '+' : ''}${s.pct.toFixed(2)}%</span>
+              </div>
+              ${isA ? `<div class="tile-bot"><span>主力净流</span><span class="${s.flow.startsWith('+') ? 'rise-txt' : 'fall-txt'}">${s.flow}</span></div>` : ''}
+            </div>`;
+        }).join("");
+
+        document.getElementById(gridId).querySelectorAll(".sector-tile").forEach(el => {
+          el.addEventListener("click", () => {
+            const match = el.getAttribute("data-match");
+            const id = el.getAttribute("data-id");
+            state.selectedMatch = match;
+            state.selectedId = id || (A_SECTORS.find(a => a.match === match)?.id || "PCB");
+            state.subSector = "全部";
+            state.chainStage = "all";
+            state.curveMode = "index";
+            renderAll();
+          });
+        });
+      };
+
+      renderBand(A_SECTORS, "aGrid", "aStats", true);
+      renderBand(US_SECTORS, "usGrid", "usStats", false);
+      renderBand(HK_SECTORS, "hkGrid", "hkStats", false);
+      document.getElementById("activeMatchBadge").textContent = `已联动高亮：${state.selectedMatch}`;
+    }
+
+    function renderTree() {
+      const cats = [...new Set(A_SECTORS.map(s => s.cat))];
+      const sidebar = document.getElementById("treeSidebar");
+      sidebar.innerHTML = cats.map(c => `
+        <div class="tree-cat">${c}</div>
+        ${A_SECTORS.filter(s => s.cat === c).map(s => `
+          <div class="tree-item ${s.id === state.selectedId ? 'active' : ''}" data-id="${s.id}" data-match="${s.match}">
+            <span>${s.name}</span>
+            <span class="${s.pct >= 0 ? 'rise-txt' : 'fall-txt'}" style="font-size:12px;">${s.pct >= 0 ? '+' : ''}${s.pct.toFixed(2)}%</span>
+          </div>`).join("")}
+      `).join("");
+
+      sidebar.querySelectorAll(".tree-item").forEach(el => {
+        el.addEventListener("click", () => {
+          state.selectedId = el.getAttribute("data-id");
+          state.selectedMatch = el.getAttribute("data-match");
+          state.subSector = "全部";
+          state.chainStage = "all";
+          state.curveMode = "index";
+          renderAll();
+        });
+      });
+    }
+
+    function renderDeepWorkbench() {
+      const detail = SECTOR_DETAILS[state.selectedId] || SECTOR_DETAILS.PCB;
+      document.getElementById("detailTitle").textContent = detail.title;
+      document.getElementById("commodityBadge").style.display = detail.hasCommodity ? "inline-block" : "none";
+      const commBtn = document.getElementById("commodityTabBtn");
+      commBtn.style.display = detail.hasCommodity ? "inline-block" : "none";
+      if (!detail.hasCommodity) state.curveMode = "index";
+
+      document.querySelectorAll("#curveModeTabs .seg-btn").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-mode") === state.curveMode);
+      });
+
+      // Sub-sector pills (Competitor Image 3)
+      const pillsEl = document.getElementById("subSectorPills");
+      pillsEl.innerHTML = `<span style="font-size:12px;color:var(--text-secondary);font-weight:700;">子板块/细分：</span>` +
+        detail.subSectors.map(sub => `
+          <button class="chain-chip ${state.subSector === sub.name ? 'active' : ''}" data-sub="${sub.name}">
+            ${sub.name} <span class="${sub.pct >= 0 ? 'rise-txt' : 'fall-txt'}">${sub.pct >= 0 ? '+' : ''}${sub.pct.toFixed(2)}%</span>
+          </button>`).join("");
+      pillsEl.querySelectorAll(".chain-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.subSector = btn.getAttribute("data-sub");
+          renderDeepWorkbench();
+        });
+      });
+
+      // History Table
+      const isComm = state.curveMode === "commodity" && detail.hasCommodity;
+      document.getElementById("histHead").innerHTML = `<tr>
+        <th>日期</th>
+        <th>${isComm ? detail.commodityName : '板块指数'}</th>
+        <th>涨跌</th>
+        <th>涨跌幅%</th>
+        <th>主力净流入</th>
+      </tr>`;
+      document.getElementById("histBody").innerHTML = detail.history.map(h => {
+        const val = isComm ? h.comm.toFixed(2) : h.idx.toFixed(2);
+        const chg = isComm ? h.commChg : h.chg;
+        const pct = isComm ? h.commPct : h.pct;
+        return `<tr>
+          <td>${h.date}</td>
+          <td><strong>${val}</strong></td>
+          <td class="${chg >= 0 ? 'rise-txt' : 'fall-txt'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}</td>
+          <td class="${pct >= 0 ? 'rise-txt' : 'fall-txt'}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</td>
+          <td class="${h.flow >= 0 ? 'rise-txt' : 'fall-txt'}">${h.flow >= 0 ? '+' : ''}${h.flow.toFixed(1)}亿</td>
+        </tr>`;
+      }).join("");
+
+      // SVG Chart
+      renderTrendSvg(detail, isComm);
+
+      // Associated Stocks Table
+      let stocks = detail.stocks.filter(s =>
+        state.subSector === "全部" || s.sub === state.subSector
+      );
+      stocks.sort((a, b) => {
+        const va = a[state.sortKey] ?? -999999;
+        const vb = b[state.sortKey] ?? -999999;
+        return state.sortAsc ? va - vb : vb - va;
+      });
+      document.getElementById("stockCountText").textContent = stocks.length;
+
+      const cols = [
+        { k: "idx", l: "序号" }, { k: "code", l: "证券代码" }, { k: "name", l: "证券简称" },
+        { k: "sub", l: "所属细分" }, { k: "price", l: "最新价" },
+        { k: "pct", l: "今日涨跌%" }, { k: "pe", l: "PE(TTM)" }, { k: "pb", l: "PB(MRQ)" },
+        { k: "mv", l: "流通市值(亿)" }, { k: "w1", l: "近一周%" }, { k: "m1", l: "近一月%" }, { k: "flow", l: "主力净流(万)" }
+      ];
+      document.getElementById("stockHead").innerHTML = `<tr>${cols.map(c => {
+        const arrow = state.sortKey === c.k ? (state.sortAsc ? " ↑" : " ↓") : "";
+        return `<th data-k="${c.k}">${c.l}${arrow}</th>`;
+      }).join("")}</tr>`;
+      document.getElementById("stockHead").querySelectorAll("th").forEach(th => {
+        th.addEventListener("click", () => {
+          const k = th.getAttribute("data-k");
+          if (["idx","code","name","sub"].includes(k)) return;
+          if (state.sortKey === k) state.sortAsc = !state.sortAsc;
+          else { state.sortKey = k; state.sortAsc = false; }
+          renderDeepWorkbench();
+        });
+      });
+
+      document.getElementById("stockBody").innerHTML = stocks.map((s, i) => `
+        <tr data-code="${s.code}">
+          <td>${i + 1}</td>
+          <td><span class="stock-link">${s.code}</span></td>
+          <td><span class="stock-link">${s.name}</span></td>
+          <td><span class="pill">${s.sub}</span></td>
+          <td>${s.price.toFixed(2)}</td>
+          <td class="${s.pct >= 0 ? 'rise-txt' : 'fall-txt'}" style="font-weight:700">${s.pct >= 0 ? '+' : ''}${s.pct.toFixed(2)}%</td>
+          <td>${s.pe !== null ? s.pe.toFixed(2) : '--'}</td>
+          <td>${s.pb !== null ? s.pb.toFixed(2) : '--'}</td>
+          <td>${s.mv.toFixed(2)}</td>
+          <td class="${s.w1 >= 0 ? 'rise-txt' : 'fall-txt'}">${s.w1 >= 0 ? '+' : ''}${s.w1.toFixed(2)}%</td>
+          <td class="${s.m1 >= 0 ? 'rise-txt' : 'fall-txt'}">${s.m1 >= 0 ? '+' : ''}${s.m1.toFixed(2)}%</td>
+          <td class="${s.flow >= 0 ? 'rise-txt' : 'fall-txt'}">${s.flow >= 0 ? '+' : ''}${s.flow}</td>
+        </tr>`).join("");
+
+      document.getElementById("stockBody").querySelectorAll("tr").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const code = tr.getAttribute("data-code");
+          const s = detail.stocks.find(x => x.code === code);
+          if (!s) return;
+          document.getElementById("modalStockTitle").textContent = `${s.name} (${s.code})`;
+          document.getElementById("modalStockSub").textContent = `${detail.title} · ${s.sub}`;
+          const kvs = [
+            ["最新价", s.price.toFixed(2)], ["今日涨跌", `${s.pct >= 0 ? '+' : ''}${s.pct.toFixed(2)}%`],
+            ["主力净流入", `${s.flow >= 0 ? '+' : ''}${s.flow}万`], ["PE(TTM)", s.pe !== null ? s.pe.toFixed(2) : "--"],
+            ["PB(MRQ)", s.pb !== null ? s.pb.toFixed(2) : "--"], ["流通市值", `${s.mv.toFixed(2)}亿`],
+            ["近一周涨幅", `${s.w1 >= 0 ? '+' : ''}${s.w1.toFixed(2)}%`], ["近一月涨幅", `${s.m1 >= 0 ? '+' : ''}${s.m1.toFixed(2)}%`],
+            ["所属细分", s.sub]
+          ];
+          document.getElementById("modalKvGrid").innerHTML = kvs.map(([k, v]) =>
+            `<div class="kv-box"><label>${k}</label><strong>${v}</strong></div>`
+          ).join("");
+          document.getElementById("stockModalBackdrop").classList.add("open");
+        });
+      });
+    }
+
+    function renderTrendSvg(detail, isComm) {
+      const box = document.getElementById("trendChartBox");
+      const svg = document.getElementById("trendSvg");
+      const tip = document.getElementById("trendTooltip");
+      const W = box.clientWidth - 20 || 560;
+      const H = box.clientHeight - 20 || 230;
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+
+      const rows = [...detail.history].reverse();
+      const pad = { l: 56, r: 16, t: 18, b: 26 };
+      const pW = W - pad.l - pad.r;
+      const pH = H - pad.t - pad.b;
+
+      const vals = rows.map(r => isComm ? r.comm : r.idx);
+      const minV = Math.min(...vals) * 0.985;
+      const maxV = Math.max(...vals) * 1.015;
+      const step = pW / Math.max(rows.length - 1, 1);
+
+      let html = "";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (pH / 4) * i;
+        const lv = maxV - ((maxV - minV) / 4) * i;
+        html += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="3,3" />`;
+        html += `<text x="${pad.l - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#94a3b8">${lv.toFixed(1)}</text>`;
+      }
+
+      const pts = rows.map((r, i) => {
+        const x = pad.l + i * step;
+        const v = isComm ? r.comm : r.idx;
+        const y = pad.t + pH - ((v - minV) / Math.max(maxV - minV, 1)) * pH;
+        return { x, y, r, v };
+      });
+      const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const areaD = `${d} L${pts[pts.length - 1].x.toFixed(1)},${pad.t + pH} L${pts[0].x.toFixed(1)},${pad.t + pH} Z`;
+
+      html += `<path d="${areaD}" fill="rgba(56,189,248,0.12)" />`;
+      html += `<path d="${d}" fill="none" stroke="${isComm ? '#f59e0b' : '#38bdf8'}" stroke-width="2.4" />`;
+      pts.forEach(p => {
+        html += `<g class="pt-node" data-date="${p.r.date}" style="cursor:pointer">
+          <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${isComm ? '#f59e0b' : '#38bdf8'}" stroke="#0b1120" stroke-width="1.5" />
+          <text x="${p.x}" y="${H - 6}" text-anchor="middle" font-size="10" fill="#94a3b8">${p.r.date.slice(5)}</text>
+        </g>`;
+      });
+      svg.innerHTML = html;
+
+      svg.querySelectorAll(".pt-node").forEach(el => {
+        const dStr = el.getAttribute("data-date");
+        const row = rows.find(x => x.date === dStr);
+        el.addEventListener("mousemove", (e) => {
+          const rect = box.getBoundingClientRect();
+          tip.style.display = "block";
+          tip.style.left = `${Math.min(e.clientX - rect.left + 10, W - 160)}px`;
+          tip.style.top = `${Math.max(e.clientY - rect.top - 58, 8)}px`;
+          const val = isComm ? row.comm.toFixed(2) : row.idx.toFixed(2);
+          const pct = isComm ? row.commPct : row.pct;
+          tip.innerHTML = `<strong>${row.date}</strong><br/>${isComm ? detail.commodityName : '板块指数'}：${val}<br/>涨跌幅：${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%<br/>主力净流：${row.flow >= 0 ? '+' : ''}${row.flow.toFixed(1)}亿`;
+        });
+        el.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+      });
+    }
+
+    function renderAll() {
+      renderMarketGrids();
+      renderTree();
+      renderDeepWorkbench();
+    }
+
+    document.getElementById("themeBtn").addEventListener("click", (e) => {
+      const html = document.documentElement;
+      const next = html.getAttribute("data-theme") === "tech" ? "simple" : "tech";
+      html.setAttribute("data-theme", next);
+      e.target.textContent = next === "tech" ? "🌙 切换简约浅色" : "⚡ 切换科技深色";
+    });
+    document.getElementById("curveModeTabs").addEventListener("click", (e) => {
+      const b = e.target.closest(".seg-btn");
+      if (!b) return;
+      state.curveMode = b.getAttribute("data-mode");
+      renderDeepWorkbench();
+    });
+    document.getElementById("sectorSearchInput").addEventListener("input", (e) => {
+      state.search = e.target.value;
+      renderMarketGrids();
+    });
+    document.getElementById("closeModalBtn").addEventListener("click", () => document.getElementById("stockModalBackdrop").classList.remove("open"));
+    document.getElementById("stockModalBackdrop").addEventListener("click", (e) => {
+      if (e.target.id === "stockModalBackdrop") e.target.classList.remove("open");
+    });
+    document.getElementById("resetBtn").addEventListener("click", () => renderAll());
+    window.addEventListener("resize", renderDeepWorkbench);
+
+    renderAll();
+  </script>
+</body>
+</html>

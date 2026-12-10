@@ -602,7 +602,7 @@ class ShIndexService:
                         close_price = _safe_float(row.get("close"))
                         high_price = _safe_float(row.get("high"))
                         low_price = _safe_float(row.get("low"))
-                        volume = _safe_int(row.get("amount"))  # amount 字段是成交量(手)
+                        volume = _safe_int(row.get("amount")) * 100  # 腾讯日K返回手，统一换算为股对齐历史数据
 
                         # 本地计算
                         if prev_close and prev_close > 0:
@@ -656,13 +656,16 @@ class ShIndexService:
 
                     result = []
                     for row in rows:
+                        vol = _safe_int(row.get("volume"))
+                        if 0 < vol < 2_000_000_000:
+                            vol *= 100
                         result.append({
                             "date": str(row["trade_date"]),
                             "open": round(_safe_float(row.get("open_price")), 2),
                             "close": round(_safe_float(row.get("close_price")), 2),
                             "high": round(_safe_float(row.get("high_price")), 2),
                             "low": round(_safe_float(row.get("low_price")), 2),
-                            "volume": _safe_int(row.get("volume")),
+                            "volume": vol,
                             "amount": round(_safe_float(row.get("amount")), 2),
                             "amplitude": round(_safe_float(row.get("amplitude")), 4),
                             "changePct": round(_safe_float(row.get("change_pct")), 4),

@@ -382,21 +382,48 @@ async def _job_listed_stat_aggregate():
 #  P2.5: 题材趋势缓存预热 — 交易日 15:30
 # ══════════════════════════════════════════════════════════════
 
+async def _refresh_theme_trend_and_invalidate(tag: str):
+    """公共逻辑：强制重算题材趋势并先写库再删内存缓存"""
+    from services.theme_trend_service import ThemeTrendService
+    from core.cache_utils import dashboard_cache
+
+    svc = ThemeTrendService()
+    today = datetime.now().strftime("%Y-%m-%d")
+    for period in [20]:
+        scatter = await svc.get_scatter_data(date=today, period=period, force_refresh=True)
+        table = await svc.get_table_data(date=today, period=period, force_refresh=True)
+        # 先写库完成，再按前缀删除旧内存缓存，保证后续请求回填最新数据
+        deleted = (
+            dashboard_cache.delete_prefix("theme_trend:scatter:")
+            + dashboard_cache.delete_prefix("theme_trend:table:")
+            + dashboard_cache.delete_prefix("theme_trend:line:")
+        )
+        logger.info(
+            f"[定时] 题材趋势({tag})完成: scatter={scatter.get('total', 0)}条, "
+            f"table={table.get('total', 0)}条, 清理内存缓存={deleted} (period={period})"
+        )
+
+
 async def _job_theme_trend_cache():
-    """预计算最新交易日的题材趋势 scatter + table，写入缓存"""
+    """预计算最新交易日的题材趋势 scatter + table，先写库再删缓存（15:30 盘后执行）"""
+    if not _is_extended_hours():
+        return
+    try:
+        logger.info("[定时] 开始盘后预热题材趋势缓存...")
+        await _refresh_theme_trend_and_invalidate("盘后15:30")
+    except Exception as e:
+        logger.error(f"[定时] 题材趋势缓存预热失败: {e}", exc_info=True)
+
+
+async def _job_theme_trend_intraday_refresh():
+    """盘中每 30 分钟低频刷新题材趋势 scatter + table，先写库再删缓存"""
     if not _is_trading_time():
         return
     try:
-        logger.info("[定时] 开始预热题材趋势缓存...")
-        from services.theme_trend_service import ThemeTrendService
-        svc = ThemeTrendService()
-        today = datetime.now().strftime("%Y-%m-%d")
-        for period in [20]:
-            scatter = await svc.get_scatter_data(date=today, period=period)
-            table = await svc.get_table_data(date=today, period=period)
-            logger.info(f"[定时] 题材趋势缓存完成: scatter={scatter.get('total', 0)}条, table={table.get('total', 0)}条 (period={period})")
+        logger.info("[定时] 开始盘中低频刷新题材趋势...")
+        await _refresh_theme_trend_and_invalidate("盘中30m")
     except Exception as e:
-        logger.error(f"[定时] 题材趋势缓存预热失败: {e}")
+        logger.error(f"[定时] 题材趋势盘中刷新失败: {e}", exc_info=True)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -778,6 +805,8 @@ async def _job_qmt_stock_kline_daily():
             {"date": today, "open": avg_price, "high": avg_price, "low": avg_price, "close": avg_price,
              "volume": tv, "amount": ta, "amplitude": 0, "changePct": 0, "changeVal": 0, "turnover": 0}])
         logger.info(f"[定时] QMT 800005均价入库: {today} close={avg_price} stocks={len(code_rows)}")
+        from core.cache_utils import dashboard_cache
+        dashboard_cache.delete_prefix("theme_trend:stocks:")
     except Exception as e:
         logger.error(f"[定时] QMT 全市场日K失败: {e}")
 
@@ -1146,7 +1175,7 @@ async def _job_medium_freq_refresh():
         logger.info("[定时] 开始刷新核心龙头数据(Phase 2)...")
         from services.core_leader_service import CoreLeaderService
         leader_svc = CoreLeaderService()
-        await leader_svc.get_analysis(trade_date=None) # trade_date=None 即实时拉取
+        await leader_svc.get_analysis(trade_date=None, force_refresh=True)
         logger.info("[定时] 核心龙头数据刷新完成")
     except Exception as e:
         logger.error(f"[定时] 刷新核心龙头数据失败: {e}")
@@ -1274,6 +1303,9 @@ async def _job_stock_kline_sync():
                 f"[定时] 个股K线同步结束: 成功 {stats.get('success', 0)}, "
                 f"失败 {stats.get('failed', 0)}, 写入 {stats.get('saved_rows', 0)} 条"
             )
+            if stats.get("saved_rows", 0) > 0:
+                from core.cache_utils import dashboard_cache
+                dashboard_cache.delete_prefix("theme_trend:stocks:")
     except Exception as e:
         logger.error(f"[定时] 个股K线同步失败: {e}", exc_info=True)
 
@@ -1457,6 +1489,13 @@ def _register_all_jobs():
         CronTrigger(hour=15, minute=30),
         id="theme_trend_cache",
         name="题材趋势缓存预热",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_theme_trend_intraday_refresh,
+        IntervalTrigger(minutes=30),
+        id="theme_trend_intraday_refresh",
+        name="题材趋势盘中低频刷新(30分钟)",
         replace_existing=True,
     )
     # 盘中跌跌停池预热 (15:10 触发一次)
@@ -1782,8 +1821,93 @@ def start_scheduler():
         replace_existing=True
     )
 
+    # 市场分析（盘中每 5 分钟刷新）
+    scheduler.add_job(
+        _job_market_analysis_refresh,
+        trigger=IntervalTrigger(minutes=5),
+        id='job_market_analysis_intraday',
+        name='市场分析盘中刷新(5分钟)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+
+    # 市场分析盘后情绪定格（15:15）与龙虎榜8态归档（18:05）
+    scheduler.add_job(
+        _job_market_analysis_refresh,
+        kwargs={'force': True},
+        trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=15),
+        id='job_market_analysis_close',
+        name='市场分析盘后情绪归档(15:15)',
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        _job_market_analysis_refresh,
+        kwargs={'force': True},
+        trigger=CronTrigger(day_of_week='mon-fri', hour=18, minute=5),
+        id='job_market_analysis_fund8',
+        name='市场分析龙虎榜8态归档(18:05)',
+        replace_existing=True,
+    )
+
+    # 行业全景（盘中每 5 分钟刷新概览，盘后 15:20 全量归档）
+    scheduler.add_job(
+        _job_industry_panorama_refresh,
+        trigger=IntervalTrigger(minutes=5),
+        id='job_industry_panorama_intraday',
+        name='行业全景跨市场盘中刷新(5分钟)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        _job_industry_panorama_refresh,
+        kwargs={'force': True},
+        trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=20),
+        id='job_industry_panorama_close',
+        name='行业全景盘后全量归档(15:20)',
+        replace_existing=True,
+    )
+
     scheduler.start()
     logger.info("后台调度器已启动")
+
+
+async def _job_market_analysis_refresh(force: bool = False):
+    """市场分析数据刷新：盘中仅在交易时段执行，盘后使用 _is_extended_hours()"""
+    if force:
+        if not _is_extended_hours():
+            return
+    else:
+        if not _is_trading_time():
+            return
+    try:
+        from services.market_analysis_service import market_analysis_service
+        res = await market_analysis_service.get_overview(days=30, force_refresh=True)
+        logger.info(f"[定时] 市场分析归档完成: rows={len(res.get('rows', []))}, fund8Date={res.get('fund8Date')}")
+    except Exception as e:
+        logger.error(f"[定时] 市场分析刷新失败: {e}", exc_info=True)
+
+
+async def _job_industry_panorama_refresh(force: bool = False):
+    """行业全景数据刷新：盘中刷新概览，盘后(15:20 _is_extended_hours)全量归档16个行业"""
+    if force:
+        if not _is_extended_hours():
+            return
+    else:
+        if not _is_trading_time():
+            return
+    try:
+        from services.industry_panorama_service import industry_panorama_service, CORE_SEED_MAP
+        ov = await industry_panorama_service.get_overview(force_refresh=True)
+        if force:
+            await asyncio.gather(
+                *[industry_panorama_service.get_detail(name, force_refresh=True) for name in CORE_SEED_MAP.keys()],
+                return_exceptions=True,
+            )
+        logger.info(f"[定时] 行业全景刷新完成: force={force}, aSectors={len(ov.get('aSectors', []))}")
+    except Exception as e:
+        logger.error(f"[定时] 行业全景刷新失败: {e}", exc_info=True)
 
 
 async def _job_national_team_etf_sync():

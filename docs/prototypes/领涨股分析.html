@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="tech">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>领涨股分析 · 情绪梯队 × 板块资金流指挥舱（原型）</title>
+  <style>
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111a2e;
+      --bg-card-alt: #16223b;
+      --bg-hover: #1d2c4d;
+      --border-color: rgba(56, 189, 248, 0.18);
+      --border-strong: rgba(56, 189, 248, 0.52);
+      --text-primary: #e2e8f0;
+      --text-secondary: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.16);
+      --rise: #f43f5e;
+      --rise-bg: rgba(244, 63, 94, 0.16);
+      --rise-border: rgba(244, 63, 94, 0.42);
+      --fall: #10b981;
+      --fall-bg: rgba(16, 185, 129, 0.16);
+      --fall-border: rgba(16, 185, 129, 0.42);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --purple: #a78bfa;
+      --purple-bg: rgba(167, 139, 250, 0.16);
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    html[data-theme="simple"] {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-card-alt: #f8fafc;
+      --bg-hover: #eff6ff;
+      --border-color: #e2e8f0;
+      --border-strong: #2563eb;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --accent: #2563eb;
+      --accent-glow: rgba(37, 99, 235, 0.1);
+      --rise: #e11d48;
+      --rise-bg: rgba(225, 29, 72, 0.08);
+      --rise-border: rgba(225, 29, 72, 0.32);
+      --fall: #059669;
+      --fall-bg: rgba(5, 150, 105, 0.08);
+      --fall-border: rgba(5, 150, 105, 0.32);
+      --warn: #d97706;
+      --warn-bg: rgba(217, 119, 6, 0.1);
+      --purple: #7c3aed;
+      --purple-bg: rgba(124, 58, 237, 0.1);
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+      padding: 16px 20px 40px;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .container { max-width: 1640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    /* 通用卡片与按钮 */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 16px 18px;
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500;
+      border: 1px solid var(--border-color); background: var(--bg-card-alt); color: var(--text-primary);
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn.primary:hover { filter: brightness(1.08); }
+    .btn.active { background: var(--accent-glow); border-color: var(--border-strong); color: var(--accent); font-weight: 600; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    }
+    .badge-rise { background: var(--rise-bg); color: var(--rise); border: 1px solid var(--rise-border); }
+    .badge-fall { background: var(--fall-bg); color: var(--fall); border: 1px solid var(--fall-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-accent { background: var(--accent-glow); color: var(--accent); border: 1px solid var(--border-strong); }
+    .badge-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid rgba(167, 139, 250, 0.35); }
+
+    .rise { color: var(--rise); font-weight: 600; }
+    .fall { color: var(--fall); font-weight: 600; }
+    .muted { color: var(--text-secondary); }
+    .mono { font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", Consolas, monospace; }
+
+    /* 1. 顶部状态栏 */
+    .top-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 14px 18px;
+      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-card-alt) 100%);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px; box-shadow: var(--shadow);
+      position: sticky; top: 8px; z-index: 30; backdrop-filter: blur(10px);
+    }
+    .top-left { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+    .page-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 700; }
+    .sentiment-strip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+      padding: 6px 14px; border-radius: 10px;
+      background: var(--bg-page); border: 1px solid var(--border-color); font-size: 13px;
+    }
+    .sentiment-item { display: flex; align-items: center; gap: 5px; }
+    .sentiment-divider { width: 1px; height: 14px; background: var(--border-color); }
+    .top-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .date-input, .search-input {
+      padding: 6px 10px; border-radius: 8px; font-size: 13px;
+      background: var(--bg-page); color: var(--text-primary);
+      border: 1px solid var(--border-color); outline: none;
+    }
+    .date-input:focus, .search-input:focus { border-color: var(--accent); }
+
+    /* 2. 中部：板块资金流与领涨趋势区 */
+    .section-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 14px;
+    }
+    .tab-group { display: inline-flex; background: var(--bg-page); padding: 3px; border-radius: 9px; border: 1px solid var(--border-color); gap: 3px; }
+    .tab-btn {
+      padding: 5px 12px; border-radius: 7px; font-size: 13px; font-weight: 500;
+      border: none; background: transparent; color: var(--text-secondary); cursor: pointer; transition: all 0.15s;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; font-weight: 600; }
+    .controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+    .chart-box {
+      background: var(--bg-page); border: 1px solid var(--border-color); border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 14px; position: relative;
+    }
+    .chart-meta {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 10px; font-size: 12px; color: var(--text-secondary);
+    }
+    .svg-wrap { width: 100%; overflow-x: auto; }
+    .chart-tooltip {
+      position: absolute; display: none; pointer-events: none; z-index: 20;
+      background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px;
+      padding: 8px 12px; font-size: 12px; box-shadow: var(--shadow); min-width: 190px;
+    }
+
+    /* 表格样式 */
+    .table-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 10px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border-color); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: var(--bg-card-alt); color: var(--text-secondary); font-weight: 600;
+      padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border-color);
+      white-space: nowrap; cursor: pointer; user-select: none;
+    }
+    thead th:hover { color: var(--accent); }
+    thead th.group-head {
+      text-align: center; cursor: default; border-left: 1px solid var(--border-color); border-right: 1px solid var(--border-color);
+    }
+    thead th.group-head:hover { color: var(--text-secondary); }
+    thead th.sub-head { font-size: 12px; padding: 6px 10px; }
+    thead th.col-sep, tbody td.col-sep { border-left: 1px solid var(--border-color); }
+    thead th.num, tbody td.num { text-align: right; }
+    tbody td {
+      padding: 9px 10px; border-bottom: 1px solid var(--border-color); white-space: nowrap;
+    }
+    tbody tr { cursor: pointer; transition: background 0.12s; }
+    tbody tr:hover { background: var(--bg-hover); }
+    tbody tr.selected-row { background: var(--accent-glow); outline: 1px solid var(--border-strong); }
+    .stock-link { color: var(--accent); font-weight: 600; text-decoration: none; cursor: pointer; }
+    .stock-link:hover { text-decoration: underline; }
+
+    /* 3. 下部：左右分栏战情区 */
+    .split-grid {
+      display: grid; grid-template-columns: minmax(420px, 1.05fr) minmax(520px, 1.25fr); gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) { .split-grid { grid-template-columns: 1fr; } }
+
+    .hot-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .hot-pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--bg-page); border: 1px solid var(--border-color); color: var(--text-primary);
+      cursor: pointer; transition: all 0.15s;
+    }
+    .hot-pill:hover, .hot-pill.active { background: var(--rise-bg); border-color: var(--rise-border); color: var(--rise); }
+
+    .echelon-list { display: flex; flex-direction: column; gap: 12px; }
+    .echelon-card {
+      background: var(--bg-card-alt); border: 1px solid var(--border-color); border-radius: 10px;
+      padding: 13px 15px; cursor: pointer; transition: all 0.15s;
+    }
+    .echelon-card:hover { border-color: var(--border-strong); background: var(--bg-hover); }
+    .echelon-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .echelon-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
+    .echelon-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .echelon-rows { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+    .echelon-row { display: flex; align-items: baseline; gap: 8px; }
+    .echelon-label { color: var(--text-secondary); min-width: 98px; font-size: 12px; }
+
+    /* 弹窗与抽屉 */
+    .modal-mask {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.58); z-index: 60;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 560px; background: var(--bg-card); border: 1px solid var(--border-strong);
+      border-radius: 14px; padding: 20px; box-shadow: var(--shadow);
+    }
+    .code-box {
+      background: var(--bg-page); border: 1px solid var(--border-color); border-radius: 8px;
+      padding: 10px 12px; font-family: Consolas, monospace; font-size: 12px; max-height: 180px;
+      overflow-y: auto; margin: 10px 0; white-space: pre-wrap;
+    }
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; z-index: 80;
+      background: var(--bg-card); border: 1px solid var(--border-strong); color: var(--text-primary);
+      padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow); font-size: 13px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ==================== 1. 顶部状态栏 ==================== -->
+    <header class="top-bar">
+      <div class="top-left">
+        <div class="page-title">
+          <span>🏆 领涨股分析</span>
+          <span class="badge badge-warn">● 收盘后归档</span>
+        </div>
+        <div class="sentiment-strip">
+          <div class="sentiment-item">
+            <span>📍 当前情绪节点：</span>
+            <span class="badge badge-rise" id="sentimentStage">【回暖期】(开仓)</span>
+          </div>
+          <span class="sentiment-divider"></span>
+          <div class="sentiment-item">
+            <span class="muted">涨跌停强度:</span>
+            <strong class="mono rise" id="limitStrength">0.88</strong>
+          </div>
+          <span class="sentiment-divider"></span>
+          <div class="sentiment-item">
+            <span class="muted">炸板率:</span>
+            <strong class="mono" id="brokenRate">0.25 (25.0%)</strong>
+          </div>
+          <span class="sentiment-divider"></span>
+          <div class="sentiment-item">
+            <span class="muted">赚钱效应:</span>
+            <strong class="rise" id="moneyEffect">良好</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="top-right">
+        <label class="muted" style="font-size:12px;">📅 日期选择：</label>
+        <select class="date-input" id="dateSelect">
+          <option value="2026-12-09">2026-12-09 (今日)</option>
+          <option value="2026-12-08">2026-12-08</option>
+          <option value="2026-12-05">2026-12-05</option>
+        </select>
+        <button class="btn" id="refreshBtn">🔄 刷新数据</button>
+        <button class="btn" id="themeToggleBtn">☀️ 简约浅色</button>
+      </div>
+    </header>
+
+    <!-- ==================== 2. 中部：板块资金流（东财+竞品融合） ==================== -->
+    <section class="card">
+      <div class="section-header">
+        <div class="controls-row">
+          <strong style="font-size:15px;">📊 板块资金流与领涨趋势</strong>
+          <!-- 东财子级标签：行业 / 概念 / 地域 -->
+          <div class="tab-group" id="flowTypeTabs">
+            <button class="tab-btn active" data-type="industry">行业资金流</button>
+            <button class="tab-btn" data-type="concept">概念资金流</button>
+            <button class="tab-btn" data-type="region">地域资金流</button>
+          </div>
+          <!-- 东财排行周期：今日 / 5日 / 10日 -->
+          <div class="tab-group" id="flowPeriodTabs">
+            <button class="tab-btn active" data-period="1d">今日排行</button>
+            <button class="tab-btn" data-period="5d">5日排行</button>
+            <button class="tab-btn" data-period="10d">10日排行</button>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <!-- 图表模式切换：东财柱状图 vs 竞品涨跌家数趋势图 -->
+          <div class="tab-group" id="chartModeTabs">
+            <button class="tab-btn active" data-chart="bar">主力净流入柱状图</button>
+            <button class="tab-btn" data-chart="trend">板块涨跌家数趋势图</button>
+          </div>
+          <div id="trendControls" style="display:none; align-items:center; gap:8px;">
+            <div class="tab-group" id="trendRangeTabs">
+              <button class="tab-btn" data-days="7">近7天</button>
+              <button class="tab-btn active" data-days="30">近30天</button>
+              <button class="tab-btn" data-days="60">近60天</button>
+            </div>
+            <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+              <input type="checkbox" id="showPointLabels" checked /> 显示标签
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- 图表画布 -->
+      <div class="chart-box">
+        <div class="chart-meta">
+          <span id="chartDesc">单位：亿元 ｜ 红色：主力净流入 ｜ 绿色：主力净流出 ｜ 点击柱条可联动下方梯队与个股</span>
+          <span id="chartLegend"></span>
+        </div>
+        <div class="svg-wrap" id="chartContainer"></div>
+        <div class="chart-tooltip" id="chartTooltip"></div>
+      </div>
+
+      <!-- 增强明细表工具栏 -->
+      <div class="table-toolbar">
+        <div class="controls-row">
+          <span style="font-size:13px; font-weight:600;">📋 板块资金流与领涨明细</span>
+          <span id="activeBoardFilterBadge" style="display:none;" class="badge badge-accent">
+            当前联动：<span id="activeBoardFilterName"></span>
+            <span style="cursor:pointer; margin-left:4px;" onclick="clearBoardFilter()">✕</span>
+          </span>
+        </div>
+        <div class="controls-row">
+          <input type="text" class="search-input" id="sectorSearchInput" placeholder="🔍 搜索板块名称/领涨股..." />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="sectorFlowTable">
+          <thead id="sectorFlowHead"></thead>
+          <tbody id="sectorFlowBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 下部：左右分栏（板块轮动梯队 + 核心个股表） ==================== -->
+    <section class="split-grid">
+      <!-- 左侧：板块轮动与涨停梯队 -->
+      <div class="card">
+        <div class="section-header" style="margin-bottom:10px;">
+          <strong style="font-size:15px;">🧱 板块轮动与涨停梯队（核心区）</strong>
+          <span class="muted" style="font-size:12px;">点击板块卡片联动右侧核心个股</span>
+        </div>
+
+        <div class="hot-pills" id="hotBoardPills">
+          <span style="font-size:12px; font-weight:600;">🔥 今日主流板块：</span>
+        </div>
+
+        <div class="echelon-list" id="echelonList"></div>
+      </div>
+
+      <!-- 右侧：核心个股多维数据表 -->
+      <div class="card">
+        <div class="section-header" style="margin-bottom:10px;">
+          <strong style="font-size:15px;">⚡ 核心个股多维数据表</strong>
+          <div class="controls-row">
+            <div class="tab-group" id="roleFilterTabs">
+              <button class="tab-btn active" data-role="ALL">全部</button>
+              <button class="tab-btn" data-role="龙头">龙头</button>
+              <button class="tab-btn" data-role="中军">中军</button>
+              <button class="tab-btn" data-role="先锋">先锋</button>
+              <button class="tab-btn" data-role="跟风">跟风</button>
+            </div>
+            <input type="text" class="search-input" id="stockSearchInput" placeholder="🔍 输入代码/名称/题材..." style="width:185px;" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>代码</th>
+                <th>名称</th>
+                <th>所属板块</th>
+                <th>地位</th>
+                <th class="num" onclick="toggleStockSort('pct')">涨幅 ↕</th>
+                <th class="num" onclick="toggleStockSort('turnover')">换手率 ↕</th>
+                <th class="num" onclick="toggleStockSort('pct5')">5日涨幅 ↕</th>
+                <th class="num" onclick="toggleStockSort('pct10')">10日涨幅 ↕</th>
+                <th>涨停逻辑 / 题材</th>
+              </tr>
+            </thead>
+            <tbody id="coreStocksBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 轻量化个股预览弹窗 -->
+  <div class="modal-mask" id="stockModal">
+    <div class="modal-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <strong style="font-size:16px;" id="stockModalTitle">个股详情</strong>
+        <button class="btn" onclick="document.getElementById('stockModal').classList.remove('open')">✕</button>
+      </div>
+      <div id="stockModalBody" style="font-size:13px; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ==================== 模拟真实结构数据 ====================
+    const DATA_BY_DATE = {
+      "2026-12-09": {
+        sentiment: { stage: "【回暖期】(开仓)", stageCls: "badge-rise", strength: "0.88", brokenRate: "0.25 (25.0%)", effect: "良好" },
+        flows: {
+          industry: [
+            { name: "计算机设备", pct: 2.86, up: 42, flat: 3, down: 9, leader: "浪潮信息", maxStock: "中国长城", main: 18.63, mainRatio: 4.64, superLarge: 18.31, superRatio: 4.56, large: 0.3141, largeRatio: 0.08, mid: -7.84, midRatio: -1.95, small: -10.72, smallRatio: -2.67, boardTag: "算力/华为概念" },
+            { name: "半导体", pct: 2.15, up: 58, flat: 4, down: 14, leader: "中芯国际", maxStock: "海光信息", main: 14.25, mainRatio: 3.82, superLarge: 11.40, superRatio: 3.05, large: 2.85, largeRatio: 0.77, mid: -4.12, midRatio: -1.10, small: -10.13, smallRatio: -2.72, boardTag: "半导体/国产替代" },
+            { name: "软件开发", pct: 1.94, up: 65, flat: 6, down: 21, leader: "拓维信息", maxStock: "华胜天成", main: 11.82, mainRatio: 3.12, superLarge: 8.90, superRatio: 2.35, large: 2.92, largeRatio: 0.77, mid: -3.50, midRatio: -0.92, small: -8.32, smallRatio: -2.20, boardTag: "算力/华为概念" },
+            { name: "自动化设备", pct: 1.72, up: 38, flat: 2, down: 15, leader: "智明达", maxStock: "埃斯顿", main: 8.46, mainRatio: 2.94, superLarge: 6.12, superRatio: 2.13, large: 2.34, largeRatio: 0.81, mid: -2.85, midRatio: -0.99, small: -5.61, smallRatio: -1.95, boardTag: "机器人/智能制造" },
+            { name: "通用设备", pct: 1.39, up: 44, flat: 5, down: 18, leader: "宗申动力", maxStock: "万讯自控", main: 6.24, mainRatio: 2.08, superLarge: 4.05, superRatio: 1.35, large: 2.19, largeRatio: 0.73, mid: -1.92, midRatio: -0.64, small: -4.32, smallRatio: -1.44, boardTag: "低空经济/飞行汽车" },
+            { name: "电机", pct: 1.53, up: 18, flat: 1, down: 6, leader: "伟创电气", maxStock: "卧龙电驱", main: 2.39, mainRatio: 4.70, superLarge: 1.14, superRatio: 2.25, large: 1.24, largeRatio: 2.45, mid: 0.18, midRatio: 0.36, small: -2.58, smallRatio: -5.09, boardTag: "机器人/智能制造" },
+            { name: "通信设备", pct: 0.92, up: 27, flat: 3, down: 16, leader: "中际旭创", maxStock: "新易盛", main: 1.95, mainRatio: 0.74, superLarge: 2.42, superRatio: 0.92, large: -0.47, largeRatio: -0.18, mid: -0.65, midRatio: -0.25, small: -1.30, smallRatio: -0.49, boardTag: "算力/华为概念" },
+            { name: "汽车零部件", pct: -0.39, up: 31, flat: 4, down: 49, leader: "征和工业", maxStock: "新泉股份", main: -2.14, mainRatio: -0.48, superLarge: -1.85, superRatio: -0.41, large: -0.29, largeRatio: -0.07, mid: 0.92, midRatio: 0.21, small: 1.22, smallRatio: 0.27, boardTag: "机器人/智能制造" },
+            { name: "房地产开发", pct: -1.74, up: 11, flat: 2, down: 46, leader: "张江高科", maxStock: "保利发展", main: -4.82, mainRatio: -2.61, superLarge: -3.20, superRatio: -1.73, large: -1.62, largeRatio: -0.88, mid: 1.56, midRatio: 0.84, small: 3.26, smallRatio: 1.77, boardTag: "低空经济/飞行汽车" },
+            { name: "煤炭开采", pct: -1.42, up: 4, flat: 1, down: 24, leader: "中国神华", maxStock: "陕西煤业", main: -6.15, mainRatio: -3.45, superLarge: -4.80, superRatio: -2.69, large: -1.35, largeRatio: -0.76, mid: 2.10, midRatio: 1.18, small: 4.05, smallRatio: 2.27, boardTag: "高股息防御" }
+          ],
+          concept: [
+            { name: "华为算力", pct: 3.65, up: 52, flat: 2, down: 6, leader: "拓维信息", maxStock: "华胜天成", main: 26.40, mainRatio: 5.82, superLarge: 21.10, superRatio: 4.65, large: 5.30, largeRatio: 1.17, mid: -8.90, midRatio: -1.96, small: -17.50, smallRatio: -3.86, boardTag: "算力/华为概念" },
+            { name: "机器人执行器", pct: 2.41, up: 35, flat: 3, down: 9, leader: "智明达", maxStock: "鸣志电器", main: 13.85, mainRatio: 4.15, superLarge: 10.20, superRatio: 3.06, large: 3.65, largeRatio: 1.09, mid: -4.60, midRatio: -1.38, small: -9.25, smallRatio: -2.77, boardTag: "机器人/智能制造" },
+            { name: "国产芯片", pct: 2.02, up: 48, flat: 4, down: 15, leader: "海光信息", maxStock: "寒武纪", main: 11.46, mainRatio: 2.88, superLarge: 9.15, superRatio: 2.30, large: 2.31, largeRatio: 0.58, mid: -3.82, midRatio: -0.96, small: -7.64, smallRatio: -1.92, boardTag: "半导体/国产替代" },
+            { name: "低空经济", pct: 1.88, up: 29, flat: 2, down: 11, leader: "宗申动力", maxStock: "万丰奥威", main: 9.12, mainRatio: 3.24, superLarge: 6.45, superRatio: 2.29, large: 2.67, largeRatio: 0.95, mid: -2.90, midRatio: -1.03, small: -6.22, smallRatio: -2.21, boardTag: "低空经济/飞行汽车" },
+            { name: "昨日连板", pct: 4.77, up: 8, flat: 0, down: 3, leader: "新坐标", maxStock: "电科网安", main: 4.25, mainRatio: 2.15, superLarge: 3.12, superRatio: 1.58, large: 1.13, largeRatio: 0.57, mid: -1.40, midRatio: -0.71, small: -2.85, smallRatio: -1.44, boardTag: "算力/华为概念" },
+            { name: "光刻机", pct: 1.23, up: 24, flat: 3, down: 19, leader: "东方嘉盛", maxStock: "张江高科", main: 6.71, mainRatio: 1.94, superLarge: 4.90, superRatio: 1.42, large: 1.81, largeRatio: 0.52, mid: -2.15, midRatio: -0.62, small: -4.56, smallRatio: -1.32, boardTag: "半导体/国产替代" },
+            { name: "数字货币", pct: 1.14, up: 45, flat: 5, down: 37, leader: "中科金财", maxStock: "神州信息", main: -3.20, mainRatio: -0.82, superLarge: -2.10, superRatio: -0.54, large: -1.10, largeRatio: -0.28, mid: 1.05, midRatio: 0.27, small: 2.15, smallRatio: 0.55, boardTag: "算力/华为概念" },
+            { name: "光伏逆变器", pct: -1.28, up: 9, flat: 2, down: 31, leader: "阳光电源", maxStock: "德业股份", main: -5.45, mainRatio: -2.18, superLarge: -4.12, superRatio: -1.65, large: -1.33, largeRatio: -0.53, mid: 1.98, midRatio: 0.79, small: 3.47, smallRatio: 1.39, boardTag: "新能源" }
+          ],
+          region: [
+            { name: "广东板块", pct: 1.85, up: 186, flat: 14, down: 92, leader: "工业富联", maxStock: "中兴通讯", main: 22.15, mainRatio: 2.34, superLarge: 17.80, superRatio: 1.88, large: 4.35, largeRatio: 0.46, mid: -7.12, midRatio: -0.75, small: -15.03, smallRatio: -1.59, boardTag: "算力/华为概念" },
+            { name: "北京板块", pct: 1.62, up: 112, flat: 9, down: 64, leader: "华胜天成", maxStock: "寒武纪", main: 15.80, mainRatio: 2.12, superLarge: 12.40, superRatio: 1.66, large: 3.40, largeRatio: 0.46, mid: -5.20, midRatio: -0.70, small: -10.60, smallRatio: -1.42, boardTag: "算力/华为概念" },
+            { name: "上海板块", pct: 1.24, up: 98, flat: 7, down: 58, leader: "张江高科", maxStock: "中芯国际", main: 11.35, mainRatio: 1.78, superLarge: 8.60, superRatio: 1.35, large: 2.75, largeRatio: 0.43, mid: -3.45, midRatio: -0.54, small: -7.90, smallRatio: -1.24, boardTag: "半导体/国产替代" },
+            { name: "湖南板块", pct: 2.04, up: 46, flat: 3, down: 18, leader: "拓维信息", maxStock: "拓维信息", main: 8.90, mainRatio: 3.45, superLarge: 7.20, superRatio: 2.79, large: 1.70, largeRatio: 0.66, mid: -2.80, midRatio: -1.09, small: -6.10, smallRatio: -2.36, boardTag: "算力/华为概念" },
+            { name: "四川板块", pct: 1.31, up: 54, flat: 4, down: 29, leader: "四川长虹", maxStock: "智明达", main: 6.45, mainRatio: 1.92, superLarge: 4.90, superRatio: 1.46, large: 1.55, largeRatio: 0.46, mid: -1.95, midRatio: -0.58, small: -4.50, smallRatio: -1.34, boardTag: "机器人/智能制造" },
+            { name: "重庆板块", pct: 0.96, up: 32, flat: 2, down: 21, leader: "宗申动力", maxStock: "赛力斯", main: 3.82, mainRatio: 1.25, superLarge: 2.95, superRatio: 0.96, large: 0.87, largeRatio: 0.29, mid: -1.10, midRatio: -0.36, small: -2.72, smallRatio: -0.89, boardTag: "低空经济/飞行汽车" },
+            { name: "山西板块", pct: -1.12, up: 8, flat: 1, down: 27, leader: "山西汾酒", maxStock: "美锦能源", main: -3.95, mainRatio: -2.41, superLarge: -2.85, superRatio: -1.74, large: -1.10, largeRatio: -0.67, mid: 1.25, midRatio: 0.76, small: 2.70, smallRatio: 1.65, boardTag: "高股息防御" }
+          ]
+        },
+        echelons: [
+          {
+            board: "算力/华为概念",
+            limitCount: 17,
+            status: "主升加速",
+            statusCls: "badge-rise",
+            leader: "拓维信息 (5天4板) 🚀",
+            backbone: "华胜天成 (趋势加速) 📈",
+            followers: "四川长虹、常山北明、电科网安等 14 只",
+            yesterdayFeedback: "+3.2% (持续性良好)",
+            yesterdayPos: true
+          },
+          {
+            board: "机器人/智能制造",
+            limitCount: 12,
+            status: "分歧发酵",
+            statusCls: "badge-warn",
+            leader: "智明达 (首板) ⚡",
+            backbone: "万讯自控 (低位震荡)",
+            followers: "埃斯顿、卧龙电驱、征和工业等 10 只",
+            yesterdayFeedback: "-1.5% (分歧加大)",
+            yesterdayPos: false
+          },
+          {
+            board: "半导体/国产替代",
+            limitCount: 8,
+            status: "震荡轮动",
+            statusCls: "badge-accent",
+            leader: "海光信息 (20CM趋势领涨) 🔥",
+            backbone: "中芯国际 (放量承接)",
+            followers: "张江高科、东方嘉盛、寒武纪等 6 只",
+            yesterdayFeedback: "+1.8% (良性换手)",
+            yesterdayPos: true
+          },
+          {
+            board: "低空经济/飞行汽车",
+            limitCount: 6,
+            status: "低位试错",
+            statusCls: "badge-purple",
+            leader: "宗申动力 (换手首板) ⚡",
+            backbone: "万丰奥威 (均线企稳)",
+            followers: "中信海直、莱斯信息等 4 只",
+            yesterdayFeedback: "+0.6% (温和修复)",
+            yesterdayPos: true
+          }
+        ],
+        stocks: [
+          { code: "002261", name: "拓维信息", board: "算力/华为概念", role: "龙头", pct: 9.98, turnover: 24.65, pct5: 45.2, pct10: 68.1, logic: "华为算力、昇腾服务器、5天4板" },
+          { code: "600410", name: "华胜天成", board: "算力/华为概念", role: "中军", pct: 6.54, turnover: 18.32, pct5: 22.1, pct10: 35.6, logic: "算力租赁、AI应用、趋势容量" },
+          { code: "001696", name: "宗申动力", board: "低空经济/飞行汽车", role: "先锋", pct: 10.01, turnover: 15.84, pct5: 18.5, pct10: 24.2, logic: "低空经济、飞行汽车、航空动力" },
+          { code: "688636", name: "智明达", board: "机器人/智能制造", role: "龙头", pct: 20.00, turnover: 19.47, pct5: 26.4, pct10: 31.8, logic: "20CM首板、机器人感知模块" },
+          { code: "000158", name: "常山北明", board: "算力/华为概念", role: "跟风", pct: 5.12, turnover: 12.75, pct5: 14.3, pct10: 19.7, logic: "鸿蒙生态、华为软件外包" },
+          { code: "600839", name: "四川长虹", board: "算力/华为概念", role: "跟风", pct: 4.35, turnover: 10.48, pct5: 11.8, pct10: 16.4, logic: "华鲲振宇算力、消费电子" },
+          { code: "300112", name: "万讯自控", board: "机器人/智能制造", role: "中军", pct: 4.86, turnover: 14.12, pct5: 12.6, pct10: 15.1, logic: "传感器、工业自动化" },
+          { code: "688041", name: "海光信息", board: "半导体/国产替代", role: "龙头", pct: 8.42, turnover: 6.89, pct5: 19.3, pct10: 29.4, logic: "国产GPU/CPU、算力芯片替代" },
+          { code: "688981", name: "中芯国际", board: "半导体/国产替代", role: "中军", pct: 3.75, turnover: 3.42, pct5: 9.8, pct10: 14.5, logic: "晶圆代工龙头、先进制程" },
+          { code: "002747", name: "埃斯顿", board: "机器人/智能制造", role: "先锋", pct: 7.25, turnover: 9.63, pct5: 15.9, pct10: 21.0, logic: "工业机器人本体、伺服驱动" },
+          { code: "002085", name: "万丰奥威", board: "低空经济/飞行汽车", role: "中军", pct: 3.42, turnover: 7.15, pct5: 8.9, pct10: 12.4, logic: "eVTOL通航制造" },
+          { code: "002268", name: "电科网安", board: "算力/华为概念", role: "先锋", pct: 9.99, turnover: 16.28, pct5: 21.4, pct10: 27.6, logic: "数据安全、信创密码" }
+        ],
+        trendSeries: [
+          { date: "11-26", b1Name: "题材股", b1Up: 26, b1Down: 4, b2Name: "昨日连板", b2Up: 11, b2Down: 3 },
+          { date: "11-27", b1Name: "华为欧拉", b1Up: 20, b1Down: 3, b2Name: "高带宽内存", b2Up: 28, b2Down: 5 },
+          { date: "11-30", b1Name: "机器人执行器", b1Up: 42, b1Down: 7, b2Name: "存储芯片", b2Up: 30, b2Down: 6 },
+          { date: "12-01", b1Name: "稀土永磁", b1Up: 36, b1Down: 5, b2Name: "MLCC", b2Up: 30, b2Down: 8 },
+          { date: "12-02", b1Name: "华为昇腾", b1Up: 68, b1Down: 9, b2Name: "VPN", b2Up: 18, b2Down: 4 },
+          { date: "12-03", b1Name: "电子身份证", b1Up: 33, b1Down: 6, b2Name: "民爆概念", b2Up: 20, b2Down: 5 },
+          { date: "12-04", b1Name: "酿酒概念", b1Up: 32, b1Down: 8, b2Name: "光伏逆变器", b2Up: 23, b2Down: 9 },
+          { date: "12-05", b1Name: "低空经济", b1Up: 29, b1Down: 6, b2Name: "机器人", b2Up: 21, b2Down: 7 },
+          { date: "12-08", b1Name: "国产芯片", b1Up: 48, b1Down: 12, b2Name: "昨日连板", b2Up: 15, b2Down: 4 },
+          { date: "12-09", b1Name: "华为算力", b1Up: 52, b1Down: 6, b2Name: "机器人执行器", b2Up: 35, b2Down: 9 }
+        ]
+      }
+    };
+    DATA_BY_DATE["2026-12-08"] = JSON.parse(JSON.stringify(DATA_BY_DATE["2026-12-09"]));
+    DATA_BY_DATE["2026-12-08"].sentiment = { stage: "【分歧期】(半仓)", stageCls: "badge-warn", strength: "0.64", brokenRate: "0.31 (31.0%)", effect: "中性" };
+    DATA_BY_DATE["2026-12-05"] = JSON.parse(JSON.stringify(DATA_BY_DATE["2026-12-09"]));
+    DATA_BY_DATE["2026-12-05"].sentiment = { stage: "【退潮期】(控仓)", stageCls: "badge-fall", strength: "0.41", brokenRate: "0.42 (42.0%)", effect: "偏弱" };
+
+    // ==================== 全局状态 ====================
+    const state = {
+      date: "2026-12-09",
+      flowType: "industry",      // industry | concept | region
+      flowPeriod: "1d",          // 1d | 5d | 10d
+      chartMode: "bar",          // bar | trend
+      trendDays: 30,
+      showPointLabels: true,
+      sectorSearch: "",
+      activeBoardFilter: "",     // 联动板块过滤
+      roleFilter: "ALL",         // ALL | 龙头 | 中军 | 先锋 | 跟风
+      stockSearch: "",
+      sortKey: "main",
+      sortDesc: true,
+      stockSortKey: "pct",
+      stockSortDesc: true
+    };
+
+    function getCurrentData() { return DATA_BY_DATE[state.date] || DATA_BY_DATE["2026-12-09"]; }
+    function periodMultiplier() { return state.flowPeriod === "1d" ? 1 : state.flowPeriod === "5d" ? 3.4 : 5.8; }
+    function periodPrefix() { return state.flowPeriod === "1d" ? "今日" : state.flowPeriod === "5d" ? "5日" : "10日"; }
+    function fmtNum(n, suffix = "亿") {
+      const sign = n > 0 ? "+" : "";
+      return `${sign}${n.toFixed(2)}${suffix}`;
+    }
+    function fmtFlowAmount(valYi) {
+      if (Math.abs(valYi) < 1) {
+        return `${(valYi * 10000).toFixed(2)}万`;
+      }
+      return `${valYi.toFixed(2)}亿`;
+    }
+
+    function getProcessedFlows() {
+      const raw = getCurrentData().flows[state.flowType] || [];
+      const mult = periodMultiplier();
+      let list = raw.map(item => ({
+        ...item,
+        pct: +(item.pct * (state.flowPeriod === "1d" ? 1 : state.flowPeriod === "5d" ? 2.1 : 3.2)).toFixed(2),
+        main: +(item.main * mult).toFixed(2),
+        superLarge: +(item.superLarge * mult).toFixed(2),
+        large: +(item.large * mult).toFixed(2),
+        mid: +(item.mid * mult).toFixed(2),
+        small: +(item.small * mult).toFixed(2)
+      }));
+      if (state.sectorSearch.trim()) {
+        const q = state.sectorSearch.trim().toLowerCase();
+        list = list.filter(x => x.name.toLowerCase().includes(q) || x.leader.toLowerCase().includes(q) || x.maxStock.toLowerCase().includes(q));
+      }
+      list.sort((a, b) => state.sortDesc ? b[state.sortKey] - a[state.sortKey] : a[state.sortKey] - b[state.sortKey]);
+      return list;
+    }
+
+    // ==================== 渲染 1：顶部状态栏 ====================
+    function renderSentiment() {
+      const s = getCurrentData().sentiment;
+      const elStage = document.getElementById("sentimentStage");
+      elStage.textContent = s.stage;
+      elStage.className = `badge ${s.stageCls}`;
+      document.getElementById("limitStrength").textContent = s.strength;
+      document.getElementById("brokenRate").textContent = s.brokenRate;
+      document.getElementById("moneyEffect").textContent = s.effect;
+    }
+
+    // ==================== 渲染 2：图表（东财柱状图 / 竞品趋势图） ====================
+    function renderChart() {
+      const box = document.getElementById("chartContainer");
+      const desc = document.getElementById("chartDesc");
+      const legend = document.getElementById("chartLegend");
+      const trendCtrl = document.getElementById("trendControls");
+
+      if (state.chartMode === "bar") {
+        trendCtrl.style.display = "none";
+        desc.textContent = "单位：亿元 ｜ 红色：主力净流入 ｜ 绿色：主力净流出 ｜ 点击柱条可联动下方板块梯队与个股";
+        legend.innerHTML = `<span class="rise">■ 主力净流入</span> &nbsp; <span class="fall">■ 主力净流出</span>`;
+        renderBarChart(box);
+      } else {
+        trendCtrl.style.display = "flex";
+        desc.textContent = "竞品趋势对比：第1名领涨板块 vs 第2名领涨板块（上涨家数实线 / 下跌家数虚线）";
+        legend.innerHTML = `<span style="color:#ef4444;">● 第1名板块(涨/跌)</span> &nbsp; <span style="color:#38bdf8;">● 第2名板块(涨/跌)</span>`;
+        renderTrendChart(box);
+      }
+    }
+
+    function renderBarChart(container) {
+      const list = getProcessedFlows();
+      const w = Math.max(880, list.length * 88);
+      const h = 230;
+      const pad = { top: 24, bottom: 52, left: 48, right: 20 };
+      const maxVal = Math.max(10, ...list.map(d => Math.abs(d.main)));
+      const zeroY = pad.top + (h - pad.top - pad.bottom) * 0.62;
+      const posH = zeroY - pad.top;
+      const negH = h - pad.bottom - zeroY;
+      const colW = (w - pad.left - pad.right) / Math.max(1, list.length);
+
+      let svg = `<svg width="100%" viewBox="0 0 ${w} ${h}" style="display:block;">`;
+      svg += `<line x1="${pad.left}" y1="${zeroY}" x2="${w - pad.right}" y2="${zeroY}" stroke="var(--border-strong)" stroke-width="1"/>`;
+
+      list.forEach((d, idx) => {
+        const x = pad.left + idx * colW + colW * 0.22;
+        const bw = colW * 0.56;
+        const isPos = d.main >= 0;
+        const barH = isPos ? (d.main / maxVal) * posH : (Math.abs(d.main) / maxVal) * negH;
+        const y = isPos ? zeroY - barH : zeroY;
+        const color = isPos ? "var(--rise)" : "var(--fall)";
+        const textY = isPos ? y - 6 : y + barH + 12;
+
+        svg += `<g class="bar-item" style="cursor:pointer;" data-idx="${idx}">
+          <rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2, barH)}" rx="3" fill="${color}" opacity="0.9" />
+          <text x="${x + bw / 2}" y="${textY}" text-anchor="middle" font-size="11" fill="${color}" font-weight="600">${d.main > 0 ? '+' : ''}${d.main}</text>
+          <text x="${x + bw / 2}" y="${h - 24}" text-anchor="middle" font-size="11" fill="var(--text-secondary)">${d.name.slice(0, 6)}</text>
+        </g>`;
+      });
+      svg += `</svg>`;
+      container.innerHTML = svg;
+
+      const tooltip = document.getElementById("chartTooltip");
+      container.querySelectorAll(".bar-item").forEach(el => {
+        const d = list[Number(el.dataset.idx)];
+        el.addEventListener("mouseenter", (e) => {
+          tooltip.style.display = "block";
+          tooltip.innerHTML = `
+            <div style="font-weight:700; margin-bottom:4px;">${d.name} <span class="${d.pct>=0?'rise':'fall'}">${d.pct>=0?'+':''}${d.pct}%</span></div>
+            <div>主力净流入：<span class="${d.main>=0?'rise':'fall'}">${fmtNum(d.main)}</span> (${d.mainRatio}%)</div>
+            <div>超大单：<span class="${d.superLarge>=0?'rise':'fall'}">${fmtNum(d.superLarge)}</span></div>
+            <div>大单：<span class="${d.large>=0?'rise':'fall'}">${fmtNum(d.large)}</span></div>
+            <div class="muted" style="margin-top:4px;">领涨股：${d.leader} ｜ 最大股：${d.maxStock}</div>
+          `;
+          tooltip.style.left = Math.min(container.clientWidth - 210, e.offsetX + 16) + "px";
+          tooltip.style.top = "18px";
+        });
+        el.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+        el.addEventListener("click", () => { setBoardFilter(d.boardTag); });
+      });
+    }
+
+    function renderTrendChart(container) {
+      const series = getCurrentData().trendSeries.slice(state.trendDays === 7 ? -7 : 0);
+      const w = 960, h = 230;
+      const pad = { top: 24, bottom: 32, left: 44, right: 30 };
+      const maxUp = Math.max(20, ...series.map(d => Math.max(d.b1Up, d.b2Up))) * 1.15;
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+
+      const getX = i => pad.left + (i / Math.max(1, series.length - 1)) * plotW;
+      const getY = v => pad.top + plotH - (v / maxUp) * plotH;
+
+      let svg = `<svg width="100%" viewBox="0 0 ${w} ${h}" style="display:block;">`;
+      for (let i = 0; i <= 4; i++) {
+        const val = Math.round((maxUp / 4) * i);
+        const y = getY(val);
+        svg += `<line x1="${pad.left}" y1="${y}" x2="${w - pad.right}" y2="${y}" stroke="var(--border-color)" stroke-dasharray="3 3"/>
+                <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--text-secondary)">${val}</text>`;
+      }
+
+      const pathFor = key => series.map((d, i) => `${i === 0 ? 'M' : 'L'}${getX(i)},${getY(d[key])}`).join(" ");
+      svg += `<path d="${pathFor('b1Up')}" fill="none" stroke="#ef4444" stroke-width="2.5"/>`;
+      svg += `<path d="${pathFor('b1Down')}" fill="none" stroke="#ef4444" stroke-width="1.6" stroke-dasharray="4 4" opacity="0.7"/>`;
+      svg += `<path d="${pathFor('b2Up')}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>`;
+      svg += `<path d="${pathFor('b2Down')}" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 4" opacity="0.7"/>`;
+
+      series.forEach((d, i) => {
+        const x = getX(i);
+        svg += `<circle cx="${x}" cy="${getY(d.b1Up)}" r="4" fill="#ef4444"/>`;
+        svg += `<circle cx="${x}" cy="${getY(d.b2Up)}" r="4" fill="#38bdf8"/>`;
+        if (state.showPointLabels) {
+          svg += `<text x="${x}" y="${getY(d.b1Up) - 8}" text-anchor="middle" font-size="10" fill="#ef4444" font-weight="600">${d.b1Name} ${d.b1Up}</text>`;
+          svg += `<text x="${x}" y="${getY(d.b2Up) + 14}" text-anchor="middle" font-size="10" fill="#38bdf8" font-weight="600">${d.b2Name} ${d.b2Up}</text>`;
+        }
+        svg += `<text x="${x}" y="${h - 10}" text-anchor="middle" font-size="11" fill="var(--text-secondary)">${d.date}</text>`;
+      });
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    // ==================== 渲染 3：板块资金流增强明细表 ====================
+    function renderSectorTable() {
+      const thead = document.getElementById("sectorFlowHead");
+      const tbody = document.getElementById("sectorFlowBody");
+      const list = getProcessedFlows();
+      const p = periodPrefix();
+
+      thead.innerHTML = `
+        <tr>
+          <th rowspan="2">序号</th>
+          <th rowspan="2">板块名称</th>
+          <th rowspan="2" class="num" onclick="toggleSort('pct')">涨跌幅(%) ↕</th>
+          <th colspan="2" class="group-head">${p}主力净流入</th>
+          <th colspan="2" class="group-head">${p}超大单净流入</th>
+          <th colspan="2" class="group-head">${p}大单净流入</th>
+          <th colspan="2" class="group-head">${p}中单净流入</th>
+          <th colspan="2" class="group-head">${p}小单净流入</th>
+          <th rowspan="2" class="num col-sep" onclick="toggleSort('up')">上涨家数 ↕</th>
+          <th rowspan="2" class="num">持平家数</th>
+          <th rowspan="2" class="num">下跌家数</th>
+          <th rowspan="2">领涨股票</th>
+          <th rowspan="2">主力净流入最大股</th>
+        </tr>
+        <tr>
+          <th class="num sub-head col-sep" onclick="toggleSort('main')">净额 ↕</th>
+          <th class="num sub-head" onclick="toggleSort('mainRatio')">净占比 ↕</th>
+          <th class="num sub-head col-sep" onclick="toggleSort('superLarge')">净额 ↕</th>
+          <th class="num sub-head" onclick="toggleSort('superRatio')">净占比 ↕</th>
+          <th class="num sub-head col-sep" onclick="toggleSort('large')">净额 ↕</th>
+          <th class="num sub-head" onclick="toggleSort('largeRatio')">净占比 ↕</th>
+          <th class="num sub-head col-sep" onclick="toggleSort('mid')">净额 ↕</th>
+          <th class="num sub-head" onclick="toggleSort('midRatio')">净占比 ↕</th>
+          <th class="num sub-head col-sep" onclick="toggleSort('small')">净额 ↕</th>
+          <th class="num sub-head" onclick="toggleSort('smallRatio')">净占比 ↕</th>
+        </tr>`;
+
+      tbody.innerHTML = list.map((d, i) => `
+        <tr class="${state.activeBoardFilter === d.boardTag ? 'selected-row' : ''}" onclick="setBoardFilter('${d.boardTag}')">
+          <td class="muted">${i + 1}</td>
+          <td><strong>${d.name}</strong></td>
+          <td class="num mono ${d.pct >= 0 ? 'rise' : 'fall'}">${d.pct >= 0 ? '+' : ''}${d.pct.toFixed(2)}%</td>
+          <td class="num mono col-sep ${d.main >= 0 ? 'rise' : 'fall'}">${fmtFlowAmount(d.main)}</td>
+          <td class="num mono ${d.mainRatio >= 0 ? 'rise' : 'fall'}">${d.mainRatio.toFixed(2)}%</td>
+          <td class="num mono col-sep ${d.superLarge >= 0 ? 'rise' : 'fall'}">${fmtFlowAmount(d.superLarge)}</td>
+          <td class="num mono ${d.superRatio >= 0 ? 'rise' : 'fall'}">${d.superRatio.toFixed(2)}%</td>
+          <td class="num mono col-sep ${d.large >= 0 ? 'rise' : 'fall'}">${fmtFlowAmount(d.large)}</td>
+          <td class="num mono ${d.largeRatio >= 0 ? 'rise' : 'fall'}">${d.largeRatio.toFixed(2)}%</td>
+          <td class="num mono col-sep ${d.mid >= 0 ? 'rise' : 'fall'}">${fmtFlowAmount(d.mid)}</td>
+          <td class="num mono ${d.midRatio >= 0 ? 'rise' : 'fall'}">${d.midRatio.toFixed(2)}%</td>
+          <td class="num mono col-sep ${d.small >= 0 ? 'rise' : 'fall'}">${fmtFlowAmount(d.small)}</td>
+          <td class="num mono ${d.smallRatio >= 0 ? 'rise' : 'fall'}">${d.smallRatio.toFixed(2)}%</td>
+          <td class="num mono col-sep rise">${d.up}</td>
+          <td class="num mono muted">${d.flat ?? 0}</td>
+          <td class="num mono fall">${d.down}</td>
+          <td><span class="stock-link" onclick="event.stopPropagation(); openStockModal('${d.leader}')">${d.leader}</span></td>
+          <td><span class="stock-link" onclick="event.stopPropagation(); openStockModal('${d.maxStock}')">${d.maxStock}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    // ==================== 渲染 4：左侧板块轮动与涨停梯队 ====================
+    function renderEchelons() {
+      const echelons = getCurrentData().echelons;
+      const pillsEl = document.getElementById("hotBoardPills");
+      pillsEl.innerHTML = `<span style="font-size:12px; font-weight:600;">🔥 今日主流板块：</span>` +
+        echelons.map(e => `
+          <button class="hot-pill ${state.activeBoardFilter === e.board ? 'active' : ''}" onclick="setBoardFilter('${e.board}')">
+            ${e.board.split('/')[0]} (${e.limitCount}家涨停)
+          </button>
+        `).join("") +
+        (state.activeBoardFilter ? `<button class="btn" style="padding:3px 9px; font-size:12px;" onclick="clearBoardFilter()">显示全部</button>` : "");
+
+      const listEl = document.getElementById("echelonList");
+      const visible = state.activeBoardFilter ? echelons.filter(e => e.board === state.activeBoardFilter) : echelons;
+
+      listEl.innerHTML = visible.map(e => `
+        <div class="echelon-card ${state.activeBoardFilter === e.board ? 'active' : ''}" onclick="setBoardFilter('${e.board}')">
+          <div class="echelon-head">
+            <div class="echelon-title">▶ 板块：${e.board}</div>
+            <span class="badge ${e.statusCls}">${e.status}</span>
+          </div>
+          <div class="echelon-rows">
+            <div class="echelon-row"><span class="echelon-label">[核心龙头]：</span><strong class="rise">${e.leader}</strong></div>
+            <div class="echelon-row"><span class="echelon-label">[中军容量]：</span><strong>${e.backbone}</strong></div>
+            <div class="echelon-row"><span class="echelon-label">[跟风小弟]：</span><span class="muted">${e.followers}</span></div>
+            <div class="echelon-row"><span class="echelon-label">[昨日梯队反馈]：</span><span class="${e.yesterdayPos ? 'rise' : 'fall'}">${e.yesterdayFeedback}</span></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // ==================== 渲染 5：右侧核心个股多维数据表 ====================
+    function getFilteredStocks() {
+      let list = [...getCurrentData().stocks];
+      if (state.activeBoardFilter) list = list.filter(s => s.board === state.activeBoardFilter);
+      if (state.roleFilter !== "ALL") list = list.filter(s => s.role === state.roleFilter);
+      if (state.stockSearch.trim()) {
+        const q = state.stockSearch.trim().toLowerCase();
+        list = list.filter(s => s.code.includes(q) || s.name.toLowerCase().includes(q) || s.logic.toLowerCase().includes(q) || s.board.toLowerCase().includes(q));
+      }
+      list.sort((a, b) => state.stockSortDesc ? b[state.stockSortKey] - a[state.stockSortKey] : a[state.stockSortKey] - b[state.stockSortKey]);
+      return list;
+    }
+
+    function toggleStockSort(key) {
+      if (state.stockSortKey === key) state.stockSortDesc = !state.stockSortDesc;
+      else { state.stockSortKey = key; state.stockSortDesc = true; }
+      renderCoreStocks();
+    }
+
+    function renderCoreStocks() {
+      const list = getFilteredStocks();
+      const roleCls = { "龙头": "badge-rise", "中军": "badge-accent", "先锋": "badge-warn", "跟风": "badge-purple" };
+      document.getElementById("coreStocksBody").innerHTML = list.length ? list.map(s => `
+        <tr onclick="openStockModal('${s.name}', '${s.code}')">
+          <td class="mono muted">${s.code}</td>
+          <td><span class="stock-link">${s.name}</span></td>
+          <td class="muted" style="font-size:12px;">${s.board.split('/')[0]}</td>
+          <td><span class="badge ${roleCls[s.role] || 'badge-accent'}">${s.role}</span></td>
+          <td class="num mono rise">+${s.pct.toFixed(2)}%</td>
+          <td class="num mono">${s.turnover.toFixed(2)}%</td>
+          <td class="num mono rise">+${s.pct5.toFixed(1)}%</td>
+          <td class="num mono rise">+${s.pct10.toFixed(1)}%</td>
+          <td style="white-space:normal; min-width:170px;">${s.logic}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="9" style="text-align:center; padding:24px;" class="muted">暂无匹配的领涨个股</td></tr>`;
+    }
+
+    // ==================== 交互控制 ====================
+    function setBoardFilter(board) {
+      state.activeBoardFilter = state.activeBoardFilter === board ? "" : board;
+      const badge = document.getElementById("activeBoardFilterBadge");
+      if (state.activeBoardFilter) {
+        badge.style.display = "inline-flex";
+        document.getElementById("activeBoardFilterName").textContent = state.activeBoardFilter;
+      } else {
+        badge.style.display = "none";
+      }
+      renderSectorTable();
+      renderEchelons();
+      renderCoreStocks();
+    }
+    function clearBoardFilter() { state.activeBoardFilter = ""; document.getElementById("activeBoardFilterBadge").style.display = "none"; renderSectorTable(); renderEchelons(); renderCoreStocks(); }
+    function toggleSort(key) {
+      if (state.sortKey === key) state.sortDesc = !state.sortDesc;
+      else { state.sortKey = key; state.sortDesc = true; }
+      renderChart();
+      renderSectorTable();
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg; t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 2600);
+    }
+
+    function openStockModal(name, code = "") {
+      const found = getCurrentData().stocks.find(s => s.name === name || s.code === code);
+      document.getElementById("stockModalTitle").textContent = `📈 ${name} ${found ? '(' + found.code + ')' : ''}`;
+      document.getElementById("stockModalBody").innerHTML = found ? `
+        <div><strong>所属板块：</strong>${found.board} &nbsp; <span class="badge badge-rise">${found.role}</span></div>
+        <div><strong>涨跌幅表现：</strong>当日 <span class="rise">+${found.pct}%</span> ｜ 换手率 <strong>${found.turnover.toFixed(2)}%</strong> ｜ 5日 <span class="rise">+${found.pct5}%</span> ｜ 10日 <span class="rise">+${found.pct10}%</span></div>
+        <div><strong>核心涨停逻辑：</strong>${found.logic}</div>
+        <div class="muted" style="margin-top:6px;">（正式开发时此处将直接复用系统 StockDiagnosisDrawer 个股诊断抽屉）</div>
+      ` : `<div class="muted">板块领涨标的：${name}（正式开发时将直接打开 StockDiagnosisDrawer 个股诊断抽屉）</div>`;
+      document.getElementById("stockModal").classList.add("open");
+    }
+
+    // ==================== 事件绑定 ====================
+    function bindGroup(id, attr, cb) {
+      document.getElementById(id).addEventListener("click", e => {
+        const btn = e.target.closest(".tab-btn");
+        if (!btn) return;
+        document.querySelectorAll(`#${id} .tab-btn`).forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        cb(btn.dataset[attr]);
+      });
+    }
+
+    bindGroup("flowTypeTabs", "type", v => { state.flowType = v; renderChart(); renderSectorTable(); });
+    bindGroup("flowPeriodTabs", "period", v => { state.flowPeriod = v; renderChart(); renderSectorTable(); });
+    bindGroup("chartModeTabs", "chart", v => { state.chartMode = v; renderChart(); });
+    bindGroup("trendRangeTabs", "days", v => { state.trendDays = Number(v); renderChart(); });
+    bindGroup("roleFilterTabs", "role", v => { state.roleFilter = v; renderCoreStocks(); });
+
+    document.getElementById("showPointLabels").addEventListener("change", e => { state.showPointLabels = e.target.checked; renderChart(); });
+    document.getElementById("sectorSearchInput").addEventListener("input", e => { state.sectorSearch = e.target.value; renderChart(); renderSectorTable(); });
+    document.getElementById("stockSearchInput").addEventListener("input", e => { state.stockSearch = e.target.value; renderCoreStocks(); });
+    document.getElementById("dateSelect").addEventListener("change", e => { state.date = e.target.value; renderAll(); });
+    document.getElementById("refreshBtn").addEventListener("click", () => { renderAll(); showToast("🔄 已刷新最新领涨与资金流数据"); });
+    document.getElementById("themeToggleBtn").addEventListener("click", e => {
+      const html = document.documentElement;
+      const isTech = html.getAttribute("data-theme") === "tech";
+      html.setAttribute("data-theme", isTech ? "simple" : "tech");
+      e.target.textContent = isTech ? "🌙 科技深色" : "☀️ 简约浅色";
+    });
+
+    function renderAll() {
+      renderSentiment();
+      renderChart();
+      renderSectorTable();
+      renderEchelons();
+      renderCoreStocks();
+    }
+    renderAll();
+  </script>
+</body>
+</html>

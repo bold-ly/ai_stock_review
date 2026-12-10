@@ -2,7 +2,7 @@
   <el-drawer
     v-model="drawerVisible"
     :with-header="false"
-    size="560px"
+    size="700px"
     destroy-on-close
     class="stock-diagnosis-drawer"
   >
@@ -43,6 +43,49 @@
             ☆ 加自选
           </el-button>
           <el-button size="small" @click="drawerVisible = false">关闭</el-button>
+        </div>
+      </div>
+
+      <!-- ①-b 完整行情指标网格 -->
+      <div v-if="detail.metrics" class="metrics-grid">
+        <div class="metric-item"><span class="m-label">今开</span><span class="m-val">{{ fmtNum(detail.metrics.openPrice) }}</span></div>
+        <div class="metric-item"><span class="m-label">昨收</span><span class="m-val">{{ fmtNum(detail.metrics.preClose) }}</span></div>
+        <div class="metric-item"><span class="m-label">最高</span><span class="m-val val-rise">{{ fmtNum(detail.metrics.highPrice) }}</span></div>
+        <div class="metric-item"><span class="m-label">最低</span><span class="m-val val-fall">{{ fmtNum(detail.metrics.lowPrice) }}</span></div>
+        <div class="metric-item"><span class="m-label">涨停价</span><span class="m-val val-rise">{{ fmtNum(detail.metrics.limitUpPrice) }}</span></div>
+        <div class="metric-item"><span class="m-label">跌停价</span><span class="m-val val-fall">{{ fmtNum(detail.metrics.limitDownPrice) }}</span></div>
+        <div class="metric-item"><span class="m-label">振幅</span><span class="m-val">{{ fmtPctVal(detail.metrics.amplitude) }}</span></div>
+        <div class="metric-item"><span class="m-label">量比</span><span class="m-val">{{ fmtNum(detail.metrics.volumeRatio) }}</span></div>
+        <div class="metric-item"><span class="m-label">成交量</span><span class="m-val">{{ fmtVol(detail.metrics.volume) }}</span></div>
+        <div class="metric-item"><span class="m-label">成交额</span><span class="m-val">{{ detail.turnover || '--' }}</span></div>
+        <div class="metric-item"><span class="m-label">换手率</span><span class="m-val">{{ detail.turnoverRate || '--' }}</span></div>
+        <div class="metric-item">
+          <span class="m-label">主力净流入</span>
+          <span class="m-val" :class="effectiveMainNet > 0 ? 'val-rise' : (effectiveMainNet < 0 ? 'val-fall' : '')">
+            {{ fundFlowLoading && !effectiveMainNet ? '加载中...' : fmtFlow(effectiveMainNet, effectiveMainNetPct) }}
+          </span>
+        </div>
+        <div class="metric-item"><span class="m-label">市盈率(动)</span><span class="m-val">{{ fmtNum(detail.metrics.pe) }}</span></div>
+        <div class="metric-item"><span class="m-label">市净率</span><span class="m-val">{{ fmtNum(detail.metrics.pb) }}</span></div>
+        <div class="metric-item"><span class="m-label">总市值</span><span class="m-val">{{ fmtYi(detail.metrics.totalMvYi) }}</span></div>
+        <div class="metric-item"><span class="m-label">流通市值</span><span class="m-val">{{ fmtYi(detail.metrics.floatMvYi) }}</span></div>
+      </div>
+
+      <!-- ①-c 个股 K 线走势图 -->
+      <div class="diag-section">
+        <div class="section-head">
+          <span class="section-title">个股 K 线走势</span>
+          <div class="kline-controls">
+            <el-radio-group v-model="klinePeriod" size="small" @change="fetchKline">
+              <el-radio-button label="day">日K</el-radio-button>
+              <el-radio-button label="week">周K</el-radio-button>
+              <el-radio-button label="month">月K</el-radio-button>
+            </el-radio-group>
+          </div>
+        </div>
+        <div v-loading="klineLoading" class="kline-chart-box">
+          <div ref="klineChartRef" class="kline-canvas"></div>
+          <div v-if="!klineLoading && !klineBarsCount" class="empty-hint kline-empty">暂无 K 线数据</div>
         </div>
       </div>
 
@@ -135,12 +178,15 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
+import * as echarts from 'echarts'
 import { getEastMoneyUrl } from '@/utils/stockUtils'
 import {
   getStockDiagnosis,
+  getStockKlineFacts,
+  getStockFundFlow,
   streamStockAiDiagnosis,
   addWatchlist,
   removeWatchlist,
@@ -160,11 +206,38 @@ const drawerVisible = computed({
 })
 
 const loading = ref(false)
+const fundFlowLoading = ref(false)
+const fundFlowData = ref({ mainNet: 0, mainNetPct: 0 })
+const klineLoading = ref(false)
+const klinePeriod = ref('day')
+const klineChartRef = ref(null)
+const klineBarsCount = ref(0)
+let klineChart = null
 const aiLoading = ref(false)
 const aiStreaming = ref(false)
 const detail = ref({})
 const aiResult = ref(null)
 let streamAbortController = null
+
+const effectiveMainNet = computed(() => fundFlowData.value.mainNet || detail.value?.metrics?.mainNet || 0)
+const effectiveMainNetPct = computed(() => fundFlowData.value.mainNetPct || detail.value?.metrics?.mainNetPct || 0)
+
+const fmtNum = (v) => (v !== undefined && v !== null && Number(v) !== 0 ? Number(v).toFixed(2) : '--')
+const fmtPctVal = (v) => (v !== undefined && v !== null && Number(v) !== 0 ? `${Number(v).toFixed(2)}%` : '--')
+const fmtYi = (v) => (v !== undefined && v !== null && Number(v) > 0 ? `${Number(v).toFixed(2)}亿` : '--')
+const fmtVol = (v) => {
+  const n = Number(v || 0)
+  if (n <= 0) return '--'
+  return n >= 10000 ? `${(n / 10000).toFixed(2)}万手` : `${n.toFixed(0)}手`
+}
+const fmtFlow = (net, pct) => {
+  const n = Number(net || 0)
+  if (!n) return '--'
+  const sign = n > 0 ? '+' : ''
+  const valStr = Math.abs(n) >= 1e8 ? `${sign}${(n / 1e8).toFixed(2)}亿` : `${sign}${(n / 1e4).toFixed(0)}万`
+  const p = Number(pct || 0)
+  return p ? `${valStr}(${p > 0 ? '+' : ''}${p.toFixed(2)}%)` : valStr
+}
 
 function normalizeAiMarkdown(raw) {
   if (!raw) return ''
@@ -270,8 +343,119 @@ async function handleAiDiagnosis() {
   }
 }
 
+async function fetchFundFlow() {
+  if (!props.stockCode) return
+  fundFlowLoading.value = true
+  fundFlowData.value = { mainNet: 0, mainNetPct: 0 }
+  try {
+    const res = await getStockFundFlow(props.stockCode)
+    if (res?.success && res.data) {
+      fundFlowData.value = {
+        mainNet: res.data.mainNet || 0,
+        mainNetPct: res.data.mainNetPct || 0,
+      }
+    }
+  } catch {
+    // 静默兜底显示 --
+  } finally {
+    fundFlowLoading.value = false
+  }
+}
+
+async function fetchKline() {
+  if (!props.stockCode) return
+  klineLoading.value = true
+  try {
+    const res = await getStockKlineFacts(props.stockCode, klinePeriod.value)
+    const bars = res?.success ? (res.data?.bars || []) : []
+    const indicators = res?.success ? (res.data?.indicators || {}) : {}
+    klineBarsCount.value = bars.length
+    await nextTick()
+    renderKlineChart(bars, indicators)
+  } catch {
+    klineBarsCount.value = 0
+  } finally {
+    klineLoading.value = false
+  }
+}
+
+function renderKlineChart(bars, indicators) {
+  if (!klineChartRef.value) return
+  if (!klineChart) {
+    klineChart = echarts.init(klineChartRef.value)
+  }
+  if (!bars.length) {
+    klineChart.clear()
+    return
+  }
+  const dates = bars.map(b => b.date)
+  const ohlc = bars.map(b => [b.open, b.close, b.low, b.high])
+  const vols = bars.map(b => ({
+    value: b.volume,
+    itemStyle: { color: b.close >= b.open ? '#f56c6c' : '#67c23a' },
+  }))
+  const ma5 = indicators.ma5 || []
+  const ma10 = indicators.ma10 || []
+  const ma20 = indicators.ma20 || []
+  const startPct = bars.length > 80 ? Math.round(((bars.length - 80) / bars.length) * 100) : 0
+
+  klineChart.setOption({
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'cross' },
+    },
+    legend: {
+      top: 0,
+      left: 8,
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: { fontSize: 11, color: '#909399' },
+      data: ['K线', 'MA5', 'MA10', 'MA20'],
+    },
+    axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    grid: [
+      { left: 48, right: 16, top: 28, height: '56%' },
+      { left: 48, right: 16, top: '74%', height: '18%' },
+    ],
+    xAxis: [
+      { type: 'category', data: dates, boundaryGap: true, axisLine: { lineStyle: { color: '#dcdfe6' } }, axisLabel: { show: false } },
+      { type: 'category', gridIndex: 1, data: dates, boundaryGap: true, axisLine: { lineStyle: { color: '#dcdfe6' } }, axisLabel: { fontSize: 10, color: '#909399' } },
+    ],
+    yAxis: [
+      { scale: true, splitArea: { show: false }, splitLine: { lineStyle: { color: 'rgba(144,147,153,0.15)' } }, axisLabel: { fontSize: 10, color: '#909399' } },
+      { scale: true, gridIndex: 1, splitNumber: 2, axisLabel: { show: false }, axisLine: { show: false }, splitLine: { show: false } },
+    ],
+    dataZoom: [
+      { type: 'inside', xAxisIndex: [0, 1], start: startPct, end: 100 },
+    ],
+    series: [
+      {
+        name: 'K线',
+        type: 'candlestick',
+        data: ohlc,
+        itemStyle: {
+          color: '#f56c6c',
+          color0: '#67c23a',
+          borderColor: '#f56c6c',
+          borderColor0: '#67c23a',
+        },
+      },
+      { name: 'MA5', type: 'line', data: ma5, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#e6a23c' } },
+      { name: 'MA10', type: 'line', data: ma10, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#409eff' } },
+      { name: 'MA20', type: 'line', data: ma20, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#9c27b0' } },
+      { name: '成交量', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: vols },
+    ],
+  }, true)
+  klineChart.resize()
+}
+
 onBeforeUnmount(() => {
   abortAiStream()
+  if (klineChart) {
+    klineChart.dispose()
+    klineChart = null
+  }
 })
 
 async function handleAdd() {
@@ -299,7 +483,13 @@ watch(
   () => [props.modelValue, props.stockCode],
   ([visible, code]) => {
     if (visible && code) {
+      klinePeriod.value = 'day'
       fetchDetail()
+      fetchKline()
+      fetchFundFlow()
+    } else if (!visible && klineChart) {
+      klineChart.dispose()
+      klineChart = null
     }
   }
 )
@@ -358,6 +548,51 @@ watch(
   display: flex;
   gap: 8px;
   flex-shrink: 0;
+}
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
+}
+.metric-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  gap: 6px;
+}
+.m-label {
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+.m-val {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+}
+.kline-chart-box {
+  position: relative;
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+.kline-canvas {
+  width: 100%;
+  height: 100%;
+}
+.kline-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .diag-section {
   background: var(--el-fill-color-blank);

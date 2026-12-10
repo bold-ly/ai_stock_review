@@ -57,6 +57,17 @@ export function getStockKlineFacts(code, period = 'day') {
 }
 
 /**
+ * 异步懒加载个股主力净流入
+ */
+export function getStockFundFlow(code) {
+  return request({
+    url: `/api/v1/stock/${code}/fund-flow`,
+    method: 'get',
+    _silent: true,
+  })
+}
+
+/**
  * 获取个股资料四 Tab（events/news/notice/report）
  */
 export function getStockMaterials(code, tab = 'events') {

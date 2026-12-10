@@ -34,6 +34,13 @@ class MemoryTTLCache:
         """删除指定缓存项"""
         self._cache.pop(key, None)
 
+    def delete_prefix(self, prefix: str) -> int:
+        """按前缀批量删除缓存项，返回删除数量"""
+        keys = [k for k in list(self._cache.keys()) if k.startswith(prefix)]
+        for k in keys:
+            self._cache.pop(k, None)
+        return len(keys)
+
     def clear(self):
         """清空缓存"""
         self._cache.clear()

@@ -14,6 +14,16 @@ export function getKplThemeDetail(keyword) {
   })
 }
 
+// 概念板块自动补全
+export function getConceptSuggest(keyword, limit = 10) {
+  return request({
+    url: '/api/v1/theme/concept-suggest',
+    method: 'get',
+    params: { keyword, limit },
+    timeout: 15000
+  })
+}
+
 // 题材搜索查询 (底部表格)
 export function searchThemeStocks(params) {
   return request({

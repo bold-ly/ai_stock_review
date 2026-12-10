@@ -3059,6 +3059,32 @@ class AsyncDatabaseManager:
             logger.error(f"读取题材趋势缓存失败 ({data_type}, {trade_date}): {e}")
             return []
 
+    async def get_latest_theme_trend_cache(self, period: int, data_type: str) -> Optional[dict]:
+        """读取最近一个有缓存的交易日题材趋势数据（旁路兜底用）"""
+        import json as _json
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT trade_date, data_json, total_count FROM theme_trend_cache "
+                        "WHERE period = %s AND data_type = %s "
+                        "ORDER BY trade_date DESC LIMIT 1",
+                        (period, data_type),
+                    )
+                    row = await cursor.fetchone()
+            if row:
+                td = row.get("trade_date")
+                td_str = td.strftime("%Y-%m-%d") if hasattr(td, "strftime") else str(td or "")[:10]
+                return {
+                    "tradeDate": td_str,
+                    "data": _json.loads(row["data_json"]),
+                    "total": int(row.get("total_count") or 0),
+                }
+            return None
+        except Exception as e:
+            logger.error(f"读取最近题材趋势缓存失败 ({data_type}, period={period}): {e}")
+            return None
+
     # ══════════════════════════════════════════════════════════
     #  题材搜索结果缓存
     # ══════════════════════════════════════════════════════════
@@ -5342,3 +5368,150 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"查询上证指数收盘价失败: {e}")
             return {}
+
+    # ── 市场分析每日归档缓存 ─────────────────────────────────
+
+    async def ensure_market_analysis_cache_table(self) -> None:
+        """确保 market_analysis_daily_cache 表存在"""
+        sql = """
+        CREATE TABLE IF NOT EXISTS market_analysis_daily_cache (
+            trade_date DATE PRIMARY KEY,
+            data_json LONGTEXT NOT NULL,
+            has_fund8 TINYINT(1) DEFAULT 0,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(sql)
+            await conn.commit()
+
+    async def get_market_analysis_cache(self, days: int = 20) -> List[Dict[str, Any]]:
+        """获取最近 N 个交易日的市场分析归档缓存（按日期降序）"""
+        try:
+            await self.ensure_market_analysis_cache_table()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT trade_date, data_json, has_fund8, updated_at
+                           FROM market_analysis_daily_cache
+                           WHERE DAYOFWEEK(trade_date) NOT IN (1, 7)
+                           ORDER BY trade_date DESC
+                           LIMIT %s""",
+                        (int(days),),
+                    )
+                    rows = await cursor.fetchall() or []
+            result = []
+            for r in rows:
+                try:
+                    item = json.loads(r["data_json"])
+                    if isinstance(item, dict) and (item.get("limitUp", 0) > 0 or item.get("marketAmount", 0) > 0):
+                        item["hasFund8"] = bool(r.get("has_fund8"))
+                        result.append(item)
+                except Exception:
+                    continue
+            return result
+        except Exception as e:
+            logger.error(f"读取市场分析缓存失败: {e}")
+            return []
+
+    async def save_market_analysis_cache(self, items: List[Dict[str, Any]]) -> int:
+        """批量写入市场分析每日归档缓存（过滤全零脏数据）"""
+        valid_items = []
+        for it in (items or []):
+            if not isinstance(it, dict) or not it.get("date"):
+                continue
+            if it.get("limitUp", 0) <= 0 and it.get("marketAmount", 0) <= 0:
+                continue
+            try:
+                if datetime.strptime(str(it["date"]), "%Y-%m-%d").weekday() >= 5:
+                    continue
+            except Exception:
+                continue
+            valid_items.append(it)
+        if not valid_items:
+            return 0
+        try:
+            await self.ensure_market_analysis_cache_table()
+            params = []
+            for it in valid_items:
+                has_f8 = 1 if it.get("hasFund8") else 0
+                params.append((it["date"], json.dumps(it, ensure_ascii=False), has_f8))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.executemany(
+                        """INSERT INTO market_analysis_daily_cache (trade_date, data_json, has_fund8)
+                           VALUES (%s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             data_json = VALUES(data_json),
+                             has_fund8 = VALUES(has_fund8),
+                             updated_at = CURRENT_TIMESTAMP""",
+                        params,
+                    )
+                await conn.commit()
+            return len(params)
+        except Exception as e:
+            logger.error(f"写入市场分析缓存失败: {e}")
+            return 0
+
+    # ── 行业全景缓存 ──────────────────────────────────────────
+
+    async def ensure_industry_panorama_cache_table(self) -> None:
+        """确保 industry_panorama_cache 表存在"""
+        sql = """
+        CREATE TABLE IF NOT EXISTS industry_panorama_cache (
+            cache_key VARCHAR(64) PRIMARY KEY,
+            data_json LONGTEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(sql)
+            await conn.commit()
+
+    async def get_industry_panorama_cache(self, cache_key: str) -> Optional[Dict[str, Any]]:
+        """读取行业全景缓存"""
+        try:
+            await self.ensure_industry_panorama_cache_table()
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT data_json, updated_at FROM industry_panorama_cache WHERE cache_key = %s",
+                        (cache_key,),
+                    )
+                    row = await cursor.fetchone()
+            if not row:
+                return None
+            data = json.loads(row["data_json"])
+            return data if isinstance(data, dict) else None
+        except Exception as e:
+            logger.error(f"读取行业全景缓存失败({cache_key}): {e}")
+            return None
+
+    async def save_industry_panorama_cache(self, cache_key: str, data: Dict[str, Any]) -> bool:
+        """写入行业全景缓存（校验有效性，拒绝空数据入库）"""
+        if not isinstance(data, dict):
+            return False
+        if cache_key == "overview" and not data.get("aSectors"):
+            return False
+        if cache_key.startswith("detail:") and not data.get("stocks") and not data.get("history"):
+            return False
+        try:
+            await self.ensure_industry_panorama_cache_table()
+            payload = json.dumps(data, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO industry_panorama_cache (cache_key, data_json)
+                           VALUES (%s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             data_json = VALUES(data_json),
+                             updated_at = CURRENT_TIMESTAMP""",
+                        (cache_key, payload),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"写入行业全景缓存失败({cache_key}): {e}")
+            return False
