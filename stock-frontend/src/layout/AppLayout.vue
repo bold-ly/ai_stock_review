@@ -35,6 +35,13 @@
         </LockOverlay>
       </div>
     </div>
+
+    <!-- 全局个股诊断详情抽屉 -->
+    <StockDiagnosisDrawer
+      v-model="diagnosisDrawerOpen"
+      :stock-code="diagnosisStock.code"
+      :stock-name="diagnosisStock.name"
+    />
   </div>
 </template>
 
@@ -45,10 +52,12 @@ import SidebarMenu from './SidebarMenu.vue'
 import TopHeader from './TopHeader.vue'
 import DynamicTabs from './DynamicTabs.vue'
 import LockOverlay from '@/components/LockOverlay.vue'
+import StockDiagnosisDrawer from '@/components/StockDiagnosisDrawer.vue'
 import { useMenu } from '@/composables/useMenu'
 import { useMobile } from '@/composables/useMobile'
 import { useUserStore } from '@/stores/user'
-import { ElNotification } from 'element-plus'
+import { normalizeStockCode } from '@/utils/stockUtils'
+import { ElNotification, ElMessage } from 'element-plus'
 
 
 const { collapsed } = useMenu()
@@ -104,6 +113,23 @@ watch(() => userStore.userInfo, checkTrialNotification, { immediate: true })
 
 // Provide isMobile to child components if they need it
 provide('isMobile', isMobile)
+
+// 全局个股诊断抽屉调用入口
+const diagnosisDrawerOpen = ref(false)
+const diagnosisStock = ref({ code: '', name: '' })
+const openStockDiagnosis = (code, name = '') => {
+  const cleanCode = normalizeStockCode(code)
+  if (!cleanCode) {
+    ElMessage.warning('暂无有效股票代码')
+    return
+  }
+  diagnosisStock.value = {
+    code: cleanCode,
+    name: name ? String(name).trim() : '',
+  }
+  diagnosisDrawerOpen.value = true
+}
+provide('openStockDiagnosis', openStockDiagnosis)
 
 // 全局路由拦截：解决 keep-alive 导致所有包含 ECharts 图表的页面切回时白屏的问题
 watch(

@@ -12,6 +12,10 @@
   --dash-ai-bg: #f8f9fb;
   --dash-table-bg: #fafafa;
   --dash-table-cell-bg: #ffffff;
+  --dash-table-sticky-bg: #fafafa;
+  --dash-table-sticky-cell-bg: #ffffff;
+  --dash-table-sticky-hover-bg: #f0f2f5;
+  --dash-table-sticky-selected-bg: #e4e7ed;
   --dash-table-border: #f0f2f5;
   --dash-row-hover: linear-gradient(90deg, #f8faff 0%, #fafbfe 100%);
   --dash-link: #3b71ff;
@@ -74,6 +78,10 @@ html.dark[data-theme='tech'] {
   --dash-text-code: #38bdf8;
   --dash-table-bg: rgba(10, 15, 30, 0.75);
   --dash-table-cell-bg: rgba(13, 19, 36, 0.75);
+  --dash-table-sticky-bg: #0a0f1e;
+  --dash-table-sticky-cell-bg: #0d1324;
+  --dash-table-sticky-hover-bg: #16203a;
+  --dash-table-sticky-selected-bg: #16203a;
   --dash-table-border: rgba(56, 189, 248, 0.1);
   --dash-row-hover: linear-gradient(90deg, rgba(0, 240, 255, 0.08) 0%, rgba(13, 19, 36, 0.9) 100%);
   --dash-link: #00f0ff;

@@ -135,10 +135,11 @@
               <div class="td td-leader">
                 <a
                   v-if="item.leaderStock && item.leaderCode"
-                  :href="getEastMoneyUrl(item.leaderCode)"
-                  target="_blank"
+                  href="javascript:void(0)"
+                  @click.prevent.stop="openStockDiagnosis?.(item.leaderCode, item.leaderStock)"
                   class="stock-leader-pill"
-                  title="点击查看东财行情"
+                  title="点击查看个股诊断详情"
+                  style="cursor: pointer;"
                 >
                   <span class="leader-bolt">⚡</span>
                   <span class="leader-name">{{ item.leaderStock }}</span>
@@ -167,18 +168,20 @@
           <span>AI 题材研判</span>
         </div>
         <span class="ai-text">{{ aiDescription }}</span>
+        <div class="ai-disclaimer">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
       </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
 import { Opportunity, Refresh, Lightning } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const CACHE_KEY = 'hot_sectors_cache_v2'
 const CACHE_TTL = 30 * 60 * 1000 // 30分钟过期
@@ -239,8 +242,8 @@ function changeBarWidth(pct) {
 }
 
 function openSectorLeader(sector) {
-  if (sector.leaderCode) {
-    window.open(getEastMoneyUrl(sector.leaderCode), '_blank')
+  if (sector.leaderCode && openStockDiagnosis) {
+    openStockDiagnosis(sector.leaderCode, sector.leaderStock)
   } else {
     goToAllSectors()
   }
@@ -441,8 +444,9 @@ html[data-theme="minimal"] .pulse-dot {
 
 .header-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
 .update-time-badge {
@@ -1009,13 +1013,20 @@ html[data-theme="minimal"] .sector-row:hover {
 }
 
 /* ================= AI 研判舱 ================= */
+.ai-disclaimer {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dash-text-muted, var(--el-text-color-secondary));
+}
 .ai-analysis-box {
   background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
   border-radius: 8px;
   padding: 10px 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
   margin-top: 12px;
   flex-shrink: 0;

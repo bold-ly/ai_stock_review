@@ -147,11 +147,12 @@
               <td class="cell-leader">
                 <div class="stock-tags">
                   <a
-                    :href="getEastMoneyUrl(stock.code)" target="_blank"
+                    href="javascript:void(0)"
+                    @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
                     v-for="stock in row.leaderStocks"
                     :key="`${row.code}-leader-${stock.name}`"
                     class="stock-tag rise-tag stock-link"
-                    style="text-decoration: none;"
+                    style="text-decoration: none; cursor: pointer;"
                   >
                     {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
                   </a>
@@ -161,11 +162,12 @@
               <td class="cell-laggard">
                 <div class="stock-tags">
                   <a
-                    :href="getEastMoneyUrl(stock.code)" target="_blank"
+                    href="javascript:void(0)"
+                    @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
                     v-for="stock in row.laggardStocks"
                     :key="`${row.code}-laggard-${stock.name}`"
                     class="stock-tag fall-tag stock-link"
-                    style="text-decoration: none;"
+                    style="text-decoration: none; cursor: pointer;"
                   >
                     {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
                   </a>
@@ -203,8 +205,9 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, inject } from 'vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   isPreview: {

@@ -40,6 +40,7 @@
           <span class="ai-title">AI 研判结论</span>
         </div>
         <p class="ai-text">{{ displayConclusion || '暂无分析结论' }}<span v-if="typingConclusion" class="cursor-blink">|</span></p>
+        <div class="ai-disclaimer">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
       </div>
 
       <div class="risk-card">
@@ -420,6 +421,13 @@ onMounted(() => {
   font-size: var(--dash-label);
   font-weight: 700;
   color: #fff;
+}
+
+.ai-disclaimer {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.78);
+  margin-top: 2px;
 }
 
 .ai-text {

@@ -59,7 +59,7 @@
             </tr>
             <tr v-for="row in dataList" :key="row.stockCode" class="data-row">
               <td class="cell-name">
-                <a :href="getEastMoneyUrl(row.stockCode)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; display: flex; flex-direction: column;">
+                <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(row.stockCode, row.stockName)" style="text-decoration: none; display: flex; flex-direction: column; cursor: pointer;">
                   <span>{{ row.stockName }}</span>
                   <span class="stock-code-sub">({{ row.stockCode }})</span>
                 </a>
@@ -111,8 +111,8 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, computed, onMounted, watch } from 'vue'
+const openStockDiagnosis = inject('openStockDiagnosis', null)
+import { ref, computed, onMounted, watch, inject } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { Filter, Refresh, Sort } from '@element-plus/icons-vue'
 import { getHotSectorGrowth } from '@/api/themeHotSectorGrowth'

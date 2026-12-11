@@ -95,12 +95,12 @@
               <el-table :data="props.row.stocks || []" :border="false" style="width: 100%" class="inner-table">
                 <el-table-column prop="code" label="股票代码" width="100">
                   <template #default="scope">
-                    <a :href="getEastMoneyUrl(scope.row.code)" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.code }}</a>
+                    <a href="javascript:void(0)" class="text-blue stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.code, scope.row.name)" style="text-decoration: none; cursor: pointer;">{{ scope.row.code }}</a>
                   </template>
                 </el-table-column>
                 <el-table-column prop="name" label="股票名称" width="120">
                   <template #default="scope">
-                    <a :href="getEastMoneyUrl(scope.row.code)" target="_blank" class="text-blue stock-link" @click.stop style="text-decoration: none;">{{ scope.row.name }}</a>
+                    <a href="javascript:void(0)" class="text-blue stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.code, scope.row.name)" style="text-decoration: none; cursor: pointer;">{{ scope.row.name }}</a>
                   </template>
                 </el-table-column>
                 <el-table-column prop="price" label="最新价" width="100" />
@@ -143,8 +143,9 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, onMounted, nextTick, computed, onBeforeUnmount, watch } from 'vue'
+import { ref, onMounted, nextTick, computed, onBeforeUnmount, watch, inject } from 'vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 import { Refresh, InfoFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'

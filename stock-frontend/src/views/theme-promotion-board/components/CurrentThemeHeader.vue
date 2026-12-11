@@ -29,9 +29,9 @@
       <a 
         class="role-card role-leader stock-link" 
         v-if="data.leaderInfo"
-        :href="getEastMoneyUrl(data.leaderInfo.code)"
-        target="_blank"
-        style="text-decoration: none; color: inherit; display: block;"
+        href="javascript:void(0)"
+        @click.prevent.stop="openStockDiagnosis?.(data.leaderInfo.code, data.leaderInfo.name)"
+        style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
       >
         <div class="role-header">
           <span class="role-name"><el-icon><StarFilled /></el-icon> {{ data.leaderInfo.name }}</span>
@@ -49,9 +49,9 @@
       <a 
         class="role-card role-main stock-link" 
         v-if="data.mainInfo"
-        :href="getEastMoneyUrl(data.mainInfo.code)"
-        target="_blank"
-        style="text-decoration: none; color: inherit; display: block;"
+        href="javascript:void(0)"
+        @click.prevent.stop="openStockDiagnosis?.(data.mainInfo.code, data.mainInfo.name)"
+        style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
       >
         <div class="role-header">
           <span class="role-name"><el-icon><OfficeBuilding /></el-icon> {{ data.mainInfo.name }}</span>
@@ -68,9 +68,9 @@
       <a 
         class="role-card role-core stock-link" 
         v-if="data.coreInfo"
-        :href="getEastMoneyUrl(data.coreInfo.code)"
-        target="_blank"
-        style="text-decoration: none; color: inherit; display: block;"
+        href="javascript:void(0)"
+        @click.prevent.stop="openStockDiagnosis?.(data.coreInfo.code, data.coreInfo.name)"
+        style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
       >
         <div class="role-header">
           <span class="role-name"><el-icon><Star /></el-icon> {{ data.coreInfo.name }}</span>
@@ -87,8 +87,10 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { inject } from 'vue'
 import { StarFilled, OfficeBuilding, Star } from '@element-plus/icons-vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 defineProps({
   data: {

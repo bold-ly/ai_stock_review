@@ -1281,14 +1281,16 @@ onBeforeUnmount(() => {
 
 .ma-table-wrap {
   width: 100%;
-  overflow-x: auto;
+  max-height: clamp(380px, 56vh, 620px);
+  overflow: auto;
   border: 1px solid var(--dash-grid-border);
   border-radius: 10px;
 }
 
 .ma-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1313,7 +1315,10 @@ onBeforeUnmount(() => {
 }
 
 .ma-table th {
-  background: var(--dash-table-bg);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--dash-table-sticky-bg, #fafafa);
   color: var(--dash-text-sub);
   font-weight: 700;
   user-select: none;
@@ -1331,14 +1336,14 @@ onBeforeUnmount(() => {
 .ma-table td:first-child {
   position: sticky;
   left: 0;
-  background: var(--dash-table-cell-bg);
+  background: var(--dash-table-sticky-cell-bg, #ffffff);
   z-index: 1;
   border-right: 1px solid var(--dash-grid-border);
 }
 
 .ma-table th:first-child {
-  background: var(--dash-table-bg);
-  z-index: 2;
+  background: var(--dash-table-sticky-bg, #fafafa);
+  z-index: 3;
 }
 
 .ma-table tbody tr {
@@ -1350,8 +1355,16 @@ onBeforeUnmount(() => {
   background: var(--dash-box-hover);
 }
 
+.ma-table tbody tr:hover td:first-child {
+  background: var(--dash-table-sticky-hover-bg, #f0f2f5);
+}
+
 .ma-table tbody tr.selected td {
   background: var(--dash-tab-hover);
+}
+
+.ma-table tbody tr.selected td:first-child {
+  background: var(--dash-table-sticky-selected-bg, #e4e7ed);
 }
 
 .table-stock-links {

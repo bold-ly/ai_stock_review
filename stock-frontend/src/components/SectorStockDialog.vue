@@ -70,11 +70,10 @@
             <tr v-for="row in pagedStockList" :key="row.code" class="stock-row">
               <td class="td-name">
                 <a
-                  :href="getEastMoneyUrl(row.code)"
-                  target="_blank"
+                  href="javascript:void(0)"
                   class="name-cell-inner stock-link"
-                  @click.stop
-                  style="text-decoration: none; color: inherit; display: block;"
+                  @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)"
+                  style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
                 >
                   <div class="name-line">
                     <span class="stock-name-text">{{ row.name }}</span>
@@ -128,11 +127,12 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, inject } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close, Sort } from '@element-plus/icons-vue'
 import { getBoardStocks } from '@/api/hotSectors'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const SORT_LABELS = {
   latestPrice: '最新价',

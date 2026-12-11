@@ -24,3 +24,16 @@ export function getEastMoneyUrl(code) {
   
   return `https://quote.eastmoney.com/${prefix}${codeStr}.html`
 }
+
+/**
+ * 清洗并提取标准 6 位股票代码（兼容 sh/sz/bj 前缀及 .SH/.SZ/.BJ 后缀）
+ * @param {string|number} code - 原始股票代码
+ * @returns {string} 标准 6 位代码，无效时返回空字符串
+ */
+export function normalizeStockCode(code) {
+  if (code === null || code === undefined) return ''
+  const raw = String(code).trim()
+  if (!raw) return ''
+  const match = raw.match(/^(?:(?:sh|sz|bj)(\d{6})|(\d{6})(?:\.(?:sh|sz|bj))?)$/i)
+  return match ? (match[1] || match[2]) : ''
+}

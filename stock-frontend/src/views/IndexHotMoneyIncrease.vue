@@ -76,12 +76,12 @@
                 <el-table :data="props.row.stocks" border class="inner-table">
                   <el-table-column prop="stockCode" label="股票代码" min-width="90">
                     <template #default="scope">
-                      <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-code-clickable stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockCode }}</a>
+                      <a href="javascript:void(0)" class="stock-code-clickable stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; cursor: pointer;">{{ scope.row.stockCode }}</a>
                     </template>
                   </el-table-column>
                   <el-table-column prop="stockName" label="股票名称" min-width="100">
                     <template #default="scope">
-                      <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit;">{{ scope.row.stockName }}</a>
+                      <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; color: inherit; cursor: pointer;">{{ scope.row.stockName }}</a>
                     </template>
                   </el-table-column>
                   <el-table-column prop="increasePct" label="区间涨幅" min-width="90">
@@ -140,12 +140,12 @@
           <el-table-column prop="rank" label="排名" width="80" align="center" />
           <el-table-column prop="stockCode" label="股票代码" width="120">
             <template #default="scope">
-              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-code-clickable stock-link" @click.stop style="text-decoration: none;">{{ scope.row.stockCode }}</a>
+              <a href="javascript:void(0)" class="stock-code-clickable stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; cursor: pointer;">{{ scope.row.stockCode }}</a>
             </template>
           </el-table-column>
           <el-table-column prop="stockName" label="股票名称" width="120">
             <template #default="scope">
-              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit;">{{ scope.row.stockName }}</a>
+              <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; color: inherit; cursor: pointer;">{{ scope.row.stockName }}</a>
             </template>
           </el-table-column>
           <el-table-column prop="sectorName" label="所属板块" min-width="180" />
@@ -261,15 +261,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Download, InfoFilled } from '@element-plus/icons-vue'
 import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
 import {
   getMarketIncreaseData,
   getCapitalIndustryAnalysis
 } from '@/api/indexHotMoney'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 // 日期和参数状态
 const currentDate = ref(getLatestDate())

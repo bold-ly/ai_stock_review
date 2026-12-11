@@ -141,63 +141,63 @@
           </div>
 
           <!-- 同花顺风格行业概览条 -->
-          <div v-if="sectorDetail.summary" class="ths-summary-bar">
-            <div class="ths-hero-box" :class="(sectorDetail.summary.pct ?? 0) >= 0 ? 'is-rise' : 'is-fall'">
-              <div class="ths-hero-name">{{ sectorDetail.summary.name }}</div>
+          <div v-if="displaySummary" class="ths-summary-bar">
+            <div class="ths-hero-box" :class="(displaySummary.pct ?? 0) >= 0 ? 'is-rise' : 'is-fall'">
+              <div class="ths-hero-name">{{ displaySummary.name }}</div>
               <div class="ths-hero-price">
-                <span>{{ sectorDetail.summary.close?.toFixed(2) || '--' }}</span>
-                <span class="ths-arrow">{{ (sectorDetail.summary.pct ?? 0) >= 0 ? '▲' : '▼' }}</span>
+                <span>{{ displaySummary.close?.toFixed(2) || '--' }}</span>
+                <span class="ths-arrow">{{ (displaySummary.pct ?? 0) >= 0 ? '▲' : '▼' }}</span>
               </div>
               <div class="ths-hero-sub">
-                <span>{{ (sectorDetail.summary.chg ?? 0) >= 0 ? '+' : '' }}{{ sectorDetail.summary.chg?.toFixed(2) || '0.00' }}</span>
-                <span>{{ (sectorDetail.summary.pct ?? 0) >= 0 ? '+' : '' }}{{ Number(sectorDetail.summary.pct ?? 0).toFixed(2) }}%</span>
+                <span>{{ (displaySummary.chg ?? 0) >= 0 ? '+' : '' }}{{ displaySummary.chg?.toFixed(2) || '0.00' }}</span>
+                <span>{{ (displaySummary.pct ?? 0) >= 0 ? '+' : '' }}{{ Number(displaySummary.pct ?? 0).toFixed(2) }}%</span>
               </div>
             </div>
 
             <div class="ths-metrics-grid">
               <div class="ths-metric">
                 <span class="m-label">今开</span>
-                <strong class="m-val" :class="(sectorDetail.summary.open ?? 0) >= (sectorDetail.summary.preClose ?? 0) ? 'num-rise' : 'num-fall'">
-                  {{ sectorDetail.summary.open?.toFixed(2) || '--' }}
+                <strong class="m-val" :class="(displaySummary.open ?? 0) >= (displaySummary.preClose ?? 0) ? 'num-rise' : 'num-fall'">
+                  {{ displaySummary.open?.toFixed(2) || '--' }}
                 </strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">昨收</span>
-                <strong class="m-val">{{ sectorDetail.summary.preClose?.toFixed(2) || '--' }}</strong>
+                <strong class="m-val">{{ displaySummary.preClose?.toFixed(2) || '--' }}</strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">最高</span>
-                <strong class="m-val num-rise">{{ sectorDetail.summary.high?.toFixed(2) || '--' }}</strong>
+                <strong class="m-val num-rise">{{ displaySummary.high?.toFixed(2) || '--' }}</strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">最低</span>
-                <strong class="m-val num-fall">{{ sectorDetail.summary.low?.toFixed(2) || '--' }}</strong>
+                <strong class="m-val num-fall">{{ displaySummary.low?.toFixed(2) || '--' }}</strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">涨幅排名</span>
                 <strong class="m-val">
-                  {{ sectorDetail.summary.rank ? `${sectorDetail.summary.rank}/${sectorDetail.summary.totalSectors}` : '--' }}
+                  {{ displaySummary.rank ? `${displaySummary.rank}/${displaySummary.totalSectors}` : '--' }}
                 </strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">涨跌家数</span>
                 <strong class="m-val">
-                  <template v-if="sectorDetail.summary.upCount != null">
-                    <span class="num-rise">↑{{ sectorDetail.summary.upCount }}</span>
-                    <span class="num-fall" style="margin-left: 4px;">↓{{ sectorDetail.summary.downCount }}</span>
+                  <template v-if="displaySummary.upCount != null">
+                    <span class="num-rise">↑{{ displaySummary.upCount }}</span>
+                    <span class="num-fall" style="margin-left: 4px;">↓{{ displaySummary.downCount }}</span>
                   </template>
                   <template v-else>--</template>
                 </strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">今日净流(亿)</span>
-                <strong class="m-val" :class="(sectorDetail.summary.mainNetYi ?? 0) >= 0 ? 'num-rise' : 'num-fall'">
-                  {{ sectorDetail.summary.mainNetYi != null ? `${sectorDetail.summary.mainNetYi >= 0 ? '+' : ''}${sectorDetail.summary.mainNetYi}` : '--' }}
+                <strong class="m-val" :class="(displaySummary.mainNetYi ?? 0) >= 0 ? 'num-rise' : 'num-fall'">
+                  {{ displaySummary.mainNetYi != null ? `${displaySummary.mainNetYi >= 0 ? '+' : ''}${displaySummary.mainNetYi}` : '--' }}
                 </strong>
               </div>
               <div class="ths-metric">
                 <span class="m-label">成交额(亿)</span>
-                <strong class="m-val">{{ sectorDetail.summary.amountYi?.toFixed(2) || '--' }}</strong>
+                <strong class="m-val">{{ displaySummary.amountYi?.toFixed(2) || '--' }}</strong>
               </div>
             </div>
           </div>
@@ -322,6 +322,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import StockDiagnosisDrawer from '@/components/StockDiagnosisDrawer.vue'
 import { getIndustryPanoramaOverview, getIndustryPanoramaDetail } from '@/api/industryPanorama'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const STOCK_NUMERIC_COLS = [
   { key: 'price', label: '现价' },
@@ -379,6 +380,27 @@ const visibleMatrixSectors = computed(() => {
 
 const upCount = computed(() => sortedASectors.value.filter(x => x.pct > 0).length)
 const downCount = computed(() => sortedASectors.value.filter(x => x.pct < 0).length)
+
+const displaySummary = computed(() => {
+  const base = sectorDetail.value?.summary
+  if (!base) return null
+  const byPct = [...aSectors.value].sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
+  const rankIdx = byPct.findIndex(x => x.name === base.name)
+  const ov = rankIdx >= 0 ? byPct[rankIdx] : null
+  if (!ov) return base
+
+  const todayPrefix = updatedAt.value ? updatedAt.value.slice(0, 10) : ''
+  const isSameDay = !todayPrefix || !base.date || base.date === todayPrefix
+  return {
+    ...base,
+    pct: isSameDay && ov.pct != null ? ov.pct : base.pct,
+    upCount: ov.upCount ?? base.upCount,
+    downCount: ov.downCount ?? base.downCount,
+    mainNetYi: ov.flow ?? base.mainNetYi,
+    rank: rankIdx + 1,
+    totalSectors: byPct.length || base.totalSectors,
+  }
+})
 
 const sortedStocks = computed(() => {
   if (!sectorDetail.value?.stocks) return []
@@ -591,8 +613,8 @@ function renderChart() {
   )
 }
 
-async function loadOverview(force = false) {
-  loading.value = true
+async function loadOverview(force = false, silent = false) {
+  if (!silent) loading.value = true
   try {
     const res = await getIndustryPanoramaOverview({ forceRefresh: force })
     const data = res?.data || {}
@@ -602,27 +624,38 @@ async function loadOverview(force = false) {
     if (aSectors.value.length && !aSectors.value.some(s => s.id === selectedId.value)) {
       selectedId.value = aSectors.value[0].id
     }
-    await loadDetail(selectedId.value, force)
+    await loadDetail(selectedId.value, force, silent)
   } catch (err) {
-    ElMessage.error(err?.message || '加载行业全景概览失败')
+    if (!silent) ElMessage.error(err?.message || '加载行业全景概览失败')
   } finally {
-    loading.value = false
+    if (!silent) loading.value = false
   }
 }
 
-async function loadDetail(sectorId, force = false) {
-  detailLoading.value = true
+let detailRequestSeq = 0
+
+async function loadDetail(sectorId, force = false, silent = false) {
+  const reqSeq = ++detailRequestSeq
+  if (!silent) detailLoading.value = true
   try {
     const res = await getIndustryPanoramaDetail(sectorId, force)
+    if (reqSeq !== detailRequestSeq || sectorId !== selectedId.value) return
     sectorDetail.value = res?.data || null
     await nextTick()
+    if (reqSeq !== detailRequestSeq || sectorId !== selectedId.value) return
     renderChart()
   } catch (err) {
-    ElMessage.error(err?.message || '加载行业纵深详情失败')
+    if (reqSeq === detailRequestSeq && !silent) {
+      ElMessage.error(err?.message || '加载行业纵深详情失败')
+    }
   } finally {
-    detailLoading.value = false
+    if (reqSeq === detailRequestSeq && !silent) {
+      detailLoading.value = false
+    }
   }
 }
+
+useAutoRefresh('IndustryPanorama', () => loadOverview(false, true), { intervalSeconds: 60 })
 
 function handleResize() {
   chartInstance?.resize()

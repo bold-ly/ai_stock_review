@@ -24,12 +24,12 @@
         </el-table-column>
         <el-table-column prop="code" label="股票代码" min-width="88" align="center">
           <template #default="{ row }">
-            <a :href="getEastMoneyUrl(row.code)" target="_blank" class="col-code stock-link" @click.stop>{{ row.code }}</a>
+            <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" min-width="88" align="center" show-overflow-tooltip>
           <template #default="{ row }">
-            <a :href="getEastMoneyUrl(row.code)" target="_blank" class="col-name stock-link" @click.stop>{{ row.name }}</a>
+            <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="gain" label="涨幅" min-width="72" align="center" sortable>
@@ -60,7 +60,9 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { inject } from 'vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 defineProps({
   list: {
     type: Array,

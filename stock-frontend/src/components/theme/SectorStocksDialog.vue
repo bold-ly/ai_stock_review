@@ -21,12 +21,12 @@
       >
         <el-table-column prop="code" label="股票代码" min-width="120" align="center" header-align="center">
           <template #default="scope">
-            <a :href="getEastMoneyUrl(scope.row.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none;">{{ scope.row.code }}</a>
+            <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.code, scope.row.name)" style="text-decoration: none; cursor: pointer;">{{ scope.row.code }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" min-width="140" align="center" header-align="center">
           <template #default="scope">
-            <a :href="getEastMoneyUrl(scope.row.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit;">{{ scope.row.name }}</a>
+            <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.code, scope.row.name)" style="text-decoration: none; color: inherit; cursor: pointer;">{{ scope.row.name }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="desc" label="板块" min-width="180" align="center" header-align="center">
@@ -99,9 +99,10 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
 import { getSectorAllStocks } from '@/api/themeRotation'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const ROW_HEIGHT = 96
 const HEADER_HEIGHT = 88

@@ -41,12 +41,12 @@
         </el-table-column>
         <el-table-column prop="stockCode" label="股票代码" width="100" align="center">
            <template #default="scope">
-              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="is-positive stock-link" @click.stop>{{ scope.row.stockCode }}</a>
+              <a href="javascript:void(0)" class="is-positive stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="cursor: pointer;">{{ scope.row.stockCode }}</a>
            </template>
         </el-table-column>
         <el-table-column prop="stockName" label="股票名称" width="120" align="center">
            <template #default="scope">
-              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-link" @click.stop>{{ scope.row.stockName }}</a>
+              <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="cursor: pointer;">{{ scope.row.stockName }}</a>
            </template>
         </el-table-column>
         <el-table-column prop="periodType" label="类型" width="85" align="center">
@@ -96,10 +96,11 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, inject } from 'vue'
 import { ArrowDown, QuestionFilled } from '@element-plus/icons-vue'
 import { getHotMoneyDetail } from '@/api/hotMoney'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   currentName: {

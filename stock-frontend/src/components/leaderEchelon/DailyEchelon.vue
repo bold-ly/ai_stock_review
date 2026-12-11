@@ -68,10 +68,10 @@
                 <div class="stock-list">
                   <a
                     v-for="stock in cell.stocks" :key="stock.code"
-                    :href="getEastMoneyUrl(stock.code)"
-                    target="_blank"
+                    href="javascript:void(0)"
+                    @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
                     class="echelon-stock-row stock-link"
-                    style="text-decoration: none; color: inherit;"
+                    style="text-decoration: none; color: inherit; cursor: pointer;"
                   >
                     <div class="stock-name-col">
                       <div class="stock-name level-name-tag" :title="stock.name">{{ stock.name }}</div>
@@ -135,10 +135,10 @@
                 <a 
                   v-for="stock in row.cells[0].stocks" 
                   :key="stock.code"
-                  :href="getEastMoneyUrl(stock.code)"
-                  target="_blank"
+                  href="javascript:void(0)"
+                  @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
                   class="single-stock-card stock-link"
-                  style="text-decoration: none; color: inherit; display: block;"
+                  style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
                 >
                   <div class="single-card-top">
                     <span class="level-name-tag single-card-name" :title="stock.name">{{ stock.name }}</span>
@@ -174,12 +174,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, inject } from 'vue'
 import { Filter, CaretBottom } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getDailyEchelon } from '@/api/leaderEchelon'
 import { getLatestDate } from '@/utils/dateDefaults'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const queryParams = reactive({
   date: getLatestDate(),

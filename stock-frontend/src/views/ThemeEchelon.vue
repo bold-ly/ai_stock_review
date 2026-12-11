@@ -97,7 +97,7 @@
               <div class="stocks-scroll-wrapper">
                 <div class="stock-col" v-for="(pair, idx) in sector.stockPairs" :key="idx">
                   <template v-if="pair.today">
-                    <a :href="getEastMoneyUrl(pair.today.code)" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.today.type)" style="text-decoration: none; color: inherit; display: block;">
+                    <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(pair.today.code, pair.today.name)" class="stock-card stock-link" :class="getStockTypeClass(pair.today.type)" style="text-decoration: none; color: inherit; display: block; cursor: pointer;">
                       <div class="stock-card-body">
                         <div class="stock-card-top">
                           <div class="stock-name">{{ pair.today.name }}</div>
@@ -116,7 +116,7 @@
                   </template>
 
                   <template v-if="pair.today && pair.yesterday">
-                    <a :href="getEastMoneyUrl(pair.yesterday.code)" target="_blank" class="stock-card stock-link" :class="getStockTypeClass(pair.yesterday.type)" style="text-decoration: none; color: inherit; display: block;">
+                    <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(pair.yesterday.code, pair.yesterday.name)" class="stock-card stock-link" :class="getStockTypeClass(pair.yesterday.type)" style="text-decoration: none; color: inherit; display: block; cursor: pointer;">
                       <div class="stock-card-body">
                         <div class="stock-card-top">
                           <div class="stock-name">{{ pair.yesterday.name }}</div>
@@ -157,9 +157,10 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, inject } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 import { Refresh } from '@element-plus/icons-vue'
 import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'
 

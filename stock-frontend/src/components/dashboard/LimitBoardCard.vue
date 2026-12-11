@@ -106,6 +106,7 @@
       <div class="ai-analysis-box">
         <el-icon class="ai-icon"><Opportunity /></el-icon>
         <span class="ai-text">{{ aiAnalysisText }}</span>
+        <div class="ai-disclaimer">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
       </div>
     </div>
 
@@ -127,9 +128,9 @@
                 v-for="stock in group" 
                 :key="stock.code" 
                 class="stock-card stock-link"
-                :href="getEastMoneyUrl(stock.code)"
-                target="_blank"
-                style="text-decoration: none; color: inherit; display: block;"
+                href="javascript:void(0)"
+                @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
+                style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
               >
                 <div class="card-header">
                   <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
@@ -153,7 +154,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
 import { Refresh, Opportunity } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
@@ -161,9 +162,10 @@ import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import { getLatestDate } from '@/utils/dateDefaults'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
 import { useTheme } from '@/composables/useTheme'
 import { onChartThemeChange } from '@/utils/chartTheme'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const { loading, fetchWithFallback } = useDataSource()
 const { currentTheme } = useTheme()
@@ -768,8 +770,9 @@ defineExpose({ refreshData: fetchData })
   border-radius: 6px;
   padding: 8px 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px 8px;
   margin-top: auto;
   border: 1px solid var(--dash-grid-border, rgba(255, 255, 255, 0.06));
 }
@@ -781,9 +784,18 @@ defineExpose({ refreshData: fetchData })
 }
 
 .ai-text {
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   color: var(--dash-text-label, #8fa2b4);
   line-height: 1.5;
+}
+
+.ai-disclaimer {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dash-text-muted, var(--el-text-color-secondary));
 }
 
 /* Dialog Styles */

@@ -66,7 +66,7 @@
           </div>
           <div class="col-body">
             <div v-if="stockCards.length" class="stocks-grid">
-              <a :href="getEastMoneyUrl(stock.code)" target="_blank" v-for="stock in stockCards" :key="stock.id" class="stock-card stock-link" style="text-decoration: none; color: inherit; display: block;">
+              <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" v-for="stock in stockCards" :key="stock.id" class="stock-card stock-link" style="text-decoration: none; color: inherit; display: block; cursor: pointer;">
                 <div class="card-head">
                   <div class="stock-code-sm">{{ stock.code }}</div>
                   <div class="stock-time">涨停时间 {{ stock.time }}</div>
@@ -97,7 +97,7 @@
           <el-table-column prop="id" label="序号" width="60" />
           <el-table-column label="股票信息" width="200">
             <template #default="scope">
-              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-info stock-link" @click.stop style="text-decoration: none;">
+              <a href="javascript:void(0)" class="stock-info stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; cursor: pointer;">
                 <span class="stock-name">{{ scope.row.stockName }}</span>
                 <span class="stock-code">{{ scope.row.stockCode }}</span>
               </a>
@@ -159,11 +159,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, computed, watch, inject } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getDailySectorTags, getDailySectorStocks, getDailyTableList } from '@/api/dailyData'
 import EmptyState from '@/components/EmptyState.vue'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const activeTab = ref('limit-up')
 import { getLatestDate } from '@/utils/dateDefaults'

@@ -12,7 +12,7 @@ import logging
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import akshare as ak
 import asyncmy
@@ -31,6 +31,42 @@ def _is_trading_session() -> bool:
         return False
     hm = now.hour * 100 + now.minute
     return 925 <= hm <= 1510
+
+
+def _remaining_cache_ttl(data: Dict[str, Any], max_age_seconds: int) -> Optional[int]:
+    """校验缓存时效并返回剩余有效 TTL（秒）；过期或未来时间戳返回 None，休市/盘前返回 1800"""
+    now = datetime.now()
+    if now.weekday() >= 5:
+        return 1800
+    hm = now.hour * 100 + now.minute
+    if hm < 925:
+        return 1800
+
+    updated_raw = str(data.get("updatedAt") or "").strip()
+    if not updated_raw:
+        return None
+    try:
+        updated_dt = datetime.strptime(updated_raw[:19], "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+    age = (now - updated_dt).total_seconds()
+    if age < 0:
+        return None
+
+    if 925 <= hm <= 1510:
+        if age > max_age_seconds:
+            return None
+        return max(1, int(max_age_seconds - age))
+
+    # 15:10 之后：需为今日 15:05 以后产出的收盘快照
+    if updated_dt.date() == now.date() and (updated_dt.hour * 100 + updated_dt.minute) >= 1505:
+        return 1800
+    return None
+
+
+def _is_db_cache_fresh(data: Dict[str, Any], max_age_seconds: int) -> bool:
+    return _remaining_cache_ttl(data, max_age_seconds) is not None
 
 
 def _qt_symbol(code: str) -> str:
@@ -211,25 +247,40 @@ class IndustryPanoramaService:
     async def get_overview(self, force_refresh: bool = False) -> Dict[str, Any]:
         """获取 A 股全量 90 个一级行业实时热力矩阵（含涨跌幅、主力净流入、涨跌家数与领涨股）"""
         cache_key = "industry_panorama:overview_v3"
+        stale_db_data = None
         if not force_refresh:
             mem = dashboard_cache.get(cache_key)
-            if mem is not None:
+            if mem is not None and _remaining_cache_ttl(mem, 60) is not None:
                 return mem
             db_data = await self.db_manager.get_industry_panorama_cache("overview_v3")
             if db_data and db_data.get("aSectors"):
-                ttl = 60 if _is_trading_session() else 1800
-                dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
-                return db_data
+                ttl = _remaining_cache_ttl(db_data, max_age_seconds=60)
+                if ttl is not None:
+                    dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
+                    return db_data
+                stale_db_data = db_data
+            elif mem is not None:
+                stale_db_data = mem
 
-        return await self._run_singleflight("overview_v3", self._compute_overview)
+        try:
+            fresh = await self._run_singleflight("overview_v3", self._compute_overview)
+        except Exception as e:
+            if stale_db_data is not None:
+                logger.warning(f"行业全景概览回源异常，降级返回旧快照: {e}")
+                return stale_db_data
+            raise
+        if fresh and fresh.get("aSectors"):
+            return fresh
+        return stale_db_data or fresh
 
     async def get_detail(self, sector_id: str = "半导体", force_refresh: bool = False) -> Dict[str, Any]:
         """获取任意 A 股一级行业的纵深走势与关联上市公司估值明细"""
         sector_name = LEGACY_ID_ALIAS.get(sector_id, sector_id).strip() or "半导体"
         cache_key = f"industry_panorama:detail_v4:{sector_name}"
+        stale_db_data = None
         if not force_refresh:
             mem = dashboard_cache.get(cache_key)
-            if mem is not None:
+            if mem is not None and _remaining_cache_ttl(mem, 60) is not None:
                 return mem
             db_data = await self.db_manager.get_industry_panorama_cache(f"detail_v4:{sector_name}")
             if (
@@ -237,11 +288,24 @@ class IndustryPanoramaService:
                 and (db_data.get("stocks") or db_data.get("kline"))
                 and (db_data.get("summary") or {}).get("upCount") is not None
             ):
-                ttl = 90 if _is_trading_session() else 1800
-                dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
-                return db_data
+                ttl = _remaining_cache_ttl(db_data, max_age_seconds=60)
+                if ttl is not None:
+                    dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
+                    return db_data
+                stale_db_data = db_data
+            elif mem is not None:
+                stale_db_data = mem
 
-        return await self._run_singleflight(f"detail_v4:{sector_name}", lambda: self._compute_detail(sector_name))
+        try:
+            fresh = await self._run_singleflight(f"detail_v4:{sector_name}", lambda: self._compute_detail(sector_name))
+        except Exception as e:
+            if stale_db_data is not None:
+                logger.warning(f"行业纵深详情回源异常({sector_name})，降级返回旧快照: {e}")
+                return stale_db_data
+            raise
+        if fresh and (fresh.get("stocks") or fresh.get("kline")):
+            return fresh
+        return stale_db_data or fresh
 
     async def _run_singleflight(self, key: str, coro_fn) -> Dict[str, Any]:
         task = self._inflight.get(key)
@@ -364,6 +428,7 @@ class IndustryPanoramaService:
 
         payload = {
             "isMock": False,
+            "updatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "id": sector_name,
             "title": f"{sector_name} · 行业纵深投研",
             "summary": summary,
@@ -375,7 +440,7 @@ class IndustryPanoramaService:
         saved = await self.db_manager.save_industry_panorama_cache(f"detail_v4:{sector_name}", payload)
         if saved:
             dashboard_cache.delete_prefix(f"industry_panorama:detail_v4:{sector_name}")
-            ttl = 90 if _is_trading_session() else 1800
+            ttl = 60 if _is_trading_session() else 1800
             dashboard_cache.set(f"industry_panorama:detail_v4:{sector_name}", payload, ttl_seconds=ttl)
         else:
             logger.warning(f"行业纵深详情写库失败({sector_name})，跳过内存缓存刷新以保留最近成功快照")

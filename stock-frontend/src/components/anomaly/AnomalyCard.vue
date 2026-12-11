@@ -2,8 +2,8 @@
   <div class="anomaly-card" @click="$emit('click', card)">
     <div class="anomaly-card-header">
       <div class="header-left">
-        <a :href="getEastMoneyUrl(card.code)" target="_blank" class="stock-name stock-link" @click.stop>{{ card.name }}</a>
-        <a :href="getEastMoneyUrl(card.code)" target="_blank" class="stock-code stock-link" @click.stop>{{ card.code }}</a>
+        <a href="javascript:void(0)" class="stock-name stock-link" @click.prevent.stop="openStockDiagnosis?.(card.code, card.name)" style="cursor: pointer;">{{ card.name }}</a>
+        <a href="javascript:void(0)" class="stock-code stock-link" @click.prevent.stop="openStockDiagnosis?.(card.code, card.name)" style="cursor: pointer;">{{ card.code }}</a>
       </div>
       <el-tag
         class="status-tag"
@@ -37,8 +37,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { computed, inject } from 'vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   card: {

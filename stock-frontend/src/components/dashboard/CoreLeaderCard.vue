@@ -44,15 +44,16 @@
       <div class="leader-list">
         <a
           class="leader-item stock-link"
-          :href="getEastMoneyUrl(item.code)"
-          target="_blank"
+          href="javascript:void(0)"
+          @click.prevent.stop="openStockDiagnosis?.(item.code, item.name)"
           v-for="item in displayLeaders"
           :key="item.code"
           :class="[
             `rank-tier-${getRankTier(item.rank)}`,
             { 'is-yizi': item.isYizi }
           ]"
-          title="点击查看东财实时盘口"
+          title="点击查看个股诊断详情"
+          style="cursor: pointer;"
         >
           <!-- Rank Badge -->
           <div class="rank-col">
@@ -120,18 +121,20 @@
           <span>AI 龙头研判</span>
         </div>
         <span class="ai-text">{{ review }}</span>
+        <div class="ai-disclaimer">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
       </div>
     </div>
   </el-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue'
 import { Trophy, Refresh, Opportunity } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   tradeDate: {
@@ -383,8 +386,9 @@ html[data-theme="minimal"] .pulse-dot {
 
 .header-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
 }
 
 .refresh-btn {
@@ -704,13 +708,20 @@ html.dark .leader-item:hover {
 }
 
 /* ================= AI 研判舱 ================= */
+.ai-disclaimer {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dash-text-muted, var(--el-text-color-secondary));
+}
 .ai-analysis-box {
   background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
   border-radius: 8px;
   padding: 12px 16px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
   margin-top: 0;
   flex-shrink: 0;
@@ -746,6 +757,8 @@ html[data-theme="minimal"] .ai-chip-badge {
 }
 
 .ai-text {
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-color-primary, #E2E8F0);
   line-height: 1.4;

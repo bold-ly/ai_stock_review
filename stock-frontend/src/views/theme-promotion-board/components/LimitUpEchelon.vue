@@ -50,9 +50,10 @@
 </template>
 
 <script setup>
-import { getEastMoneyUrl } from '@/utils/stockUtils'
-import { ref, computed } from 'vue'
+import { ref, computed, inject } from 'vue'
 import { List } from '@element-plus/icons-vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   data: { type: Array, default: () => [] },
@@ -69,7 +70,7 @@ function handleRowClick(row) {
 
 function handleRowDblclick(row) {
   if (row && row.code) {
-    window.open(getEastMoneyUrl(row.code), '_blank')
+    openStockDiagnosis?.(row.code, row.name)
   }
 }
 

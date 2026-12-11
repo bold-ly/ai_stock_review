@@ -1,5 +1,5 @@
 <template>
-  <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-card stock-link" :class="`card-${stock.type}`" style="text-decoration: none; color: inherit; display: block;">
+  <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" class="stock-card stock-link" :class="`card-${stock.type}`" style="text-decoration: none; color: inherit; display: block; cursor: pointer;">
     <div class="card-header">
       <div class="stock-info">
         <span class="stock-name">{{ stock.name }}</span>
@@ -43,9 +43,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { StarFilled, Medal, Lightning } from '@element-plus/icons-vue'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   stock: {

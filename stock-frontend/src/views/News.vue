@@ -151,6 +151,7 @@
                 <span class="legend-item"><span class="color-dot neu"></span>中性 (观望)</span>
                 <span class="legend-item"><span class="color-dot neg"></span>消极 (看空)</span>
               </div>
+              <div class="ai-disclaimer-badge">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
             </div>
           </div>
         </el-card>
@@ -1268,6 +1269,19 @@ onUnmounted(() => {
   display: flex;
   gap: 16px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+}
+
+.ai-disclaimer-badge {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  background: rgba(10, 15, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: rgba(226, 232, 240, 0.85);
   backdrop-filter: blur(10px);
 }
 

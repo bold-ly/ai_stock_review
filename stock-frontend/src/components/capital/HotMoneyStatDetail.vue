@@ -21,12 +21,12 @@
             <el-table :data="item.buys" max-height="200" style="width: 100%" size="small" :show-header="true">
               <el-table-column prop="code" label="代码" width="100" align="center">
                 <template #default="{ row }">
-                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-link" @click.stop>{{ row.code }}</a>
+                  <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="name" label="股票名称" align="center">
                 <template #default="{ row }">
-                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-name stock-link" @click.stop>{{ row.name }}</a>
+                  <a href="javascript:void(0)" class="stock-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="amount" label="买入金额（亿）" align="center">
@@ -42,12 +42,12 @@
             <el-table :data="item.sells" max-height="200" style="width: 100%" size="small" :show-header="true">
               <el-table-column prop="code" label="代码" width="100" align="center">
                 <template #default="{ row }">
-                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-link" @click.stop>{{ row.code }}</a>
+                  <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="name" label="股票名称" align="center">
                 <template #default="{ row }">
-                  <a :href="getEastMoneyUrl(row.code)" target="_blank" class="stock-name stock-link" @click.stop>{{ row.name }}</a>
+                  <a href="javascript:void(0)" class="stock-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
                 </template>
               </el-table-column>
               <el-table-column prop="amount" label="卖出金额（亿）" align="center">
@@ -68,8 +68,9 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { ref, watch, inject } from 'vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   details: {

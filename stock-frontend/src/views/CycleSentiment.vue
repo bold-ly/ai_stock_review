@@ -417,9 +417,9 @@
                 v-for="stock in group"
                 :key="stock.code"
                 class="stock-card stock-link"
-                :href="getEastMoneyUrl(stock.code)"
-                target="_blank"
-                style="text-decoration: none; color: inherit; display: block;"
+                href="javascript:void(0)"
+                @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
+                style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
               >
                 <div class="card-header">
                   <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept || '未分类' }})</span>
@@ -453,6 +453,7 @@ import {
   onActivated,
   onBeforeUnmount,
   nextTick,
+  inject,
 } from 'vue'
 import {
   Sunrise,
@@ -481,7 +482,6 @@ import {
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { onChartThemeChange } from '@/utils/chartTheme'
 import { getDefaultDateRange, getLatestDate } from '@/utils/dateDefaults'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
 import {
   cyclePanels,
   CYCLE_CHART_GROUP,
@@ -492,6 +492,7 @@ import {
 } from '@/components/sentiment/sentimentCycleChartConfig'
 
 // ==================== 状态定义 ====================
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 const globalLoading = ref(false)
 const loadingCycle = ref(false)
 const activePreset = ref(30)

@@ -156,6 +156,7 @@
             <span>AI 研判</span>
           </div>
           <span class="ai-text">{{ aiAnalysisText }}</span>
+          <div class="ai-disclaimer">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
         </div>
       </div>
     </div>
@@ -878,13 +879,20 @@ html[data-theme="minimal"] .sec-chip {
 }
 
 /* ================= AI 研判舱 ================= */
+.ai-disclaimer {
+  flex-basis: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dash-text-muted, var(--el-text-color-secondary));
+}
 .ai-analysis-box {
   background: var(--dash-ai-bg, rgba(0, 240, 255, 0.03));
   border-radius: 8px;
   padding: 10px 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   border: 1px solid var(--border-color-lighter, rgba(0, 240, 255, 0.15));
   margin-top: auto;
   flex-shrink: 0;

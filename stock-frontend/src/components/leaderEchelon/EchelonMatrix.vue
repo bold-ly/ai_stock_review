@@ -101,9 +101,9 @@
                 v-for="stock in group" 
                 :key="stock.code" 
                 class="stock-card stock-link"
-                :href="getEastMoneyUrl(stock.code)"
-                target="_blank"
-                style="text-decoration: none; color: inherit; display: block;"
+                href="javascript:void(0)"
+                @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
+                style="text-decoration: none; color: inherit; display: block; cursor: pointer;"
               >
                 <div class="card-header">
                   <span class="stock-info">{{ stock.code }} {{ stock.name }} ({{ stock.primaryConcept }})</span>
@@ -127,12 +127,12 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, inject } from 'vue'
 import { Filter } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { getLatestDate, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const queryParams = reactive({
   date: getLatestDate(),
@@ -177,9 +177,9 @@ const showStocksDialog = (stocks, date, level) => {
   dialogVisible.value = true
 }
 
-const jumpToEastMoney = (code) => {
+const jumpToEastMoney = (code, name = '') => {
   if (!code) return
-  window.open(getEastMoneyUrl(code), '_blank')
+  openStockDiagnosis?.(code, name)
 }
 
 const toggleType = (type) => {

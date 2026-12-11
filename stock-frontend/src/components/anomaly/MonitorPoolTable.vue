@@ -28,12 +28,12 @@
       >
         <el-table-column prop="code" label="股票代码" min-width="90" align="center">
           <template #default="{ row }">
-            <a :href="getEastMoneyUrl(row.code)" target="_blank" class="col-code stock-link" @click.stop>{{ row.code }}</a>
+            <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
           </template>
         </el-table-column>
         <el-table-column prop="name" label="股票名称" min-width="90" align="center" show-overflow-tooltip>
           <template #default="{ row }">
-            <a :href="getEastMoneyUrl(row.code)" target="_blank" class="col-name stock-link" @click.stop>{{ row.name }}</a>
+            <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
           </template>
         </el-table-column>
         <el-table-column label="监控区间" min-width="160" align="center" show-overflow-tooltip>
@@ -67,12 +67,12 @@
         >
           <el-table-column prop="code" label="股票代码" min-width="100" align="center">
             <template #default="{ row }">
-              <a :href="getEastMoneyUrl(row.code)" target="_blank" class="col-code stock-link" @click.stop>{{ row.code }}</a>
+              <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
             </template>
           </el-table-column>
           <el-table-column prop="name" label="股票名称" min-width="100" align="center" show-overflow-tooltip>
             <template #default="{ row }">
-              <a :href="getEastMoneyUrl(row.code)" target="_blank" class="col-name stock-link" @click.stop>{{ row.name }}</a>
+              <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
             </template>
           </el-table-column>
           <el-table-column label="监控区间" min-width="200" align="center" show-overflow-tooltip>
@@ -92,8 +92,9 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { ref, computed, inject } from 'vue'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const props = defineProps({
   list: {

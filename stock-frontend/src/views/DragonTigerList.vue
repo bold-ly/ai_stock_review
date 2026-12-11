@@ -68,7 +68,7 @@
           <el-table-column prop="id" label="序号" width="60" />
           <el-table-column label="股票信息" width="200">
             <template #default="scope">
-              <a :href="getEastMoneyUrl(scope.row.stockCode)" target="_blank" class="stock-info stock-link" @click.stop>
+              <a href="javascript:void(0)" class="stock-info stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="cursor: pointer;">
                 <span class="stock-name">{{ scope.row.stockName }}</span>
                 <span class="stock-code">{{ scope.row.stockCode }}</span>
               </a>
@@ -136,7 +136,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, inject } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 const props = defineProps({
@@ -149,7 +149,8 @@ import { Refresh, Download } from '@element-plus/icons-vue'
 import { getDragonTigerStats, getDragonTigerList } from '@/api/dragonTiger'
 
 import { getLhbLatestDate } from '@/utils/dateDefaults'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const currentDate = ref(getLhbLatestDate())
 const loading = ref(false)

@@ -296,7 +296,7 @@
             <div class="limit-stock-section">
               <div class="limit-stock-title hot">Top个股封单</div>
               <div v-if="card.topSealStocks.length" class="limit-stock-tags">
-                <a :href="getEastMoneyUrl(stock.code)" target="_blank" v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg stock-link" style="text-decoration: none;">
+                <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" v-for="stock in card.topSealStocks" :key="`${card.id}-seal-${stock.code}`" class="limit-stock-tag rise-bg stock-link" style="text-decoration: none; cursor: pointer;">
                   {{ stock.name }} {{ formatRawMoneyWan(stock.sealAmount) }}
                 </a>
               </div>
@@ -306,7 +306,7 @@
             <div class="limit-stock-section">
               <div class="limit-stock-title cool">Top个股成交额</div>
               <div v-if="card.topAmountStocks.length" class="limit-stock-tags">
-                <a :href="getEastMoneyUrl(stock.code)" target="_blank" v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg stock-link" style="text-decoration: none;">
+                <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" v-for="stock in card.topAmountStocks" :key="`${card.id}-amount-${stock.code}`" class="limit-stock-tag fall-bg stock-link" style="text-decoration: none; cursor: pointer;">
                   {{ stock.name }} {{ formatRawMoneyWan(stock.amount) }}
                 </a>
               </div>
@@ -412,7 +412,7 @@
                       <tbody>
                         <tr v-for="stock in row.stocks" :key="`${row.name}-${stock.code}`">
                           <td class="stock-name">
-                            <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
+                            <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px; cursor: pointer;">
                               <strong>{{ stock.name }}</strong>
                               <span>{{ stock.code }}</span>
                             </a>
@@ -453,7 +453,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch, inject } from 'vue'
 
 const props = defineProps({
   isPreview: {
@@ -465,7 +465,8 @@ import { ElMessage } from 'element-plus'
 import { Refresh, Setting } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 import SectorIntradayFlow from '@/components/SectorIntradayFlow.vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'

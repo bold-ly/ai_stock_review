@@ -164,8 +164,11 @@
           <template v-if="aiResult">
             <div class="ai-markdown" v-html="renderedAiHtml"></div>
             <span v-if="aiStreaming" class="stream-cursor">|</span>
-            <div v-if="aiResult.generatedAt" class="ai-meta">
-              生成时间：{{ aiResult.generatedAt }}{{ aiResult.fromCache ? '（命中缓存，不扣配额）' : '' }}
+            <div class="ai-meta">
+              <span v-if="aiResult.generatedAt">
+                生成时间：{{ aiResult.generatedAt }}{{ aiResult.fromCache ? '（命中缓存，不扣配额）' : '' }} · 
+              </span>
+              <span>注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</span>
             </div>
           </template>
           <div v-else class="empty-hint">

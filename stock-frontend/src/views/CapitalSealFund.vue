@@ -109,7 +109,7 @@
               <tbody>
                 <tr v-for="stock in sector.stocks" :key="`${sector.id}-${stock.code}`">
                   <td class="stock-name">
-                    <a :href="getEastMoneyUrl(stock.code)" target="_blank" class="stock-link" @click.stop style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px;">
+                    <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px; cursor: pointer;">
                       <span class="stock-name">{{ stock.name }}</span>
                       <span>{{ stock.code }}</span>
                     </a>
@@ -178,7 +178,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch, inject } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { ElMessage } from 'element-plus'
 import { getLimitBoardData } from '@/api/limitBoard'
@@ -191,7 +191,8 @@ import {
 } from '@element-plus/icons-vue'
 
 import { getLatestDate } from '@/utils/dateDefaults'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const selectedDate = ref(getLatestDate())
 const expandedSector = ref('pc')
