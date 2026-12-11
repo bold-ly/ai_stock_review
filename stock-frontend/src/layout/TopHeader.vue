@@ -188,8 +188,33 @@ const startIndicesAutoScroll = () => {
   indicesAnimationFrame = requestAnimationFrame(animate)
 }
 
+let indicesController = null
+
+const pauseIndicesPolling = () => {
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+  if (indicesController) {
+    indicesController.abort()
+    indicesController = null
+  }
+}
+
+const startIndicesPolling = () => {
+  if (timer || document.hidden) return
+  timer = setInterval(fetchIndices, 10000)
+}
+
 const handleVisibilityChange = () => {
-  if (!document.hidden) startIndicesAutoScroll()
+  if (document.hidden) {
+    pauseIndicesPolling()
+    if (indicesAnimationFrame) cancelAnimationFrame(indicesAnimationFrame)
+  } else {
+    startIndicesAutoScroll()
+    fetchIndices()
+    startIndicesPolling()
+  }
 }
 
 const handleIndicesWheel = (event) => {
@@ -206,37 +231,51 @@ const handleIndicesWheel = (event) => {
 }
 
 const fetchIndices = async () => {
-  if (!userStore.token && !localStorage.getItem('auth_token')) {
+  if (document.hidden || (!userStore.token && !localStorage.getItem('auth_token'))) {
     return
   }
+  if (indicesController) {
+    indicesController.abort()
+  }
+  const call = new AbortController()
+  indicesController = call
   try {
     const res = await request({
       url: '/api/v1/sh-index/topbar-indices',
       method: 'get',
+      signal: call.signal,
       _silent: true,
     })
-    if (res && res.success && Array.isArray(res.data)) {
+    if (indicesController === call && !call.signal.aborted && res && res.success && Array.isArray(res.data)) {
       // 过滤隐藏微盘股指标（防御旧缓存与接口返回污染）
       indicesData.value = res.data.filter(item => item && item.name !== '微盘股')
     }
   } catch (error) {
+    if (call.signal.aborted) return
     console.error('获取顶部导航指数失败:', error)
+  } finally {
+    if (indicesController === call) {
+      indicesController = null
+    }
   }
 }
 
 onMounted(() => {
-  fetchIndices()
+  if (!document.hidden) {
+    fetchIndices()
+    startIndicesPolling()
+  }
   startIndicesAutoScroll()
   document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('pagehide', pauseIndicesPolling)
   window.addEventListener('pageshow', startIndicesAutoScroll)
-  // 10秒轮询，后端有60秒强缓存，不怕并发
-  timer = setInterval(fetchIndices, 10000)
 })
 
 onUnmounted(() => {
-  if (timer) clearInterval(timer)
+  pauseIndicesPolling()
   if (indicesAnimationFrame) cancelAnimationFrame(indicesAnimationFrame)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('pagehide', pauseIndicesPolling)
   window.removeEventListener('pageshow', startIndicesAutoScroll)
 })
 

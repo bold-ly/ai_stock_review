@@ -45,6 +45,7 @@ const menuConfig = [
     id: 'market', label: '市场', icon: 'NavMarket', children: [
       { id: 'market-analysis', label: '市场分析', path: '/market-analysis', icon: 'TrendCharts' },
       { id: 'industry-panorama', label: '行业全景', path: '/industry-panorama', icon: 'DataBoard' },
+      { id: 'leader-analysis', label: '领涨股分析', path: '/leader-analysis', icon: 'TrendCharts' },
     ],
   },
   {

@@ -6,6 +6,7 @@
 """
 import asyncio
 import logging
+import math
 import random
 from typing import Dict, List, Optional, Set, Any
 
@@ -38,6 +39,7 @@ async def _get_shared_client() -> httpx.AsyncClient:
             headers={"User-Agent": UA, "Referer": "https://data.eastmoney.com/"},
             timeout=httpx.Timeout(15.0),
             limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
+            trust_env=False,
         )
     return _clients[loop]
 
@@ -447,6 +449,100 @@ async def fetch_stocks_fund_flow_batch(
 
 
 # ── 概念板块实时行情 ────────────────────────────────────────────
+
+BOARD_FLOW_CATEGORIES = {"industry": 2, "concept": 3, "region": 1}
+BOARD_FLOW_PERIODS = {
+    1: ("f3", ("f62", "f184", "f66", "f69", "f72", "f75", "f78", "f81", "f84", "f87"), "f204", "f205"),
+    5: ("f109", tuple(f"f{i}" for i in range(164, 174)), "f257", "f258"),
+    10: ("f160", tuple(f"f{i}" for i in range(174, 184)), "f260", "f261"),
+}
+BOARD_FLOW_METRICS = (
+    "mainNet", "mainRatio", "superLargeNet", "superLargeRatio",
+    "largeNet", "largeRatio", "mediumNet", "mediumRatio", "smallNet", "smallRatio",
+)
+
+
+def _optional_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+async def _fetch_board_pages(client: httpx.AsyncClient, params: dict, max_pages: int) -> dict:
+    """Do not publish pages with duplicate codes, drifting totals or incomplete coverage."""
+    items = {}
+    expected = None
+    for page in range(1, max_pages + 1):
+        response = await asyncio.wait_for(client.get(BASE_SPOT, params={**params, "pn": page}), 1.8)
+        response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data")
+        if payload.get("rc") != 0 or not data or not isinstance(data.get("diff"), list):
+            raise ValueError("板块分页响应缺少有效数据")
+        total = data.get("total")
+        if not isinstance(total, int) or total <= 0 or (expected is not None and expected != total):
+            raise ValueError("板块分页总数无效或已变化")
+        expected = total
+        for row in data["diff"]:
+            code = row.get("f12")
+            if not code or code in items:
+                raise ValueError("板块分页缺少代码或返回重复记录")
+            items[code] = row
+        if len(items) >= expected:
+            if len(items) != expected:
+                raise ValueError("板块分页条数超过声明总数")
+            return {"total": expected, "items": list(items.values())}
+        if not data["diff"]:
+            break
+        await asyncio.sleep(0.12)
+    raise ValueError("板块分页覆盖不完整")
+
+
+async def fetch_board_fund_ranking(client: httpx.AsyncClient, category: str, period: int) -> dict:
+    """Fetch one independently publishable Eastmoney ranking, retaining missing fields."""
+    change, flows, max_name, max_code = BOARD_FLOW_PERIODS[period]
+    fields = ("f12", "f14", change, *flows, max_name, max_code,
+              "f104", "f105", "f106", "f128", "f140")
+    result = await _fetch_board_pages(client, {
+        "pz": 100, "po": 1, "np": 1, "fltt": 2, "invt": 2, "fid": "f12",
+        "fs": f"m:90+t:{BOARD_FLOW_CATEGORIES[category]}", "stat": period,
+        "fields": ",".join(fields), "ut": UT,
+    }, max_pages=15)
+    rows = []
+    for item in result["items"]:
+        row = {
+            "boardId": item["f12"], "name": item.get("f14"),
+            "changePct": _optional_number(item.get(change)),
+            "upCount": _optional_number(item.get("f104")),
+            "downCount": _optional_number(item.get("f105")),
+            "flatCountCandidate": _optional_number(item.get("f106")),
+            "leaderName": item.get("f128"), "leaderCode": item.get("f140"),
+            "maxInflowNameCandidate": item.get(max_name), "maxInflowCodeCandidate": item.get(max_code),
+        }
+        row.update({name: _optional_number(item.get(field)) for name, field in zip(BOARD_FLOW_METRICS, flows)})
+        if not row["name"] or row["mainNet"] is None or row["changePct"] is None:
+            raise ValueError("资金榜缺少主力净额、板块名称或涨幅")
+        rows.append(row)
+    rows.sort(key=lambda row: (-row["mainNet"], row["boardId"]))
+    return {"total": result["total"], "items": rows}
+
+
+async def fetch_leader_board_members(client: httpx.AsyncClient, board_code: str) -> dict:
+    """Read all members of a selected board or signal incomplete coverage."""
+    result = await _fetch_board_pages(client, {
+        "pz": 100, "po": 1, "np": 1, "fltt": 2, "invt": 2, "fid": "f12",
+        "fs": f"b:{board_code}+f:!50", "fields": "f12,f14,f2,f3,f6,f8,f21,f100",
+        "ut": UT,
+    }, max_pages=12)
+    return {"total": result["total"], "items": [
+        {"code": row["f12"], "name": row.get("f14"), "price": _optional_number(row.get("f2")),
+         "changePct": _optional_number(row.get("f3")), "amount": _optional_number(row.get("f6")),
+         "turnoverRate": _optional_number(row.get("f8")),
+         "floatCap": _optional_number(row.get("f21")), "industry": row.get("f100")}
+        for row in result["items"]
+    ]}
 
 
 async def fetch_concept_board_snapshot(

@@ -175,6 +175,17 @@ class AsyncDatabaseManager:
             return False
 
     async def _create_tables(self, cursor):
+        await cursor.execute("""
+            CREATE TABLE IF NOT EXISTS leader_analysis_snapshots (
+                trade_date DATE NOT NULL,
+                dataset VARCHAR(48) NOT NULL,
+                as_of DATETIME(6) NOT NULL,
+                is_final BOOLEAN NOT NULL DEFAULT FALSE,
+                payload JSON NOT NULL,
+                PRIMARY KEY (dataset, trade_date),
+                INDEX idx_leader_snapshot_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
         """创建所有表结构"""
         tables_sql = [
             # --- 分时数据表 ---

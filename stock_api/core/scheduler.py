@@ -392,16 +392,25 @@ async def _refresh_theme_trend_and_invalidate(tag: str):
     for period in [20]:
         scatter = await svc.get_scatter_data(date=today, period=period, force_refresh=True)
         table = await svc.get_table_data(date=today, period=period, force_refresh=True)
-        # 先写库完成，再按前缀删除旧内存缓存，保证后续请求回填最新数据
-        deleted = (
-            dashboard_cache.delete_prefix("theme_trend:scatter:")
-            + dashboard_cache.delete_prefix("theme_trend:table:")
-            + dashboard_cache.delete_prefix("theme_trend:line:")
-        )
-        logger.info(
-            f"[定时] 题材趋势({tag})完成: scatter={scatter.get('total', 0)}条, "
-            f"table={table.get('total', 0)}条, 清理内存缓存={deleted} (period={period})"
-        )
+        scatter_total = int(scatter.get("total", 0) or 0) if isinstance(scatter, dict) else 0
+        table_total = int(table.get("total", 0) or 0) if isinstance(table, dict) else 0
+        scatter_fresh = scatter_total > 0 and not scatter.get("fromCache") and bool(scatter.get("dbSaved"))
+        table_fresh = table_total > 0 and not table.get("fromCache") and bool(table.get("dbSaved"))
+        if scatter_fresh or table_fresh:
+            # 仅当本次重算真正写入新数据时，才按前缀淘汰旧内存缓存；回退旧缓存时绝不删现有缓存
+            deleted = (
+                (dashboard_cache.delete_prefix("theme_trend:scatter:") if scatter_fresh else 0)
+                + (dashboard_cache.delete_prefix("theme_trend:table:") if table_fresh else 0)
+                + (dashboard_cache.delete_prefix("theme_trend:line:") if scatter_fresh else 0)
+            )
+            logger.info(
+                f"[定时] 题材趋势({tag})完成: scatter={scatter_total}条(fresh={scatter_fresh}), "
+                f"table={table_total}条(fresh={table_fresh}), 清理内存缓存={deleted} (period={period})"
+            )
+        else:
+            logger.warning(
+                f"[定时] 题材趋势({tag})重算未产出新数据(scatter_fresh={scatter_fresh}, table_fresh={table_fresh})，保留原有内存缓存 (period={period})"
+            )
 
 
 async def _job_theme_trend_cache():
@@ -1362,6 +1371,21 @@ async def _job_ai_news_analysis():
 
 def _register_all_jobs():
     """注册所有定时任务"""
+    from services.leader_analysis_jobs import collect_leader_analysis
+
+    for name, hour, minute, options in (
+        ("morning_open", "9", "30-59/5", {}),
+        ("sessions", "10,13-14", "*/5", {}),
+        ("morning_close", "11", "0-29/5", {}),
+        ("close", "15", "20", {"final": True}),
+        ("close_retry", "15", "35", {"final": True, "retry_only": True}),
+    ):
+        scheduler.add_job(
+            collect_leader_analysis, "cron", day_of_week="mon-fri", hour=hour, minute=minute,
+            timezone="Asia/Shanghai", id=f"leader_analysis_{name}", kwargs=options,
+            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=180,
+        )
+
     # AI 新闻深度分析大模型研报全天闭环定时生成（周一至周五 9:35, 10:35, 11:30, 13:00, 14:00, 15:00, 20:00）
     ai_news_schedule_points = [
         ("0935", 9, 35, "AI新闻深度分析(开盘吸收09:35)"),

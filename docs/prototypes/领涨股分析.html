@@ -724,7 +724,6 @@
           <th colspan="2" class="group-head">${p}中单净流入</th>
           <th colspan="2" class="group-head">${p}小单净流入</th>
           <th rowspan="2" class="num col-sep" onclick="toggleSort('up')">上涨家数 ↕</th>
-          <th rowspan="2" class="num">持平家数</th>
           <th rowspan="2" class="num">下跌家数</th>
           <th rowspan="2">领涨股票</th>
           <th rowspan="2">主力净流入最大股</th>
@@ -758,7 +757,6 @@
           <td class="num mono col-sep ${d.small >= 0 ? 'rise' : 'fall'}">${fmtFlowAmount(d.small)}</td>
           <td class="num mono ${d.smallRatio >= 0 ? 'rise' : 'fall'}">${d.smallRatio.toFixed(2)}%</td>
           <td class="num mono col-sep rise">${d.up}</td>
-          <td class="num mono muted">${d.flat ?? 0}</td>
           <td class="num mono fall">${d.down}</td>
           <td><span class="stock-link" onclick="event.stopPropagation(); openStockModal('${d.leader}')">${d.leader}</span></td>
           <td><span class="stock-link" onclick="event.stopPropagation(); openStockModal('${d.maxStock}')">${d.maxStock}</span></td>

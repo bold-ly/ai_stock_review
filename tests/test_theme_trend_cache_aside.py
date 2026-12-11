@@ -137,3 +137,22 @@ def test_table_all_zero_cache_is_rejected():
             assert res["data"][0]["rangeDays"] == 20
 
     asyncio.run(_run())
+
+
+def test_db_write_failure_preserves_existing_cache():
+    dashboard_cache.clear()
+    svc = ThemeTrendService()
+    mem_key = "theme_trend:table:2026-12-10:20"
+    old_cached = {"data": [{"name": "旧板块", "rangeDays": 20}], "total": 1}
+    dashboard_cache.set(mem_key, old_cached, ttl_seconds=600)
+
+    mock_db = AsyncMock()
+    mock_db.save_theme_trend_cache = AsyncMock(return_value=False)
+
+    async def _run():
+        with patch.object(svc, "_get_db", return_value=mock_db):
+            res = await svc._write_db_and_refresh_cache("2026-12-10", 20, "table", [{"name": "新板块", "rangeDays": 20}])
+            assert res["dbSaved"] is False
+            assert dashboard_cache.get(mem_key) == old_cached
+
+    asyncio.run(_run())

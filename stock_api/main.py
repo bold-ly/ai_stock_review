@@ -29,6 +29,7 @@ from api.routes import (
     hot_tomorrow, admin, flash_news, watchlist, stock_diagnosis, national_team, market_analysis, industry_panorama
 )
 from api.routes import websocket as ws_route
+from api.routes import leader_analysis
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
@@ -344,6 +345,7 @@ app.include_router(
 app.include_router(admin.router, prefix="/api/v1/admin", tags=["后台管理"])
 app.include_router(watchlist.router, prefix="/api/v1/watchlist", tags=["我的自选"])
 app.include_router(stock_diagnosis.router, prefix="/api/v1/stock", tags=["个股诊断"])
+app.include_router(leader_analysis.router, prefix="/api/v1/leader-analysis", tags=["领涨股分析"])
 app.include_router(national_team.router, prefix="/api/v1/national-team", tags=["国家队持仓"])
 app.include_router(
     market_analysis.router,

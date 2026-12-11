@@ -163,18 +163,32 @@ class ThemeTrendService:
     async def _write_db_and_refresh_cache(
         self, end_date: str, period: int, data_type: str, rows: List[dict]
     ) -> Dict[str, Any]:
-        """先更新数据库，再删除并刷新内存缓存"""
+        """先更新数据库，仅在写库成功时才删除并刷新内存缓存"""
         from core.cache_utils import dashboard_cache
         mem_key = f"theme_trend:{data_type}:{end_date}:{period}"
+        if not rows:
+            return {
+                "data": [],
+                "total": 0,
+                "tradeDate": end_date,
+                "cachedAt": "",
+                "fromCache": False,
+                "dbSaved": False,
+            }
+
         db = self._get_db()
-        if db and rows:
+        db_saved = False
+        if db:
             try:
                 target_date_obj = datetime.strptime(end_date, "%Y-%m-%d").date()
-                await db.save_theme_trend_cache(
-                    target_date_obj, period, data_type, rows, len(rows)
+                db_saved = bool(
+                    await db.save_theme_trend_cache(
+                        target_date_obj, period, data_type, rows, len(rows)
+                    )
                 )
             except Exception as e:
                 logger.warning(f"{data_type} 写DB缓存失败: {e}")
+                db_saved = False
 
         res = {
             "data": rows,
@@ -182,10 +196,13 @@ class ThemeTrendService:
             "tradeDate": end_date,
             "cachedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "fromCache": False,
+            "dbSaved": db_saved,
         }
-        dashboard_cache.delete(mem_key)
-        if rows:
+        if db_saved:
+            dashboard_cache.delete(mem_key)
             dashboard_cache.set(mem_key, res, ttl_seconds=600)
+        else:
+            logger.warning(f"{data_type} DB写入未成功，保留原有内存缓存({mem_key})")
         return res
 
     async def get_scatter_data(

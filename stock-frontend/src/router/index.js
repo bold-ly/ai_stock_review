@@ -53,6 +53,12 @@ const routes = [
         component: () => import('@/views/IndustryPanorama.vue'),
         meta: { title: '行业全景', icon: 'DataBoard', category: '市场', requiredVip: 1 },
       },
+      {
+        path: 'leader-analysis',
+        name: 'LeaderAnalysis',
+        component: () => import('@/views/LeaderAnalysis.vue'),
+        meta: { title: '领涨股分析', icon: 'TrendCharts', category: '市场', requiredVip: 1 },
+      },
       // ===== 新闻 =====
       {
         path: 'capital-flash-news',

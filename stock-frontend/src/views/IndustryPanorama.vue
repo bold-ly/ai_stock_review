@@ -125,7 +125,80 @@
               <div class="panel-title">
                 <span>{{ sectorDetail.title }}</span>
               </div>
-              <div class="panel-sub">融合板块指数走势、主力资金流与细分板块拆解</div>
+              <div class="panel-sub">同花顺行业指数 K线 × 成交量柱状图（支持日线/周线/月线及滚轮缩放）与细分板块拆解</div>
+            </div>
+            <div class="kline-period-tabs">
+              <button
+                v-for="p in klinePeriodOptions"
+                :key="p.value"
+                class="kline-tab-btn"
+                :class="{ active: klinePeriod === p.value }"
+                @click="klinePeriod = p.value"
+              >
+                {{ p.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- 同花顺风格行业概览条 -->
+          <div v-if="sectorDetail.summary" class="ths-summary-bar">
+            <div class="ths-hero-box" :class="(sectorDetail.summary.pct ?? 0) >= 0 ? 'is-rise' : 'is-fall'">
+              <div class="ths-hero-name">{{ sectorDetail.summary.name }}</div>
+              <div class="ths-hero-price">
+                <span>{{ sectorDetail.summary.close?.toFixed(2) || '--' }}</span>
+                <span class="ths-arrow">{{ (sectorDetail.summary.pct ?? 0) >= 0 ? '▲' : '▼' }}</span>
+              </div>
+              <div class="ths-hero-sub">
+                <span>{{ (sectorDetail.summary.chg ?? 0) >= 0 ? '+' : '' }}{{ sectorDetail.summary.chg?.toFixed(2) || '0.00' }}</span>
+                <span>{{ (sectorDetail.summary.pct ?? 0) >= 0 ? '+' : '' }}{{ Number(sectorDetail.summary.pct ?? 0).toFixed(2) }}%</span>
+              </div>
+            </div>
+
+            <div class="ths-metrics-grid">
+              <div class="ths-metric">
+                <span class="m-label">今开</span>
+                <strong class="m-val" :class="(sectorDetail.summary.open ?? 0) >= (sectorDetail.summary.preClose ?? 0) ? 'num-rise' : 'num-fall'">
+                  {{ sectorDetail.summary.open?.toFixed(2) || '--' }}
+                </strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">昨收</span>
+                <strong class="m-val">{{ sectorDetail.summary.preClose?.toFixed(2) || '--' }}</strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">最高</span>
+                <strong class="m-val num-rise">{{ sectorDetail.summary.high?.toFixed(2) || '--' }}</strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">最低</span>
+                <strong class="m-val num-fall">{{ sectorDetail.summary.low?.toFixed(2) || '--' }}</strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">涨幅排名</span>
+                <strong class="m-val">
+                  {{ sectorDetail.summary.rank ? `${sectorDetail.summary.rank}/${sectorDetail.summary.totalSectors}` : '--' }}
+                </strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">涨跌家数</span>
+                <strong class="m-val">
+                  <template v-if="sectorDetail.summary.upCount != null">
+                    <span class="num-rise">↑{{ sectorDetail.summary.upCount }}</span>
+                    <span class="num-fall" style="margin-left: 4px;">↓{{ sectorDetail.summary.downCount }}</span>
+                  </template>
+                  <template v-else>--</template>
+                </strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">今日净流(亿)</span>
+                <strong class="m-val" :class="(sectorDetail.summary.mainNetYi ?? 0) >= 0 ? 'num-rise' : 'num-fall'">
+                  {{ sectorDetail.summary.mainNetYi != null ? `${sectorDetail.summary.mainNetYi >= 0 ? '+' : ''}${sectorDetail.summary.mainNetYi}` : '--' }}
+                </strong>
+              </div>
+              <div class="ths-metric">
+                <span class="m-label">成交额(亿)</span>
+                <strong class="m-val">{{ sectorDetail.summary.amountYi?.toFixed(2) || '--' }}</strong>
+              </div>
             </div>
           </div>
 
@@ -152,21 +225,19 @@
                 <thead>
                   <tr>
                     <th class="left">日期</th>
-                    <th>板块指数</th>
+                    <th>收盘指数</th>
                     <th>涨跌幅</th>
-                    <th>主力净流(亿)</th>
+                    <th>成交额(亿)</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="h in sectorDetail.history" :key="h.date">
                     <td class="left"><strong>{{ h.date.slice(5) }}</strong></td>
-                    <td>{{ h.idx }}</td>
+                    <td>{{ h.idx ?? h.close }}</td>
                     <td :class="h.pct >= 0 ? 'num-rise' : 'num-fall'">
                       {{ h.pct >= 0 ? '+' : '' }}{{ h.pct }}%
                     </td>
-                    <td :class="h.flow >= 0 ? 'num-rise' : 'num-fall'">
-                      {{ h.flow >= 0 ? '+' : '' }}{{ h.flow }}
-                    </td>
+                    <td>{{ h.amountYi != null ? h.amountYi.toFixed(2) : '--' }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -283,6 +354,12 @@ const sortAsc = ref(false)
 
 const diagVisible = ref(false)
 const diagStock = ref({ code: '', name: '' })
+const klinePeriod = ref('day')
+const klinePeriodOptions = [
+  { value: 'day', label: '日线' },
+  { value: 'week', label: '周线' },
+  { value: 'month', label: '月线' }
+]
 
 const chartRef = ref(null)
 let chartInstance = null
@@ -342,14 +419,37 @@ function readCssVar(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 }
 
+function calcMA(bars, dayCount) {
+  return bars.map((_, idx) => {
+    if (idx < dayCount - 1) return '-'
+    let sum = 0
+    for (let j = 0; j < dayCount; j++) {
+      sum += Number(bars[idx - j].close || 0)
+    }
+    return +(sum / dayCount).toFixed(2)
+  })
+}
+
+watch(klinePeriod, () => {
+  renderChart()
+})
+
 function renderChart() {
-  if (!chartRef.value || !sectorDetail.value?.history?.length) return
+  const klineObj = sectorDetail.value?.kline || {}
+  const bars = klineObj[klinePeriod.value] || []
+  if (!chartRef.value || !bars.length) return
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value)
   }
 
-  const ordered = [...sectorDetail.value.history].reverse()
-  const dates = ordered.map(h => h.date.slice(5))
+  const dates = bars.map(b => b.date)
+  const ohlc = bars.map(b => [b.open, b.close, b.low, b.high])
+  const volumes = bars.map(b => ({
+    value: b.amountYi ?? b.volumeWan ?? 0,
+    itemStyle: {
+      color: b.close >= b.open ? '#f43f5e' : '#10b981'
+    }
+  }))
 
   const textSub = readCssVar('--dash-text-sub', '#64748b')
   const gridLine = readCssVar('--dash-table-border', 'rgba(148,163,184,0.2)')
@@ -357,73 +457,135 @@ function renderChart() {
   const tooltipText = readCssVar('--dash-text-label', '#f1f5f9')
   const tooltipBorder = readCssVar('--dash-grid-border', '#334155')
 
-  const series = [
-    {
-      name: '板块指数',
-      type: 'line',
-      yAxisIndex: 0,
-      smooth: true,
-      symbol: 'circle',
-      symbolSize: 6,
-      lineStyle: { width: 2.5, color: '#38bdf8' },
-      itemStyle: { color: '#38bdf8' },
-      areaStyle: { color: 'rgba(56, 189, 248, 0.12)' },
-      data: ordered.map(h => h.idx)
-    },
-    {
-      name: '主力净流(亿)',
-      type: 'bar',
-      yAxisIndex: 1,
-      barMaxWidth: 18,
-      data: ordered.map(h => ({
-        value: h.flow,
-        itemStyle: {
-          color: h.flow >= 0 ? '#f43f5e' : '#10b981',
-          borderRadius: h.flow >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3]
-        }
-      }))
-    }
-  ]
-
-  const yAxis = [
-    {
-      type: 'value',
-      scale: true,
-      name: '板块指数',
-      nameTextStyle: { color: textSub, fontSize: 11 },
-      axisLabel: { color: textSub, fontSize: 11 },
-      splitLine: { lineStyle: { color: gridLine, type: 'dashed' } }
-    },
-    {
-      type: 'value',
-      name: '主力(亿)',
-      nameTextStyle: { color: textSub, fontSize: 11 },
-      axisLabel: { color: textSub, fontSize: 11 },
-      splitLine: { show: false }
-    }
-  ]
+  const totalBars = bars.length
+  const startPct = totalBars > 90 ? Math.max(0, Math.round(((totalBars - 90) / totalBars) * 100)) : 0
 
   chartInstance.setOption(
     {
+      animation: false,
       tooltip: {
         trigger: 'axis',
+        axisPointer: { type: 'cross' },
         backgroundColor: tooltipBg,
         borderColor: tooltipBorder,
-        textStyle: { color: tooltipText, fontSize: 12 }
+        textStyle: { color: tooltipText, fontSize: 12 },
+        formatter(params) {
+          const idx = params?.[0]?.dataIndex
+          if (idx == null || !bars[idx]) return ''
+          const b = bars[idx]
+          const cls = b.pct >= 0 ? '#f43f5e' : '#10b981'
+          return [
+            `<div style="font-weight:700;margin-bottom:4px;">${b.date}</div>`,
+            `<div>开: ${b.open} &nbsp; 收: <strong style="color:${cls}">${b.close}</strong></div>`,
+            `<div>高: ${b.high} &nbsp; 低: ${b.low}</div>`,
+            `<div>涨跌幅: <strong style="color:${cls}">${b.pct >= 0 ? '+' : ''}${b.pct}%</strong></div>`,
+            `<div>成交额: ${b.amountYi} 亿</div>`
+          ].join('')
+        }
       },
+      axisPointer: { link: [{ xAxisIndex: 'all' }] },
       legend: {
         top: 0,
+        data: ['K线', 'MA5', 'MA10', 'MA20'],
         textStyle: { color: textSub, fontSize: 11 }
       },
-      grid: { left: 52, right: 48, top: 36, bottom: 26 },
-      xAxis: {
-        type: 'category',
-        data: dates,
-        axisLabel: { color: textSub, fontSize: 11 },
-        axisLine: { lineStyle: { color: gridLine } }
-      },
-      yAxis,
-      series
+      grid: [
+        { left: 54, right: 16, top: 32, height: '54%' },
+        { left: 54, right: 16, top: '71%', height: '16%' }
+      ],
+      xAxis: [
+        {
+          type: 'category',
+          data: dates,
+          boundaryGap: true,
+          axisLine: { lineStyle: { color: gridLine } },
+          axisLabel: { show: false },
+          min: 'dataMin',
+          max: 'dataMax'
+        },
+        {
+          type: 'category',
+          gridIndex: 1,
+          data: dates,
+          boundaryGap: true,
+          axisLine: { lineStyle: { color: gridLine } },
+          axisLabel: { color: textSub, fontSize: 10 },
+          min: 'dataMin',
+          max: 'dataMax'
+        }
+      ],
+      yAxis: [
+        {
+          scale: true,
+          axisLabel: { color: textSub, fontSize: 11 },
+          splitLine: { lineStyle: { color: gridLine, type: 'dashed' } }
+        },
+        {
+          scale: true,
+          gridIndex: 1,
+          splitNumber: 2,
+          axisLabel: { color: textSub, fontSize: 10, formatter: v => `${v}亿` },
+          splitLine: { show: false }
+        }
+      ],
+      dataZoom: [
+        { type: 'inside', xAxisIndex: [0, 1], start: startPct, end: 100 },
+        {
+          show: true,
+          xAxisIndex: [0, 1],
+          type: 'slider',
+          bottom: 2,
+          height: 16,
+          start: startPct,
+          end: 100,
+          borderColor: gridLine,
+          textStyle: { color: textSub, fontSize: 10 }
+        }
+      ],
+      series: [
+        {
+          name: 'K线',
+          type: 'candlestick',
+          data: ohlc,
+          itemStyle: {
+            color: '#f43f5e',
+            color0: '#10b981',
+            borderColor: '#f43f5e',
+            borderColor0: '#10b981'
+          }
+        },
+        {
+          name: 'MA5',
+          type: 'line',
+          data: calcMA(bars, 5),
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 1.2, color: '#f59e0b' }
+        },
+        {
+          name: 'MA10',
+          type: 'line',
+          data: calcMA(bars, 10),
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 1.2, color: '#38bdf8' }
+        },
+        {
+          name: 'MA20',
+          type: 'line',
+          data: calcMA(bars, 20),
+          smooth: true,
+          showSymbol: false,
+          lineStyle: { width: 1.2, color: '#a78bfa' }
+        },
+        {
+          name: '成交额(亿)',
+          type: 'bar',
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: volumes
+        }
+      ]
     },
     true
   )
@@ -829,15 +991,131 @@ onBeforeUnmount(() => {
 
 .ip-chart-box {
   width: 100%;
-  height: 290px;
+  height: 340px;
 }
 
 .ip-table-wrap {
   width: 100%;
-  max-height: 290px;
+  max-height: 340px;
   overflow: auto;
   border: 1px solid var(--dash-grid-border);
   border-radius: 10px;
+}
+
+.kline-period-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--dash-grid-border);
+}
+
+.kline-tab-btn {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dash-text-sub);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kline-tab-btn.active {
+  background: var(--el-color-primary);
+  color: #ffffff;
+}
+
+.ths-summary-bar {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  border: 1px solid var(--dash-grid-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--dash-metric-bg);
+}
+
+@media (max-width: 900px) {
+  .ths-summary-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ths-hero-box {
+  padding: 12px 16px;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+
+.ths-hero-box.is-rise {
+  background: linear-gradient(135deg, #d9383a 0%, #b91c1c 100%);
+}
+
+.ths-hero-box.is-fall {
+  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+}
+
+.ths-hero-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ths-hero-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ths-arrow {
+  font-size: 16px;
+}
+
+.ths-hero-sub {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.95;
+}
+
+.ths-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 16px;
+  padding: 12px 18px;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .ths-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ths-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.m-label {
+  font-size: 11px;
+  color: var(--dash-text-sub);
+}
+
+.m-val {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--dash-text-label);
 }
 
 .ip-table-wrap.tall {

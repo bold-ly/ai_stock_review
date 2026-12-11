@@ -4,7 +4,7 @@
 import logging
 from fastapi import APIRouter, Depends, Query, Request
 
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, resolve_force_refresh
 from core.limiter import limiter
 from models.common import BaseResponse
 from services.market_analysis_service import market_analysis_service
@@ -19,7 +19,7 @@ router = APIRouter()
 async def get_market_analysis_overview(
     request: Request,
     days: int = Query(30, ge=5, le=60, description="回溯交易日数，默认30"),
-    force_refresh: bool = Query(False, description="是否强制刷新缓存"),
+    force_refresh: bool = Depends(resolve_force_refresh),
     current_user: dict = Depends(get_current_user),
 ):
     """获取市场分析全景数据（17项市场情绪/连板/大盘指标 + 资金8态）"""

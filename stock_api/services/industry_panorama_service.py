@@ -7,9 +7,11 @@
 严格遵守异步非阻塞、singleflight 防击穿与先写库再清缓存规范。
 """
 import asyncio
+import json
 import logging
+import re
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List
 
 import akshare as ak
@@ -20,6 +22,7 @@ from core.cache_utils import dashboard_cache
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
+_THS_CODE_MAP: Dict[str, str] = {}
 
 
 def _is_trading_session() -> bool:
@@ -206,35 +209,39 @@ class IndustryPanoramaService:
         return get_async_db()
 
     async def get_overview(self, force_refresh: bool = False) -> Dict[str, Any]:
-        """获取 A 股全量 90 个一级行业实时热力矩阵（含涨跌幅、主力净流入、领涨股与公司家数）"""
-        cache_key = "industry_panorama:overview_v2"
+        """获取 A 股全量 90 个一级行业实时热力矩阵（含涨跌幅、主力净流入、涨跌家数与领涨股）"""
+        cache_key = "industry_panorama:overview_v3"
         if not force_refresh:
             mem = dashboard_cache.get(cache_key)
             if mem is not None:
                 return mem
-            db_data = await self.db_manager.get_industry_panorama_cache("overview_v2")
+            db_data = await self.db_manager.get_industry_panorama_cache("overview_v3")
             if db_data and db_data.get("aSectors"):
                 ttl = 60 if _is_trading_session() else 1800
                 dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
                 return db_data
 
-        return await self._run_singleflight("overview_v2", self._compute_overview)
+        return await self._run_singleflight("overview_v3", self._compute_overview)
 
     async def get_detail(self, sector_id: str = "半导体", force_refresh: bool = False) -> Dict[str, Any]:
         """获取任意 A 股一级行业的纵深走势与关联上市公司估值明细"""
         sector_name = LEGACY_ID_ALIAS.get(sector_id, sector_id).strip() or "半导体"
-        cache_key = f"industry_panorama:detail_v2:{sector_name}"
+        cache_key = f"industry_panorama:detail_v4:{sector_name}"
         if not force_refresh:
             mem = dashboard_cache.get(cache_key)
             if mem is not None:
                 return mem
-            db_data = await self.db_manager.get_industry_panorama_cache(f"detail_v2:{sector_name}")
-            if db_data and (db_data.get("stocks") or db_data.get("history")):
+            db_data = await self.db_manager.get_industry_panorama_cache(f"detail_v4:{sector_name}")
+            if (
+                db_data
+                and (db_data.get("stocks") or db_data.get("kline"))
+                and (db_data.get("summary") or {}).get("upCount") is not None
+            ):
                 ttl = 90 if _is_trading_session() else 1800
                 dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
                 return db_data
 
-        return await self._run_singleflight(f"detail_v2:{sector_name}", lambda: self._compute_detail(sector_name))
+        return await self._run_singleflight(f"detail_v4:{sector_name}", lambda: self._compute_detail(sector_name))
 
     async def _run_singleflight(self, key: str, coro_fn) -> Dict[str, Any]:
         task = self._inflight.get(key)
@@ -256,10 +263,13 @@ class IndustryPanoramaService:
             "aSectors": industries,
         }
         if industries:
-            await self.db_manager.save_industry_panorama_cache("overview_v2", payload)
-            dashboard_cache.delete_prefix("industry_panorama:overview_v2")
-            ttl = 60 if _is_trading_session() else 1800
-            dashboard_cache.set("industry_panorama:overview_v2", payload, ttl_seconds=ttl)
+            saved = await self.db_manager.save_industry_panorama_cache("overview_v3", payload)
+            if saved:
+                dashboard_cache.delete_prefix("industry_panorama:overview_v3")
+                ttl = 60 if _is_trading_session() else 1800
+                dashboard_cache.set("industry_panorama:overview_v3", payload, ttl_seconds=ttl)
+            else:
+                logger.warning("行业全景概览写库失败，跳过内存缓存刷新以保留最近成功快照")
         return payload
 
     async def _compute_detail(self, sector_name: str) -> Dict[str, Any]:
@@ -268,39 +278,79 @@ class IndustryPanoramaService:
         seed_stocks = await self._resolve_sector_stocks(sector_name)
         stock_codes = [s["code"] for s in seed_stocks]
 
-        # 2. 并发拉取：同花顺官方行业历史指数、腾讯估值、本地K线5/20日涨幅、新浪个股主力净流
+        # 2. 并发拉取：同花顺官方行业K线、腾讯估值、本地K线5/20日涨幅、新浪个股主力净流、概览快照(取当日涨跌家数与资金流排名)
         hist_task = self._fetch_sector_history(sector_name)
         qt_task = self._fetch_tencent_quotes([_qt_symbol(c) for c in stock_codes])
         kline_task = self._fetch_stocks_week_month_pct(stock_codes)
         flow_task = self._fetch_stocks_fund_flow(stock_codes)
+        overview_task = self.get_overview(force_refresh=False)
 
-        history, qt_map, wm_map, flow_map = await asyncio.gather(
-            hist_task, qt_task, kline_task, flow_task
+        kline_data, qt_map, wm_map, flow_map, overview_data = await asyncio.gather(
+            hist_task, qt_task, kline_task, flow_task, overview_task
         )
 
-        # 3. 组装关联上市公司估值与涨跌明细
+        # 3. 组装关联上市公司估值与涨跌明细（若本地日线未到今日，用腾讯今日现价拼接计算5/20日涨幅）
+        today_str = datetime.now().strftime("%Y-%m-%d")
         stocks = []
         for s in seed_stocks:
             q = qt_map.get(_qt_symbol(s["code"]), {})
             wm = wm_map.get(s["code"], {})
+            live_price = float(q.get("price") or 0.0)
+            w1_val = wm.get("w1", 0.0)
+            m1_val = wm.get("m1", 0.0)
+            if live_price > 0 and wm.get("lastDate") and wm["lastDate"] < today_str:
+                w_base_live = wm.get("wBaseLive") or wm.get("wBase") or 0.0
+                m_base_live = wm.get("mBaseLive") or wm.get("mBase") or 0.0
+                if w_base_live > 0:
+                    w1_val = round((live_price - w_base_live) / w_base_live * 100.0, 2)
+                if m_base_live > 0:
+                    m1_val = round((live_price - m_base_live) / m_base_live * 100.0, 2)
             stocks.append({
                 "code": s["code"],
                 "name": q.get("name") or s["name"],
                 "sub": s.get("sub") or sector_name,
-                "price": round(float(q.get("price", 0.0)), 2),
+                "price": round(live_price, 2),
                 "pct": round(float(q.get("pct", 0.0)), 2),
                 "pe": q.get("pe"),
                 "pb": q.get("pb"),
                 "mv": round(float(q.get("mv", 0.0)), 2),
-                "w1": round(float(wm.get("w1", 0.0)), 2),
-                "m1": round(float(wm.get("m1", 0.0)), 2),
+                "w1": round(float(w1_val), 2),
+                "m1": round(float(m1_val), 2),
                 "flow": round(float(flow_map.get(s["code"], 0.0)), 1),
+                "returnDate": today_str if live_price > 0 else wm.get("lastDate"),
             })
 
-        # 4. 最新一日行业净流入若为 0，用成分股新浪资金流聚合兜底
-        if history and all(h.get("flow", 0) == 0 for h in history):
-            total_flow_yi = round(sum(st["flow"] for st in stocks) / 10000.0, 2)
-            history[0]["flow"] = total_flow_yi
+        # 4. 构建同花顺风格行业概览指标条（最新OHLCV + 今日同花顺涨跌家数/净流/排名）
+        day_bars = kline_data.get("day", [])
+        latest_bar = day_bars[-1] if day_bars else {}
+        prev_bar = day_bars[-2] if len(day_bars) >= 2 else {}
+        a_sectors = overview_data.get("aSectors", []) if isinstance(overview_data, dict) else []
+        sorted_by_pct = sorted(a_sectors, key=lambda x: -(x.get("pct") or 0))
+        rank_idx = next((idx + 1 for idx, x in enumerate(sorted_by_pct) if x.get("name") == sector_name), None)
+        sector_ov = next((x for x in a_sectors if x.get("name") == sector_name), {})
+
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        is_today_bar = latest_bar.get("date") == today_str
+        summary = {
+            "name": sector_name,
+            "date": latest_bar.get("date") or "",
+            "close": latest_bar.get("close", 0.0),
+            "open": latest_bar.get("open", 0.0),
+            "high": latest_bar.get("high", 0.0),
+            "low": latest_bar.get("low", 0.0),
+            "preClose": prev_bar.get("close", latest_bar.get("open", 0.0)),
+            "chg": latest_bar.get("chg", 0.0),
+            "pct": sector_ov.get("pct") if (is_today_bar and sector_ov.get("pct") is not None) else latest_bar.get("pct", 0.0),
+            "volumeWan": latest_bar.get("volumeWan", 0.0),
+            "amountYi": latest_bar.get("amountYi", 0.0),
+            "upCount": sector_ov.get("upCount"),
+            "downCount": sector_ov.get("downCount"),
+            "mainNetYi": sector_ov.get("flow"),
+            "rank": rank_idx,
+            "totalSectors": len(a_sectors) or None,
+        }
+
+        history = list(reversed(day_bars[-15:]))
 
         # 5. 细分胶囊（核心行业展示多细分，动态行业展示「全部」）
         sub_groups: Dict[str, List[float]] = defaultdict(list)
@@ -316,14 +366,19 @@ class IndustryPanoramaService:
             "isMock": False,
             "id": sector_name,
             "title": f"{sector_name} · 行业纵深投研",
+            "summary": summary,
             "subSectors": sub_sectors,
-            "history": history[:15],
+            "kline": kline_data,
+            "history": history,
             "stocks": stocks,
         }
-        await self.db_manager.save_industry_panorama_cache(f"detail_v2:{sector_name}", payload)
-        dashboard_cache.delete_prefix(f"industry_panorama:detail_v2:{sector_name}")
-        ttl = 90 if _is_trading_session() else 1800
-        dashboard_cache.set(f"industry_panorama:detail_v2:{sector_name}", payload, ttl_seconds=ttl)
+        saved = await self.db_manager.save_industry_panorama_cache(f"detail_v4:{sector_name}", payload)
+        if saved:
+            dashboard_cache.delete_prefix(f"industry_panorama:detail_v4:{sector_name}")
+            ttl = 90 if _is_trading_session() else 1800
+            dashboard_cache.set(f"industry_panorama:detail_v4:{sector_name}", payload, ttl_seconds=ttl)
+        else:
+            logger.warning(f"行业纵深详情写库失败({sector_name})，跳过内存缓存刷新以保留最近成功快照")
         return payload
 
     async def _resolve_sector_stocks(self, sector_name: str) -> List[Dict[str, str]]:
@@ -384,19 +439,39 @@ class IndustryPanoramaService:
         return []
 
     async def _fetch_ths_all_industries(self) -> List[Dict[str, Any]]:
-        """同花顺行业资金流实时汇总（0.11s 覆盖全部 90 个一级行业）"""
+        """拉取同花顺行业资金流 + 行业涨跌汇总（单线程依次执行防 MiniRacer V8 并发冲突，~0.25s）"""
+        def _sync_fetch():
+            df_flow = ak.stock_fund_flow_industry(symbol="即时")
+            df_sum = None
+            try:
+                df_sum = ak.stock_board_industry_summary_ths()
+            except Exception:
+                df_sum = None
+            return df_flow, df_sum
+
         try:
-            df = await asyncio.wait_for(
-                asyncio.to_thread(ak.stock_fund_flow_industry, symbol="即时"),
-                timeout=6.0,
-            )
-            if df is None or df.empty:
+            df_flow, df_sum = await asyncio.wait_for(asyncio.to_thread(_sync_fetch), timeout=8.0)
+
+            sum_map: Dict[str, Dict[str, Any]] = {}
+            if df_sum is not None and not df_sum.empty:
+                for srow in df_sum.to_dict("records"):
+                    bname = str(srow.get("板块") or "").strip()
+                    if not bname:
+                        continue
+                    sum_map[bname] = {
+                        "upCount": int(srow.get("上涨家数") or 0),
+                        "downCount": int(srow.get("下跌家数") or 0),
+                    }
+
+            if df_flow is None or df_flow.empty:
                 return []
+
             out = []
-            for _, row in df.iterrows():
+            for row in df_flow.to_dict("records"):
                 name = str(row.get("行业") or "").strip()
                 if not name:
                     continue
+                counts = sum_map.get(name, {})
                 out.append({
                     "id": name,
                     "name": name,
@@ -405,6 +480,8 @@ class IndustryPanoramaService:
                     "inflow": round(float(row.get("流入资金") or 0.0), 2),
                     "outflow": round(float(row.get("流出资金") or 0.0), 2),
                     "stockCount": int(row.get("公司家数") or 0),
+                    "upCount": counts.get("upCount"),
+                    "downCount": counts.get("downCount"),
                     "leader": str(row.get("领涨股") or "").strip(),
                     "leaderPct": round(float(row.get("领涨股-涨跌幅") or 0.0), 2),
                 })
@@ -458,46 +535,192 @@ class IndustryPanoramaService:
             logger.warning(f"腾讯批量行情请求失败: {e}")
         return out
 
-    async def _fetch_sector_history(self, sector_name: str) -> List[Dict[str, Any]]:
-        """拉取同花顺官方一级行业历史指数（0.14s~0.24s）"""
-        history_map: Dict[str, Dict[str, Any]] = {}
-        start_str = (datetime.now() - timedelta(days=35)).strftime("%Y%m%d")
-        end_str = datetime.now().strftime("%Y%m%d")
+    async def _fetch_ths_today_bar(self, sector_name: str) -> Dict[str, Any]:
+        """拉取同花顺行业当日实时/收盘 K 线（today.js），补齐 2026.js 历史归档延迟"""
         try:
-            df = await asyncio.wait_for(
-                asyncio.to_thread(
-                    ak.stock_board_industry_index_ths,
-                    symbol=sector_name,
-                    start_date=start_str,
-                    end_date=end_str,
-                ),
-                timeout=6.0,
-            )
-            if df is not None and not df.empty:
-                records = df.sort_values("日期").to_dict("records")
-                prev_close = None
-                for rec in records:
-                    dt = str(rec.get("日期") or "")[:10]
-                    close_v = float(rec.get("收盘价") or 0.0)
-                    if not dt or close_v <= 0:
-                        continue
-                    chg_v = round(close_v - prev_close, 2) if prev_close else 0.0
-                    pct_v = round((close_v - prev_close) / prev_close * 100.0, 2) if prev_close else 0.0
-                    prev_close = close_v
-                    history_map[dt] = {
-                        "date": dt,
-                        "idx": round(close_v, 2),
-                        "chg": chg_v,
-                        "pct": pct_v,
-                        "flow": 0.0,
-                    }
-                sorted_keys = sorted(history_map.keys())
-                if len(sorted_keys) > 1:
-                    history_map.pop(sorted_keys[0], None)
-                return [history_map[d] for d in sorted(history_map.keys(), reverse=True)[:15]]
+            code = _THS_CODE_MAP.get(sector_name)
+            if not code:
+                df_codes = await asyncio.wait_for(asyncio.to_thread(ak.stock_board_industry_name_ths), timeout=3.0)
+                if df_codes is not None and not df_codes.empty:
+                    for _, r in df_codes.iterrows():
+                        n, c = str(r.get("name") or "").strip(), str(r.get("code") or "").strip()
+                        if n and c:
+                            _THS_CODE_MAP[n] = c
+                code = _THS_CODE_MAP.get(sector_name)
+            if not code:
+                return {}
+            url = f"https://d.10jqka.com.cn/v4/line/bk_{code}/01/today.js"
+            async with httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
+                resp = await client.get(
+                    url,
+                    headers={"Referer": "http://q.10jqka.com.cn", "User-Agent": "Mozilla/5.0"},
+                )
+            if resp.status_code != 200:
+                return {}
+            m = re.search(r"\((\{.*\})\)", resp.text)
+            if not m:
+                return {}
+            payload = json.loads(m.group(1))
+            raw = payload.get(f"bk_{code}")
+            if not isinstance(raw, dict):
+                return {}
+            d_raw = str(raw.get("1") or "").strip()
+            if len(d_raw) != 8 or not d_raw.isdigit():
+                return {}
+            dt_str = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
+            open_v = float(raw.get("7") or 0.0)
+            high_v = float(raw.get("8") or 0.0)
+            low_v = float(raw.get("9") or 0.0)
+            close_v = float(raw.get("11") or 0.0)
+            vol_raw = float(raw.get("13") or 0.0)
+            amt_raw = float(raw.get("19") or 0.0)
+            if close_v <= 0:
+                return {}
+            return {
+                "date": dt_str,
+                "open": round(open_v if open_v > 0 else close_v, 2),
+                "high": round(high_v if high_v > 0 else close_v, 2),
+                "low": round(low_v if low_v > 0 else close_v, 2),
+                "close": round(close_v, 2),
+                "volumeWan": round(vol_raw / 1e6, 2),
+                "amountYi": round(amt_raw / 1e8, 2),
+            }
         except Exception as e:
-            logger.warning(f"同花顺行业指数获取失败({sector_name}): {e}")
-        return []
+            logger.debug(f"同花顺今日K线(today.js)获取跳过({sector_name}): {e}")
+            return {}
+
+    async def _fetch_sector_history(self, sector_name: str) -> Dict[str, List[Dict[str, Any]]]:
+        """拉取同花顺官方一级行业多年历史K线（日线/周线/月线 OHLCV）并合并今日 today.js"""
+        start_str = (datetime.now() - timedelta(days=1150)).strftime("%Y%m%d")
+        end_str = datetime.now().strftime("%Y%m%d")
+
+        def _sync_fetch_and_parse():
+            if not _THS_CODE_MAP:
+                df_codes = ak.stock_board_industry_name_ths()
+                if df_codes is not None and not df_codes.empty:
+                    for r in df_codes.to_dict("records"):
+                        n, c = str(r.get("name") or "").strip(), str(r.get("code") or "").strip()
+                        if n and c:
+                            _THS_CODE_MAP[n] = c
+            df = ak.stock_board_industry_index_ths(
+                symbol=sector_name,
+                start_date=start_str,
+                end_date=end_str,
+            )
+            if df is None or df.empty:
+                return []
+            records = df.sort_values("日期").to_dict("records")
+            bars: List[Dict[str, Any]] = []
+            prev_close = None
+            for rec in records:
+                dt_str = str(rec.get("日期") or "")[:10]
+                open_v = float(rec.get("开盘价") or 0.0)
+                high_v = float(rec.get("最高价") or 0.0)
+                low_v = float(rec.get("最低价") or 0.0)
+                close_v = float(rec.get("收盘价") or 0.0)
+                vol_raw = float(rec.get("成交量") or 0.0)
+                amt_raw = float(rec.get("成交额") or 0.0)
+                if not dt_str or close_v <= 0:
+                    continue
+                open_v = open_v if open_v > 0 else close_v
+                high_v = high_v if high_v > 0 else max(open_v, close_v)
+                low_v = low_v if low_v > 0 else min(open_v, close_v)
+                chg_v = round(close_v - prev_close, 2) if prev_close else round(close_v - open_v, 2)
+                pct_v = round((close_v - prev_close) / prev_close * 100.0, 2) if prev_close else (
+                    round((close_v - open_v) / open_v * 100.0, 2) if open_v > 0 else 0.0
+                )
+                prev_close = close_v
+                bars.append({
+                    "date": dt_str,
+                    "open": round(open_v, 2),
+                    "high": round(high_v, 2),
+                    "low": round(low_v, 2),
+                    "close": round(close_v, 2),
+                    "idx": round(close_v, 2),
+                    "chg": chg_v,
+                    "pct": pct_v,
+                    "volumeWan": round(vol_raw / 1e6, 2),
+                    "amountYi": round(amt_raw / 1e8, 2),
+                })
+            return bars
+
+        def _sync_aggregate_all(day_bars: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+            def _aggregate_bars(bars: List[Dict[str, Any]], key_fn) -> List[Dict[str, Any]]:
+                grouped: Dict[str, List[Dict[str, Any]]] = {}
+                for b in bars:
+                    k = key_fn(b["date"])
+                    grouped.setdefault(k, []).append(b)
+                out: List[Dict[str, Any]] = []
+                p_close = None
+                for k in sorted(grouped.keys()):
+                    chunk = grouped[k]
+                    o = chunk[0]["open"]
+                    c = chunk[-1]["close"]
+                    h = max(x["high"] for x in chunk)
+                    l = min(x["low"] for x in chunk)
+                    v = round(sum(x["volumeWan"] for x in chunk), 2)
+                    a = round(sum(x["amountYi"] for x in chunk), 2)
+                    chg = round(c - p_close, 2) if p_close else round(c - o, 2)
+                    pct = round((c - p_close) / p_close * 100.0, 2) if p_close else (
+                        round((c - o) / o * 100.0, 2) if o > 0 else 0.0
+                    )
+                    p_close = c
+                    out.append({
+                        "date": chunk[-1]["date"],
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "idx": c,
+                        "chg": chg,
+                        "pct": pct,
+                        "volumeWan": v,
+                        "amountYi": a,
+                    })
+                return out
+
+            week_bars = _aggregate_bars(
+                day_bars,
+                lambda d: f"{date.fromisoformat(d).isocalendar()[0]}-W{date.fromisoformat(d).isocalendar()[1]:02d}"
+            )
+            month_bars = _aggregate_bars(day_bars, lambda d: d[:7])
+            return {
+                "day": day_bars[-250:],
+                "week": week_bars[-150:],
+                "month": month_bars[-60:],
+            }
+
+        try:
+            day_bars = await asyncio.wait_for(asyncio.to_thread(_sync_fetch_and_parse), timeout=8.0)
+            today_bar = await self._fetch_ths_today_bar(sector_name)
+            if not day_bars and not today_bar:
+                return {"day": [], "week": [], "month": []}
+
+            if today_bar and today_bar.get("date"):
+                if day_bars and day_bars[-1]["date"] == today_bar["date"]:
+                    base_prev = day_bars[-2]["close"] if len(day_bars) >= 2 else today_bar["open"]
+                    day_bars[-1] = {
+                        **today_bar,
+                        "idx": today_bar["close"],
+                        "chg": round(today_bar["close"] - base_prev, 2),
+                        "pct": round((today_bar["close"] - base_prev) / base_prev * 100.0, 2) if base_prev > 0 else 0.0,
+                    }
+                elif not day_bars or today_bar["date"] > day_bars[-1]["date"]:
+                    base_prev = day_bars[-1]["close"] if day_bars else today_bar["open"]
+                    day_bars.append({
+                        **today_bar,
+                        "idx": today_bar["close"],
+                        "chg": round(today_bar["close"] - base_prev, 2),
+                        "pct": round((today_bar["close"] - base_prev) / base_prev * 100.0, 2) if base_prev > 0 else 0.0,
+                    })
+
+            if len(day_bars) > 1:
+                day_bars = day_bars[1:]
+
+            return await asyncio.to_thread(_sync_aggregate_all, day_bars)
+        except Exception as e:
+            logger.warning(f"同花顺行业K线获取失败({sector_name}): {e}")
+        return {"day": [], "week": [], "month": []}
 
     async def _fetch_stocks_week_month_pct(self, codes: List[str]) -> Dict[str, Dict[str, float]]:
         """批量查本地 stock_kline_daily 计算近一周(5日)、近一月(20日)真实涨幅"""
@@ -517,22 +740,34 @@ class IndustryPanoramaService:
                 )
                 rows = await cursor.fetchall() or []
 
-        grouped: Dict[str, List[float]] = defaultdict(list)
+        grouped: Dict[str, List[tuple[str, float]]] = defaultdict(list)
         for r in rows:
             c = float(r.get("close_price") or 0.0)
-            if c > 0:
-                grouped[str(r["code"])].append(c)
+            dt_val = str(r.get("trade_date") or "")[:10]
+            if c > 0 and dt_val:
+                series = grouped[str(r["code"])]
+                if not series or series[-1][0] != dt_val:
+                    series.append((dt_val, c))
 
-        out: Dict[str, Dict[str, float]] = {}
-        for code, closes in grouped.items():
-            if len(closes) < 2:
+        out: Dict[str, Dict[str, Any]] = {}
+        for code, items in grouped.items():
+            if not items:
                 continue
+            closes = [p for _, p in items]
             latest = closes[-1]
             w_base = closes[-6] if len(closes) >= 6 else closes[0]
             m_base = closes[-21] if len(closes) >= 21 else closes[0]
+            # When appending live today price on top of yesterday-latest local kline, base shifts by 1.
+            w_base_live = closes[-5] if len(closes) >= 5 else closes[0]
+            m_base_live = closes[-20] if len(closes) >= 20 else closes[0]
             out[code] = {
-                "w1": round((latest - w_base) / w_base * 100.0, 2) if w_base > 0 else 0.0,
-                "m1": round((latest - m_base) / m_base * 100.0, 2) if m_base > 0 else 0.0,
+                "w1": round((latest - w_base) / w_base * 100.0, 2) if len(closes) >= 2 and w_base > 0 else 0.0,
+                "m1": round((latest - m_base) / m_base * 100.0, 2) if len(closes) >= 2 and m_base > 0 else 0.0,
+                "wBase": w_base,
+                "mBase": m_base,
+                "wBaseLive": w_base_live,
+                "mBaseLive": m_base_live,
+                "lastDate": items[-1][0],
             }
         return out
 

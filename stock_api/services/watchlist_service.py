@@ -308,7 +308,7 @@ class WatchlistService:
         secids = ",".join(_to_em_secid(c) for c in clean_codes)
         result: Dict[str, Dict[str, Any]] = {}
         try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
+            async with httpx.AsyncClient(timeout=8.0, trust_env=include_fund_flow) as client:
                 if include_fund_flow:
                     tx_res, em_res = await asyncio.gather(
                         client.get(f"https://qt.gtimg.cn/q={symbols}"),
@@ -365,10 +365,12 @@ class WatchlistService:
                         "nowVolume": now_vol,   # 现量（手），>0 主动买、<0 主动卖，0 时前端显示 --
                         "chgAmt": _f(31),       # 涨跌额
                         "changePct": _f(32),    # 涨跌幅%
+                        "quoteTime": parts[30].strip(),
                         "highPrice": _f(33),    # 最高价
                         "lowPrice": _f(34),     # 最低价
                         "amountWan": _f(37),    # 成交额(万元)
                         "turnoverRate": _f(38), # 换手率%
+                        "observedTurnover": _f(38) if parts[38].strip() not in ("", "-") else None,
                         "pe": _f(39),           # 市盈率
                         "amplitude": _f(43),    # 振幅%
                         "floatMvYi": _f(44),    # 流通市值(亿元)
@@ -836,7 +838,7 @@ class WatchlistService:
         secid = _to_em_secid(clean_code)
         em_data: Dict[str, Any] = {}
         try:
-            async with httpx.AsyncClient(timeout=2.5) as client:
+            async with httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
                 # 1. 快速尝试东财主节点（1.8s 超时，不阻塞等待多节点重试）
                 try:
                     resp = await client.get(
