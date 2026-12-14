@@ -297,12 +297,12 @@ class QMTService:
             return f"sz{s[:-3]}"
         elif s.endswith(".BJ"):
             return f"bj{s[:-3]}"
-        if s.startswith(("6", "9")):
+        if s.startswith(("4", "8", "92")):
+            return f"bj{s}"
+        elif s.startswith(("6", "90")):
             return f"sh{s}"
         elif s.startswith(("0", "3")):
             return f"sz{s}"
-        elif s.startswith(("4", "8")):
-            return f"bj{s}"
         return s.lower()
 
     async def _fetch_symbol_intraday_tencent(self, symbol: str, display_name: str = "") -> Optional[Dict[str, Any]]:

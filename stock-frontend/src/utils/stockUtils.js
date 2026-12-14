@@ -13,10 +13,10 @@ export function getEastMoneyUrl(code) {
   }
   
   let prefix = ''
-  // 6打头为沪市，8和4打头为北交所，其余(0和3)为深市
+  // 6打头为沪市，8、4和92打头为北交所，其余(0和3)为深市
   if (codeStr.startsWith('6')) {
     prefix = 'sh'
-  } else if (codeStr.startsWith('8') || codeStr.startsWith('4')) {
+  } else if (codeStr.startsWith('8') || codeStr.startsWith('4') || codeStr.startsWith('92')) {
     prefix = 'bj'
   } else {
     prefix = 'sz'

@@ -48,10 +48,10 @@ def _normalize_pool(group_name: str) -> str:
 
 def _to_tx_symbol(code: str) -> str:
     c = str(code or "").strip()
-    if c.startswith(("6", "9")):
-        return f"sh{c}"
-    if c.startswith(("4", "8")):
+    if c.startswith(("4", "8", "92")):
         return f"bj{c}"
+    if c.startswith(("6", "90", "5")):
+        return f"sh{c}"
     return f"sz{c}"
 
 

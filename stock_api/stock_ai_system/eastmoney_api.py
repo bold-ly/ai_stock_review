@@ -69,7 +69,7 @@ def _safe_float(val, default: float = 0.0) -> float:
 
 def _get_secid(code: str) -> str:
     code = str(code).strip()
-    if code.startswith(("6", "9")):
+    if code.startswith(("6", "90")):
         return f"1.{code}"
     return f"0.{code}"
 
@@ -857,9 +857,11 @@ async def fetch_lhb_stock_set(start_date: str, end_date: str) -> Set[str]:
 # ── 个股F10基本信息 ──────────────────────────────────────────
 
 def _code_to_f10_market(code: str) -> str:
-    """将6位股票代码转为F10接口所需格式：CODE.SH / CODE.SZ"""
+    """将6位股票代码转为F10接口所需格式：CODE.SH / CODE.SZ / CODE.BJ"""
     code = str(code).strip()
-    if code.startswith(("6", "9")):
+    if code.startswith(("4", "8", "92")):
+        return f"{code}.BJ"
+    if code.startswith(("6", "90")):
         return f"{code}.SH"
     return f"{code}.SZ"
 

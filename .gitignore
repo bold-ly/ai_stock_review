@@ -8,6 +8,7 @@ logs/
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/prevent-eventloop-blocking/
+!.agents/skills/stock-dev-standards/
 !.agents/skills/sync-master-safely/
 !.agents/rules/
 test.py

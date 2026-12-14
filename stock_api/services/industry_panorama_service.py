@@ -71,10 +71,10 @@ def _is_db_cache_fresh(data: Dict[str, Any], max_age_seconds: int) -> bool:
 
 def _qt_symbol(code: str) -> str:
     c = str(code).strip()
-    if c.startswith(("6", "9", "5")):
-        return f"sh{c}"
     if c.startswith(("4", "8", "92")):
         return f"bj{c}"
+    if c.startswith(("6", "9", "5")):
+        return f"sh{c}"
     return f"sz{c}"
 
 

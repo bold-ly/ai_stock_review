@@ -1,34 +1,35 @@
 ---
 name: sync-master-safely
-description: Safely publish the current requested changes to origin/master when the user explicitly asks to check cloud changes first, update and merge them, then push. Preserves unrelated local files and never force-pushes.
+description: >-
+  仅在用户明确要求将指定改动发布或推送到 origin/master 时使用。先整合远程更新，再安全推送并核验。
+  查看状态、审查、开发、测试和仅本地提交均不授权推送。
 ---
 
-# Sync Master Safely
+# 安全同步 master
 
-Use this workflow only when the user explicitly asks to push changes to `master`. The goal is to integrate the latest remote work before publishing only the changes in the user's current scope.
+## 确定范围
 
-## Workflow
+- 核对仓库根目录、当前分支、origin 目标、跟踪关系、最近提交、已暂存、未暂存及未跟踪文件。避免输出含凭据的远程地址。
+- 明确本次授权的文件和已有本地提交。检查将随 master 一起发布的全部提交，避免夹带他人改动。
+- 若当前分支或待发布范围不明确，先澄清，避免切换分支覆盖现场。
 
-1. Inspect before changing Git state:
-   - Confirm the repository root, current branch, `origin` URL, tracking branch, status, and latest commits.
-   - Identify the exact files belonging to the current request. Treat all other tracked edits and untracked files as user-owned and out of scope.
-2. Fetch `origin/master` before committing or pushing.
-   - If this repository fails because its configured localhost proxy is unavailable, retry only that Git command with `git -c http.proxy= -c https.proxy=`. Do not modify global Git proxy settings.
-   - Compare local and remote with `git rev-list --left-right --count master...origin/master`.
-3. Integrate remote changes first when `origin/master` is ahead:
-   - Temporarily stash only the in-scope paths when necessary. Include in-scope untracked files explicitly; never stash unrelated files by accident.
-   - Prefer a fast-forward when possible. Otherwise merge `origin/master` into local `master`; never force-push or rewrite published history.
-   - Restore the scoped stash and resolve conflicts carefully. Stop and ask the user if resolving a conflict would require choosing between ambiguous business changes.
-4. Validate the integrated result in proportion to the change. At minimum run whitespace checks plus the relevant build, syntax check, or focused tests.
-5. Stage only explicit in-scope paths. Review the staged diff and commit with a concise message that describes the user-visible change.
-6. Fetch `origin/master` again immediately before pushing.
-   - If new remote commits appeared, integrate them and repeat the relevant validation.
-7. Push with a normal `git push origin master`, then verify that local `master` and `origin/master` point to the same commit.
-8. Report the commit hash, remote synchronization result, validation performed, and any unrelated files intentionally left uncommitted.
+## 整合与验证
 
-## Safety Rules
+1. 提交前执行 `git fetch origin master`，用 `git rev-list --left-right --count master...origin/master` 核对双方独有提交。
+   仅当配置的本机代理不可用时，对失败的单次 Git 命令使用 `git -c http.proxy= -c https.proxy=` 重试，保留全局代理设置。
+2. 远端有新提交时优先快进本地 master，分叉时合并 `origin/master`。如有必要，按明确路径暂存到 stash，包含本次范围内的未跟踪文件。
+   记录并恢复对应的 stash。无关改动妨碍整合或冲突需裁决业务含义时，保留现场并向用户确认。
+3. 对整合结果运行 [根文档交付门禁](../../../AGENTS.md) 和相关专项验证。检查空白错误，仅按明确路径暂存。
+4. 核对 `git diff --cached --check` 和暂存差异。保留原有无关暂存内容，确保提交仅包含授权改动，提交信息说明实际影响。
 
-- Never use `--force`, `--force-with-lease`, `reset --hard`, or destructive cleanup for this workflow.
-- Never stage logs, caches, generated output, credentials, environment files, or scratch scripts unless the user explicitly includes them.
-- A clean push does not imply unrelated untracked files should be deleted or committed.
-- If authentication, repository permissions, unresolved conflicts, or branch protection blocks the push, preserve all work and report the exact blocker.
+## 发布与核验
+
+- 推送前再次抓取远端，若有新增提交则重新整合并复验。确认待推送历史与用户授权一致。
+- 使用普通 `git push origin master`。再次读取远端引用，对照本地 master、origin/master 与远端提交哈希。
+- 汇报提交哈希、同步结果、验证情况及有意保留的无关改动。
+
+## 保护工作区
+
+- 禁用 `--force`、`--force-with-lease`、`reset --hard`、已发布历史改写及破坏性清理。
+- 日志、缓存、构建产物、环境文件、凭据和临时脚本默认排除。不要删除无关未跟踪文件。
+- 遇到认证、权限、分支保护或无法解决的冲突，保留所有工作并说明具体阻塞点。

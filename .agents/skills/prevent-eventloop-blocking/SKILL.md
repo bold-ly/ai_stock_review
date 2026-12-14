@@ -1,116 +1,44 @@
 ---
 name: prevent-eventloop-blocking
 description: >-
-  Use this skill whenever developing, modifying, reviewing, or debugging backend code in stock_api,
-  FastAPI route handlers, APScheduler jobs, financial crawlers, or service layers. Enforces non-blocking asyncio patterns,
-  prevents event loop freezing (504 timeout / health check failure / server hang), provides thread offloading with hard timeouts,
-  and includes an AST-based static blocking scanner tool.
+  在 ai_stock 新增或审查异步外部 I/O、同步金融 SDK、爬虫、线程池、批量并发或高频任务时使用。
+  排查 504、全站 Pending、探针超时、任务堆积与取消后资源不释放时使用。
 ---
 
-# 防止主事件循环阻塞与服务假死规范 (EventLoop Non-Blocking Skill)
+# 事件循环与并发预算
 
-> **历史教训**：系统曾因在 `async def` 协程中直接调用同步网络请求（如华尔街见闻、东方财富爬虫）和 `time.sleep`，导致 Uvicorn 主事件循环被冻结 90~180 秒，前台所有 API 挂起（504/Pending），监控探针频繁报警。
-> 详见历史复盘报告：[root_cause_and_fixes.md](./references/root_cause_and_fixes.md)
+本地 API、调度协程与探针共享主事件循环。检查从协程到实际 I/O 的调用链，包括普通 `def` 包装的同步调用。
+遇到线上症状时读 [故障定位与复盘索引](references/root_cause_and_fixes.md)。
 
----
+## 选择执行方式
 
-## 1. 核心理论根因 (Why Blocking Kills FastAPI)
+| 工作 | 执行边界 |
+| --- | --- |
+| 休眠、重试、限速 | `await asyncio.sleep(...)`，重试计入总预算 |
+| 外部 HTTP | 复用生命周期明确的 `httpx.AsyncClient`，行情直连用 `trust_env=False`，设置连接、读写、池等待超时 |
+| AKShare 等同步 SDK | 低频可用 `await asyncio.wait_for(asyncio.to_thread(fn, ...), timeout=budget)`，传入函数本身，另设 SDK/socket 超时 |
+| 高频或易挂起的同步源 | 在提交前按源限制在途与排队数量，隔离关键前台任务。底层无法限时时移出前台，必要时用可终止的进程 |
+| 大文件、哈希、大型 DataFrame 或序列化 | 依据实际阻塞时间选择分批、线程、进程或预计算，检查结果合并阶段是否回到主循环执行重计算 |
 
-FastAPI + Uvicorn 底层基于 Python 的 **单主线程 asyncio 事件循环 (Event Loop)**：
-- 所有的 `async def` 路由处理函数、APScheduler 后台调度任务、WebSocket 协程都在**同一个主线程事件循环**中排队执行。
-- **致命约束**：如果任何协程内部执行了**同步阻塞操作**（同步网络 I/O、同步 sleep、耗时同步爬虫、同步大文件处理），主线程 CPU 将被该任务完全独占，**整个事件循环瞬间被冻结**。
-- **级联雪崩**：冻结期间，所有到达的请求（包括基础探针 `GET /health`、用户鉴权、页面加载）在操作系统内核 socket 队列中积压排队，直至超时报警或网关 504。
+## 超时后仍要计入资源占用
 
----
+- 在请求总预算内分配排队、查库、主源、重试和兜底时间。上游已限流或剩余时间不足时直接降级。
+- `wait_for` 限制等待，已运行的同步线程可能继续工作。并发名额由底层工作实际结束时释放，避免在等待者的 `finally` 中提前归还。
+- 区分包装协程取消和工作线程完成。跟踪真实工作句柄，旧任务仍占线程时不要再为同键重复提交。
+- 多进程部署按所有进程合计的源配额、连接池和线程容量核算上限。后台任务需为登录、探针和轻量查询保留余量。
 
-## 2. 四大核心铁律 (The Golden Rules)
+## 批量与取消
 
-### 铁律 ①：绝对严禁在 `async def` 协程内调用同步阻塞方法
-- ❌ **严禁 `time.sleep()`**：必须使用 `await asyncio.sleep()`。
-- ❌ **严禁同步 `requests.get/post`**：必须使用 `httpx.AsyncClient`，或者通过 `asyncio.to_thread` 卸载。
-- ❌ **严禁直接调用 `akshare` 或同步金融 SDK**：`akshare` 底层基于同步 `requests`，必须使用线程池隔离与硬超时保护。
+- 优先批量 SDK、批量 SQL。独立 I/O 可分批或限并发执行，`gather(..., return_exceptions=True)` 需逐项处理异常。
+- 分页依赖、源端限速、事务顺序允许串行。领涨股资金榜有主动间隔和冷却，见 [采集任务](../../../stock_api/services/leader_analysis_jobs.py)。
+- 同键共享任务保留强引用，单个等待者取消时保护其他等待者，结束或失败后清理。参考 [LeaderAnalysisService.cached](../../../stock_api/services/leader_analysis_service.py) 的 `shield` 与版本校验。
+- 区分可用的部分结果、合法空集与来源失败。超时不得将空表或全零结果发布为最新有效快照。
 
-### 铁律 ②：三方同步库标准封装范式（线程池隔离 + 硬超时）
-当必须调用同步爬虫或第三方无异步接口的库时，**必须且只能**使用如下范式：
+## 静态扫描与运行验证
 
-```python
-import asyncio
+全量命令见 [交付门禁](../../../AGENTS.md)。[扫描脚本](scripts/check_blocking_calls.py) 也接受单个文件或多个目标路径。
 
-# 必须包裹 asyncio.to_thread 并设定 asyncio.wait_for 硬超时熔断
-try:
-    result = await asyncio.wait_for(
-        asyncio.to_thread(sync_blocking_crawler_func, arg1, arg2),
-        timeout=10.0  # 根据接口特性设置硬超时，绝不允许无休止挂起
-    )
-except asyncio.TimeoutError:
-    logger.warning("Crawler timed out after 10s, fallback to cache or empty")
-    result = fallback_value
-except Exception as e:
-    logger.error(f"Crawler error: {e}")
-    result = fallback_value
-```
-
-### 铁律 ③：列表 I/O 严禁串行 `await`，必须采用 `asyncio.gather` 并发化
-- ❌ **反模式（串行累加耗时）**：
-  ```python
-  # 若单次查询 50ms，10个就是 500ms，20个就是 1 秒
-  results = []
-  for code in stock_codes:
-      res = await fetch_stock_data(code)
-      results.append(res)
-  ```
-- ✅ **推荐范式（并发单轮发起，耗时仅取决于最慢的单个请求）**：
-  ```python
-  tasks = [fetch_stock_data(code) for code in stock_codes]
-  results = await asyncio.gather(*tasks, return_exceptions=True)
-  ```
-
-### 铁律 ④：高频/重型外部网络数据必须配备内存 TTL 缓存
-- 凡涉及全市场 5000+ 只股票快照拉取、东财 56 页分页爬取、或极高频的用户鉴权查库，**严禁裸穿网络或数据库**。
-- 必须加装短时（20s~60s）内存 TTL 缓存（如 `cachetools.TTLCache` 或模块内全局时间戳缓存），消除突发网络风暴与排队。
-
----
-
-## 3. 典型代码正反面对比速查表
-
-| 场景 | ❌ 错误写法（会冻结服务） | ✅ 正确写法（非阻塞安全） |
-| :--- | :--- | :--- |
-| **协程休眠** | `time.sleep(1)` | `await asyncio.sleep(1)` |
-| **外部 HTTP 请求** | `resp = requests.get(url, timeout=30)` | `async with httpx.AsyncClient(timeout=5.0) as client:`<br>&nbsp;&nbsp;&nbsp;&nbsp;`resp = await client.get(url)` |
-| **AKShare 爬虫** | `df = ak.stock_info_a_code_name()` | `df = await asyncio.wait_for(asyncio.to_thread(ak.stock_info_a_code_name), timeout=15.0)` |
-| **多指数/多板块刷新** | `for idx in indices:`<br>&nbsp;&nbsp;&nbsp;&nbsp;`await refresh(idx)` | `await asyncio.gather(*[refresh(idx) for idx in indices], return_exceptions=True)` |
-| **数据库历史多日查询** | `for date in date_list:`<br>&nbsp;&nbsp;&nbsp;&nbsp;`await query_db(date)` | `await asyncio.gather(*[query_db(d) for d in date_list])` |
-| **定时任务防重入** | 在长耗时任务结束后才更新 `last_run` | 进入定时任务首行**立即预占** `last_run = now`，防止同周期内重入雪崩 |
-
----
-
-## 4. 自动化静态扫描与验证 (Automated Check)
-
-在完成代码编写或提交审查前，可运行本 Skill 自带的 AST 静态扫描脚本，自动排查是否有直接阻塞调用：
-
-### 执行扫描命令：
-```bash
-# 扫描整个 stock_api 目录
-python .agents/skills/prevent-eventloop-blocking/scripts/check_blocking_calls.py stock_api
-
-# 扫描指定文件
-python .agents/skills/prevent-eventloop-blocking/scripts/check_blocking_calls.py stock_api/services/qmt_market_service.py
-```
-
-### 扫描器会重点拦截：
-1. `async def` 内部的 `time.sleep()` 调用（[FATAL] 级别，直接拒绝）
-2. `async def` 内部直接调用 `requests.*`（[FATAL] 级别）
-3. `async def` 内部直接调用 `ak.*` 或 `akshare.*`（[FATAL] 级别）
-4. `async def` 内部的 `for ... await` 串行慢操作（[WARN] 提示评估 gather）
-
----
-
-## 5. 开发检查清单 (PR Pre-flight Checklist)
-
-在修改或新增 Python 异步代码时，逐项确认：
-- [ ] 1. 新引入的代码中没有使用 `time.sleep`，如需休眠均使用 `await asyncio.sleep`；
-- [ ] 2. 所有外网 HTTP 请求均使用 `httpx.AsyncClient`，且必须设置显式超时（一般 $\le 5$ 秒）；
-- [ ] 3. 所有三方同步库（如 AKShare、TA-Lib、同步文件 I/O）均已放入 `asyncio.to_thread` 并包裹 `asyncio.wait_for` 超时；
-- [ ] 4. 多个无依赖的 await 操作使用了 `asyncio.gather` 并行执行；
-- [ ] 5. 定时调度任务（Scheduler）中长耗时方法有并发隔离与异常熔断保护；
-- [ ] 6. 运行了 `check_blocking_calls.py` 扫描器，结果为 `[SUCCESS] All clear!`。
+- 扫描器按 AST 中的调用名检查协程内直接使用的 `time.sleep`、`requests.*`、`ak.*` / `akshare.*` 和 `urllib.request.*`。
+- 退出码只取决于 `FATAL`。`for ... await` 的 `WARN` 当前不打印，解析错误不计为致命，缺失路径会跳过。先确认扫描目标存在。
+- 别名、跨函数同步调用、提交前已执行的阻塞表达式、CPU 热点与资源饱和都可能漏检。
+- 涉及高频链路时，模拟慢源、部分失败和取消，并行测 `GET /health` 与无关轻量查询。记录排队时间、实际在途峰值、超时与降级次数，确认恢复后没有遗留任务或旧版本回填。

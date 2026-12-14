@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeStockCode } from '../stockUtils.js'
+import { getEastMoneyUrl, normalizeStockCode } from '../stockUtils.js'
+
+test('getEastMoneyUrl maps SH/SZ/BJ prefixes including 920 BSE stocks', () => {
+  assert.equal(getEastMoneyUrl('600519'), 'https://quote.eastmoney.com/sh600519.html')
+  assert.equal(getEastMoneyUrl('000721'), 'https://quote.eastmoney.com/sz000721.html')
+  assert.equal(getEastMoneyUrl('830799'), 'https://quote.eastmoney.com/bj830799.html')
+  assert.equal(getEastMoneyUrl('430047'), 'https://quote.eastmoney.com/bj430047.html')
+  assert.equal(getEastMoneyUrl('920113'), 'https://quote.eastmoney.com/bj920113.html')
+})
 
 test('normalizeStockCode accepts valid 6-digit codes and standard market prefixes/suffixes', () => {
   assert.equal(normalizeStockCode('000001'), '000001')

@@ -276,7 +276,7 @@ class ShIndexService:
             return f"sh{raw}"
         if raw.startswith(("0", "3")):
             return f"sz{raw}"
-        if raw.startswith(("4", "8")):
+        if raw.startswith(("4", "8", "92")):
             return f"bj{raw}"
         return f"sz{raw}"
 
