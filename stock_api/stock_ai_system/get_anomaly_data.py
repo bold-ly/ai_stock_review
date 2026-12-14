@@ -191,6 +191,11 @@ def transform_monitor_pool(api_data: Dict[str, Any]) -> Dict[str, Any]:
             "name": r.get("SECURITY_NAME_ABBR", ""),
             "startDate": start_date,
             "endDate": end_date,
+            "triggerStartDate": _parse_date(r.get("START_DATE")),
+            "triggerEndDate": _parse_date(r.get("END_DATE")),
+            "noticeDate": _parse_date(r.get("NOTICE_DATE")),
+            "reason": (r.get("UNUSUAL_REASON") or "").strip(),
+            "marketType": r.get("MRAKET_TYPE") or "",
             "status": status,
         })
 
@@ -210,6 +215,32 @@ BENCHMARK_INDEX_MAP = {
     "68": "sh000688",   # 科创50
 }
 
+BENCHMARK_NAME_MAP = {
+    "sz399107": "深证A指",
+    "sz399102": "创业板综",
+    "sh000002": "上证A指",
+    "sh000688": "科创50",
+    "sh000001": "上证指数",
+}
+
+def _build_card_redline_fields(code: str, deviation_10d: float) -> Dict[str, Any]:
+    """计算所属基准指数与距10日严重异动红线(+100%/-50%)的空间（基于近10个交易日滚动偏离）。"""
+    idx_symbol = _get_benchmark_index(code)
+    benchmark_name = BENCHMARK_NAME_MAP.get(idx_symbol, "上证指数")
+    dev_val = round(float(deviation_10d or 0.0), 2)
+    is_positive = dev_val >= 0
+    redline_pct = 100.0 if is_positive else -50.0
+    denom = 100.0 if is_positive else 50.0
+    progress = min(100.0, round(abs(dev_val) / denom * 100.0, 1))
+    distance = round((100.0 - dev_val) if is_positive else (dev_val - (-50.0)), 2)
+    return {
+        "benchmarkName": benchmark_name,
+        "deviation10d": dev_val,
+        "redlinePct": redline_pct,
+        "redlineProgress": progress,
+        "distanceToRedline": distance,
+    }
+
 # 严重异常波动规则阈值
 SEVERE_RULES = [
     (10, 100, -50),    # 10日偏离 +100%/-50%
@@ -227,9 +258,9 @@ def _get_benchmark_index(code: str) -> str:
 
 def _to_qmt_code(code: str) -> str:
     """将股票代码转换为 QMT 格式"""
-    if code.startswith('6') or code.startswith('5'):
+    if code.startswith(('6', '5')):
         return f"{code}.SH"
-    elif code.startswith('8') or code.startswith('4') or code.startswith('2'):
+    elif code.startswith(('8', '4', '2', '92')):
         return f"{code}.BJ"
     else:
         return f"{code}.SZ"
@@ -330,9 +361,46 @@ def _calc_stock_metrics_qmt(qmt_code: str, qmt_idx: str, start_date: str, end_da
             idx_return = (idx_end / idx_start - 1) * 100 if idx_start > 0 else 0.0
             deviation = round(stock_return - idx_return, 2)
 
+    # 近10个交易日滚动偏离（用于10日红线进度）
+    deviation_10d = deviation
+    try:
+        df_stock_upto = df_stock.loc[:end_date]
+        if len(df_stock_upto) >= 2:
+            if len(df_stock_upto) >= 11:
+                s10_start = float(df_stock_upto.iloc[-11]["close"])
+                s10_base_day = df_stock_upto.index[-11]
+                s10_pre = True
+            else:
+                s10_start = float(df_stock_upto.iloc[0]["open"])
+                s10_base_day = df_stock_upto.index[0]
+                s10_pre = False
+            s10_end = float(df_stock_upto.iloc[-1]["close"])
+            s10_end_day = df_stock_upto.index[-1]
+            s10_ret = ((s10_end / s10_start - 1) * 100) if s10_start > 0 else 0.0
+            idx10_ret = 0.0
+            if df_index is not None and not df_index.empty:
+                df_idx_upto = df_index.loc[:s10_end_day]
+                if not df_idx_upto.empty:
+                    idx10_end = float(df_idx_upto.iloc[-1]["close"])
+                    if s10_pre:
+                        pos10 = df_index.index.searchsorted(s10_base_day)
+                        if pos10 < len(df_index) and df_index.index[pos10] == s10_base_day:
+                            idx10_start = float(df_index.iloc[pos10]["close"])
+                        elif pos10 > 0:
+                            idx10_start = float(df_index.iloc[pos10 - 1]["close"])
+                        else:
+                            idx10_start = float(df_index.iloc[0]["close"])
+                    else:
+                        idx10_start = float(df_idx_upto.iloc[0]["open"] if "open" in df_idx_upto else df_idx_upto.iloc[0]["close"])
+                    idx10_ret = ((idx10_end / idx10_start - 1) * 100) if idx10_start > 0 else 0.0
+            deviation_10d = round(s10_ret - idx10_ret, 2)
+    except Exception:
+        pass
+
     return {
         "todayChange": round(today_change, 2),
         "rangeDeviation": deviation,
+        "deviation10d": deviation_10d,
         "abnormalGain": stock_return,
     }
 
@@ -353,10 +421,10 @@ def _format_threshold(reason_type: str) -> str:
 def _to_sina_symbol(code: str) -> str:
     """转换为新浪行情标准代码"""
     code = str(code).strip()
+    if code.startswith(('8', '4', '2', '92')):
+        return f"bj{code}"
     if code.startswith(('6', '5', '9')):
         return f"sh{code}"
-    elif code.startswith(('8', '4', '2')):
-        return f"bj{code}"
     return f"sz{code}"
 
 async def _fetch_sina_kline_async(client: httpx.AsyncClient, symbol: str, datalen: int = 30) -> list:
@@ -456,9 +524,42 @@ def _calc_stock_metrics_standalone_aligned(stock_kl: list, idx_kl: list, start_d
         except Exception:
             deviation = stock_return
 
+    # 5. 近10个交易日滚动偏离（用于10日红线进度）
+    deviation_10d = 0.0
+    try:
+        if len(stock_kl) >= 11:
+            s10_start = float(stock_kl[-11]["close"])
+            s10_base_day = stock_kl[-11].get("day", "")
+            s10_pre = True
+        else:
+            s10_start = float(stock_kl[0]["open"])
+            s10_base_day = stock_kl[0].get("day", "")
+            s10_pre = False
+        s10_end = float(stock_kl[-1]["close"])
+        s10_end_day = stock_kl[-1].get("day", "")
+        if s10_start <= 0:
+            s10_start = float(stock_kl[0]["close"])
+        s10_ret = ((s10_end / s10_start - 1) * 100) if s10_start > 0 else 0.0
+        idx10_ret = 0.0
+        if idx_kl:
+            if s10_pre:
+                pre10 = [k for k in idx_kl if k.get("day", "") <= s10_base_day]
+                end10 = [k for k in idx_kl if k.get("day", "") <= s10_end_day]
+                i10_start = float(pre10[-1]["close"]) if pre10 else float(idx_kl[0]["close"])
+                i10_end = float(end10[-1]["close"]) if end10 else float(idx_kl[-1]["close"])
+            else:
+                win10 = [k for k in idx_kl if s10_base_day <= k.get("day", "") <= s10_end_day] or idx_kl
+                i10_start = float(win10[0]["open"])
+                i10_end = float(win10[-1]["close"])
+            idx10_ret = ((i10_end / i10_start - 1) * 100) if i10_start > 0 else 0.0
+        deviation_10d = round(s10_ret - idx10_ret, 2)
+    except Exception:
+        deviation_10d = 0.0
+
     return {
         "todayChange": today_change,
         "rangeDeviation": deviation,
+        "deviation10d": deviation_10d,
         "abnormalGain": stock_return,
     }
 
@@ -473,7 +574,7 @@ async def fetch_severe_cards_data_async() -> Optional[Dict[str, Any]]:
 
     raw_list = pool_data.get("data", [])
     sorted_list = sorted(raw_list, key=lambda r: r.get("NOTICE_DATE", "") or "", reverse=True)
-    selected = sorted_list[:12] # 取前12只候选
+    selected = sorted_list[:24]  # 取前24只候选
 
     # 优先检查本地 QMT 客户端，若无则平滑切换至免客户端独立模式
     if xtdata is None:
@@ -503,7 +604,7 @@ async def fetch_severe_cards_data_async() -> Optional[Dict[str, Any]]:
 
         cards = []
         for r in selected:
-            if len(cards) >= 8:
+            if len(cards) >= 20:
                 break
             code = r.get("SECURITY_CODE", "")
             name = r.get("SECURITY_NAME_ABBR", "")
@@ -527,6 +628,9 @@ async def fetch_severe_cards_data_async() -> Optional[Dict[str, Any]]:
                 "window": f"{_calc_window_days(start_date)}日周期",
                 "abnormalGain": metrics["abnormalGain"],
                 "threshold": _format_threshold(reason_type),
+                "noticeDate": _parse_date(r.get("NOTICE_DATE")),
+                "reason": (r.get("UNUSUAL_REASON") or "").strip(),
+                **_build_card_redline_fields(code, metrics.get("deviation10d", 0.0)),
             })
 
         logger.info(f"免客户端原生异步引擎：严重偏离监控卡片并发计算完成: {len(cards)} 张")
@@ -566,7 +670,7 @@ def _fetch_severe_cards_qmt_sync(selected: list) -> Optional[Dict[str, Any]]:
 
     cards = []
     for qmt_code, r in code_map.items():
-        if len(cards) >= 8:
+        if len(cards) >= 20:
             break
         code = r.get("SECURITY_CODE", "")
         name = r.get("SECURITY_NAME_ABBR", "")
@@ -588,6 +692,9 @@ def _fetch_severe_cards_qmt_sync(selected: list) -> Optional[Dict[str, Any]]:
             "window": f"{_calc_window_days(start_date)}日周期",
             "abnormalGain": metrics["abnormalGain"],
             "threshold": _format_threshold(reason_type),
+            "noticeDate": _parse_date(r.get("NOTICE_DATE")),
+            "reason": (r.get("UNUSUAL_REASON") or "").strip(),
+            **_build_card_redline_fields(code, metrics.get("deviation10d", 0.0)),
         })
 
     logger.info(f"QMT 严重偏离监控卡片计算完成: {len(cards)} 张")

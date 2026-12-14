@@ -36,14 +36,26 @@
             <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
           </template>
         </el-table-column>
-        <el-table-column label="监控区间" min-width="160" align="center" show-overflow-tooltip>
+        <el-table-column label="监控区间" min-width="155" align="center" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="col-date">{{ row.startDate }} ~ {{ row.endDate }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" min-width="80" align="center">
+        <el-table-column label="剩余天数" min-width="80" align="center">
           <template #default="{ row }">
-            <span class="col-status">{{ row.status }}</span>
+            <el-tag size="small" :type="remainingTagType(row.endDate)" effect="plain">
+              {{ remainingText(row.endDate) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="88" align="center">
+          <template #default="{ row }">
+            <span class="col-status" :title="row.reason || ''">{{ row.status }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="70" align="center">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click.stop="goWorkbench(row.code)">工作台</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -53,36 +65,62 @@
       v-model="drawerVisible"
       :title="`重点监控池 · 全部 (${total})`"
       direction="rtl"
-      size="640px"
+      size="780px"
       destroy-on-close
       class="pool-drawer"
     >
+      <div class="drawer-toolbar">
+        <el-input
+          v-model="drawerKeyword"
+          size="small"
+          clearable
+          placeholder="搜索代码 / 名称 / 异动原因"
+          style="width: 260px"
+        />
+      </div>
       <div class="drawer-table-wrap">
         <el-table
-          :data="list"
+          :data="filteredDrawerList"
           stripe
           class="pool-table drawer-pool-table"
           style="width: 100%"
-          max-height="calc(100vh - 120px)"
+          max-height="calc(100vh - 170px)"
         >
-          <el-table-column prop="code" label="股票代码" min-width="100" align="center">
+          <el-table-column prop="code" label="股票代码" min-width="90" align="center">
             <template #default="{ row }">
               <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
             </template>
           </el-table-column>
-          <el-table-column prop="name" label="股票名称" min-width="100" align="center" show-overflow-tooltip>
+          <el-table-column prop="name" label="股票名称" min-width="90" align="center" show-overflow-tooltip>
             <template #default="{ row }">
               <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
             </template>
           </el-table-column>
-          <el-table-column label="监控区间" min-width="200" align="center" show-overflow-tooltip>
+          <el-table-column label="监控区间" min-width="175" align="center" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="col-date">{{ row.startDate }} ~ {{ row.endDate }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" min-width="120" align="center">
+          <el-table-column label="剩余天数" min-width="85" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" :type="remainingTagType(row.endDate)" effect="plain">
+                {{ remainingText(row.endDate) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="reason" label="异动原因" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span>{{ row.reason || '--' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" min-width="96" align="center">
             <template #default="{ row }">
               <span class="col-status">{{ row.status }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="76" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click.stop="goWorkbench(row.code)">工作台</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -93,8 +131,11 @@
 
 <script setup>
 import { ref, computed, inject } from 'vue'
+import { useRouter } from 'vue-router'
+import { normalizeStockCode } from '@/utils/stockUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const router = useRouter()
 
 const props = defineProps({
   list: {
@@ -112,10 +153,53 @@ const props = defineProps({
 })
 
 const drawerVisible = ref(false)
+const drawerKeyword = ref('')
 
 const previewList = computed(() => props.list.slice(0, props.previewCount))
 
 const hasMore = computed(() => props.total > props.previewCount)
+
+const filteredDrawerList = computed(() => {
+  const kw = drawerKeyword.value.trim().toLowerCase()
+  if (!kw) return props.list
+  return props.list.filter(
+    (item) =>
+      String(item.code || '').toLowerCase().includes(kw) ||
+      String(item.name || '').toLowerCase().includes(kw) ||
+      String(item.reason || '').toLowerCase().includes(kw)
+  )
+})
+
+function calcDaysDiff(endDate) {
+  if (!endDate) return null
+  const target = new Date(`${String(endDate).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(target.getTime())) return null
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+}
+
+function remainingText(endDate) {
+  const days = calcDaysDiff(endDate)
+  if (days === null) return '--'
+  if (days > 0) return `剩 ${days} 天`
+  if (days === 0) return '今日到期'
+  return '已到期'
+}
+
+function remainingTagType(endDate) {
+  const days = calcDaysDiff(endDate)
+  if (days === null) return 'info'
+  if (days <= 2 && days >= 0) return 'warning'
+  if (days > 2) return 'danger'
+  return 'info'
+}
+
+function goWorkbench(rawCode) {
+  const code = normalizeStockCode(rawCode)
+  drawerVisible.value = false
+  router.push({ path: '/anomaly-workbench', query: code ? { code } : {} })
+}
 </script>
 
 <style scoped>
