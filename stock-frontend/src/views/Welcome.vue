@@ -603,6 +603,7 @@
     </el-dialog>
 
     <LegalAgreementModal ref="agreementModalRef" />
+    <SliderVerifyModal ref="sliderModalRef" />
   </div>
 </template>
 
@@ -627,6 +628,7 @@ import { initTheme } from '@/composables/useTheme'
 import KeppleLogo from '@/components/KeppleLogo.vue'
 import { useSmsCooldown } from '@/composables/useSmsCooldown'
 import LegalAgreementModal from '@/components/LegalAgreementModal.vue'
+import SliderVerifyModal from '@/components/SliderVerifyModal.vue'
 
 let prevHadDark = false
 let revealObserver = null
@@ -786,6 +788,7 @@ const welcomeCaptchaId = ref('')
 const welcomeCaptchaImage = ref('')
 const smsSending = ref(false)
 const agreementModalRef = ref(null)
+const sliderModalRef = ref(null)
 
 const openAgreement = (tab) => {
   agreementModalRef.value?.open(tab)
@@ -883,6 +886,12 @@ const handleLogin = async () => {
     ElMessage.warning('请输入图形验证码')
     return
   }
+  let sliderToken = ''
+  try {
+    sliderToken = await sliderModalRef.value?.open()
+  } catch {
+    return
+  }
   loginLoading.value = true
   try {
     const res = await loginApi({
@@ -890,6 +899,7 @@ const handleLogin = async () => {
       password: loginForm.password,
       captcha_id: requireLoginCaptcha.value ? welcomeCaptchaId.value : undefined,
       captcha_code: requireLoginCaptcha.value ? loginForm.captchaCode : undefined,
+      slider_pass_token: sliderToken,
       agreed_terms: true
     })
     if (res.success) {
@@ -935,11 +945,18 @@ const handleSmsLogin = async () => {
     ElMessage.warning('请输入正确的手机号和6位短信验证码')
     return
   }
+  let sliderToken = ''
+  try {
+    sliderToken = await sliderModalRef.value?.open()
+  } catch {
+    return
+  }
   loginLoading.value = true
   try {
     const res = await loginBySms({
       phone: smsLoginForm.phone,
       code: smsLoginForm.code,
+      slider_pass_token: sliderToken,
       agreed_terms: true
     })
     if (res.success) {

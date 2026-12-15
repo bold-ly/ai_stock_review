@@ -430,6 +430,7 @@
     </div>
 
     <LegalAgreementModal ref="agreementModalRef" />
+    <SliderVerifyModal ref="sliderModalRef" />
   </el-dialog>
 </template>
 
@@ -448,6 +449,7 @@ import {
 import { useUserStore } from '@/stores/user'
 import { useSmsCooldown } from '@/composables/useSmsCooldown'
 import LegalAgreementModal from '@/components/LegalAgreementModal.vue'
+import SliderVerifyModal from '@/components/SliderVerifyModal.vue'
 
 const visible = ref(false)
 const mode = ref('sms') // 'sms' | 'password' | 'register' | 'reset'
@@ -464,6 +466,7 @@ const pwdFormRef = ref(null)
 const regFormRef = ref(null)
 const resetFormRef = ref(null)
 const agreementModalRef = ref(null)
+const sliderModalRef = ref(null)
 
 const userStore = useUserStore()
 
@@ -650,11 +653,18 @@ const submitSmsLogin = async () => {
   if (!smsFormRef.value || !ensureTermsAgreed()) return
   await smsFormRef.value.validate(async (valid) => {
     if (!valid) return
+    let sliderToken = ''
+    try {
+      sliderToken = await sliderModalRef.value?.open()
+    } catch {
+      return
+    }
     loading.value = true
     try {
       const res = await loginBySms({
         phone: smsForm.value.phone,
         code: smsForm.value.code,
+        slider_pass_token: sliderToken,
         agreed_terms: true
       })
       if (res?.success) {
@@ -674,6 +684,12 @@ const submitPasswordLogin = async () => {
   if (!pwdFormRef.value || !ensureTermsAgreed()) return
   await pwdFormRef.value.validate(async (valid) => {
     if (!valid) return
+    let sliderToken = ''
+    try {
+      sliderToken = await sliderModalRef.value?.open()
+    } catch {
+      return
+    }
     loading.value = true
     try {
       const res = await loginApi({
@@ -681,6 +697,7 @@ const submitPasswordLogin = async () => {
         password: pwdForm.value.password,
         captcha_id: requirePwdCaptcha.value ? captchaId.value : undefined,
         captcha_code: requirePwdCaptcha.value ? pwdForm.value.captchaCode : undefined,
+        slider_pass_token: sliderToken,
         agreed_terms: true
       })
       if (res?.success) {

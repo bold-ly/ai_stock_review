@@ -14,6 +14,32 @@ export function getCaptcha() {
 }
 
 /**
+ * 获取拼图滑块验证码
+ */
+export function getSliderCaptcha() {
+  return request({
+    url: '/api/v1/auth/slider-captcha',
+    method: 'get',
+    timeout: 10000,
+    _silent: true
+  })
+}
+
+/**
+ * 校验拼图滑块并换取一次性 pass_token
+ * @param {Object} data - { slider_id, x, duration_ms, track }
+ */
+export function verifySliderCaptcha(data) {
+  return request({
+    url: '/api/v1/auth/slider-verify',
+    method: 'post',
+    data,
+    timeout: 10000,
+    _silent: true
+  })
+}
+
+/**
  * 发送短信验证码
  * @param {Object} data - { phone, purpose, captcha_id, captcha_code }
  */

@@ -14,6 +14,7 @@ from models.user import (
     UserRegisterRequest, UserLoginRequest, UserUpdateRequest, UserPasswordUpdateRequest,
     UserResponse, LoginResponse, MemberInfoResponse, MemberPlanItem,
     SmsSendRequest, SmsLoginRequest, PasswordResetRequest, BindPhoneRequest,
+    SliderVerifyRequest,
 )
 from services.auth_service import AuthService
 from core.config import settings
@@ -46,6 +47,33 @@ async def get_captcha(request: Request):
     return BaseResponse(success=True, message="ok", data=data)
 
 
+@router.get("/slider-captcha", response_model=BaseResponse)
+@limiter.limit("30/minute")
+async def get_slider_captcha(request: Request):
+    """获取拼图滑块验证码（限流: 30次/分钟/每IP）"""
+    data = auth_service.generate_slider_captcha()
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.post("/slider-verify", response_model=BaseResponse)
+@limiter.limit("30/minute")
+async def verify_slider_captcha(request: Request, req: SliderVerifyRequest):
+    """校验拼图滑块位置与拖动轨迹，签发一次性 pass_token"""
+    result = auth_service.verify_slider_captcha(
+        slider_id=req.slider_id,
+        x=req.x,
+        duration_ms=req.duration_ms,
+        track=req.track,
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(
+        success=True,
+        message="验证通过",
+        data={"pass_token": result["pass_token"], "expires_in": result["expires_in"]},
+    )
+
+
 @router.post("/register", response_model=BaseResponse)
 @limiter.limit("3/minute")
 async def register(request: Request, req: UserRegisterRequest):
@@ -75,6 +103,7 @@ async def login(request: Request, req: UserLoginRequest):
         ip_address=get_client_ip(request),
         captcha_id=req.captcha_id,
         captcha_code=req.captcha_code,
+        slider_pass_token=req.slider_pass_token,
         agreed_terms=req.agreed_terms,
     )
     if not result["success"]:
@@ -128,6 +157,7 @@ async def login_sms(request: Request, req: SmsLoginRequest):
         phone=req.phone,
         code=req.code,
         ip_address=get_client_ip(request),
+        slider_pass_token=req.slider_pass_token,
         agreed_terms=req.agreed_terms,
     )
     if not result["success"]:

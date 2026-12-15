@@ -3,7 +3,7 @@
 """
 from datetime import datetime
 import re
-from typing import Literal, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -78,6 +78,7 @@ class UserLoginRequest(BaseModel):
     password: str = Field(..., min_length=1, description="密码")
     captcha_id: Optional[str] = Field(None, max_length=64, description="图形验证码ID")
     captcha_code: Optional[str] = Field(None, max_length=8, description="图形验证码")
+    slider_pass_token: Optional[str] = Field(None, max_length=128, description="滑块验证一次性凭证")
     agreed_terms: bool = Field(True, description="是否同意服务协议与隐私政策")
 
     @field_validator("username")
@@ -106,7 +107,16 @@ class SmsLoginRequest(BaseModel):
     """短信验证码登录请求"""
     phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
     code: str = Field(..., min_length=6, max_length=6, description="6位验证码")
+    slider_pass_token: Optional[str] = Field(None, max_length=128, description="滑块验证一次性凭证")
     agreed_terms: bool = Field(..., description="是否同意服务协议与隐私政策")
+
+
+class SliderVerifyRequest(BaseModel):
+    """滑块拼图校验请求"""
+    slider_id: str = Field(..., min_length=1, max_length=64, description="滑块挑战ID")
+    x: float = Field(..., ge=0, le=320, description="拼图最终 X 坐标")
+    duration_ms: int = Field(..., ge=0, le=60000, description="拖动耗时（毫秒）")
+    track: Optional[List[Dict[str, float]]] = Field(None, description="拖动轨迹采样点")
 
 class PasswordResetRequest(BaseModel):
     """忘记密码/短信重置密码请求"""

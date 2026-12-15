@@ -17,6 +17,8 @@ PUBLIC_EXACT_PATHS = {
     "/",
     "/health",
     "/api/v1/auth/captcha",
+    "/api/v1/auth/slider-captcha",
+    "/api/v1/auth/slider-verify",
     "/api/v1/auth/login",
     "/api/v1/auth/register",
     "/api/v1/auth/send-sms",

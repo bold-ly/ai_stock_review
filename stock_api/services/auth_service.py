@@ -20,6 +20,8 @@ from core.security import hash_password, verify_password, create_access_token, c
 from core.cache_utils import (
     captcha_cache,
     login_fail_cache,
+    slider_challenge_cache,
+    slider_pass_cache,
 )
 from stock_ai_system.db_manager_async import get_async_db
 # ── 会员等级映射 ──────────────────────────────────────────
@@ -215,6 +217,121 @@ class AuthService:
             return False
         return str(captcha_code).strip().upper() == str(expected).upper()
 
+    @classmethod
+    def generate_slider_captcha(cls) -> Dict[str, Any]:
+        """生成零依赖 SVG 拼图滑块验证码（金融K线纹理背景 + 随机缺口）"""
+        import base64
+        import random
+
+        width, height, piece_size = 320, 160, 48
+        target_x = random.randint(92, width - piece_size - 16)
+        target_y = random.randint(24, height - piece_size - 24)
+        slider_id = uuid.uuid4().hex
+        slider_challenge_cache.set(
+            f"sl_{slider_id}",
+            {"target_x": target_x, "target_y": target_y},
+            ttl_seconds=180,
+        )
+
+        # 生成金融风几何/K线纹理，同时嵌入主图与滑块拼图以保持纹理连续
+        bars = []
+        for idx in range(18):
+            bx = 12 + idx * 17
+            bh = random.randint(18, 86)
+            by = random.randint(20, height - bh - 12)
+            fill = "#38bdf8" if idx % 2 == 0 else "#34d399"
+            bars.append(
+                f'<rect x="{bx}" y="{by}" width="6" height="{bh}" rx="2" fill="{fill}" opacity="0.28"/>'
+                f'<line x1="{bx+3}" y1="{max(8, by-10)}" x2="{bx+3}" y2="{min(height-8, by+bh+10)}" '
+                f'stroke="{fill}" stroke-width="1.5" opacity="0.35"/>'
+            )
+        grid = (
+            '<line x1="0" y1="40" x2="320" y2="40" stroke="#334155" stroke-dasharray="4 4"/>'
+            '<line x1="0" y1="80" x2="320" y2="80" stroke="#334155" stroke-dasharray="4 4"/>'
+            '<line x1="0" y1="120" x2="320" y2="120" stroke="#334155" stroke-dasharray="4 4"/>'
+        )
+        scene_body = (
+            '<defs><linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">'
+            '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/>'
+            '</linearGradient></defs>'
+            '<rect width="320" height="160" fill="url(#bgGrad)"/>'
+            + grid
+            + "".join(bars)
+        )
+        bg_svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+            + scene_body
+            + f'<rect x="{target_x}" y="{target_y}" width="{piece_size}" height="{piece_size}" rx="8" '
+            'fill="#020617" fill-opacity="0.72" stroke="#60a5fa" stroke-width="2" stroke-dasharray="4 2"/>'
+            "</svg>"
+        )
+        piece_svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{piece_size}" height="{piece_size}" '
+            f'viewBox="{target_x} {target_y} {piece_size} {piece_size}">'
+            + scene_body
+            + f'<rect x="{target_x + 1}" y="{target_y + 1}" width="{piece_size - 2}" height="{piece_size - 2}" rx="7" '
+            'fill="none" stroke="#93c5fd" stroke-width="2"/>'
+            "</svg>"
+        )
+        return {
+            "slider_id": slider_id,
+            "bg_image": "data:image/svg+xml;base64," + base64.b64encode(bg_svg.encode("utf-8")).decode("ascii"),
+            "piece_image": "data:image/svg+xml;base64," + base64.b64encode(piece_svg.encode("utf-8")).decode("ascii"),
+            "y": target_y,
+            "width": width,
+            "height": height,
+            "piece_size": piece_size,
+            "expires_in": 180,
+        }
+
+    @classmethod
+    def verify_slider_captcha(
+        cls,
+        slider_id: Optional[str],
+        x: float,
+        duration_ms: int,
+        track: Optional[list] = None,
+    ) -> Dict[str, Any]:
+        """校验滑块位置与拖动轨迹/耗时，通过后签发一次性 pass_token"""
+        if not slider_id:
+            return {"success": False, "message": "滑块参数缺失，请重试"}
+        key = f"sl_{slider_id.strip()}"
+        challenge = slider_challenge_cache.get(key)
+        slider_challenge_cache.delete(key)
+        if not challenge:
+            return {"success": False, "message": "滑块已过期，请刷新重试"}
+
+        if duration_ms < 120 or duration_ms > 60000:
+            return {"success": False, "message": "拖动速度异常，请重试"}
+
+        if track is not None:
+            if not isinstance(track, list) or len(track) < 3:
+                return {"success": False, "message": "拖动轨迹无效，请重试"}
+            try:
+                last_x = float(track[-1].get("x", 0))
+            except Exception:
+                return {"success": False, "message": "拖动轨迹格式异常"}
+            if last_x < 20:
+                return {"success": False, "message": "拖动距离不足，请重试"}
+
+        target_x = float(challenge["target_x"])
+        if abs(float(x) - target_x) > 6.0:
+            return {"success": False, "message": "拼图未对齐，请重新拖动"}
+
+        pass_token = uuid.uuid4().hex
+        slider_pass_cache.set(f"sp_{pass_token}", True, ttl_seconds=120)
+        return {"success": True, "pass_token": pass_token, "expires_in": 120}
+
+    @classmethod
+    def consume_slider_pass_token(cls, pass_token: Optional[str]) -> bool:
+        """一次性核销滑块通过凭证"""
+        if not pass_token:
+            return False
+        key = f"sp_{pass_token.strip()}"
+        valid = bool(slider_pass_cache.get(key))
+        slider_pass_cache.delete(key)
+        return valid
+
     @staticmethod
     def _sms_digest(phone: str, purpose: str, recipient: str, code: str) -> str:
         message = json.dumps(["sms", phone, purpose, recipient, code], ensure_ascii=False)
@@ -332,17 +449,24 @@ class AuthService:
         ip_address: Optional[str] = None,
         captcha_id: Optional[str] = None,
         captcha_code: Optional[str] = None,
+        slider_pass_token: Optional[str] = None,
         agreed_terms: bool = True,
     ) -> Dict[str, Any]:
-        """用户登录（连续失败>=2次要求图形验证码，成功返回 token 和用户信息）"""
+        """用户登录（支持滑块验证一次性凭证；无滑块凭证且连续失败>=2次要求图形验证码）"""
         if not agreed_terms:
             return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
+
+        slider_ok = False
+        if slider_pass_token is not None:
+            if not self.consume_slider_pass_token(slider_pass_token):
+                return {"success": False, "message": "滑块验证已失效，请重新完成拼图验证"}
+            slider_ok = True
 
         fail_key = f"lf_{ip_address or 'local'}_{username}"
         fail_count = int(login_fail_cache.get(fail_key) or 0)
         user = await self._db.get_user_by_login(username)
         account_fails = (user.get("failed_attempts") or 0) if user else 0
-        if max(fail_count, account_fails) >= 2 and not self.verify_captcha(captcha_id, captcha_code):
+        if not slider_ok and max(fail_count, account_fails) >= 2 and not self.verify_captcha(captcha_id, captcha_code):
             return {"success": False, "message": "请输入正确的图形验证码", "require_captcha": True}
         if not user:
             next_fail = fail_count + 1
@@ -473,11 +597,15 @@ class AuthService:
         phone: str,
         code: str,
         ip_address: Optional[str] = None,
+        slider_pass_token: Optional[str] = None,
         agreed_terms: bool = False,
     ) -> Dict[str, Any]:
         """验证码登录/自动注册"""
         if not agreed_terms:
             return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
+
+        if slider_pass_token is not None and not self.consume_slider_pass_token(slider_pass_token):
+            return {"success": False, "message": "滑块验证已失效，请重新完成拼图验证"}
 
 
         # 1. 校验验证码

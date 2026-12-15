@@ -333,3 +333,38 @@ async def test_sms_login_requires_explicit_agreement_before_consuming_code(monke
     monkeypatch.setattr(AuthService, "_db", property(lambda self: mock_db))
     assert not (await AuthService().login_by_sms("13000000000", "123456"))["success"]
     mock_db.get_and_use_sms_code.assert_not_awaited()
+
+
+def test_slider_captcha_verify_and_single_use_pass_token():
+    from core.cache_utils import slider_challenge_cache, slider_pass_cache
+
+    slider_challenge_cache.clear()
+    slider_pass_cache.clear()
+    assert _is_whitelisted("/api/v1/auth/slider-captcha", "GET") is True
+    assert _is_whitelisted("/api/v1/auth/slider-verify", "POST") is True
+
+    cap = AuthService.generate_slider_captcha()
+    assert cap["bg_image"].startswith("data:image/svg+xml;base64,")
+    assert cap["piece_image"].startswith("data:image/svg+xml;base64,")
+    challenge = slider_challenge_cache.get(f"sl_{cap['slider_id']}")
+    assert challenge is not None
+    target_x = challenge["target_x"]
+
+    # 1. 瞬移耗时过短必须拒绝
+    bad_speed = AuthService.verify_slider_captcha(cap["slider_id"], target_x, 30, [{"x": 0}, {"x": 20}, {"x": target_x}])
+    assert bad_speed["success"] is False
+
+    # 2. 重新生成并正常拖动通过
+    cap2 = AuthService.generate_slider_captcha()
+    target_x2 = slider_challenge_cache.get(f"sl_{cap2['slider_id']}")["target_x"]
+    ok = AuthService.verify_slider_captcha(
+        cap2["slider_id"],
+        target_x2 + 2,
+        450,
+        [{"x": 0}, {"x": 30}, {"x": target_x2 + 2}],
+    )
+    assert ok["success"] is True and ok["pass_token"]
+
+    # 3. 一次性凭证只能消费一次
+    assert AuthService.consume_slider_pass_token(ok["pass_token"]) is True
+    assert AuthService.consume_slider_pass_token(ok["pass_token"]) is False
