@@ -13,11 +13,11 @@ from models.common import BaseResponse
 from models.user import (
     UserRegisterRequest, UserLoginRequest, UserUpdateRequest, UserPasswordUpdateRequest,
     UserResponse, LoginResponse, MemberInfoResponse, MemberPlanItem,
-    SmsSendRequest, SmsLoginRequest
+    SmsSendRequest, SmsLoginRequest, PasswordResetRequest, BindPhoneRequest,
 )
 from services.auth_service import AuthService
 from core.config import settings
-from core.security import decode_access_token
+from core.security import decode_access_token, matches_active_session
 from core.limiter import limiter
 
 def get_client_ip(request: Request) -> str:
@@ -38,6 +38,14 @@ from api.dependencies import get_current_user as _get_current_user, get_current_
 
 # ── 认证端点 ──────────────────────────────────────────────
 
+@router.get("/captcha", response_model=BaseResponse)
+@limiter.limit("30/minute")
+async def get_captcha(request: Request):
+    """获取图形验证码（限流: 30次/分钟/每IP）"""
+    data = auth_service.generate_captcha()
+    return BaseResponse(success=True, message="ok", data=data)
+
+
 @router.post("/register", response_model=BaseResponse)
 @limiter.limit("3/minute")
 async def register(request: Request, req: UserRegisterRequest):
@@ -46,8 +54,10 @@ async def register(request: Request, req: UserRegisterRequest):
         username=req.username,
         password=req.password,
         phone=req.phone,
+        sms_code=req.sms_code,
         email=req.email,
         invite_code=req.invite_code,
+        agreed_terms=req.agreed_terms,
         ip_address=get_client_ip(request)
     )
     if not result["success"]:
@@ -59,8 +69,22 @@ async def register(request: Request, req: UserRegisterRequest):
 @limiter.limit("5/minute")
 async def login(request: Request, req: UserLoginRequest):
     """用户登录（限流: 5次/分钟/每IP）"""
-    result = await auth_service.login(username=req.username, password=req.password, ip_address=get_client_ip(request))
+    result = await auth_service.login(
+        username=req.username,
+        password=req.password,
+        ip_address=get_client_ip(request),
+        captcha_id=req.captcha_id,
+        captcha_code=req.captcha_code,
+        agreed_terms=req.agreed_terms,
+    )
     if not result["success"]:
+        if result.get("unavailable"):
+            raise HTTPException(status_code=503, detail=result["message"])
+        if result.get("require_captcha"):
+            raise HTTPException(
+                status_code=401,
+                detail={"message": result["message"], "require_captcha": True},
+            )
         raise HTTPException(status_code=401, detail=result["message"])
     return BaseResponse(
         success=True,
@@ -73,11 +97,24 @@ async def login(request: Request, req: UserLoginRequest):
 
 
 @router.post("/send-sms", response_model=BaseResponse)
-@limiter.limit("1/minute")
+@limiter.limit("5/minute")
 async def send_sms(request: Request, req: SmsSendRequest):
-    """发送短信验证码（限流: 1次/分钟/每IP）"""
-    from services.auth_service import AuthService
-    result = await auth_service.send_sms(phone=req.phone)
+    """发送短信验证码（需先校验图形验证码）"""
+    current_user = None
+    if req.purpose == "bind_phone":
+        authorization = request.headers.get("Authorization", "")
+        payload = decode_access_token(authorization[7:].strip()) if authorization.startswith("Bearer ") else None
+        if payload and payload.get("sub"):
+            current_user = await auth_service.get_current_user(payload["sub"])
+        if not payload or not matches_active_session(payload, current_user):
+            raise HTTPException(status_code=401, detail="请登录后再绑定手机号")
+    result = await auth_service.send_sms(
+        phone=req.phone,
+        purpose=req.purpose,
+        current_username=current_user["username"] if current_user else None,
+        captcha_id=req.captcha_id,
+        captcha_code=req.captcha_code,
+    )
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
     return BaseResponse(success=True, message=result["message"])
@@ -87,9 +124,14 @@ async def send_sms(request: Request, req: SmsSendRequest):
 @limiter.limit("5/minute")
 async def login_sms(request: Request, req: SmsLoginRequest):
     """短信验证码登录/自动注册（限流: 5次/分钟/每IP）"""
-    result = await auth_service.login_by_sms(phone=req.phone, code=req.code, ip_address=get_client_ip(request))
+    result = await auth_service.login_by_sms(
+        phone=req.phone,
+        code=req.code,
+        ip_address=get_client_ip(request),
+        agreed_terms=req.agreed_terms,
+    )
     if not result["success"]:
-        raise HTTPException(status_code=401, detail=result["message"])
+        raise HTTPException(status_code=503 if result.get("unavailable") else 401, detail=result["message"])
     return BaseResponse(
         success=True,
         message=result["message"],
@@ -98,6 +140,38 @@ async def login_sms(request: Request, req: SmsLoginRequest):
             "user": result["user"],
         },
     )
+
+
+@router.post("/reset-password", response_model=BaseResponse)
+@limiter.limit("5/minute")
+async def reset_password(request: Request, req: PasswordResetRequest):
+    """忘记密码：通过短信验证码重置密码"""
+    result = await auth_service.reset_password(
+        phone=req.phone,
+        sms_code=req.sms_code,
+        new_password=req.new_password,
+        ip_address=get_client_ip(request),
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"])
+
+
+@router.post("/logout", response_model=BaseResponse)
+async def logout(
+    request: Request,
+    current_user: dict = Depends(_get_current_user),
+):
+    """服务端主动登出，吊销当前会话"""
+    result = await auth_service.logout(
+        username=current_user["username"],
+        session_id=current_user.get("session_id"),
+        user_id=current_user["id"],
+        ip_address=get_client_ip(request),
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=503, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"])
 
 
 from pydantic import BaseModel
@@ -119,19 +193,10 @@ async def refresh_access_token(req: RefreshTokenRequest):
     if not username or not user_id:
         raise HTTPException(status_code=401, detail="无效的令牌内容")
         
-    # 校验 session_id 以维持单设备登录状态
-    from core.cache_utils import revoked_session_cache
-    if token_session_id and revoked_session_cache.get(token_session_id):
-        raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录")
     user = await auth_service.get_current_user(username)
-    if not user:
-        raise HTTPException(status_code=401, detail="用户不存在")
-        
-    db_session_id = user.get("session_id")
-    if db_session_id and token_session_id != db_session_id:
-        raise HTTPException(status_code=401, detail="您的账号已在其他设备登录，请重新登录")
-        
-    # 生成新的 access token（保持相同的 session_id）
+    if not matches_active_session(payload, user):
+        raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录")
+
     new_access_token = create_access_token(data={"sub": username, "user_id": user_id, "session_id": token_session_id})
     return BaseResponse(
         success=True,
@@ -148,7 +213,7 @@ async def refresh_access_token(req: RefreshTokenRequest):
 @router.get("/me", response_model=BaseResponse)
 async def get_me(current_user: dict = Depends(_get_current_user)):
     """获取当前登录用户信息"""
-    return BaseResponse(success=True, message="ok", data=current_user)
+    return BaseResponse(success=True, message="ok", data=auth_service.public_user(current_user))
 
 
 @router.put("/me", response_model=BaseResponse)
@@ -156,8 +221,10 @@ async def update_me(
     req: UserUpdateRequest,
     current_user: dict = Depends(_get_current_user),
 ):
-    """更新当前用户信息"""
+    """更新当前用户信息（手机号需通过 /bind-phone 短信验证换绑）"""
     updates = {k: v for k, v in req.model_dump(exclude_unset=True).items() if v is not None}
+    if "phone" in updates:
+        raise HTTPException(status_code=400, detail="修改绑定手机号请使用短信验证换绑接口")
     if not updates:
         raise HTTPException(status_code=400, detail="没有需要更新的字段")
     if "email" in updates and updates["email"]:
@@ -169,7 +236,26 @@ async def update_me(
         raise HTTPException(status_code=500, detail="更新失败")
     # 返回最新数据
     updated = await auth_service.get_current_user(current_user["username"])
-    return BaseResponse(success=True, message="更新成功", data=updated)
+    return BaseResponse(success=True, message="更新成功", data=auth_service.public_user(updated))
+
+
+@router.post("/bind-phone", response_model=BaseResponse)
+async def bind_phone(
+    request: Request,
+    req: BindPhoneRequest,
+    current_user: dict = Depends(_get_current_user),
+):
+    """换绑/绑定手机号（强制短信验证码校验）"""
+    result = await auth_service.bind_phone(
+        username=current_user["username"],
+        phone=req.phone,
+        sms_code=req.sms_code,
+        ip_address=get_client_ip(request),
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    updated = await auth_service.get_current_user(current_user["username"])
+    return BaseResponse(success=True, message=result["message"], data=auth_service.public_user(updated))
 
 @router.put("/password", response_model=BaseResponse)
 async def update_password(

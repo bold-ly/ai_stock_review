@@ -62,6 +62,63 @@ def _to_em_secid(code: str) -> str:
     return f"0.{c}"
 
 
+_PINYIN_EXTRA = {
+    "圳": "z", "鑫": "x", "晟": "s", "睿": "r", "昊": "h", "炜": "w", "琪": "q", "曦": "x",
+    "曜": "y", "喆": "z", "岚": "l", "锂": "l", "钴": "g", "镁": "m", "硅": "g", "铂": "b",
+    "钛": "t", "钼": "m", "铟": "y", "镓": "j", "锗": "z", "碲": "d", "芯": "x", "光": "g",
+    "重": "z", "长": "c", "银": "y", "行": "h", "乐": "l", "广": "g", "厦": "x", "单": "s",
+}
+_GBK_BOUNDARIES = (
+    (0xB0A1, "a"), (0xB0C5, "b"), (0xB2C1, "c"), (0xB4EE, "d"), (0xB6EA, "e"),
+    (0xB7A2, "f"), (0xB8C1, "g"), (0xB9FE, "h"), (0xBBF7, "j"), (0xBFA6, "k"),
+    (0xC0AC, "l"), (0xC2E8, "m"), (0xC4C3, "n"), (0xC5B6, "o"), (0xC5BE, "p"),
+    (0xC6DA, "q"), (0xC8BB, "r"), (0xC8F6, "s"), (0xCBF1, "t"), (0xCDDA, "w"),
+    (0xCEF4, "x"), (0xD1B9, "y"), (0xD4D1, "z"),
+)
+
+
+def _pinyin_initials(text: str) -> str:
+    """提取股票名称的英文与中文拼音首字母简拼（全小写，零外部依赖）。"""
+    out: List[str] = []
+    for ch in str(text or ""):
+        low = ch.lower()
+        if ("a" <= low <= "z") or ("0" <= ch <= "9"):
+            out.append(low)
+        elif ch in _PINYIN_EXTRA:
+            out.append(_PINYIN_EXTRA[ch])
+        else:
+            try:
+                raw = ch.encode("gbk")
+                if len(raw) == 2:
+                    val = (raw[0] << 8) + raw[1]
+                    if 0xB0A1 <= val <= 0xD7F9:
+                        letter = "z"
+                        for idx in range(len(_GBK_BOUNDARIES) - 1):
+                            if _GBK_BOUNDARIES[idx][0] <= val < _GBK_BOUNDARIES[idx + 1][0]:
+                                letter = _GBK_BOUNDARIES[idx][1]
+                                break
+                        out.append(letter)
+            except Exception:
+                pass
+    return "".join(out)
+
+
+def _matches_stock_keyword(code: str, name: str, keyword: str) -> bool:
+    """大小写不敏感匹配：6位代码、sh/sz/bj前缀及后缀代码、名称英文、中文拼音简拼。"""
+    q = str(keyword or "").strip().lower()
+    if not q:
+        return True
+    code_l = str(code or "").strip().lower()
+    name_l = str(name or "").strip().lower()
+    tx_sym = _to_tx_symbol(code_l) if len(code_l) == 6 and code_l.isdigit() else code_l
+    suffix_sym = f"{code_l}.{tx_sym[:2]}" if len(tx_sym) >= 8 else code_l
+    if q in code_l or q in tx_sym or q in suffix_sym or q in name_l:
+        return True
+    if q.isascii() and q.isalnum():
+        return q in _pinyin_initials(name)
+    return False
+
+
 class WatchlistService:
     """自选股与个股诊断服务"""
 
@@ -161,7 +218,7 @@ class WatchlistService:
         matched: List[Dict[str, Any]] = []
         for code, info in snapshot.items():
             name = str(info.get("name", ""))
-            if q in code.lower() or q in name.lower():
+            if _matches_stock_keyword(code, name, q):
                 matched.append({
                     "code": code,
                     "name": name,

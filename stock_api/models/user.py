@@ -3,7 +3,7 @@
 """
 from datetime import datetime
 import re
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -34,10 +34,12 @@ def _validate_optional_email(v: Optional[str]) -> Optional[str]:
 class UserRegisterRequest(BaseModel):
     """注册请求"""
     username: str = Field(..., min_length=2, max_length=50, description="用户名")
-    phone: Optional[str] = Field(None, pattern=r"^1[3-9]\d{9}$", description="手机号")
+    phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
+    sms_code: str = Field(..., min_length=6, max_length=6, description="6位短信验证码")
     email: Optional[str] = Field(None, description="邮箱")
     password: str = Field(..., min_length=6, max_length=20, description="密码(6~20位，需包含字母和数字)")
     invite_code: Optional[str] = Field(None, max_length=20, description="邀请码（选填）")
+    agreed_terms: bool = Field(..., description="是否已阅读并同意用户协议与隐私政策")
 
     @field_validator("username")
     @classmethod
@@ -74,6 +76,9 @@ class UserLoginRequest(BaseModel):
     """登录请求"""
     username: str = Field(..., min_length=1, description="用户名/手机号/邮箱")
     password: str = Field(..., min_length=1, description="密码")
+    captcha_id: Optional[str] = Field(None, max_length=64, description="图形验证码ID")
+    captcha_code: Optional[str] = Field(None, max_length=8, description="图形验证码")
+    agreed_terms: bool = Field(True, description="是否同意服务协议与隐私政策")
 
     @field_validator("username")
     @classmethod
@@ -93,11 +98,31 @@ class UserLoginRequest(BaseModel):
 class SmsSendRequest(BaseModel):
     """发送验证码请求"""
     phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
+    purpose: Literal["login", "register", "reset_password", "bind_phone"] = Field("login", description="验证码用途")
+    captcha_id: str = Field(..., min_length=1, max_length=64, description="图形验证码ID")
+    captcha_code: str = Field(..., min_length=1, max_length=8, description="图形验证码")
 
 class SmsLoginRequest(BaseModel):
     """短信验证码登录请求"""
     phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
     code: str = Field(..., min_length=6, max_length=6, description="6位验证码")
+    agreed_terms: bool = Field(..., description="是否同意服务协议与隐私政策")
+
+class PasswordResetRequest(BaseModel):
+    """忘记密码/短信重置密码请求"""
+    phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
+    sms_code: str = Field(..., min_length=6, max_length=6, description="6位短信验证码")
+    new_password: str = Field(..., min_length=6, max_length=20, description="新密码")
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_reset_password(cls, v: str) -> str:
+        return _validate_password_complexity(v)
+
+class BindPhoneRequest(BaseModel):
+    """换绑/绑定手机号请求"""
+    phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="新手机号")
+    sms_code: str = Field(..., min_length=6, max_length=6, description="6位短信验证码")
 
 class UserUpdateRequest(BaseModel):
     """更新用户信息"""

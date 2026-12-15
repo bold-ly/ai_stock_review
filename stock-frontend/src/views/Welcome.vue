@@ -107,10 +107,30 @@
                 <div class="auth-tab" @click="showLoginPanel('register')">注册</div>
               </div>
 
-              <el-form :model="loginForm" class="auth-form" @submit.prevent="handleLogin">
-                <div class="form-label">手机号/邮箱</div>
+              <div class="login-mode-switch">
+                <button
+                  type="button"
+                  class="mode-pill"
+                  :class="{ active: loginMode === 'password' }"
+                  @click="loginMode = 'password'"
+                >
+                  密码登录
+                </button>
+                <button
+                  type="button"
+                  class="mode-pill"
+                  :class="{ active: loginMode === 'sms' }"
+                  @click="loginMode = 'sms'"
+                >
+                  短信快捷登录
+                </button>
+              </div>
+
+              <!-- 密码登录表单 -->
+              <el-form v-if="loginMode === 'password'" :model="loginForm" class="auth-form" @submit.prevent="handleLogin">
+                <div class="form-label">用户名 / 手机号 / 邮箱</div>
                 <el-form-item>
-                  <el-input v-model="loginForm.username" placeholder="请输入手机号或邮箱" size="large" />
+                  <el-input v-model="loginForm.username" placeholder="请输入手机号、邮箱或用户名" size="large" />
                 </el-form-item>
 
                 <div class="form-label">密码</div>
@@ -124,12 +144,90 @@
                   />
                 </el-form-item>
 
+                <template v-if="requireLoginCaptcha">
+                  <div class="form-label">图形验证码</div>
+                  <el-form-item>
+                    <div class="inline-verify-row">
+                      <el-input v-model="loginForm.captchaCode" placeholder="请输入图形验证码" maxlength="6" size="large" />
+                      <button type="button" class="captcha-img-btn" @click="refreshWelcomeCaptcha" title="点击刷新">
+                        <img v-if="welcomeCaptchaImage" :src="welcomeCaptchaImage" alt="验证码" />
+                        <span v-else>刷新</span>
+                      </button>
+                    </div>
+                  </el-form-item>
+                </template>
+
                 <div class="form-options">
                   <el-checkbox v-model="loginForm.remember">记住我</el-checkbox>
+                  <a href="javascript:void(0)" class="forgot-pwd" @click="showLoginPanel('reset')">忘记密码？</a>
+                </div>
+
+                <div class="terms-check-row">
+                  <el-checkbox v-model="agreedTerms">
+                    <span class="terms-inline">
+                      已阅读并同意
+                      <a href="javascript:void(0)" @click.stop="openAgreement('terms')">《用户服务协议》</a>
+                      <a href="javascript:void(0)" @click.stop="openAgreement('privacy')">《隐私政策》</a>
+                      与
+                      <a href="javascript:void(0)" @click.stop="openAgreement('disclaimer')">《投研风险提示》</a>
+                    </span>
+                  </el-checkbox>
                 </div>
 
                 <el-button type="primary" size="large" class="submit-btn" :loading="loginLoading" native-type="submit">
                   登录
+                </el-button>
+              </el-form>
+
+              <!-- 短信快捷登录表单 -->
+              <el-form v-else :model="smsLoginForm" class="auth-form" @submit.prevent="handleSmsLogin">
+                <div class="form-label">手机号</div>
+                <el-form-item>
+                  <el-input v-model="smsLoginForm.phone" placeholder="请输入11位手机号" size="large" />
+                </el-form-item>
+
+                <div class="form-label">图形验证码</div>
+                <el-form-item>
+                  <div class="inline-verify-row">
+                    <el-input v-model="smsLoginForm.captchaCode" placeholder="发短信前填写" maxlength="6" size="large" />
+                    <button type="button" class="captcha-img-btn" @click="refreshWelcomeCaptcha" title="点击刷新">
+                      <img v-if="welcomeCaptchaImage" :src="welcomeCaptchaImage" alt="验证码" />
+                      <span v-else>刷新</span>
+                    </button>
+                  </div>
+                </el-form-item>
+
+                <div class="form-label">短信验证码</div>
+                <el-form-item>
+                  <div class="inline-verify-row">
+                    <el-input v-model="smsLoginForm.code" placeholder="6位短信验证码" maxlength="6" size="large" />
+                    <el-button
+                      type="primary"
+                      plain
+                      size="large"
+                      :loading="smsSending"
+                      :disabled="smsSending || smsRemaining(smsLoginForm.phone) > 0 || !/^1[3-9]\d{9}$/.test(smsLoginForm.phone) || !smsLoginForm.captchaCode"
+                      @click="handleSendWelcomeSms('login', smsLoginForm.phone, smsLoginForm.captchaCode)"
+                    >
+                      {{ smsRemaining(smsLoginForm.phone) > 0 ? `${smsRemaining(smsLoginForm.phone)}s 后重发` : '获取验证码' }}
+                    </el-button>
+                  </div>
+                </el-form-item>
+
+                <div class="terms-check-row">
+                  <el-checkbox v-model="agreedTerms">
+                    <span class="terms-inline">
+                      已阅读并同意
+                      <a href="javascript:void(0)" @click.stop="openAgreement('terms')">《用户服务协议》</a>
+                      <a href="javascript:void(0)" @click.stop="openAgreement('privacy')">《隐私政策》</a>
+                      与
+                      <a href="javascript:void(0)" @click.stop="openAgreement('disclaimer')">《投研风险提示》</a>
+                    </span>
+                  </el-checkbox>
+                </div>
+
+                <el-button type="primary" size="large" class="submit-btn" :loading="loginLoading" native-type="submit">
+                  短信登录 / 自动注册
                 </el-button>
               </el-form>
             </div>
@@ -150,12 +248,35 @@
                   <el-input v-model="registerForm.phone" placeholder="请输入手机号" size="large" />
                 </el-form-item>
 
-                <div class="form-label">邮箱</div>
-                <el-form-item prop="email">
-                  <el-input v-model="registerForm.email" placeholder="请输入邮箱" size="large" />
+                <div class="form-label">图形验证码</div>
+                <el-form-item>
+                  <div class="inline-verify-row">
+                    <el-input v-model="registerForm.captchaCode" placeholder="发短信前填写" maxlength="6" size="large" />
+                    <button type="button" class="captcha-img-btn" @click="refreshWelcomeCaptcha" title="点击刷新">
+                      <img v-if="welcomeCaptchaImage" :src="welcomeCaptchaImage" alt="验证码" />
+                      <span v-else>刷新</span>
+                    </button>
+                  </div>
                 </el-form-item>
 
-                <div class="form-label">密码 (6~20位)</div>
+                <div class="form-label">短信验证码</div>
+                <el-form-item prop="smsCode">
+                  <div class="inline-verify-row">
+                    <el-input v-model="registerForm.smsCode" placeholder="请输入6位短信验证码" maxlength="6" size="large" />
+                    <el-button
+                      type="primary"
+                      plain
+                      size="large"
+                      :loading="smsSending"
+                      :disabled="smsSending || smsRemaining(registerForm.phone) > 0 || !/^1[3-9]\d{9}$/.test(registerForm.phone) || !registerForm.captchaCode"
+                      @click="handleSendWelcomeSms('register', registerForm.phone, registerForm.captchaCode)"
+                    >
+                      {{ smsRemaining(registerForm.phone) > 0 ? `${smsRemaining(registerForm.phone)}s 后重发` : '获取验证码' }}
+                    </el-button>
+                  </div>
+                </el-form-item>
+
+                <div class="form-label">密码 (6~20位，含字母与数字)</div>
                 <el-form-item prop="password">
                   <el-input
                     v-model="registerForm.password"
@@ -166,7 +287,7 @@
                   />
                 </el-form-item>
 
-                <div class="form-label">确认密码 (6~20位)</div>
+                <div class="form-label">确认密码</div>
                 <el-form-item prop="confirmPassword">
                   <el-input
                     v-model="registerForm.confirmPassword"
@@ -182,9 +303,79 @@
                   <el-input v-model="registerForm.inviteCode" placeholder="请输入邀请码" size="large" />
                 </el-form-item>
 
+                <div class="terms-check-row">
+                  <el-checkbox v-model="agreedTerms">
+                    <span class="terms-inline">
+                      已阅读并同意
+                      <a href="javascript:void(0)" @click.stop="openAgreement('terms')">《用户服务协议》</a>
+                      <a href="javascript:void(0)" @click.stop="openAgreement('privacy')">《隐私政策》</a>
+                      与
+                      <a href="javascript:void(0)" @click.stop="openAgreement('disclaimer')">《投研风险提示》</a>
+                    </span>
+                  </el-checkbox>
+                </div>
+
                 <el-button type="primary" size="large" class="submit-btn" :loading="registerLoading" native-type="submit">
                   立即注册
                 </el-button>
+              </el-form>
+            </div>
+
+            <!-- Reset Password View -->
+            <div v-if="activePanel === 'reset'" class="auth-view">
+              <h2 class="auth-title">找回密码</h2>
+              <p class="auth-subtitle">通过已绑定手机号短信验证重置密码</p>
+
+              <el-form ref="resetFormRef" :model="resetForm" :rules="resetRules" class="auth-form" @submit.prevent="handleResetPassword">
+                <div class="form-label">已注册手机号</div>
+                <el-form-item prop="phone">
+                  <el-input v-model="resetForm.phone" placeholder="请输入手机号" size="large" />
+                </el-form-item>
+
+                <div class="form-label">图形验证码</div>
+                <el-form-item>
+                  <div class="inline-verify-row">
+                    <el-input v-model="resetForm.captchaCode" placeholder="发短信前填写" maxlength="6" size="large" />
+                    <button type="button" class="captcha-img-btn" @click="refreshWelcomeCaptcha" title="点击刷新">
+                      <img v-if="welcomeCaptchaImage" :src="welcomeCaptchaImage" alt="验证码" />
+                      <span v-else>刷新</span>
+                    </button>
+                  </div>
+                </el-form-item>
+
+                <div class="form-label">短信验证码</div>
+                <el-form-item prop="smsCode">
+                  <div class="inline-verify-row">
+                    <el-input v-model="resetForm.smsCode" placeholder="请输入6位短信验证码" maxlength="6" size="large" />
+                    <el-button
+                      type="primary"
+                      plain
+                      size="large"
+                      :loading="smsSending"
+                      :disabled="smsSending || smsRemaining(resetForm.phone) > 0 || !/^1[3-9]\d{9}$/.test(resetForm.phone) || !resetForm.captchaCode"
+                      @click="handleSendWelcomeSms('reset_password', resetForm.phone, resetForm.captchaCode)"
+                    >
+                      {{ smsRemaining(resetForm.phone) > 0 ? `${smsRemaining(resetForm.phone)}s 后重发` : '获取验证码' }}
+                    </el-button>
+                  </div>
+                </el-form-item>
+
+                <div class="form-label">新密码 (6~20位，含字母与数字)</div>
+                <el-form-item prop="newPassword">
+                  <el-input v-model="resetForm.newPassword" type="password" placeholder="请输入新密码" size="large" show-password />
+                </el-form-item>
+
+                <div class="form-label">确认新密码</div>
+                <el-form-item prop="confirmPassword">
+                  <el-input v-model="resetForm.confirmPassword" type="password" placeholder="请再次输入新密码" size="large" show-password />
+                </el-form-item>
+
+                <el-button type="primary" size="large" class="submit-btn" :loading="resetLoading" native-type="submit">
+                  重置密码
+                </el-button>
+                <div class="form-options" style="justify-content: center; margin-top: 0;">
+                  <a href="javascript:void(0)" class="forgot-pwd" @click="showLoginPanel('login')">返回登录</a>
+                </div>
               </el-form>
             </div>
           </div>
@@ -410,6 +601,8 @@
         </div>
       </div>
     </el-dialog>
+
+    <LegalAgreementModal ref="agreementModalRef" />
   </div>
 </template>
 
@@ -421,10 +614,19 @@ import {
   Opportunity, Odometer, Compass, Trophy, Sunny, Aim
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { login as loginApi, register as registerApi } from '@/api/auth'
+import {
+  getCaptcha,
+  sendSms,
+  loginBySms,
+  login as loginApi,
+  register as registerApi,
+  resetPassword as resetPasswordApi
+} from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { initTheme } from '@/composables/useTheme'
 import KeppleLogo from '@/components/KeppleLogo.vue'
+import { useSmsCooldown } from '@/composables/useSmsCooldown'
+import LegalAgreementModal from '@/components/LegalAgreementModal.vue'
 
 let prevHadDark = false
 let revealObserver = null
@@ -577,8 +779,72 @@ const scrollToSection = (id) => {
   }
 }
 
+const loginMode = ref('password') // 'password' | 'sms'
+const agreedTerms = ref(false)
+const requireLoginCaptcha = ref(false)
+const welcomeCaptchaId = ref('')
+const welcomeCaptchaImage = ref('')
+const smsSending = ref(false)
+const agreementModalRef = ref(null)
+
+const openAgreement = (tab) => {
+  agreementModalRef.value?.open(tab)
+}
+
+const refreshWelcomeCaptcha = async () => {
+  try {
+    const res = await getCaptcha()
+    if (res?.success && res.data) {
+      welcomeCaptchaId.value = res.data.captcha_id
+      welcomeCaptchaImage.value = res.data.image
+    }
+  } catch {
+    // 静默处理
+  }
+}
+
+const { remaining: smsRemaining, start: startCooldown, refresh: refreshCooldown } = useSmsCooldown()
+
+const handleSendWelcomeSms = async (purpose, phone, capCode) => {
+  if (smsSending.value || smsRemaining(phone) > 0) return
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    ElMessage.warning('请输入正确的11位手机号')
+    return
+  }
+  if (!welcomeCaptchaId.value || !capCode) {
+    ElMessage.warning('请先输入图形验证码')
+    return
+  }
+  smsSending.value = true
+  try {
+    const res = await sendSms({
+      phone,
+      purpose,
+      captcha_id: welcomeCaptchaId.value,
+      captcha_code: capCode
+    })
+    if (res?.success) {
+      ElMessage.success(res.message || '验证码已发送')
+      startCooldown(phone)
+      refreshWelcomeCaptcha()
+    }
+  } catch (err) {
+    const detail = err?.response?.data?.detail
+    const msg = typeof detail === 'string' ? detail : err?.response?.data?.message || '发送验证码失败'
+    if (msg.includes('频繁')) {
+      startCooldown(phone)
+    }
+    ElMessage.warning(msg)
+    refreshWelcomeCaptcha()
+  } finally {
+    smsSending.value = false
+  }
+}
+
 const showLoginPanel = (type) => {
   activePanel.value = type
+  refreshCooldown()
+  refreshWelcomeCaptcha()
   if (window.scrollY > 180) {
     scrollToTop()
   }
@@ -590,25 +856,48 @@ const closePanel = () => {
 
 // Login Form
 const loginForm = reactive({
-  username: '',
+  username: localStorage.getItem('remember_username') || '',
   password: '',
-  remember: false
+  captchaCode: '',
+  remember: !!localStorage.getItem('remember_username')
+})
+
+const smsLoginForm = reactive({
+  phone: '',
+  captchaCode: '',
+  code: ''
 })
 
 const loginLoading = ref(false)
 
 const handleLogin = async () => {
+  if (!agreedTerms.value) {
+    ElMessage.warning('请先阅读并勾选同意《用户服务协议》《隐私政策》与《投研风险提示》')
+    return
+  }
   if (!loginForm.username || !loginForm.password) {
     ElMessage.warning('请输入账号和密码')
+    return
+  }
+  if (requireLoginCaptcha.value && !loginForm.captchaCode) {
+    ElMessage.warning('请输入图形验证码')
     return
   }
   loginLoading.value = true
   try {
     const res = await loginApi({
       username: loginForm.username,
-      password: loginForm.password
+      password: loginForm.password,
+      captcha_id: requireLoginCaptcha.value ? welcomeCaptchaId.value : undefined,
+      captcha_code: requireLoginCaptcha.value ? loginForm.captchaCode : undefined,
+      agreed_terms: true
     })
     if (res.success) {
+      if (loginForm.remember) {
+        localStorage.setItem('remember_username', loginForm.username)
+      } else {
+        localStorage.removeItem('remember_username')
+      }
       const userStore = useUserStore()
       userStore.login(res.data)
       ElMessage.success('登录成功！')
@@ -617,12 +906,51 @@ const handleLogin = async () => {
       ElMessage.warning(res.message || '登录失败')
     }
   } catch (err) {
+    const detail = err?.response?.data?.data ?? err?.response?.data?.detail
+    if (detail?.require_captcha) {
+      requireLoginCaptcha.value = true
+      loginForm.captchaCode = ''
+      refreshWelcomeCaptcha()
+    }
     if (!err?._handled) {
-      // 兼容多种错误结构，防止降级为不友好的网络提示
       const backendData = err.response?.data
-      const msg = backendData?.message || backendData?.detail || err.message || '登录失败，请检查网络连接'
+      const msg =
+        (typeof detail === 'string' ? detail : detail?.message) ||
+        backendData?.message ||
+        err.message ||
+        '登录失败，请检查网络连接'
       ElMessage.warning(msg)
     }
+  } finally {
+    loginLoading.value = false
+  }
+}
+
+const handleSmsLogin = async () => {
+  if (!agreedTerms.value) {
+    ElMessage.warning('请先阅读并勾选同意《用户服务协议》《隐私政策》与《投研风险提示》')
+    return
+  }
+  if (!/^1[3-9]\d{9}$/.test(smsLoginForm.phone) || smsLoginForm.code.length !== 6) {
+    ElMessage.warning('请输入正确的手机号和6位短信验证码')
+    return
+  }
+  loginLoading.value = true
+  try {
+    const res = await loginBySms({
+      phone: smsLoginForm.phone,
+      code: smsLoginForm.code,
+      agreed_terms: true
+    })
+    if (res.success) {
+      const userStore = useUserStore()
+      userStore.login(res.data)
+      ElMessage.success('登录成功！')
+      router.push('/dashboard')
+    }
+  } catch (err) {
+    const detail = err?.response?.data?.detail
+    ElMessage.warning(typeof detail === 'string' ? detail : err?.response?.data?.message || '短信登录失败')
   } finally {
     loginLoading.value = false
   }
@@ -632,33 +960,26 @@ const handleLogin = async () => {
 const registerFormRef = ref(null)
 const registerForm = reactive({
   phone: '',
-  email: '',
+  captchaCode: '',
+  smsCode: '',
   password: '',
   confirmPassword: '',
   inviteCode: ''
 })
 
-const validatePhoneOrEmail = (rule, value, callback) => {
-  if (!registerForm.phone && !registerForm.email) {
-    callback(new Error('手机号或邮箱至少填写一项'))
-  } else {
-    // 移除互调 validateField 导致的死循环，改由用户提交时全局拦截
-    callback()
-  }
-}
-
 const registerRules = reactive({
   phone: [
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' },
-    { validator: validatePhoneOrEmail, trigger: 'blur' }
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' }
   ],
-  email: [
-    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' },
-    { validator: validatePhoneOrEmail, trigger: 'blur' }
+  smsCode: [
+    { required: true, message: '请输入6位短信验证码', trigger: 'blur' },
+    { len: 6, message: '验证码为6位', trigger: 'blur' }
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, max: 20, message: '密码长度需在6~20位之间', trigger: 'blur' }
+    { min: 6, max: 20, message: '密码长度需在6~20位之间', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '密码必须同时包含字母和数字', trigger: 'blur' }
   ],
   confirmPassword: [
     { required: true, message: '请确认密码', trigger: 'blur' },
@@ -675,6 +996,65 @@ const registerRules = reactive({
 
 const registerLoading = ref(false)
 
+// Reset Password Form
+const resetFormRef = ref(null)
+const resetLoading = ref(false)
+const resetForm = reactive({
+  phone: '',
+  captchaCode: '',
+  smsCode: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+const resetRules = reactive({
+  phone: [
+    { required: true, message: '请输入手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' }
+  ],
+  smsCode: [
+    { required: true, message: '请输入6位短信验证码', trigger: 'blur' },
+    { len: 6, message: '验证码为6位', trigger: 'blur' }
+  ],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 20, message: '密码长度需在6~20位之间', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '密码必须同时包含字母和数字', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请确认新密码', trigger: 'blur' },
+    { validator: (_rule, value, callback) => {
+        if (value !== resetForm.newPassword) callback(new Error('两次输入密码不一致'))
+        else callback()
+      }, trigger: 'blur'
+    }
+  ]
+})
+
+const handleResetPassword = async () => {
+  if (!resetFormRef.value) return
+  await resetFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    resetLoading.value = true
+    try {
+      const res = await resetPasswordApi({
+        phone: resetForm.phone,
+        sms_code: resetForm.smsCode,
+        new_password: resetForm.newPassword
+      })
+      if (res.success) {
+        ElMessage.success(res.message || '密码重置成功，请登录！')
+        loginForm.username = resetForm.phone
+        showLoginPanel('login')
+      }
+    } catch (err) {
+      const detail = err?.response?.data?.detail
+      ElMessage.warning(typeof detail === 'string' ? detail : err?.response?.data?.message || '重置密码失败')
+    } finally {
+      resetLoading.value = false
+    }
+  })
+}
+
 // 当用户修改密码时，如果确认密码已填写，则触发一致性校验
 watch(() => registerForm.password, () => {
   if (registerForm.confirmPassword && registerFormRef.value) {
@@ -683,6 +1063,10 @@ watch(() => registerForm.password, () => {
 })
 
 const handleRegister = async () => {
+  if (!agreedTerms.value) {
+    ElMessage.warning('请先阅读并勾选同意《用户服务协议》《隐私政策》与《投研风险提示》')
+    return
+  }
   if (!registerFormRef.value) return
   
   await registerFormRef.value.validate(async (valid) => {
@@ -690,14 +1074,16 @@ const handleRegister = async () => {
       registerLoading.value = true
   try {
     const res = await registerApi({
-      username: registerForm.phone || registerForm.email,
-      phone: registerForm.phone || undefined,
-      email: registerForm.email || undefined,
+      username: registerForm.phone,
+      phone: registerForm.phone,
+      sms_code: registerForm.smsCode,
       password: registerForm.password,
-      invite_code: registerForm.inviteCode || undefined
+      invite_code: registerForm.inviteCode || undefined,
+      agreed_terms: true
     })
     if (res.success) {
       ElMessage.success('注册成功，请登录！')
+      loginForm.username = registerForm.phone
       showLoginPanel('login')
     } else {
       ElMessage.warning(res.message || '注册失败')
@@ -1620,6 +2006,45 @@ const handlePreviewRegister = () => {
     }
   }
 
+  .login-mode-switch {
+    display: flex;
+    gap: 20px;
+    margin: -10px 0 18px;
+    border-bottom: 1px solid #ebeef5;
+
+    .mode-pill {
+      position: relative;
+      border: none;
+      background: transparent;
+      padding: 6px 2px 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #909399;
+      cursor: pointer;
+      transition: color 0.2s;
+
+      &:hover {
+        color: #409eff;
+      }
+
+      &.active {
+        color: #409eff;
+        font-weight: 600;
+
+        &::after {
+          content: '';
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: -1px;
+          height: 2px;
+          border-radius: 2px;
+          background: #409eff;
+        }
+      }
+    }
+  }
+
   .auth-form {
     .form-label {
       font-size: 13px;
@@ -1642,11 +2067,65 @@ const handlePreviewRegister = () => {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 24px;
-      margin-top: -8px;
+      margin-bottom: 12px;
+      margin-top: -6px;
 
       .forgot-pwd {
         font-size: 13px;
+        color: #409eff;
+        text-decoration: none;
+      }
+    }
+
+    .inline-verify-row {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      align-items: center;
+    }
+
+    .captcha-img-btn {
+      width: 112px;
+      height: 40px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      color: #94a3b8;
+      cursor: pointer;
+      overflow: hidden;
+      flex-shrink: 0;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+    }
+
+    .terms-check-row {
+      margin-bottom: 16px;
+
+      :deep(.el-checkbox) {
+        align-items: flex-start;
+        height: auto;
+      }
+
+      :deep(.el-checkbox__input) {
+        margin-top: 2px;
+      }
+
+      .terms-inline {
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: normal;
+        color: #64748b;
+
+        a {
+          color: #2563eb;
+          text-decoration: none;
+        }
       }
     }
 

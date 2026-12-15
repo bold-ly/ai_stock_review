@@ -1,8 +1,7 @@
 from typing import Optional
 from fastapi import Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from core.cache_utils import revoked_session_cache
-from core.security import decode_access_token
+from core.security import decode_access_token, matches_active_session
 from services.auth_service import AuthService
 from services.vip_service import VipService
 
@@ -19,30 +18,13 @@ async def get_token_payload(credentials: HTTPAuthorizationCredentials = Depends(
         )
     return payload
 
-async def get_current_user(payload: dict = Depends(get_token_payload)) -> dict:
-    """路由层：获取当前用户模型并校验多设备单点登录"""
-    username = payload.get("sub")
-    user = await auth_service.get_current_user(username)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="用户不存在或已被删除",
-        )
-        
-    token_session_id = payload.get("session_id")
-    if token_session_id and revoked_session_cache.get(token_session_id):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="登录状态已失效，请重新登录",
-        )
-    db_session_id = user.get("session_id")
-    
-    if db_session_id and token_session_id != db_session_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="您的账号已在其他设备登录，请重新登录",
-        )
-        
+async def get_current_user(request: Request, payload: dict = Depends(get_token_payload)) -> dict:
+    """优先复用中间件在当前请求中验证过的身份。"""
+    user = getattr(request.state, "current_user", None)
+    if user is None:
+        user = await auth_service.get_current_user(payload["sub"])
+    if not matches_active_session(payload, user):
+        raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录")
     return user
 
 async def get_effective_vip_level(current_user: dict = Depends(get_current_user)) -> int:
@@ -101,7 +83,7 @@ async def resolve_force_refresh(
             username = payload.get("sub") if payload else None
             if username:
                 user = await auth_service.get_current_user(username)
-                if user and user.get("session_id") and payload.get("session_id") != user.get("session_id"):
+                if not matches_active_session(payload, user):
                     user = None
 
     return is_admin_user(user)

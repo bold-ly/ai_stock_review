@@ -437,7 +437,7 @@
           remote
           clearable
           reserve-keyword
-          placeholder="输入股票名称或代码，如：茅台 / 300033"
+          placeholder="输入股票名称、简拼或代码，如：茅台 / gzmt / SH600519"
           :remote-method="handleStockSearch"
           :loading="searchLoading"
           style="width: 100%"

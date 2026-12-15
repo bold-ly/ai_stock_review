@@ -73,6 +73,7 @@
 </template>
 
 <script setup>
+import { ElMessage } from "element-plus"
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Platform, DataBoard, User, Document, CaretBottom, Cpu } from '@element-plus/icons-vue'
@@ -93,7 +94,7 @@ const goToProfile = () => {
 }
 
 const logout = () => {
-  userStore.logout()
+  userStore.logout().catch(() => ElMessage.warning("本机已退出，服务端未确认会话注销"))
   router.push('/login')
 }
 </script>

@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { resetTabsState } from '@/composables/useTabs'
 import { abortPendingRequests } from '@/utils/request'
 import { useRefreshStore } from '@/stores/refresh'
+import { logoutApi } from '@/api/auth'
 
 export const useUserStore = defineStore('user', () => {
   let logoutMuteTimer = null
@@ -48,7 +49,8 @@ export const useUserStore = defineStore('user', () => {
     setUserInfo(data.user)
   }
 
-  function logout() {
+  async function logout({ revoke = true } = {}) {
+    const previousToken = token.value
     window.__LOGGING_OUT__ = true
     if (logoutMuteTimer) clearTimeout(logoutMuteTimer)
     logoutMuteTimer = setTimeout(() => {
@@ -67,6 +69,10 @@ export const useUserStore = defineStore('user', () => {
       useRefreshStore().resetOnLogout()
     } catch (_) {}
     resetTabsState()
+    if (revoke && previousToken) {
+      const response = await logoutApi(previousToken)
+      if (!response.success) throw new Error('会话注销未完成')
+    }
   }
 
   return {

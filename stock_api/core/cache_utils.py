@@ -6,7 +6,8 @@ import time
 from typing import Any, Dict, Optional
 
 class MemoryTTLCache:
-    def __init__(self):
+    def __init__(self, max_entries: Optional[int] = None):
+        self._max_entries = max_entries
         self._cache: Dict[str, Dict[str, Any]] = {}
 
     def get(self, key: str) -> Optional[Any]:
@@ -25,6 +26,10 @@ class MemoryTTLCache:
         """
         设置缓存，默认生存时间为 120 秒（与调度器 1-3 分钟间隔对齐）
         """
+        if self._max_entries is not None:
+            self._cache.pop(key, None)
+            if len(self._cache) >= self._max_entries:
+                del self._cache[next(iter(self._cache))]
         self._cache[key] = {
             'value': value,
             'expires_at': time.time() + ttl_seconds
@@ -49,3 +54,6 @@ class MemoryTTLCache:
 dashboard_cache = MemoryTTLCache()
 user_auth_cache = MemoryTTLCache()
 revoked_session_cache = MemoryTTLCache()
+captcha_cache = MemoryTTLCache(max_entries=5000)
+login_fail_cache = MemoryTTLCache(max_entries=5000)
+sms_fail_cache = MemoryTTLCache()

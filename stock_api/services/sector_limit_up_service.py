@@ -267,13 +267,56 @@ class SectorLimitUpService:
 
         # 只返回有涨停股的板块
         filtered = [i for i in items if i["limit_up_count"] > 0]
+        effective_date = target_date
+        is_fallback = False
+
+        # 若目标日期（如盘前/非交易日）暂无有效涨停统计，回退到最近一个有数据的历史交易日
+        if not filtered:
+            fallback_date = await self._find_latest_valid_trade_date(target_date)
+            if fallback_date:
+                fallback_items = await self.db_manager.get_sector_limit_up_analysis(
+                    trade_date=fallback_date, order_by=order_by, limit=200
+                )
+                fallback_filtered = [i for i in fallback_items if i["limit_up_count"] > 0]
+                if fallback_filtered:
+                    filtered = fallback_filtered
+                    effective_date = fallback_date
+                    is_fallback = True
+                    source = "database_fallback"
 
         return {
             "items": filtered,
             "total": len(filtered),
-            "tradeDate": target_date.strftime("%Y-%m-%d"),
+            "tradeDate": effective_date.strftime("%Y-%m-%d"),
+            "requestedDate": target_date.strftime("%Y-%m-%d"),
+            "isFallback": is_fallback,
             "source": source,
         }
+
+    async def _find_latest_valid_trade_date(self, before_date: date) -> Optional[date]:
+        """查找指定日期之前最近一个存在有效板块涨停统计的交易日。"""
+        pool = getattr(self.db_manager, "pool", None)
+        if not pool:
+            return None
+        try:
+            async with pool.acquire() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "SELECT MAX(trade_date) FROM sector_limit_up_analysis "
+                        "WHERE trade_date < %s AND limit_up_count > 0",
+                        (before_date,),
+                    )
+                    row = await cur.fetchone()
+            val = row[0] if row else None
+            if isinstance(val, datetime):
+                return val.date()
+            if isinstance(val, date):
+                return val
+            if isinstance(val, str) and val:
+                return datetime.strptime(val[:10], "%Y-%m-%d").date()
+        except Exception as e:
+            logger.warning(f"[SectorLimitUp] 查询最近有效交易日失败: {e}")
+        return None
 
     # ================================================================
     #  API 2: 弹窗 — 某板块下的涨停个股详情

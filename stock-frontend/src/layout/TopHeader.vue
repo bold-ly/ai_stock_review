@@ -279,11 +279,20 @@ onUnmounted(() => {
   window.removeEventListener('pageshow', startIndicesAutoScroll)
 })
 
-const handleCommand = (command) => {
+const handleCommand = async (command) => {
   if (command === 'logout') {
-    userStore.logout()
-    ElMessage.success('已退出登录')
+    const logout = userStore.logout()
     router.push('/login')
+    try {
+      await logout
+      ElMessage.success('已退出登录')
+    } catch (error) {
+      if (error.response?.status === 401) {
+        ElMessage.success('会话已失效')
+      } else {
+        ElMessage.warning('本机已退出，服务端未确认会话注销')
+      }
+    }
   } else if (command === 'member') {
     router.push('/member-center')
   } else if (command === 'profile') {

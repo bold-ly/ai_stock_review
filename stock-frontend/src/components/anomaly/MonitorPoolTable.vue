@@ -53,11 +53,6 @@
             <span class="col-status" :title="row.reason || ''">{{ row.status }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="70" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click.stop="goWorkbench(row.code)">工作台</el-button>
-          </template>
-        </el-table-column>
       </el-table>
     </div>
 
@@ -118,11 +113,6 @@
               <span class="col-status">{{ row.status }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="76" align="center">
-            <template #default="{ row }">
-              <el-button link type="primary" size="small" @click.stop="goWorkbench(row.code)">工作台</el-button>
-            </template>
-          </el-table-column>
         </el-table>
       </div>
     </el-drawer>
@@ -131,11 +121,9 @@
 
 <script setup>
 import { ref, computed, inject } from 'vue'
-import { useRouter } from 'vue-router'
 import { normalizeStockCode } from '@/utils/stockUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
-const router = useRouter()
 
 const props = defineProps({
   list: {
@@ -193,12 +181,6 @@ function remainingTagType(endDate) {
   if (days <= 2 && days >= 0) return 'warning'
   if (days > 2) return 'danger'
   return 'info'
-}
-
-function goWorkbench(rawCode) {
-  const code = normalizeStockCode(rawCode)
-  drawerVisible.value = false
-  router.push({ path: '/anomaly-workbench', query: code ? { code } : {} })
 }
 </script>
 

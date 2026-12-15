@@ -63,11 +63,6 @@
             <el-tag class="abnormal-tag">{{ row.abnormalCount }}次异动</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="68" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click.stop="goWorkbench(row.code)">工作台</el-button>
-          </template>
-        </el-table-column>
       </el-table>
     </div>
 
@@ -131,11 +126,6 @@
             <el-tag class="abnormal-tag">{{ row.abnormalCount }}次异动</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="72" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" @click.stop="goWorkbench(row.code)">工作台</el-button>
-          </template>
-        </el-table-column>
       </el-table>
     </el-drawer>
   </div>
@@ -143,11 +133,9 @@
 
 <script setup>
 import { ref, computed, inject } from 'vue'
-import { useRouter } from 'vue-router'
 import { normalizeStockCode } from '@/utils/stockUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
-const router = useRouter()
 
 const props = defineProps({
   list: {
@@ -174,12 +162,6 @@ const filteredList = computed(() => {
       String(item.name || '').toLowerCase().includes(kw)
   )
 })
-
-function goWorkbench(rawCode) {
-  const code = normalizeStockCode(rawCode)
-  drawerVisible.value = false
-  router.push({ path: '/anomaly-workbench', query: code ? { code } : {} })
-}
 
 function formatGain(val) {
   if (val == null) return '--'

@@ -116,6 +116,27 @@ class TestSectorLimitUpConsistency(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["items"], hist_rows)
             mock_build.assert_not_called()
 
+    async def test_pre_market_empty_falls_back_to_latest_valid_trade_date(self):
+        svc = SectorLimitUpService()
+        today = date.today()
+        prev_day = today - timedelta(days=1)
+        prev_rows = [{"sector_name": "人形机器人", "limit_up_count": 6}]
+
+        mock_db = MagicMock()
+        mock_db.get_sector_limit_up_analysis = AsyncMock(side_effect=[[], prev_rows])
+        mock_db.get_limit_up_stocks = AsyncMock(return_value=[])
+
+        with patch.object(SectorLimitUpService, "db_manager", new_callable=lambda: property(lambda self: mock_db)), \
+             patch.object(svc, "build_analysis", AsyncMock(return_value={"success": False})), \
+             patch.object(svc, "_find_latest_valid_trade_date", AsyncMock(return_value=prev_day)):
+
+            res = await svc.get_sector_stats(trade_date=today.strftime("%Y-%m-%d"))
+            self.assertTrue(res["isFallback"])
+            self.assertEqual(res["tradeDate"], prev_day.strftime("%Y-%m-%d"))
+            self.assertEqual(res["requestedDate"], today.strftime("%Y-%m-%d"))
+            self.assertEqual(res["source"], "database_fallback")
+            self.assertEqual(res["items"], prev_rows)
+
 
 if __name__ == "__main__":
     unittest.main()

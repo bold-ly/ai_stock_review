@@ -383,17 +383,16 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     确保前端始终收到 { success, message, data } 格式
     而非 FastAPI 默认的 { detail } 格式
     """
-    logger.warning(
-        f"HTTP异常: {exc.status_code} - {exc.detail} | "
-        f"路径: {request.url.path} | 方法: {request.method}"
-    )
+    logger.warning("HTTP 响应 %s %s", exc.status_code, request.method)
+    detail = exc.detail
     return JSONResponse(
         status_code=exc.status_code,
+        headers=exc.headers,
         content={
             "success": False,
-            "message": str(exc.detail),
-            "data": None
-        }
+            "message": detail.get("message", "请求失败") if isinstance(detail, dict) else str(detail),
+            "data": detail if isinstance(detail, dict) else None,
+        },
     )
 
 
@@ -429,18 +428,28 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """全局兜底异常处理器 - 捕获所有未处理的异常"""
-    logger.error(f"未处理的异常: {str(exc)}", exc_info=True)
-    logger.error(f"请求路径: {request.url.path}")
-    logger.error(f"请求方法: {request.method}")
+    route = getattr(request.scope.get("route"), "path", "unmatched")
+    logger.error("未处理的异常 type=%s method=%s route=%s", type(exc).__name__, request.method, route)
 
     return JSONResponse(
         status_code=500,
         content={
             "success": False,
-            "message": f"服务器内部错误: {str(exc)}",
+            "message": "服务器内部错误",
             "data": None
         }
     )
+
+
+@app.middleware("http")
+async def redact_auth_exceptions(request: Request, call_next):
+    """处理认证异常，避免上层 ASGI 服务器重复输出原始异常。"""
+    if not request.url.path.startswith("/api/v1/auth/"):
+        return await call_next(request)
+    try:
+        return await call_next(request)
+    except Exception as exc:
+        return await global_exception_handler(request, exc)
 
 
 # ── 基础端点 ──────────────────────────────────────────────

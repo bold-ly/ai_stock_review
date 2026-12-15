@@ -3,14 +3,24 @@
 提供用户注册、登录、信息查询等业务逻辑
 """
 import logging
+import hashlib
+import hmac
+import json
+import secrets
+
+import httpx
 import math
 import uuid
 import asyncio
 from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any
 
+from core.config import settings
 from core.security import hash_password, verify_password, create_access_token, create_refresh_token
-from core.cache_utils import user_auth_cache, revoked_session_cache
+from core.cache_utils import (
+    captcha_cache,
+    login_fail_cache,
+)
 from stock_ai_system.db_manager_async import get_async_db
 # ── 会员等级映射 ──────────────────────────────────────────
 
@@ -36,10 +46,6 @@ logger = logging.getLogger(__name__)
 
 # ── 登录安全配置 ──────────────────────────────────────────
 
-MAX_FAILED_ATTEMPTS = 5       # 连续失败多少次后锁定
-LOCK_DURATION_MINUTES = 15    # 锁定时长（分钟）
-LONG_LOCK_ATTEMPTS = 10       # 连续失败超过此次数，延长锁定
-LONG_LOCK_DURATION_MINUTES = 60  # 延长锁定时长（分钟）
 
 # ── 会员方案 ──────────────────────────────────────────────
 
@@ -78,19 +84,9 @@ MEMBER_PLANS = [
 class AuthService:
     """用户认证服务"""
 
-    _auth_cache_epoch: Dict[str, int] = {}
-
     @property
     def _db(self):
         return get_async_db()
-
-    @classmethod
-    def _invalidate_user_auth_cache(cls, username: str, old_session_id: Optional[str] = None) -> None:
-        """递增用户缓存版本号并清理/吊销旧会话，防止并发读将过期 session_id 写回缓存"""
-        cls._auth_cache_epoch[username] = cls._auth_cache_epoch.get(username, 0) + 1
-        user_auth_cache.delete(f"auth_user_{username}")
-        if old_session_id:
-            revoked_session_cache.set(old_session_id, True, ttl_seconds=60)
 
     # ── 试用特权与通用响应封装 ──────────────────────────
 
@@ -163,24 +159,106 @@ class AuthService:
             "session_id": user.get("session_id"),
         }
 
+    @classmethod
+    def generate_captcha(cls) -> Dict[str, str]:
+        """生成零依赖 SVG 图形验证码（3分钟有效，一次性核销）"""
+        import base64
+        import random
+
+        alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+        code = "".join(random.choices(alphabet, k=4))
+        captcha_id = uuid.uuid4().hex
+        captcha_cache.set(f"cap_{captcha_id}", code.upper(), ttl_seconds=180)
+
+        colors = ["#3b82f6", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6"]
+        chars_svg = []
+        for idx, ch in enumerate(code):
+            x = 16 + idx * 24 + random.randint(-2, 2)
+            y = 26 + random.randint(-3, 3)
+            rot = random.randint(-18, 18)
+            color = random.choice(colors)
+            chars_svg.append(
+                f'<text x="{x}" y="{y}" font-size="22" font-family="monospace" '
+                f'font-weight="bold" fill="{color}" transform="rotate({rot} {x} {y})">{ch}</text>'
+            )
+        lines_svg = []
+        for _ in range(4):
+            x1, y1 = random.randint(0, 120), random.randint(0, 38)
+            x2, y2 = random.randint(0, 120), random.randint(0, 38)
+            color = random.choice(colors)
+            lines_svg.append(
+                f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{color}" stroke-width="1" opacity="0.45"/>'
+            )
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="38" viewBox="0 0 120 38">'
+            '<rect width="120" height="38" rx="6" fill="#0f172a"/>'
+            + "".join(lines_svg)
+            + "".join(chars_svg)
+            + "</svg>"
+        )
+        b64 = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+        return {
+            "captcha_id": captcha_id,
+            "image": f"data:image/svg+xml;base64,{b64}",
+            "expires_in": 180,
+        }
+
+    @classmethod
+    def verify_captcha(cls, captcha_id: Optional[str], captcha_code: Optional[str]) -> bool:
+        """一次性校验图形验证码（校验即销毁，防止重放）"""
+        if not captcha_id or not captcha_code:
+            return False
+        key = f"cap_{captcha_id.strip()}"
+        expected = captcha_cache.get(key)
+        captcha_cache.delete(key)
+        if not expected:
+            return False
+        return str(captcha_code).strip().upper() == str(expected).upper()
+
+    @staticmethod
+    def _sms_digest(phone: str, purpose: str, recipient: str, code: str) -> str:
+        message = json.dumps(["sms", phone, purpose, recipient, code], ensure_ascii=False)
+        return hmac.new(settings.SECRET_KEY.encode(), message.encode(), "sha256").hexdigest()
+
+    async def _sms_error(self, phone: str, code: str, purpose: str, recipient: str = "") -> Optional[str]:
+        status = await self._db.get_and_use_sms_code(
+            phone, purpose, recipient, self._sms_digest(phone, purpose, recipient, code),
+        )
+        return {
+            "ok": None,
+            "locked": "验证码错误次数过多，请 15 分钟后再试",
+            "unavailable": "短信验证暂不可用，请稍后重试",
+            "invalid": "短信验证码错误或已过期",
+        }[status]
+
     # ── 注册 ──────────────────────────────────────────────
 
     async def register(self, username: str, password: str,
                        phone: Optional[str] = None,
+                       sms_code: Optional[str] = None,
                        email: Optional[str] = None,
                        invite_code: Optional[str] = None,
+                       agreed_terms: bool = False,
                        ip_address: Optional[str] = None) -> Dict[str, Any]:
-        """用户注册（自动发放 7 天试用）"""
+        """用户注册（强制协议勾选与短信核验，自动发放 7 天试用）"""
+        if not agreed_terms:
+            return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
+        if not phone or not sms_code:
+            return {"success": False, "message": "请填写手机号并完成短信验证码核验"}
+
+        error = await self._sms_error(phone, sms_code, "register")
+        if error:
+            return {"success": False, "message": error}
+
         # 1. 检查用户名是否已存在
         existing = await self._db.get_user_by_username(username)
         if existing:
             return {"success": False, "message": "注册失败，请检查输入信息"}
 
         # 2. 检查手机号是否已存在
-        if phone:
-            existing_phone = await self._db.get_user_by_phone(phone)
-            if existing_phone:
-                return {"success": False, "message": "注册失败，请检查输入信息"}
+        existing_phone = await self._db.get_user_by_phone(phone)
+        if existing_phone:
+            return {"success": False, "message": "该手机号已注册，请直接登录或找回密码"}
 
         # 3. 检查邮箱是否已存在
         if email:
@@ -197,6 +275,7 @@ class AuthService:
             password_hash=password_hash,
             phone=phone or "",
             email=email or "",
+            terms_version=settings.AUTH_TERMS_VERSION,
         )
 
         if not user_id:
@@ -211,7 +290,7 @@ class AuthService:
         }
         await self._db.update_user(username, trial_updates)
 
-        activity_detail = f"invite_code={invite_code}" if invite_code else None
+        activity_detail = "agreed_terms=true" + (f",invite_code={invite_code}" if invite_code else "")
         await self._db.log_user_activity(
             user_id=user_id,
             username=username,
@@ -246,13 +325,30 @@ class AuthService:
             return max(1, math.ceil((locked_until - now).total_seconds() / 60))
         return None
 
-    async def login(self, username: str, password: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
-        """用户登录，成功返回 token 和用户信息"""
-        # 1. 查找用户（支持用户名/手机号/邮箱）
+    async def login(
+        self,
+        username: str,
+        password: str,
+        ip_address: Optional[str] = None,
+        captcha_id: Optional[str] = None,
+        captcha_code: Optional[str] = None,
+        agreed_terms: bool = True,
+    ) -> Dict[str, Any]:
+        """用户登录（连续失败>=2次要求图形验证码，成功返回 token 和用户信息）"""
+        if not agreed_terms:
+            return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
+
+        fail_key = f"lf_{ip_address or 'local'}_{username}"
+        fail_count = int(login_fail_cache.get(fail_key) or 0)
         user = await self._db.get_user_by_login(username)
+        account_fails = (user.get("failed_attempts") or 0) if user else 0
+        if max(fail_count, account_fails) >= 2 and not self.verify_captcha(captcha_id, captcha_code):
+            return {"success": False, "message": "请输入正确的图形验证码", "require_captcha": True}
         if not user:
+            next_fail = fail_count + 1
+            login_fail_cache.set(fail_key, next_fail, ttl_seconds=900)
             await self._db.log_user_activity(user_id=None, username=username, action_type="login", ip_address=ip_address, status="failed", detail="用户不存在或密码错误")
-            return {"success": False, "message": "用户名或密码错误"}
+            return {"success": False, "message": "用户名或密码错误", "require_captcha": next_fail >= 2}
 
         # 2. 检查账号是否被锁定
         remaining = self._get_lock_remaining_minutes(user)
@@ -260,32 +356,27 @@ class AuthService:
             return {
                 "success": False,
                 "message": f"账号已被临时锁定，请 {remaining} 分钟后重试",
+                "require_captcha": fail_count >= 2,
             }
 
         # 3. 验证密码
         is_valid_password = await asyncio.to_thread(verify_password, password, user.get("password_hash", ""))
         if not is_valid_password:
-            # 密码错误 → 递增失败计数 + 判断是否需要锁定
-            attempts = user.get("failed_attempts", 0) + 1
-            await self._db.update_user(user["username"], {"failed_attempts": attempts})
-            if attempts >= LONG_LOCK_ATTEMPTS:
-                await self._db.lock_user(user["username"], LONG_LOCK_DURATION_MINUTES)
-                logger.warning(f"账号长期锁定: {username} (连续失败 {attempts} 次)")
-            elif attempts >= MAX_FAILED_ATTEMPTS:
-                await self._db.lock_user(user["username"], LOCK_DURATION_MINUTES)
-                logger.warning(f"账号临时锁定: {username} (连续失败 {attempts} 次)")
+            next_fail = fail_count + 1
+            login_fail_cache.set(fail_key, next_fail, ttl_seconds=900)
+            await self._db.record_password_failure(user["username"], user["password_hash"])
             await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="failed", detail="密码错误")
-            return {"success": False, "message": "用户名或密码错误"}
+            return {"success": False, "message": "用户名或密码错误", "require_captcha": max(next_fail, account_fails + 1) >= 2}
 
         # 4. 检查是否激活
         if not user.get("is_active", 1):
             return {"success": False, "message": "账号已被禁用"}
 
         # 5. 登录成功 → 重置失败计数和锁定状态
+        login_fail_cache.delete(fail_key)
         session_id = uuid.uuid4().hex
-        await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
-        await self._db.record_login(user["username"], session_id)
-        user_auth_cache.delete(f"auth_user_{user['username']}")
+        if not await self._db.record_login(user["username"], session_id, user["password_hash"]):
+            return {"success": False, "message": "登录状态保存失败，请重试", "unavailable": True}
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         # 6. 生成 JWT
@@ -294,9 +385,9 @@ class AuthService:
 
         # 7. 自动发放试用特权（符合条件老用户）并构造统一用户信息
         user = await self._auto_grant_trial_if_eligible(user)
-        user_response = self._build_user_response(user)
+        user_response = self.public_user(self._build_user_response(user))
 
-        logger.info(f"用户登录成功: {username}")
+        logger.info("用户登录成功 user_id=%s", user["id"])
 
         return {
             "success": True,
@@ -307,67 +398,92 @@ class AuthService:
 
     # ── 短信相关 ──────────────────────────────────────────
 
-    async def send_sms(self, phone: str) -> Dict[str, Any]:
-        import random
-        import os
-        import json
-        
-        # 1. 频控校验 (1分钟内发过不能再发)
-        recent_count = await self._db.get_recent_sms_count(phone, minutes=1)
-        if recent_count > 0:
-            return {"success": False, "message": "请求过于频繁，请稍后再试"}
-            
-        # 每天最多发10次
-        day_count = await self._db.get_recent_sms_count(phone, minutes=24*60)
-        if day_count >= 10:
-            return {"success": False, "message": "今日获取验证码次数已达上限"}
+    async def send_sms(
+        self,
+        phone: str,
+        purpose: str = "login",
+        captcha_id: Optional[str] = None,
+        captcha_code: Optional[str] = None,
+        current_username: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        # 0. 图形验证码强制校验（防恶意刷短信）
+        if not self.verify_captcha(captcha_id, captcha_code):
+            return {"success": False, "message": "请先输入正确的图形验证码"}
 
-        # 2. 生成6位验证码
-        code = "".join([str(random.randint(0, 9)) for _ in range(6)])
-        expires_at = datetime.utcnow() + timedelta(minutes=5)
-        
-        # 3. 记录到数据库
-        await self._db.create_sms_log(phone, code, expires_at)
-        
-        # 4. 调用 SendCloud
-        sms_user = os.getenv("SMS_USER", "hccx_sms_user1")
-        sms_key = os.getenv("SMS_KEY", "bBTzd2bGNT66AeC0qP4TvR7gBvUpT6Es")
-        
-        url = 'https://api.sendcloud.net/smsapi/send'
-        payload = {
-            'smsUser': sms_user,
-            'smsKey': sms_key,
-            'templateId': 928135,
-            'msgType': 0,
-            'phone': str(phone),
-            'vars': json.dumps({"%code%": str(code)})
+        if purpose == "bind_phone" and not current_username:
+            return {"success": False, "message": "请登录后再绑定手机号"}
+
+        existing_phone = await self._db.get_user_by_phone(phone)
+        if purpose == "register" and existing_phone:
+            return {"success": False, "message": "该手机号已注册，请直接登录"}
+        if purpose == "reset_password" and not existing_phone:
+            return {"success": False, "message": "该手机号尚未注册"}
+        if purpose == "bind_phone" and existing_phone and existing_phone.get("username") != current_username:
+            return {"success": False, "message": "该手机号已被其他账号绑定"}
+
+        sms_user = settings.SMS_USER.strip()
+        sms_key = settings.SMS_KEY.strip()
+        sms_template = settings.SMS_TEMPLATE_ID.strip()
+        if not (sms_user and sms_key and sms_template.isascii() and sms_template.isdigit() and int(sms_template) > 0):
+            logger.error("SendCloud 配置不完整或模板 ID 无效")
+            return {"success": False, "message": "短信服务未配置，请联系管理员"}
+
+        recipient = current_username if purpose == "bind_phone" else ""
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        digest = self._sms_digest(phone, purpose, recipient, code)
+        status, challenge_id = await self._db.reserve_sms_challenge(phone, purpose, recipient, digest)
+        if status != "ok":
+            return {"success": False, "message": {
+                "cooldown": "请求过于频繁，请稍后再试",
+                "quota": "过去 24 小时获取验证码次数已达上限",
+                "unavailable": "短信服务暂不可用，请稍后重试",
+            }[status]}
+
+        params = {
+            "smsUser": sms_user,
+            "templateId": str(int(sms_template)),
+            "msgType": "0",
+            "phone": str(phone),
+            "vars": json.dumps({"%code%": str(code)}),
         }
-        
-        try:
-            import httpx
-            async with httpx.AsyncClient() as client:
-                res = await client.post(url, data=payload, timeout=5.0)
-                result = res.json()
-            if not result.get('result'):
-                logger.error(f"发送短信失败: {result}")
-                return {"success": False, "message": "短信服务异常，请稍后重试"}
-        except Exception as e:
-            logger.error(f"请求短信接口失败: {e}")
-            return {"success": False, "message": "短信服务异常，请稍后重试"}
+        param_str = "&".join(f"{k}={params[k]}" for k in sorted(params.keys()))
+        sign_str = f"{sms_key}&{param_str}&{sms_key}"
+        params["signature"] = hashlib.md5(sign_str.encode("utf-8")).hexdigest()
 
+        url = "https://api.sendcloud.net/smsapi/send"
+        delivered = False
+        try:
+            async with asyncio.timeout(6):
+                async with httpx.AsyncClient(trust_env=False) as client:
+                    response = await client.post(url, data=params, timeout=5.0)
+                    response.raise_for_status()
+                    delivered = response.json().get("result") is True
+            if not delivered:
+                logger.warning("SendCloud 未接受验证码发送请求")
+        except Exception as exc:
+            logger.warning("SendCloud 请求失败 type=%s", type(exc).__name__)
+
+        saved = await self._db.finish_sms_challenge(challenge_id, delivered)
+        if not (saved and delivered):
+            return {"success": False, "message": "短信服务异常，请稍后重试"}
         return {"success": True, "message": "验证码发送成功"}
 
-    async def login_by_sms(self, phone: str, code: str, ip_address: Optional[str] = None) -> Dict[str, Any]:
+    async def login_by_sms(
+        self,
+        phone: str,
+        code: str,
+        ip_address: Optional[str] = None,
+        agreed_terms: bool = False,
+    ) -> Dict[str, Any]:
         """验证码登录/自动注册"""
+        if not agreed_terms:
+            return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
+
+
         # 1. 校验验证码
-        is_valid = await self._db.get_and_use_sms_code(phone, code)
-        if not is_valid:
-            import os
-            if os.getenv("DEBUG", "false").lower() == "true" and code == "123456":
-                pass
-            else:
-                await self._db.log_user_activity(user_id=None, username=f"phone_{phone}", action_type="login", ip_address=ip_address, status="failed", detail="验证码错误或已过期")
-                return {"success": False, "message": "验证码错误或已过期"}
+        error = await self._sms_error(phone, code, "login")
+        if error:
+            return {"success": False, "message": error}
 
         # 2. 查找用户
         user = await self._db.get_user_by_phone(phone)
@@ -383,7 +499,8 @@ class AuthService:
                 username=username, 
                 password_hash=pwd_hash, 
                 phone=phone,
-                nickname=nickname
+                nickname=nickname,
+                terms_version=settings.AUTH_TERMS_VERSION,
             )
             if not user_id:
                 return {"success": False, "message": "注册失败，请稍后重试"}
@@ -399,6 +516,8 @@ class AuthService:
 
             await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
             user = await self._db.get_user_by_phone(phone)
+            if not user:
+                return {"success": False, "message": "账号暂不可用，请稍后重试", "unavailable": True}
 
         # 3. 检查账号是否激活/被锁定
         if not user.get("is_active", 1):
@@ -413,9 +532,8 @@ class AuthService:
 
         # 4. 登录成功
         session_id = uuid.uuid4().hex
-        await self._db.update_user(user["username"], {"failed_attempts": 0, "locked_until": None})
-        await self._db.record_login(user["username"], session_id)
-        user_auth_cache.delete(f"auth_user_{user['username']}")
+        if not await self._db.record_login(user["username"], session_id, user["password_hash"]):
+            return {"success": False, "message": "登录状态保存失败，请重试", "unavailable": True}
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
@@ -423,9 +541,9 @@ class AuthService:
 
         # 5. 老用户自动试用发放 + 统一响应
         user = await self._auto_grant_trial_if_eligible(user)
-        user_response = self._build_user_response(user)
+        user_response = self.public_user(self._build_user_response(user))
 
-        logger.info(f"短信登录成功: {phone}")
+        logger.info("短信登录成功 user_id=%s", user["id"])
 
         return {
             "success": True,
@@ -436,32 +554,17 @@ class AuthService:
 
     # ── 获取当前用户 ──────────────────────────────────────
 
+    @staticmethod
+    def public_user(user: Optional[dict]) -> Optional[dict]:
+        return {key: value for key, value in user.items() if key != "session_id"} if user else None
+
     async def get_current_user(self, username: str) -> Optional[Dict[str, Any]]:
-        """根据用户名获取用户信息（带 20s 短 TTL 内存缓存，降低高并发鉴权对数据库连接池的压力）"""
-        cache_key = f"auth_user_{username}"
-        cached = user_auth_cache.get(cache_key)
-        if cached is not None:
-            return cached
-
-        epoch = self._auth_cache_epoch.get(username, 0)
+        """跨 Worker 实时读取会话与权限，结果仅在当前请求内复用。"""
         user = await self._db.get_user_by_username(username)
-        if not user:
-            return None
-        res = self._build_user_response(user)
-        # 仅当查询期间未发生状态变更时才写入缓存，防止并发写回过期 session
-        if self._auth_cache_epoch.get(username, 0) == epoch:
-            user_auth_cache.set(cache_key, res, ttl_seconds=20)
-        return res
-
-    # ── 用户信息与密码修改 ──────────────────────────────
+        return self._build_user_response(user) if user else None
 
     async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
-        """更新用户信息（例如更新电话、邮箱、昵称、头像）"""
-        self._invalidate_user_auth_cache(username)
-        ok = await self._db.update_user(username, updates)
-        if ok:
-            self._invalidate_user_auth_cache(username)
-        return ok
+        return await self._db.update_user(username, updates)
 
     async def update_password(self, username: str, old_password: str, new_password: str) -> Dict[str, Any]:
         """修改密码"""
@@ -474,11 +577,9 @@ class AuthService:
         if not is_old_valid:
             return {"success": False, "message": "原密码错误"}
 
-        # 更新新密码并轮换 session_id，强制所有设备旧 Token 失效重新登录（吊销旧 session + 双删缓存）
+        # 更新密码时同步轮换数据库会话。
         new_password_hash = await asyncio.to_thread(hash_password, new_password)
         new_session_id = uuid.uuid4().hex
-        old_session_id = user.get("session_id")
-        self._invalidate_user_auth_cache(username, old_session_id=old_session_id)
         success = await self._db.update_user(
             username,
             {"password_hash": new_password_hash, "session_id": new_session_id},
@@ -486,8 +587,94 @@ class AuthService:
         if not success:
             return {"success": False, "message": "修改密码失败，请重试"}
 
-        self._invalidate_user_auth_cache(username, old_session_id=old_session_id)
         return {"success": True, "message": "修改密码成功"}
+
+    async def reset_password(
+        self,
+        phone: str,
+        sms_code: str,
+        new_password: str,
+        ip_address: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """通过短信验证码自助重置密码，并吊销旧会话"""
+        error = await self._sms_error(phone, sms_code, "reset_password")
+        if error:
+            return {"success": False, "message": error}
+
+        user = await self._db.get_user_by_phone(phone)
+        if not user:
+            return {"success": False, "message": "该手机号尚未注册"}
+
+        new_hash = await asyncio.to_thread(hash_password, new_password)
+        ok = await self._db.update_user(
+            user["username"],
+            {
+                "password_hash": new_hash,
+                "failed_attempts": 0,
+                "locked_until": None,
+                "session_id": "",
+            },
+        )
+        if not ok:
+            return {"success": False, "message": "重置密码失败，请稍后重试"}
+
+        await self._db.log_user_activity(
+            user_id=user["id"],
+            username=user["username"],
+            action_type="password_reset",
+            ip_address=ip_address,
+            status="success",
+        )
+        return {"success": True, "message": "密码重置成功，请使用新密码登录"}
+
+    async def bind_phone(
+        self,
+        username: str,
+        phone: str,
+        sms_code: str,
+        ip_address: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """换绑/绑定手机号（强制短信核验）"""
+        error = await self._sms_error(phone, sms_code, "bind_phone", username)
+        if error:
+            return {"success": False, "message": error}
+
+        existing_phone = await self._db.get_user_by_phone(phone)
+        if existing_phone and existing_phone.get("username") != username:
+            return {"success": False, "message": "该手机号已被其他账号绑定"}
+
+        ok = await self._db.update_user(username, {"phone": phone})
+        if not ok:
+            return {"success": False, "message": "绑定手机号失败，请稍后重试"}
+
+        user = await self._db.get_user_by_username(username)
+        await self._db.log_user_activity(
+            user_id=user["id"] if user else None,
+            username=username,
+            action_type="bind_phone",
+            ip_address=ip_address,
+            status="success",
+        )
+        return {"success": True, "message": "手机号绑定成功", "phone": phone}
+
+    async def logout(
+        self,
+        username: str,
+        session_id: Optional[str] = None,
+        ip_address: Optional[str] = None,
+        user_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """服务端主动登出：清空并吊销当前 session_id"""
+        if not session_id or not await self._db.revoke_user_session(username, session_id):
+            return {"success": False, "message": "会话注销未完成，请重试"}
+        await self._db.log_user_activity(
+            user_id=user_id,
+            username=username,
+            action_type="logout",
+            ip_address=ip_address,
+            status="success",
+        )
+        return {"success": True, "message": "已安全退出登录"}
 
     # ── 获取会员中心信息 ──────────────────────────────────
 

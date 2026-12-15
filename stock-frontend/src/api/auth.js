@@ -1,8 +1,87 @@
-import request from '@/utils/request'
+import axios from 'axios'
+import request, { buildApiUrl } from '@/utils/request'
+
+/**
+ * 获取图形验证码
+ */
+export function getCaptcha() {
+  return request({
+    url: '/api/v1/auth/captcha',
+    method: 'get',
+    timeout: 10000,
+    _silent: true
+  })
+}
+
+/**
+ * 发送短信验证码
+ * @param {Object} data - { phone, purpose, captcha_id, captcha_code }
+ */
+export function sendSms(data) {
+  return request({
+    url: '/api/v1/auth/send-sms',
+    method: 'post',
+    data,
+    timeout: 15000,
+    _silent: true
+  })
+}
+
+/**
+ * 短信验证码登录/自动注册
+ * @param {Object} data - { phone, code, agreed_terms }
+ */
+export function loginBySms(data) {
+  return request({
+    url: '/api/v1/auth/login-sms',
+    method: 'post',
+    data,
+    timeout: 15000,
+    _silent: true
+  })
+}
+
+/**
+ * 忘记密码：短信重置密码
+ * @param {Object} data - { phone, sms_code, new_password }
+ */
+export function resetPassword(data) {
+  return request({
+    url: '/api/v1/auth/reset-password',
+    method: 'post',
+    data,
+    timeout: 15000,
+    _silent: true
+  })
+}
+
+/**
+ * 换绑/绑定手机号
+ * @param {Object} data - { phone, sms_code }
+ */
+export function bindPhone(data) {
+  return request({
+    url: '/api/v1/auth/bind-phone',
+    method: 'post',
+    data,
+    timeout: 15000
+  })
+}
+
+/**
+ * 服务端登出（吊销 session_id）
+ */
+export async function logoutApi(token) {
+  const { data } = await axios.post(buildApiUrl('/api/v1/auth/logout'), null, {
+    headers: { Authorization: 'Bearer ' + token },
+    timeout: 5000
+  })
+  return data
+}
 
 /**
  * 用户注册
- * @param {Object} data - { username, password, phone?, email?, inviteCode? }
+ * @param {Object} data - { username, password, phone, sms_code, agreed_terms, email?, invite_code? }
  */
 export function register(data) {
   return request({

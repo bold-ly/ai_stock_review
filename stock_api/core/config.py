@@ -59,8 +59,17 @@ class Settings(BaseSettings):
     MIMO_MODEL: str = "mimo-v2.6-flash" # 默认模型名称，对齐 mimo-v2.6-flash
 
     # 短信服务配置 (SendCloud)
+    AUTH_TERMS_VERSION: str = "2026-12-14"
     SMS_USER: str = ""
     SMS_KEY: str = ""
+    SMS_TEMPLATE_ID: str = ""
+
+    @field_validator("AUTH_TERMS_VERSION")
+    @classmethod
+    def validate_terms_version(cls, value: str) -> str:
+        if not value.strip() or len(value.strip()) > 64:
+            raise ValueError("AUTH_TERMS_VERSION 必须为 1 至 64 字符")
+        return value.strip()
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)

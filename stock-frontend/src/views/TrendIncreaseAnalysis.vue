@@ -14,19 +14,31 @@
           @change="fetchData"
         />
 
-        <span class="label field-label">天数范围</span>
-        <el-input-number
-          v-model="queryParams.days"
-          :min="5"
-          :max="60"
-          controls-position="right"
-          class="days-input dash-days-input"
-          @change="fetchData"
-        />
+        <template v-if="activeTab === 'curve'">
+          <span class="label field-label">天数范围</span>
+          <el-input-number
+            v-model="queryParams.days"
+            :min="5"
+            :max="60"
+            controls-position="right"
+            class="days-input dash-days-input"
+            @change="fetchData"
+          />
+        </template>
 
         <el-button type="primary" @click="fetchData" class="refresh-btn" :loading="loading">
           <el-icon><Refresh /></el-icon> 刷新
         </el-button>
+
+        <el-tag
+          v-if="activeTab === 'stats' && fallbackNotice"
+          type="warning"
+          effect="plain"
+          size="small"
+          class="fallback-tag"
+        >
+          {{ fallbackNotice }}
+        </el-tag>
       </div>
     </div>
 
@@ -246,6 +258,9 @@ const handleTabChange = (name) => {
   })
 }
 
+const effectiveStatsDate = ref('')
+const fallbackNotice = ref('')
+
 // ===== 统计表 =====
 const fetchStatsData = async () => {
   loading.value = true
@@ -253,6 +268,13 @@ const fetchStatsData = async () => {
     const res = await getTrendReasonStats(queryParams.value.date)
     if (res.success) {
       dataSource.value = res.data.source || ''
+      const actualDate = res.data.tradeDate || queryParams.value.date
+      effectiveStatsDate.value = actualDate
+      if (res.data.isFallback && actualDate && actualDate !== queryParams.value.date) {
+        fallbackNotice.value = `${queryParams.value.date} 暂无数据，已回退展示 ${actualDate} 统计`
+      } else {
+        fallbackNotice.value = ''
+      }
       statsData.value = (res.data.items || []).map(item => ({
         reason: item.sector_name,
         stockCount: item.stock_count,
@@ -293,7 +315,7 @@ const openDetailsDialog = async (row) => {
   dialogVisible.value = true
   dialogLoading.value = true
   try {
-    const res = await getTrendReasonStockDetails(queryParams.value.date, row._sectorName)
+    const res = await getTrendReasonStockDetails(effectiveStatsDate.value || queryParams.value.date, row._sectorName)
     if (res.success) dialogData.value = res.data || []
   } catch (e) { ElMessage.warning('获取详情失败') }
   finally { dialogLoading.value = false }

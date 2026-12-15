@@ -290,7 +290,7 @@ const routes = [
         path: 'anomaly-workbench',
         name: 'AnomalyWorkbench',
         component: () => import('@/views/AnomalyWorkbench.vue'),
-        meta: { title: '股票异动工作台', icon: 'DataAnalysis', category: '异动' },
+        meta: { title: '实时异动追踪', icon: 'DataAnalysis', category: '异动' },
       },
 
 

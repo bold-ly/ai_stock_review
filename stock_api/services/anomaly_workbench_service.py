@@ -24,7 +24,7 @@ import httpx
 from core.config import settings
 from services.ai_llm_service import ai_llm_service
 from services.stock_workbench_service import stock_workbench_service
-from services.watchlist_service import _to_tx_symbol, watchlist_service
+from services.watchlist_service import _matches_stock_keyword, _to_tx_symbol, watchlist_service
 
 logger = logging.getLogger(__name__)
 
@@ -577,8 +577,7 @@ def _match_overview_filters(
             return False
 
     if keyword:
-        kw = keyword.strip().lower()
-        if kw and kw not in evt["code"].lower() and kw not in evt["name"].lower():
+        if not _matches_stock_keyword(evt.get("code", ""), evt.get("name", ""), keyword):
             return False
 
     pct = float(evt.get("changePct") or 0.0)
@@ -673,10 +672,8 @@ async def get_workbench_overview(
             evt["newsEvidence"] = news_evidence_map[evt["code"]]
         if market and market.upper() in {"SH", "SZ", "BJ"} and evt["market"] != market.upper():
             continue
-        if keyword:
-            kw = keyword.strip().lower()
-            if kw and kw not in evt["code"].lower() and kw not in evt["name"].lower():
-                continue
+        if keyword and not _matches_stock_keyword(evt.get("code", ""), evt.get("name", ""), keyword):
+            continue
         pct_raw = float(evt.get("changePct") or 0.0)
         if quick_filter == "pct_gte_5" and pct_raw < 5.0:
             continue

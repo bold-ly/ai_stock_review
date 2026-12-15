@@ -123,7 +123,7 @@ const menuConfig = [
   {
     id: 'abnormal', label: '异动', icon: 'NavAbnormal', children: [
       { id: 'anomaly-monitor', label: '严重异动监控', path: '/anomaly-monitor', icon: 'Monitor' },
-      { id: 'anomaly-workbench', label: '股票异动工作台', path: '/anomaly-workbench', icon: 'DataAnalysis' },
+      { id: 'anomaly-workbench', label: '实时异动追踪', path: '/anomaly-workbench', icon: 'DataAnalysis' },
     ],
   },
   // { id: 'member-center', label: '会员', path: '/member-center', icon: 'UserFilled' }

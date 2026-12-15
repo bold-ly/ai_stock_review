@@ -3,7 +3,7 @@
     <!-- 顶部工作台工具栏 -->
     <header class="wb-topbar">
       <div class="wb-topbar-left">
-        <h1 class="wb-title">股票异动工作台</h1>
+        <h1 class="wb-title">实时异动追踪</h1>
         <el-tag
           size="small"
           :type="overview.isPlaceholder ? 'info' : 'success'"

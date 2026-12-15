@@ -9,18 +9,19 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from api.dependencies import auth_service, get_current_user
-from core.cache_utils import revoked_session_cache
 from core.config import settings
-from core.security import decode_access_token
+from core.security import decode_access_token, matches_active_session
 
 # 永久公开白名单（精确匹配）
 PUBLIC_EXACT_PATHS = {
     "/",
     "/health",
+    "/api/v1/auth/captcha",
     "/api/v1/auth/login",
     "/api/v1/auth/register",
     "/api/v1/auth/send-sms",
     "/api/v1/auth/login-sms",
+    "/api/v1/auth/reset-password",
     "/api/v1/auth/refresh",
     "/api/v1/auth/member/plans",
 }
@@ -97,23 +98,10 @@ class GlobalAuthMiddleware(BaseHTTPMiddleware):
 
         username = payload.get("sub")
         user = await auth_service.get_current_user(username)
-        if not user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "message": "用户不存在或已被删除", "data": None},
-            )
-
-        token_session_id = payload.get("session_id")
-        if token_session_id and revoked_session_cache.get(token_session_id):
+        if not matches_active_session(payload, user):
             return JSONResponse(
                 status_code=401,
                 content={"success": False, "message": "登录状态已失效，请重新登录", "data": None},
-            )
-        db_session_id = user.get("session_id")
-        if db_session_id and token_session_id != db_session_id:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "message": "您的账号已在其他设备登录，请重新登录", "data": None},
             )
 
         request.state.current_user = user

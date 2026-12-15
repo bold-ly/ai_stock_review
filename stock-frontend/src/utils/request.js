@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 import router from '@/router'
 import { getMockDataForUrl } from '@/utils/previewMockData'
 
-let isRefreshing = false
+let refreshingSignal = null
 let requestsQueue = []
 let sessionController = new AbortController()
 
@@ -158,7 +158,8 @@ service.interceptors.response.use(
           break
         case 401: {
           const isLoginPage = router.currentRoute.value.path === '/login'
-          if (isLoginPage) {
+          const isLoginRequest = /\/api\/v1\/auth\/login(?:-sms)?$/.test(error.config?.url || '')
+          if (isLoginPage || isLoginRequest) {
             return Promise.reject(error)
           }
 
@@ -206,17 +207,21 @@ service.interceptors.response.use(
           })
 
           // ② 如果没有正在进行的刷新，发起一次 refresh 请求
-          if (!isRefreshing) {
-            isRefreshing = true
+          if (refreshingSignal !== sessionController.signal) {
+            const refreshSignal = sessionController.signal
+            refreshingSignal = refreshSignal
             const refreshUrl = buildApiUrl('/api/v1/auth/refresh')
-            axios.post(refreshUrl, { refresh_token: refreshToken })
+            axios.post(refreshUrl, { refresh_token: refreshToken }, { signal: refreshSignal, timeout: 5000 })
               .then(res => {
+                if (refreshSignal.aborted || localStorage.getItem('refresh_token') !== refreshToken) return
                 if (res.data && res.data.success) {
                   const newToken = res.data.data.token.access_token
                   localStorage.setItem('auth_token', newToken)
                   // 同时更新 pinia user store 的响应式 token，避免下次请求还用旧值
                   import('@/stores/user').then(({ useUserStore }) => {
-                    try { useUserStore().setToken(newToken) } catch (_) {}
+                    if (!refreshSignal.aborted && localStorage.getItem('refresh_token') === refreshToken) {
+                      useUserStore().setToken(newToken)
+                    }
                   }).catch(() => {})
                   processQueue(null, newToken)
                 } else {
@@ -224,6 +229,7 @@ service.interceptors.response.use(
                 }
               })
               .catch(err => {
+                if (refreshSignal.aborted || localStorage.getItem('refresh_token') !== refreshToken) return
                 processQueue(err, null)
                 localStorage.removeItem('auth_token')
                 localStorage.removeItem('refresh_token')
@@ -232,7 +238,7 @@ service.interceptors.response.use(
                 if (!silent) ElMessage.error('登录已过期，请重新登录')
               })
               .finally(() => {
-                isRefreshing = false
+                if (refreshingSignal === refreshSignal) refreshingSignal = null
               })
           }
 

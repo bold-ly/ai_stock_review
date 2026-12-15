@@ -6,15 +6,6 @@
         <a href="javascript:void(0)" class="stock-code stock-link" @click.prevent.stop="handleOpenDiagnosis" style="cursor: pointer;">{{ card.code }}</a>
       </div>
       <div class="header-actions">
-        <el-button
-          link
-          type="primary"
-          size="small"
-          class="wb-jump-btn"
-          @click.stop="goWorkbench"
-        >
-          工作台
-        </el-button>
         <el-tag
           class="status-tag"
           :class="statusClass"
@@ -67,11 +58,9 @@
 
 <script setup>
 import { computed, inject } from 'vue'
-import { useRouter } from 'vue-router'
 import { normalizeStockCode } from '@/utils/stockUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
-const router = useRouter()
 
 const props = defineProps({
   card: {
@@ -88,11 +77,6 @@ function handleOpenDiagnosis() {
   if (code && typeof openStockDiagnosis === 'function') {
     openStockDiagnosis(code, props.card.name)
   }
-}
-
-function goWorkbench() {
-  const code = normalizeStockCode(props.card.code)
-  router.push({ path: '/anomaly-workbench', query: code ? { code } : {} })
 }
 
 const benchmarkLabel = computed(() => {

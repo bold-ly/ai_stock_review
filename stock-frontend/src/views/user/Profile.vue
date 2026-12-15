@@ -60,8 +60,9 @@
                 <el-form-item label="昵称" prop="nickname">
                   <el-input v-model="basicForm.nickname" placeholder="请输入昵称" maxlength="20" />
                 </el-form-item>
-                <el-form-item label="手机号" prop="phone">
-                  <el-input v-model="basicForm.phone" placeholder="请输入手机号" maxlength="11" />
+                <el-form-item label="手机号">
+                  <span>{{ localUserInfo.phone || '未绑定' }}</span>
+                  <el-button link type="primary" @click="openPhoneDialog">{{ localUserInfo.phone ? '换绑手机号' : '绑定手机号' }}</el-button>
                 </el-form-item>
                 <el-form-item label="邮箱" prop="email">
                   <el-input v-model="basicForm.email" placeholder="请输入邮箱" />
@@ -127,6 +128,33 @@
       </el-col>
     </el-row>
   </div>
+    <el-dialog v-model="phoneDialog" title="绑定手机号" width="min(440px, calc(100vw - 24px))" append-to-body>
+      <el-form label-position="top" @submit.prevent="submitPhone">
+        <el-form-item label="新手机号">
+          <el-input v-model.trim="phoneForm.phone" aria-label="新手机号" maxlength="11" inputmode="tel" />
+        </el-form-item>
+        <el-form-item label="图形验证码">
+          <div class="phone-verification">
+            <el-input v-model.trim="phoneForm.captcha" aria-label="图形验证码" maxlength="6" />
+            <el-button aria-label="刷新图形验证码" @click="refreshPhoneCaptcha">
+              <img v-if="phoneCaptcha?.image" :src="phoneCaptcha.image" alt="图形验证码" />
+              <span v-else>获取图形验证码</span>
+            </el-button>
+          </div>
+        </el-form-item>
+        <el-form-item label="短信验证码">
+          <div class="phone-verification">
+            <el-input v-model.trim="phoneForm.code" aria-label="短信验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+            <el-button :loading="phoneSending" :disabled="!validPhone || !phoneForm.captcha || !phoneCaptcha || remaining(phoneForm.phone) > 0" @click="sendPhoneCode">
+              {{ remaining(phoneForm.phone) ? remaining(phoneForm.phone) + 's 后重发' : '获取验证码' }}
+            </el-button>
+          </div>
+        </el-form-item>
+        <el-button type="primary" native-type="submit" :loading="phoneSaving" :disabled="!validPhone || !/^\d{6}$/.test(phoneForm.code)">
+          确认绑定
+        </el-button>
+      </el-form>
+    </el-dialog>
 </template>
 
 <script setup>
@@ -135,7 +163,9 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Camera, Star } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
-import { updateUserInfo, updatePassword, uploadAvatar } from '@/api/auth'
+import { updateUserInfo, updatePassword, uploadAvatar, getCaptcha, sendSms, bindPhone } from '@/api/auth'
+
+import { useSmsCooldown } from '@/composables/useSmsCooldown'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -164,17 +194,76 @@ const basicFormRef = ref(null)
 const basicLoading = ref(false)
 const basicForm = ref({
   nickname: '',
-  phone: '',
   email: ''
 })
 
 const basicRules = {
-  phone: [
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号码', trigger: 'blur' }
-  ],
   email: [
     { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
   ]
+}
+
+const phoneDialog = ref(false)
+const phoneForm = ref({ phone: '', captcha: '', code: '' })
+const phoneCaptcha = ref(null)
+const phoneSending = ref(false)
+const phoneSaving = ref(false)
+const validPhone = computed(() => /^1[3-9]\d{9}$/.test(phoneForm.value.phone))
+const { remaining, start: startCooldown } = useSmsCooldown()
+let captchaRequest = 0
+
+async function refreshPhoneCaptcha() {
+  const request = ++captchaRequest
+  phoneCaptcha.value = null
+  phoneForm.value.captcha = ''
+  try {
+    const result = await getCaptcha()
+    if (request === captchaRequest && result.success) phoneCaptcha.value = result.data
+  } catch {
+    ElMessage.warning('获取图形验证码失败，请重试')
+  }
+}
+
+function openPhoneDialog() {
+  phoneForm.value = { phone: '', captcha: '', code: '' }
+  phoneDialog.value = true
+  refreshPhoneCaptcha()
+}
+
+async function sendPhoneCode() {
+  const { phone, captcha } = phoneForm.value
+  if (!validPhone.value || !captcha || !phoneCaptcha.value || remaining(phone) || phoneSending.value) return
+  phoneSending.value = true
+  try {
+    const result = await sendSms({ phone, purpose: 'bind_phone', captcha_id: phoneCaptcha.value.captcha_id, captcha_code: captcha })
+    if (!result.success) return
+    startCooldown(phone)
+    ElMessage.success('验证码已发送')
+  } catch (error) {
+    const message = error.response?.data?.message || '短信发送失败'
+    if (message.includes('频繁')) startCooldown(phone)
+    if (!error?._handled) ElMessage.error(message)
+  } finally {
+    phoneSending.value = false
+    if (phoneDialog.value) refreshPhoneCaptcha()
+  }
+}
+
+async function submitPhone() {
+  if (!validPhone.value || !/^\d{6}$/.test(phoneForm.value.code) || phoneSaving.value) return
+  phoneSaving.value = true
+  try {
+    const result = await bindPhone({ phone: phoneForm.value.phone, sms_code: phoneForm.value.code })
+    if (!result.success) return
+    localUserInfo.value = { ...result.data }
+    userStore.setUserInfo(result.data)
+    phoneDialog.value = false
+    ElMessage.success('手机号已更新')
+  } catch (error) {
+    if (!error?._handled) ElMessage.error(error.response?.data?.message || '手机号绑定失败')
+  } finally {
+    phoneSaving.value = false
+  }
 }
 
 // === 密码表单 ===
@@ -214,7 +303,6 @@ onMounted(() => {
     localUserInfo.value = { ...userStore.userInfo }
     basicForm.value = {
       nickname: userStore.userInfo.nickname || '',
-      phone: userStore.userInfo.phone || '',
       email: userStore.userInfo.email || ''
     }
   }
@@ -274,11 +362,7 @@ const submitBasicInfo = async () => {
           ElMessage.error(res.message || '更新失败')
         }
       } catch (error) {
-        console.warn('后端更新资料接口待完善昵称字段', error)
-        // 模拟成功
-        localUserInfo.value = { ...localUserInfo.value, ...basicForm.value }
-        userStore.setUserInfo({ ...userStore.userInfo, ...basicForm.value })
-        ElMessage.success('资料已更新 (前端模拟)')
+        if (!error?._handled) ElMessage.error(error.response?.data?.message || '资料更新失败')
       } finally {
         basicLoading.value = false
       }
@@ -299,7 +383,7 @@ const submitPassword = async () => {
         })
         if (res.success) {
           ElMessage.success('密码修改成功，请重新登录')
-          userStore.logout()
+          userStore.logout({ revoke: false })
           router.push('/login')
         } else {
           ElMessage.error(res.message || '密码修改失败')
@@ -422,5 +506,13 @@ const submitPassword = async () => {
   .profile-container {
     padding: 12px;
   }
+}
+.phone-verification {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+
+  .el-input { min-width: 0; }
+  img { height: 24px; }
 }
 </style>

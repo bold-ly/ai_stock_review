@@ -58,3 +58,12 @@ def decode_access_token(token: str) -> Optional[dict]:
     if payload and payload.get("type", "access") == "access":
         return payload
     return None
+
+def matches_active_session(payload: dict, user: dict | None) -> bool:
+    """空会话及旧版无会话令牌均不可通过校验。"""
+    return bool(
+        user
+        and user.get("is_active", True)
+        and payload.get("session_id")
+        and payload["session_id"] == user.get("session_id")
+    )

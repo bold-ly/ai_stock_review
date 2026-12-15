@@ -12,7 +12,7 @@ import uuid
 from typing import Optional, Set
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, Query, status
 from api.dependencies import auth_service, get_current_admin_user
-from core.security import decode_access_token
+from core.security import decode_access_token, matches_active_session
 from core.websocket_manager import ws_manager
 
 logger = logging.getLogger(__name__)
@@ -60,14 +60,8 @@ async def market_websocket_endpoint(
         return
 
     user = await auth_service.get_current_user(username)
-    if not user:
-        await _reject_websocket(websocket, "用户不存在或已被删除")
-        return
-
-    token_session_id = payload.get("session_id")
-    db_session_id = user.get("session_id")
-    if db_session_id and token_session_id != db_session_id:
-        await _reject_websocket(websocket, "您的账号已在其他设备登录")
+    if not matches_active_session(payload, user):
+        await _reject_websocket(websocket, "登录状态已失效，请重新登录")
         return
 
     assigned_client_id = client_id or f"user_{user.get('id', uuid.uuid4().hex[:8])}"
