@@ -11,11 +11,15 @@ import io
 import logging
 import os
 import sys
+import re
+from threading import Lock
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
 
-import akshare as ak
+from akshare.fund.fund_etf_sina import hk_js_decode
+import py_mini_racer
 import httpx
 import pandas as pd
 
@@ -67,6 +71,28 @@ ROUND2_START = "2026-07-01"
 SPLIT_JUMP_THRESHOLD = 0.50
 
 
+_sina_decode_lock = Lock()
+
+
+def _decode_sina_daily(payload: str) -> list:
+    with _sina_decode_lock:
+        decoder = py_mini_racer.MiniRacer()
+        decoder.eval(hk_js_decode)
+        return decoder.call("d", payload)
+
+
+async def fetch_sina_daily_rows(symbol: str) -> list:
+    """Bound HTTP independently and serialize actual native decoder work."""
+    url = f"https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
+    async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
+        resp = await client.get(url)
+        resp.raise_for_status()
+    match = re.search(r'=\s*"([A-Za-z0-9+/=]+)"\s*;', resp.text)
+    if match is None:
+        raise ValueError("新浪日线响应无有效数据")
+    return await asyncio.to_thread(_decode_sina_daily, match[1])
+
+
 def _parse_num(val: Any, default: float = 0.0) -> float:
     """安全解析带千分位逗号的数字字符串（如 '41,260,000,000'）"""
     if val is None:
@@ -82,20 +108,34 @@ def _parse_num(val: Any, default: float = 0.0) -> float:
         return default
 
 
-def _compute_net_inflow_yi(shares: float, prev_shares: Optional[float], nav: float) -> float:
-    """
-    计算单只 ETF 当日申赎净流入（亿元）：
-    (当日份额 - 前一日份额) * 当日单位净值 / 1e8
-    若份额单日突变超过 50%（通常为基金拆分/折算），过滤为 0 保证数据真实性。
-    """
-    if prev_shares is None or prev_shares <= 0 or shares <= 0 or nav <= 0:
-        return 0.0
-    if abs(shares - prev_shares) / prev_shares > SPLIT_JUMP_THRESHOLD:
-        logger.warning(
-            f"[NationalTeam] 检测到异常份额跳变 ({prev_shares:.0f} -> {shares:.0f})，已过滤当日净流入为 0"
-        )
-        return 0.0
-    return round((shares - prev_shares) * nav / 1e8, 4)
+def _build_flow_row(
+    trade_date: str, code: str, shares: float, previous_shares: Optional[float],
+    nav: Optional[float], split_factor: Optional[float] = None,
+) -> Dict[str, Any]:
+    """A verified factor converts the previous day's units to the current basis."""
+    if nav is not None and nav <= 0:
+        nav = None
+    delta = None
+    if previous_shares is None or previous_shares <= 0:
+        status = "missing_previous_shares"
+    elif split_factor is None and abs(shares - previous_shares) / previous_shares > SPLIT_JUMP_THRESHOLD:
+        status = "needs_review"
+    else:
+        delta = round(shares - previous_shares * (split_factor if split_factor is not None else 1), 2)
+        status = "verified" if nav is not None else "missing_nav"
+    meta = ETF_BASKET[code]
+    return {
+        "trade_date": trade_date,
+        "etf_code": code,
+        "etf_name": meta["name"],
+        "category": meta["category"],
+        "exchange": meta["exchange"],
+        "shares": shares,
+        "nav": nav,
+        "share_delta": delta,
+        "net_inflow": round(delta * nav / 1e8, 4) if status == "verified" else None,
+        "flow_status": status,
+    }
 
 
 class NationalTeamService:
@@ -103,6 +143,8 @@ class NationalTeamService:
 
     def __init__(self):
         self._sync_running = False
+        self._latest_lock = asyncio.Lock()
+        self._nav_slots = asyncio.Semaphore(3)
 
     @property
     def db(self):
@@ -114,84 +156,104 @@ class NationalTeamService:
 
     # ── 外部采集封装（严格异步非阻塞）─────────────────────────
 
-    async def _fetch_sse_scale_day(self, trade_date_yyyymmdd: str) -> Dict[str, float]:
-        """拉取指定日期上交所全部 ETF 份额，筛选目标篮子"""
-        try:
-            df = await asyncio.wait_for(
-                asyncio.to_thread(ak.fund_etf_scale_sse, date=trade_date_yyyymmdd),
-                timeout=15.0,
-            )
-            if df is None or df.empty:
-                return {}
-            res: Dict[str, float] = {}
-            for _, row in df.iterrows():
-                code = str(row.get("基金代码", "")).strip()
-                if code in ETF_BASKET and ETF_BASKET[code]["exchange"] == "SSE":
-                    shares = _parse_num(row.get("基金份额"))
-                    if shares > 0:
-                        res[code] = shares
-            return res
-        except Exception as e:
-            logger.debug(f"[NationalTeam] SSE {trade_date_yyyymmdd} 无数据或拉取失败: {e}")
-            return {}
-
-    async def _fetch_szse_latest(self) -> Dict[str, Tuple[float, float]]:
-        """拉取深交所最新交易日 ETF 份额与净值 {code: (shares, nav)}"""
-        url = "https://fund.szse.cn/api/report/ShowReport"
-        params = {"SHOWTYPE": "xlsx", "CATALOGID": "1000_lf", "TABKEY": "tab1"}
-        headers = {
-            "Referer": "https://fund.szse.cn/marketdata/fundslist/index.html",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    async def _fetch_sse_scale_day(self, trade_date: str) -> Dict[str, float]:
+        requested = date.fromisoformat(trade_date).isoformat()
+        params = {
+            "isPagination": "true", "pageHelp.pageSize": "10000",
+            "pageHelp.pageNo": "1", "pageHelp.beginPage": "1",
+            "pageHelp.cacheSize": "1", "pageHelp.endPage": "1",
+            "sqlId": "COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L",
+            "STAT_DATE": requested,
         }
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.get(url, params=params, headers=headers)
-                resp.raise_for_status()
-            df = await asyncio.to_thread(
-                pd.read_excel, io.BytesIO(resp.content), engine="openpyxl", dtype={"基金代码": str}
-            )
-            if df is None or df.empty:
-                return {}
-            res: Dict[str, Tuple[float, float]] = {}
-            for _, row in df.iterrows():
-                code = str(row.get("基金代码", "")).strip()
-                if code in ETF_BASKET and ETF_BASKET[code]["exchange"] == "SZSE":
-                    shares = _parse_num(row.get("当前规模(份)") or row.get("基金份额"))
-                    nav = _parse_num(row.get("净值"))
-                    if shares > 0:
-                        res[code] = (shares, nav)
-            return res
-        except Exception as e:
-            logger.warning(f"[NationalTeam] 深交所 ETF 份额拉取失败: {e}")
+            async with httpx.AsyncClient(timeout=8, trust_env=False) as client:
+                r = await client.get("https://query.sse.com.cn/commonQuery.do", params=params,
+                                     headers={"Referer": "https://www.sse.com.cn/", "User-Agent": "Mozilla/5.0"})
+                r.raise_for_status()
+            shares_by_code = {}
+            for row in r.json().get("result") or []:
+                code = str(row.get("SEC_CODE", "")).strip()
+                if ETF_BASKET.get(code, {}).get("exchange") != "SSE" or str(row.get("STAT_DATE"))[:10] != requested:
+                    continue
+                shares = _parse_num(row.get("TOT_VOL")) * 10000
+                if shares > 0:
+                    shares_by_code[code] = shares
+            return shares_by_code
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("[NationalTeam] SSE %s 份额读取失败 (%s)", requested, type(exc).__name__)
             return {}
 
-    async def _fetch_etf_nav_history(self, code: str, start_yyyymmdd: str, end_yyyymmdd: str) -> Dict[str, float]:
-        """拉取单只 ETF 区间每日单位净值 {YYYY-MM-DD: nav}"""
+    async def _fetch_szse_scale(self, start: str, end: str) -> Dict[str, Dict[str, float]]:
+        """Use the dated daily size report. The fund-list workbook has no data date."""
+        url = "https://www.szse.cn/api/report/ShowReport"
+        params = {"SHOWTYPE": "xlsx", "CATALOGID": "scsj_fund_jjgm", "TABKEY": "tab1",
+                  "txtStart": start, "txtEnd": end, "jjlb": "ETF"}
+        headers = {"Referer": "https://www.szse.cn/market/fund/volume/etf/index.html", "User-Agent": "Mozilla/5.0"}
         try:
-            df = await asyncio.wait_for(
-                asyncio.to_thread(
-                    ak.fund_etf_fund_info_em,
-                    fund=code,
-                    start_date=start_yyyymmdd,
-                    end_date=end_yyyymmdd,
-                ),
-                timeout=15.0,
-            )
-            if df is None or df.empty:
-                return {}
-            res: Dict[str, float] = {}
-            for _, row in df.iterrows():
-                d_str = str(row.get("净值日期", "")).strip()[:10]
-                try:
-                    nav = float(row.get("单位净值") or 0)
-                    if d_str and nav > 0:
-                        res[d_str] = nav
-                except (ValueError, TypeError):
-                    pass
-            return res
-        except Exception as e:
-            logger.warning(f"[NationalTeam] 拉取 {code} 净值失败: {e}")
+            async with httpx.AsyncClient(timeout=12, trust_env=False) as client:
+                response = await client.get(url, params=params, headers=headers)
+                response.raise_for_status()
+            frame = await asyncio.to_thread(pd.read_excel, io.BytesIO(response.content), engine="openpyxl", dtype=str)
+            by_date = defaultdict(dict)
+            for row in frame.to_dict("records"):
+                code = str(row.get("基金代码", "")).strip()
+                day = str(row.get("日期", ""))[:10]
+                if ETF_BASKET.get(code, {}).get("exchange") != "SZSE" or not start <= day <= end:
+                    continue
+                shares = _parse_num(row.get("基金规模(份)"))
+                if shares > 0:
+                    by_date[day][code] = shares
+            return dict(by_date)
+        except Exception as exc:
+            logger.warning("[NationalTeam] SZSE %s 至 %s 份额读取失败 (%s)", start, end, type(exc).__name__)
             return {}
+
+    async def _fetch_etf_nav_history(self, code: str, start: str, end: str) -> Dict[str, float]:
+        url = "https://api.fund.eastmoney.com/f10/lsjz"
+        headers = {"User-Agent": "Mozilla/5.0", "Referer": f"https://fundf10.eastmoney.com/jjjz_{code}.html"}
+        try:
+            async with self._nav_slots, httpx.AsyncClient(timeout=8, trust_env=False) as client:
+                async with asyncio.timeout(25):
+                    params = {"fundCode": code, "startDate": start, "endDate": end, "pageSize": 100}
+                    navs = {}
+                    page = 1
+                    while True:
+                        response = await client.get(url, headers=headers, params={**params, "pageIndex": page})
+                        response.raise_for_status()
+                        payload = response.json()
+                        rows = (payload.get("Data") or {}).get("LSJZList") or []
+                        for row in rows:
+                            nav = _parse_num(row.get("DWJZ"))
+                            day = str(row.get("FSRQ", ""))[:10]
+                            if nav > 0 and start <= day <= end:
+                                navs[day] = nav
+                        if not rows or page * 100 >= int(payload.get("TotalCount") or 0):
+                            return navs
+                        page += 1
+        except (httpx.HTTPError, TimeoutError, ValueError, TypeError) as exc:
+            logger.warning("[NationalTeam] %s 净值读取失败 (%s)", code, type(exc).__name__)
+            return {}
+
+    async def _save_scale(self, scales: Dict[str, Dict[str, float]]) -> int:
+        """Commit sessions in order so the next session can read its exact predecessor."""
+        if not scales:
+            return 0
+        days = sorted(scales)
+        codes = sorted({code for day in days for code in scales[day]})
+        values = await asyncio.gather(*(self._fetch_etf_nav_history(code, days[0], days[-1]) for code in codes))
+        navs = dict(zip(codes, values))
+        saved = 0
+        for day in days:
+            previous = await self.db.get_etf_previous_session_shares(day)
+            rows = [_build_flow_row(day, code, shares, previous.get(code), navs[code].get(day))
+                    for code, shares in scales[day].items()]
+            written = await self.db.save_etf_daily_flows(rows)
+            if written != len(rows):
+                raise RuntimeError(f"ETF {day} 份额提交失败")
+            saved += written
+        if saved:
+            dashboard_cache.clear()
+        return saved
 
     async def ensure_sh_index_history(
         self,
@@ -206,16 +268,14 @@ class NationalTeamService:
         if not is_full_backfill and max_existing_date >= expected_date:
             return 0
         try:
-            df = await asyncio.wait_for(
-                asyncio.to_thread(ak.stock_zh_index_daily, symbol="sh000001"),
-                timeout=20.0,
-            )
-            if df is None or df.empty:
-                return 0
+            daily = await fetch_sina_daily_rows("sh000001")
             items = []
-            for _, row in df.iterrows():
+            for row in daily:
                 d_str = str(row.get("date", ""))[:10]
-                if not d_str or d_str < start_date:
+                if not d_str or not start_date <= d_str <= expected_date or date.fromisoformat(d_str).weekday() >= 5:
+                    continue
+                close = _parse_num(row.get("close"))
+                if close <= 0:
                     continue
                 # 增量日更时仅写入缺失的新日期，避免覆盖 sh_index_service 写入的涨跌幅/成交额等字段
                 if not is_full_backfill and d_str <= max_existing_date:
@@ -225,7 +285,7 @@ class NationalTeamService:
                     "open_price": _parse_num(row.get("open")),
                     "high_price": _parse_num(row.get("high")),
                     "low_price": _parse_num(row.get("low")),
-                    "close_price": _parse_num(row.get("close")),
+                    "close_price": close,
                     "volume": int(_parse_num(row.get("volume"))),
                 })
             if not items:
@@ -238,236 +298,62 @@ class NationalTeamService:
             return 0
 
     async def sync_latest_day(self) -> Dict[str, Any]:
-        """同步最近交易日（SSE + SZSE）ETF 份额与净流入，并联动增量同步上证日 K 线"""
-        today = date.today()
-        # 向前探测最近 5 天内有上交所数据的交易日
-        target_date_str = ""
-        sse_shares: Dict[str, float] = {}
-        for offset in range(6):
-            d = today - timedelta(days=offset)
-            if d.weekday() >= 5:
-                continue
-            d_compact = d.strftime("%Y%m%d")
-            sse_shares = await self._fetch_sse_scale_day(d_compact)
-            if sse_shares:
-                target_date_str = d.strftime("%Y-%m-%d")
-                break
+        """Refresh both exchanges only on dates explicitly present in their reports."""
+        async with self._latest_lock:
+            today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+            target = None
+            sse_shares = {}
+            for offset in range(7):
+                day = today - timedelta(days=offset)
+                if day.weekday() < 5:
+                    sse_shares = await self._fetch_sse_scale_day(day.isoformat())
+                    if sse_shares:
+                        target = day
+                        break
+            if target is None:
+                return {"success": False, "message": "未获取到近期交易所 ETF 份额数据", "saved": 0}
 
-        if not target_date_str:
-            return {"success": False, "message": "未获取到近期交易所 ETF 份额数据", "saved": 0}
-
-        sh_saved = await self.ensure_sh_index_history(ROUND1_START, target_date=target_date_str)
-
-        target_d = datetime.strptime(target_date_str, "%Y-%m-%d").date()
-
-        # 检查最近 7 天内是否有遗漏的上交所交易日（例如某天盘后服务未开机导致漏采），按时间正序补齐
-        existing_sse_dates = await self.db.get_etf_existing_dates("SSE")
-        missed_dates: List[date] = []
-        for offset in range(1, 8):
-            cand_d = target_d - timedelta(days=offset)
-            if cand_d.weekday() >= 5:
-                continue
-            cand_str = cand_d.strftime("%Y-%m-%d")
-            if cand_str not in existing_sse_dates:
-                missed_dates.append(cand_d)
-        missed_dates.sort()  # 从旧到新依次入库，确保前一日份额连续
-
-        missed_saved = 0
-        if missed_dates:
-            missed_sse_list = await asyncio.gather(
-                *[self._fetch_sse_scale_day(d.strftime("%Y%m%d")) for d in missed_dates],
-                return_exceptions=True,
-            )
-            valid_missed = [
-                (d.strftime("%Y-%m-%d"), res)
-                for d, res in zip(missed_dates, missed_sse_list)
-                if not isinstance(res, Exception) and res
-            ]
-            if valid_missed:
-                nav_start = (missed_dates[0] - timedelta(days=10)).strftime("%Y%m%d")
-                nav_end = today.strftime("%Y%m%d")
-                missed_codes = sorted({c for _, m in valid_missed for c in m.keys()})
-                missed_nav_list = await asyncio.gather(
-                    *[self._fetch_etf_nav_history(c, nav_start, nav_end) for c in missed_codes],
-                    return_exceptions=True,
-                )
-                missed_nav_map = {
-                    c: (r if not isinstance(r, Exception) else {})
-                    for c, r in zip(missed_codes, missed_nav_list)
-                }
-                for m_date_str, m_sse in valid_missed:
-                    m_prev = await self.db.get_latest_etf_shares_before(m_date_str, max_gap_days=15)
-                    m_rows = []
-                    for c, sh in m_sse.items():
-                        nav_d = missed_nav_map.get(c) or {}
-                        nav_v = nav_d.get(m_date_str) or (list(nav_d.values())[-1] if nav_d else 1.0)
-                        meta = ETF_BASKET[c]
-                        m_rows.append({
-                            "trade_date": m_date_str,
-                            "etf_code": c,
-                            "etf_name": meta["name"],
-                            "category": meta["category"],
-                            "exchange": "SSE",
-                            "shares": sh,
-                            "nav": nav_v,
-                            "net_inflow": _compute_net_inflow_yi(sh, m_prev.get(c), nav_v),
-                        })
-                    missed_saved += await self.db.save_etf_daily_flows(m_rows)
-
-        prev_shares_map = await self.db.get_latest_etf_shares_before(target_date_str, max_gap_days=15)
-
-        # 若最近15天内没有前一日上交所基准份额（例如回溯尚停在早年），先补拉紧邻前一交易日确保最新日净流入立即可用
-        has_sse_prev = any(c in prev_shares_map for c in sse_shares)
-        if not has_sse_prev:
-            for offset in range(1, 10):
-                prev_d = target_d - timedelta(days=offset)
-                if prev_d.weekday() >= 5:
-                    continue
-                prev_sse = await self._fetch_sse_scale_day(prev_d.strftime("%Y%m%d"))
-                if prev_sse:
-                    prev_shares_map.update(prev_sse)
-                    break
-
-        start_nav = (target_d - timedelta(days=10)).strftime("%Y%m%d")
-        end_nav = today.strftime("%Y%m%d")
-
-        sse_codes = list(sse_shares.keys())
-        szse_task = self._fetch_szse_latest()
-        nav_tasks = [self._fetch_etf_nav_history(c, start_nav, end_nav) for c in sse_codes]
-
-        results = await asyncio.gather(szse_task, *nav_tasks, return_exceptions=True)
-        szse_map = results[0] if not isinstance(results[0], Exception) else {}
-        nav_maps = results[1:]
-
-        rows_to_save: List[Dict[str, Any]] = []
-        for idx, code in enumerate(sse_codes):
-            nav_dict = nav_maps[idx] if not isinstance(nav_maps[idx], Exception) else {}
-            nav = nav_dict.get(target_date_str) or (list(nav_dict.values())[-1] if nav_dict else 1.0)
-            shares = sse_shares[code]
-            net_inflow = _compute_net_inflow_yi(shares, prev_shares_map.get(code), nav)
-            meta = ETF_BASKET[code]
-            rows_to_save.append({
-                "trade_date": target_date_str,
-                "etf_code": code,
-                "etf_name": meta["name"],
-                "category": meta["category"],
-                "exchange": "SSE",
-                "shares": shares,
-                "nav": nav,
-                "net_inflow": net_inflow,
-            })
-
-        for code, (shares, nav) in szse_map.items():
-            meta = ETF_BASKET[code]
-            net_inflow = _compute_net_inflow_yi(shares, prev_shares_map.get(code), nav or 1.0)
-            rows_to_save.append({
-                "trade_date": target_date_str,
-                "etf_code": code,
-                "etf_name": meta["name"],
-                "category": meta["category"],
-                "exchange": "SZSE",
-                "shares": shares,
-                "nav": nav,
-                "net_inflow": net_inflow,
-            })
-
-        saved = await self.db.save_etf_daily_flows(rows_to_save)
-        dashboard_cache.clear()
-        return {
-            "success": True,
-            "tradeDate": target_date_str,
-            "saved": saved + missed_saved,
-            "shIndexSaved": sh_saved,
-        }
+            sh_saved = await self.ensure_sh_index_history(ROUND1_START, target_date=target.isoformat())
+            start = (target - timedelta(days=7)).isoformat()
+            sessions = await self.db.get_sh_index_close_map(start_date=start)
+            # Retry recent NAV gaps and partial share snapshots for either exchange.
+            scales = await self._fetch_szse_scale(start, target.isoformat())
+            days = sorted(day for day in sessions if start <= day < target.isoformat()
+                          and date.fromisoformat(day).weekday() < 5)
+            for offset in range(0, len(days), 3):
+                batch = days[offset:offset + 3]
+                results = await asyncio.gather(*(self._fetch_sse_scale_day(day) for day in batch))
+                for day, shares in zip(batch, results):
+                    if shares:
+                        scales.setdefault(day, {}).update(shares)
+            scales.setdefault(target.isoformat(), {}).update(sse_shares)
+            saved = await self._save_scale(scales)
+            return {"success": True, "tradeDate": target.isoformat(), "saved": saved, "shIndexSaved": sh_saved}
 
     async def backfill_history(self, start_date: str = ROUND1_START) -> Dict[str, Any]:
-        """后台分批回溯 2022-01-01 至今的上交所 ETF 历史份额与净流入（支持断点续传）"""
+        """Backfill missing SSE sessions in bounded batches using the index calendar."""
         if self._sync_running:
             return {"success": False, "message": "回溯任务已在运行中"}
-
         self._sync_running = True
         try:
-            await self.ensure_sh_index_history(start_date)
-            start_d = datetime.strptime(start_date, "%Y-%m-%d").date()
-            end_d = date.today()
-            existing_dates = await self.db.get_etf_existing_dates("SSE")
-
-            # 生成待拉取的工作日列表
-            work_dates: List[date] = []
-            cur = start_d
-            while cur <= end_d:
-                if cur.weekday() < 5 and cur.strftime("%Y-%m-%d") not in existing_dates:
-                    work_dates.append(cur)
-                cur += timedelta(days=1)
-
-            if not work_dates:
-                await self.sync_latest_day()
-                return {"success": True, "message": "历史数据已是最新", "days": 0}
-
-            logger.info(f"[NationalTeam] 开始回溯上交所 ETF 历史份额，待处理 {len(work_dates)} 个工作日...")
-
-            # 1. 先并发拉取全部上交所 ETF 历史净值
-            sse_codes = [c for c, m in ETF_BASKET.items() if m["exchange"] == "SSE"]
-            nav_results = await asyncio.gather(
-                *[
-                    self._fetch_etf_nav_history(c, start_d.strftime("%Y%m%d"), end_d.strftime("%Y%m%d"))
-                    for c in sse_codes
-                ],
-                return_exceptions=True,
-            )
-            nav_by_code: Dict[str, Dict[str, float]] = {}
-            for code, res in zip(sse_codes, nav_results):
-                nav_by_code[code] = res if not isinstance(res, Exception) else {}
-
-            # 2. 限流分批拉取每日上交所份额（Semaphore(3) + 0.15s 间隔）
-            sem = asyncio.Semaphore(3)
-
-            async def _fetch_with_sem(d: date):
-                async with sem:
-                    data = await self._fetch_sse_scale_day(d.strftime("%Y%m%d"))
-                    await asyncio.sleep(0.15)
-                    return d.strftime("%Y-%m-%d"), data
-
-            prev_shares = await self.db.get_latest_etf_shares_before(work_dates[0].strftime("%Y-%m-%d"))
-            total_saved = 0
-
-            # 每 30 天为一批有序落库，便于准确计算每日份额差分
-            for i in range(0, len(work_dates), 30):
-                batch_dates = work_dates[i:i + 30]
-                batch_res = await asyncio.gather(*[_fetch_with_sem(d) for d in batch_dates])
-                batch_res.sort(key=lambda x: x[0])
-
-                batch_rows: List[Dict[str, Any]] = []
-                for d_str, shares_map in batch_res:
-                    if not shares_map:
-                        continue
-                    for code, shares in shares_map.items():
-                        meta = ETF_BASKET[code]
-                        nav = nav_by_code.get(code, {}).get(d_str, 1.0)
-                        net_inflow = _compute_net_inflow_yi(shares, prev_shares.get(code), nav)
-                        prev_shares[code] = shares
-                        batch_rows.append({
-                            "trade_date": d_str,
-                            "etf_code": code,
-                            "etf_name": meta["name"],
-                            "category": meta["category"],
-                            "exchange": "SSE",
-                            "shares": shares,
-                            "nav": nav,
-                            "net_inflow": net_inflow,
-                        })
-
-                if batch_rows:
-                    total_saved += await self.db.save_etf_daily_flows(batch_rows)
-
+            async with self._latest_lock:
+                await self.ensure_sh_index_history(start_date)
+                sessions = await self.db.get_sh_index_close_map(start_date=start_date)
+                existing = await self.db.get_etf_existing_dates("SSE")
+                days = sorted(day for day in sessions.keys() - existing if date.fromisoformat(day).weekday() < 5)
+                saved = 0
+                for offset in range(0, len(days), 15):
+                    scales = {}
+                    batch = days[offset:offset + 15]
+                    for page in range(0, len(batch), 3):
+                        group = batch[page:page + 3]
+                        result = await asyncio.gather(*(self._fetch_sse_scale_day(day) for day in group))
+                        scales.update({day: shares for day, shares in zip(group, result) if shares})
+                    saved += await self._save_scale(scales)
             await self.sync_latest_day()
-            dashboard_cache.clear()
-            logger.info(f"[NationalTeam] 历史回溯完成，共写入 {total_saved} 条记录")
-            return {"success": True, "message": f"回溯完成，写入 {total_saved} 条记录", "saved": total_saved}
+            return {"success": True, "days": len(days), "saved": saved}
         finally:
             self._sync_running = False
-
-    # ── 聚合查询接口（带 60s 内存缓存）────────────────────────
 
     def _period_range(self, period: str) -> Tuple[Optional[str], Optional[str]]:
         if period == "round1":
@@ -487,7 +373,7 @@ class NationalTeamService:
             self.db.get_sh_index_close_map(start_date=ROUND1_START),
         )
 
-        if not flows:
+        if not any(r["netInflow"] is not None for r in flows):
             empty_res = {
                 "hasData": False,
                 "syncInProgress": self._sync_running,
@@ -513,6 +399,8 @@ class NationalTeamService:
         for row in flows:
             d = row["tradeDate"]
             val = row["netInflow"]
+            if val is None:
+                continue
             daily_total[d] += val
             if d >= ROUND2_START:
                 r2_by_cat[row["category"]] += val
@@ -550,11 +438,11 @@ class NationalTeamService:
         latest_date = sorted_dates[-1]
         latest_sh = round(sh_map.get(latest_date, 0))
         szse_dates = [
-            str(r.get("trade_date") or "")[:10]
+            r["tradeDate"]
             for r in flows
-            if r.get("exchange") == "SZSE" and r.get("trade_date")
+            if r.get("exchange") == "SZSE" and r.get("tradeDate")
         ]
-        szse_start_date = min(szse_dates) if szse_dates else "2026-12-01"
+        szse_start_date = min(szse_dates) if szse_dates else None
 
         top_cats = sorted(r2_by_cat.items(), key=lambda x: x[1], reverse=True)
         top1_str = f"{top_cats[0][0]} {top_cats[0][1]:,.0f} 亿" if len(top_cats) >= 1 else "暂无"
@@ -606,7 +494,8 @@ class NationalTeamService:
 
         daily_total: Dict[str, float] = defaultdict(float)
         for row in flows:
-            daily_total[row["tradeDate"]] += row["netInflow"]
+            if row["netInflow"] is not None:
+                daily_total[row["tradeDate"]] += row["netInflow"]
 
         dates = sorted(daily_total.keys())
         cum_wan_yi: List[float] = []
@@ -640,7 +529,8 @@ class NationalTeamService:
         for row in flows:
             cat = row["category"]
             code = row["etfCode"]
-            cat_inflow[cat] += row["netInflow"]
+            if row["netInflow"] is not None:
+                cat_inflow[cat] += row["netInflow"]
             if code not in etf_agg:
                 etf_agg[code] = {
                     "code": code,
@@ -651,9 +541,10 @@ class NationalTeamService:
                     "nav": row["nav"],
                     "latestDate": row["tradeDate"],
                     "dayInflow": row["netInflow"],
-                    "periodInflow": 0.0,
+                    "periodInflow": None,
                 }
-            etf_agg[code]["periodInflow"] += row["netInflow"]
+            if row["netInflow"] is not None:
+                etf_agg[code]["periodInflow"] = (etf_agg[code]["periodInflow"] or 0) + row["netInflow"]
             if row["tradeDate"] >= etf_agg[code]["latestDate"]:
                 etf_agg[code]["latestDate"] = row["tradeDate"]
                 etf_agg[code]["shares"] = row["shares"]
@@ -663,23 +554,24 @@ class NationalTeamService:
         categories = [
             {
                 "category": cat,
-                "inflowYi": round(val, 2),
+                "inflowYi": round(val, 2) if val is not None else None,
                 "etfs": sorted(
                     [
                         {
                             **e,
                             "sharesYi": round(e["shares"] / 1e8, 2),
-                            "dayInflow": round(e["dayInflow"], 2),
-                            "periodInflow": round(e["periodInflow"], 2),
+                            "dayInflow": round(e["dayInflow"], 2) if e["dayInflow"] is not None else None,
+                            "periodInflow": round(e["periodInflow"], 2) if e["periodInflow"] is not None else None,
                         }
                         for e in etf_agg.values()
                         if e["category"] == cat
                     ],
-                    key=lambda x: x["periodInflow"],
+                    key=lambda x: (x["periodInflow"] is not None, x["periodInflow"] or 0),
                     reverse=True,
                 ),
             }
-            for cat, val in sorted(cat_inflow.items(), key=lambda x: x[1], reverse=True)
+            for cat in sorted({e["category"] for e in etf_agg.values()}, key=lambda c: (c in cat_inflow, cat_inflow.get(c, 0)), reverse=True)
+            for val in [cat_inflow.get(cat)]
         ]
 
         res = {"categories": categories}

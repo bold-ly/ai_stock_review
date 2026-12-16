@@ -71,6 +71,7 @@ const menuConfig = [
       { id: 'capital-listed-stat', label: '上榜统计', path: '/capital-listed-stat', icon: 'Histogram' },
       { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'PieChart' },
       { id: 'capital-national-team', label: '国家队持仓', path: '/capital-national-team', icon: 'Aim' },
+      { id: 'capital-national-team-research', label: '国家队资金研究', path: '/capital-national-team-research', icon: 'DataAnalysis' },
     ],
   },
   {

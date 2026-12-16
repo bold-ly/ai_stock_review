@@ -147,6 +147,12 @@ const routes = [
         meta: { title: '国家队持仓', icon: 'Aim', category: '资金', requiredVip: 2 },
       },
       {
+        path: 'capital-national-team-research',
+        name: 'NationalTeamResearch',
+        component: () => import('@/views/NationalTeamResearch.vue'),
+        meta: { title: '国家队资金研究', icon: 'DataAnalysis', category: '资金', requiredVip: 2 },
+      },
+      {
         path: 'capital-daily',
         name: 'CapitalDaily',
         component: () => import('@/views/CapitalDaily.vue'),

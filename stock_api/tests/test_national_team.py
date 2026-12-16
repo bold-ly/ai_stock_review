@@ -4,6 +4,7 @@
 import os
 import sys
 import unittest
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
@@ -13,7 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../s
 from main import app
 from core.security import create_access_token
 from core.cache_utils import dashboard_cache
-from services.national_team_service import _compute_net_inflow_yi, _parse_num, national_team_service
+from services.national_team_service import NationalTeamService, _build_flow_row, _parse_num, national_team_service
 
 
 class TestNationalTeam(unittest.TestCase):
@@ -62,15 +63,40 @@ class TestNationalTeam(unittest.TestCase):
         }.get(username)
 
     def test_split_jump_filter_and_inflow_calculation(self):
-        # 正常增持：100亿份 -> 110亿份，净值 4.0 -> +40.0 亿元
-        self.assertEqual(_compute_net_inflow_yi(110e8, 100e8, 4.0), 40.0)
-        # 份额突变超过 50%（拆分/折算）：100亿份 -> 200亿份 -> 过滤为 0.0
-        self.assertEqual(_compute_net_inflow_yi(200e8, 100e8, 4.0), 0.0)
-        # 无前值：0.0
-        self.assertEqual(_compute_net_inflow_yi(100e8, None, 4.0), 0.0)
+        def flow(shares, previous, nav, split_factor=None):
+            return _build_flow_row("2024-02-08", "563300", shares, previous, nav, split_factor)
+
+        self.assertEqual(flow(110e8, 100e8, 4.0)["net_inflow"], 40.0)
+        self.assertIsNone(flow(200e8, 100e8, 4.0)["net_inflow"])
+        self.assertEqual(flow(200e8, 100e8, 4.0)["flow_status"], "needs_review")
+        self.assertEqual(flow(200e8, 100e8, 4.0, split_factor=2)["net_inflow"], 0.0)
+        self.assertEqual(flow(8466174000, 1553674000, 0.7752, split_factor=1)["net_inflow"], 53.5857)
+        self.assertIsNone(flow(100e8, None, 4.0)["net_inflow"])
+        self.assertIsNone(flow(110e8, 100e8, None)["net_inflow"])
+        self.assertEqual(flow(100e8, 100e8, 4.0)["net_inflow"], 0.0)
         # 千分位逗号解析
         self.assertEqual(_parse_num("41,260,000,000"), 41260000000.0)
         self.assertEqual(_parse_num("2.4607"), 2.4607)
+
+    def test_historical_scale_never_uses_next_day_nav(self):
+        service = NationalTeamService()
+        db = MagicMock()
+        db.get_etf_previous_session_shares = AsyncMock(return_value={"510300": 1e9})
+        db.save_etf_daily_flows = AsyncMock(side_effect=len)
+        navs = {"2026-12-15": 1.5678}
+        with patch.object(NationalTeamService, "db", property(lambda _: db)), \
+             patch.object(service, "_fetch_etf_nav_history", AsyncMock(return_value=navs)):
+            saved = asyncio.run(service._save_scale({
+                "2026-12-14": {"510300": 1.1e9},
+                "2026-12-15": {"510300": 1.1e9},
+            }))
+        self.assertEqual(saved, 2)
+        first = db.save_etf_daily_flows.await_args_list[0].args[0][0]
+        second = db.save_etf_daily_flows.await_args_list[1].args[0][0]
+        self.assertEqual(first["flow_status"], "missing_nav")
+        self.assertIsNone(first["nav"])
+        self.assertIsNone(first["net_inflow"])
+        self.assertEqual(second["net_inflow"], 1.5678)
         self.assertEqual(_parse_num("--"), 0.0)
 
     def test_auth_and_vip2_access_control(self):
@@ -169,9 +195,6 @@ class TestNationalTeam(unittest.TestCase):
                 self.assertEqual(res_sync_ok.status_code, 200)
 
     def test_ensure_sh_index_history_incremental_sync(self):
-        import asyncio
-        import pandas as pd
-
         # 构造已有 >= 800 条历史记录且最新日期停留在 2026-11-27 的模拟数据
         existing_map = {f"2023-01-{i:02d}": 3200.0 for i in range(1, 30)}
         existing_map.update({f"2024-{m:02d}-{d:02d}": 3300.0 for m in range(1, 13) for d in range(1, 29)})
@@ -184,24 +207,24 @@ class TestNationalTeam(unittest.TestCase):
         mock_db.get_sh_index_close_map = AsyncMock(return_value=existing_map)
         mock_db.save_sh_index_kline_batch = AsyncMock(return_value=1)
 
-        df_sina = pd.DataFrame([
+        sina_rows = [
             {"date": "2026-11-27", "open": 3595.0, "high": 3610.0, "low": 3590.0, "close": 3606.49, "volume": 1000},
             {"date": "2026-11-30", "open": 3610.0, "high": 3679.93, "low": 3592.76, "close": 3674.49, "volume": 2000},
-        ])
+        ]
 
         async def _run():
             with patch.object(type(national_team_service), "db", new_callable=lambda: property(lambda self: mock_db)):
                 # 1. 目标日期 <= 库内最新日期：跳过外网请求
-                with patch("services.national_team_service.ak.stock_zh_index_daily") as mock_ak:
+                with patch("services.national_team_service.fetch_sina_daily_rows", new_callable=AsyncMock) as fetch:
                     saved_skip = await national_team_service.ensure_sh_index_history(target_date="2026-11-27")
                     self.assertEqual(saved_skip, 0)
-                    mock_ak.assert_not_called()
+                    fetch.assert_not_awaited()
 
                 # 2. 目标日期 > 库内最新日期：仅增量写入缺失的新日期（2026-11-30），不覆盖旧日期
-                with patch("services.national_team_service.ak.stock_zh_index_daily", return_value=df_sina) as mock_ak:
+                with patch("services.national_team_service.fetch_sina_daily_rows", AsyncMock(return_value=sina_rows)) as fetch:
                     saved_inc = await national_team_service.ensure_sh_index_history(target_date="2026-11-30")
                     self.assertEqual(saved_inc, 1)
-                    mock_ak.assert_called_once()
+                    fetch.assert_awaited_once_with("sh000001")
                     saved_items = mock_db.save_sh_index_kline_batch.call_args[0][0]
                     self.assertEqual(len(saved_items), 1)
                     self.assertEqual(saved_items[0]["trade_date"], "2026-11-30")

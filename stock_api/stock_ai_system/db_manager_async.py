@@ -963,12 +963,80 @@ class AsyncDatabaseManager:
                 category VARCHAR(30) NOT NULL COMMENT '宽基分类',
                 exchange VARCHAR(10) NOT NULL COMMENT 'SSE/SZSE',
                 shares DECIMAL(20, 2) NOT NULL COMMENT '基金总份额(份)',
-                nav DECIMAL(10, 4) NOT NULL DEFAULT 0 COMMENT '单位净值',
-                net_inflow DECIMAL(16, 4) NOT NULL DEFAULT 0 COMMENT '当日申赎净流入(亿元)',
+                nav DECIMAL(10, 4) DEFAULT NULL COMMENT '单位净值',
+                net_inflow DECIMAL(16, 4) DEFAULT NULL COMMENT '当日申赎净流入(亿元)',
+                share_delta DECIMAL(20, 2) DEFAULT NULL,
+                flow_status VARCHAR(32) NOT NULL DEFAULT 'legacy',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_etf (trade_date, etf_code),
                 INDEX idx_trade_date (trade_date),
                 INDEX idx_category (category)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 国家队宽基 ETF 日频行情与折溢价表 ---
+            """CREATE TABLE IF NOT EXISTS etf_daily_market (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL COMMENT '交易日期',
+                etf_code VARCHAR(10) NOT NULL COMMENT 'ETF代码',
+                close_price DECIMAL(10, 4) DEFAULT NULL COMMENT '收盘价',
+                turnover DECIMAL(20, 2) DEFAULT NULL COMMENT '成交额(元)',
+                iopv DECIMAL(10, 4) DEFAULT NULL COMMENT '参考净值IOPV',
+                premium_pct DECIMAL(10, 4) DEFAULT NULL COMMENT '折溢价率(%)',
+                premium_source VARCHAR(20) DEFAULT NULL COMMENT 'iopv 或 nav',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_date_etf (trade_date, etf_code),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 国家队研究宽基指数日线表 ---
+            """CREATE TABLE IF NOT EXISTS nt_index_daily (
+                index_name VARCHAR(30) NOT NULL COMMENT '指数名称',
+                trade_date DATE NOT NULL COMMENT '交易日期',
+                index_code VARCHAR(16) NOT NULL COMMENT '指数代码',
+                close_price DECIMAL(14, 4) NOT NULL COMMENT '收盘点位',
+                change_pct DECIMAL(10, 4) DEFAULT NULL COMMENT '涨跌幅(%)',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (index_name, trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            """CREATE TABLE IF NOT EXISTS nt_holding_disclosures (
+                holding_kind VARCHAR(10) NOT NULL,
+                period_id VARCHAR(16) NOT NULL,
+                sec_code VARCHAR(10) NOT NULL,
+                period_end DATE NOT NULL,
+                period_label VARCHAR(32) NOT NULL,
+                pub_date DATE NOT NULL,
+                status VARCHAR(20) NOT NULL,
+                source_url VARCHAR(255) NOT NULL,
+                PRIMARY KEY (holding_kind, period_id, sec_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 国家队公开披露持仓表（ETF前十持有人 / 个股十大流通股东） ---
+            """CREATE TABLE IF NOT EXISTS nt_public_holdings (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                holding_kind VARCHAR(10) NOT NULL COMMENT 'etf / stock',
+                period_id VARCHAR(16) NOT NULL COMMENT '报告期ID，如2025H2/2026Q3',
+                period_label VARCHAR(32) NOT NULL COMMENT '报告期中文标签',
+                period_end DATE NOT NULL COMMENT '报告期末日期',
+                pub_date DATE NOT NULL COMMENT '真实公告披露日',
+                sec_code VARCHAR(10) NOT NULL COMMENT '证券代码',
+                sec_name VARCHAR(60) NOT NULL COMMENT '证券简称',
+                industry VARCHAR(40) NOT NULL DEFAULT '' COMMENT '跟踪指数或所属行业',
+                inst_name VARCHAR(32) NOT NULL COMMENT '机构简称',
+                raw_holder_name VARCHAR(120) NOT NULL COMMENT '原始披露持有人名称',
+                shares_yi DECIMAL(16, 4) DEFAULT NULL COMMENT '持股/持份额(亿股或亿份)',
+                ratio_pct DECIMAL(10, 4) DEFAULT NULL COMMENT '占总份额或流通股比例(%)',
+                ref_price DECIMAL(12, 4) DEFAULT NULL COMMENT '报告期末参考价格或净值',
+                market_value_yi DECIMAL(16, 2) DEFAULT NULL COMMENT '参考市值(亿元)',
+                source_url VARCHAR(255) DEFAULT NULL COMMENT '官方披露来源链接',
+                shares_a_yi DECIMAL(16,4) DEFAULT NULL,
+                shares_h_yi DECIMAL(16,4) DEFAULT NULL,
+                valuation_basis VARCHAR(20) DEFAULT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_kind_period_sec_holder (holding_kind, period_id, sec_code, raw_holder_name),
+                INDEX idx_kind_pub (holding_kind, pub_date),
+                INDEX idx_kind_period (holding_kind, period_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
@@ -1019,6 +1087,35 @@ class AsyncDatabaseManager:
                 await cursor.execute(stmt)
             except Exception:
                 pass  # 列/索引已存在则跳过
+
+        await self._migrate_national_team_schema(cursor)
+
+    @staticmethod
+    async def _migrate_national_team_schema(cursor) -> None:
+        await cursor.execute("SHOW COLUMNS FROM etf_daily_flow")
+        headings = await cursor.fetchall()
+        existing = {row["Field"] if isinstance(row, dict) else row[0]: row for row in headings}
+        flow_alter = []
+        for field, column_type in (("nav", "DECIMAL(10,4)"), ("net_inflow", "DECIMAL(16,4)")):
+            row = existing[field]
+            if (row["Null"] if isinstance(row, dict) else row[2]) == "NO":
+                flow_alter.append(f"MODIFY {field} {column_type} NULL DEFAULT NULL")
+        if "share_delta" not in existing:
+            flow_alter.append("ADD COLUMN share_delta DECIMAL(20,2) DEFAULT NULL")
+        if "flow_status" not in existing:
+            flow_alter.append("ADD COLUMN flow_status VARCHAR(32) NOT NULL DEFAULT 'legacy'")
+        if flow_alter:
+            await cursor.execute("ALTER TABLE etf_daily_flow " + ", ".join(flow_alter))
+        await cursor.execute("SHOW COLUMNS FROM nt_public_holdings")
+        holding_fields = {row["Field"] if isinstance(row, dict) else row[0] for row in await cursor.fetchall()}
+        holding_alter = [
+            f"ADD COLUMN {name} {column_type} DEFAULT NULL"
+            for name, column_type in (("shares_a_yi", "DECIMAL(16,4)"), ("shares_h_yi", "DECIMAL(16,4)"),
+                                      ("valuation_basis", "VARCHAR(20)"))
+            if name not in holding_fields
+        ]
+        if holding_alter:
+            await cursor.execute("ALTER TABLE nt_public_holdings " + ", ".join(holding_alter))
 
     # ══════════════════════════════════════════════════════════
     #  分时数据
@@ -5400,14 +5497,20 @@ class AsyncDatabaseManager:
                 async with conn.cursor() as cursor:
                     await cursor.executemany(
                         """INSERT INTO etf_daily_flow
-                           (trade_date, etf_code, etf_name, category, exchange, shares, nav, net_inflow)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                           (trade_date, etf_code, etf_name, category, exchange, shares, nav,
+                            net_inflow, share_delta, flow_status)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                            ON DUPLICATE KEY UPDATE
                              etf_name = VALUES(etf_name),
                              category = VALUES(category),
-                             shares = VALUES(shares),
-                             nav = VALUES(nav),
-                             net_inflow = VALUES(net_inflow)""",
+                             share_delta = IF(flow_status = 'verified' AND shares = VALUES(shares)
+                                 AND VALUES(flow_status) <> 'verified', share_delta, VALUES(share_delta)),
+                             net_inflow = IF(flow_status = 'verified' AND shares = VALUES(shares)
+                                 AND VALUES(flow_status) <> 'verified', net_inflow, VALUES(net_inflow)),
+                             nav = COALESCE(VALUES(nav), IF(flow_status <> 'legacy', nav, NULL)),
+                             flow_status = IF(flow_status = 'verified' AND shares = VALUES(shares)
+                                 AND VALUES(flow_status) <> 'verified', flow_status, VALUES(flow_status)),
+                             shares = VALUES(shares)""",
                         [
                             (
                                 it["trade_date"],
@@ -5418,6 +5521,8 @@ class AsyncDatabaseManager:
                                 it["shares"],
                                 it["nav"],
                                 it["net_inflow"],
+                                it["share_delta"],
+                                it["flow_status"],
                             )
                             for it in items
                         ],
@@ -5443,7 +5548,8 @@ class AsyncDatabaseManager:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
-                        f"SELECT trade_date, etf_code, etf_name, category, exchange, shares, nav, net_inflow "
+                        f"SELECT trade_date, etf_code, etf_name, category, exchange, shares, nav, net_inflow, "
+                        f"share_delta, flow_status "
                         f"FROM etf_daily_flow {where_sql} ORDER BY trade_date ASC, etf_code ASC",
                         tuple(params),
                     )
@@ -5456,8 +5562,10 @@ class AsyncDatabaseManager:
                     "category": r["category"],
                     "exchange": r["exchange"],
                     "shares": float(r["shares"] or 0),
-                    "nav": float(r["nav"] or 0),
-                    "netInflow": float(r["net_inflow"] or 0),
+                    "nav": float(r["nav"]) if r["nav"] is not None and r["flow_status"] != "legacy" else None,
+                    "netInflow": float(r["net_inflow"]) if r["flow_status"] == "verified" and r["net_inflow"] is not None else None,
+                    "shareDelta": float(r["share_delta"]) if r["share_delta"] is not None else None,
+                    "flowStatus": r["flow_status"],
                 }
                 for r in rows
             ]
@@ -5479,6 +5587,24 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"查询已有 ETF 交易日失败: {e}")
             return set()
+
+    async def get_etf_previous_session_shares(self, trade_date: str) -> dict:
+        """Use a preceding market session, never the latest available row per ETF."""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    """SELECT etf_code, shares FROM etf_daily_flow
+                       WHERE trade_date = (
+                           SELECT MAX(trade_date) FROM (
+                               SELECT trade_date FROM sh_index_kline WHERE trade_date < %s AND close_price > 0
+                               UNION ALL
+                               SELECT trade_date FROM etf_daily_flow WHERE trade_date < %s AND exchange = 'SSE'
+                           ) AS confirmed_days
+                           WHERE WEEKDAY(trade_date) < 5
+                       )""",
+                    (trade_date, trade_date),
+                )
+                return {code: float(shares) for code, shares in await cursor.fetchall()}
 
     async def get_latest_etf_shares_before(self, trade_date: str, max_gap_days: int = 15) -> dict:
         """获取某日之前最近一次（限定 max_gap_days 天内）每只 ETF 的份额 {etf_code: shares}"""
@@ -5553,6 +5679,307 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"查询上证指数收盘价失败: {e}")
             return {}
+
+    async def save_etf_daily_market_batch(self, items: list) -> int:
+        """批量写入或更新 ETF 日频行情（收盘价、成交额、IOPV 折溢价）"""
+        if not items:
+            return 0
+        sql = """INSERT INTO etf_daily_market
+                 (trade_date, etf_code, close_price, turnover, iopv, premium_pct, premium_source)
+                 VALUES (%s, %s, %s, %s, %s, %s, %s)
+                 ON DUPLICATE KEY UPDATE
+                   close_price = COALESCE(VALUES(close_price), close_price),
+                   turnover = COALESCE(VALUES(turnover), turnover),
+                   iopv = COALESCE(VALUES(iopv), iopv),
+                   premium_pct = COALESCE(VALUES(premium_pct), premium_pct),
+                   premium_source = COALESCE(VALUES(premium_source), premium_source)"""
+        saved = 0
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    for i in range(0, len(items), 1000):
+                        chunk = items[i:i + 1000]
+                        await cursor.executemany(
+                            sql,
+                            [
+                                (
+                                    it["trade_date"],
+                                    it["etf_code"],
+                                    it.get("close_price"),
+                                    it.get("turnover"),
+                                    it.get("iopv"),
+                                    it.get("premium_pct"),
+                                    it.get("premium_source"),
+                                )
+                                for it in chunk
+                            ],
+                        )
+                        saved += len(chunk)
+                await conn.commit()
+            return saved
+        except Exception as e:
+            logger.error(f"批量保存 ETF 日频行情失败: {e}")
+            return 0
+
+    async def get_etf_daily_market(self, start_date: str = None, end_date: str = None) -> list:
+        """查询区间内宽基 ETF 日频行情（收盘价、成交额、IOPV 折溢价）"""
+        try:
+            conds = []
+            params = []
+            if start_date:
+                conds.append("trade_date >= %s")
+                params.append(start_date)
+            if end_date:
+                conds.append("trade_date <= %s")
+                params.append(end_date)
+            where_sql = f"WHERE {' AND '.join(conds)}" if conds else ""
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT trade_date, etf_code, close_price, turnover, iopv, premium_pct, premium_source "
+                        f"FROM etf_daily_market {where_sql} ORDER BY trade_date ASC, etf_code ASC",
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [
+                {
+                    "tradeDate": str(r["trade_date"]),
+                    "etfCode": r["etf_code"],
+                    "closePrice": float(r["close_price"]) if r["close_price"] is not None else None,
+                    "turnover": float(r["turnover"]) if r["turnover"] is not None else None,
+                    "iopv": float(r["iopv"]) if r["iopv"] is not None else None,
+                    "premiumPct": float(r["premium_pct"]) if r["premium_pct"] is not None else None,
+                    "premiumSource": r["premium_source"],
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.error(f"查询 ETF 日频行情失败: {e}")
+            return []
+
+    async def save_nt_index_daily_batch(self, items: list) -> int:
+        """批量写入或更新国家队研究宽基指数日线收盘数据"""
+        if not items:
+            return 0
+        sql = """INSERT INTO nt_index_daily
+                 (index_name, trade_date, index_code, close_price, change_pct)
+                 VALUES (%s, %s, %s, %s, %s)
+                 ON DUPLICATE KEY UPDATE
+                   index_code = VALUES(index_code),
+                   close_price = VALUES(close_price),
+                   change_pct = VALUES(change_pct)"""
+        saved = 0
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    for i in range(0, len(items), 1000):
+                        chunk = items[i:i + 1000]
+                        await cursor.executemany(
+                            sql,
+                            [
+                                (
+                                    it["index_name"],
+                                    it["trade_date"],
+                                    it["index_code"],
+                                    it["close_price"],
+                                    it.get("change_pct"),
+                                )
+                                for it in chunk
+                            ],
+                        )
+                        saved += len(chunk)
+                await conn.commit()
+            return saved
+        except Exception as e:
+            logger.error(f"批量保存宽基指数日线失败: {e}")
+            return 0
+
+    async def get_nt_index_daily(self, start_date: str = None, end_date: str = None) -> dict:
+        """查询宽基指数日线收盘点位 {index_name: {YYYY-MM-DD: close_price}}"""
+        try:
+            conds = []
+            params = []
+            if start_date:
+                conds.append("trade_date >= %s")
+                params.append(start_date)
+            if end_date:
+                conds.append("trade_date <= %s")
+                params.append(end_date)
+            where_sql = f"WHERE {' AND '.join(conds)}" if conds else ""
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT index_name, trade_date, close_price FROM nt_index_daily {where_sql} ORDER BY trade_date ASC",
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            res: Dict[str, Dict[str, float]] = {}
+            for r in rows:
+                if r["close_price"] is None:
+                    continue
+                res.setdefault(r["index_name"], {})[str(r["trade_date"])] = float(r["close_price"])
+            return res
+        except Exception as e:
+            logger.error(f"查询宽基指数日线失败: {e}")
+            return {}
+
+    async def save_nt_public_holdings_batch(self, items: list, disclosures: Optional[list] = None) -> int:
+        """批量写入或更新国家队公开持仓记录"""
+        if not items and not disclosures:
+            return 0
+        sql = """INSERT INTO nt_public_holdings
+                 (holding_kind, period_id, period_label, period_end, pub_date,
+                  sec_code, sec_name, industry, inst_name, raw_holder_name,
+                  shares_yi, ratio_pct, ref_price, market_value_yi, source_url)
+                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 ON DUPLICATE KEY UPDATE
+                   period_label = VALUES(period_label),
+                   period_end = VALUES(period_end),
+                   pub_date = IF(holding_kind = 'stock' AND shares_yi <=> VALUES(shares_yi)
+                       AND valuation_basis IS NOT NULL, pub_date, VALUES(pub_date)),
+                   sec_name = VALUES(sec_name),
+                   industry = VALUES(industry),
+                   inst_name = VALUES(inst_name),
+                   ratio_pct = VALUES(ratio_pct),
+                   ref_price = IF(holding_kind = 'stock' AND shares_yi <=> VALUES(shares_yi)
+                       AND valuation_basis IS NOT NULL, ref_price, VALUES(ref_price)),
+                   market_value_yi = IF(holding_kind = 'stock' AND shares_yi <=> VALUES(shares_yi)
+                       AND valuation_basis IS NOT NULL, market_value_yi, VALUES(market_value_yi)),
+                   source_url = IF(holding_kind = 'stock' AND shares_yi <=> VALUES(shares_yi)
+                       AND valuation_basis IS NOT NULL, source_url, VALUES(source_url)),
+                   shares_a_yi = IF(shares_yi <=> VALUES(shares_yi), shares_a_yi, NULL),
+                   shares_h_yi = IF(shares_yi <=> VALUES(shares_yi), shares_h_yi, NULL),
+                   valuation_basis = IF(shares_yi <=> VALUES(shares_yi), valuation_basis, NULL),
+                   shares_yi = VALUES(shares_yi)"""
+        saved = 0
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                async with conn.cursor() as cursor:
+                    if disclosures:
+                        # Lock the report row before replacing the matching original snapshot.
+                        accepted = set()
+                        for item in sorted(disclosures, key=lambda r: (r["holding_kind"], r["period_id"], r["sec_code"])):
+                            key = (item["holding_kind"], item["period_id"], item["sec_code"])
+                            await cursor.execute(
+                                """INSERT INTO nt_holding_disclosures
+                                   (holding_kind,period_id,sec_code,period_end,period_label,pub_date,status,source_url)
+                                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+                                   ON DUPLICATE KEY UPDATE sec_code=VALUES(sec_code)""",
+                                (*key, item["period_end"], item["period_label"], item["pub_date"],
+                                 item["status"], item["source_url"]),
+                            )
+                            await cursor.execute(
+                                """SELECT pub_date,status,source_url FROM nt_holding_disclosures
+                                   WHERE holding_kind=%s AND period_id=%s AND sec_code=%s FOR UPDATE""", key,
+                            )
+                            pub_date, status, source_url = await cursor.fetchone()
+                            if str(pub_date) != item["pub_date"] or source_url != item["source_url"]:
+                                continue
+                            if status == "complete" and item["status"] != "complete":
+                                continue
+                            await cursor.execute(
+                                """UPDATE nt_holding_disclosures SET status=%s
+                                   WHERE holding_kind=%s AND period_id=%s AND sec_code=%s""",
+                                (item["status"], *key),
+                            )
+                            if item["status"] == "complete":
+                                await cursor.execute(
+                                    "DELETE FROM nt_public_holdings WHERE holding_kind=%s AND period_id=%s AND sec_code=%s",
+                                    key,
+                                )
+                                accepted.add(key)
+                        items = [row for row in items if (row["holding_kind"], row["period_id"], row["sec_code"]) in accepted]
+                    for i in range(0, len(items), 500):
+                        chunk = items[i:i + 500]
+                        await cursor.executemany(
+                            sql,
+                            [
+                                (
+                                    it["holding_kind"],
+                                    it["period_id"],
+                                    it["period_label"],
+                                    it["period_end"],
+                                    it["pub_date"],
+                                    it["sec_code"],
+                                    it["sec_name"],
+                                    it.get("industry") or "",
+                                    it["inst_name"],
+                                    it["raw_holder_name"],
+                                    it.get("shares_yi"),
+                                    it.get("ratio_pct"),
+                                    it.get("ref_price"),
+                                    it.get("market_value_yi"),
+                                    it.get("source_url"),
+                                )
+                                for it in chunk
+                            ],
+                        )
+                        saved += len(chunk)
+                await conn.commit()
+            return saved
+        except Exception as e:
+            logger.error(f"批量保存国家队公开持仓失败: {e}")
+            return 0
+
+    async def get_nt_public_holdings(self, holding_kind: str, max_pub_date: str = None) -> list:
+        """按持有类型与截止披露日查询公开持仓记录（防未来函数过滤）"""
+        try:
+            conds = ["holding_kind = %s"]
+            params: list = [holding_kind]
+            if max_pub_date:
+                conds.append("pub_date <= %s")
+                params.append(max_pub_date)
+            where_sql = f"WHERE {' AND '.join(conds)}"
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"SELECT holding_kind, period_id, period_label, period_end, pub_date, "
+                        f"sec_code, sec_name, industry, inst_name, raw_holder_name, "
+                        f"shares_yi, ratio_pct, ref_price, market_value_yi, source_url, "
+                        f"shares_a_yi, shares_h_yi, valuation_basis "
+                        f"FROM nt_public_holdings {where_sql} "
+                        f"ORDER BY period_end ASC, market_value_yi DESC, sec_code ASC",
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [
+                {
+                    "holdingKind": r["holding_kind"],
+                    "periodId": r["period_id"],
+                    "periodLabel": r["period_label"],
+                    "periodEnd": str(r["period_end"]),
+                    "pubDate": str(r["pub_date"]),
+                    "secCode": r["sec_code"],
+                    "secName": r["sec_name"],
+                    "industry": r["industry"] or "未分类",
+                    "instName": r["inst_name"],
+                    "rawHolderName": r["raw_holder_name"],
+                    "sharesYi": float(r["shares_yi"]) if r["shares_yi"] is not None else None,
+                    "ratioPct": float(r["ratio_pct"]) if r["ratio_pct"] is not None else None,
+                    "refPrice": float(r["ref_price"]) if r["ref_price"] is not None else None,
+                    "marketValueYi": float(r["market_value_yi"]) if r["market_value_yi"] is not None else None,
+                    "sourceUrl": r["source_url"],
+                    "sharesAYi": float(r["shares_a_yi"]) if r["shares_a_yi"] is not None else None,
+                    "sharesHYi": float(r["shares_h_yi"]) if r["shares_h_yi"] is not None else None,
+                    "valuationBasis": r["valuation_basis"],
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.error(f"查询国家队公开持仓失败: {e}")
+            return []
+
+    async def get_nt_holding_disclosures(self) -> list:
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute("SELECT * FROM nt_holding_disclosures")
+                return [
+                    {"holdingKind": r["holding_kind"], "periodId": r["period_id"], "secCode": r["sec_code"],
+                     "periodEnd": str(r["period_end"]), "periodLabel": r["period_label"],
+                     "pubDate": str(r["pub_date"]), "status": r["status"], "sourceUrl": r["source_url"]}
+                    for r in await cursor.fetchall()
+                ]
 
     # ── 市场分析每日归档缓存 ─────────────────────────────────
 

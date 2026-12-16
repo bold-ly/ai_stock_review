@@ -136,14 +136,14 @@
           <el-table-column label="最新日流入" width="105" align="right">
             <template #default="{ row }">
               <span :class="row.dayInflow >= 0 ? 'val-rise' : 'val-fall'">
-                {{ row.dayInflow >= 0 ? '+' : '' }}{{ row.dayInflow }}亿
+                {{ row.dayInflow == null ? '—' : (row.dayInflow >= 0 ? '+' : '') + row.dayInflow + '亿' }}
               </span>
             </template>
           </el-table-column>
           <el-table-column label="区间累计" width="110" align="right">
             <template #default="{ row }">
               <span :class="row.periodInflow >= 0 ? 'val-rise' : 'val-fall'">
-                {{ row.periodInflow >= 0 ? '+' : '' }}{{ row.periodInflow }}亿
+                {{ row.periodInflow == null ? '—' : (row.periodInflow >= 0 ? '+' : '') + row.periodInflow + '亿' }}
               </span>
             </template>
           </el-table-column>

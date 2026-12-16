@@ -1982,11 +1982,19 @@ async def _job_industry_panorama_refresh(force: bool = False):
 
 
 async def _job_national_team_etf_sync():
-    """盘后同步国家队宽基 ETF 最新份额与申赎净流入"""
+    """盘后同步国家队宽基 ETF 最新份额、行情、折溢价与宽基指数日线"""
     try:
+        from datetime import date, timedelta
         from services.national_team_service import national_team_service
+        from services.national_team_research_service import national_team_research_service
+
         res = await national_team_service.sync_latest_day()
-        logger.info(f"[定时] 国家队宽基ETF同步结果: {res}")
+        recent_start = (date.today() - timedelta(days=90)).strftime("%Y-%m-%d")
+        mkt_saved = await national_team_research_service.sync_etf_market_history(start_date=recent_start)
+        idx_saved = await national_team_research_service.sync_index_history(start_date=recent_start)
+        logger.info(
+            f"[定时] 国家队宽基ETF同步结果: {res}, 行情={mkt_saved}, 指数={idx_saved}"
+        )
     except Exception as e:
         logger.error(f"[定时] 国家队宽基ETF同步异常: {e}", exc_info=True)
 
