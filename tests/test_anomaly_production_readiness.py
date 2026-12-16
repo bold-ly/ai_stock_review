@@ -563,3 +563,101 @@ async def test_severe_progress_does_not_include_jump_outside_last_ten_sessions(m
     record, = (await collector.fetch_severe_cards_data_async())["cards"]
     assert record["rangeDeviation"] > 0
     assert record["redlineProgress"] == 0
+
+
+def test_parse_em_change_info_handles_different_type_layouts_without_scaling_shares():
+    from services.anomaly_workbench_service import _parse_em_change_info
+
+    # 8193 大笔买入: 股数, 价格, 涨跌幅小数, 成交额（绝不能把 122700 股数乘以 100）
+    pct, price = _parse_em_change_info(8193, "122700,24.00000,-0.004167,2944800.00")
+    assert pct == -0.42
+    assert price == 24.0
+
+    # 4 封涨停板: 价格, 封单量, 价格, 涨跌幅小数
+    pct4, price4 = _parse_em_change_info(4, "5.680000,513100,5.68000,0.100775")
+    assert pct4 == 10.08
+    assert price4 == 5.68
+
+    # 32 打开涨停: 价格, 涨跌幅小数
+    pct32, price32 = _parse_em_change_info(32, "36.570000,0.099850")
+    assert pct32 == 9.98
+    assert price32 == 36.57
+
+    # 8201 火箭发射: 异动幅度, 价格, 涨跌幅小数
+    pct8201, price8201 = _parse_em_change_info(8201, "0.061728,27.52000,0.061728")
+    assert pct8201 == 6.17
+    assert price8201 == 27.52
+
+
+@pytest.mark.asyncio
+async def test_workbench_pct_gte_5_refilters_with_realtime_quotes(monkeypatch):
+    from services import anomaly_workbench_service as aw
+    from services.watchlist_service import watchlist_service
+
+    sample_events = [
+        {
+            "id": "600467-32-140200",
+            "rawTm": 140200,
+            "time": "14:02",
+            "code": "600467",
+            "name": "好当家",
+            "market": "SH",
+            "typeCode": 32,
+            "anomalyType": "打开涨停",
+            "anomalyTypeKey": "limit_up",
+            "triggerRule": "涨停板开板",
+            "direction": 1,
+            "changePct": 9.95,
+            "price": 4.20,
+        },
+        {
+            "id": "001279-8193-140100",
+            "rawTm": 140100,
+            "time": "14:01",
+            "code": "001279",
+            "name": "强邦新材",
+            "market": "SZ",
+            "typeCode": 8193,
+            "anomalyType": "大笔买入",
+            "anomalyTypeKey": "capital",
+            "triggerRule": "大单主动买入",
+            "direction": 1,
+            "changePct": 2.50,
+            "price": 24.00,
+        },
+        {
+            "id": "300509-8201-140100",
+            "rawTm": 140100,
+            "time": "14:01",
+            "code": "300509",
+            "name": "新美星",
+            "market": "SZ",
+            "typeCode": 8201,
+            "anomalyType": "火箭发射",
+            "anomalyTypeKey": "price",
+            "triggerRule": "短时快速拉升",
+            "direction": 1,
+            "changePct": 7.08,
+            "price": 8.00,
+        },
+    ]
+
+    async def fake_fetch_changes(**kwargs):
+        return [dict(item) for item in sample_events]
+
+    async def fake_quotes(codes, include_fund_flow=False):
+        return {
+            "600467": {"name": "好当家", "price": 3.50, "changePct": -7.22, "chgAmt": -0.27, "amountWan": 105900, "volumeRatio": 1.8},
+            "001279": {"name": "强邦新材", "price": 24.00, "changePct": 0.0, "chgAmt": 0.0, "amountWan": 1200, "volumeRatio": 1.0},
+            "300509": {"name": "新美星", "price": 8.00, "changePct": 7.08, "chgAmt": 0.53, "amountWan": 4400, "volumeRatio": 2.1},
+        }
+
+    monkeypatch.setattr(aw, "_fetch_em_stock_changes", fake_fetch_changes)
+    monkeypatch.setattr(watchlist_service, "_fetch_tencent_batch_quotes", fake_quotes)
+    monkeypatch.setattr(watchlist_service, "_load_industry_map", lambda: {"300509": "专用设备"})
+
+    res = await aw.get_workbench_overview(quick_filter="pct_gte_5", page=1, page_size=50)
+    codes = [row["code"] for row in res["events"]]
+    assert codes == ["300509"]
+    assert res["totalCount"] == 1
+    assert all(row["changePct"] >= 5.0 for row in res["events"])

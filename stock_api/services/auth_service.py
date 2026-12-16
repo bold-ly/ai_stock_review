@@ -219,11 +219,16 @@ class AuthService:
 
     @classmethod
     def generate_slider_captcha(cls) -> Dict[str, Any]:
-        """生成零依赖 SVG 拼图滑块验证码（金融K线纹理背景 + 随机缺口）"""
-        import base64
+        """生成零依赖多主题 SVG 拼图滑块验证码（动物/海洋/航天/风景/城市/金融 + 异形轮廓）"""
         import random
+        from services.slider_svg_builder import (
+            CANVAS_HEIGHT,
+            CANVAS_WIDTH,
+            PIECE_SIZE,
+            build_slider_svg_pair,
+        )
 
-        width, height, piece_size = 320, 160, 48
+        width, height, piece_size = CANVAS_WIDTH, CANVAS_HEIGHT, PIECE_SIZE
         target_x = random.randint(92, width - piece_size - 16)
         target_y = random.randint(24, height - piece_size - 24)
         slider_id = uuid.uuid4().hex
@@ -233,50 +238,13 @@ class AuthService:
             ttl_seconds=180,
         )
 
-        # 生成金融风几何/K线纹理，同时嵌入主图与滑块拼图以保持纹理连续
-        bars = []
-        for idx in range(18):
-            bx = 12 + idx * 17
-            bh = random.randint(18, 86)
-            by = random.randint(20, height - bh - 12)
-            fill = "#38bdf8" if idx % 2 == 0 else "#34d399"
-            bars.append(
-                f'<rect x="{bx}" y="{by}" width="6" height="{bh}" rx="2" fill="{fill}" opacity="0.28"/>'
-                f'<line x1="{bx+3}" y1="{max(8, by-10)}" x2="{bx+3}" y2="{min(height-8, by+bh+10)}" '
-                f'stroke="{fill}" stroke-width="1.5" opacity="0.35"/>'
-            )
-        grid = (
-            '<line x1="0" y1="40" x2="320" y2="40" stroke="#334155" stroke-dasharray="4 4"/>'
-            '<line x1="0" y1="80" x2="320" y2="80" stroke="#334155" stroke-dasharray="4 4"/>'
-            '<line x1="0" y1="120" x2="320" y2="120" stroke="#334155" stroke-dasharray="4 4"/>'
-        )
-        scene_body = (
-            '<defs><linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">'
-            '<stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/>'
-            '</linearGradient></defs>'
-            '<rect width="320" height="160" fill="url(#bgGrad)"/>'
-            + grid
-            + "".join(bars)
-        )
-        bg_svg = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
-            + scene_body
-            + f'<rect x="{target_x}" y="{target_y}" width="{piece_size}" height="{piece_size}" rx="8" '
-            'fill="#020617" fill-opacity="0.72" stroke="#60a5fa" stroke-width="2" stroke-dasharray="4 2"/>'
-            "</svg>"
-        )
-        piece_svg = (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{piece_size}" height="{piece_size}" '
-            f'viewBox="{target_x} {target_y} {piece_size} {piece_size}">'
-            + scene_body
-            + f'<rect x="{target_x + 1}" y="{target_y + 1}" width="{piece_size - 2}" height="{piece_size - 2}" rx="7" '
-            'fill="none" stroke="#93c5fd" stroke-width="2"/>'
-            "</svg>"
-        )
+        bg_image, piece_image, scene_name, shape_name = build_slider_svg_pair(target_x, target_y)
         return {
             "slider_id": slider_id,
-            "bg_image": "data:image/svg+xml;base64," + base64.b64encode(bg_svg.encode("utf-8")).decode("ascii"),
-            "piece_image": "data:image/svg+xml;base64," + base64.b64encode(piece_svg.encode("utf-8")).decode("ascii"),
+            "bg_image": bg_image,
+            "piece_image": piece_image,
+            "scene": scene_name,
+            "shape": shape_name,
             "y": target_y,
             "width": width,
             "height": height,

@@ -236,8 +236,7 @@ defineExpose({ open })
 }
 .sv-piece {
   position: absolute;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55));
   pointer-events: none;
 }
 .sv-refresh-btn {

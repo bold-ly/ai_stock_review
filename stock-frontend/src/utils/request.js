@@ -60,7 +60,8 @@ const service = axios.create({
 service.interceptors.request.use(
   config => {
     // 预览模式拦截
-    if (window.__PREVIEW_MODE__) {
+    const preview = window.__PREVIEW_MODE__ && config.requireLiveData !== true
+    if (preview) {
       const mockData = getMockDataForUrl(config.url)
       if (mockData) {
         config.adapter = async function () {
@@ -92,7 +93,7 @@ service.interceptors.request.use(
     const token = localStorage.getItem('auth_token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
-    } else if (!window.__PREVIEW_MODE__ && !isPublicApiUrl(config.url)) {
+    } else if (!preview && !isPublicApiUrl(config.url)) {
       // 无 token 时直接中止非公开接口，防止退出登录后继续向后端发 401 请求
       const err = new axios.CanceledError('Not authenticated')
       err.isAuthCanceled = true

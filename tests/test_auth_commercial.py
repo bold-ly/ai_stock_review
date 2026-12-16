@@ -368,3 +368,40 @@ def test_slider_captcha_verify_and_single_use_pass_token():
     # 3. 一次性凭证只能消费一次
     assert AuthService.consume_slider_pass_token(ok["pass_token"]) is True
     assert AuthService.consume_slider_pass_token(ok["pass_token"]) is False
+
+
+def test_slider_captcha_multi_themes_and_shapes():
+    import base64
+    import random
+    import xml.etree.ElementTree as ET
+    from services.slider_svg_builder import (
+        PIECE_SHAPES,
+        build_slider_svg_pair,
+        list_available_scenes,
+    )
+
+    scenes = list_available_scenes()
+    assert len(scenes) >= 3
+    assert len(PIECE_SHAPES) >= 8
+
+    # 验证真实动物/风景图库与异形轮廓组合均可生成合法 SVG，且拼图块包含 clipPath 与 image
+    seen_scenes = set()
+    seen_shapes = set()
+    for _ in range(36):
+        cap = AuthService.generate_slider_captcha()
+        seen_scenes.add(cap["scene"])
+        seen_shapes.add(cap["shape"])
+        bg_xml = base64.b64decode(cap["bg_image"].split(",", 1)[1]).decode("utf-8")
+        piece_xml = base64.b64decode(cap["piece_image"].split(",", 1)[1]).decode("utf-8")
+        assert "<clipPath" in piece_xml
+        assert "data:image/jpeg;base64," in bg_xml
+        assert "data:image/jpeg;base64," in piece_xml
+        ET.fromstring(bg_xml)
+        ET.fromstring(piece_xml)
+
+    assert len(seen_scenes) >= 3
+    assert len(seen_shapes) >= 3
+
+    bg_uri, piece_uri, _, _ = build_slider_svg_pair(140, 50, rng=random.Random(42))
+    assert bg_uri.startswith("data:image/svg+xml;base64,")
+    assert piece_uri.startswith("data:image/svg+xml;base64,")

@@ -3,8 +3,24 @@
 """
 import logging
 import os
+import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler, TimedRotatingFileHandler
+
+
+class _RedactQueryCredentials(logging.Filter):
+    _pattern = re.compile(r'''([?&](?:token|access_token|refresh_token)=)[^&#\s"'<>]+''', re.IGNORECASE)
+
+    @classmethod
+    def redact(cls, value):
+        return cls._pattern.sub(r"\g<1>[redacted]", value) if isinstance(value, str) else value
+
+    def filter(self, record):
+        record.msg = self.redact(record.msg)
+        if isinstance(record.args, tuple):
+            # Keep the argument tuple for Uvicorn's access formatter.
+            record.args = tuple(self.redact(arg) for arg in record.args)
+        return True
 
 
 def setup_logging(log_dir: str = "logs", log_level: str = "INFO"):
@@ -96,6 +112,9 @@ def setup_logging(log_dir: str = "logs", log_level: str = "INFO"):
     # 为uvicorn的access日志添加处理器
     uvicorn_access_logger = logging.getLogger("uvicorn.access")
     uvicorn_access_logger.addHandler(api_handler)
+    for uvicorn_logger in (uvicorn_access_logger, logging.getLogger("uvicorn.error")):
+        if not any(isinstance(log_filter, _RedactQueryCredentials) for log_filter in uvicorn_logger.filters):
+            uvicorn_logger.addFilter(_RedactQueryCredentials())
     
     # 5. 数据获取日志处理器
     data_log_file = os.path.join(log_dir, f"data_fetch_{datetime.now().strftime('%Y%m%d')}.log")

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import time
 from datetime import datetime
@@ -85,6 +86,7 @@ _bk_changes_lock: Optional[asyncio.Lock] = None
 _news_evidence_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "by_code": {}}
 _news_evidence_lock: Optional[asyncio.Lock] = None
 _ai_review_cache: Dict[str, Dict[str, Any]] = {}
+_quote_enrich_cache: Dict[Tuple[int, str], Tuple[float, Dict[str, Any]]] = {}
 
 EM_CORE_TYPES = ["4", "32", "8193", "8194", "8201", "8202", "8203", "8207", "8213"]
 EM_LIMIT_UP_TYPES = "4,32"
@@ -248,10 +250,16 @@ async def _fetch_em_board_changes(ttl_seconds: int = 20) -> Dict[str, Dict[str, 
     if _bk_changes_cache["by_name"] and (now - _bk_changes_cache["ts"]) < ttl_seconds:
         return _bk_changes_cache["by_name"]
 
+    if now - _bk_changes_cache.get("fail_ts", -60) < 5:
+        return _bk_changes_cache["by_name"]
+
     lock = _get_bk_changes_lock()
     async with lock:
         now = time.monotonic()
         if _bk_changes_cache["by_name"] and (now - _bk_changes_cache["ts"]) < ttl_seconds:
+            return _bk_changes_cache["by_name"]
+
+        if now - _bk_changes_cache.get("fail_ts", -60) < 5:
             return _bk_changes_cache["by_name"]
 
         params = {
@@ -266,11 +274,20 @@ async def _fetch_em_board_changes(ttl_seconds: int = 20) -> Dict[str, Dict[str, 
         }
         try:
             async with httpx.AsyncClient(timeout=5.0, headers=headers) as client:
-                resp = await client.get(EM_BK_CHANGES_URL, params=params)
+                resp = await asyncio.wait_for(client.get(EM_BK_CHANGES_URL, params=params), timeout=3)
                 resp.raise_for_status()
                 payload = resp.json()
             raw_bks = ((payload.get("data") or {}).get("allbk")) or []
             by_name: Dict[str, Dict[str, Any]] = {}
+            observed_at = datetime.now(SH_TZ).isoformat(timespec="seconds")
+
+            def number(value):
+                try:
+                    parsed = float(value)
+                    return round(parsed, 2) if math.isfinite(parsed) else None
+                except (TypeError, ValueError):
+                    return None
+
             for item in raw_bks:
                 name = str(item.get("n") or "").strip()
                 if not name:
@@ -285,8 +302,9 @@ async def _fetch_em_board_changes(ttl_seconds: int = 20) -> Dict[str, Dict[str, 
                 by_name[name] = {
                     "code": str(item.get("c") or ""),
                     "name": name,
-                    "changePct": round(float(item.get("u") or 0.0), 2),
-                    "mainNetInflowWan": round(float(item.get("zjl") or 0.0), 2),
+                    "changePct": number(item.get("u")),
+                    "mainNetInflowWan": number(item.get("zjl")),
+                    "observedAt": observed_at,
                     "totalChanges": int(item.get("ct") or 0),
                     "topStock": {
                         "code": str(ms.get("c") or ""),
@@ -297,10 +315,12 @@ async def _fetch_em_board_changes(ttl_seconds: int = 20) -> Dict[str, Dict[str, 
             if by_name:
                 _bk_changes_cache["by_name"] = by_name
                 _bk_changes_cache["ts"] = time.monotonic()
+                _bk_changes_cache.pop("fail_ts", None)
                 return by_name
         except Exception as exc:
             logger.warning("获取东财板块异动详情失败: %s", exc)
 
+        _bk_changes_cache["fail_ts"] = time.monotonic()
         return _bk_changes_cache["by_name"] or {}
 
 
@@ -414,6 +434,46 @@ def _format_em_time(tm_val: Any) -> str:
     return f"{s[0:2]}:{s[2:4]}" if len(s) >= 4 else "--:--"
 
 
+_EM_INFO_LAYOUT: Dict[int, Tuple[int, int]] = {
+    # (pct_idx, price_idx)
+    4: (3, 0),      # 封涨停板: price, vol, price, pct
+    8: (3, 0),      # 封跌停板: price, vol, price, pct
+    16: (1, 0),     # 打开跌停: price, pct
+    32: (1, 0),     # 打开涨停: price, pct
+    64: (2, 1),     # 有大买盘: shares, price, pct, amount
+    128: (2, 1),    # 有大卖盘: shares, price, pct, amount
+    8193: (2, 1),   # 大笔买入: shares, price, pct, amount
+    8194: (2, 1),   # 大笔卖出: shares, price, pct, amount
+}
+
+
+def _parse_em_change_info(t_code: int, raw_info: Any) -> Tuple[float, float]:
+    """按东财异动类型解析 (涨跌幅%, 价格)，并对异常量纲错位做防御性保护。"""
+    parts = [p.strip() for p in str(raw_info or "").split(",")]
+    pct_idx, price_idx = _EM_INFO_LAYOUT.get(t_code, (2, 1))
+
+    def _safe_float(idx: int) -> Optional[float]:
+        if 0 <= idx < len(parts) and parts[idx]:
+            try:
+                return float(parts[idx])
+            except (ValueError, TypeError):
+                return None
+        return None
+
+    pct_ratio = _safe_float(pct_idx)
+    if pct_ratio is None and pct_idx != 0:
+        pct_ratio = _safe_float(0)
+    # A股涨跌幅小数通常在 [-0.5, 2.0] 内；若超出合理范围（如误读成股数122700），拒绝放大
+    if pct_ratio is not None and abs(pct_ratio) <= 2.0:
+        pct = round(pct_ratio * 100, 2)
+    else:
+        pct = 0.0
+
+    price_val = _safe_float(price_idx)
+    price = round(price_val, 2) if (price_val is not None and price_val > 0) else 0.0
+    return pct, price
+
+
 async def _fetch_em_single_type(
     client: httpx.AsyncClient,
     sem: asyncio.Semaphore,
@@ -441,15 +501,7 @@ async def _fetch_em_single_type(
             continue
         t_code = int(item.get("t") or 0)
         meta = CHANGE_TYPE_META.get(t_code, ("盘中异动", "price", "盘中价格波动", 1))
-        info_parts = str(item.get("i") or "").split(",")
-        try:
-            pct = round(float(info_parts[0]) * 100, 2) if len(info_parts) > 0 and info_parts[0] else 0.0
-        except (ValueError, TypeError):
-            pct = 0.0
-        try:
-            price = round(float(info_parts[1]), 2) if len(info_parts) > 1 and info_parts[1] else 0.0
-        except (ValueError, TypeError):
-            price = 0.0
+        pct, price = _parse_em_change_info(t_code, item.get("i"))
 
         parsed.append({
             "id": f"{code}-{t_code}-{item.get('tm', '')}",
@@ -675,13 +727,14 @@ async def get_workbench_overview(
         if keyword and not _matches_stock_keyword(evt.get("code", ""), evt.get("name", ""), keyword):
             continue
         pct_raw = float(evt.get("changePct") or 0.0)
-        if quick_filter == "pct_gte_5" and pct_raw < 5.0:
+        # 初筛保留 3% 容差，避免遗漏盘中继续拉升/回落后刚达标的股票；最终口径以腾讯实时行情二次复筛为准
+        if quick_filter == "pct_gte_5" and pct_raw < 2.0:
             continue
-        if quick_filter == "pct_lte_neg5" and pct_raw > -5.0:
+        if quick_filter == "pct_lte_neg5" and pct_raw > -2.0:
             continue
         if quick_filter == "limit_up" and not _is_limit_up(
             evt.get("code", ""), evt.get("name", ""), pct_raw, evt.get("typeCode")
-        ):
+        ) and pct_raw < 7.0:
             continue
         if quick_filter == "news_driven" and not (
             evt.get("anomalyTypeKey") == "news" or evt.get("hasNews") or evt.get("newsEvidence")
@@ -695,9 +748,9 @@ async def get_workbench_overview(
                 evt_m = (evt_hm // 100) * 60 + (evt_hm % 100)
                 if (now_m - evt_m) > 60:
                     continue
-        if min_pct is not None and pct_raw < min_pct:
+        if min_pct is not None and pct_raw < (min_pct - 3.0):
             continue
-        if max_pct is not None and pct_raw > max_pct:
+        if max_pct is not None and pct_raw > (max_pct + 3.0):
             continue
         if anomaly_type and anomaly_type != "all" and evt.get("anomalyTypeKey") != anomaly_type:
             continue
@@ -729,14 +782,16 @@ async def get_workbench_overview(
             pass
 
     needs_quote_filter = (
-        quick_filter in {"amount_gte_10y", "vol_ratio_3"}
+        quick_filter in {"pct_gte_5", "pct_lte_neg5", "limit_up", "amount_gte_10y", "vol_ratio_3"}
+        or min_pct is not None
+        or max_pct is not None
         or min_amount_yi is not None
         or min_vol_ratio is not None
     )
 
-    # 若涉及成交额/量比过滤，先对前100只补全行情再过滤；否则只对当前分页切片补全行情
+    # 若涉及涨跌幅/成交额/量比过滤，先对前150只补全腾讯最新实时行情再严格复筛；否则只对当前分页切片补全行情
     if needs_quote_filter:
-        to_enrich = all_candidates[:100]
+        to_enrich = all_candidates[:150]
     else:
         start_idx = (safe_page - 1) * safe_size
         to_enrich = all_candidates[start_idx : start_idx + safe_size]
@@ -744,24 +799,46 @@ async def get_workbench_overview(
     if to_enrich:
         codes = [c["code"] for c in to_enrich]
         quotes: Dict[str, Any] = {}
-        sem = asyncio.Semaphore(3)
+        fetch_fn = watchlist_service._fetch_tencent_batch_quotes
+        fetch_id = id(fetch_fn)
+        now_mono = time.monotonic()
+        missing_codes: List[str] = []
+        for code in codes:
+            cached = _quote_enrich_cache.get((fetch_id, code))
+            if cached and (now_mono - cached[0]) < 10.0:
+                quotes[code] = cached[1]
+            else:
+                missing_codes.append(code)
 
-        async def _fetch_batch(batch_codes: List[str]) -> Dict[str, Any]:
-            async with sem:
-                return await watchlist_service._fetch_tencent_batch_quotes(batch_codes, include_fund_flow=False)
+        if missing_codes:
+            sem = asyncio.Semaphore(3)
 
-        batch_tasks = [_fetch_batch(codes[i:i + 20]) for i in range(0, len(codes), 20)]
-        batch_results = await asyncio.gather(*batch_tasks, return_exceptions=True)
-        for br in batch_results:
-            if isinstance(br, dict):
-                quotes.update(br)
+            async def _fetch_batch(batch_codes: List[str]) -> Dict[str, Any]:
+                async with sem:
+                    return await fetch_fn(batch_codes, include_fund_flow=False)
+
+            batch_tasks = [_fetch_batch(missing_codes[i:i + 20]) for i in range(0, len(missing_codes), 20)]
+            batch_results = await asyncio.gather(*batch_tasks, return_exceptions=True)
+            fetched_at = time.monotonic()
+            for br in batch_results:
+                if isinstance(br, dict):
+                    quotes.update(br)
+                    for q_code, q_val in br.items():
+                        _quote_enrich_cache[(fetch_id, q_code)] = (fetched_at, q_val)
+            # 轻量清理超容缓存，避免长驻内存增长
+            if len(_quote_enrich_cache) > 2000:
+                cutoff = fetched_at - 10.0
+                for k in [k for k, (ts, _) in _quote_enrich_cache.items() if ts < cutoff]:
+                    _quote_enrich_cache.pop(k, None)
         industry_map = await asyncio.to_thread(watchlist_service._load_industry_map)
         for evt in to_enrich:
             q = quotes.get(evt["code"]) or {}
             if q:
                 evt["name"] = q.get("name") or evt["name"]
-                evt["price"] = round(float(q.get("price") or evt["price"]), 2)
-                evt["changePct"] = round(float(q.get("changePct") or evt["changePct"]), 2)
+                if q.get("price") is not None and float(q["price"]) > 0:
+                    evt["price"] = round(float(q["price"]), 2)
+                if q.get("changePct") is not None:
+                    evt["changePct"] = round(float(q["changePct"]), 2)
                 evt["changeAmount"] = round(float(q.get("chgAmt") or 0.0), 2)
                 evt["amountYi"] = round(float(q.get("amountWan") or 0.0) / 10000.0, 2)
                 evt["volRatio"] = round(float(q.get("volumeRatio") or 1.0), 2)
