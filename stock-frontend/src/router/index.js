@@ -292,6 +292,12 @@ const routes = [
         component: () => import('@/views/AnomalyWorkbench.vue'),
         meta: { title: '实时异动追踪', icon: 'DataAnalysis', category: '异动' },
       },
+      {
+        path: 'sector-anomaly',
+        name: 'SectorAnomalyMonitor',
+        component: () => import('@/views/SectorAnomalyMonitor.vue'),
+        meta: { title: '板块异动监控', icon: 'TrendCharts', category: '异动' },
+      },
 
 
       // ===== 保留旧路由 =====

@@ -386,4 +386,62 @@ class AILLMService:
             ))
             return {"error": str(e)}
 
+    async def chat_completion(
+        self,
+        messages: list,
+        temperature: float = 0.3,
+        max_tokens: int = 700,
+        call_type: str = "chat_completion",
+        operator: str = "system",
+        username: Optional[str] = None,
+    ) -> str:
+        """通用异步大模型对话补全接口，返回原始文本并异步记录 Token 用量。"""
+        if not self.api_key:
+            raise RuntimeError("MIMO_API_KEY 未配置")
+        actual_operator = username or operator
+        start_t = time.perf_counter()
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=self.headers,
+                    json=payload,
+                )
+                response.raise_for_status()
+                result = response.json()
+                duration_ms = int((time.perf_counter() - start_t) * 1000)
+                usage = result.get("usage") or {}
+                prompt_tokens = usage.get("prompt_tokens") or 0
+                completion_tokens = usage.get("completion_tokens") or 0
+                total_tokens = usage.get("total_tokens") or (prompt_tokens + completion_tokens)
+                asyncio.create_task(self._async_record_usage(
+                    call_type=call_type,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    duration_ms=duration_ms,
+                    operator=actual_operator,
+                    status="success",
+                ))
+                return result["choices"][0]["message"]["content"]
+        except Exception as e:
+            duration_ms = int((time.perf_counter() - start_t) * 1000)
+            asyncio.create_task(self._async_record_usage(
+                call_type=call_type,
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                duration_ms=duration_ms,
+                operator=actual_operator,
+                status="failed",
+                error_message=str(e)[:500],
+            ))
+            raise
+
 ai_llm_service = AILLMService()

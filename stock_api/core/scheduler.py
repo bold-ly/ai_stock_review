@@ -591,48 +591,89 @@ async def _job_theme_promotion_board_after_close():
 
 
 # ══════════════════════════════════════════════════════════════
-#  P3.4.4: 概念板块资金分时流向 — 每 3 分钟
+#  P3.4.4: 概念板块资金分时流向 — 每 1 分钟（盘中瘦身版）
 # ══════════════════════════════════════════════════════════════
 
+_SECTOR_TIMESERIES_FIELDS = (
+    "sectorCode",
+    "sectorName",
+    "changePct",
+    "boardIndex",
+    "turnover",
+    "mainNetFlow",
+    "leaderStock",
+)
+
+
+def _is_sector_snapshot_window(now: Optional[datetime] = None) -> bool:
+    """仅在盘中交易时间窗 (09:30-11:30, 13:00-15:01) 允许落库分时快照。"""
+    current = now or datetime.now()
+    if current.weekday() >= 5:
+        return False
+    minutes = current.hour * 60 + current.minute
+    return (570 <= minutes <= 690) or (780 <= minutes <= 901)
+
+
+def _compact_sector_snapshot_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """裁剪非必要重字段，保留资金流与分时图表所需的真实字段。"""
+    compact: List[Dict[str, Any]] = []
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("sectorCode") or "").strip()
+        name = str(row.get("sectorName") or "").strip()
+        if not code or not name:
+            continue
+        compact.append({field: row.get(field) for field in _SECTOR_TIMESERIES_FIELDS})
+    return compact
+
+
 async def _job_sector_fund_flow_intraday(force: bool = False):
-    """抓取全量概念板块资金流排名（作为分时节点），存入 sector_fund_flow_timeseries"""
-    if not force and not _is_extended_hours():
-        return
+    """抓取全量概念板块资金流快照（作为 1 分钟分时节点），存入 sector_fund_flow_timeseries"""
+    now = datetime.now()
+    if not force:
+        if not _is_sector_snapshot_window(now):
+            return
+        try:
+            from services.vip_service import VipService
+            if not await VipService.is_trading_day_cached():
+                return
+        except Exception:
+            if now.weekday() >= 5:
+                return
     try:
-        from datetime import datetime, timedelta
         from stock_ai_system.db_manager_async import get_async_db
         from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
 
-        now = datetime.now()
         snapshot_time = now.strftime("%H:%M")
-        
-        logger.info(f"[定时] 抓取概念板块资金流向快照 ({snapshot_time})...")
-        
-        # 使用重试机制获取快照数据
+
+        logger.info(f"[定时] 抓取概念板块 1 分钟分时快照 ({snapshot_time})...")
+
         snapshot = None
-        for attempt in range(3):
+        for attempt in range(2):
             try:
-                snapshot = await fetch_concept_board_snapshot()
+                snapshot = await asyncio.wait_for(fetch_concept_board_snapshot(), timeout=12.0)
                 if snapshot and snapshot.get("items"):
                     break
             except Exception:
-                await asyncio.sleep(2)
-        
+                if attempt == 0:
+                    await asyncio.sleep(1.5)
+
         if not snapshot:
-            logger.warning(f"[定时] 多次尝试后未能获取概念板块资金流向数据")
+            logger.warning("[定时] 未能获取概念板块分时快照数据")
             return
-            
-        data = snapshot.get("items", [])
+
+        data = _compact_sector_snapshot_items(snapshot.get("items", []))
         if not data:
-            logger.warning("[定时] 获取到的概念板块资金流向数据为空")
+            logger.warning("[定时] 获取到的概念板块分时快照数据为空")
             return
-            
+
         db = get_async_db()
         await db.save_sector_fund_flow_snapshot(snapshot_time, data)
-        logger.info(f"[定时] 概念板块资金流向快照保存成功: {len(data)} 条记录")
-        
+        logger.info(f"[定时] 概念板块 1 分钟分时快照保存成功: {len(data)} 条记录")
+
     except Exception as e:
-        logger.error(f"[定时] 概念板块资金流向快照抓取失败: {e}")
+        logger.error(f"[定时] 概念板块分时快照抓取失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
 #  P3.4.5: 个股资金流向同步 — 每 10 分钟（Phase B 新增）
@@ -1466,9 +1507,12 @@ def _register_all_jobs():
         'cron',
         day_of_week='0-4',
         hour='9-14',
-        minute='*/3',
+        minute='*',
         id='job_sector_fund_flow_intraday',
-        name='概念板块资金分时流向',
+        name='概念板块资金分时流向(1分钟)',
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=30,
         replace_existing=True,
     )
     scheduler.add_job(
@@ -1479,6 +1523,9 @@ def _register_all_jobs():
         minute='0',
         id='job_sector_fund_flow_intraday_1500',
         name='概念板块资金分时流向收盘',
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=30,
         replace_existing=True,
     )
     scheduler.add_job(

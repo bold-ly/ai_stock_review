@@ -29,7 +29,7 @@ from api.routes import (
     hot_tomorrow, admin, flash_news, watchlist, stock_diagnosis, national_team, market_analysis, industry_panorama
 )
 from api.routes import websocket as ws_route
-from api.routes import leader_analysis, anomaly_workbench
+from api.routes import leader_analysis, anomaly_workbench, sector_anomaly
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
@@ -321,6 +321,12 @@ app.include_router(
     anomaly_workbench.router,
     prefix="/api/v1/anomaly/workbench",
     tags=["股票异动工作台"],
+    dependencies=[Depends(get_current_user)],
+)
+app.include_router(
+    sector_anomaly.router,
+    prefix="/api/v1/sectors",
+    tags=["板块异动监控"],
     dependencies=[Depends(get_current_user)],
 )
 app.include_router(fund_direction.router, prefix="/api/v1/capital", tags=["游资板块方向"], dependencies=[Depends(require_vip(3))])

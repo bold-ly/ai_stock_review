@@ -943,6 +943,17 @@ class AsyncDatabaseManager:
                 INDEX idx_user_id (user_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 用户自选板块表 ---
+            """CREATE TABLE IF NOT EXISTS user_sector_watchlist (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL COMMENT '用户ID',
+                sector_code VARCHAR(20) NOT NULL COMMENT '板块代码',
+                sector_name VARCHAR(64) DEFAULT '' COMMENT '板块名称',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_user_sector (user_id, sector_code),
+                INDEX idx_user_id (user_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
             # --- 国家队宽基 ETF 每日份额与申赎净流入表 ---
             """CREATE TABLE IF NOT EXISTS etf_daily_flow (
                 id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -5221,6 +5232,66 @@ class AsyncDatabaseManager:
             return True
         except Exception as e:
             logger.error(f"添加自选股失败: {e}")
+            return False
+
+    async def get_user_sector_watchlist(self, user_id: int) -> list:
+        """获取指定用户的自选板块列表"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT id, user_id, sector_code, sector_name, created_at "
+                        "FROM user_sector_watchlist WHERE user_id = %s ORDER BY id DESC",
+                        (user_id,),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [
+                {
+                    "id": r["id"],
+                    "user_id": r["user_id"],
+                    "sector_code": r["sector_code"],
+                    "sector_name": r["sector_name"] or "",
+                    "createdAt": str(r["created_at"]) if r.get("created_at") else "",
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.error(f"查询用户自选板块失败: {e}")
+            return []
+
+    async def add_user_sector_watchlist(
+        self, user_id: int, sector_code: str, sector_name: str = ""
+    ) -> bool:
+        """新增用户自选板块"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO user_sector_watchlist (user_id, sector_code, sector_name)
+                           VALUES (%s, %s, %s)
+                           ON DUPLICATE KEY UPDATE
+                             sector_name = IF(VALUES(sector_name) != '', VALUES(sector_name), sector_name)""",
+                        (user_id, sector_code, sector_name),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"添加自选板块失败: {e}")
+            return False
+
+    async def remove_user_sector_watchlist(self, user_id: int, sector_code: str) -> bool:
+        """删除用户自选板块"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        "DELETE FROM user_sector_watchlist WHERE user_id = %s AND sector_code = %s",
+                        (user_id, sector_code),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"删除自选板块失败: {e}")
             return False
 
     async def batch_add_user_watchlist(

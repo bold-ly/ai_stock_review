@@ -547,6 +547,7 @@ async def fetch_leader_board_members(client: httpx.AsyncClient, board_code: str)
 
 async def fetch_concept_board_snapshot(
     sort_field: str = "f3", page: int = 1, page_size: int = 200,
+    *, sector_monitor: bool = False,
 ) -> dict:
     """获取概念板块实时行情快照（异步分页）"""
     FETCH_PZ = 100
@@ -555,12 +556,21 @@ async def fetch_concept_board_snapshot(
         "pn": "1", "pz": str(FETCH_PZ), "po": "1", "np": "1",
         "fltt": "2", "invt": "2",
         "fid": sort_field,
-        "fs": "m:90+t:3+f:!50",
+        "fs": "m:90+t:2+f:!50,m:90+t:3+f:!50" if sector_monitor else "m:90+t:3+f:!50",
         "fields": "f2,f3,f4,f6,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f207,f208,f222",
         "ut": UT,
     }
 
-    data = await _api_get(BASE_SPOT, base_params, timeout=15)
+    async def fetch(params):
+        if not sector_monitor:
+            return await _api_get(BASE_SPOT, params, timeout=15)
+        client = await _get_shared_client()
+        response = await client.get(BASE_SPOT, params=params, timeout=2.0)
+        response.raise_for_status()
+        payload = response.json()
+        return payload if payload.get("rc") == 0 else {}
+
+    data = await fetch(base_params)
     if not data:
         logger.warning("获取概念板块行情快照失败")
         return {"items": [], "total": 0}
@@ -578,7 +588,7 @@ async def fetch_concept_board_snapshot(
                 continue
             all_items.append({
                 "sectorCode": code, "sectorName": name,
-                "changePct": _safe_float(s.get("f3")),
+                "changePct": _optional_number(s.get("f3")) if sector_monitor else _safe_float(s.get("f3")),
                 "fiveDayChange": 0,
                 "turnoverRate": _safe_float(s.get("f8")),
                 "upCount": int(_safe_float(s.get("f104"))),
@@ -590,7 +600,8 @@ async def fetch_concept_board_snapshot(
                 "laggardStock": "".join(str(s.get("f207", "")).split()),
                 "laggardCode": str(s.get("f208", "")).strip(),
                 "laggardChange": _safe_float(s.get("f222")),
-                "turnover": _safe_float(s.get("f6")) or _safe_float(s.get("f4")),
+                "turnover": _optional_number(s.get("f6")) if sector_monitor else (_safe_float(s.get("f6")) or _safe_float(s.get("f4"))),
+                "boardIndex": _optional_number(s.get("f2")),
                 "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
                 "mainInflow": (_safe_float(s.get("f64")) + _safe_float(s.get("f70"))) / 100000000.0,
                 "mainOutflow": (_safe_float(s.get("f65")) + _safe_float(s.get("f71"))) / 100000000.0,
@@ -607,7 +618,7 @@ async def fetch_concept_board_snapshot(
             p = dict(base_params)
             p["pn"] = str(pn)
             async with sem:
-                return await _api_get(BASE_SPOT, p)
+                return await fetch(p)
 
         tasks = [_fetch_page(pn) for pn in range(2, pages + 1)]
         results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -737,7 +748,7 @@ async def fetch_board_multi_day() -> dict:
     return {"items": items, "total": len(items)}
 
 
-async def fetch_board_constituent_stocks(board_code: str) -> dict:
+async def fetch_board_constituent_stocks(board_code: str, *, sector_monitor: bool = False) -> dict:
     """获取概念板块成分股列表"""
     params = {
         "pn": "1", "pz": "500", "po": "1", "np": "1",
@@ -747,7 +758,14 @@ async def fetch_board_constituent_stocks(board_code: str) -> dict:
         "fields": "f2,f3,f8,f12,f14,f20,f21,f100,f102",
         "ut": UT,
     }
-    data = await _api_get(BASE_SPOT, params, timeout=15)
+    if sector_monitor:
+        client = await _get_shared_client()
+        response = await client.get(BASE_SPOT, params=params, timeout=2.5)
+        response.raise_for_status()
+        payload = response.json()
+        data = payload if payload.get("rc") == 0 else {}
+    else:
+        data = await _api_get(BASE_SPOT, params, timeout=15)
     if not data:
         return {"items": [], "total": 0, "boardName": ""}
 
@@ -762,11 +780,11 @@ async def fetch_board_constituent_stocks(board_code: str) -> dict:
             continue
         items.append({
             "code": code, "name": name,
-            "latestPrice": _safe_float(s.get("f2")),
-            "changePct": _safe_float(s.get("f3")),
-            "turnoverRate": _safe_float(s.get("f8")),
-            "circulatingMarketCap": _safe_float(s.get("f21")),
-            "totalMarketCap": _safe_float(s.get("f20")),
+            "latestPrice": _optional_number(s.get("f2")) if sector_monitor else _safe_float(s.get("f2")),
+            "changePct": _optional_number(s.get("f3")) if sector_monitor else _safe_float(s.get("f3")),
+            "turnoverRate": _optional_number(s.get("f8")) if sector_monitor else _safe_float(s.get("f8")),
+            "circulatingMarketCap": _optional_number(s.get("f21")) if sector_monitor else _safe_float(s.get("f21")),
+            "totalMarketCap": _optional_number(s.get("f20")) if sector_monitor else _safe_float(s.get("f20")),
             "industry": str(s.get("f100", "")).strip(),
             "region": str(s.get("f102", "")).strip(),
         })
