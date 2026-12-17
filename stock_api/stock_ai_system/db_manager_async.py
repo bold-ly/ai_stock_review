@@ -2719,48 +2719,70 @@ class AsyncDatabaseManager:
     #  概念板块每日快照（含多日）
     # ══════════════════════════════════════════════════════════
 
-    async def save_concept_board_daily(self, items: list, trade_date: date = None) -> bool:
-        if not items: return False
-        if trade_date is None: trade_date = datetime.now().date()
+    async def save_concept_board_daily(
+        self, items: list, trade_date: date = None, *, source_total: Optional[int] = None,
+    ) -> bool:
+        from stock_ai_system.trading_utils import is_a_share_session
+
+        trade_date = trade_date or datetime.now().date()
+        if not items or not is_a_share_session(trade_date):
+            return False
+        if source_total is not None and len({item.get("sectorCode") for item in items}) != source_total:
+            return False
+
+        archive_items = []
+        for item in items:
+            quote = item.get("archive_quote") or {}
+            if not item.get("sectorCode") or not item.get("sectorName"):
+                return False
+            if any(quote.get(field) is None for field in ("changePct", "boardIndex", "netMoneyFlow", "turnover")):
+                return False
+            if quote["boardIndex"] <= 0 or quote["turnover"] < 0:
+                return False
+            archive_items.append({**item, **quote})
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    # Remove DELETE statement to avoid concurrent issues
-                    for item in items:
-                        await cursor.execute(
-                            """INSERT INTO concept_board_daily
-                               (trade_date, sector_code, sector_name, `rank`, change_pct,
-                                five_day_change, ten_day_change, board_index, up_count,
-                                down_count, limit_up_count, leader_stock, leader_code,
-                                leader_change, laggard_stock, laggard_code, laggard_change,
-                                net_money_flow, main_inflow, main_outflow,
-                                five_day_flow, ten_day_flow, turnover, stock_count)
-                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                               ON DUPLICATE KEY UPDATE
-                               sector_name=VALUES(sector_name), `rank`=VALUES(`rank`), change_pct=VALUES(change_pct),
-                               five_day_change=VALUES(five_day_change), ten_day_change=VALUES(ten_day_change),
-                               board_index=VALUES(board_index), up_count=VALUES(up_count), down_count=VALUES(down_count),
-                               limit_up_count=VALUES(limit_up_count), leader_stock=VALUES(leader_stock),
-                               leader_code=VALUES(leader_code), leader_change=VALUES(leader_change),
-                               laggard_stock=VALUES(laggard_stock), laggard_code=VALUES(laggard_code),
-                               laggard_change=VALUES(laggard_change), net_money_flow=VALUES(net_money_flow),
-                               main_inflow=VALUES(main_inflow), main_outflow=VALUES(main_outflow),
-                               five_day_flow=VALUES(five_day_flow), ten_day_flow=VALUES(ten_day_flow),
-                               turnover=VALUES(turnover), stock_count=VALUES(stock_count)""",
-                            (trade_date, item.get("sectorCode", ""), item.get("sectorName", ""),
-                             item.get("rank", 0), item.get("changePct", 0),
-                             item.get("fiveDayChange", 0), item.get("tenDayChange", 0),
-                             item.get("boardIndex", 0), item.get("upCount", 0),
-                             item.get("downCount", 0), item.get("limitUpCount", 0),
-                             item.get("leaderStock", ""), item.get("leaderCode", ""),
-                             item.get("leaderChange", 0), item.get("laggardStock", ""),
-                             item.get("laggardCode", ""), item.get("laggardChange", 0),
-                             item.get("netMoneyFlow", 0),
-                             item.get("mainInflow", 0), item.get("mainOutflow", 0),
-                             item.get("fiveDayFlow", 0), item.get("tenDayFlow", 0),
-                             item.get("turnover", 0), item.get("stockCount", 0)),
-                        )
-                await conn.commit()
+                    await conn.begin()
+                    try:
+                        for item in archive_items:
+                            await cursor.execute(
+                                """INSERT INTO concept_board_daily
+                                   (trade_date, sector_code, sector_name, `rank`, change_pct,
+                                    five_day_change, ten_day_change, board_index, up_count,
+                                    down_count, limit_up_count, leader_stock, leader_code,
+                                    leader_change, laggard_stock, laggard_code, laggard_change,
+                                    net_money_flow, main_inflow, main_outflow,
+                                    five_day_flow, ten_day_flow, turnover, stock_count)
+                                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                                   ON DUPLICATE KEY UPDATE
+                                   sector_name=VALUES(sector_name), `rank`=VALUES(`rank`), change_pct=VALUES(change_pct),
+                                   five_day_change=VALUES(five_day_change), ten_day_change=VALUES(ten_day_change),
+                                   board_index=VALUES(board_index), up_count=VALUES(up_count), down_count=VALUES(down_count),
+                                   limit_up_count=VALUES(limit_up_count), leader_stock=VALUES(leader_stock),
+                                   leader_code=VALUES(leader_code), leader_change=VALUES(leader_change),
+                                   laggard_stock=VALUES(laggard_stock), laggard_code=VALUES(laggard_code),
+                                   laggard_change=VALUES(laggard_change), net_money_flow=VALUES(net_money_flow),
+                                   main_inflow=VALUES(main_inflow), main_outflow=VALUES(main_outflow),
+                                   five_day_flow=VALUES(five_day_flow), ten_day_flow=VALUES(ten_day_flow),
+                                   turnover=VALUES(turnover), stock_count=VALUES(stock_count)""",
+                                (trade_date, item.get("sectorCode", ""), item.get("sectorName", ""),
+                                 item.get("rank", 0), item.get("changePct", 0),
+                                 item.get("fiveDayChange", 0), item.get("tenDayChange", 0),
+                                 item.get("boardIndex", 0), item.get("upCount", 0),
+                                 item.get("downCount", 0), item.get("limitUpCount", 0),
+                                 item.get("leaderStock", ""), item.get("leaderCode", ""),
+                                 item.get("leaderChange", 0), item.get("laggardStock", ""),
+                                 item.get("laggardCode", ""), item.get("laggardChange", 0),
+                                 item.get("netMoneyFlow", 0),
+                                 item.get("mainInflow", 0), item.get("mainOutflow", 0),
+                                 item.get("fiveDayFlow", 0), item.get("tenDayFlow", 0),
+                                 item.get("turnover", 0), item.get("stockCount", 0)),
+                            )
+                        await conn.commit()
+                    except BaseException:
+                        await conn.rollback()
+                        raise
             return True
         except Exception as e:
             logger.error(f"保存概念板块每日快照失败: {e}")
@@ -3051,13 +3073,25 @@ class AsyncDatabaseManager:
             finally:
                 conn.close()
 
+        inflight = getattr(self, "_sector_timeseries_reads", None)
+        if inflight is None:
+            inflight = self._sector_timeseries_reads = {}
+        pending = inflight.get(date_str)
+        if pending is None:
+            if len(inflight) >= 2:
+                return []
+            pending = asyncio.get_running_loop().run_in_executor(None, _fetch_sync, date_str)
+            inflight[date_str] = pending
+
+            def release(completed):
+                inflight.pop(date_str, None)
+                if not completed.cancelled() and completed.exception() is not None:
+                    logger.warning("读取概念板块资金快照失败: %s", type(completed.exception()).__name__)
+
+            pending.add_done_callback(release)
         try:
-            return await asyncio.wait_for(
-                asyncio.to_thread(_fetch_sync, date_str),
-                timeout=10.0
-            )
-        except Exception as e:
-            logger.error(f"读取概念板块资金快照失败: {e}")
+            return await asyncio.wait_for(asyncio.shield(pending), timeout=10)
+        except Exception:
             return []
 
     # ══════════════════════════════════════════════════════════
@@ -5353,8 +5387,8 @@ class AsyncDatabaseManager:
                 for r in rows
             ]
         except Exception as e:
-            logger.error(f"查询用户自选板块失败: {e}")
-            return []
+            logger.error("查询用户自选板块失败: %s", type(e).__name__)
+            raise
 
     async def add_user_sector_watchlist(
         self, user_id: int, sector_code: str, sector_name: str = ""

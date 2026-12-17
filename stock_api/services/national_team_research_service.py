@@ -207,6 +207,8 @@ class NationalTeamResearchService:
         self._panel_cache: Optional[Dict[str, Any]] = None
         self._panel_ts: float = 0.0
         self._panel_lock: Optional[asyncio.Lock] = None
+        self._intraday_cache: Optional[Tuple[float, List[Dict[str, Any]]]] = None
+        self._intraday_lock: Optional[asyncio.Lock] = None
         self._holdings_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
         self._ai_review_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
         self._ai_review_inflight: Dict[str, asyncio.Task] = {}
@@ -222,9 +224,15 @@ class NationalTeamResearchService:
             self._panel_lock = asyncio.Lock()
         return self._panel_lock
 
+    def _get_intraday_lock(self) -> asyncio.Lock:
+        if self._intraday_lock is None:
+            self._intraday_lock = asyncio.Lock()
+        return self._intraday_lock
+
     def invalidate_cache(self) -> None:
         self._panel_cache = None
         self._panel_ts = 0.0
+        self._intraday_cache = None
         self._holdings_cache.clear()
         self._ai_review_cache.clear()
 
@@ -283,7 +291,7 @@ class NationalTeamResearchService:
         symbols = [_tx_symbol(c, m["exchange"]) for c, m in ETF_BASKET.items()]
         url = "http://qt.gtimg.cn/q=" + ",".join(symbols)
         try:
-            async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=4.0, trust_env=False) as client:
                 resp = await client.get(url)
                 resp.raise_for_status()
             rows: List[Dict[str, Any]] = []
@@ -300,7 +308,18 @@ class NationalTeamResearchService:
                 if len(dt_raw) < 8 or not dt_raw[:8].isdigit():
                     continue
                 t_date = f"{dt_raw[:4]}-{dt_raw[4:6]}-{dt_raw[6:8]}"
+                quote_time = (
+                    f"{dt_raw[8:10]}:{dt_raw[10:12]}"
+                    if len(dt_raw) >= 12 and dt_raw[8:12].isdigit()
+                    else None
+                )
                 price = _parse_num(parts[3], default=-1.0)
+                prev_close = _parse_num(parts[4], default=-1.0)
+                open_price = _parse_num(parts[5], default=-1.0)
+                chg_pct = _parse_num(parts[32], default=-999.0)
+                high_price = _parse_num(parts[33], default=-1.0)
+                low_price = _parse_num(parts[34], default=-1.0)
+                amplitude_pct = _parse_num(parts[43], default=-1.0)
                 iopv = _parse_num(parts[78], default=-1.0)
                 prem = _parse_num(parts[77], default=-999.0)
                 amt_wan = _parse_num(parts[37], default=-1.0)
@@ -313,8 +332,15 @@ class NationalTeamResearchService:
                     calc_prem = round(prem, 4)
                 rows.append({
                     "trade_date": t_date,
+                    "quote_time": quote_time,
                     "etf_code": code,
                     "close_price": round(price, 4),
+                    "prev_close": round(prev_close, 4) if prev_close > 0 else None,
+                    "open_price": round(open_price, 4) if open_price > 0 else None,
+                    "high_price": round(high_price, 4) if high_price > 0 else None,
+                    "low_price": round(low_price, 4) if low_price > 0 else None,
+                    "amplitude_pct": round(amplitude_pct, 2) if amplitude_pct >= 0 else None,
+                    "change_pct": round(chg_pct, 2) if chg_pct > -900 else None,
                     "turnover": round(amt_wan * 10000.0, 2) if amt_wan >= 0 else None,
                     "iopv": round(iopv, 4) if iopv > 0 else None,
                     "premium_pct": calc_prem,
@@ -324,6 +350,120 @@ class NationalTeamResearchService:
         except Exception as exc:
             logger.warning("[NTResearch] 腾讯 ETF IOPV 批量抓取失败: %s", exc)
             return []
+
+    async def _get_intraday_etf_snapshot(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
+        """30 秒内存 TTL + singleflight 锁保护的腾讯 19 只宽基盘中实时快照（手动刷新至少间隔 5 秒）"""
+        ttl = 5.0 if force_refresh else 30.0
+        now = time.monotonic()
+        if self._intraday_cache is not None and (now - self._intraday_cache[0]) < ttl:
+            return self._intraday_cache[1]
+        async with self._get_intraday_lock():
+            now = time.monotonic()
+            if self._intraday_cache is not None and (now - self._intraday_cache[0]) < ttl:
+                return self._intraday_cache[1]
+            rows = await self._fetch_tencent_etf_iopv_rows()
+            if rows:
+                self._intraday_cache = (time.monotonic(), rows)
+                return rows
+            return self._intraday_cache[1] if self._intraday_cache is not None else []
+
+    async def _build_intraday_observation(
+        self,
+        fs: List[Dict[str, Any]],
+        latest_settled_date: Optional[str],
+        limit: Optional[int] = 6,
+        force_refresh: bool = False,
+    ) -> Optional[Dict[str, Any]]:
+        """当存在更新的盘中交易日且份额尚未清算时，构建只读的 T 日盘中观测"""
+        if not latest_settled_date or not fs:
+            return None
+        if datetime.now(SH_TZ).date().isoformat() <= latest_settled_date:
+            return None
+
+        live_rows = await self._get_intraday_etf_snapshot(force_refresh=force_refresh)
+        newer_rows = [
+            r for r in live_rows
+            if r.get("trade_date") and r["trade_date"] > latest_settled_date
+        ]
+        if not newer_rows:
+            return None
+
+        live_date = max(r["trade_date"] for r in newer_rows)
+        day_rows = [r for r in newer_rows if r["trade_date"] == live_date]
+        live_by_code = {r["etf_code"]: r for r in day_rows}
+        quote_time = max((r.get("quote_time") or "" for r in day_rows), default="") or None
+
+        items: List[Dict[str, Any]] = []
+        for f in fs:
+            live = live_by_code.get(f["code"])
+            if not live:
+                continue
+            turnover_yuan = live.get("turnover")
+            turnover_yi = _round(turnover_yuan / 1e8, 2) if turnover_yuan is not None and turnover_yuan >= 0 else None
+            avg20_yuan = f.get("latestAvg20Turnover")
+            avg20_yi = _round(avg20_yuan / 1e8, 2) if avg20_yuan and avg20_yuan > 0 else None
+            vol_ratio = (
+                _round(turnover_yuan / avg20_yuan, 2)
+                if turnover_yuan is not None and turnover_yuan >= 0 and avg20_yuan and avg20_yuan > 0
+                else None
+            )
+            premium = _round(live.get("premium_pct"), 2) if live.get("premium_pct") is not None else None
+            is_vol_spike = bool(vol_ratio is not None and vol_ratio >= 2.0)
+            is_prem_spike = bool(premium is not None and premium > 0.15)
+            is_disc_spike = bool(premium is not None and premium < -0.15)
+            last_pt = f["series"][-1] if f.get("series") else {}
+            items.append({
+                "code": f["code"],
+                "name": f["name"],
+                "idx": f["idx"],
+                "style": f["style"],
+                "price": _round(live.get("close_price"), 3),
+                "prevClose": _round(live.get("prev_close"), 3),
+                "openPrice": _round(live.get("open_price"), 3),
+                "highPrice": _round(live.get("high_price"), 3),
+                "lowPrice": _round(live.get("low_price"), 3),
+                "amplitudePct": _round(live.get("amplitude_pct"), 2),
+                "changePct": _round(live.get("change_pct"), 2),
+                "turnover": turnover_yi,
+                "avg20Turnover": avg20_yi,
+                "volRatio": vol_ratio,
+                "volSamples": f.get("latestVolSamples", 0),
+                "iopv": _round(live.get("iopv"), 4),
+                "premium": premium,
+                "premiumSource": live.get("premium_source"),
+                "isVolSpike": is_vol_spike,
+                "isPremiumAnomaly": is_prem_spike or is_disc_spike,
+                "lastSettledTurnover": _round(last_pt.get("turnover"), 2),
+                "lastSettledFlow": _round(last_pt.get("flow"), 2),
+                "lastSettledShares": _round(last_pt.get("shares"), 2),
+            })
+
+        if not items:
+            return None
+
+        items.sort(
+            key=lambda r: (
+                1 if (r["isVolSpike"] or r["isPremiumAnomaly"]) else 0,
+                r["volRatio"] if r["volRatio"] is not None else -1.0,
+                r["turnover"] if r["turnover"] is not None else -1.0,
+            ),
+            reverse=True,
+        )
+        turnovers = [r["turnover"] for r in items if r["turnover"] is not None]
+        avg20_totals = [r["avg20Turnover"] for r in items if r["avg20Turnover"] is not None]
+        return {
+            "tradeDate": live_date,
+            "quoteTime": quote_time,
+            "settledDate": latest_settled_date,
+            "sampleCount": len(items),
+            "totalTurnover": _round(sum(turnovers), 2) if turnovers else None,
+            "avg20TotalTurnover": _round(sum(avg20_totals), 2) if avg20_totals else None,
+            "volSpikeCount": sum(1 for r in items if r["isVolSpike"]),
+            "premiumSpikeCount": sum(1 for r in items if r["premium"] is not None and r["premium"] > 0.15),
+            "discountCount": sum(1 for r in items if r["premium"] is not None and r["premium"] < -0.15),
+            "note": f"交易所 ETF 份额与申赎净流入将于 {live_date} 盘后清算披露（18:30 / 20:30 定时同步），当前仅展示盘中行情与折溢价观测",
+            "rows": items if limit is None else items[:limit],
+        }
 
     async def sync_index_history(self, start_date: str = "2022-01-01") -> int:
         """同步 9 大宽基指数历史日线到 nt_index_daily"""
@@ -777,6 +917,15 @@ class NationalTeamResearchService:
                     cur_streak = 0
                 pt["streak"] = cur_streak
 
+            recent_20_days = [d for d in market_dates if dates and d <= dates[-1]][-20:]
+            recent_20_vals = [(mkt_by_key.get((code, d)) or {}).get("turnover") for d in recent_20_days]
+            valid_20_vals = [v for v in recent_20_vals if v is not None and v >= 0]
+            latest_avg20_yuan = (
+                sum(valid_20_vals) / 20.0
+                if len(recent_20_days) == 20 and len(valid_20_vals) == 20
+                else None
+            )
+
             funds.append({
                 "code": code,
                 "name": _short_etf_name(code, meta["name"]),
@@ -784,6 +933,8 @@ class NationalTeamResearchService:
                 "style": style,
                 "exchange": meta["exchange"],
                 "series": series,
+                "latestAvg20Turnover": latest_avg20_yuan,
+                "latestVolSamples": len(valid_20_vals),
             })
 
         # 计算全量交易日的五大信号（用于总览、信号、事件与历史同类回测）
@@ -1159,6 +1310,20 @@ class NationalTeamResearchService:
             key=lambda x: (COMPACT_INSTS.index(x) if x in COMPACT_INSTS else 99, x),
         ) or list(COMPACT_INSTS)
 
+        intraday_obs = await self._build_intraday_observation(panel["funds"], latest_date)
+        intraday_status = (
+            {
+                "tradeDate": intraday_obs["tradeDate"],
+                "quoteTime": intraday_obs["quoteTime"],
+                "settledDate": intraday_obs["settledDate"],
+                "volSpikeCount": intraday_obs["volSpikeCount"],
+                "premiumSpikeCount": intraday_obs["premiumSpikeCount"],
+                "note": intraday_obs["note"],
+            }
+            if intraday_obs
+            else None
+        )
+
         return {
             "isSimulated": False,
             "dates": dates,
@@ -1170,10 +1335,12 @@ class NationalTeamResearchService:
             "etfPeriods": etf_periods,
             "stockPeriods": stock_periods,
             "insts": insts,
+            "intradayStatus": intraday_status,
             "dataQuality": {
                 "etfLatestDate": latest_date,
                 "szseStartDate": panel["szseStartDate"],
                 "marketLatestDate": panel["marketLatestDate"],
+                "intradayLatestDate": intraday_obs["tradeDate"] if intraday_obs else None,
             },
         }
 
@@ -1304,10 +1471,16 @@ class NationalTeamResearchService:
                 "ret": _round(x["ret"], 2),
             })
         top_funds.sort(key=lambda r: abs(r["flow"] or 0.0), reverse=True)
+        intraday_obs = (
+            await self._build_intraday_observation(fs, dates[-1])
+            if t_idx == len(dates) - 1
+            else None
+        )
 
         return {
             "isSimulated": False,
             "asOfDate": dates[t_idx],
+            "intradayObservation": intraday_obs,
             "sampleCount": len(fs),
             "totalCount": len(panel["funds"]),
             "resonance": {
@@ -2080,6 +2253,48 @@ class NationalTeamResearchService:
         start_idx = max(0, t_idx - range_days + 1)
         ts = list(range(start_idx, t_idx + 1))
 
+        if detail_type == "intraday":
+            fs = self._filter_funds(
+                panel,
+                idx=params.get("idx", "全部"),
+                style=params.get("style", "全部"),
+                code=params.get("code", ""),
+                query=params.get("query", ""),
+            )
+            obs = await self._build_intraday_observation(
+                fs,
+                dates[-1],
+                limit=None,
+                force_refresh=bool(params.get("refresh")),
+            )
+            if not obs:
+                return {
+                    "type": "intraday",
+                    "label": "盘中实时观测明细 · T日实时行情",
+                    "title": "全量宽基盘中快照",
+                    "list": [],
+                    "index": -1,
+                    "data": {
+                        "settled": True,
+                        "settledDate": dates[-1],
+                        "indices": panel["indices"],
+                        "rows": [],
+                        "note": f"最近业务日 {dates[-1]} 份额已清算入库，当前暂无更新的盘中未披露交易日。",
+                    },
+                }
+            return {
+                "type": "intraday",
+                "label": f"盘中实时观测明细 · {obs['sampleCount']} 只宽基全景",
+                "title": f"全量宽基盘中快照（{obs['tradeDate']}）",
+                "list": [],
+                "index": -1,
+                "data": {
+                    **obs,
+                    "settled": False,
+                    "indices": panel["indices"],
+                },
+            }
+
         if detail_type == "etf":
             f = panel["fundsByCode"].get(target_id)
             if not f:
@@ -2087,6 +2302,19 @@ class NationalTeamResearchService:
             list_codes = [z["code"] for z in self._filter_funds(panel, idx=params.get("idx", "全部"), style=params.get("style", "全部"), code=params.get("code", ""), query=params.get("query", ""))]
             x = f["series"][t_idx]
             ss = [s for s in panel["signalCache"][t_idx] if s["code"] == f["code"] or s["idx"] == f["idx"]]
+            intraday_obs = (
+                await self._build_intraday_observation(
+                    [f],
+                    dates[-1],
+                    limit=1,
+                    force_refresh=bool(params.get("refresh")),
+                )
+                if t_idx == len(dates) - 1
+                else None
+            )
+            intraday_row = (intraday_obs.get("rows") or [None])[0] if intraday_obs else None
+            avg20_yi = _round(f["latestAvg20Turnover"] / 1e8, 2) if f.get("latestAvg20Turnover") else None
+            turnover_ts = ts[-20:]
             return {
                 "type": "etf",
                 "label": "ETF 深度详情 · 真实行情与份额",
@@ -2106,11 +2334,17 @@ class NationalTeamResearchService:
                     "nav": _round(x["nav"], 4),
                     "close": _round(x["close"], 4),
                     "turnover": _round(x["turnover"], 2),
+                    "avg20Turnover": avg20_yi,
                     "volRatio": _round(x["volRatio"], 2),
                     "volSamples": x["volSamples"],
                     "flowStatus": x["flowStatus"],
                     "premium": _round(x["premium"], 2),
                     "premiumSource": x["premiumSource"],
+                    "intraday": intraday_row,
+                    "intradayTradeDate": intraday_obs["tradeDate"] if intraday_obs else None,
+                    "intradayQuoteTime": intraday_obs["quoteTime"] if intraday_obs else None,
+                    "turnoverDates": [dates[t] for t in turnover_ts],
+                    "turnoverValues": [_round(f["series"][t]["turnover"], 2) for t in turnover_ts],
                     "shareDates": [dates[t] for t in ts],
                     "shareValues": [_round(f["series"][t]["shares"], 2) for t in ts],
                     "relatedSignals": [

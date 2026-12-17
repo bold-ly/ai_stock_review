@@ -238,7 +238,7 @@ async def test_fund_flow_falls_back_without_retrying_eastmoney(monkeypatch, mode
     install_transport(monkeypatch, upstream)
     monkeypatch.setattr(wb.watchlist_service, "_fetch_sina_single_fund_flow", sina)
     assert await wb.watchlist_service.get_stock_fund_flow(code) == {"code": code, "mainNet": -1234, "mainNetPct": 0}
-    assert source_calls == ["91.push2.eastmoney.com"]
+    assert source_calls == ["push2.eastmoney.com"]
     assert sina.await_args.args[1] == code
     await wb.watchlist_service.get_stock_fund_flow(code)
     assert len(source_calls) == sina.await_count == 1
@@ -578,10 +578,10 @@ def test_parse_em_change_info_handles_different_type_layouts_without_scaling_sha
     assert pct4 == 10.08
     assert price4 == 5.68
 
-    # 32 打开涨停: 价格, 涨跌幅小数
-    pct32, price32 = _parse_em_change_info(32, "36.570000,0.099850")
-    assert pct32 == 9.98
-    assert price32 == 36.57
+    # 16 打开涨停板: 价格, 涨跌幅小数
+    pct16, price16 = _parse_em_change_info(16, "36.570000,0.099850")
+    assert pct16 == 9.98
+    assert price16 == 36.57
 
     # 8201 火箭发射: 异动幅度, 价格, 涨跌幅小数
     pct8201, price8201 = _parse_em_change_info(8201, "0.061728,27.52000,0.061728")
@@ -596,14 +596,14 @@ async def test_workbench_pct_gte_5_refilters_with_realtime_quotes(monkeypatch):
 
     sample_events = [
         {
-            "id": "600467-32-140200",
+            "id": "600467-16-140200",
             "rawTm": 140200,
             "time": "14:02",
             "code": "600467",
             "name": "好当家",
             "market": "SH",
-            "typeCode": 32,
-            "anomalyType": "打开涨停",
+            "typeCode": 16,
+            "anomalyType": "打开涨停板",
             "anomalyTypeKey": "limit_up",
             "triggerRule": "涨停板开板",
             "direction": 1,

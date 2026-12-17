@@ -1,7 +1,7 @@
 <template>
   <el-drawer
     :model-value="visible"
-    size="620px"
+    :size="detail?.type === 'intraday' ? '860px' : '640px'"
     :with-header="false"
     destroy-on-close
     class="nt-detail-drawer"
@@ -14,6 +14,16 @@
           <h2 class="nt-drawer-title">{{ detail.title }}</h2>
         </div>
         <div class="nt-drawer-nav">
+          <el-button
+            v-if="canRefreshIntraday"
+            size="small"
+            type="warning"
+            plain
+            :loading="refreshLoading"
+            @click="$emit('refresh')"
+          >
+            ↻ 刷新盘中
+          </el-button>
           <template v-if="hasListNav">
             <el-button size="small" :disabled="detail.index <= 0" @click="$emit('step', -1)">← 上一条</el-button>
             <span class="nt-drawer-idx">{{ detail.index + 1 }} / {{ detail.list.length }}</span>
@@ -26,18 +36,210 @@
       </header>
 
       <div class="nt-drawer-body">
+        <!-- 0. 盘中全量宽基明细视图 -->
+        <template v-if="detail.type === 'intraday'">
+          <div v-if="detail.data.settled" class="nt-notice">
+            {{ detail.data.note }}
+          </div>
+          <template v-else>
+            <div class="nt-notice nt-intraday-note">
+              {{ detail.data.note }}
+            </div>
+
+            <div class="nt-drawer-grid4">
+              <div class="nt-mini-card">
+                <div class="nt-mini-lbl">盘中行情时刻</div>
+                <div class="nt-mini-val nt-mini-sm">
+                  {{ detail.data.tradeDate }} · {{ detail.data.quoteTime || '实时' }}
+                </div>
+                <div class="nt-mini-sub">份额已结算至 {{ detail.data.settledDate }}</div>
+              </div>
+              <div class="nt-mini-card">
+                <div class="nt-mini-lbl">样本实时成交额</div>
+                <div class="nt-mini-val nt-mini-sm num">{{ fmtNum(detail.data.totalTurnover, 2, ' 亿') }}</div>
+                <div class="nt-mini-sub">20日均额合计 {{ fmtNum(detail.data.avg20TotalTurnover, 2, ' 亿') }}</div>
+              </div>
+              <div class="nt-mini-card">
+                <div class="nt-mini-lbl">放量异动 (≥2.0x)</div>
+                <div class="nt-mini-val nt-mini-sm num" :class="{ rise: detail.data.volSpikeCount > 0 }">
+                  {{ detail.data.volSpikeCount }} 只
+                </div>
+                <div class="nt-mini-sub">实时成交 / 近20日日均</div>
+              </div>
+              <div class="nt-mini-card">
+                <div class="nt-mini-lbl">IOPV 折溢价 (>0.15%)</div>
+                <div class="nt-mini-val nt-mini-sm num">
+                  <span class="rise">{{ detail.data.premiumSpikeCount }} 溢</span>
+                  <span class="sep"> / </span>
+                  <span class="fall">{{ detail.data.discountCount }} 折</span>
+                </div>
+                <div class="nt-mini-sub">相对实时参考净值</div>
+              </div>
+            </div>
+
+            <div class="nt-intraday-toolbar">
+              <el-select v-model="intradayIdx" size="small" style="width: 120px">
+                <el-option label="全部指数" value="全部" />
+                <el-option v-for="idx in detail.data.indices || []" :key="idx" :label="idx" :value="idx" />
+              </el-select>
+              <el-radio-group v-model="intradayFilter" size="small">
+                <el-radio-button label="all">全部 ({{ (detail.data.rows || []).length }})</el-radio-button>
+                <el-radio-button label="vol">放量 ≥2.0x</el-radio-button>
+                <el-radio-button label="prem">折溢价异动</el-radio-button>
+              </el-radio-group>
+              <el-input
+                v-model="intradayQuery"
+                size="small"
+                clearable
+                placeholder="搜索代码或名称"
+                style="width: 150px"
+              />
+            </div>
+
+            <el-table
+              :data="filteredIntradayRows"
+              size="small"
+              border
+              max-height="460"
+              :row-class-name="() => 'nt-click-row'"
+              @row-click="(row) => $emit('open-etf', row.code)"
+            >
+              <el-table-column label="宽基 ETF" min-width="148" fixed="left">
+                <template #default="{ row }">
+                  <div class="nt-table-etf">
+                    <span class="nt-link">{{ row.name }}</span>
+                    <span class="nt-table-sub">{{ row.code }}</span>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column prop="idx" label="指数" width="84" />
+              <el-table-column label="现价 / 涨跌" width="112" align="right" sortable sort-by="changePct">
+                <template #default="{ row }">
+                  <div class="num" :class="(row.changePct || 0) >= 0 ? 'rise' : 'fall'">
+                    <b>{{ fmtNum(row.price, 3) }}</b>
+                    <div class="nt-table-sub" :class="(row.changePct || 0) >= 0 ? 'rise' : 'fall'">
+                      {{ signVal(row.changePct) }}%
+                    </div>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="实时成交(亿)" width="106" align="right" sortable sort-by="turnover">
+                <template #default="{ row }">
+                  <span class="num">{{ fmtNum(row.turnover, 2) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="20日均额(亿)" width="106" align="right" sortable sort-by="avg20Turnover">
+                <template #default="{ row }">
+                  <span class="num">{{ fmtNum(row.avg20Turnover, 2) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="20日量比" width="96" align="right" sortable sort-by="volRatio">
+                <template #default="{ row }">
+                  <span class="num" :class="{ rise: row.isVolSpike, 'nt-bold': row.isVolSpike }">
+                    {{ row.volRatio != null ? `${row.volRatio.toFixed(2)}x` : '—' }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="IOPV 折溢价" width="106" align="right" sortable sort-by="premium">
+                <template #default="{ row }">
+                  <div class="num">
+                    <span :class="row.premium == null ? '' : (row.premium >= 0 ? 'rise' : 'fall')">
+                      {{ row.premium == null ? '—' : `${signVal(row.premium)}%` }}
+                    </span>
+                    <div v-if="row.iopv != null" class="nt-table-sub">IOPV {{ row.iopv.toFixed(3) }}</div>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="昨净流入(亿)" width="104" align="right" sortable sort-by="lastSettledFlow">
+                <template #default="{ row }">
+                  <span class="num" :class="(row.lastSettledFlow || 0) >= 0 ? 'rise' : 'fall'">
+                    {{ row.lastSettledFlow == null ? '—' : signVal(row.lastSettledFlow) }}
+                  </span>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <div class="nt-mini-sub">
+              提示：点击任意宽基行，可直接穿透查看该标的「今日盘中 vs 近20日成交额对比」及「T-1 历史份额趋势」。
+            </div>
+          </template>
+        </template>
+
         <!-- 1. ETF 深度详情 -->
-        <template v-if="detail.type === 'etf'">
+        <template v-else-if="detail.type === 'etf'">
           <div class="nt-chip-row">
             <el-tag size="small" type="primary">{{ detail.data.code }}</el-tag>
             <el-tag size="small" type="info">{{ detail.data.idx }}</el-tag>
             <el-tag size="small" effect="plain">{{ detail.data.style }}</el-tag>
-            <el-tag size="small" type="warning" effect="plain">{{ detail.data.date }}</el-tag>
+            <el-tag size="small" type="warning" effect="plain">业务日 {{ detail.data.date }}</el-tag>
+          </div>
+
+          <div v-if="detail.data.intraday" class="nt-block-card nt-intraday-card">
+            <div class="nt-block-head">
+              <div class="nt-block-title" style="margin-bottom: 0">
+                今日盘中实时快照（{{ detail.data.intradayTradeDate }} {{ detail.data.intradayQuoteTime || '实时' }}）
+              </div>
+              <div class="nt-chip-row">
+                <el-tag v-if="detail.data.intraday.isVolSpike" size="small" type="danger">放量异动</el-tag>
+                <el-tag v-if="detail.data.intraday.isPremiumAnomaly" size="small" type="warning">IOPV 折溢价异动</el-tag>
+                <el-tag size="small" type="info" effect="plain">份额盘后披露</el-tag>
+              </div>
+            </div>
+
+            <div class="nt-drawer-grid4" style="margin-top: 8px">
+              <div class="nt-mini-card nt-inner-card">
+                <div class="nt-mini-lbl">实时价格 / 涨跌</div>
+                <div class="nt-mini-val nt-mini-sm num" :class="(detail.data.intraday.changePct || 0) >= 0 ? 'rise' : 'fall'">
+                  {{ fmtNum(detail.data.intraday.price, 3) }}
+                  <small>({{ signVal(detail.data.intraday.changePct) }}%)</small>
+                </div>
+              </div>
+              <div class="nt-mini-card nt-inner-card">
+                <div class="nt-mini-lbl">今日成交额</div>
+                <div class="nt-mini-val nt-mini-sm num">
+                  {{ fmtNum(detail.data.intraday.turnover, 2, ' 亿') }}
+                </div>
+                <div class="nt-mini-sub">20日均额 {{ fmtNum(detail.data.intraday.avg20Turnover, 2, ' 亿') }}</div>
+              </div>
+              <div class="nt-mini-card nt-inner-card">
+                <div class="nt-mini-lbl">实时 20日量比</div>
+                <div class="nt-mini-val nt-mini-sm num" :class="{ rise: detail.data.intraday.isVolSpike }">
+                  {{ detail.data.intraday.volRatio != null ? `${detail.data.intraday.volRatio.toFixed(2)}x` : '—' }}
+                </div>
+              </div>
+              <div class="nt-mini-card nt-inner-card">
+                <div class="nt-mini-lbl">IOPV / 折溢价</div>
+                <div class="nt-mini-val nt-mini-sm num" :class="(detail.data.intraday.premium || 0) >= 0 ? 'rise' : 'fall'">
+                  {{ signVal(detail.data.intraday.premium) }}%
+                </div>
+                <div class="nt-mini-sub">IOPV {{ fmtNum(detail.data.intraday.iopv, 4) }}</div>
+              </div>
+            </div>
+
+            <div class="nt-mini-sub num" style="margin-top: 8px">
+              今开 {{ fmtNum(detail.data.intraday.openPrice, 3) }} ·
+              最高 {{ fmtNum(detail.data.intraday.highPrice, 3) }} ·
+              最低 {{ fmtNum(detail.data.intraday.lowPrice, 3) }} ·
+              昨收 {{ fmtNum(detail.data.intraday.prevClose, 3) }} ·
+              振幅 {{ fmtNum(detail.data.intraday.amplitudePct, 2, '%') }}
+            </div>
+          </div>
+
+          <div v-if="turnoverChartLabels.length" class="nt-block-card">
+            <div class="nt-block-title">
+              {{ detail.data.intraday ? '近 20 日成交额与今日盘中对比（亿元）' : '近 20 日成交额趋势（亿元）' }}
+            </div>
+            <NtDualAxisChart
+              :labels="turnoverChartLabels"
+              :series="[{ name: '成交额', type: 'bar', values: turnoverChartValues, color: '#f59e0b' }]"
+              left-unit="亿"
+              :height="165"
+            />
           </div>
 
           <div class="nt-drawer-grid2">
             <div class="nt-mini-card">
-              <div class="nt-mini-lbl">估算规模 / 份额变化</div>
+              <div class="nt-mini-lbl">已清算日估算规模 / 份额变化（{{ detail.data.date }}）</div>
               <div class="nt-mini-val" :class="detail.data.flow >= 0 ? 'rise' : 'fall'">
                 {{ detail.data.flow == null ? '—' : signVal(detail.data.flow) + ' 亿' }}
                 <small v-if="detail.data.delta != null">({{ signVal(detail.data.delta) }} 亿份)</small>
@@ -45,7 +247,7 @@
               </div>
             </div>
             <div class="nt-mini-card">
-              <div class="nt-mini-lbl">量比(20日) / {{ detail.data.premiumSource === 'nav' ? '收盘净值折溢价' : detail.data.premiumSource === 'iopv' ? 'IOPV 折溢价' : '折溢价' }}</div>
+              <div class="nt-mini-lbl">已清算日量比 / {{ detail.data.premiumSource === 'nav' ? '收盘净值折溢价' : detail.data.premiumSource === 'iopv' ? 'IOPV 折溢价' : '折溢价' }}</div>
               <div class="nt-mini-val">
                 <span>{{ detail.data.volRatio != null ? `${Number(detail.data.volRatio).toFixed(2)}x` : '—' }}</span>
                 <span class="sep"> / </span>
@@ -65,7 +267,7 @@
           </div>
 
           <div class="nt-block-card">
-            <div class="nt-block-title">原始计算记录（同日净值、成交额与折溢价）</div>
+            <div class="nt-block-title">已清算日原始计算记录（{{ detail.data.date }}）</div>
             <el-table :data="etfRecordRows" size="small" border>
               <el-table-column prop="k" label="字段" width="175" />
               <el-table-column prop="v" label="数值" />
@@ -384,11 +586,15 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
   detail: { type: Object, default: null },
   watched: { type: Boolean, default: false },
+  refreshLoading: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['close', 'step', 'open-etf', 'open-signal', 'open-holding', 'toggle-watch', 'jump'])
+const emit = defineEmits(['close', 'step', 'refresh', 'open-etf', 'open-signal', 'open-holding', 'toggle-watch', 'jump'])
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 const signalTab = ref('rule')
+const intradayIdx = ref('全部')
+const intradayFilter = ref('all')
+const intradayQuery = ref('')
 
 const triggerStockDiagnosis = (code, name) => {
   if (typeof openStockDiagnosis === 'function') {
@@ -403,7 +609,53 @@ watch(
   }
 )
 
+watch(
+  () => [props.visible, props.detail?.type],
+  ([vis, typ]) => {
+    if (vis && typ === 'intraday') {
+      intradayIdx.value = '全部'
+      intradayFilter.value = 'all'
+      intradayQuery.value = ''
+    }
+  }
+)
+
 const hasListNav = computed(() => Boolean(props.detail?.list?.length > 1 && props.detail.index >= 0))
+const canRefreshIntraday = computed(
+  () =>
+    props.detail?.type === 'intraday' ||
+    (props.detail?.type === 'etf' && Boolean(props.detail?.data?.intraday))
+)
+
+const filteredIntradayRows = computed(() => {
+  if (props.detail?.type !== 'intraday') return []
+  const q = intradayQuery.value.trim().toLowerCase()
+  return (props.detail.data?.rows || []).filter((row) => {
+    if (intradayIdx.value !== '全部' && row.idx !== intradayIdx.value) return false
+    if (intradayFilter.value === 'vol' && !row.isVolSpike) return false
+    if (intradayFilter.value === 'prem' && !row.isPremiumAnomaly) return false
+    if (q && !`${row.code}${row.name}${row.idx}`.toLowerCase().includes(q)) return false
+    return true
+  })
+})
+
+const turnoverChartLabels = computed(() => {
+  if (props.detail?.type !== 'etf') return []
+  const base = [...(props.detail.data?.turnoverDates || [])]
+  if (props.detail.data?.intraday && props.detail.data.intraday.turnover != null) {
+    base.push('今日盘中')
+  }
+  return base
+})
+
+const turnoverChartValues = computed(() => {
+  if (props.detail?.type !== 'etf') return []
+  const base = [...(props.detail.data?.turnoverValues || [])]
+  if (props.detail.data?.intraday && props.detail.data.intraday.turnover != null) {
+    base.push(props.detail.data.intraday.turnover)
+  }
+  return base
+})
 
 const signVal = (n, d = 2) => {
   if (n == null || Number.isNaN(Number(n))) return '—'
@@ -529,12 +781,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.nt-drawer-grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
 .nt-mini-card,
 .nt-block-card {
   background: var(--dash-box-bg, var(--el-fill-color-lighter));
   border: 1px solid var(--dash-metric-border, var(--el-border-color-lighter));
   border-radius: 9px;
   padding: 12px;
+}
+.nt-intraday-card {
+  border-left: 4px solid #f59e0b;
+}
+.nt-inner-card {
+  background: var(--dash-metric-bg, var(--el-bg-color));
+  padding: 8px 10px;
+}
+.nt-block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .nt-mini-lbl {
   font-size: 11.5px;
@@ -545,6 +816,41 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   font-weight: 700;
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
+}
+.nt-mini-val.nt-mini-sm {
+  font-size: 15px;
+}
+.nt-mini-sub {
+  font-size: 11px;
+  margin-top: 2px;
+  color: var(--dash-text-sub, var(--el-text-color-secondary));
+}
+.nt-intraday-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nt-table-etf {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.nt-table-sub {
+  font-size: 11px;
+  color: var(--dash-text-sub, var(--el-text-color-secondary));
+}
+.nt-bold {
+  font-weight: 700;
+}
+:deep(.nt-click-row) {
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .nt-drawer-grid4,
+  .nt-drawer-grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .nt-mini-val small {
   font-size: 12px;

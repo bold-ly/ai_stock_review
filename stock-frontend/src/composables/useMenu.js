@@ -60,6 +60,7 @@ const menuConfig = [
   {
     id: 'capital', label: '资金', icon: 'NavCapital', children: [
       { id: 'capital-sector-flow', label: '板块资金流向', path: '/capital-sector-flow', icon: 'TrendCharts' },
+      { id: 'capital-stock-flow', label: '个股资金流向', path: '/capital-stock-flow', icon: 'DataLine' },
       { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'TopRight' },
       ...(window.location.search.includes('debug=true') 
         ? [{ id: 'capital-dark-pool', label: '暗盘资金 (Debug)', path: '/capital-dark-pool', icon: 'Coin' }] 
@@ -71,7 +72,7 @@ const menuConfig = [
       { id: 'capital-listed-stat', label: '上榜统计', path: '/capital-listed-stat', icon: 'Histogram' },
       { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'PieChart' },
       { id: 'capital-national-team', label: '国家队持仓', path: '/capital-national-team', icon: 'Aim' },
-      { id: 'capital-national-team-research', label: '国家队资金研究', path: '/capital-national-team-research', icon: 'DataAnalysis' },
+      { id: 'capital-national-team-research', label: '国家队动向', path: '/capital-national-team-research', icon: 'DataAnalysis' },
     ],
   },
   {

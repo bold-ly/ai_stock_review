@@ -41,8 +41,10 @@ const renderChart = async () => {
 
   const cs = getComputedStyle(document.documentElement)
   const textColor = cs.getPropertyValue('--dash-text-sub').trim() || cs.getPropertyValue('--el-text-color-secondary').trim() || '#64748b'
-  const borderColor = cs.getPropertyValue('--dash-grid-divider').trim() || 'rgba(148,163,184,0.22)'
   const isDark = currentTheme.value === 'tech'
+  const borderColor = isDark
+    ? 'rgba(148, 163, 184, 0.22)'
+    : (cs.getPropertyValue('--dash-grid-divider').trim() || 'rgba(148, 163, 184, 0.22)')
 
   const shortLabels = props.labels.map((lbl) => (typeof lbl === 'string' && lbl.length === 10 ? lbl.slice(5) : lbl))
 
@@ -55,7 +57,7 @@ const renderChart = async () => {
         fontSize: 11,
         formatter: (v) => `${Number(v).toFixed(Math.abs(v) < 10 ? 1 : 0)}${props.leftUnit}`,
       },
-      splitLine: { lineStyle: { color: borderColor, type: 'dashed' } },
+      splitLine: isDark ? { show: false } : { show: true, lineStyle: { color: borderColor, type: 'dashed' } },
     },
   ]
 

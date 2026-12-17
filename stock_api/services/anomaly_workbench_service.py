@@ -16,7 +16,7 @@ import logging
 import math
 import re
 import time
-from datetime import datetime
+from datetime import datetime, time as clock_time
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
@@ -26,6 +26,7 @@ from core.config import settings
 from services.ai_llm_service import ai_llm_service
 from services.stock_workbench_service import stock_workbench_service
 from services.watchlist_service import _matches_stock_keyword, _to_tx_symbol, watchlist_service
+from stock_ai_system.trading_utils import is_a_share_session
 
 logger = logging.getLogger(__name__)
 
@@ -45,28 +46,36 @@ EM_CHANGE_TYPES = (
 
 # 东财异动类型映射：(中文名, 归类key, 触发规则描述, 方向 1涨/-1跌)
 CHANGE_TYPE_META: Dict[int, Tuple[str, str, str, int]] = {
+    1: ("顶级买单", "capital", "买一档大额托单", 1),
+    2: ("顶级卖单", "capital", "卖一档大额压单", -1),
+    4: ("封涨停板", "limit_up", "封住涨停板", 1),
+    8: ("封跌停板", "price", "封住跌停板", -1),
+    16: ("打开涨停板", "limit_up", "涨停板开板", -1),
+    32: ("打开跌停板", "price", "跌停板撬板", 1),
+    64: ("有大买盘", "capital", "买盘挂单显著放大", 1),
+    128: ("有大卖盘", "capital", "卖盘挂单显著放大", -1),
+    256: ("机构买单", "capital", "机构席位大额买入", 1),
+    512: ("机构卖单", "capital", "机构席位大额卖出", -1),
+    8193: ("大笔买入", "capital", "大单主动买入", 1),
+    8194: ("大笔卖出", "capital", "大单主动卖出", -1),
+    8195: ("拖拉机买", "capital", "连续拆单主动买入", 1),
+    8196: ("拖拉机卖", "capital", "连续拆单主动卖出", -1),
     8201: ("火箭发射", "price", "短时快速拉升", 1),
     8202: ("快速反弹", "price", "盘中快速反弹", 1),
-    8193: ("大笔买入", "capital", "大单主动买入", 1),
-    4: ("封涨停板", "limit_up", "封住涨停板", 1),
-    32: ("打开涨停", "limit_up", "涨停板开板", 1),
-    64: ("有大买盘", "capital", "买盘挂单显著放大", 1),
-    8207: ("竞价上涨", "auction", "集合竞价大幅高开", 1),
-    8209: ("高开5日线", "price", "跳空高开站上5日线", 1),
-    8211: ("向上缺口", "price", "向上跳空缺口", 1),
-    8213: ("60日新高", "price", "创近60日新高", 1),
-    8215: ("60日大涨", "price", "60日区间大幅上涨", 1),
-    8204: ("加速下跌", "price", "短时加速下探", -1),
     8203: ("高台跳水", "price", "高位快速回落", -1),
-    8194: ("大笔卖出", "capital", "大单主动卖出", -1),
-    8: ("封跌停板", "price", "封住跌停板", -1),
-    16: ("打开跌停", "price", "跌停板撬板", -1),
-    128: ("有大卖盘", "capital", "卖盘挂单显著放大", -1),
+    8204: ("加速下跌", "price", "短时加速下探", -1),
+    8205: ("买入撤单", "capital", "买盘大单撤单", -1),
+    8206: ("卖出撤单", "capital", "卖盘大单撤单", 1),
+    8207: ("竞价上涨", "auction", "集合竞价大幅高开", 1),
     8208: ("竞价下跌", "auction", "集合竞价大幅低开", -1),
+    8209: ("高开5日线", "price", "跳空高开站上5日线", 1),
     8210: ("低开5日线", "price", "跳空低开跌破5日线", -1),
+    8211: ("向上缺口", "price", "向上跳空缺口", 1),
     8212: ("向下缺口", "price", "向下跳空缺口", -1),
+    8213: ("60日新高", "price", "创近60日新高", 1),
     8214: ("60日新低", "price", "创近60日新低", -1),
-    8216: ("60日大跌", "price", "60日区间大幅下跌", -1),
+    8215: ("60日大幅上涨", "price", "60日区间大幅上涨", 1),
+    8216: ("60日大幅下跌", "price", "60日区间大幅下跌", -1),
 }
 
 CLASSIFICATION_DEFS = [
@@ -81,6 +90,10 @@ CLASSIFICATION_DEFS = [
 # 20秒盘中异动流内存缓存与单飞锁（按异动类型集分键）
 _changes_cache: Dict[str, Dict[str, Any]] = {}
 _changes_lock: Optional[asyncio.Lock] = None
+_stock_event_sample_task: Optional[asyncio.Task] = None
+_stock_event_snapshot: Optional[Dict[str, Any]] = None
+STOCK_EVENT_PAGE_SIZE = 5000
+STOCK_EVENT_PAGE_LIMIT = 6
 _bk_changes_cache: Dict[str, Any] = {"ts": 0.0, "by_name": {}}
 _bk_changes_lock: Optional[asyncio.Lock] = None
 _news_evidence_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "by_code": {}}
@@ -88,8 +101,8 @@ _news_evidence_lock: Optional[asyncio.Lock] = None
 _ai_review_cache: Dict[str, Dict[str, Any]] = {}
 _quote_enrich_cache: Dict[Tuple[int, str], Tuple[float, Dict[str, Any]]] = {}
 
-EM_CORE_TYPES = ["4", "32", "8193", "8194", "8201", "8202", "8203", "8207", "8213"]
-EM_LIMIT_UP_TYPES = "4,32"
+EM_CORE_TYPES = ["4", "16", "8193", "8194", "8201", "8202", "8203", "8207", "8213"]
+EM_LIMIT_UP_TYPES = "4,16"
 EM_BEARISH_TYPES = "8203,8204,8194,8"
 
 
@@ -273,7 +286,7 @@ async def _fetch_em_board_changes(ttl_seconds: int = 20) -> Dict[str, Dict[str, 
             "Referer": "https://quote.eastmoney.com/changes/",
         }
         try:
-            async with httpx.AsyncClient(timeout=5.0, headers=headers) as client:
+            async with httpx.AsyncClient(timeout=5.0, headers=headers, trust_env=False) as client:
                 resp = await asyncio.wait_for(client.get(EM_BK_CHANGES_URL, params=params), timeout=3)
                 resp.raise_for_status()
                 payload = resp.json()
@@ -295,20 +308,32 @@ async def _fetch_em_board_changes(ttl_seconds: int = 20) -> Dict[str, Dict[str, 
                 ms = item.get("ms") or {}
                 ydl = item.get("ydl") or []
                 top_types = []
-                for y in ydl[:3]:
+                for y in ydl:
                     t_id = int(y.get("t") or 0)
-                    t_name = CHANGE_TYPE_META.get(t_id, ("盘中异动",))[0]
-                    top_types.append({"name": t_name, "count": int(y.get("ct") or 0)})
+                    meta = CHANGE_TYPE_META.get(t_id)
+                    ct = int(y.get("ct") or 0)
+                    if not meta or ct <= 0:
+                        continue
+                    top_types.append({
+                        "type_id": t_id,
+                        "name": meta[0],
+                        "count": ct,
+                        "direction": meta[3],
+                    })
+                ms_type_id = int(ms.get("t") or 0) if ms.get("t") is not None else 0
+                ms_meta = CHANGE_TYPE_META.get(ms_type_id)
                 by_name[name] = {
                     "code": str(item.get("c") or ""),
                     "name": name,
                     "changePct": number(item.get("u")),
                     "mainNetInflowWan": number(item.get("zjl")),
                     "observedAt": observed_at,
-                    "totalChanges": int(item.get("ct") or 0),
+                    "totalChanges": int(count) if (count := number(item.get("ct"))) is not None and count >= 0 and count.is_integer() else None,
                     "topStock": {
                         "code": str(ms.get("c") or ""),
                         "name": str(ms.get("n") or ""),
+                        "type": ms_meta[0] if ms_meta else None,
+                        "direction": ms_meta[3] if ms_meta else 0,
                     },
                     "topTypes": top_types,
                 }
@@ -379,40 +404,13 @@ def _is_limit_up(
 
 
 # A 股法定节假日休市日期表（覆盖 2025-2027 常见法定休市日，避免仅按星期误判）
-_CHINA_MARKET_HOLIDAYS = frozenset({
-    # 2025
-    "2025-01-01",
-    "2025-01-28", "2025-01-29", "2025-01-30", "2025-01-31", "2025-02-03", "2025-02-04",
-    "2025-04-04",
-    "2025-05-01", "2025-05-02", "2025-05-05",
-    "2025-06-02",
-    "2025-10-01", "2025-10-02", "2025-10-03", "2025-10-06", "2025-10-07", "2025-10-08",
-    # 2026
-    "2026-01-01", "2026-01-02",
-    "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-23",
-    "2026-04-06",
-    "2026-05-01", "2026-05-04", "2026-05-05",
-    "2026-06-19",
-    "2026-09-25",
-    "2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07",
-    # 2027
-    "2027-01-01",
-    "2027-02-05", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11",
-    "2027-04-05",
-    "2027-05-03", "2027-05-04",
-    "2027-06-09",
-    "2027-09-15",
-    "2027-10-01", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07",
-})
-
-
 def _format_trade_header() -> Dict[str, str]:
     now = datetime.now(SH_TZ)
     weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
     wd = weekdays[now.weekday()]
     date_str = now.strftime("%Y-%m-%d")
     hm = now.hour * 100 + now.minute
-    if now.weekday() >= 5 or date_str in _CHINA_MARKET_HOLIDAYS:
+    if not is_a_share_session(now.date()):
         status = "休市"
     elif 930 <= hm <= 1130 or 1300 <= hm <= 1500:
         status = "交易中"
@@ -438,8 +436,8 @@ _EM_INFO_LAYOUT: Dict[int, Tuple[int, int]] = {
     # (pct_idx, price_idx)
     4: (3, 0),      # 封涨停板: price, vol, price, pct
     8: (3, 0),      # 封跌停板: price, vol, price, pct
-    16: (1, 0),     # 打开跌停: price, pct
-    32: (1, 0),     # 打开涨停: price, pct
+    16: (1, 0),     # 打开涨停板: price, pct
+    32: (1, 0),     # 打开跌停板: price, pct
     64: (2, 1),     # 有大买盘: shares, price, pct, amount
     128: (2, 1),    # 有大卖盘: shares, price, pct, amount
     8193: (2, 1),   # 大笔买入: shares, price, pct, amount
@@ -493,7 +491,14 @@ async def _fetch_em_single_type(
         resp = await client.get(EM_CHANGES_URL, params=params)
         resp.raise_for_status()
         payload = resp.json()
-    raw_list = (payload.get("data") or {}).get("allstock") or []
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise ValueError("东财个股异动响应缺少 data")
+    raw_list = data.get("allstock")
+    if raw_list is None and data.get("tc") == 0:
+        raw_list = []
+    if not isinstance(raw_list, list):
+        raise ValueError("东财个股异动响应缺少事件列表")
     parsed: List[Dict[str, Any]] = []
     for item in raw_list:
         code = str(item.get("c") or "").strip()
@@ -528,12 +533,16 @@ async def _fetch_em_stock_changes(
     fail_cooldown_seconds: int = 5,
 ) -> List[Dict[str, Any]]:
     """获取东财盘中全市场异动流（按单类型并发拉取再合并时间倒序），带 20s 内存 TTL、单飞保护与失败退避。"""
-    cache_slot = _changes_cache.setdefault(
-        change_types,
-        {"ts": 0.0, "fail_ts": 0.0, "data": [], "degraded": False, "failed_types": 0, "total_types": 0},
-    )
+    session_date = datetime.now(SH_TZ).date().isoformat()
+    cache_slot = _changes_cache.get(change_types)
+    if cache_slot is None or cache_slot.get("session_date", session_date) != session_date:
+        cache_slot = {
+            "ts": 0.0, "fail_ts": 0.0, "data": [], "degraded": False,
+            "failed_types": 0, "total_types": 0, "session_date": session_date,
+        }
+        _changes_cache[change_types] = cache_slot
     now = time.monotonic()
-    if cache_slot["data"] and (now - cache_slot["ts"]) < ttl_seconds:
+    if (cache_slot["data"] or cache_slot.get("observed_at")) and (now - cache_slot["ts"]) < ttl_seconds:
         return cache_slot["data"]
     if cache_slot.get("fail_ts") and (now - cache_slot["fail_ts"]) < fail_cooldown_seconds:
         return cache_slot["data"] or []
@@ -541,7 +550,7 @@ async def _fetch_em_stock_changes(
     lock = _get_changes_lock()
     async with lock:
         now = time.monotonic()
-        if cache_slot["data"] and (now - cache_slot["ts"]) < ttl_seconds:
+        if (cache_slot["data"] or cache_slot.get("observed_at")) and (now - cache_slot["ts"]) < ttl_seconds:
             return cache_slot["data"]
         if cache_slot.get("fail_ts") and (now - cache_slot["fail_ts"]) < fail_cooldown_seconds:
             return cache_slot["data"] or []
@@ -575,6 +584,7 @@ async def _fetch_em_stock_changes(
                 else:
                     err_count += 1
             merged.sort(key=lambda x: x["rawTm"], reverse=True)
+            observed_at = datetime.now(SH_TZ).isoformat(timespec="seconds")
             cache_slot["total_types"] = len(type_list)
             cache_slot["failed_types"] = err_count
 
@@ -597,11 +607,13 @@ async def _fetch_em_stock_changes(
                 if merged:
                     cache_slot["data"] = merged
                     cache_slot["ts"] = time.monotonic()
+                    cache_slot["observed_at"] = observed_at
                     return merged
                 return prev_data
 
             cache_slot["data"] = merged
             cache_slot["ts"] = time.monotonic()
+            cache_slot["observed_at"] = observed_at
             cache_slot["fail_ts"] = 0.0
             cache_slot["degraded"] = False
             return merged
@@ -611,6 +623,156 @@ async def _fetch_em_stock_changes(
             logger.warning("获取东财全市场异动流失败，尝试回退旧快照: %s", exc)
 
         return cache_slot["data"] or []
+
+
+def _stock_event_order(event: dict) -> Tuple[int, int]:
+    """同一秒有多条真实事件时，按类型码稳定取其一。"""
+    return event["rawTm"], -event["typeCode"]
+
+
+def _decode_em_stock_event_page(raw: bytes, change_type: str) -> Tuple[int, int, list]:
+    payload = json.loads(raw)
+    data = payload.get("data")
+    if data is None and payload.get("rc") == 0:
+        return 0, 0, []
+    if not isinstance(data, dict) or type(data.get("tc")) is not int or data["tc"] < 0:
+        raise ValueError("东财异动分页缺少总条数")
+    rows = data.get("allstock")
+    if rows is None and data["tc"] == 0:
+        return 0, 0, []
+    if not isinstance(rows, list):
+        raise ValueError("东财异动分页缺少记录")
+    events = []
+    expected_type = int(change_type)
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        code, kind, clock = row.get("c"), row.get("t"), row.get("tm")
+        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code) or kind != expected_type:
+            continue
+        if type(clock) is not int or not 91500 <= clock <= 150559:
+            continue
+        if clock // 100 % 100 >= 60 or clock % 100 >= 60:
+            continue
+        events.append({"code": code, "typeCode": kind, "rawTm": clock})
+    return data["tc"], len(rows), events
+
+
+async def _read_em_stock_event_type(client, limiter, change_type, latest):
+    expected_total = None
+    count = 0
+    stable_total = True
+    pages = 0
+    previous_page = None
+    for index in range(STOCK_EVENT_PAGE_LIMIT):
+        params = {
+            "type": change_type, "ut": "7eea3edcaed734bea9cbfc24409ed989",
+            "pageindex": index, "pagesize": STOCK_EVENT_PAGE_SIZE, "dpt": "wzchanges",
+        }
+        try:
+            async with limiter:
+                response = await client.get(EM_CHANGES_URL, params=params)
+                response.raise_for_status()
+                raw = response.content
+                total, received, events = await asyncio.to_thread(_decode_em_stock_event_page, raw, change_type)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.info("东财成分股异动页读取失败: type=%s page=%d error=%s", change_type, index + 1, type(exc).__name__)
+            return pages, False
+
+        pages += 1
+        if expected_total is None:
+            expected_total = total
+        elif total != expected_total:
+            stable_total = False
+            expected_total = max(expected_total, total)
+        if previous_page == raw or received != len(events):
+            stable_total = False
+        for event in events:
+            existing = latest.get(event["code"])
+            if existing is None or _stock_event_order(event) > _stock_event_order(existing):
+                latest[event["code"]] = event
+        count += received
+        if count >= expected_total or received < STOCK_EVENT_PAGE_SIZE or previous_page == raw:
+            return pages, stable_total and count == expected_total
+        previous_page = raw
+    return pages, False
+
+
+async def _refresh_eastmoney_stock_event_pages(session_date: str) -> Dict[str, Any]:
+    global _stock_event_snapshot
+    previous = _stock_event_snapshot
+    latest = {}
+    types = EM_CHANGE_TYPES.split(",")
+    headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/changes/"}
+    limiter = asyncio.Semaphore(4)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(4, connect=2), trust_env=False, headers=headers) as client:
+        tasks = [
+            asyncio.create_task(_read_em_stock_event_type(client, limiter, change_type, latest))
+            for change_type in types
+        ]
+        try:
+            done, _ = await asyncio.wait(tasks, timeout=16)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+    results = [task.result() for task in done if not task.cancelled() and task.exception() is None]
+    pages = sum(pages for pages, _ in results)
+    complete_types = sum(complete for _, complete in results)
+    observed_at = datetime.now(SH_TZ).isoformat(timespec="seconds")
+    if complete_types == len(types):
+        status = "available"
+    elif pages or latest:
+        status = "partial"
+    else:
+        status = "unavailable"
+        observed_at = None
+    if status != "available" and previous and previous["session_date"] == session_date:
+        for event in previous["events"]:
+            existing = latest.get(event["code"])
+            if existing is None or _stock_event_order(event) > _stock_event_order(existing):
+                latest[event["code"]] = event
+        observed_at = observed_at or previous["observed_at"]
+    snapshot = {
+        "events": list(latest.values()), "source": "东方财富", "observed_at": observed_at, "status": status,
+        "pages_read": pages, "complete_types": complete_types, "total_types": len(types),
+        "session_date": session_date, "refresh_ts": time.monotonic(),
+    }
+    if datetime.now(SH_TZ).date().isoformat() == session_date:
+        _stock_event_snapshot = snapshot
+    return snapshot
+
+
+async def get_eastmoney_stock_event_sample() -> Dict[str, Any]:
+    """按东财全市场事件类型分页；同一进程共享当日快照与补查任务。"""
+    global _stock_event_sample_task
+    now = datetime.now(SH_TZ)
+    session_date = now.date().isoformat()
+    empty = {"events": [], "source": "东方财富", "observed_at": None, "status": "pending"}
+    if not is_a_share_session(now.date()) or now.time() < clock_time(9, 25):
+        return {**empty, "status": "outside_session"}
+
+    snapshot = _stock_event_snapshot
+    if snapshot is not None and snapshot["session_date"] != session_date:
+        snapshot = None
+    if snapshot is not None:
+        ttl = 90 if _format_trade_header()["tradingStatus"] == "交易中" else 300
+        if snapshot["status"] != "available":
+            ttl = 30
+        if time.monotonic() - snapshot["refresh_ts"] < ttl:
+            return snapshot
+
+    if _stock_event_sample_task is None or _stock_event_sample_task.done():
+        _stock_event_sample_task = asyncio.create_task(_refresh_eastmoney_stock_event_pages(session_date))
+    if snapshot is not None:
+        return snapshot
+    done, _ = await asyncio.wait({_stock_event_sample_task}, timeout=2)
+    if done:
+        result = next(iter(done)).result()
+        if result["session_date"] == session_date:
+            return result
+    return empty
 
 
 def _match_overview_filters(
@@ -1575,7 +1737,7 @@ async def get_workbench_detail(code: str, history_tab: str = "similar") -> Dict[
     if vol_ratio >= 2.0:
         active_types.append("volume")
     if _is_limit_up(clean_code, stock_name, change_pct) or any(
-        e.get("typeCode") in {4, 32} for e in stock_events
+        e.get("typeCode") in {4, 16} for e in stock_events
     ):
         active_types.append("limit_up")
     main_inflow_yuan = float(fund_flow.get("mainNet") or fund_flow.get("mainNetInflow") or 0.0)

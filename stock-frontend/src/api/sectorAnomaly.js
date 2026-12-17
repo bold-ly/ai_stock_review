@@ -10,12 +10,13 @@ function unwrap(res) {
 /**
  * 获取全市场板块异动榜
  */
-export async function getSectorAnomalies(params = {}, signal) {
+export async function getSectorAnomalies(params = {}, signal, { silent = false } = {}) {
   const res = await request({
     url: '/api/v1/sectors/anomalies',
     method: 'get',
     params,
     signal,
+    _silent: silent,
     timeout: 15000
   })
   return unwrap(res)
@@ -24,12 +25,13 @@ export async function getSectorAnomalies(params = {}, signal) {
 /**
  * 获取指定板块的完整联动详情（行情图表 + 异动分析 + 成分股 + 关联板块 + 历史追踪）
  */
-export async function getSectorDetail(sectorCode, params = {}, signal) {
+export async function getSectorDetail(sectorCode, params = {}, signal, { silent = false } = {}) {
   const res = await request({
     url: `/api/v1/sectors/${encodeURIComponent(sectorCode)}/detail`,
     method: 'get',
     params,
     signal,
+    _silent: silent,
     timeout: 20000
   })
   return unwrap(res)

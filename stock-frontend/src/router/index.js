@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { getUserInfo } from '@/api/auth'
+import { useUserStore } from '@/stores/user'
 
 
 const routes = [
@@ -31,7 +33,7 @@ const routes = [
         path: 'admin-dashboard',
         name: 'AdminDashboard',
         component: () => import('@/views/AdminDashboard.vue'),
-        meta: { title: '站长自用', icon: 'Monitor' },
+        meta: { title: '站长自用', icon: 'Monitor', admin: true },
       },
       // ===== 宏观 =====
       {
@@ -98,6 +100,12 @@ const routes = [
         meta: { title: '板块资金流向', icon: 'TrendCharts', category: '资金', requiredVip: 2 },
       },
       {
+        path: 'capital-stock-flow',
+        name: 'CapitalStockFlow',
+        component: () => import('@/views/CapitalStockFlow.vue'),
+        meta: { title: '个股资金流向', icon: 'DataLine', category: '资金', requiredVip: 1 },
+      },
+      {
         path: 'capital-seal-fund',
         name: 'CapitalSealFund',
         component: () => import('@/views/CapitalSealFund.vue'),
@@ -150,7 +158,7 @@ const routes = [
         path: 'capital-national-team-research',
         name: 'NationalTeamResearch',
         component: () => import('@/views/NationalTeamResearch.vue'),
-        meta: { title: '国家队资金研究', icon: 'DataAnalysis', category: '资金', requiredVip: 2 },
+        meta: { title: '国家队动向', icon: 'DataAnalysis', category: '资金', requiredVip: 2 },
       },
       {
         path: 'capital-daily',
@@ -334,6 +342,7 @@ const routes = [
     path: '/admin',
     component: () => import('@/layout/AdminLayout.vue'),
     redirect: '/admin/dashboard',
+    meta: { admin: true },
     children: [
       {
         path: 'dashboard',
@@ -381,7 +390,7 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   if (to.meta.title) {
     document.title = `${to.meta.title} - 开宝乐`
   }
@@ -404,19 +413,25 @@ router.beforeEach((to, from, next) => {
     return
   }
 
-  // 检查是否访问后台并且需要管理员权限
-  if (to.meta.admin) {
-    const userStr = localStorage.getItem('auth_user')
-    let user = null
+  // 管理员路由：始终以服务端 /api/v1/auth/me 返回的真实身份为准，防止本地篡改 localStorage 绕过
+  if (to.matched.some((record) => record.meta?.admin)) {
     try {
-      user = userStr ? JSON.parse(userStr) : null
-    } catch (e) {}
-
-    // 假设非空用户且拥有 admin 角色才能进
-    // 如果你在本地测试时 auth_user 没有 role 字段，请在 localStorage 补上 "role": "admin"
-    if (!user || user.role !== 'admin') {
+      const res = await getUserInfo({ requireLiveData: true, _silent: true })
+      const serverUser = res?.success ? res.data : null
+      if (serverUser) {
+        useUserStore().setUserInfo(serverUser)
+      }
+      const isAdmin = Boolean(serverUser && (serverUser.is_admin || serverUser.role === 'admin'))
+      if (!isAdmin) {
+        import('element-plus').then(({ ElMessage }) => {
+          ElMessage.error('需要管理员权限才能访问该页面')
+        })
+        next('/dashboard')
+        return
+      }
+    } catch (_) {
       import('element-plus').then(({ ElMessage }) => {
-        ElMessage.error('需要管理员权限才能访问该页面')
+        ElMessage.error('管理员身份校验失败，请重新登录')
       })
       next('/dashboard')
       return

@@ -5,21 +5,7 @@
       <div class="sa-topbar-left">
         <div class="sa-title-row">
           <h1 class="sa-page-title">板块异动监控</h1>
-          <span class="sa-page-desc">实时捕捉板块异动波动，发现热点轮动与资金聚集方向</span>
         </div>
-
-        <nav class="sa-top-tabs" role="tablist">
-          <button
-            v-for="tab in topTabs"
-            :key="tab.key"
-            type="button"
-            class="sa-top-tab"
-            :class="{ 'is-active': activeTopTab === tab.key }"
-            @click="switchTopTab(tab.key)"
-          >
-            {{ tab.label }}
-          </button>
-        </nav>
       </div>
 
       <div class="sa-topbar-right">
@@ -36,21 +22,10 @@
         </div>
 
         <div class="sa-refresh-controls">
-          <el-switch
-            v-model="autoRefresh"
-            size="small"
-            active-text="自动刷新"
-          />
-          <el-select
-            v-model="refreshIntervalSec"
-            size="small"
-            class="sa-interval-select"
-            :disabled="!autoRefresh"
-          >
-            <el-option :value="5" label="5秒" />
-            <el-option :value="10" label="10秒" />
-            <el-option :value="30" label="30秒" />
-          </el-select>
+          <el-radio-group v-model="viewMode" size="small" @change="onViewModeChange">
+            <el-radio-button label="workbench">联动工作台</el-radio-button>
+            <el-radio-button label="panorama">全景详表</el-radio-button>
+          </el-radio-group>
           <el-button
             size="small"
             type="primary"
@@ -67,7 +42,7 @@
 
     <!-- 全局异常/降级提示 -->
     <el-alert
-      v-if="listError && activeTopTab === 'anomalies'"
+      v-if="listError"
       :title="`板块异动列表加载失败：${listError}`"
       type="error"
       show-icon
@@ -80,9 +55,30 @@
       </template>
     </el-alert>
 
-    <!-- 主 Tab：板块异动工作台 -->
-    <template v-if="activeTopTab === 'anomalies'">
-      <section class="sa-workbench-top">
+    <!-- 全景详表视图（东财同款宽表 + 过滤宽泛池 + 多空比） -->
+    <SectorPanoramaTable
+      v-if="viewMode === 'panorama'"
+      :items="anomalyItems"
+      :total="anomalyTotal"
+      :page="page"
+      :page-size="pageSize"
+      :counts="anomalyCounts"
+      :loading="listLoading"
+      :filter-type="filterType"
+      :keyword="keyword"
+      :sort-by="sortBy"
+      :exclude-broad="excludeBroad"
+      @select-sector="handleSelectFromPanorama"
+      @update:filter-type="onFilterTypeChange"
+      @update:keyword="onKeywordChange"
+      @update:sort-by="onSortByChange"
+      @update:exclude-broad="onExcludeBroadChange"
+      @update:page="onPageChange"
+    />
+
+    <!-- 板块异动工作台 -->
+    <template v-else>
+    <section class="sa-workbench-top">
         <div class="sa-col-left">
           <SectorAnomalyList
             :items="anomalyItems"
@@ -142,9 +138,12 @@
       <section class="sa-workbench-bottom">
         <div class="sa-bottom-card">
           <SectorConstituentsTable
+            :coverage="detailData?.constituent_coverage"
+            :anomaly-feed="detailData?.constituent_anomaly_feed"
             :constituents="detailData?.constituents || []"
             :sector-name="selectedName"
             :loading="detailLoading"
+            @retry-anomaly-feed="refreshConstituentAnomalies"
           />
         </div>
 
@@ -175,30 +174,19 @@
         </div>
       </section>
     </template>
-
-    <!-- 其余四个顶部 Tab -->
-    <SectorSecondaryTabs
-      v-else
-      :active-tab="activeTopTab"
-      :data="tabViewData"
-      :loading="tabViewLoading"
-      :error-msg="tabViewError"
-      @select-sector="handleJumpFromTab"
-      @retry="fetchTabView(activeTopTab)"
-    />
   </div>
 </template>
 
 <script setup>
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import {
   addSectorWatchlist,
   generateSectorAiReview,
   getSectorAnomalies,
   getSectorDetail,
-  getSectorTabView,
   removeSectorWatchlist,
 } from '@/api/sectorAnomaly'
 import SectorAnomalyList from '@/components/sector-anomaly/SectorAnomalyList.vue'
@@ -208,22 +196,15 @@ import SectorConstituentsTable from '@/components/sector-anomaly/SectorConstitue
 import SectorRelatedPanel from '@/components/sector-anomaly/SectorRelatedPanel.vue'
 import SectorHistoryPanel from '@/components/sector-anomaly/SectorHistoryPanel.vue'
 import SectorAiReviewPanel from '@/components/sector-anomaly/SectorAiReviewPanel.vue'
-import SectorSecondaryTabs from '@/components/sector-anomaly/SectorSecondaryTabs.vue'
-
-const topTabs = [
-  { key: 'anomalies', label: '板块异动' },
-  { key: 'rotation', label: '热点轮动' },
-  { key: 'fund_flow', label: '资金流向' },
-  { key: 'ranking', label: '板块排行' },
-  { key: 'events', label: '板块事件' },
-]
-
-const activeTopTab = ref('anomalies')
+import SectorPanoramaTable from '@/components/sector-anomaly/SectorPanoramaTable.vue'
 
 // 列表查询参数与状态
+const viewMode = ref('workbench')
+const workbenchSortBy = ref('anomaly_score')
 const filterType = ref('realtime')
 const anomalyType = ref('all')
 const keyword = ref('')
+const excludeBroad = ref(false)
 const sortBy = ref('anomaly_score')
 const page = ref(1)
 const pageSize = 30
@@ -253,20 +234,11 @@ const watchlistLoading = ref(false)
 const aiReview = ref(null)
 const reviewLoading = ref(false)
 
-// 二级 Tab 状态
-const tabViewData = ref(null)
-const tabViewLoading = ref(false)
-const tabViewError = ref('')
-
-// 自动刷新状态
-const autoRefresh = ref(false)
-const refreshIntervalSec = ref(10)
+// 刷新状态
 const manualRefreshing = ref(false)
-let refreshTimer = null
 let keywordDebounceTimer = null
 
 let viewActive = true
-let timerVersion = 0
 const requests = new Map()
 
 function cancelRequest(key) {
@@ -296,20 +268,24 @@ function errorMessage(error, fallback) {
   return error?.response?.data?.message || error?.message || fallback
 }
 
-async function fetchAnomalies(selectFirst = false) {
+async function fetchAnomalies(selectFirst = false, { silent = false } = {}) {
   const controller = beginRequest('list')
-  listLoading.value = true
-  listError.value = ''
+  if (!silent) {
+    listLoading.value = true
+    listError.value = ''
+  }
   try {
     const res = await getSectorAnomalies({
       filter_type: filterType.value,
       anomaly_type: anomalyType.value === 'all' ? undefined : anomalyType.value,
       keyword: keyword.value.trim() || undefined,
+      exclude_broad: excludeBroad.value,
       sort_by: sortBy.value,
       page: page.value,
       page_size: pageSize,
-    }, controller.signal)
+    }, controller.signal, { silent })
     if (!isCurrent('list', controller)) return
+    listError.value = ''
     anomalyItems.value = res.items || []
     anomalyTotal.value = res.total || 0
     anomalyCounts.value = res.counts || {}
@@ -323,44 +299,34 @@ async function fetchAnomalies(selectFirst = false) {
       if (target?.sector_code !== selectedCode.value) await selectSector(target?.sector_code || '')
     }
   } catch (err) {
-    if (isCurrent('list', controller)) listError.value = errorMessage(err, '网络请求失败')
+    if (isCurrent('list', controller) && !silent) listError.value = errorMessage(err, '网络请求失败')
   } finally {
     finishRequest('list', controller, listLoading)
   }
 }
 
-async function fetchDetail(code) {
-  if (!code) return
-  const controller = beginRequest('detail')
-  detailLoading.value = true
-  detailError.value = ''
-  try {
-    const res = await getSectorDetail(code, { range_days: rangeDays.value }, controller.signal)
-    if (!isCurrent('detail', controller) || selectedCode.value !== code) return
-    detailData.value = res
-  } catch (err) {
-    if (isCurrent('detail', controller)) detailError.value = errorMessage(err, '获取板块详情失败')
-  } finally {
-    finishRequest('detail', controller, detailLoading)
+function refreshConstituentAnomalies() {
+  if (viewActive && !document.hidden && !requests.has('detail') && selectedCode.value) {
+    return fetchDetail(selectedCode.value, { silent: true })
   }
 }
 
-async function fetchTabView(tab) {
-  if (tab === 'anomalies') return
-  const controller = beginRequest('tab')
-  tabViewLoading.value = true
-  tabViewError.value = ''
+async function fetchDetail(code, { silent = false } = {}) {
+  if (!code) return
+  const controller = beginRequest('detail')
+  if (!silent) {
+    detailLoading.value = true
+    detailError.value = ''
+  }
   try {
-    const res = await getSectorTabView(tab, controller.signal)
-    if (!isCurrent('tab', controller) || activeTopTab.value !== tab) return
-    tabViewData.value = res
-    degraded.value = Boolean(res?.degraded)
-    if (res?.market_status) marketStatus.value = res.market_status
-    if (res?.updated_at) updatedAt.value = res.updated_at
+    const res = await getSectorDetail(code, { range_days: rangeDays.value }, controller.signal, { silent })
+    if (!isCurrent('detail', controller) || selectedCode.value !== code) return
+    detailError.value = ''
+    detailData.value = res
   } catch (err) {
-    if (isCurrent('tab', controller)) tabViewError.value = errorMessage(err, '加载失败')
+    if (isCurrent('detail', controller) && !silent) detailError.value = errorMessage(err, '获取板块详情失败')
   } finally {
-    finishRequest('tab', controller, tabViewLoading)
+    finishRequest('detail', controller, detailLoading)
   }
 }
 
@@ -390,36 +356,6 @@ const handleSelectRelatedOrJump = (item) => {
   if (code) selectSector(code)
 }
 
-const handleJumpFromTab = (item) => {
-  switchTopTab('anomalies', false)
-  const code = item?.sector_code || anomalyItems.value.find((row) => row.sector_name === item?.sector_name)?.sector_code
-  if (code) {
-    if (code === selectedCode.value && !detailData.value) fetchDetail(code)
-    else selectSector(code)
-  } else if (item?.sector_name) {
-    keyword.value = item.sector_name
-    page.value = 1
-    fetchAnomalies(true)
-  }
-}
-
-function switchTopTab(tab, load = true) {
-  if (activeTopTab.value === tab) return
-  clearTimeout(keywordDebounceTimer)
-  for (const key of ['tab', 'list', 'detail']) cancelRequest(key)
-  listLoading.value = detailLoading.value = tabViewLoading.value = false
-  activeTopTab.value = tab
-  if (tab === 'anomalies') {
-    if (!load) return
-    fetchAnomalies(!selectedCode.value)
-    if (selectedCode.value && !detailData.value) fetchDetail(selectedCode.value)
-  } else {
-    clearReview()
-    tabViewData.value = null
-    fetchTabView(tab)
-  }
-}
-
 const updateList = () => {
   clearTimeout(keywordDebounceTimer)
   page.value = 1
@@ -428,7 +364,33 @@ const updateList = () => {
 
 const onFilterTypeChange = (val) => { filterType.value = val; updateList() }
 const onAnomalyTypeChange = (val) => { anomalyType.value = val; updateList() }
-const onSortByChange = (val) => { sortBy.value = val; updateList() }
+const onExcludeBroadChange = (val) => { excludeBroad.value = Boolean(val); updateList() }
+const onSortByChange = (val) => {
+  sortBy.value = val
+  if (viewMode.value === 'workbench') workbenchSortBy.value = val
+  updateList()
+}
+
+const onViewModeChange = (mode) => {
+  if (mode === 'panorama') {
+    sortBy.value = 'total_changes'
+    excludeBroad.value = false
+  } else {
+    sortBy.value = workbenchSortBy.value || 'anomaly_score'
+    excludeBroad.value = false
+  }
+  page.value = 1
+  fetchAnomalies(mode === 'workbench')
+}
+
+const handleSelectFromPanorama = async (item) => {
+  if (!item?.sector_code) return
+  viewMode.value = 'workbench'
+  sortBy.value = workbenchSortBy.value || 'anomaly_score'
+  excludeBroad.value = false
+  await selectSector(item.sector_code)
+  fetchAnomalies(false, { silent: true })
+}
 
 const onPageChange = (val) => {
   page.value = val
@@ -483,11 +445,10 @@ const handleGenerateReview = async (force = false) => {
   }
 }
 
-const refreshActive = async () => {
-  if (activeTopTab.value !== 'anomalies') return fetchTabView(activeTopTab.value)
+const refreshActive = async (silent = false) => {
   await Promise.all([
-    fetchAnomalies(false),
-    selectedCode.value ? fetchDetail(selectedCode.value) : Promise.resolve(),
+    fetchAnomalies(false, { silent }),
+    selectedCode.value ? fetchDetail(selectedCode.value, { silent }) : Promise.resolve(),
   ])
 }
 
@@ -495,60 +456,43 @@ const handleManualRefresh = async () => {
   if (manualRefreshing.value) return
   manualRefreshing.value = true
   try {
-    await refreshActive()
+    await refreshActive(false)
   } finally {
     manualRefreshing.value = false
   }
 }
 
-function stopAutoRefreshTimer() {
-  clearTimeout(refreshTimer)
-  timerVersion++
-}
-
-function syncAutoRefreshTimer() {
-  stopAutoRefreshTimer()
-  if (!autoRefresh.value || !viewActive || document.hidden) return
-  const version = timerVersion
-  const schedule = () => {
-    if (version !== timerVersion) return
-    refreshTimer = setTimeout(async () => {
-      try {
-        if (!listLoading.value && !detailLoading.value && !tabViewLoading.value && !manualRefreshing.value && !watchlistLoading.value) {
-          await refreshActive()
-        }
-      } finally {
-        schedule()
-      }
-    }, refreshIntervalSec.value * 1000)
-  }
-  schedule()
-}
-
 function pausePage() {
   viewActive = false
-  stopAutoRefreshTimer()
   clearTimeout(keywordDebounceTimer)
   for (const key of requests.keys()) cancelRequest(key)
-  listLoading.value = detailLoading.value = tabViewLoading.value = reviewLoading.value = false
+  listLoading.value = detailLoading.value = reviewLoading.value = false
 }
 
-watch([autoRefresh, refreshIntervalSec], syncAutoRefreshTimer)
+useAutoRefresh('SectorAnomalyMonitor', async (silent = true) => {
+  if (!viewActive || document.hidden || manualRefreshing.value || watchlistLoading.value) return
+  await refreshActive(silent)
+})
+
+function cancelHiddenReads() {
+  if (!document.hidden || !viewActive) return
+  clearTimeout(keywordDebounceTimer)
+  for (const key of ['list', 'detail']) cancelRequest(key)
+  listLoading.value = detailLoading.value = false
+}
 
 onMounted(() => {
-  document.addEventListener('visibilitychange', syncAutoRefreshTimer)
+  document.addEventListener('visibilitychange', cancelHiddenReads)
   fetchAnomalies(true)
-  syncAutoRefreshTimer()
 })
 onActivated(() => {
   const resumed = !viewActive
   viewActive = true
-  if (resumed) refreshActive()
-  syncAutoRefreshTimer()
+  if (resumed) refreshActive(true)
 })
 onDeactivated(pausePage)
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', syncAutoRefreshTimer)
+  document.removeEventListener('visibilitychange', cancelHiddenReads)
   pausePage()
 })
 </script>
@@ -568,14 +512,14 @@ onUnmounted(() => {
 
 .sa-topbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
   background: var(--dash-card-bg, var(--el-bg-color));
   border: 1px solid var(--dash-border, var(--el-border-color-light));
   border-radius: 10px;
-  padding: 12px 16px 0;
+  padding: 12px 16px;
 }
 
 .sa-topbar-left {
@@ -583,7 +527,7 @@ onUnmounted(() => {
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .sa-title-row {
@@ -600,39 +544,6 @@ onUnmounted(() => {
   color: var(--dash-text-primary, var(--el-text-color-primary));
 }
 
-.sa-page-desc {
-  font-size: 12px;
-  color: var(--dash-text-secondary, var(--el-text-color-secondary));
-}
-
-.sa-top-tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-}
-
-.sa-top-tab {
-  border: none;
-  background: transparent;
-  padding: 8px 14px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--dash-text-secondary, var(--el-text-color-secondary));
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: color 0.2s, border-color 0.2s;
-  white-space: nowrap;
-}
-
-.sa-top-tab:hover {
-  color: var(--el-color-primary);
-}
-
-.sa-top-tab.is-active {
-  color: var(--el-color-primary);
-  font-weight: 600;
-  border-bottom-color: var(--el-color-primary);
-}
 
 .sa-topbar-right {
   min-width: 0;
@@ -641,7 +552,6 @@ onUnmounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding-bottom: 10px;
 }
 
 .sa-status-meta {
@@ -670,18 +580,14 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.sa-interval-select {
-  width: 78px;
-}
-
 .sa-alert {
   margin-bottom: 4px;
 }
 
 .sa-workbench-top {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr) 320px;
-  gap: 14px;
+  grid-template-columns: minmax(420px, 450px) minmax(380px, 1fr) minmax(270px, 300px);
+  gap: 12px;
   align-items: stretch;
 }
 
@@ -689,6 +595,7 @@ onUnmounted(() => {
 .sa-col-center,
 .sa-col-right {
   min-width: 0;
+  height: 432px;
   display: flex;
   flex-direction: column;
 }
@@ -705,9 +612,21 @@ onUnmounted(() => {
   height: 380px;
 }
 
-@media (max-width: 1399px) {
+@media (max-width: 1460px) {
   .sa-workbench-top {
-    grid-template-columns: 310px minmax(0, 1fr) 290px;
+    grid-template-columns: minmax(400px, 430px) minmax(340px, 1fr) minmax(250px, 280px);
+  }
+}
+
+@media (max-width: 1260px) {
+  .sa-workbench-top {
+    grid-template-columns: 420px minmax(0, 1fr);
+  }
+
+  .sa-col-right {
+    grid-column: 1 / -1;
+    height: auto;
+    max-height: 360px;
   }
 
   .sa-workbench-bottom {
@@ -715,9 +634,16 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 960px) {
   .sa-workbench-top {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sa-col-left,
+  .sa-col-center,
+  .sa-col-right {
+    height: auto;
+    max-height: none;
   }
 
   .sa-workbench-bottom {

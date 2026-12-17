@@ -32,6 +32,86 @@
     </div>
 
     <template v-if="data">
+      <!-- 0. T 日盘中实时观测带（仅当存在更新盘中行情且当日份额尚未盘后清算时展示） -->
+      <section v-if="intradayObs" class="nt-card nt-intraday-strip">
+        <div class="nt-intraday-head">
+          <div class="nt-intraday-title">
+            <el-tag size="small" type="warning" effect="dark">
+              盘中实时观测 · {{ intradayObs.tradeDate }}
+            </el-tag>
+            <span v-if="intradayObs.quoteTime" class="nt-intraday-time">
+              行情截至 {{ intradayObs.quoteTime }}
+            </span>
+            <span class="nt-hint">
+              份额结算截至 {{ intradayObs.settledDate }}（今日份额预计盘后 18:30 / 20:30 披露，暂不计入下方已核验统计）
+            </span>
+          </div>
+          <div class="nt-intraday-summary num">
+            <span>样本成交额 <b>{{ intradayObs.totalTurnover == null ? '—' : `${intradayObs.totalTurnover.toFixed(2)} 亿` }}</b></span>
+            <span>放量 ≥2.0x <b :class="{ rise: intradayObs.volSpikeCount > 0 }">{{ intradayObs.volSpikeCount }} 只</b></span>
+            <span>IOPV 溢价 >+0.15% <b :class="{ rise: intradayObs.premiumSpikeCount > 0 }">{{ intradayObs.premiumSpikeCount }} 只</b></span>
+            <el-button size="small" type="primary" plain @click="$emit('open-intraday')">
+              查看全部 {{ intradayObs.sampleCount }} 只明细 ›
+            </el-button>
+          </div>
+        </div>
+
+        <div class="nt-intraday-grid">
+          <div
+            v-for="row in intradayObs.rows"
+            :key="row.code"
+            class="nt-intraday-item"
+            @click="$emit('open-etf', row.code)"
+          >
+            <div class="nt-intraday-row-top">
+              <div class="nt-intraday-left">
+                <button type="button" class="nt-link nt-intraday-btn" @click.stop="$emit('open-etf', row.code)">
+                  {{ row.name }}
+                </button>
+                <span class="nt-etf-code">{{ row.code }} · {{ row.idx }}</span>
+              </div>
+              <div class="nt-intraday-badges">
+                <el-tag v-if="row.isVolSpike" size="small" type="danger" effect="plain">放量</el-tag>
+                <el-tag
+                  v-if="row.isPremiumAnomaly"
+                  size="small"
+                  :type="(row.premium || 0) > 0 ? 'warning' : 'success'"
+                  effect="plain"
+                >
+                  {{ (row.premium || 0) > 0 ? '溢价' : '折价' }}
+                </el-tag>
+              </div>
+            </div>
+
+            <div class="nt-intraday-metrics num">
+              <div>
+                <span class="lbl">现价</span>
+                <b :class="(row.changePct || 0) >= 0 ? 'rise' : 'fall'">
+                  {{ row.price == null ? '—' : row.price.toFixed(3) }}
+                  <small v-if="row.changePct != null">({{ signVal(row.changePct) }}%)</small>
+                </b>
+              </div>
+              <div>
+                <span class="lbl">成交额</span>
+                <b>{{ row.turnover == null ? '—' : `${row.turnover.toFixed(2)} 亿` }}</b>
+              </div>
+              <div>
+                <span class="lbl">20日量比</span>
+                <b :class="{ rise: row.isVolSpike }">
+                  {{ row.volRatio == null ? '—' : `${row.volRatio.toFixed(2)}x` }}
+                </b>
+              </div>
+              <div>
+                <span class="lbl">IOPV折溢价</span>
+                <b :class="row.premium == null ? '' : (row.premium >= 0 ? 'rise' : 'fall')">
+                  {{ row.premium == null ? '—' : `${signVal(row.premium)}%` }}
+                </b>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 1. 护盘共振评级横幅 (L1 / L2 / L3) -->
       <div class="nt-resonance" :class="data.resonance.level.toLowerCase()">
         <div class="nt-resonance-main">
@@ -361,7 +441,7 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
 })
 
-defineEmits(['update:rangeDays', 'update:selectedIdx', 'go-tab', 'open-signal', 'open-etf', 'start-review'])
+defineEmits(['update:rangeDays', 'update:selectedIdx', 'go-tab', 'open-signal', 'open-etf', 'open-intraday', 'start-review'])
 
 const signVal = (n, d = 2) => {
   if (n == null || Number.isNaN(Number(n))) return '—'
@@ -384,6 +464,8 @@ const maxRankAbs = computed(() => {
   const list = props.data?.indexDistribution || []
   return Math.max(1, ...list.map((i) => Math.abs(Number(i.value) || 0)))
 })
+
+const intradayObs = computed(() => props.data?.intradayObservation || null)
 </script>
 
 <style scoped>
@@ -391,6 +473,105 @@ const maxRankAbs = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.nt-intraday-strip {
+  border-left: 4px solid #f59e0b;
+}
+.nt-intraday-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.nt-intraday-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nt-intraday-time {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dash-text-label, var(--el-text-color-primary));
+}
+.nt-intraday-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--dash-text-sub, var(--el-text-color-secondary));
+}
+.nt-intraday-summary b {
+  color: var(--dash-text-label, var(--el-text-color-primary));
+  margin-left: 3px;
+}
+.nt-intraday-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.nt-intraday-item {
+  background: var(--dash-box-bg, var(--el-fill-color-lighter));
+  border: 1px solid var(--dash-metric-border, var(--el-border-color-lighter));
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.nt-intraday-item:hover {
+  border-color: var(--dash-control-focus-border, #3b82f6);
+}
+.nt-intraday-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.nt-intraday-left {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.nt-intraday-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nt-intraday-btn:hover {
+  text-decoration: underline;
+}
+.nt-intraday-badges {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.nt-intraday-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 11.5px;
+}
+.nt-intraday-metrics .lbl {
+  display: block;
+  font-size: 10.5px;
+  color: var(--dash-text-sub, var(--el-text-color-secondary));
+}
+.nt-intraday-metrics b {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dash-text-label, var(--el-text-color-primary));
+}
+.nt-intraday-metrics small {
+  font-weight: 600;
 }
 .nt-subhead {
   display: flex;
@@ -727,8 +908,10 @@ const maxRankAbs = computed(() => {
 
 @media (max-width: 1280px) {
   .nt-grid-wide { grid-template-columns: minmax(0, 1fr); }
+  .nt-intraday-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
   .nt-grid-4, .nt-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .nt-intraday-grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

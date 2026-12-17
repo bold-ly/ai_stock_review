@@ -219,7 +219,7 @@ async def generate_research_review(
 
 @router.get("/detail", response_model=BaseResponse)
 async def get_research_detail(
-    type: Literal["etf", "signal", "holding", "common", "event", "dict"] = Query(...),
+    type: Literal["etf", "signal", "holding", "common", "event", "dict", "intraday"] = Query(...),
     id: str = Query(..., max_length=120),
     t: Optional[int] = Query(None, ge=0),
     range: int = Query(20, ge=5, le=250),
@@ -234,8 +234,9 @@ async def get_research_detail(
     event: str = Query("全部", max_length=24),
     signal: str = Query("全部", max_length=32),
     signalScope: str = Query("当日", max_length=16),
+    refresh: bool = Query(False),
 ):
-    """获取右侧抽屉详情（ETF / 信号 / 持仓 / 共同持有 / 事件 / 数据字典）"""
+    """获取右侧抽屉详情（ETF / 盘中全量明细 / 信号 / 持仓 / 共同持有 / 事件 / 数据字典）"""
     try:
         data = await national_team_research_service.get_detail(
             type,
@@ -254,6 +255,7 @@ async def get_research_detail(
                 "event": event,
                 "signal": signal,
                 "signalScope": signalScope,
+                "refresh": refresh,
             },
         )
         if data is None:

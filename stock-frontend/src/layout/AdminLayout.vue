@@ -8,9 +8,6 @@
       <el-menu
         :default-active="route.path"
         class="admin-menu"
-        background-color="#191a23"
-        text-color="#a6a8b6"
-        active-text-color="#ffffff"
         router
       >
         <el-menu-item index="/admin/dashboard">
@@ -50,6 +47,7 @@
           </el-breadcrumb>
         </div>
         <div class="header-right">
+          <ThemeSwitcher variant="header" />
           <el-button type="primary" link @click="goHome">返回前台</el-button>
           <el-dropdown>
             <span class="user-dropdown">
@@ -78,6 +76,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Platform, DataBoard, User, Document, CaretBottom, Cpu } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -104,14 +103,16 @@ const logout = () => {
   height: 100vh;
   width: 100vw;
   overflow: hidden;
-  background-color: #f0f2f5;
+  background-color: var(--bg-color, #f0f2f5);
+  color: var(--text-color-primary, #303133);
 }
 
 .admin-sidebar {
-  background-color: #191a23;
+  background-color: var(--sidebar-bg-color, #ffffff);
+  border-right: 1px solid var(--sidebar-border-color, #e8eaed);
   display: flex;
   flex-direction: column;
-  transition: width 0.3s;
+  transition: width 0.3s, background-color 0.25s ease;
 }
 
 .logo-area {
@@ -119,33 +120,50 @@ const logout = () => {
   display: flex;
   align-items: center;
   padding: 0 24px;
-  color: #fff;
+  color: var(--logo-title-color, #1a1a2e);
   font-size: 18px;
   font-weight: bold;
-  border-bottom: 1px solid #282a35;
+  border-bottom: 1px solid var(--sidebar-divider-color, #f0f2f5);
   box-sizing: border-box;
 }
 
 .logo-icon {
   font-size: 24px;
   margin-right: 12px;
-  color: #409eff;
+  color: var(--el-color-primary, #409eff);
 }
 
 .admin-menu {
   border-right: none;
   flex: 1;
+  background-color: transparent;
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--sidebar-text-color, #303133);
+  --el-menu-hover-bg-color: var(--sidebar-hover-bg, rgba(64, 158, 255, 0.06));
+  --el-menu-active-color: var(--sidebar-active-color, #409eff);
+}
+
+.admin-menu :deep(.el-menu-item),
+.admin-menu :deep(.el-sub-menu__title) {
+  color: var(--sidebar-text-color, #303133);
+}
+
+.admin-menu :deep(.el-menu-item:hover),
+.admin-menu :deep(.el-sub-menu__title:hover) {
+  background-color: var(--sidebar-hover-bg, rgba(64, 158, 255, 0.06));
 }
 
 .admin-menu :deep(.el-menu-item.is-active) {
-  background-color: #409eff;
-  color: #fff !important;
+  background-color: var(--sidebar-active-bg, rgba(64, 158, 255, 0.08));
+  color: var(--sidebar-active-color, #409eff) !important;
+  font-weight: 600;
 }
 
 .admin-header {
   height: 60px;
-  background-color: #fff;
-  box-shadow: 0 1px 4px rgba(0,21,41,0.08);
+  background-color: var(--header-bg-color, #ffffff);
+  border-bottom: 1px solid var(--border-color-light, #e4e7ed);
+  box-shadow: var(--dash-panel-shadow, 0 1px 4px rgba(0, 21, 41, 0.08));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -153,17 +171,26 @@ const logout = () => {
   z-index: 10;
 }
 
+.admin-header :deep(.el-breadcrumb__inner),
+.admin-header :deep(.el-breadcrumb__separator) {
+  color: var(--text-color-regular, #606266);
+}
+
+.admin-header :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: var(--text-color-primary, #303133);
+}
+
 .header-right {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
 }
 
 .user-dropdown {
   display: flex;
   align-items: center;
   cursor: pointer;
-  color: #606266;
+  color: var(--text-color-regular, #606266);
 }
 
 .username {

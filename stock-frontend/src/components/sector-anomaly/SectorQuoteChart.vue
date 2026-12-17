@@ -1,12 +1,30 @@
 <template>
-  <section class="sa-card sa-quote-card" v-loading="loading">
+  <section class="sa-card sa-quote-card">
     <!-- 头部指标栏 -->
     <div class="sq-header">
       <div class="sq-title-group">
         <h2 class="sq-name">{{ overview?.sector_name || '请选择左侧板块' }}</h2>
-        <el-tag v-if="overview?.anomaly_label" size="small" :type="overview.change_pct >= 0 ? 'danger' : 'success'" effect="dark">
-          {{ overview.anomaly_label }}
-        </el-tag>
+        <el-tooltip v-if="overview?.anomaly_label" placement="bottom">
+          <template #content>
+            <div class="sq-tag-tip">
+              <div class="sq-tip-head">
+                {{ overview.anomaly_label_source === 'eastmoney' ? '东财盘口真实统计（非系统编造）' : '系统规则综合归因' }}
+                <span v-if="overview.total_changes != null"> · 累计 {{ overview.total_changes }} 次</span>
+              </div>
+              <div v-if="overview.top_types?.length" class="sq-tip-list">
+                <span v-for="(t, i) in overview.top_types.slice(0, 5)" :key="i" class="sq-tip-chip">
+                  {{ t.name }} {{ t.count }}次
+                </span>
+              </div>
+              <div v-else-if="overview.anomaly_label_source !== 'eastmoney'" class="sq-tip-sub">
+                由板块实时涨跌幅与异动频次规则归纳
+              </div>
+            </div>
+          </template>
+          <el-tag size="small" :type="overview.change_pct >= 0 ? 'danger' : 'success'" effect="dark" class="sq-anomaly-tag">
+            {{ overview.anomaly_label }}<template v-if="overview.anomaly_label_count"> {{ overview.anomaly_label_count }}次</template>
+          </el-tag>
+        </el-tooltip>
         <span v-if="overview?.change_pct != null" class="sq-pct" :class="overview.change_pct >= 0 ? 'rise' : 'fall'">
           {{ overview.change_pct >= 0 ? '+' : '' }}{{ Number(overview.change_pct).toFixed(2) }}%
         </span>
@@ -66,10 +84,15 @@
     </div>
 
     <p v-if="isArchiveClose" class="sq-source">{{ activeChartTab === 'weekly' ? '历史周收盘走势' : '历史日终收盘走势' }} · 当前无完整 K 线</p>
-    <p v-else-if="activeChartTab === 'intraday' && quotes?.sources?.intraday && quotes.sources.intraday !== '东方财富'" class="sq-source">{{ quotes.sources.intraday }} · {{ currentSeriesData[0]?.date || '' }}</p>
+    <p v-else-if="activeChartTab === 'intraday' && quotes?.sources?.intraday && lastPoint" class="sq-source">
+      {{ quotes.sources.intraday }} · {{ lastPoint.date }} {{ lastPoint.time }}
+    </p>
+    <p v-else-if="quotes?.sources?.[activeChartTab] && lastPoint" class="sq-source">
+      {{ quotes.sources[activeChartTab] }} · {{ lastPoint.date }}
+    </p>
     <p v-else-if="degraded && isEmptyChart" class="sq-source">部分数据不可用，保留已获取的数据</p>
     <!-- ECharts 图表画布 -->
-    <div class="sq-chart-box">
+    <div v-loading="loading" class="sq-chart-box">
       <div v-if="isEmptyChart" class="sq-empty">
         <el-empty
           :description="activeChartTab === 'fund_flow' ? '暂无可用板块资金历史序列' : '暂无可用行情图表数据'"
@@ -115,11 +138,12 @@ const primarySeries = computed(() => props.quotes?.[activeChartTab.value] || [])
 const archiveSeries = computed(() => props.quotes?.[activeChartTab.value + '_close'] || [])
 const isArchiveClose = computed(() => !primarySeries.value.length && archiveSeries.value.length > 0)
 const currentSeriesData = computed(() => isArchiveClose.value ? archiveSeries.value : primarySeries.value)
+const lastPoint = computed(() => currentSeriesData.value.at(-1))
 const isEmptyChart = computed(() => !currentSeriesData.value || currentSeriesData.value.length === 0)
 
 const renderChart = async () => {
   await nextTick()
-  if (!chartRef.value || isEmptyChart.value) return
+  if (!chartRef.value?.clientWidth || !chartRef.value.clientHeight || isEmptyChart.value) return
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value)
   }
@@ -129,156 +153,177 @@ const renderChart = async () => {
   const gridLine = cs.getPropertyValue('--dash-border').trim() || 'rgba(148,163,184,0.2)'
   const rows = currentSeriesData.value
 
+  const fmtTurnover = (val) => {
+    const n = Number(val)
+    if (!Number.isFinite(n) || n < 0) return '--'
+    return n >= 1e8 ? `${(n / 1e8).toFixed(2)}亿` : `${(n / 1e4).toFixed(0)}万`
+  }
+
+  const buildPriceVolumeOption = ({
+    xData,
+    boundaryGap = true,
+    leftMargin = 52,
+    yLabelFormatter,
+    tooltipCfg,
+    mainSeries,
+    vols,
+    barColor,
+  }) => {
+    const hasVolume = vols.some((v) => v != null && v > 0)
+    const yAxisMain = {
+      type: 'value',
+      scale: true,
+      axisLabel: { color: textColor, fontSize: 11, ...(yLabelFormatter ? { formatter: yLabelFormatter } : {}) },
+      splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
+    }
+    if (!hasVolume) {
+      return {
+        tooltip: tooltipCfg,
+        grid: { left: leftMargin, right: 18, top: 16, bottom: 26 },
+        xAxis: { type: 'category', data: xData, boundaryGap, axisLabel: { color: textColor, fontSize: 11 } },
+        yAxis: yAxisMain,
+        series: [mainSeries],
+      }
+    }
+    return {
+      tooltip: tooltipCfg,
+      grid: [
+        { left: leftMargin, right: 18, top: 16, height: '62%' },
+        { left: leftMargin, right: 18, top: '82%', height: '13%' },
+      ],
+      xAxis: [
+        { type: 'category', data: xData, boundaryGap, axisLabel: { color: textColor, fontSize: 11 } },
+        { type: 'category', gridIndex: 1, data: xData, boundaryGap, axisLabel: { show: false } },
+      ],
+      yAxis: [
+        yAxisMain,
+        { type: 'value', gridIndex: 1, splitLine: { show: false }, axisLabel: { show: false } },
+      ],
+      series: [
+        mainSeries,
+        {
+          name: '成交额',
+          type: 'bar',
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: vols,
+          itemStyle: { color: barColor },
+        },
+      ],
+    }
+  }
+
   let option = {}
   if (activeChartTab.value === 'intraday') {
     const times = rows.map((r) => r.time)
     const percentageAvailable = rows.some((row) => row.pct != null)
-    const pcts = rows.map((r) => percentageAvailable ? r.pct : r.close)
-    const hasVolume = rows.some((r) => r.amount != null && Number(r.amount) > 0)
+    const pcts = rows.map((r) => (percentageAvailable ? r.pct : r.close))
     const vols = rows.map((r) => (r.amount != null && Number(r.amount) > 0 ? Number(r.amount) : null))
-    const tooltipCfg = {
-      trigger: 'axis',
-      formatter: (params) => {
-        const idx = params?.[0]?.dataIndex ?? 0
-        const row = rows[idx]
-        if (!row) return ''
-        const lines = [row.date ? `${row.date} ${row.time}` : row.time]
-        if (row.pct != null) {
-          const pctVal = Number(row.pct)
-          lines.push(`涨跌幅: <b>${pctVal >= 0 ? '+' : ''}${pctVal.toFixed(2)}%</b>`)
-        }
-        if (row.close != null) {
-          lines.push(`点位: ${Number(row.close).toFixed(2)}`)
-        }
-        if (row.amount != null && Number(row.amount) > 0) {
-          lines.push(`成交额: ${(Number(row.amount) / 1e8).toFixed(2)}亿`)
-        }
-        return lines.join('<br/>')
-      },
-    }
-    const lineSeries = {
-      name: percentageAvailable ? '分时涨跌幅' : '分时点位',
-      type: 'line',
-      data: pcts,
-      smooth: true,
-      showSymbol: rows.length <= 6,
-      lineStyle: { width: 2, color: '#2563eb' },
-      areaStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(37, 99, 235, 0.25)' },
-          { offset: 1, color: 'rgba(37, 99, 235, 0.02)' },
-        ]),
-      },
-    }
-    if (hasVolume) {
-      option = {
-        tooltip: tooltipCfg,
-        grid: [
-          { left: 50, right: 18, top: 16, height: '62%' },
-          { left: 50, right: 18, top: '82%', height: '13%' },
-        ],
-        xAxis: [
-          { type: 'category', data: times, boundaryGap: false, axisLabel: { color: textColor, fontSize: 11 } },
-          { type: 'category', gridIndex: 1, data: times, axisLabel: { show: false } },
-        ],
-        yAxis: [
-          {
-            type: 'value',
-            scale: true,
-            axisLabel: { color: textColor, fontSize: 11, formatter: (v) => percentageAvailable ? (v >= 0 ? '+' : '') + v.toFixed(1) + '%' : v.toFixed(1) },
-            splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
-          },
-          { type: 'value', gridIndex: 1, splitLine: { show: false }, axisLabel: { show: false } },
-        ],
-        series: [
-          lineSeries,
-          {
-            name: '成交额',
-            type: 'bar',
-            xAxisIndex: 1,
-            yAxisIndex: 1,
-            data: vols,
-            itemStyle: {
-              color: (p) => (pcts[p.dataIndex] >= (pcts[p.dataIndex - 1] ?? 0) ? '#ef4444' : '#10b981'),
-            },
-          },
-        ],
-      }
-    } else {
-      option = {
-        tooltip: tooltipCfg,
-        grid: { left: 50, right: 18, top: 16, bottom: 26 },
-        xAxis: { type: 'category', data: times, boundaryGap: false, axisLabel: { color: textColor, fontSize: 11 } },
-        yAxis: {
-          type: 'value',
-          scale: true,
-          axisLabel: { color: textColor, fontSize: 11, formatter: (v) => percentageAvailable ? (v >= 0 ? '+' : '') + v.toFixed(1) + '%' : v.toFixed(1) },
-          splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
+    option = buildPriceVolumeOption({
+      xData: times,
+      boundaryGap: false,
+      leftMargin: 50,
+      yLabelFormatter: (v) => (percentageAvailable ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}%` : v.toFixed(1)),
+      tooltipCfg: {
+        trigger: 'axis',
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0
+          const row = rows[idx]
+          if (!row) return ''
+          const lines = [row.date ? `${row.date} ${row.time}` : row.time]
+          if (row.pct != null) {
+            const pctVal = Number(row.pct)
+            lines.push(`涨跌幅: <b>${pctVal >= 0 ? '+' : ''}${pctVal.toFixed(2)}%</b>`)
+          }
+          if (row.close != null) {
+            lines.push(`点位: ${Number(row.close).toFixed(2)}`)
+          }
+          if (row.amount != null && Number(row.amount) >= 0) {
+            lines.push(`分时成交: ${fmtTurnover(row.amount)}`)
+          }
+          return lines.join('<br/>')
         },
-        series: [lineSeries],
-      }
-    }
+      },
+      mainSeries: {
+        name: percentageAvailable ? '分时涨跌幅' : '分时点位',
+        type: 'line',
+        data: pcts,
+        smooth: true,
+        showSymbol: rows.length <= 6,
+        lineStyle: { width: 2, color: '#2563eb' },
+        areaStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(37, 99, 235, 0.25)' },
+            { offset: 1, color: 'rgba(37, 99, 235, 0.02)' },
+          ]),
+        },
+      },
+      vols,
+      barColor: (p) => ((pcts[p.dataIndex] ?? 0) >= (pcts[p.dataIndex - 1] ?? 0) ? '#ef4444' : '#10b981'),
+    })
   } else if (isArchiveClose.value) {
-    option = {
-      tooltip: { trigger: 'axis' },
-      grid: { left: 56, right: 20, top: 18, bottom: 26 },
-      xAxis: { type: 'category', data: rows.map((row) => row.date), axisLabel: { color: textColor, fontSize: 11 } },
-      yAxis: { type: 'value', scale: true, axisLabel: { color: textColor, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine, type: 'dashed' } } },
-      series: [{ name: '收盘点位', type: 'line', data: rows.map((row) => row.close), showSymbol: rows.length < 3, lineStyle: { width: 2, color: '#2563eb' } }],
-    }
+    const dates = rows.map((row) => row.date)
+    const vols = rows.map((r) => (r.amount != null && Number(r.amount) > 0 ? Number(r.amount) : null))
+    option = buildPriceVolumeOption({
+      xData: dates,
+      leftMargin: 56,
+      tooltipCfg: {
+        trigger: 'axis',
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0
+          const row = rows[idx]
+          if (!row) return ''
+          const lines = [row.date, `收盘点位: <b>${Number(row.close).toFixed(2)}</b>`]
+          if (row.amount != null && Number(row.amount) > 0) {
+            lines.push(`成交额: <b>${fmtTurnover(row.amount)}</b>`)
+          }
+          return lines.join('<br/>')
+        },
+      },
+      mainSeries: {
+        name: '收盘点位',
+        type: 'line',
+        data: rows.map((row) => row.close),
+        showSymbol: rows.length < 3,
+        lineStyle: { width: 2, color: '#2563eb' },
+      },
+      vols,
+      barColor: (p) => ((rows[p.dataIndex]?.close ?? 0) >= (rows[p.dataIndex - 1]?.close ?? rows[p.dataIndex]?.close ?? 0) ? '#ef4444' : '#10b981'),
+    })
   } else if (activeChartTab.value === 'daily' || activeChartTab.value === 'weekly') {
     const dates = rows.map((r) => r.date)
     const ohlc = rows.map((r) => [r.open, r.close, r.low, r.high])
-    const hasVolume = rows.some((r) => r.amount != null && Number(r.amount) > 0)
-    const amts = rows.map((r) => (r.amount != null && Number(r.amount) > 0 ? Number(r.amount) : null))
-    const klineSeries = {
-      name: activeChartTab.value === 'daily' ? '日K' : '周K',
-      type: 'candlestick',
-      data: ohlc,
-      itemStyle: { color: '#ef4444', color0: '#10b981', borderColor: '#ef4444', borderColor0: '#10b981' },
-    }
-    if (hasVolume) {
-      option = {
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: { type: 'cross' },
+    const vols = rows.map((r) => (r.amount != null && Number(r.amount) > 0 ? Number(r.amount) : null))
+    option = buildPriceVolumeOption({
+      xData: dates,
+      leftMargin: 52,
+      tooltipCfg: {
+        trigger: 'axis',
+        axisPointer: { type: 'cross' },
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0
+          const row = rows[idx]
+          if (!row) return ''
+          const lines = [
+            row.date,
+            `开: ${Number(row.open).toFixed(2)} · 收: <b>${Number(row.close).toFixed(2)}</b>`,
+            `高: ${Number(row.high).toFixed(2)} · 低: ${Number(row.low).toFixed(2)}`,
+          ]
+          if (row.amount != null && Number(row.amount) > 0) {
+            lines.push(`成交额: <b>${fmtTurnover(row.amount)}</b>`)
+          }
+          return lines.join('<br/>')
         },
-        grid: [
-          { left: 52, right: 18, top: 16, height: '62%' },
-          { left: 52, right: 18, top: '82%', height: '13%' },
-        ],
-        xAxis: [
-          { type: 'category', data: dates, axisLabel: { color: textColor, fontSize: 11 } },
-          { type: 'category', gridIndex: 1, data: dates, axisLabel: { show: false } },
-        ],
-        yAxis: [
-          { scale: true, axisLabel: { color: textColor, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine, type: 'dashed' } } },
-          { gridIndex: 1, splitLine: { show: false }, axisLabel: { show: false } },
-        ],
-        series: [
-          klineSeries,
-          {
-            name: '成交额',
-            type: 'bar',
-            xAxisIndex: 1,
-            yAxisIndex: 1,
-            data: amts,
-            itemStyle: { color: (p) => (rows[p.dataIndex].close >= rows[p.dataIndex].open ? '#ef4444' : '#10b981') },
-          },
-        ],
-      }
-    } else {
-      option = {
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: { type: 'cross' },
-        },
-        grid: { left: 52, right: 18, top: 16, bottom: 26 },
-        xAxis: { type: 'category', data: dates, axisLabel: { color: textColor, fontSize: 11 } },
-        yAxis: { scale: true, axisLabel: { color: textColor, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine, type: 'dashed' } } },
-        series: [klineSeries],
-      }
-    }
+      },
+      mainSeries: {
+        name: activeChartTab.value === 'daily' ? '日K' : '周K',
+        type: 'candlestick',
+        data: ohlc,
+        itemStyle: { color: '#ef4444', color0: '#10b981', borderColor: '#ef4444', borderColor0: '#10b981' },
+      },
+      vols,
+      barColor: (p) => (rows[p.dataIndex].close >= rows[p.dataIndex].open ? '#ef4444' : '#10b981'),
+    })
   } else {
     const dates = rows.map((r) => r.date)
     const flows = rows.map((r) => r.main_net_flow ?? null)
@@ -321,7 +366,11 @@ watch([() => props.quotes, activeChartTab], () => renderChart(), { deep: true })
 onMounted(() => {
   renderChart()
   if (chartRef.value && typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => chartInstance?.resize())
+    resizeObserver = new ResizeObserver(() => {
+      if (!chartRef.value?.clientWidth || !chartRef.value.clientHeight) return
+      if (chartInstance) chartInstance.resize()
+      else renderChart()
+    })
     resizeObserver.observe(chartRef.value)
   }
 })
@@ -346,29 +395,33 @@ onBeforeUnmount(() => {
 .sa-quote-card {
   flex: 1;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
   box-sizing: border-box;
 }
 .sq-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: nowrap;
 }
 .sq-title-group {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px 10px;
   flex-wrap: wrap;
 }
 .sq-name {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--dash-text-primary, var(--el-text-color-primary));
 }
 .sq-pct {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
 }
 .sq-metric {
@@ -407,8 +460,9 @@ onBeforeUnmount(() => {
 .sq-chart-box {
   flex: 1;
   width: 100%;
-  min-height: 310px;
+  min-height: 0;
   position: relative;
+  overflow: hidden;
 }
 .sq-chart {
   width: 100%;
@@ -421,8 +475,32 @@ onBeforeUnmount(() => {
   justify-content: center;
 }
 .sq-source {
-  margin: 4px 14px;
+  margin: 0;
   color: var(--dash-text-secondary, var(--el-text-color-regular));
   font-size: 12px;
+}
+.sq-anomaly-tag {
+  cursor: help;
+}
+.sq-tag-tip {
+  max-width: 280px;
+  line-height: 1.5;
+}
+.sq-tip-head {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.sq-tip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sq-tip-chip {
+  font-size: 11.5px;
+  opacity: 0.92;
+}
+.sq-tip-sub {
+  font-size: 11.5px;
+  opacity: 0.85;
 }
 </style>

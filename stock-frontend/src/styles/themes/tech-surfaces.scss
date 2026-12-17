@@ -147,6 +147,13 @@ html.dark[data-theme='tech'] {
       background-color: var(--card-bg-color) !important;
     }
 
+    th.el-table-fixed-column--left,
+    td.el-table-fixed-column--left,
+    th.el-table-fixed-column--right,
+    td.el-table-fixed-column--right {
+      background-color: var(--dash-table-sticky-cell-bg, #0d1324) !important;
+    }
+
     td.el-table__cell > .cell {
       background-color: transparent !important;
     }
@@ -320,6 +327,19 @@ html.dark[data-theme='tech'] {
   // ── 卡片根节点通配（scoped 写了 #fff 的 *-card）──
   [class$='-card']:not([class*='stat-card']):not(.tab-item):not(.feature-card):not(.auth-card) {
     background-color: var(--surface-bg-color) !important;
+  }
+
+  // ── Tooltip / Popper 深色不透明适配 ──
+  .el-popper.is-dark {
+    background: #0d1324 !important;
+    border: 1px solid rgba(56, 189, 248, 0.28) !important;
+    color: #f1f5f9 !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+
+    .el-popper__arrow::before {
+      background: #0d1324 !important;
+      border-color: rgba(56, 189, 248, 0.28) !important;
+    }
   }
 
   // ── 欢迎页 / 登录页完全免除全局深色覆盖 ──

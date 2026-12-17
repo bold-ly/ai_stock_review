@@ -4,9 +4,18 @@
     <header class="nt-header">
       <div class="nt-head-left">
         <div class="nt-title-row">
-          <h1>国家队资金研究</h1>
+          <h1>国家队动向</h1>
           <el-tag size="small" type="success" effect="plain">实盘研究版 · 真实行情与披露</el-tag>
           <span class="nt-meta-chip" v-if="meta">业务日 <b>{{ currentDateLabel }}</b></span>
+          <el-tooltip
+            v-if="meta?.intradayStatus"
+            :content="meta.intradayStatus.note"
+            placement="bottom"
+          >
+            <el-tag size="small" type="warning" effect="plain">
+              盘中行情 {{ meta.intradayStatus.tradeDate }}{{ meta.intradayStatus.quoteTime ? ` ${meta.intradayStatus.quoteTime}` : '' }} · 份额待盘后披露
+            </el-tag>
+          </el-tooltip>
           <span class="nt-meta-chip" v-if="meta">样本 {{ meta.totalFunds }} 只宽基</span>
         </div>
         <p class="nt-subtitle">识别护盘指纹，核对公开持仓，验证历史共振信号</p>
@@ -62,6 +71,7 @@
         @go-tab="goTabWithContext"
         @open-signal="openDetail('signal', $event)"
         @open-etf="openDetail('etf', $event)"
+        @open-intraday="openDetail('intraday', 'all')"
         @start-review="handleStartReview"
       />
 
@@ -170,8 +180,10 @@
       :visible="drawerVisible"
       :detail="drawerDetail"
       :watched="isCurrentSignalWatched"
+      :refresh-loading="drawerRefreshLoading"
       @close="drawerVisible = false"
       @step="stepDrawer"
+      @refresh="refreshCurrentDetail"
       @open-etf="openDetail('etf', $event)"
       @open-signal="openDetail('signal', $event)"
       @open-holding="openDetail('holding', $event)"
@@ -491,7 +503,10 @@ const exportEtfCsv = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-const openDetail = async (type, id) => {
+const drawerRefreshLoading = ref(false)
+const lastDetailTarget = ref({ type: '', id: '' })
+
+const openDetail = async (type, id, { refresh = false } = {}) => {
   try {
     const res = await getNationalTeamResearchDetail(type, id, {
       t: state.t,
@@ -507,12 +522,26 @@ const openDetail = async (type, id) => {
       event: state.event,
       signal: state.signal,
       signalScope: state.signalScope,
+      refresh,
     })
     if (!res?.data) return
+    lastDetailTarget.value = { type, id }
     drawerDetail.value = res.data
     drawerVisible.value = true
   } catch (err) {
     ElMessage.error(err?.message || '加载详情失败')
+  }
+}
+
+const refreshCurrentDetail = async () => {
+  const { type, id } = lastDetailTarget.value
+  if (!type || !id) return
+  drawerRefreshLoading.value = true
+  try {
+    await openDetail(type, id, { refresh: true })
+    ElMessage.success('已更新盘中实时行情')
+  } finally {
+    drawerRefreshLoading.value = false
   }
 }
 
@@ -570,7 +599,7 @@ const exportReviewTxt = () => {
     return
   }
   const lines = [
-    '开宝乐投研 · 国家队资金研究复盘',
+    '开宝乐投研 · 国家队动向复盘',
     `复盘日：${currentDateLabel.value}`,
     `01 已确认的市场事实：${rep.facts}`,
     `02 关联与共振分析：${rep.analysis}`,

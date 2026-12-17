@@ -7,7 +7,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from api.dependencies import get_current_user
+from api.dependencies import get_current_user, is_admin_user
 from models.common import BaseResponse
 from core.limiter import limiter
 from services.sector_anomaly_service import (
@@ -34,7 +34,8 @@ async def sector_anomalies(
     filter_type: Literal["realtime", "sustained_strong", "rapid_rise", "warning"] = Query("realtime"),
     anomaly_type: Optional[Literal["all", "realtime", "sustained_strong", "rapid_rise", "capital_inflow", "limit_up_cluster", "warning"]] = Query("all"),
     keyword: Optional[str] = Query(None, max_length=32),
-    sort_by: Literal["anomaly_score", "change_pct", "turnover", "total_changes"] = Query("anomaly_score"),
+    exclude_broad: bool = Query(False),
+    sort_by: Literal["anomaly_score", "change_pct", "turnover", "total_changes", "main_net_inflow_wan"] = Query("anomaly_score"),
     sort_order: Literal["asc", "desc"] = Query("desc"),
     page: int = Query(1, ge=1, le=50),
     page_size: int = Query(30, ge=10, le=100),
@@ -45,6 +46,7 @@ async def sector_anomalies(
             filter_type=filter_type,
             anomaly_type=anomaly_type,
             keyword=keyword,
+            exclude_broad=exclude_broad,
             sort_by=sort_by,
             sort_order=sort_order,
             page=page,
@@ -76,7 +78,10 @@ async def sector_tab_view(
 @router.get("/watchlist", response_model=BaseResponse)
 async def get_sector_watchlist(current_user: dict = Depends(get_current_user)):
     """获取当前用户自选板块列表。"""
-    items = await get_async_db().get_user_sector_watchlist(int(current_user["id"]))
+    try:
+        items = await get_async_db().get_user_sector_watchlist(int(current_user["id"]))
+    except Exception:
+        raise HTTPException(status_code=503, detail="暂时无法获取自选板块") from None
     return BaseResponse(success=True, message="获取自选板块成功", data={"items": items})
 
 
@@ -146,7 +151,7 @@ async def sector_ai_review(
     """生成板块 AI 异动复盘报告。"""
     try:
         operator = str(current_user.get("username") or current_user.get("id") or "user")
-        data = await generate_sector_ai_review(sector_code=sector_code, operator=operator, force=force)
+        data = await generate_sector_ai_review(sector_code=sector_code, operator=operator, force=force and is_admin_user(current_user))
         return BaseResponse(success=True, message="生成板块复盘成功", data=data)
     except SectorDataUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))

@@ -83,12 +83,7 @@
         <el-form-item label="调用场景">
           <el-select v-model="filters.call_type" placeholder="全部场景" clearable style="width: 170px" @change="fetchData">
             <el-option label="全部场景" value="" />
-            <el-option label="今日核心新闻分析" value="daily_news_analysis" />
-            <el-option label="词云情绪研判" value="keyword_sentiment" />
-            <el-option label="产业链投研报告" value="chain_research" />
-            <el-option label="产业链 AI 简报" value="chain_briefing" />
-            <el-option label="产业链个股洞察" value="chain_stock_insight" />
-            <el-option label="自选个股 AI 体检" value="stock_diagnosis" />
+            <el-option v-for="opt in CALL_TYPE_DEFS" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="调用状态">
@@ -126,7 +121,21 @@
               <span class="header-desc">各分析模块消耗比例</span>
             </div>
           </template>
-          <div ref="pieChartRef" class="chart-container"></div>
+          <div class="pie-card-body">
+            <div ref="pieChartRef" class="pie-chart-canvas"></div>
+            <div v-if="pieLegendItems.length" class="pie-legend-list">
+              <div
+                v-for="(item, idx) in pieLegendItems"
+                :key="item.key"
+                class="pie-legend-item"
+                @mouseenter="highlightPieSlice(idx)"
+                @mouseleave="downplayPieSlice(idx)"
+              >
+                <span class="pie-legend-dot" :style="{ backgroundColor: item.color }"></span>
+                <span class="pie-legend-name">{{ item.name }}</span>
+              </div>
+            </div>
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -211,13 +220,18 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getTokenUsageStats, getTokenUsageLogs } from '@/api/admin'
 import { ElMessage } from 'element-plus'
+import { useTheme } from '@/composables/useTheme'
+import { getAdminChartPalette } from '@/utils/chartTheme'
 
+const { currentTheme } = useTheme()
 const loading = ref(false)
+const lastTrendData = ref([])
+const lastDistData = ref([])
 
 // KPI 数据
 const kpi = reactive({
@@ -314,28 +328,46 @@ const formatCompact = (val) => {
   return String(val)
 }
 
-const formatCallTypeName = (type) => {
-  const map = {
-    'daily_news_analysis': '今日核心新闻分析',
-    'keyword_sentiment': '词云情绪研判',
-    'chain_research': '产业链投研报告',
-    'chain_briefing': '产业链 AI 简报',
-    'chain_stock_insight': '产业链个股洞察',
-    'stock_diagnosis': '自选个股 AI 体检'
-  }
-  return map[type] || type || '其他'
+const CALL_TYPE_DEFS = [
+  { value: 'daily_news_analysis', label: '今日核心新闻分析', tagType: 'primary' },
+  { value: 'keyword_sentiment', label: '词云情绪研判', tagType: 'success' },
+  { value: 'chain_research', label: '产业链投研报告', tagType: 'warning' },
+  { value: 'chain_briefing', label: '产业链 AI 简报', tagType: 'warning' },
+  { value: 'chain_stock_insight', label: '产业链个股洞察', tagType: 'success' },
+  { value: 'stock_diagnosis', label: '自选个股 AI 体检', tagType: 'primary' },
+  { value: 'national_team_review', label: '国家队资金 AI 复盘', tagType: 'danger' },
+  { value: 'sector_anomaly_review', label: '板块异动 AI 复盘', tagType: 'warning' },
+  { value: 'anomaly_workbench_review', label: '实时异动 AI 复盘', tagType: 'danger' },
+  { value: 'chat_completion', label: '通用 AI 对话分析', tagType: 'info' },
+]
+const CALL_TYPE_MAP = Object.fromEntries(CALL_TYPE_DEFS.map(item => [item.value, item]))
+
+const PIE_COLORS = [
+  '#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de',
+  '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#38bdf8'
+]
+
+const formatCallTypeName = (type) => CALL_TYPE_MAP[type]?.label || type || '其他'
+
+const getCallTypeTagType = (type) => CALL_TYPE_MAP[type]?.tagType || 'info'
+
+const pieLegendItems = computed(() => {
+  const list = lastDistData.value || []
+  return list.map((item, idx) => ({
+    key: item.call_type || idx,
+    name: formatCallTypeName(item.call_type),
+    color: PIE_COLORS[idx % PIE_COLORS.length],
+  }))
+})
+
+const highlightPieSlice = (dataIndex) => {
+  pieChart?.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex })
+  pieChart?.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex })
 }
 
-const getCallTypeTagType = (type) => {
-  const map = {
-    'daily_news_analysis': 'primary',
-    'keyword_sentiment': 'success',
-    'chain_research': 'warning',
-    'chain_briefing': 'warning',
-    'chain_stock_insight': 'success',
-    'stock_diagnosis': 'primary'
-  }
-  return map[type] || 'info'
+const downplayPieSlice = (dataIndex) => {
+  pieChart?.dispatchAction({ type: 'downplay', seriesIndex: 0, dataIndex })
+  pieChart?.dispatchAction({ type: 'hideTip' })
 }
 
 // 日期变动
@@ -386,8 +418,10 @@ const fetchStats = async () => {
       if (data.kpi) {
         Object.assign(kpi, data.kpi)
       }
-      renderTrendChart(data.trend || [])
-      renderPieChart(data.distribution || [])
+      lastTrendData.value = data.trend || []
+      lastDistData.value = data.distribution || []
+      renderTrendChart(lastTrendData.value)
+      renderPieChart(lastDistData.value)
     }
   } catch (error) {
     ElMessage.error('加载 Token 用量统计失败')
@@ -435,11 +469,13 @@ const renderTrendChart = (trendList) => {
   const promptData = trendList.map(item => item.prompt_tokens)
   const completionData = trendList.map(item => item.completion_tokens)
   const costData = trendList.map(item => item.cost)
+  const palette = getAdminChartPalette(currentTheme.value)
 
   const option = {
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross' },
+      ...palette.tooltip,
       formatter: (params) => {
         if (!params || params.length === 0) return ''
         let tip = `<div style="font-weight: bold; margin-bottom: 4px;">${params[0].axisValue}</div>`
@@ -455,7 +491,8 @@ const renderTrendChart = (trendList) => {
     },
     legend: {
       data: ['Prompt Tokens', 'Completion Tokens', '折算费用'],
-      top: 0
+      top: 0,
+      textStyle: { color: palette.textColor, fontSize: 12 },
     },
     grid: {
       left: '3%',
@@ -468,24 +505,30 @@ const renderTrendChart = (trendList) => {
       {
         type: 'category',
         data: dates,
-        axisPointer: { type: 'shadow' }
+        axisPointer: { type: 'shadow' },
+        axisLabel: { color: palette.textColor, fontSize: 11 },
+        axisLine: { lineStyle: { color: palette.borderColor } },
       }
     ],
     yAxis: [
       {
         type: 'value',
         name: 'Tokens',
+        nameTextStyle: { color: palette.textColor, fontSize: 11 },
         axisLabel: {
+          color: palette.textColor,
+          fontSize: 11,
           formatter: (v) => formatCompact(v)
         },
-        splitLine: {
-          lineStyle: { type: 'dashed' }
-        }
+        splitLine: palette.splitLine,
       },
       {
         type: 'value',
         name: '费用 (元)',
+        nameTextStyle: { color: palette.textColor, fontSize: 11 },
         axisLabel: {
+          color: palette.textColor,
+          fontSize: 11,
           formatter: '¥{value}'
         },
         splitLine: { show: false }
@@ -518,7 +561,7 @@ const renderTrendChart = (trendList) => {
     ]
   }
 
-  trendChart.setOption(option)
+  trendChart.setOption(option, true)
 }
 
 // 渲染场景饼图
@@ -528,16 +571,19 @@ const renderPieChart = (distList) => {
     pieChart = echarts.init(pieChartRef.value)
   }
 
-  const pieData = distList.map(item => ({
+  const palette = getAdminChartPalette(currentTheme.value)
+  const pieData = distList.map((item, idx) => ({
     name: formatCallTypeName(item.call_type),
     value: item.total_tokens,
     cost: item.cost,
-    count: item.call_count
+    count: item.call_count,
+    itemStyle: { color: PIE_COLORS[idx % PIE_COLORS.length] }
   }))
 
   const option = {
     tooltip: {
       trigger: 'item',
+      ...palette.tooltip,
       formatter: (params) => {
         const item = params.data
         return `<div style="font-weight: bold;">${params.name}</div>
@@ -546,19 +592,17 @@ const renderPieChart = (distList) => {
                 <div>调用次数: <b>${item.count} 次</b></div>`
       }
     },
-    legend: {
-      bottom: '0%',
-      left: 'center'
-    },
+    legend: { show: false },
     series: [
       {
         name: '场景用量',
         type: 'pie',
-        radius: ['42%', '70%'],
+        center: ['50%', '50%'],
+        radius: ['48%', '80%'],
         avoidLabelOverlap: false,
         itemStyle: {
           borderRadius: 8,
-          borderColor: '#fff',
+          borderColor: palette.pieBorderColor,
           borderWidth: 2
         },
         label: {
@@ -569,7 +613,8 @@ const renderPieChart = (distList) => {
           label: {
             show: true,
             fontSize: 16,
-            fontWeight: 'bold'
+            fontWeight: 'bold',
+            color: palette.strongTextColor,
           }
         },
         labelLine: {
@@ -580,13 +625,20 @@ const renderPieChart = (distList) => {
     ]
   }
 
-  pieChart.setOption(option)
+  pieChart.setOption(option, true)
 }
 
 const handleResize = () => {
   if (trendChart) trendChart.resize()
   if (pieChart) pieChart.resize()
 }
+
+watch(currentTheme, () => {
+  nextTick(() => {
+    renderTrendChart(lastTrendData.value)
+    renderPieChart(lastDistData.value)
+  })
+})
 
 onMounted(() => {
   fetchData()
@@ -624,20 +676,20 @@ onUnmounted(() => {
 
 .kpi-title {
   font-size: 14px;
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
 }
 
 .kpi-value {
   font-size: 26px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number, #303133);
   margin: 12px 0 8px 0;
 }
 
 .kpi-value .unit {
   font-size: 14px;
   font-weight: normal;
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
 }
 
 .kpi-footer {
@@ -645,18 +697,18 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
-  color: #606266;
-  border-top: 1px dashed #ebeef5;
+  color: var(--dash-text-sub, #606266);
+  border-top: 1px dashed var(--dash-grid-border, #ebeef5);
   padding-top: 8px;
 }
 
 .cost-text {
-  color: #e6a23c;
+  color: var(--el-color-warning, #e6a23c);
   font-weight: 600;
 }
 
 .calls-text {
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
 }
 
 .filter-card {
@@ -675,6 +727,7 @@ onUnmounted(() => {
 
 .chart-card {
   border-radius: 8px;
+  height: 100%;
 }
 
 .card-header {
@@ -686,12 +739,12 @@ onUnmounted(() => {
 .header-title {
   font-size: 16px;
   font-weight: 600;
-  color: #303133;
+  color: var(--dash-number, #303133);
 }
 
 .header-desc {
   font-size: 12px;
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
 }
 
 .chart-container {
@@ -699,12 +752,55 @@ onUnmounted(() => {
   width: 100%;
 }
 
+.pie-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 320px;
+  gap: 12px;
+}
+
+.pie-chart-canvas {
+  height: 210px;
+  width: 100%;
+}
+
+.pie-legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--dash-grid-border, #ebeef5);
+}
+
+.pie-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dash-text-sub, #606266);
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.pie-legend-item:hover {
+  color: var(--dash-text-label, #303133);
+}
+
+.pie-legend-dot {
+  width: 14px;
+  height: 9px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
 .table-card {
   border-radius: 8px;
 }
 
 .cost-cell {
-  color: #e6a23c;
+  color: var(--el-color-warning, #e6a23c);
   font-weight: 600;
   font-family: monospace;
 }

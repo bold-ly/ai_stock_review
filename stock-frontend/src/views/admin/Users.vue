@@ -70,7 +70,7 @@
             <el-tag :type="row.vip_level > 0 ? 'warning' : 'info'" size="small" effect="dark">
               VIP {{ row.vip_level || 0 }}
             </el-tag>
-            <div style="font-size: 12px; color: #999; margin-top: 4px;" v-if="row.vip_level > 0">
+            <div class="vip-expire" v-if="row.vip_level > 0">
               到期: {{ row.vip_expire_at || '永久' }}
             </div>
           </template>
@@ -371,22 +371,24 @@ onMounted(() => {
 .user-name {
   font-weight: bold;
   font-size: 14px;
+  color: var(--dash-text-label, #303133);
 }
 
-.user-contact {
+.user-contact,
+.vip-expire,
+.form-tip {
   font-size: 12px;
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
+}
+
+.vip-expire,
+.form-tip {
+  margin-top: 4px;
 }
 
 .pagination-container {
   display: flex;
   justify-content: flex-end;
   margin-top: 20px;
-}
-
-.form-tip {
-  font-size: 12px;
-  color: #909399;
-  margin-top: 4px;
 }
 </style>

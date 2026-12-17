@@ -148,35 +148,35 @@
           </div>
 
           <el-table :data="data.similar.stats" size="small" border>
-            <el-table-column prop="window" label="窗口" width="76" />
-            <el-table-column prop="samples" label="有效样本" width="84" align="right" />
-            <el-table-column label="平均收益" align="right">
+            <el-table-column prop="window" label="窗口" width="60" />
+            <el-table-column prop="samples" label="有效样本" width="72" align="right" />
+            <el-table-column label="平均收益" align="right" min-width="78">
               <template #default="{ row }">
                 <span class="num" :class="(row.avgReturn || 0) >= 0 ? 'rise' : 'fall'">
                   {{ row.avgReturn != null ? `${signVal(row.avgReturn)}%` : '—' }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="中位数收益" align="right">
+            <el-table-column label="中位数收益" align="right" min-width="84">
               <template #default="{ row }">
                 <span class="num" :class="(row.medianReturn || 0) >= 0 ? 'rise' : 'fall'">
                   {{ row.medianReturn != null ? `${signVal(row.medianReturn)}%` : '—' }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="正收益比例" align="right">
+            <el-table-column label="正收益比例" align="right" min-width="84">
               <template #default="{ row }">
                 <span class="num">{{ row.winRate != null ? `${row.winRate}%` : '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="平均超额" align="right">
+            <el-table-column label="平均超额" align="right" min-width="78">
               <template #default="{ row }">
                 <span class="num" :class="(row.avgExcess || 0) >= 0 ? 'rise' : 'fall'">
                   {{ row.avgExcess != null ? `${signVal(row.avgExcess)}%` : '—' }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="平均最大回撤" align="right">
+            <el-table-column label="平均最大回撤" align="right" min-width="96">
               <template #default="{ row }">
                 <span class="num fall">{{ row.avgMaxDd != null ? `${signVal(row.avgMaxDd)}%` : '—' }}</span>
               </template>
@@ -452,7 +452,7 @@ const signVal = (n, d = 2) => {
 .nt-ai-disclaimer {
   margin-top: 12px;
   padding-top: 8px;
-  border-top: 1px dashed var(--dash-grid-divider, var(--el-border-color-lighter));
+  border-top: 1px solid var(--dash-metric-border, var(--el-border-color-lighter));
   font-size: 11.5px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }

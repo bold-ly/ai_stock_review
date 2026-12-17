@@ -135,12 +135,14 @@ export function login(data) {
 
 /**
  * 获取当前用户信息
+ * @param {Object} extraConfig - 额外 Axios 请求配置（如 requireLiveData / _silent）
  */
-export function getUserInfo() {
+export function getUserInfo(extraConfig = {}) {
   return request({
     url: '/api/v1/auth/me',
     method: 'get',
-    timeout: 15000
+    timeout: 15000,
+    ...extraConfig
   })
 }
 

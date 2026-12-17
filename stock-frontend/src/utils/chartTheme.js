@@ -75,3 +75,33 @@ export function onChartThemeChange(handler) {
   window.addEventListener('theme-change', handler)
   return () => window.removeEventListener('theme-change', handler)
 }
+
+/** 管理后台 ECharts 双主题配色（科技风隐藏横向网格线，简约风保留淡色虚线） */
+export function getAdminChartPalette(themeId) {
+  const isDark = themeId === 'tech'
+  const cs = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null
+  const textColor =
+    cs?.getPropertyValue('--dash-text-sub').trim() || (isDark ? '#94a3b8' : '#606266')
+  const strongTextColor =
+    cs?.getPropertyValue('--dash-text-label').trim() || (isDark ? '#f1f5f9' : '#17243a')
+  const borderColor = isDark
+    ? 'rgba(148, 163, 184, 0.22)'
+    : cs?.getPropertyValue('--dash-grid-divider').trim() || '#e4e7ed'
+
+  return {
+    isDark,
+    textColor,
+    strongTextColor,
+    borderColor,
+    pieBorderColor: isDark ? '#0d1324' : '#ffffff',
+    splitLine: isDark
+      ? { show: false }
+      : { show: true, lineStyle: { color: borderColor, type: 'dashed' } },
+    tooltip: {
+      backgroundColor: isDark ? 'rgba(13, 19, 36, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+      borderColor,
+      borderWidth: 1,
+      textStyle: { color: strongTextColor, fontSize: 12 },
+    },
+  }
+}

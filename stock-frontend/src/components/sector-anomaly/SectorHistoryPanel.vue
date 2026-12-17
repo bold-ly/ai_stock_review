@@ -252,7 +252,7 @@ const formatShortDate = (val) => {
   background: var(--dash-card-bg, var(--el-bg-color));
   border: 1px solid var(--dash-border, var(--el-border-color-light));
   border-radius: 10px;
-  padding: 14px 16px;
+  padding: 12px 12px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -341,7 +341,7 @@ const formatShortDate = (val) => {
 .sa-mini-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: 10.5px;
 }
 
 .sa-mini-table th {
@@ -350,7 +350,7 @@ const formatShortDate = (val) => {
   z-index: 2;
   background: var(--dash-card-bg, var(--el-bg-color));
   text-align: left;
-  padding: 6px 4px;
+  padding: 5px 2px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
   font-weight: 500;
   border-bottom: 1px solid var(--dash-border-subtle, var(--el-border-color-lighter));
@@ -358,10 +358,16 @@ const formatShortDate = (val) => {
 }
 
 .sa-mini-table td {
-  padding: 6px 4px;
+  padding: 5px 2px;
   border-bottom: 1px solid var(--dash-border-subtle, var(--el-border-color-lighter));
   color: var(--dash-text-primary, var(--el-text-color-primary));
   white-space: nowrap;
+}
+
+.sa-mini-table :deep(.el-tag--small) {
+  padding: 0 4px;
+  height: 19px;
+  font-size: 10.5px;
 }
 
 .sa-mini-table th.is-num,

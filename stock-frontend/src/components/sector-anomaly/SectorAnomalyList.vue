@@ -36,7 +36,7 @@
       <el-select
         :model-value="anomalyType"
         size="small"
-        style="width: 112px"
+        style="width: 96px"
         @update:model-value="$emit('update:anomalyType', $event)"
       >
         <el-option label="全部类型" value="all" />
@@ -49,7 +49,7 @@
       <el-select
         :model-value="sortBy"
         size="small"
-        style="width: 102px"
+        style="width: 88px"
         @update:model-value="$emit('update:sortBy', $event)"
       >
         <el-option label="按强度" value="anomaly_score" />
@@ -62,6 +62,12 @@
     <div v-loading="loading" class="sa-list-scroll">
       <el-empty v-if="!loading && items.length === 0" description="暂无符合条件的异动板块" :image-size="64" />
       <table v-else class="sa-table">
+        <colgroup>
+          <col />
+          <col style="width: 66px" />
+          <col style="width: 74px" />
+          <col style="width: 62px" />
+        </colgroup>
         <thead>
           <tr>
             <th>板块名称</th>
@@ -171,8 +177,9 @@ const filterTabs = [
 }
 .sa-list-card {
   height: 100%;
-  min-height: 450px;
+  min-height: 360px;
   box-sizing: border-box;
+  overflow: hidden;
 }
 .sa-card-head {
   display: flex;
@@ -199,21 +206,21 @@ const filterTabs = [
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 .sa-filter-pills {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
 }
 .sa-pill {
+  flex: 1 1 auto;
   border: 1px solid var(--dash-border, var(--el-border-color));
   background: var(--dash-surface-subtle, var(--el-fill-color-light));
   color: var(--dash-text-secondary, var(--el-text-color-regular));
-  font-size: 12px;
-  padding: 5px 4px;
-  border-radius: 8px;
+  font-size: 11.5px;
+  padding: 4px 6px;
+  border-radius: 7px;
   cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
 }
 .sa-pill.active {
   background: #2563eb;
@@ -223,22 +230,26 @@ const filterTabs = [
 }
 .sa-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   min-width: 0;
-
-  .el-input { flex: 1 1 130px; min-width: 0; }
   gap: 6px;
+}
+.sa-toolbar :deep(.el-input) {
+  flex: 1 1 110px;
+  min-width: 0;
 }
 .sa-list-scroll {
   flex: 1;
-  min-height: 300px;
-  max-height: 400px;
+  min-height: 200px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .sa-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .sa-table th {
   position: sticky;
@@ -275,6 +286,8 @@ const filterTabs = [
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
+  overflow: hidden;
 }
 .rank-badge {
   width: 18px;
@@ -306,6 +319,9 @@ const filterTabs = [
 }
 .sector-sub {
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 .rise {

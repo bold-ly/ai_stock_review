@@ -108,6 +108,7 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   font-weight: bold;
+  color: var(--dash-text-label, #303133);
 }
 
 .pagination-container {
@@ -116,6 +117,6 @@ onMounted(() => {
   margin-top: 20px;
 }
 
-.text-success { color: #67C23A; }
-.text-danger { color: #F56C6C; }
+.text-success { color: var(--el-color-success, #67C23A); }
+.text-danger { color: var(--el-color-danger, #F56C6C); }
 </style>

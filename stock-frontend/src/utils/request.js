@@ -107,7 +107,7 @@ service.interceptors.request.use(
   },
   error => {
     // 对请求错误做些什么
-    console.error('Request error:', error)
+    console.error('Request error:', { code: error?.code })
     return Promise.reject(error)
   }
 )
@@ -132,7 +132,7 @@ service.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    console.error('Response error:', error)
+    console.error('Response error:', { code: error.code, status: error.response?.status })
 
     const silent = error.config?._silent === true
     let message = '请求失败'

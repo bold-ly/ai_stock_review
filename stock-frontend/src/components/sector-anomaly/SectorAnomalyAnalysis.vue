@@ -82,6 +82,8 @@ defineProps({
 .sa-card {
   flex: 1;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
   box-sizing: border-box;
   background: var(--dash-surface-card, var(--el-bg-color));
   border: 1px solid var(--dash-border, var(--el-border-color-lighter));
@@ -102,6 +104,9 @@ defineProps({
   color: var(--dash-text-primary, var(--el-text-color-primary));
 }
 .an-sections {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;

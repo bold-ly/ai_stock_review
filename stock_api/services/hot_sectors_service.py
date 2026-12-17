@@ -172,14 +172,12 @@ class HotSectorsService:
 
                 # 存入新表
                 trade_date = datetime.now().date()
-                if save_to_db and self.db_manager:
-                    await self.db_manager.save_concept_board_daily(
-                        items=items,
-                        trade_date=trade_date,
-                    )
-                    await self.db_manager.save_board_leader_stocks_batch(
-                        leader_laggard_map, trade_date
-                    )
+                source_total = result.get("source_total")
+                if save_to_db and self.db_manager and source_total:
+                    if await self.db_manager.save_concept_board_daily(
+                        items=items, trade_date=trade_date, source_total=source_total,
+                    ):
+                        await self.db_manager.save_board_leader_stocks_batch(leader_laggard_map, trade_date)
 
             return {
                 "items": items,

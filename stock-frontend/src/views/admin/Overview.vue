@@ -115,11 +115,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import * as echarts from 'echarts'
 import { getAdminOverviewStats, getRecentUserLogs } from '@/api/admin'
 import { isRequestCanceled } from '@/utils/request'
 import { ElMessage } from 'element-plus'
+import { useTheme } from '@/composables/useTheme'
+import { getAdminChartPalette } from '@/utils/chartTheme'
+
+const { currentTheme } = useTheme()
 
 const loading = ref(false)
 const stats = ref({})
@@ -144,17 +148,29 @@ const getChangeClass = (change) => {
 
 const initTrendChart = () => {
   if (!trendChartRef.value) return
-  trendChart = echarts.init(trendChartRef.value)
+  if (!trendChart) {
+    trendChart = echarts.init(trendChartRef.value)
+  }
+  const palette = getAdminChartPalette(currentTheme.value)
   const option = {
-    tooltip: { trigger: 'axis' },
-    legend: { data: ['登录次数', '新增注册'] },
+    tooltip: { trigger: 'axis', ...palette.tooltip },
+    legend: {
+      data: ['登录次数', '新增注册'],
+      textStyle: { color: palette.textColor, fontSize: 12 },
+    },
     grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: stats.value.trendData?.dates || []
+      data: stats.value.trendData?.dates || [],
+      axisLabel: { color: palette.textColor, fontSize: 11 },
+      axisLine: { lineStyle: { color: palette.borderColor } },
     },
-    yAxis: { type: 'value' },
+    yAxis: {
+      type: 'value',
+      axisLabel: { color: palette.textColor, fontSize: 11 },
+      splitLine: palette.splitLine,
+    },
     series: [
       {
         name: '登录次数',
@@ -178,15 +194,22 @@ const initTrendChart = () => {
       }
     ]
   }
-  trendChart.setOption(option)
+  trendChart.setOption(option, true)
 }
 
 const initPieChart = () => {
   if (!pieChartRef.value) return
-  pieChart = echarts.init(pieChartRef.value)
+  if (!pieChart) {
+    pieChart = echarts.init(pieChartRef.value)
+  }
+  const palette = getAdminChartPalette(currentTheme.value)
   const option = {
-    tooltip: { trigger: 'item' },
-    legend: { bottom: '0%', left: 'center' },
+    tooltip: { trigger: 'item', ...palette.tooltip },
+    legend: {
+      bottom: '0%',
+      left: 'center',
+      textStyle: { color: palette.textColor, fontSize: 12 },
+    },
     series: [
       {
         name: '角色分布',
@@ -195,12 +218,17 @@ const initPieChart = () => {
         avoidLabelOverlap: false,
         itemStyle: {
           borderRadius: 10,
-          borderColor: '#fff',
+          borderColor: palette.pieBorderColor,
           borderWidth: 2
         },
         label: { show: false, position: 'center' },
         emphasis: {
-          label: { show: true, fontSize: 18, fontWeight: 'bold' }
+          label: {
+            show: true,
+            fontSize: 18,
+            fontWeight: 'bold',
+            color: palette.strongTextColor,
+          }
         },
         labelLine: { show: false },
         data: stats.value.roleDistribution || [
@@ -209,7 +237,7 @@ const initPieChart = () => {
       }
     ]
   }
-  pieChart.setOption(option)
+  pieChart.setOption(option, true)
 }
 
 const handleResize = () => {
@@ -245,6 +273,13 @@ const loadData = async () => {
   }
 }
 
+watch(currentTheme, () => {
+  nextTick(() => {
+    initTrendChart()
+    initPieChart()
+  })
+})
+
 onMounted(() => {
   loadData()
   window.addEventListener('resize', handleResize)
@@ -265,7 +300,7 @@ onUnmounted(() => {
 }
 
 .kpi-card {
-  height: 140px;
+  min-height: 140px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -273,36 +308,38 @@ onUnmounted(() => {
 
 .kpi-title {
   font-size: 14px;
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
   margin-bottom: 12px;
 }
 
 .kpi-value {
   font-size: 28px;
   font-weight: bold;
-  color: #303133;
+  color: var(--dash-number, #303133);
   margin-bottom: 12px;
 }
 
 .kpi-change {
   font-size: 14px;
   font-weight: 500;
+  color: var(--dash-text-sub, #606266);
 }
 
 .kpi-desc {
-  color: #909399;
+  color: var(--dash-text-sub, #909399);
   font-weight: normal;
   margin-left: 4px;
 }
 
-.text-success { color: #67C23A; }
-.text-danger { color: #F56C6C; }
+.text-success { color: var(--el-color-success, #67C23A); }
+.text-danger { color: var(--el-color-danger, #F56C6C); }
 
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-weight: bold;
+  color: var(--dash-text-label, #303133);
 }
 
 .trend-chart {

@@ -29,7 +29,7 @@ from api.routes import (
     hot_tomorrow, admin, flash_news, watchlist, stock_diagnosis, national_team, market_analysis, industry_panorama
 )
 from api.routes import websocket as ws_route
-from api.routes import leader_analysis, anomaly_workbench, sector_anomaly, national_team_research
+from api.routes import leader_analysis, anomaly_workbench, sector_anomaly, national_team_research, stock_fund_flow
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
@@ -330,6 +330,12 @@ app.include_router(
     dependencies=[Depends(get_current_user)],
 )
 app.include_router(fund_direction.router, prefix="/api/v1/capital", tags=["游资板块方向"], dependencies=[Depends(require_vip(3))])
+app.include_router(
+    stock_fund_flow.router,
+    prefix="/api/v1/capital/stock-flow",
+    tags=["个股资金流向"],
+    dependencies=[Depends(require_vip(1))],
+)
 app.include_router(capital.router, prefix="/api/v1/capital", tags=["上榜统计"])
 app.include_router(index_hot_money.router, prefix="/api/v1/index-hot-money", tags=["游资市场总涨幅"], dependencies=[Depends(require_vip(3))])
 app.include_router(sh_index.router, prefix="/api/v1/sh-index", tags=["上证指数"])

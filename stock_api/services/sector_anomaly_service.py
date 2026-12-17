@@ -10,12 +10,13 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 import json
 import logging
 import math
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, time as clock_time, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
@@ -25,18 +26,39 @@ import httpx
 from services.ai_llm_service import ai_llm_service
 from services.anomaly_workbench_service import (
     AI_DISCLAIMER,
+    CHANGE_TYPE_META,
     _fetch_em_board_changes,
     _format_trade_header,
     _is_limit_up,
+    get_eastmoney_stock_event_sample,
 )
 from services.stock_workbench_service import check_compliance_forbidden_words
 from stock_ai_system import eastmoney_api
 from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.trading_utils import is_a_share_session
 
 logger = logging.getLogger(__name__)
 SH_TZ = ZoneInfo("Asia/Shanghai")
 
 _SECTOR_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{2,20}$")
+_NAME_DIRECTION: Dict[str, int] = {meta[0]: meta[3] for meta in CHANGE_TYPE_META.values()}
+_BROAD_POOL_EXACT = frozenset({
+    "融资融券", "深股通", "沪股通", "富时罗素", "标普概念", "MSCI中国", "HS300_",
+    "中证500", "上证50_", "上证180_", "创业板综", "微盘股", "ST股", "低价股",
+    "百元股", "机构重仓", "基金重仓", "基金减仓", "证金持股", "社保重仓", "QFII重仓",
+    "北向重仓", "转融券标的", "久不分红", "连续亏损", "疑似减持受限", "破净股",
+    "高股息精选", "股权激励", "预盈预增", "预亏预减", "东方财富热股", "B股", "AH股",
+    "送转预期", "高送转", "举牌概念", "参股新三板", "独角兽", "IPO受益", "历史新低",
+    "历史新高", "AB股", "创投", "股权转让",
+})
+_BROAD_POOL_PATTERN = re.compile(r"^(?:昨日|疑似|\d{4}[中早晚季年]报预|HS300|上证\d+|深证\d+|中证\d+)")
+
+
+def _is_broad_pool_sector(name: str) -> bool:
+    clean = str(name or "").strip()
+    return clean in _BROAD_POOL_EXACT or bool(_BROAD_POOL_PATTERN.match(clean))
+
+
 _board_snapshot_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "by_name": {}, "by_code": {}}
 _board_snapshot_lock: Optional[asyncio.Lock] = None
 _sector_rows_cache: Dict[str, Any] = {"ts": 0.0, "rows": [], "degraded": False}
@@ -45,6 +67,8 @@ _timeseries_intraday_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "today"
 _timeseries_intraday_lock: Optional[asyncio.Lock] = None
 _ai_review_guard = asyncio.Semaphore(2)
 _ai_review_inflight: Dict[str, asyncio.Task] = {}
+_sector_kline_cache: "OrderedDict[Tuple[str, int], Dict[str, Any]]" = OrderedDict()
+_SECTOR_KLINE_CACHE_MAX = 256
 DETAIL_BUDGET = 4.8
 
 _sector_ai_cache: Dict[str, Dict[str, Any]] = {}
@@ -93,7 +117,7 @@ async def _bounded(awaitable, timeout: float, fallback):
         return fallback
 
 
-def _classify_board_anomaly(top_types: List[Dict[str, Any]], change_pct: Optional[float], total_changes: int) -> Tuple[str, str]:
+def _classify_board_anomaly(top_types: List[Dict[str, Any]], change_pct: Optional[float], total_changes: Optional[int]) -> Tuple[str, str]:
     """根据东财异动明细归纳主异动类型 key 与中文标签。"""
     if change_pct is not None and change_pct <= -1.5:
         return "warning", "异动预警"
@@ -108,16 +132,18 @@ def _classify_board_anomaly(top_types: List[Dict[str, Any]], change_pct: Optiona
         if "涨停" in top_name:
             return "limit_up_cluster", top_name
     if change_pct is not None:
-        if change_pct >= 2.0 and total_changes >= 200:
+        if change_pct >= 2.0 and total_changes is not None and total_changes >= 200:
             return "rapid_rise", "快速拉升"
         if change_pct >= 1.0:
             return "sustained_strong", "持续走强"
+    if total_changes is None:
+        return "realtime", "异动次数未知"
     return "realtime", "盘中异动" if total_changes else "常规跟踪"
 
 
 def calc_sector_anomaly_score(
     change_pct: Optional[float],
-    total_changes: int,
+    total_changes: Optional[int],
     main_net_inflow_wan: Optional[float],
     turnover_change_pct: Optional[float],
 ) -> Tuple[float, str, List[Dict[str, Any]]]:
@@ -146,7 +172,7 @@ def calc_sector_anomaly_score(
     level = "极强" if total >= 8.0 else ("强" if total >= 6.0 else ("中等" if total >= 4.0 else "一般"))
     breakdown = [
         {"factor": "涨跌幅动能", "score": pct_score, "max": 3.5, "basis": f"当前涨跌幅 {change_pct:+.2f}%" if change_pct is not None else "暂无涨跌幅数据"},
-        {"factor": "异动频次密度", "score": freq_score, "max": 3.0, "basis": f"累计触发异动 {total_changes} 次"},
+        {"factor": "异动频次密度", "score": freq_score, "max": 3.0, "basis": f"累计触发异动 {total_changes} 次" if total_changes is not None else "暂无异动次数数据"},
         {
             "factor": "主力资金共振",
             "score": cap_score,
@@ -171,7 +197,7 @@ def calc_sector_anomaly_score(
     return total, level, breakdown
 
 
-def calc_constituent_contributions(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def calc_constituent_contributions(items: List[Dict[str, Any]], *, publish_contributions: bool = True) -> List[Dict[str, Any]]:
     """
     基于流通市值与涨跌幅计算成分股对板块表现的贡献度（%）。
     公式：|流通市值_i * 涨跌幅_i| 占全部有效成分股总影响权重之和的比例（保留正负方向）。
@@ -192,7 +218,7 @@ def calc_constituent_contributions(items: List[Dict[str, Any]]) -> List[Dict[str
     enriched: List[Dict[str, Any]] = []
     for idx, row in enumerate(items):
         imp = impacts[idx]
-        contrib = round((imp / total_abs) * 100.0, 2) if (imp is not None and total_abs > 0) else None
+        contrib = round((imp / total_abs) * 100.0, 2) if (publish_contributions and imp is not None and total_abs > 0) else None
         pct = float(row.get("changePct") or 0.0)
         tag = None
         if _is_limit_up(row.get("code", ""), row.get("name", ""), pct):
@@ -211,7 +237,7 @@ def calc_constituent_contributions(items: List[Dict[str, Any]]) -> List[Dict[str
             "change_pct": row.get("changePct"),
             "turnover_rate": row.get("turnoverRate"),
             "circulating_market_cap_yi": round(float(row.get("circulatingMarketCap") or 0.0) / 1e8, 2)
-            if row.get("circulatingMarketCap")
+            if _number(row.get("circulatingMarketCap")) is not None
             else None,
             "contribution_pct": contrib,
             "anomaly_type": tag,
@@ -236,15 +262,20 @@ async def _fetch_board_snapshot_maps(ttl_seconds: int = 30) -> Tuple[Dict[str, D
         if _board_snapshot_cache["fail_ts"] and (now - _board_snapshot_cache["fail_ts"]) < 5:
             return _board_snapshot_cache["by_code"], _board_snapshot_cache["by_name"]
 
+        by_code: Dict[str, Dict[str, Any]] = {}
+        by_name: Dict[str, Dict[str, Any]] = {}
         try:
             snap = await asyncio.wait_for(
-                eastmoney_api.fetch_concept_board_snapshot(page=1, page_size=600, sector_monitor=True),
-                timeout=3.2,
+                eastmoney_api.fetch_concept_board_snapshot(
+                    sort_field="f12",
+                    page=1,
+                    page_size=600,
+                    sector_monitor=True,
+                ),
+                timeout=5.5,
             )
             observed_at = datetime.now(SH_TZ).isoformat(timespec="seconds")
             items = snap.get("items") or []
-            by_code: Dict[str, Dict[str, Any]] = {}
-            by_name: Dict[str, Dict[str, Any]] = {}
             for row in items:
                 code = str(row.get("sectorCode") or row.get("boardCode") or row.get("code") or "").strip()
                 name = str(row.get("sectorName") or row.get("boardName") or row.get("name") or "").strip()
@@ -264,7 +295,8 @@ async def _fetch_board_snapshot_maps(ttl_seconds: int = 30) -> Tuple[Dict[str, D
                 }
                 by_code[code] = entry
                 by_name[name] = entry
-            if by_code:
+            expected_total = int(snap.get("total") or 0)
+            if by_code and (expected_total <= 0 or len(by_code) >= max(1, int(expected_total * 0.95))):
                 _board_snapshot_cache["by_code"] = by_code
                 _board_snapshot_cache["by_name"] = by_name
                 _board_snapshot_cache["ts"] = time.monotonic()
@@ -273,6 +305,8 @@ async def _fetch_board_snapshot_maps(ttl_seconds: int = 30) -> Tuple[Dict[str, D
         except Exception as exc:
             logger.warning("获取东财概念板块快照失败: %s", type(exc).__name__)
         _board_snapshot_cache["fail_ts"] = time.monotonic()
+        if not _board_snapshot_cache["by_code"] and by_code:
+            return by_code, by_name
 
     return _board_snapshot_cache["by_code"] or {}, _board_snapshot_cache["by_name"] or {}
 
@@ -288,7 +322,7 @@ async def _load_prev_board_turnovers() -> Dict[str, Tuple[float, Optional[float]
             async with conn.cursor() as cur:
                 await cur.execute(
                     """
-                    SELECT sector_name, trade_date, turnover
+                    SELECT sector_code, trade_date, turnover
                     FROM concept_board_daily
                     WHERE trade_date < CURDATE()
                       AND trade_date >= DATE_SUB(CURDATE(), INTERVAL 15 DAY)
@@ -299,6 +333,8 @@ async def _load_prev_board_turnovers() -> Dict[str, Tuple[float, Optional[float]
                 rows = await cur.fetchall() or []
         by_name: Dict[str, List[float]] = {}
         for r in rows:
+            if not is_a_share_session(r[1]):
+                continue
             sname = str(r[0] or "").strip()
             tval = float(r[2] or 0.0)
             if sname and tval > 0:
@@ -315,28 +351,60 @@ async def _load_prev_board_turnovers() -> Dict[str, Tuple[float, Optional[float]
 
 
 async def _load_archived_board_amounts() -> Dict[str, float]:
-    """仅使用同一交易日、同一板块代码的已入库成交额补足快照。"""
+    """优先使用当日已入库日终成交额；盘中或日终未就绪时回落当日最新 1 分钟快照成交额。"""
     day = datetime.now(SH_TZ).date()
-    if _format_trade_header()["tradingStatus"] != "已收盘":
-        return {}
+    day_str = day.isoformat()
     pool = getattr(get_async_db(), "pool", None)
+    if _format_trade_header()["tradingStatus"] == "已收盘" and pool:
+        try:
+            async with pool.acquire() as conn, conn.cursor() as cursor:
+                await cursor.execute(
+                    "SELECT sector_code, turnover FROM concept_board_daily WHERE trade_date = %s AND turnover > 0",
+                    (day,),
+                )
+                daily_rows = await cursor.fetchall() or []
+                if daily_rows:
+                    return {str(code): float(amount) for code, amount in daily_rows}
+        except Exception as exc:
+            logger.warning("读取同日归档成交额失败: %s", type(exc).__name__)
+
+    if _timeseries_intraday_cache["today"] == day_str and _timeseries_intraday_cache["snapshots"]:
+        latest_items = _timeseries_intraday_cache["snapshots"][-1].get("data") or []
+        return {
+            str(it.get("sectorCode") or "").strip(): float(amt)
+            for it in latest_items
+            if it.get("sectorCode") and (amt := _number(it.get("turnover"))) is not None and amt > 0
+        }
+
     if not pool:
         return {}
     try:
         async with pool.acquire() as conn, conn.cursor() as cursor:
             await cursor.execute(
-                "SELECT sector_code, turnover FROM concept_board_daily WHERE trade_date = %s AND turnover > 0",
-                (day,),
+                "SELECT data_json FROM sector_fund_flow_timeseries WHERE trade_date = %s ORDER BY snapshot_time DESC LIMIT 1",
+                (day_str,),
             )
-            return {str(code): float(amount) for code, amount in await cursor.fetchall()}
+            row = await cursor.fetchone()
+        if not row:
+            return {}
+        raw = row[0]
+        if isinstance(raw, (str, bytes)):
+            raw = json.loads(raw)
+        if not isinstance(raw, list):
+            return {}
+        return {
+            str(it.get("sectorCode") or "").strip(): float(amt)
+            for it in raw
+            if it.get("sectorCode") and (amt := _number(it.get("turnover"))) is not None and amt > 0
+        }
     except Exception as exc:
-        logger.warning("读取同日归档成交额失败: %s", type(exc).__name__)
+        logger.warning("读取同日 1 分钟快照成交额失败: %s", type(exc).__name__)
         return {}
 
 
 def _rows_are_cached() -> bool:
     now = time.monotonic()
-    ttl = 15 if _sector_rows_cache["rows"] else 5
+    ttl = 20 if _sector_rows_cache["rows"] else 5
     return bool(_sector_rows_cache["ts"]) and now - _sector_rows_cache["ts"] < ttl
 
 
@@ -386,28 +454,43 @@ async def _refresh_sector_rows() -> Tuple[List[Dict[str, Any]], bool]:
             change_pct = _number(snap.get("change_pct"))
         observed_at = item.get("observedAt") or snap.get("observedAt")
         live_amount = _number(snap.get("turnover"))
-        turnover_val = live_amount if live_amount is not None and live_amount > 0 and _age_seconds(snap.get("observedAt")) <= 45 else None
+        turnover_val = live_amount if live_amount is not None and live_amount >= 0 and _age_seconds(snap.get("observedAt")) <= 60 else None
         turnover_source = "东方财富快照" if turnover_val is not None else None
         if turnover_val is None and code in archived_amounts:
             turnover_val = archived_amounts[code]
-            turnover_source = "MySQL 当日归档"
-        if turnover_val is None or change_pct is None or _age_seconds(observed_at) > 45:
+            turnover_source = "MySQL 当日归档" if _format_trade_header()["tradingStatus"] == "已收盘" else "1分钟分时快照"
+        if (turnover_val is None or change_pct is None or _age_seconds(observed_at) > 60
+                or (observed_at and datetime.fromisoformat(observed_at).date() != datetime.now(SH_TZ).date())):
             degraded = True
         main_inflow_wan = item.get("mainNetInflowWan")
         main_inflow_val = _number(main_inflow_wan)
-        total_changes = int(item.get("totalChanges") or 0)
+        total_changes = item.get("totalChanges")
+        if total_changes is None or main_inflow_val is None:
+            degraded = True
         top_types = item.get("topTypes") or []
+        norm_types = [
+            {
+                **t,
+                "direction": t.get("direction") if t.get("direction") in (1, -1) else _NAME_DIRECTION.get(str(t.get("name") or ""), 0),
+            }
+            for t in top_types
+        ]
+        bullish_cnt = sum(int(t.get("count") or 0) for t in norm_types if t.get("direction") == 1)
+        bearish_cnt = sum(int(t.get("count") or 0) for t in norm_types if t.get("direction") == -1)
+        dir_total = bullish_cnt + bearish_cnt
+        bullish_ratio = round((bullish_cnt / dir_total) * 100.0, 1) if dir_total > 0 else None
 
         turnover_change_pct: Optional[float] = None
         volume_ratio: Optional[float] = None
-        if turnover_val is not None and name in prev_map:
-            prev_t, avg5_t = prev_map[name]
+        if turnover_val is not None and code in prev_map:
+            prev_t, avg5_t = prev_map[code]
             if prev_t > 0:
                 turnover_change_pct = round((turnover_val / prev_t - 1) * 100, 2)
             if avg5_t and avg5_t > 0:
                 volume_ratio = round(turnover_val / avg5_t, 2)
 
         anomaly_key, anomaly_label = _classify_board_anomaly(top_types, change_pct, total_changes)
+        matched_top = next((t for t in norm_types if t.get("name") == anomaly_label), None)
         score, level, breakdown = calc_sector_anomaly_score(
             change_pct, total_changes, main_inflow_val, turnover_change_pct
         )
@@ -421,6 +504,9 @@ async def _refresh_sector_rows() -> Tuple[List[Dict[str, Any]], bool]:
             "turnover": turnover_val,
             "turnover_yi": round(turnover_val / 1e8, 4) if turnover_val is not None else None,
             "turnover_source": turnover_source,
+            "change_source": "东方财富板块异动" if _number(item.get("changePct")) is not None else
+                ("东方财富板块快照" if change_pct is not None else None),
+            "turnover_observed_at": snap.get("observedAt") if turnover_source == "东方财富快照" else None,
             "turnover_change_pct": turnover_change_pct,
             "volume_ratio": volume_ratio,
             "main_net_inflow_wan": round(main_inflow_val, 2) if main_inflow_val is not None else None,
@@ -430,9 +516,15 @@ async def _refresh_sector_rows() -> Tuple[List[Dict[str, Any]], bool]:
             "anomaly_level": level,
             "anomaly_type": anomaly_key,
             "anomaly_label": anomaly_label,
+            "anomaly_label_source": "eastmoney" if matched_top else "rule",
+            "anomaly_label_count": matched_top.get("count") if matched_top else None,
             "score_breakdown": breakdown,
-            "top_stock": item.get("topStock") or {"code": "", "name": snap.get("leader_name") or ""},
-            "top_types": top_types,
+            "top_stock": item.get("topStock") or {"code": "", "name": snap.get("leader_name") or "", "type": None, "direction": 0},
+            "top_types": norm_types,
+            "bullish_count": bullish_cnt,
+            "bearish_count": bearish_cnt,
+            "bullish_ratio": bullish_ratio,
+            "is_broad_pool": _is_broad_pool_sector(name),
             "up_count": snap.get("up_count"),
             "down_count": snap.get("down_count"),
             "first_alert_at": None,
@@ -458,19 +550,21 @@ async def get_sector_anomalies(
     filter_type: str = "realtime",
     anomaly_type: Optional[str] = None,
     keyword: Optional[str] = None,
+    exclude_broad: bool = False,
     sort_by: str = "anomaly_score",
     sort_order: str = "desc",
     page: int = 1,
     page_size: int = 30,
 ) -> Dict[str, Any]:
-    """获取全市场板块异动榜（支持四种筛选Tab、异动类型、关键词搜索、排序与分页）。"""
+    """获取全市场板块异动榜（支持四种筛选Tab、异动类型、宽泛池过滤、关键词搜索、排序与分页）。"""
     rows, degraded = await _build_sector_rows()
+    pool_rows = [r for r in rows if not r.get("is_broad_pool")] if exclude_broad else rows
 
     counts = {
-        name: sum(_matches_filter(row, name) for row in rows)
+        name: sum(_matches_filter(row, name) for row in pool_rows)
         for name in ("realtime", "sustained_strong", "rapid_rise", "warning")
     }
-    filtered = [row for row in rows if _matches_filter(row, filter_type)]
+    filtered = [row for row in pool_rows if _matches_filter(row, filter_type)]
 
     if anomaly_type and anomaly_type != "all":
         filtered = [r for r in filtered if r["anomaly_type"] == anomaly_type]
@@ -483,7 +577,7 @@ async def get_sector_anomalies(
         ]
 
     reverse = sort_order.lower() != "asc"
-    key = sort_by if sort_by in {"change_pct", "turnover", "anomaly_score", "total_changes"} else "anomaly_score"
+    key = sort_by if sort_by in {"change_pct", "turnover", "anomaly_score", "total_changes", "main_net_inflow_wan"} else "anomaly_score"
     known = [row for row in filtered if row.get(key) is not None]
     unknown = [row for row in filtered if row.get(key) is None]
     filtered = sorted(known, key=lambda row: row[key], reverse=reverse) + unknown
@@ -501,18 +595,26 @@ async def get_sector_anomalies(
         "has_more": (start + safe_size) < len(filtered),
         "counts": counts,
         "degraded": degraded,
-        "source": "东方财富板块行情 / 当日归档" if rows else "暂无板块行情",
+        "source": (
+            "东方财富 / MySQL 当日归档"
+            if any(row.get("turnover_source") == "MySQL 当日归档" for row in rows)
+            else (
+                "东方财富 / 1分钟分时快照"
+                if any(row.get("turnover_source") == "1分钟分时快照" for row in rows)
+                else "东方财富"
+            )
+        ) if rows else "暂无板块行情",
         "updated_at": max((row["updated_at"] for row in rows if row.get("updated_at")), default=None),
         "market_status": _format_trade_header()["tradingStatus"],
     }
 
 
-async def _fetch_sector_news(sector_name: str, top_stock_name: str = "") -> List[Dict[str, Any]]:
-    """从本地 flash_news_item 与 news_list 匹配板块催化新闻/公告。"""
+async def _fetch_sector_news(sector_name: str, top_stock_name: str = "") -> Optional[List[Dict[str, Any]]]:
+    """从本地快讯按关键词查找标题或正文匹配的新闻。"""
     db = get_async_db()
     pool = getattr(db, "pool", None)
     if not pool:
-        return []
+        return None
     clean_kw = re.sub(r"(概念|板块|指数)$", "", str(sector_name or "").strip())
     if len(clean_kw) < 2:
         clean_kw = str(sector_name or "").strip()
@@ -546,30 +648,87 @@ async def _fetch_sector_news(sector_name: str, top_stock_name: str = "") -> List
                 "source": src,
                 "publish_time": pub,
                 "url": str(r.get("url") or ""),
-                "reason": f"正文提及「{clean_kw}」" + (f" / 领涨股 {top_stock_name}" if top_stock_name and top_stock_name in title else ""),
+                "reason": f"标题或正文匹配「{clean_kw}」" + (f" / 领涨股 {top_stock_name}" if top_stock_name and top_stock_name in title else ""),
             })
     except Exception as exc:
-        logger.warning("查询板块新闻催化失败 (%s): %s", sector_name, exc)
+        logger.warning("查询板块相关新闻失败: %s", type(exc).__name__)
+        return None
     return items
 
 
 async def _em_fast_get(url: str, params: Dict[str, Any], timeout: float = 3.5) -> Dict[str, Any]:
-    """一次短超时请求，共享异步连接池，记录上游状态。"""
+    """一次短超时请求，共享异步连接池；若遭遇东财复用连接断开，预算内立即换短连接重连 1 次。"""
     endpoint = url.split("?")[0].rsplit("/", 2)[-2]
+    start_ts = asyncio.get_running_loop().time()
+    first_timeout = min(2.2, timeout)
+    should_reconnect = False
     try:
         client = await eastmoney_api._get_shared_client()
         resp = await asyncio.wait_for(
-            client.get(url, params=params, headers={"Referer": "https://quote.eastmoney.com/"}, timeout=timeout),
-            timeout=timeout,
+            client.get(url, params=params, headers={"Referer": "https://quote.eastmoney.com/"}, timeout=first_timeout),
+            timeout=first_timeout,
         )
         resp.raise_for_status()
         payload = resp.json()
         if isinstance(payload, dict) and payload.get("rc") == 0:
             return payload
         logger.info("板块行情 %s 未返回可用数据", endpoint)
+    except (httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectError) as exc:
+        should_reconnect = True
+        logger.info("板块行情 %s 连接中断(%s)，尝试短连接重连", endpoint, type(exc).__name__)
     except (httpx.HTTPError, asyncio.TimeoutError, ValueError) as exc:
         logger.info("板块行情 %s 失败: %s", endpoint, type(exc).__name__)
+
+    remaining_budget = timeout - (asyncio.get_running_loop().time() - start_ts)
+    if should_reconnect and remaining_budget > 0.6:
+        try:
+            async with httpx.AsyncClient(
+                headers={
+                    "User-Agent": eastmoney_api.UA,
+                    "Referer": "https://quote.eastmoney.com/",
+                    "Connection": "close",
+                },
+                timeout=remaining_budget,
+                trust_env=False,
+            ) as short_client:
+                resp = await asyncio.wait_for(
+                    short_client.get(url, params=params),
+                    timeout=remaining_budget,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+                if isinstance(payload, dict) and payload.get("rc") == 0:
+                    return payload
+        except (httpx.HTTPError, asyncio.TimeoutError, ValueError) as exc:
+            logger.info("板块行情 %s 短连接重连仍失败: %s", endpoint, type(exc).__name__)
     return {}
+
+
+def _get_kline_cache_ttl() -> float:
+    return 300.0 if _format_trade_header()["tradingStatus"] == "交易中" else 3600.0
+
+
+def _read_sector_kline_cache(sector_code: str, range_days: int, today_str: str) -> Tuple[Optional[Dict[str, Any]], bool]:
+    key = (sector_code, range_days)
+    entry = _sector_kline_cache.get(key)
+    if not entry:
+        return None, False
+    _sector_kline_cache.move_to_end(key)
+    is_fresh = entry.get("date") == today_str and (time.monotonic() - entry.get("ts", 0.0)) < _get_kline_cache_ttl()
+    return entry, is_fresh
+
+
+def _write_sector_kline_cache(sector_code: str, range_days: int, today_str: str, daily: List[dict], weekly: List[dict]) -> None:
+    key = (sector_code, range_days)
+    _sector_kline_cache[key] = {
+        "ts": time.monotonic(),
+        "date": today_str,
+        "daily": daily,
+        "weekly": weekly,
+    }
+    _sector_kline_cache.move_to_end(key)
+    while len(_sector_kline_cache) > _SECTOR_KLINE_CACHE_MAX:
+        _sector_kline_cache.popitem(last=False)
 
 
 async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -> Dict[str, Any]:
@@ -582,7 +741,7 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
         out = []
         for line in raw:
             parts = str(line or "").split(",")
-            if len(parts) < 8:
+            if len(parts) < 8 or not _session_date(parts[0]) or parts[0] > today_str:
                 continue
             prices = [_number(value) for value in parts[1:5]]
             if not all(price is not None and price > 0 for price in prices):
@@ -641,16 +800,18 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
             return []
         pre_close = _number(((data or {}).get("data") or {}).get("prePrice"))
         latest_day = str(trends[-1]).split(",")[0][:10]
-        out = []
+        if not _session_date(latest_day) or latest_day > today_str:
+            return []
+        out = {}
         for line in trends:
             parts = str(line).split(",")
-            if len(parts) >= 8 and parts[0].startswith(latest_day):
+            if len(parts) >= 8 and parts[0][:10] == latest_day:
                 close_p = _number(parts[2])
                 clock = parts[0].split(" ", 1)[-1][:5]
                 if close_p is None or close_p <= 0 or not ("09:30" <= clock <= "11:30" or "13:00" <= clock <= "15:00"):
                     continue
                 pct = (close_p / pre_close - 1) * 100 if pre_close is not None and pre_close > 0 else None
-                out.append({
+                out[clock] = {
                     "time": clock,
                     "open": _number(parts[1]),
                     "close": close_p,
@@ -660,26 +821,63 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
                     "amount": _number(parts[6]),
                     "pct": round(pct, 2) if pct is not None else None,
                     "date": latest_day,
-                })
-        return out
+                }
+        return [out[clock] for clock in sorted(out)]
+
+    cached_entry, cache_fresh = _read_sector_kline_cache(sector_code, range_days, today_str)
+    need_daily = not (cache_fresh and cached_entry and cached_entry.get("daily"))
+    need_weekly = not (cache_fresh and cached_entry and cached_entry.get("weekly"))
+
+    async def _noop() -> List[dict]:
+        return []
 
     try:
         intraday, daily, weekly = await asyncio.wait_for(
             asyncio.gather(
                 _fetch_intraday_latest(),
-                _fetch_daily(),
-                _fetch_weekly(),
+                _fetch_daily() if need_daily else _noop(),
+                _fetch_weekly() if need_weekly else _noop(),
                 return_exceptions=True,
             ),
-            timeout=5.0,
+            timeout=3.8,
         )
     except asyncio.TimeoutError:
         intraday, daily, weekly = [], [], []
+
+    daily_list = daily[-range_days:] if isinstance(daily, list) and daily else []
+    weekly_list = weekly if isinstance(weekly, list) and weekly else []
+    kline_stale = False
+
+    if not need_daily and cached_entry:
+        daily_list = list(cached_entry["daily"])
+    elif not daily_list and cached_entry and cached_entry.get("date") == today_str and cached_entry.get("daily"):
+        daily_list = list(cached_entry["daily"])
+        kline_stale = True
+
+    if not need_weekly and cached_entry:
+        weekly_list = list(cached_entry["weekly"])
+    elif not weekly_list and cached_entry and cached_entry.get("date") == today_str and cached_entry.get("weekly"):
+        weekly_list = list(cached_entry["weekly"])
+        kline_stale = True
+
+    if (need_daily and isinstance(daily, list) and daily) or (need_weekly and isinstance(weekly, list) and weekly):
+        if daily_list or weekly_list:
+            _write_sector_kline_cache(sector_code, range_days, today_str, daily_list, weekly_list)
+
     return {
         "intraday": intraday if isinstance(intraday, list) else [],
-        "daily": (daily[-range_days:] if isinstance(daily, list) else []),
-        "weekly": weekly if isinstance(weekly, list) else [],
+        "daily": daily_list,
+        "weekly": weekly_list,
+        "kline_stale": kline_stale,
     }
+
+
+def _session_date(value: Any) -> Optional[date]:
+    try:
+        day = date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+    return day if is_a_share_session(day) else None
 
 
 async def _fetch_sector_archive(sector_code: str, range_days: int) -> List[dict]:
@@ -690,11 +888,13 @@ async def _fetch_sector_archive(sector_code: str, range_days: int) -> List[dict]
     async with pool.acquire() as conn, conn.cursor(asyncmy.cursors.DictCursor) as cur:
         await cur.execute(
             """SELECT trade_date, change_pct, board_index, turnover, net_money_flow, main_inflow, main_outflow
-               FROM concept_board_daily WHERE sector_code = %s
+               FROM concept_board_daily WHERE sector_code = %s AND trade_date < %s
+                 AND WEEKDAY(trade_date) < 5 AND board_index > 0
                ORDER BY trade_date DESC LIMIT %s""",
-            (sector_code, max(20, range_days)),
+            (sector_code, datetime.now(SH_TZ).date(), max(20, range_days) + 30),
         )
-        return list(reversed(await cur.fetchall() or []))
+        rows = [row for row in await cur.fetchall() or [] if _session_date(row["trade_date"])]
+    return list(reversed(rows[:max(20, range_days)]))
 
 
 async def _fetch_archived_intraday(sector_code: str) -> Optional[dict]:
@@ -716,7 +916,10 @@ async def _fetch_archived_intraday(sector_code: str) -> Optional[dict]:
 def _normalize_archived_intraday(record: Optional[dict], archive: List[dict]) -> List[dict]:
     if not record:
         return []
-    trade_date = str(record["trade_date"])[:10]
+    day = _session_date(record["trade_date"])
+    if day is None:
+        return []
+    trade_date = day.isoformat()
     raw = record["data_json"]
     if isinstance(raw, (str, bytes)):
         try:
@@ -739,6 +942,7 @@ def _normalize_archived_intraday(record: Optional[dict], archive: List[dict]) ->
         by_time[clock] = {
             "date": trade_date, "time": clock, "close": close,
             "amount": _number(row.get("amount")),
+            "volume": _number(row.get("volume")),
             "pct": round((close / prev_close - 1) * 100, 2) if prev_close else None,
         }
     return [by_time[clock] for clock in sorted(by_time)]
@@ -772,7 +976,10 @@ async def _fetch_timeseries_intraday(sector_code: str, sector_name: str) -> List
             else:
                 try:
                     for offset in range(7):
-                        probe_date = (now_dt - timedelta(days=offset)).strftime("%Y-%m-%d")
+                        probe_day = now_dt.date() - timedelta(days=offset)
+                        if not is_a_share_session(probe_day):
+                            continue
+                        probe_date = probe_day.isoformat()
                         rows = await db.get_sector_fund_flow_timeseries(probe_date)
                         if rows:
                             snapshots = rows
@@ -808,46 +1015,99 @@ async def _fetch_timeseries_intraday(sector_code: str, sector_name: str) -> List
         for item in snap.get("data") or []:
             code = str(item.get("sectorCode") or "").strip()
             name = str(item.get("sectorName") or "").strip()
-            if (sector_code and code == sector_code) or (sector_name and name == sector_name):
+            if code == sector_code or (not code and name == sector_name):
                 pct = _number(item.get("changePct"))
                 idx_val = _number(item.get("boardIndex"))
                 if pct is None and idx_val is None:
                     break
+                cum_turnover = _number(item.get("turnover"))
                 by_time[clock] = {
                     "date": matched_date,
                     "time": clock,
                     "close": idx_val,
-                    "amount": None,
+                    "cum_turnover": cum_turnover if cum_turnover is not None and cum_turnover >= 0 else None,
                     "pct": round(pct, 2) if pct is not None else None,
                 }
                 break
-    return [by_time[clock] for clock in sorted(by_time)]
+
+    def _trading_minute_index(clock: str) -> int:
+        hh, mm = int(clock[:2]), int(clock[3:5])
+        total = hh * 60 + mm
+        return total - 570 if total <= 690 else total - 660
+
+    ordered = [by_time[clock] for clock in sorted(by_time)]
+    prev_turnover: Optional[float] = None
+    prev_idx: Optional[int] = None
+    for pt in ordered:
+        cum = pt.pop("cum_turnover")
+        cur_idx = _trading_minute_index(pt["time"])
+        minute_amt: Optional[float] = None
+        if cum is not None:
+            if prev_turnover is not None and prev_idx is not None:
+                if (cur_idx - prev_idx) <= 5 and cum >= prev_turnover:
+                    minute_amt = round(cum - prev_turnover, 2)
+            elif pt["time"] <= "09:31":
+                minute_amt = round(cum, 2)
+            prev_turnover = cum
+            prev_idx = cur_idx
+        else:
+            prev_turnover = None
+            prev_idx = None
+        pt["amount"] = minute_amt
+    return ordered
+
+
+def _select_intraday(direct: list, cached: list, snapshot: list) -> Tuple[list, Optional[str]]:
+    # max 保留同日期同分钟的首项：同样新鲜时采用字段覆盖更多的序列。
+    candidates = [(direct, "东方财富"), (cached, "分时快照"), (snapshot, "1分钟分时快照")]
+    return max(
+        ((rows, source) for rows, source in candidates if rows),
+        key=lambda item: (item[0][-1]["date"], item[0][-1]["time"]),
+        default=([], None),
+    )
 
 
 def _archive_series(archive: List[dict]) -> Dict[str, list]:
     closes, funds = [], []
-    last_of_week = {}
-    for row in archive:
-        day = str(row["trade_date"])[:10]
+    weekly_buckets: Dict[Tuple[int, int], Dict[str, Any]] = {}
+    for row in sorted(archive, key=lambda item: str(item["trade_date"])):
+        session = _session_date(row["trade_date"])
+        if session is None or session >= datetime.now(SH_TZ).date():
+            continue
+        day = session.isoformat()
         close = _number(row.get("board_index"))
         amount = _number(row.get("turnover"))
         flow_yuan = _number(row.get("net_money_flow"))
         if close is not None and close > 0:
-            point = {"date": day, "close": close, "amount": amount if amount and amount > 0 else None}
+            day_amt = amount if amount and amount > 0 else None
+            point = {"date": day, "close": close, "amount": day_amt}
             closes.append(point)
             year, week, _ = datetime.fromisoformat(day).isocalendar()
-            last_of_week[year, week] = point
+            bucket = weekly_buckets.setdefault((year, week), {"last": point, "amounts": []})
+            bucket["last"] = point
+            bucket["amounts"].append(day_amt)
         # 归档字段以元存储。点位无效的全零占位记录不进入序列。
         if close is not None and close > 0 and flow_yuan is not None and (flow_yuan != 0 or _number(row.get("main_inflow")) or _number(row.get("main_outflow"))):
             funds.append({"date": day, "change_pct": _number(row.get("change_pct")), "main_net_flow": round(flow_yuan / 1e4, 4)})
-    return {"daily_close": closes, "weekly_close": list(last_of_week.values()), "fund_flow": funds[-20:]}
+    weekly_closes = [
+        {
+            **b["last"],
+            "amount": (
+                round(sum(b["amounts"]), 2)
+                if b["amounts"] and all(a is not None for a in b["amounts"])
+                else None
+            ),
+        }
+        for b in weekly_buckets.values()
+    ]
+    return {"daily_close": closes, "weekly_close": weekly_closes, "fund_flow": funds[-20:]}
 
 
 async def _compute_related_sectors(
     target_row: Dict[str, Any],
     all_rows: List[Dict[str, Any]],
     constituent_codes: List[str],
-) -> List[Dict[str, Any]]:
+) -> Optional[List[Dict[str, Any]]]:
     """
     基于明确算法计算关联板块（按综合关联度排序，附带口径说明）：
     1. 成分股重合度 (0~60分): stock_concept_map 中与当前板块成分股重叠比例
@@ -873,7 +1133,8 @@ async def _compute_related_sectors(
                         if cname and cname != target_row["sector_name"]:
                             overlap_counts[cname] = int(r[1] or 0)
         except Exception as exc:
-            logger.warning("计算板块成分股重合度失败: %s", exc)
+            logger.warning("计算板块成分股重合度失败: %s", type(exc).__name__)
+            return None
 
     row_by_name = {r["sector_name"]: r for r in all_rows}
     candidates = []
@@ -925,7 +1186,16 @@ def _build_sector_history(
     daily_bars: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
     """基于真实日K线计算板块历史异动记录、阶段表现与历史相似案例。"""
-    if len(daily_bars) < 2:
+    now = datetime.now(SH_TZ)
+    last_allowed_day = now.date() if now.time() >= clock_time(15, 5) else now.date() - timedelta(days=1)
+    closes = {}
+    for bar in daily_bars:
+        day = _session_date(bar.get("date"))
+        close = _number(bar.get("close"))
+        if day is not None and day <= last_allowed_day and close is not None and close > 0:
+            closes[day] = close
+
+    if len(closes) < 2:
         return {
             "records": [],
             "performance": {"avg_1d": None, "avg_3d": None, "avg_5d": None, "avg_10d": None, "sample_count": 0},
@@ -935,26 +1205,31 @@ def _build_sector_history(
         }
 
     records: List[Dict[str, Any]] = []
-    closes = [float(b.get("close") or 0.0) for b in daily_bars]
-    for i in range(1, len(daily_bars)):
-        prev_c = closes[i - 1]
-        cur_c = closes[i]
-        if prev_c <= 0 or cur_c <= 0:
+    day = min(closes)
+    last_day = max(closes)
+    sessions = []
+    while day <= last_day:
+        if is_a_share_session(day):
+            sessions.append(day)
+        day += timedelta(days=1)
+    for i, session in enumerate(sessions[1:], start=1):
+        prev_c = closes.get(sessions[i - 1])
+        cur_c = closes.get(session)
+        if prev_c is None or cur_c is None:
             continue
         day_pct = round(((cur_c - prev_c) / prev_c) * 100.0, 2)
         if abs(day_pct) < 1.8:
             continue
 
         def _fwd(offset: int) -> Optional[float]:
-            if i + offset < len(closes) and cur_c > 0:
-                return round(((closes[i + offset] - cur_c) / cur_c) * 100.0, 2)
-            return None
+            future = closes.get(sessions[i + offset]) if i + offset < len(sessions) else None
+            return round((future / cur_c - 1) * 100.0, 2) if future is not None else None
 
         ev_type = "大幅拉升" if day_pct >= 3.0 else ("显著走强" if day_pct > 0 else "快速回调")
         records.append({
             "sector_code": sector_code,
             "sector_name": sector_name,
-            "event_time": daily_bars[i]["date"],
+            "event_time": session.isoformat(),
             "event_type": ev_type,
             "change_pct": day_pct,
             "event_description": f"{sector_name}单日{ev_type} {day_pct:+.2f}%",
@@ -1001,13 +1276,52 @@ async def _find_archived_board(sector_code: str) -> Optional[dict]:
     async with pool.acquire() as conn, conn.cursor(asyncmy.cursors.DictCursor) as cur:
         await cur.execute(
             """SELECT sector_name, change_pct, turnover, trade_date FROM concept_board_daily
-               WHERE sector_code = %s AND board_index > 0 ORDER BY trade_date DESC LIMIT 1""",
-            (sector_code,),
+               WHERE sector_code = %s AND board_index > 0 AND trade_date < %s
+                 AND WEEKDAY(trade_date) < 5 ORDER BY trade_date DESC LIMIT 15""",
+            (sector_code, datetime.now(SH_TZ).date()),
         )
-        row = await cur.fetchone()
+        row = next((item for item in await cur.fetchall() or [] if _session_date(item["trade_date"])), None)
     if row:
         row["data_date"] = str(row.pop("trade_date"))
     return row
+
+
+def _attach_constituent_events(constituents: List[dict], sample: Optional[dict]) -> dict:
+    """只暴露与当前成分股匹配的东财事件。无事件时清除内部规则标签。"""
+    feed = sample or {"source": "东方财富", "status": "unavailable", "observed_at": None}
+    codes = {row["stock_code"] for row in constituents}
+    latest_by_code = {}
+    for event in feed.get("events", []):
+        stock_code = event.get("code")
+        type_code = event.get("typeCode")
+        raw_time = event.get("rawTm")
+        if stock_code not in codes or type_code not in CHANGE_TYPE_META or type(raw_time) is not int:
+            continue
+        if not 91500 <= raw_time <= 150559:
+            continue
+        hour, minute_digits = divmod(raw_time, 10000)
+        minute, second = divmod(minute_digits, 100)
+        if minute >= 60 or second >= 60:
+            continue
+        timestamp = f"{hour:02}:{minute:02}:{second:02}"
+        existing = latest_by_code.get(stock_code)
+        if existing is not None and existing["time"] >= timestamp:
+            continue
+        label, _, _, direction = CHANGE_TYPE_META[type_code]
+        latest_by_code[stock_code] = {
+            "label": label, "type_code": type_code, "time": timestamp, "direction": direction,
+        }
+    for stock in constituents:
+        event = latest_by_code.get(stock["stock_code"])
+        stock["anomaly_event"] = event
+        stock["anomaly_type"] = event["label"] if event else None
+    return {
+        "source": feed["source"], "status": feed["status"], "observed_at": feed["observed_at"],
+        "matched_count": len(latest_by_code),
+        "pages_read": feed.get("pages_read"),
+        "complete_types": feed.get("complete_types"),
+        "total_types": feed.get("total_types"),
+    }
 
 
 async def get_sector_detail(
@@ -1035,13 +1349,13 @@ async def get_sector_detail(
             raise ValueError(f"未找到板块 {clean_code} 的行情数据")
         change = _number(snap.get("change_pct"))
         turnover = _number(snap.get("turnover"))
-        score, level, breakdown = calc_sector_anomaly_score(change, 0, None, None)
+        score, level, breakdown = calc_sector_anomaly_score(change, None, None, None)
         target = {
             "rank": None, "sector_code": clean_code, "sector_name": snap["sector_name"],
             "sector_type": "概念/行业板块", "change_pct": change, "turnover": turnover,
             "turnover_yi": round(turnover / 1e8, 4) if turnover is not None else None,
             "turnover_change_pct": None, "volume_ratio": None,
-            "main_net_inflow_wan": None, "main_net_inflow_yi": None, "total_changes": 0,
+            "main_net_inflow_wan": None, "main_net_inflow_yi": None, "total_changes": None,
             "anomaly_score": score, "anomaly_level": level, "anomaly_type": "realtime",
             "anomaly_label": "常规跟踪", "score_breakdown": breakdown,
             "top_stock": {"code": "", "name": snap.get("leader_name") or ""},
@@ -1062,47 +1376,79 @@ async def get_sector_detail(
             logger.info("板块详情 %s %s 降级: %s", clean_code, label, type(exc).__name__)
             return None
 
+    async def lookup_constituent_events():
+        if user_id is not None:
+            return await get_eastmoney_stock_event_sample()
+        return None
+
     budget = remaining(.55)
-    quotes_res, constituents_res, archive, intraday_record, news_list, wl = await asyncio.gather(
+    quotes_res, constituents_res, archive, intraday_record, news_list, wl, constituent_events = await asyncio.gather(
         fetch_part("行情", _fetch_sector_quotes_payload(clean_code, range_days=range_days), budget),
         fetch_part("成分股", eastmoney_api.fetch_board_constituent_stocks(clean_code, sector_monitor=True), budget),
         fetch_part("本地归档", _fetch_sector_archive(clean_code, range_days), budget),
         fetch_part("分时缓存", _fetch_archived_intraday(clean_code), budget),
         fetch_part("新闻", _fetch_sector_news(target["sector_name"], (target.get("top_stock") or {}).get("name", "")), budget),
         fetch_part("自选", lookup_watchlist(), budget),
+        fetch_part("成分股东财异动", lookup_constituent_events(), min(budget, 2.5)),
     )
     quotes = dict(quotes_res or {"intraday": [], "daily": [], "weekly": []})
+    kline_stale = bool(quotes.pop("kline_stale", False))
+    today_str = datetime.now(SH_TZ).strftime("%Y-%m-%d")
+    cached_entry, _ = _read_sector_kline_cache(clean_code, range_days, today_str)
+    if cached_entry and cached_entry.get("date") == today_str:
+        if not quotes.get("daily") and cached_entry.get("daily"):
+            quotes["daily"] = list(cached_entry["daily"])
+            kline_stale = True
+        if not quotes.get("weekly") and cached_entry.get("weekly"):
+            quotes["weekly"] = list(cached_entry["weekly"])
+            kline_stale = True
     from_archive = _archive_series(archive or [])
     quotes["fund_flow"] = from_archive["fund_flow"]
     quotes["daily_close"] = [] if quotes.get("daily") else from_archive["daily_close"]
     quotes["weekly_close"] = [] if quotes.get("weekly") else from_archive["weekly_close"]
+    kline_label = "东方财富(盘中缓存)" if kline_stale else "东方财富"
     quotes["sources"] = {
-        name: "东方财富" if quotes.get(name) else (
-            "历史收盘走势" if quotes.get(name + "_close") else None
+        name: (
+            (kline_label if name in ("daily", "weekly") else "东方财富")
+            if quotes.get(name)
+            else ("历史收盘走势" if quotes.get(name + "_close") else None)
         )
         for name in ("intraday", "daily", "weekly")
     }
     quotes["sources"]["fund_flow"] = "日终归档" if quotes["fund_flow"] else None
-    if not quotes.get("intraday"):
-        cached_intraday = _normalize_archived_intraday(intraday_record, archive or [])
-        ts_intraday = await fetch_part("1分钟分时", _fetch_timeseries_intraday(clean_code, target["sector_name"]), remaining()) or []
-        cached_date = cached_intraday[0]["date"] if cached_intraday else ""
-        ts_date = ts_intraday[0]["date"] if ts_intraday else ""
-        cached_last = cached_intraday[-1]["time"] if cached_intraday else ""
-        ts_last = ts_intraday[-1]["time"] if ts_intraday else ""
-        # 优先采用更新交易日；同交易日下若分时缓存仅停留在上午而分时快照覆盖到午盘/最新，优先 1 分钟分时快照
-        if ts_intraday and (
-            not cached_intraday
-            or ts_date > cached_date
-            or (ts_date == cached_date and cached_last < "13:00" <= ts_last)
-        ):
-            quotes["intraday"] = ts_intraday
-            quotes["sources"]["intraday"] = "1分钟分时快照"
-        elif cached_intraday:
-            quotes["intraday"] = cached_intraday
-            quotes["sources"]["intraday"] = "分时快照"
-    raw_cons = (constituents_res.get("items") or []) if isinstance(constituents_res, dict) else []
-    constituents = calc_constituent_contributions(raw_cons)
+    direct_intraday = quotes.get("intraday") or []
+    cached_intraday = _normalize_archived_intraday(intraday_record, archive or [])
+    snapshot_intraday = []
+    local_now = datetime.now(SH_TZ)
+    direct_last = direct_intraday[-1] if direct_intraday else None
+    direct_stale = direct_last is None or direct_last["date"] != local_now.date().isoformat()
+    if not direct_stale and _format_trade_header()["tradingStatus"] == "交易中":
+        source_end = datetime.fromisoformat(f"{direct_last['date']}T{direct_last['time']}").replace(tzinfo=SH_TZ)
+        direct_stale = (local_now - source_end).total_seconds() > 120
+    if direct_stale:
+        snapshot_intraday = await fetch_part(
+            "1分钟分时", _fetch_timeseries_intraday(clean_code, target["sector_name"]), remaining(.2)
+        ) or []
+    quotes["intraday"], quotes["sources"]["intraday"] = _select_intraday(
+        direct_intraday, cached_intraday, snapshot_intraday,
+    )
+
+    raw_constituents = constituents_res or {}
+    if not isinstance(raw_constituents, dict):
+        raw_constituents = {}
+    by_stock = {
+        row["code"]: row for row in raw_constituents.get("items") or []
+        if row.get("code")
+    }
+    raw_cons = list(by_stock.values())
+    total = raw_constituents.get("total")
+    total = total if type(total) is int and total >= 0 else None
+    complete = total is not None and len(raw_cons) == total
+    contribution_available = complete and bool(raw_cons) and all(
+        (_number(row.get("circulatingMarketCap")) or 0) > 0 and _number(row.get("changePct")) is not None
+        for row in raw_cons
+    ) and any(_number(row.get("changePct")) != 0 for row in raw_cons)
+    constituents = calc_constituent_contributions(raw_cons, publish_contributions=contribution_available)
     cons_codes = [item["stock_code"] for item in constituents if item.get("stock_code")]
     related = await fetch_part("关联", _compute_related_sectors(target, all_rows, cons_codes), remaining())
     history = _build_sector_history(
@@ -1124,10 +1470,12 @@ async def get_sector_detail(
     near_limit = sum(1 for item in constituents if item.get("anomaly_type") == "接近涨停")
     if near_limit:
         trigger_reasons.append(f"{near_limit} 只成分股涨幅达到对应市场的近涨停筛选阈值")
+    constituent_anomaly_feed = _attach_constituent_events(constituents, constituent_events)
     missing = [key for key in ("intraday", "daily", "weekly", "fund_flow") if not quotes.get(key)]
     degraded = bool(
         missing or list_degraded or quotes["sources"]["intraday"] in ("分时快照", "1分钟分时快照")
-        or constituents_res is None or news_list is None or wl is None
+        or not complete or news_list is None or wl is None or related is None
+        or bool(quotes["intraday"] and quotes["intraday"][-1]["date"] < local_now.date().isoformat())
     )
 
     return {
@@ -1148,11 +1496,20 @@ async def get_sector_detail(
             "score_breakdown": target["score_breakdown"],
         },
         "constituents": constituents,
+        "constituent_anomaly_feed": constituent_anomaly_feed,
+        "constituent_coverage": {
+            "received": len(raw_cons),
+            "total": total,
+            "complete": complete,
+            "contribution_available": contribution_available,
+            "source": "东方财富" if total is not None or raw_cons else None,
+        },
         "related_sectors": related or [],
         "history": history,
         "degraded": degraded,
         "missing_series": missing,
         "market_status": _format_trade_header()["tradingStatus"],
+        "source": quotes["sources"],
         "updated_at": target.get("updated_at"),
     }
 
@@ -1223,7 +1580,7 @@ async def _generate_sector_ai_review(clean_code: str, operator: str) -> Dict[str
         ),
         "core_drivers": [
             *(an.get("trigger_reasons") or []),
-            f"领涨代表：{', '.join(top_cons) if top_cons else '暂无成分股数据'}",
+            f"已获取成分股样本：{', '.join(top_cons) if top_cons else '暂无成分股数据'}",
         ],
         "risk_warnings": [
             "短线拉升后需留意板块内部分化及承接力度变化",
@@ -1240,6 +1597,7 @@ async def _generate_sector_ai_review(clean_code: str, operator: str) -> Dict[str
     prompt = (
         "请作为资深 A 股行业复盘分析师，严格基于以下真实市场数据输出 JSON 格式复盘报告"
         "（字段：event_summary 字符串, core_drivers 字符串数组, risk_warnings 字符串数组, follow_up_watch 字符串数组），"
+        "不得补写未提供的行情数值，相关新闻仅代表关键词匹配，禁止将其描述为已证实的异动原因。"
         "禁止使用“建议买入/满仓/必涨”等违规荐股词：\n"
         f"- 板块：{ov['sector_name']} ({clean_code})，涨跌幅：{change_label}，数据时间：{as_of}\n"
         f"- 成交额(亿)：{ov.get('turnover_yi')}，较前日变化(%)：{ov.get('turnover_change_pct')}\n"

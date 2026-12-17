@@ -20,6 +20,7 @@ from services.lhb_detail_service import force_refresh_lhb_data
 
 # 引入 THS 爬虫
 from stock_ai_system.ths_hot_api import THSHotCrawler
+from stock_ai_system.trading_utils import is_a_share_session
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ def _is_qmt_preheat_time() -> bool:
 
 async def _job_concept_board_realtime(force: bool = False):
     """获取全天、 concept_board_daily（<3s）"""
-    if not force and not _is_extended_hours():
+    if not is_a_share_session(datetime.now().date()) or (not force and not _is_extended_hours()):
         return
     try:
         logger.info("[定时] 开始刷新题材板块行情...")
@@ -95,7 +96,12 @@ async def _job_concept_board_realtime(force: bool = False):
         trade_date = datetime.now().date()
         from stock_ai_system.db_manager_async import get_async_db
         db = get_async_db()
-        await db.save_concept_board_daily(items=items, trade_date=trade_date)
+        source_total = result.get("source_total")
+        if not source_total or not await db.save_concept_board_daily(
+            items=items, trade_date=trade_date, source_total=source_total,
+        ):
+            logger.warning("[定时] 题材板块行情未写入 (%s)", trade_date)
+            return
         logger.info(f"[定时] 题材板块行情刷新完成: {len(items)} 个板块 ({trade_date})")
     except Exception as e:
         logger.error(f"[定时] 题材板块行情刷新失败: {e}")
@@ -608,7 +614,7 @@ _SECTOR_TIMESERIES_FIELDS = (
 def _is_sector_snapshot_window(now: Optional[datetime] = None) -> bool:
     """仅在盘中交易时间窗 (09:30-11:30, 13:00-15:01) 允许落库分时快照。"""
     current = now or datetime.now()
-    if current.weekday() >= 5:
+    if not is_a_share_session(current.date()):
         return False
     minutes = current.hour * 60 + current.minute
     return (570 <= minutes <= 690) or (780 <= minutes <= 901)
@@ -631,16 +637,8 @@ def _compact_sector_snapshot_items(items: List[Dict[str, Any]]) -> List[Dict[str
 async def _job_sector_fund_flow_intraday(force: bool = False):
     """抓取全量概念板块资金流快照（作为 1 分钟分时节点），存入 sector_fund_flow_timeseries"""
     now = datetime.now()
-    if not force:
-        if not _is_sector_snapshot_window(now):
-            return
-        try:
-            from services.vip_service import VipService
-            if not await VipService.is_trading_day_cached():
-                return
-        except Exception:
-            if now.weekday() >= 5:
-                return
+    if not _is_sector_snapshot_window(now):
+        return
     try:
         from stock_ai_system.db_manager_async import get_async_db
         from stock_ai_system.eastmoney_api import fetch_concept_board_snapshot
@@ -652,7 +650,7 @@ async def _job_sector_fund_flow_intraday(force: bool = False):
         snapshot = None
         for attempt in range(2):
             try:
-                snapshot = await asyncio.wait_for(fetch_concept_board_snapshot(), timeout=12.0)
+                snapshot = await asyncio.wait_for(fetch_concept_board_snapshot(strict_quotes=True), timeout=12.0)
                 if snapshot and snapshot.get("items"):
                     break
             except Exception:
@@ -664,8 +662,8 @@ async def _job_sector_fund_flow_intraday(force: bool = False):
             return
 
         data = _compact_sector_snapshot_items(snapshot.get("items", []))
-        if not data:
-            logger.warning("[定时] 获取到的概念板块分时快照数据为空")
+        if not data or len({row["sectorCode"] for row in data}) != snapshot.get("total"):
+            logger.warning("[定时] 概念板块分时快照不完整，跳过写入")
             return
 
         db = get_async_db()

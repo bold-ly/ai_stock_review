@@ -547,9 +547,10 @@ async def fetch_leader_board_members(client: httpx.AsyncClient, board_code: str)
 
 async def fetch_concept_board_snapshot(
     sort_field: str = "f3", page: int = 1, page_size: int = 200,
-    *, sector_monitor: bool = False,
+    *, sector_monitor: bool = False, strict_quotes: bool = False,
 ) -> dict:
-    """获取概念板块实时行情快照（异步分页）"""
+    """获取概念板块实时行情快照（异步分页）。"""
+    preserve_missing = sector_monitor or strict_quotes
     FETCH_PZ = 100
 
     base_params = {
@@ -586,9 +587,10 @@ async def fetch_concept_board_snapshot(
             name = str(s.get("f14", "")).strip()
             if not code:
                 continue
+            main_flow = _optional_number(s.get("f62")) if preserve_missing else _safe_float(s.get("f62"))
             all_items.append({
                 "sectorCode": code, "sectorName": name,
-                "changePct": _optional_number(s.get("f3")) if sector_monitor else _safe_float(s.get("f3")),
+                "changePct": _optional_number(s.get("f3")) if preserve_missing else _safe_float(s.get("f3")),
                 "fiveDayChange": 0,
                 "turnoverRate": _safe_float(s.get("f8")),
                 "upCount": int(_safe_float(s.get("f104"))),
@@ -600,9 +602,9 @@ async def fetch_concept_board_snapshot(
                 "laggardStock": "".join(str(s.get("f207", "")).split()),
                 "laggardCode": str(s.get("f208", "")).strip(),
                 "laggardChange": _safe_float(s.get("f222")),
-                "turnover": _optional_number(s.get("f6")) if sector_monitor else (_safe_float(s.get("f6")) or _safe_float(s.get("f4"))),
+                "turnover": _optional_number(s.get("f6")) if preserve_missing else (_safe_float(s.get("f6")) or _safe_float(s.get("f4"))),
                 "boardIndex": _optional_number(s.get("f2")),
-                "mainNetFlow": _safe_float(s.get("f62")) / 100000000.0,
+                "mainNetFlow": main_flow / 100000000.0 if main_flow is not None else None,
                 "mainInflow": (_safe_float(s.get("f64")) + _safe_float(s.get("f70"))) / 100000000.0,
                 "mainOutflow": (_safe_float(s.get("f65")) + _safe_float(s.get("f71"))) / 100000000.0,
                 "totalValue": _safe_float(s.get("f20")),
@@ -732,6 +734,13 @@ async def fetch_board_multi_day() -> dict:
             "laggardCode": laggard_code,
             "laggardChange": laggard_change,
             "netMoneyFlow": _safe_float(stat1.get("f62")),
+            "archive_quote": (
+                {"changePct": _optional_number(stat1.get("f3")),
+                 "boardIndex": _optional_number(stat1.get("f2")),
+                 "netMoneyFlow": _optional_number(stat1.get("f62")),
+                 "turnover": _optional_number(stat1.get("f6"))}
+                if stat1 else None
+            ),
             "mainInflow": main_inflow,
             "mainOutflow": main_outflow,
             "turnover": turnover,
@@ -745,7 +754,7 @@ async def fetch_board_multi_day() -> dict:
         item["rank"] = i + 1
 
     logger.info(f"板块多日行情: {len(items)} 条 (合并完成)")
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": len(items), "source_total": snapshot.get("total")}
 
 
 async def fetch_board_constituent_stocks(board_code: str, *, sector_monitor: bool = False) -> dict:
@@ -766,11 +775,12 @@ async def fetch_board_constituent_stocks(board_code: str, *, sector_monitor: boo
         data = payload if payload.get("rc") == 0 else {}
     else:
         data = await _api_get(BASE_SPOT, params, timeout=15)
-    if not data:
-        return {"items": [], "total": 0, "boardName": ""}
+    payload = (data or {}).get("data")
+    if not isinstance(payload, dict):
+        return {"items": [], "total": None if sector_monitor else 0, "boardName": ""}
 
-    total = data.get("data", {}).get("total", 0)
-    raw = data.get("data", {}).get("diff", [])
+    total = payload.get("total") if sector_monitor else payload.get("total", 0)
+    raw = payload.get("diff") or []
 
     items = []
     for s in raw:

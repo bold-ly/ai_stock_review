@@ -60,7 +60,16 @@
         <div class="metric-item"><span class="m-label">成交额</span><span class="m-val">{{ detail.turnover || '--' }}</span></div>
         <div class="metric-item"><span class="m-label">换手率</span><span class="m-val">{{ detail.turnoverRate || '--' }}</span></div>
         <div class="metric-item">
-          <span class="m-label">主力净流入</span>
+          <span class="m-label">
+            主力净流入
+            <el-tooltip
+              v-if="fundFlowData.source === 'sina'"
+              content="当前为备选实时资金口径（主通道暂不可用），与东财划档口径可能存在差异"
+              placement="top"
+            >
+              <span class="m-fallback-badge">兜底</span>
+            </el-tooltip>
+          </span>
           <span class="m-val" :class="effectiveMainNet > 0 ? 'val-rise' : (effectiveMainNet < 0 ? 'val-fall' : '')">
             {{ fundFlowLoading && !effectiveMainNet ? '加载中...' : fmtFlow(effectiveMainNet, effectiveMainNetPct) }}
           </span>
@@ -210,7 +219,7 @@ const drawerVisible = computed({
 
 const loading = ref(false)
 const fundFlowLoading = ref(false)
-const fundFlowData = ref({ mainNet: 0, mainNetPct: 0 })
+const fundFlowData = ref({ mainNet: 0, mainNetPct: 0, source: '' })
 const klineLoading = ref(false)
 const klinePeriod = ref('day')
 const klineChartRef = ref(null)
@@ -349,13 +358,14 @@ async function handleAiDiagnosis() {
 async function fetchFundFlow() {
   if (!props.stockCode) return
   fundFlowLoading.value = true
-  fundFlowData.value = { mainNet: 0, mainNetPct: 0 }
+  fundFlowData.value = { mainNet: 0, mainNetPct: 0, source: '' }
   try {
     const res = await getStockFundFlow(props.stockCode)
     if (res?.success && res.data) {
       fundFlowData.value = {
         mainNet: res.data.mainNet || 0,
         mainNetPct: res.data.mainNetPct || 0,
+        source: res.data.source || '',
       }
     }
   } catch {
@@ -571,6 +581,18 @@ watch(
 .m-label {
   color: var(--el-text-color-secondary);
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.m-fallback-badge {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--el-color-warning-light-9);
+  color: var(--el-color-warning);
+  border: 1px solid var(--el-color-warning-light-7);
+  cursor: help;
 }
 .m-val {
   font-weight: 600;

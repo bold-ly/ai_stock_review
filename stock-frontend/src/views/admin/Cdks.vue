@@ -45,7 +45,7 @@
             <el-tag :type="row.vip_level > 0 ? 'warning' : 'info'" size="small" effect="dark">
               VIP {{ row.vip_level }}
             </el-tag>
-            <span style="margin-left: 5px; font-size: 12px; color: #666;">+{{ row.duration_days }}天</span>
+            <span class="cdk-duration">+{{ row.duration_days }}天</span>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="100">
@@ -58,10 +58,10 @@
         <el-table-column label="核销信息" min-width="200">
           <template #default="{ row }">
             <div v-if="row.is_used === 1">
-              <div><span style="color: #999;">账号:</span> {{ row.used_by_username || '未知' }}</div>
-              <div style="font-size: 12px; color: #999;">{{ row.used_at }}</div>
+              <div><span class="cdk-muted">账号:</span> {{ row.used_by_username || '未知' }}</div>
+              <div class="cdk-time">{{ row.used_at }}</div>
             </div>
-            <div v-else style="color: #ccc;">-</div>
+            <div v-else class="cdk-empty">-</div>
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="生成时间" width="170" />
@@ -228,6 +228,25 @@ onMounted(() => {
 
 <style scoped>
 .cdks-page {
-  padding: 20px;
+  width: 100%;
+}
+
+.cdk-duration {
+  margin-left: 5px;
+  font-size: 12px;
+  color: var(--dash-text-sub, #606266);
+}
+
+.cdk-muted,
+.cdk-time {
+  color: var(--dash-text-sub, #909399);
+}
+
+.cdk-time {
+  font-size: 12px;
+}
+
+.cdk-empty {
+  color: var(--el-text-color-placeholder, #c0c4cc);
 }
 </style>

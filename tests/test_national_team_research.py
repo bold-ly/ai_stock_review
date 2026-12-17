@@ -247,7 +247,8 @@ class TestNationalTeamResearch(unittest.TestCase):
         with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
              patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
              patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: u["vip_level"])), \
-             patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)):
+             patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)), \
+             patch.object(national_team_research_service, "_fetch_tencent_etf_iopv_rows", AsyncMock(return_value=[])):
 
             # VIP1 -> 403
             res_v1 = self.client.get(
@@ -294,7 +295,8 @@ class TestNationalTeamResearch(unittest.TestCase):
         with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
              patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
              patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: u["vip_level"])), \
-             patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)):
+             patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)), \
+             patch.object(national_team_research_service, "_fetch_tencent_etf_iopv_rows", AsyncMock(return_value=[])):
 
             hdr = {"Authorization": f"Bearer {self.token_vip2}"}
 
@@ -395,6 +397,138 @@ class TestNationalTeamResearch(unittest.TestCase):
                 self.assertFalse(d_fb["isSimulated"])
                 self.assertTrue(d_fb["isFallback"])
                 self.assertEqual(d_fb["modelLabel"], "规则汇总")
+
+    def test_intraday_observation_uses_30s_ttl_and_respects_settled_calendar(self):
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+
+        today_str = datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat()
+        # Construct 20 historical weekdays strictly before today so avg20 baseline is 10亿元
+        base_days = []
+        cursor = datetime.now(ZoneInfo("Asia/Shanghai")).date() - timedelta(days=1)
+        while len(base_days) < 20:
+            if cursor.weekday() < 5:
+                base_days.append(cursor.isoformat())
+            cursor -= timedelta(days=1)
+        base_days.reverse()
+
+        flows = [
+            {
+                "tradeDate": d,
+                "etfCode": "510300",
+                "etfName": "华泰柏瑞沪深300ETF",
+                "category": "沪深300",
+                "exchange": "SSE",
+                "shares": 800e8,
+                "nav": 4.0,
+                "netInflow": 10.0,
+                "shareDelta": 2.5e8,
+                "flowStatus": "verified",
+            }
+            for d in base_days
+        ]
+        markets = [
+            {
+                "tradeDate": d,
+                "etfCode": "510300",
+                "closePrice": 4.0,
+                "turnover": 10e8,
+                "iopv": 4.0,
+                "premiumPct": 0.0,
+                "premiumSource": "iopv",
+            }
+            for d in base_days
+        ]
+        live_rows = [
+            {
+                "trade_date": today_str,
+                "quote_time": "12:05",
+                "etf_code": code,
+                "close_price": 4.1,
+                "prev_close": 4.05,
+                "open_price": 4.06,
+                "high_price": 4.12,
+                "low_price": 4.04,
+                "amplitude_pct": 1.98,
+                "change_pct": 0.45,
+                "turnover": 30e8 if code == "510300" else 5e8,
+                "iopv": 4.09,
+                "premium_pct": 0.2445 if code == "510300" else 0.02,
+                "premium_source": "iopv",
+            }
+            for code in ("510300", "510310", "510330", "159919", "159915", "159949", "588000")
+        ]
+
+        mock_db = self._build_mock_db()
+        mock_db.get_etf_daily_flows = AsyncMock(return_value=flows)
+        mock_db.get_etf_daily_market = AsyncMock(return_value=markets)
+        live_fetcher = AsyncMock(return_value=live_rows)
+
+        with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
+             patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
+             patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: u["vip_level"])), \
+             patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)), \
+             patch.object(national_team_research_service, "_fetch_tencent_etf_iopv_rows", live_fetcher):
+
+            hdr = {"Authorization": f"Bearer {self.token_vip2}"}
+            meta_res = self.client.get("/api/v1/national-team-research/meta", headers=hdr).json()["data"]
+            self.assertEqual(meta_res["dataQuality"]["etfLatestDate"], base_days[-1])
+            self.assertEqual(meta_res["intradayStatus"]["tradeDate"], today_str)
+            self.assertEqual(meta_res["intradayStatus"]["quoteTime"], "12:05")
+
+            # Second request reuses 30s TTL cache without invoking fetcher again
+            ov_latest = self.client.get("/api/v1/national-team-research/overview", headers=hdr).json()["data"]
+            self.assertEqual(live_fetcher.await_count, 1)
+            self.assertEqual(ov_latest["asOfDate"], base_days[-1])
+            obs = ov_latest["intradayObservation"]
+            self.assertIsNotNone(obs)
+            self.assertEqual(obs["sampleCount"], 7)
+            self.assertEqual(len(obs["rows"]), 6)
+            self.assertEqual(obs["volSpikeCount"], 1)
+            self.assertEqual(obs["premiumSpikeCount"], 1)
+            self.assertEqual(obs["rows"][0]["volRatio"], 3.0)
+            self.assertTrue(obs["rows"][0]["isVolSpike"])
+
+            # Drilldown 1: /detail?type=intraday returns all matched rows (7 > 6) with 20D baseline & OHLC
+            intraday_detail = self.client.get(
+                "/api/v1/national-team-research/detail?type=intraday&id=all",
+                headers=hdr,
+            ).json()["data"]
+            self.assertEqual(intraday_detail["type"], "intraday")
+            self.assertFalse(intraday_detail["data"]["settled"])
+            self.assertEqual(len(intraday_detail["data"]["rows"]), 7)
+            self.assertEqual(intraday_detail["data"]["rows"][0]["avg20Turnover"], 10.0)
+            self.assertEqual(intraday_detail["data"]["rows"][0]["highPrice"], 4.12)
+
+            # Drilldown 2: /detail?type=etf returns intraday snapshot + 20D turnover history
+            etf_detail = self.client.get(
+                "/api/v1/national-team-research/detail?type=etf&id=510300",
+                headers=hdr,
+            ).json()["data"]
+            self.assertEqual(etf_detail["data"]["intraday"]["volRatio"], 3.0)
+            self.assertEqual(etf_detail["data"]["intraday"]["openPrice"], 4.06)
+            self.assertEqual(len(etf_detail["data"]["turnoverDates"]), 20)
+
+            # Historical t=0 hides intraday observation
+            ov_hist = self.client.get("/api/v1/national-team-research/overview?t=0", headers=hdr).json()["data"]
+            self.assertIsNone(ov_hist["intradayObservation"])
+
+        # Once today's ETF share settles into etf_daily_flow, intradayObservation disappears
+        settled_flows = [*flows, {**flows[-1], "tradeDate": today_str}]
+        mock_db.get_etf_daily_flows = AsyncMock(return_value=settled_flows)
+        national_team_research_service.invalidate_cache()
+        live_fetcher_after = AsyncMock(return_value=live_rows)
+        with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
+             patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
+             patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: u["vip_level"])), \
+             patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)), \
+             patch.object(national_team_research_service, "_fetch_tencent_etf_iopv_rows", live_fetcher_after):
+
+            hdr = {"Authorization": f"Bearer {self.token_vip2}"}
+            ov_settled = self.client.get("/api/v1/national-team-research/overview", headers=hdr).json()["data"]
+            self.assertEqual(ov_settled["asOfDate"], today_str)
+            self.assertIsNone(ov_settled["intradayObservation"])
+            self.assertEqual(live_fetcher_after.await_count, 0)
 
 
 if __name__ == "__main__":

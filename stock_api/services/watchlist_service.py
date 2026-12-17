@@ -876,6 +876,7 @@ class WatchlistService:
                 "nowVolume": 0.0,
                 "mainNetInflow": round(main_net, 2),
                 "mainNetRatio": main_ratio,
+                "source": "sina",
             }
         except Exception as e:
             logger.debug(f"拉取新浪实时资金流失败({code}): {e}")
@@ -896,14 +897,23 @@ class WatchlistService:
         em_data: Dict[str, Any] = {}
         try:
             async with httpx.AsyncClient(timeout=2.5, trust_env=False) as client:
-                # 1. 快速尝试东财主节点（1.8s 超时，不阻塞等待多节点重试）
+                # 1. 快速尝试东财 webguest 主节点（1.8s 超时，不阻塞等待多节点重试）
                 try:
                     resp = await client.get(
-                        "https://91.push2.eastmoney.com/api/qt/ulist.np/get",
-                        params={"fltt": 2, "secids": secid, "fields": "f12,f62,f184"},
+                        "https://push2.eastmoney.com/webguest/api/qt/ulist.np/get",
+                        params={
+                            "fltt": 2,
+                            "invt": 2,
+                            "secids": secid,
+                            "fields": "f12,f62,f184",
+                            "ut": "fa5fd1943c7b386f172d6893dbfba10b",
+                        },
                         headers={
-                            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                            "Referer": "https://quote.eastmoney.com/",
+                            "User-Agent": (
+                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0"
+                            ),
+                            "Referer": "https://data.eastmoney.com/zjlx/detail.html",
                             "Connection": "close",
                         },
                         timeout=1.8,
@@ -918,6 +928,7 @@ class WatchlistService:
                             em_data = {
                                 "mainNetInflow": float(f62),
                                 "mainNetRatio": float(f184) if f184 not in (None, "-") else 0.0,
+                                "source": "eastmoney",
                             }
                 except Exception:
                     pass
@@ -938,6 +949,8 @@ class WatchlistService:
             "mainNet": em_data.get("mainNetInflow") or 0,
             "mainNetPct": em_data.get("mainNetRatio") or 0,
         }
+        if em_data.get("source"):
+            res["source"] = em_data["source"]
         if em_data:
             dashboard_cache.set(fresh_key, res, ttl_seconds=5)
         return res
