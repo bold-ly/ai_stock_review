@@ -202,13 +202,20 @@ const summaryLoading = ref(false)
 const sectorCount = ref(0)
 const limitUpCount = ref(0)
 const sealTotal = ref(0)
-const mainNetTotal = ref(0)
+const mainNetTotal = ref(null)
+
+function formatMainNetTotalYi(yi) {
+  if (yi == null || yi === '' || !Number.isFinite(Number(yi))) return '--'
+  const num = Number(yi)
+  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
+  return `${sign}${Math.abs(num).toFixed(2)}亿`
+}
 
 const summaryCards = computed(() => [
   { label: '板块数', value: summaryLoading.value ? '--' : String(sectorCount.value), decor: 'bg-purple' },
   { label: '涨停股数', value: summaryLoading.value ? '--' : String(limitUpCount.value), decor: 'bg-coral' },
   { label: '封板资金总额', value: summaryLoading.value ? '--' : `${sealTotal.value.toFixed(2)}亿`, decor: 'bg-pink' },
-  { label: '主力净额总计', value: summaryLoading.value ? '--' : `${mainNetTotal.value.toFixed(2)}亿`, decor: 'bg-blue' },
+  { label: '涨停股主力净额', value: summaryLoading.value ? '--' : formatMainNetTotalYi(mainNetTotal.value), decor: 'bg-blue' },
 ])
 
 const hotSectors = ref([])
@@ -258,14 +265,14 @@ async function loadAllData(date, force = false, silent = false) {
       sealTotal.value = limitRes.data.seal_amount ?? 0
     }
 
-    // 从 limitStocksRes 准确统计包含涨停股的板块数与主力净额
+    // 从 limitStocksRes 准确统计包含涨停股的板块数与涨停股去重主力净额
     if (limitStocksRes) {
       limitUpCount.value = limitStocksRes.totalCount || 0
       sectorCount.value = (sectorsRes?.data?.length) || (limitStocksRes.sectorCount || 0)
-      mainNetTotal.value = limitStocksRes.mainNetTotal || 0
+      mainNetTotal.value = limitStocksRes.mainNetTotal ?? null
     } else {
       sectorCount.value = 0
-      mainNetTotal.value = 0
+      mainNetTotal.value = null
     }
 
     // 仅保留板块查找表（用于展示板块其它信息如换手率等，若有需要）

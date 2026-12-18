@@ -4,6 +4,7 @@
 """
 import sys
 import os
+import math
 import time
 import asyncio
 import jieba
@@ -1059,7 +1060,8 @@ class NewsService:
                 "groups": result["groups"],
                 "totalCount": result.get("totalCount", 0),
                 "sectorCount": result.get("sectorCount", 0),
-                "mainNetTotal": result.get("mainNetTotal", 0)
+                "mainNetTotal": result.get("mainNetTotal"),
+                "mainNetScope": result.get("mainNetScope", "limit_stocks_dedup"),
             })
             if success:
                 logger.info(f"封板资金缓存更新成功 (板块数: {len(result['groups'])})")
@@ -1094,6 +1096,29 @@ class NewsService:
 
         return []
 
+    @staticmethod
+    def _calc_dedup_stocks_main_net_yi(stocks_iter) -> Optional[float]:
+        """按独立股票代码去重汇总主力净流入（元 -> 亿元），无有效资金流数据时返回 None。"""
+        seen: Dict[str, float] = {}
+        for item in stocks_iter:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code", "")).strip()
+            if not code or code in seen:
+                continue
+            flow = item.get("mainNetInflow")
+            if flow is None or flow == "":
+                continue
+            try:
+                val = float(flow)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(val):
+                seen[code] = val
+        if not seen:
+            return None
+        return round(sum(seen.values()) / 1e8, 2)
+
     async def get_news_limit_stocks(
         self,
         trade_date: str = None,
@@ -1122,12 +1147,20 @@ class NewsService:
                             cached_groups = cached_data
                             total_count = sum(len(item.get("stocks", [])) for item in cached_groups[:group_limit])
                             sector_count = len(cached_groups)
-                            main_net_total = sum(item.get("netMoneyFlow", 0) for item in cached_groups[:group_limit])
+                            main_net_total = self._calc_dedup_stocks_main_net_yi(
+                                s for item in cached_groups for s in (item.get("stocks") or [])
+                            )
                         else:
                             cached_groups = cached_data.get("groups", [])
                             total_count = cached_data.get("totalCount", 0)
                             sector_count = cached_data.get("sectorCount", 0)
-                            main_net_total = cached_data.get("mainNetTotal", 0)
+                            if cached_data.get("mainNetScope") == "limit_stocks_dedup":
+                                main_net_total = cached_data.get("mainNetTotal")
+                            else:
+                                # 兼容旧版将全市场重叠板块相加的缓存，动态按个股去重重算
+                                main_net_total = self._calc_dedup_stocks_main_net_yi(
+                                    s for item in cached_groups for s in (item.get("stocks") or [])
+                                )
 
                         limited_groups = []
                         for group in cached_groups[:group_limit]:
@@ -1141,6 +1174,7 @@ class NewsService:
                             "totalCount": total_count,
                             "sectorCount": sector_count,
                             "mainNetTotal": main_net_total,
+                            "mainNetScope": "limit_stocks_dedup",
                             "groups": limited_groups,
                         }
             except Exception as e:
@@ -1149,8 +1183,6 @@ class NewsService:
         # 实时计算：1. 获取板块资金流排名
         sector_ranks = await self._get_sector_fund_flow_rank()
         sector_funds_map = {item["name"]: item["netMoneyFlow"] for item in sector_ranks}
-        
-        main_net_total = round(sum(sector_funds_map.values()), 2)
         sector_count = len(sector_ranks)
 
         # 2. 获取当日涨停数据
@@ -1168,7 +1200,8 @@ class NewsService:
                 "dataSource": "empty",
                 "totalCount": 0,
                 "sectorCount": sector_count,
-                "mainNetTotal": main_net_total,
+                "mainNetTotal": None,
+                "mainNetScope": "limit_stocks_dedup",
                 "groups": [],
             }
 
@@ -1224,6 +1257,11 @@ class NewsService:
         grouped = {}
         for stock in limit_stocks:
             code = stock["code"]
+            # 从快照获取个股主力净额（单位：元），只取一次并挂载用于全量涨停股去重汇总
+            snap = stock_snapshot_map.get(code, {})
+            main_net_inflow = snap.get("netMoneyFlow")
+            stock["mainNetInflow"] = main_net_inflow
+
             raw_concepts = list(concept_map.get(code, []) or [])
             # 过滤杂质标签
             valid_concepts = [c for c in raw_concepts if c and c not in IGNORED_CONCEPTS and not c.startswith(("昨日", "2024", "2025", "2026"))]
@@ -1241,10 +1279,6 @@ class NewsService:
                 open_times = stock["open_times"]
                 turnover_rate = stock["turnover_rate"]
                 turnover_text = f"{turnover_rate:.2f}%" if turnover_rate else "--"
-
-                # 从快照获取个股主力净额（单位：元）
-                snap = stock_snapshot_map.get(code, {})
-                main_net_inflow = snap.get("netMoneyFlow")
 
                 # 生成涨停原因与涨停解读
                 # 涨停原因优先展示个股的核心概念（排除宽泛概念），若无则降级所属行业
@@ -1321,12 +1355,15 @@ class NewsService:
                 "stocks": stocks[:stock_limit],
             })
 
+        main_net_total = self._calc_dedup_stocks_main_net_yi(limit_stocks)
+
         return {
             "tradeDate": str(target_date),
             "dataSource": "akshare",
             "totalCount": total_limit_count,
             "sectorCount": sector_count,
             "mainNetTotal": main_net_total,
+            "mainNetScope": "limit_stocks_dedup",
             "groups": groups,
         }
 
