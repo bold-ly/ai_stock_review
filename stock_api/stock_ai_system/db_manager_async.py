@@ -404,7 +404,7 @@ class AsyncDatabaseManager:
                 trade_date DATE NOT NULL,
                 board_code VARCHAR(20) NOT NULL,
                 sector_name VARCHAR(100) NOT NULL,
-                data_type ENUM('kline', 'fund_flow') NOT NULL,
+                data_type VARCHAR(32) NOT NULL,
                 data_json JSON NOT NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_date_code_type (trade_date, board_code, data_type),
@@ -1081,6 +1081,8 @@ class AsyncDatabaseManager:
             "ALTER TABLE limit_timeseries ADD COLUMN average_price DECIMAL(12,4) DEFAULT 0",
             "ALTER TABLE limit_timeseries ADD COLUMN up_count INT DEFAULT 0",
             "ALTER TABLE limit_timeseries ADD COLUMN down_5_count INT DEFAULT 0",
+            # 放宽板块缓存数据类型以支持日/周K线与板块日资金序列归档
+            "ALTER TABLE board_intraday_cache MODIFY COLUMN data_type VARCHAR(32) NOT NULL",
         ]
         for stmt in alter_statements:
             try:
@@ -4346,6 +4348,7 @@ class AsyncDatabaseManager:
     async def get_hot_tomorrow_news_grouped(self, days: int = 5, target_date: str = None) -> List[Dict[str, Any]]:
         """获取最近几天的明天炒什么数据并按日期分组，同日内按热度倒序排列。可传入 target_date 查询特定日期"""
         try:
+            safe_days = max(1, int(days or 5))
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     if target_date:
@@ -4357,6 +4360,7 @@ class AsyncDatabaseManager:
                             """,
                             (target_date,)
                         )
+                        rows = await cursor.fetchall()
                     else:
                         await cursor.execute(
                             """
@@ -4364,9 +4368,31 @@ class AsyncDatabaseManager:
                             WHERE date >= DATE_SUB(CURDATE(), INTERVAL %s DAY)
                             ORDER BY date DESC, heat DESC
                             """,
-                            (days,)
+                            (safe_days,)
                         )
-                    rows = await cursor.fetchall()
+                        rows = await cursor.fetchall()
+                        # 近 N 个自然日无数据时（如长假或停机），回退至库内最近 N 个有数据的日期
+                        if not rows:
+                            await cursor.execute(
+                                """
+                                SELECT DISTINCT date FROM hot_tomorrow_news
+                                ORDER BY date DESC
+                                LIMIT %s
+                                """,
+                                (safe_days,)
+                            )
+                            recent_dates = [r["date"] for r in (await cursor.fetchall() or []) if r.get("date") is not None]
+                            if recent_dates:
+                                placeholders = ", ".join(["%s"] * len(recent_dates))
+                                await cursor.execute(
+                                    f"""
+                                    SELECT * FROM hot_tomorrow_news
+                                    WHERE date IN ({placeholders})
+                                    ORDER BY date DESC, heat DESC
+                                    """,
+                                    tuple(recent_dates)
+                                )
+                                rows = await cursor.fetchall()
 
             grouped = {}
             for row in rows:

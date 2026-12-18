@@ -9,6 +9,7 @@ import sys
 import time
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -24,6 +25,7 @@ from services.vip_service import VipService
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
+SH_TZ = ZoneInfo("Asia/Shanghai")
 
 FREE_WATCHLIST_LIMIT = 15
 POOL_CAPS = {
@@ -188,24 +190,196 @@ class WatchlistService:
             logger.warning(f"获取今日涨停池失败: {e}")
             return {}
 
-    async def _get_anomaly_codes(self) -> Dict[str, str]:
-        """从异动监控缓存表提取个股异动状态 {code: level}"""
+    async def _load_anomaly_tab(self, today_str: str, tab_type: str) -> Any:
+        """读取指定类型的异动监控缓存，当日未命中时回退最近可用存档。"""
+        cached = await self.db.get_anomaly_cache(today_str, tab_type)
+        if not cached:
+            cached = await self.db.get_latest_anomaly_cache(tab_type)
+        return cached
+
+    @staticmethod
+    def _opt_float(val: Any) -> Optional[float]:
+        if val is None or val == "":
+            return None
         try:
-            today_str = date.today().isoformat()
-            cached = await self.db.get_anomaly_cache(today_str, "severe_cards")
-            if not cached:
-                cached = await self.db.get_latest_anomaly_cache("severe_cards")
-            if not cached or not isinstance(cached, dict):
-                return {}
-            result: Dict[str, str] = {}
-            for item in (cached.get("cards") or cached.get("list") or []):
+            return round(float(val), 2)
+        except (TypeError, ValueError):
+            return None
+
+    @staticmethod
+    def _opt_int(val: Any) -> Optional[int]:
+        if val is None or val == "":
+            return None
+        try:
+            return int(float(val))
+        except (TypeError, ValueError):
+            return None
+
+    async def _get_anomaly_details(self) -> Dict[str, Dict[str, Any]]:
+        """聚合三张异动监控缓存（severe_cards + monitor_pool + radar_rank）定级与量化字段。"""
+        try:
+            today_str = datetime.now(SH_TZ).date().isoformat()
+            severe_raw, pool_raw, radar_raw = await asyncio.gather(
+                self._load_anomaly_tab(today_str, "severe_cards"),
+                self._load_anomaly_tab(today_str, "monitor_pool"),
+                self._load_anomaly_tab(today_str, "radar_rank"),
+                return_exceptions=True,
+            )
+
+            merged: Dict[str, Dict[str, Any]] = {}
+
+            def _slot(code: str) -> Dict[str, Any]:
+                if code not in merged:
+                    merged[code] = {
+                        "severe": None,
+                        "monitor": None,
+                        "radar": None,
+                        "level": "safe",
+                    }
+                return merged[code]
+
+            if isinstance(severe_raw, dict):
+                for item in (severe_raw.get("cards") or severe_raw.get("list") or []):
+                    code = str(item.get("code", "")).strip()
+                    if code:
+                        _slot(code)["severe"] = item
+
+            if isinstance(pool_raw, dict):
+                for item in (pool_raw.get("list") or []):
+                    code = str(item.get("code", "")).strip()
+                    if not code:
+                        continue
+                    end_date = str(item.get("endDate") or "").strip()[:10]
+                    is_active = (not end_date) or (end_date >= today_str)
+                    existing = _slot(code).get("monitor")
+                    if existing is None or (is_active and not existing.get("_active")):
+                        _slot(code)["monitor"] = {**item, "_active": is_active}
+
+            radar_items = (
+                radar_raw.get("list") or []
+                if isinstance(radar_raw, dict)
+                else (radar_raw if isinstance(radar_raw, list) else [])
+            )
+            for item in radar_items:
+                if not isinstance(item, dict):
+                    continue
                 code = str(item.get("code", "")).strip()
                 if code:
-                    result[code] = "danger"
-            return result
+                    _slot(code)["radar"] = item
+
+            for entry in merged.values():
+                severe = entry["severe"] or {}
+                monitor = entry["monitor"] or {}
+                radar = entry["radar"] or {}
+                severe_status = str(severe.get("status") or "").strip()
+                monitor_active = bool(monitor.get("_active"))
+                abnormal_cnt = self._opt_int(radar.get("abnormalCount")) or 0
+
+                if monitor_active or severe_status == "已触发":
+                    entry["level"] = "danger"
+                elif severe_status == "临界" or abnormal_cnt >= 1:
+                    entry["level"] = "warn"
+                else:
+                    entry["level"] = "safe"
+
+            return merged
         except Exception as e:
             logger.warning(f"读取异动监控缓存失败: {e}")
             return {}
+
+    async def _get_anomaly_codes(self) -> Dict[str, str]:
+        """从三张异动监控缓存表提取个股异动定级 {code: level}"""
+        details = await self._get_anomaly_details()
+        return {code: info["level"] for code, info in details.items()}
+
+    def _build_anomaly_diagnosis_payload(
+        self,
+        detail: Optional[Dict[str, Any]],
+        intraday: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """组装个股诊断抽屉所需的监管红线 + 量化指标 + 今日盘口异动三层结构。"""
+        entry = detail or {}
+        severe = entry.get("severe") or {}
+        monitor = entry.get("monitor") or {}
+        radar = entry.get("radar") or {}
+        level = entry.get("level") or "safe"
+
+        severe_status = str(severe.get("status") or "").strip() or None
+        monitor_active = bool(monitor.get("_active"))
+        abnormal_cnt = self._opt_int(radar.get("abnormalCount"))
+
+        start_date = str(monitor.get("startDate") or "").strip()[:10]
+        end_date = str(monitor.get("endDate") or "").strip()[:10]
+        monitor_period = f"{start_date} ~ {end_date}" if (start_date and end_date) else None
+
+        reason = str(monitor.get("reason") or severe.get("reason") or "").strip()
+        threshold = str(severe.get("threshold") or "").strip() or None
+        benchmark_name = str(severe.get("benchmarkName") or "").strip() or None
+        window = str(severe.get("window") or "").strip() or None
+
+        if level == "danger":
+            if monitor_active and severe_status == "已触发":
+                title = "已列入严重异动重点监控池"
+            elif monitor_active:
+                title = "重点监控期内（严重异动）"
+            else:
+                title = "已触发严重异动偏离阈值"
+            desc_parts = []
+            if reason:
+                desc_parts.append(reason)
+            elif threshold:
+                desc_parts.append(f"偏离度触及监管标准（{threshold}）。")
+            else:
+                desc_parts.append("该股已触及交易所重点监控或严重异动偏离阈值，短线接力波动风险极高。")
+            if monitor_period and monitor_active:
+                desc_parts.append(f"当前监控区间：{monitor_period}。")
+            desc = " ".join(desc_parts)
+        elif level == "warn":
+            if severe_status == "临界":
+                title = "接近严重异动偏离红线"
+                dev_dir = self._opt_float(severe.get("deviation10d"))
+                if dev_dir is None:
+                    dev_dir = self._opt_float(severe.get("rangeDeviation")) or 0.0
+                move_hint = "若短期跌幅偏离继续扩大" if dev_dir < 0 else "若继续连续拉升"
+                desc = (
+                    f"近期累计偏离已逼近严重异动阈值（{threshold or '达阈值 80% 预警线'}），"
+                    f"{move_hint}需防范触及监管重点监控。"
+                )
+            else:
+                title = "近10日异动上榜预警"
+                desc = (
+                    f"近 {self._opt_int(radar.get('statDays')) or 10} 个交易日累计触发异动 "
+                    f"{abnormal_cnt or 1} 次，短线波动显著放大，暂未触发严重异动重点监控。"
+                )
+        else:
+            title = "未触发监管严重异动"
+            desc = "暂未命中严重偏离监控、重点监控池及近10日异动雷达。"
+
+        metrics = {
+            "severeStatus": severe_status,
+            "deviation10d": self._opt_float(severe.get("deviation10d")),
+            "distanceToRedline": self._opt_float(severe.get("distanceToRedline")),
+            "redlinePct": self._opt_float(severe.get("redlinePct")),
+            "benchmarkName": benchmark_name,
+            "rangeDeviation": self._opt_float(severe.get("rangeDeviation")),
+            "window": window,
+            "threshold": threshold,
+            "monitorActive": monitor_active,
+            "monitorPeriod": monitor_period if monitor_active else None,
+            "monitorStatus": str(monitor.get("status") or "").strip() or None if monitor_active else None,
+            "abnormalCount10d": abnormal_cnt if (abnormal_cnt is not None and abnormal_cnt > 0) else None,
+            "maxDeviation10d": self._opt_float(radar.get("maxDeviation")),
+            "noticeDate": str(monitor.get("noticeDate") or severe.get("noticeDate") or "").strip() or None,
+        }
+
+        intraday_payload = intraday if isinstance(intraday, dict) else {"status": "unavailable", "count": 0, "events": []}
+        return {
+            "level": level,
+            "title": title,
+            "desc": desc,
+            "metrics": metrics,
+            "intraday": intraday_payload,
+        }
 
     # ── 自选股管理 ──────────────────────────────────────────
 
@@ -763,16 +937,22 @@ class WatchlistService:
 
     # ── 个股四段式诊断与 AI 体检 ───────────────────────────
 
+    async def _get_intraday_anomaly_summary(self, code: str) -> Dict[str, Any]:
+        """惰性导入以避免与 anomaly_workbench_service 循环依赖。"""
+        from services.anomaly_workbench_service import get_stock_intraday_anomaly_summary
+        return await get_stock_intraday_anomaly_summary(code, timeout_seconds=1.5)
+
     async def get_stock_diagnosis(self, user_id: int, code: str) -> Dict[str, Any]:
         """获取个股四段式诊断数据"""
         clean_code = str(code or "").strip()
         if not _is_valid_stock_code(clean_code):
             return {}
 
-        concept_map, zt_map, anomaly_map, lhb_list, user_watchlist, quote_map = await asyncio.gather(
+        concept_map, zt_map, anomaly_details, intraday_anomaly, lhb_list, user_watchlist, quote_map = await asyncio.gather(
             asyncio.to_thread(self._load_concept_map),
             self._get_today_limit_up_map(),
-            self._get_anomaly_codes(),
+            self._get_anomaly_details(),
+            self._get_intraday_anomaly_summary(clean_code),
             self.db.get_stock_recent_lhb(clean_code, days=10),
             self.db.get_user_watchlist(user_id),
             self._fetch_tencent_batch_quotes([clean_code], include_fund_flow=False),
@@ -794,25 +974,10 @@ class WatchlistService:
             bc = int(zt_info.get("board_count") or 1)
             board_tag = f"{bc}连板" if bc > 1 else "今日涨停"
 
-        anomaly_level = anomaly_map.get(clean_code, "safe")
-        if anomaly_level == "danger":
-            anomaly_info = {
-                "level": "danger",
-                "title": "已列入严重异动监控池",
-                "desc": "该股近期偏离度触及交易所重点监控阈值，短线接力波动风险极高。",
-            }
-        elif anomaly_level == "warn":
-            anomaly_info = {
-                "level": "warn",
-                "title": "接近严重异动偏离阈值",
-                "desc": "近期累计涨幅较大，若继续连续拉升需防范触及异动监管问询。",
-            }
-        else:
-            anomaly_info = {
-                "level": "safe",
-                "title": "异动状态正常",
-                "desc": "暂未触发或逼近交易所严重异动重点监控线。",
-            }
+        anomaly_info = self._build_anomaly_diagnosis_payload(
+            anomaly_details.get(clean_code),
+            intraday_anomaly,
+        )
 
         concepts = concept_map.get(clean_code, [])[:8]
         ff = qt.get("fundFlow") or {}
@@ -993,6 +1158,26 @@ class WatchlistService:
             if diag["lhb"]
             else "近10日暂无龙虎榜上榜记录"
         )
+        anom = diag.get("anomaly") or {}
+        anom_m = anom.get("metrics") or {}
+        anom_extra = []
+        if anom_m.get("deviation10d") is not None:
+            anom_extra.append(f"10日偏离{anom_m['deviation10d']:+.2f}%")
+        if anom_m.get("distanceToRedline") is not None:
+            anom_extra.append(f"距红线{anom_m['distanceToRedline']:+.2f}%")
+        if anom_m.get("monitorPeriod"):
+            anom_extra.append(f"监控期{anom_m['monitorPeriod']}")
+        if anom_m.get("abnormalCount10d"):
+            anom_extra.append(f"10日异动{anom_m['abnormalCount10d']}次")
+        intraday_evts = (anom.get("intraday") or {}).get("events") or []
+        if intraday_evts:
+            anom_extra.append(
+                f"今日盘口异动{'、'.join(e['type'] for e in intraday_evts[:2])}(共{anom['intraday']['count']}次)"
+            )
+        anom_summary = anom.get("title", "未触发监管严重异动")
+        if anom_extra:
+            anom_summary += f"（{'，'.join(anom_extra)}）"
+
         prompt = (
             "你是一位面向普通A股股民的投顾助手，请用通俗易懂的大白话（禁止堆砌晦涩术语），"
             "根据以下客观数据输出 150 字以内的个股体检结论。\n"
@@ -1004,7 +1189,7 @@ class WatchlistService:
             f"- 股票：{diag['name']}（{diag['code']}），最新价 {diag['price']}，涨跌幅 {diag['changePct']}%\n"
             f"- 连板/涨停状态：{diag['boardTag'] or '未涨停'}\n"
             f"- 所属概念：{', '.join(diag['concepts']) or '暂无'}\n"
-            f"- 异动监控：{diag['anomaly']['title']}\n"
+            f"- 异动监控：{anom_summary}\n"
             f"- 龙虎榜资金：{lhb_desc}\n"
         )
         return {

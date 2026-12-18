@@ -304,6 +304,9 @@ async def test_slow_detail_returns_partial_archive_under_budget(monkeypatch):
     monkeypatch.setattr(svc.eastmoney_api, "fetch_board_constituent_stocks", slow)
     monkeypatch.setattr(svc, "_fetch_sector_news", AsyncMock(return_value=[]))
     monkeypatch.setattr(svc, "_compute_related_sectors", AsyncMock(return_value=[]))
+    monkeypatch.setattr(svc, "_fetch_em_board_fund_flow_daily", AsyncMock(return_value=[]))
+    monkeypatch.setattr(svc, "_fetch_archived_board_fund_flow", AsyncMock(return_value=[]))
+    monkeypatch.setattr(svc, "_load_timeseries_daily_flows", AsyncMock(return_value=[]))
     monkeypatch.setattr(svc, "_fetch_sector_archive", AsyncMock(return_value=[
         {"trade_date": "2026-12-15", "board_index": 105, "net_money_flow": 2_000_000},
     ]))
@@ -900,3 +903,380 @@ async def test_sector_overview_exposes_label_source_and_real_count(monkeypatch):
     assert by_code["BK9999"]["anomaly_label"] == "异动预警"
     assert by_code["BK9999"]["anomaly_label_source"] == "rule"
     assert by_code["BK9999"]["anomaly_label_count"] is None
+
+
+@pytest.mark.asyncio
+async def test_intraday_webguest_primary_cache_and_archived_ohlc(monkeypatch):
+    svc._sector_kline_cache.clear()
+    svc._sector_intraday_cache.clear()
+    today_str = datetime.now(svc.SH_TZ).strftime("%Y-%m-%d")
+    monkeypatch.setattr(svc, "_session_date", lambda val: date.fromisoformat(str(val)[:10]))
+
+    seen_urls = []
+
+    async def fake_em_get(url, params, timeout=3.5):
+        seen_urls.append(url)
+        if "webguest/api/qt/stock/trends2/get" in url:
+            return {
+                "rc": 0,
+                "data": {
+                    "prePrice": 1000.0,
+                    "trends": [
+                        f"{today_str} 09:30,1005,1010,1012,1004,100,1000000,1008",
+                        f"{today_str} 09:31,1010,1015,1018,1009,120,1200000,1011",
+                    ],
+                },
+            }
+        return {}
+
+    monkeypatch.setattr(svc, "_em_fast_get", fake_em_get)
+    res1 = await svc._fetch_sector_quotes_payload("BK0910", range_days=60)
+    assert any("webguest/api/qt/stock/trends2/get" in u for u in seen_urls)
+    assert len(res1["intraday"]) == 2
+    assert res1["intraday"][0]["open"] == 1005.0 and res1["intraday"][0]["high"] == 1012.0
+
+    # Expire intraday TTL and fail upstream -> stale same-day OHLC preserved
+    svc._sector_intraday_cache["BK0910"]["ts"] -= 10000.0
+    monkeypatch.setattr(svc, "_em_fast_get", AsyncMock(return_value={}))
+    res2 = await svc._fetch_sector_quotes_payload("BK0910", range_days=60)
+    assert len(res2["intraday"]) == 2 and res2["intraday"][1]["close"] == 1015.0
+
+    # Archived board_intraday_cache preserves OHLC fields when present
+    archived = svc._normalize_archived_intraday(
+        {
+            "trade_date": today_str,
+            "data_json": [
+                {"time": "09:30", "open": 100, "close": 102, "high": 103, "low": 99, "amount": 5000, "pct": 2.0}
+            ],
+        },
+        [],
+    )
+    assert archived[0]["open"] == 100 and archived[0]["high"] == 103 and archived[0]["pct"] == 2.0
+
+
+@pytest.mark.asyncio
+async def test_ths_sector_intraday_fallback_and_tie_breaker(monkeypatch):
+    today_compact = datetime.now(svc.SH_TZ).strftime("%Y%m%d")
+    today_iso = datetime.now(svc.SH_TZ).strftime("%Y-%m-%d")
+    monkeypatch.setattr(svc, "_session_date", lambda val: date.fromisoformat(str(val)[:10]))
+    monkeypatch.setattr(svc, "_get_ths_board_code_map", AsyncMock(return_value={"半导体": "881121"}))
+
+    class FakeResp:
+        status_code = 200
+        text = (
+            'quotebridge_v4_time_bk_881121_last({"bk_881121":{"pre":"100.0","date":"'
+            + today_compact
+            + '","data":"0930,101.0,1000000,101.0,5000;0931,102.5,2000000,101.8,8000"}})'
+        )
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            return FakeResp()
+
+    monkeypatch.setattr(svc.httpx, "AsyncClient", FakeClient)
+    ths_rows = await svc._fetch_ths_sector_intraday("半导体")
+    assert len(ths_rows) == 2
+    assert ths_rows[0]["date"] == today_iso and ths_rows[1]["pct"] == 2.5
+
+    sparse_snap = [{"date": today_iso, "time": "09:31", "close": 102.0}]
+    picked, src = svc._select_intraday([], [], sparse_snap, ths_rows)
+    assert src == "同花顺分时" and len(picked) == 2
+
+
+@pytest.mark.asyncio
+async def test_scheduler_sector_snapshot_covers_industry_and_relaxes_threshold(monkeypatch):
+    from core import scheduler
+    from stock_ai_system import eastmoney_api
+
+    saved = []
+
+    class FakeDB:
+        async def save_sector_fund_flow_snapshot(self, t, rows):
+            saved.append((t, rows))
+
+    monkeypatch.setattr(scheduler, "_is_sector_snapshot_window", lambda now=None: True)
+    monkeypatch.setattr(
+        eastmoney_api,
+        "fetch_concept_board_snapshot",
+        AsyncMock(return_value={
+            "total": 10,
+            "items": [
+                {"sectorCode": f"BK000{i}", "sectorName": f"板块{i}", "changePct": 1.0, "boardIndex": 100.0, "turnover": 1e9}
+                for i in range(9)
+            ],
+        }),
+    )
+    monkeypatch.setattr("stock_ai_system.db_manager_async.get_async_db", lambda: FakeDB())
+    await scheduler._job_sector_fund_flow_intraday(force=True)
+    assert len(saved) == 1 and len(saved[0][1]) == 9
+
+
+def test_today_daily_bar_synthesis_and_weekly_aggregation(monkeypatch):
+    monkeypatch.setattr(svc, "_session_date", lambda val: date.fromisoformat(str(val)[:10]))
+    intraday = [
+        {"date": "2026-12-18", "time": "09:30", "open": 100.0, "close": 101.0, "high": 102.0, "low": 99.0, "volume": 1000.0, "amount": 1.0e8},
+        {"date": "2026-12-18", "time": "09:31", "open": 101.0, "close": 104.0, "high": 105.0, "low": 100.5, "volume": 1500.0, "amount": 1.5e8},
+    ]
+    today_bar = svc._build_today_daily_bar_from_intraday(intraday)
+    assert today_bar == {
+        "date": "2026-12-18",
+        "open": 100.0,
+        "close": 104.0,
+        "high": 105.0,
+        "low": 99.0,
+        "volume": 2500.0,
+        "amount": 2.5e8,
+    }
+    archived = [
+        {"date": "2026-12-14", "open": 95.0, "close": 98.0, "high": 99.0, "low": 94.0, "volume": 2000.0, "amount": 2.0e8},
+    ]
+    merged = svc._merge_daily_bar(archived, today_bar, limit=60)
+    assert len(merged) == 2 and merged[-1]["date"] == "2026-12-18"
+    weekly = svc._aggregate_weekly_bars(merged)
+    assert len(weekly) == 1
+    assert weekly[0]["open"] == 95.0 and weekly[0]["close"] == 104.0
+    assert weekly[0]["high"] == 105.0 and weekly[0]["low"] == 94.0
+    assert weekly[0]["amount"] == 4.5e8
+
+
+@pytest.mark.asyncio
+async def test_ths_sector_kline_and_three_tier_fallback(monkeypatch):
+    monkeypatch.setattr(svc, "_session_date", lambda val: date.fromisoformat(str(val)[:10]))
+    monkeypatch.setattr(svc, "_get_ths_board_code_map", AsyncMock(return_value={"半导体": "881121"}))
+
+    class FakeResp:
+        def __init__(self, text):
+            self.status_code = 200
+            self.text = text
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            if "today.js" in url:
+                return FakeResp('quotebridge_v4_line_bk_881121_01_today({"bk_881121":{"1":"20261218","7":"105.0","8":"108.0","9":"104.0","11":"107.0","13":5000,"19":"500000000"}})')
+            return FakeResp('quotebridge_v4_line_bk_881121_01_2026({"data":"20261214,98.0,101.0,97.0,100.0,3000,300000000,,,,0;20261217,100.0,106.0,99.0,105.0,4000,400000000,,,,0;"})')
+
+    monkeypatch.setattr(svc.httpx, "AsyncClient", FakeClient)
+    ths_res = await svc._fetch_ths_sector_kline("半导体", range_days=60)
+    assert len(ths_res["daily"]) == 3 and ths_res["daily"][-1]["close"] == 107.0
+    assert ths_res["daily"][-1]["amount"] == 500000000.0
+    assert len(ths_res["weekly"]) == 1 and ths_res["weekly"][0]["amount"] == 1200000000.0
+
+    # Verify get_sector_detail uses Level 3 THS OHLCV when push2his & DB archive are empty
+    row = {"sector_code": "BK9001", "sector_name": "半导体", "change_pct": 1.8, "anomaly_score": 3.0, "anomaly_level": "一般", "score_breakdown": []}
+    svc._sector_kline_cache.clear()
+    for key, val in {
+        "_build_sector_rows": ([row], False),
+        "_fetch_sector_quotes_payload": {"intraday": [{"date": "2026-12-18", "time": "11:30", "open": 100.0, "close": 101.0, "high": 102.0, "low": 99.0, "amount": 1.0e8}], "daily": [], "weekly": []},
+        "_fetch_sector_archive": [],
+        "_fetch_archived_intraday": None,
+        "_fetch_timeseries_intraday": [],
+        "_fetch_sector_news": [],
+        "_compute_related_sectors": [],
+    }.items():
+        monkeypatch.setattr(svc, key, AsyncMock(return_value=val))
+    monkeypatch.setattr(svc, "_fetch_archived_board_kline", AsyncMock(return_value=[]))
+    monkeypatch.setattr(svc.eastmoney_api, "fetch_board_constituent_stocks", AsyncMock(return_value={"items": [], "total": 0}))
+
+    detail = await svc.get_sector_detail("BK9001")
+    assert detail["quotes"]["sources"]["daily"] == "同花顺K线"
+    assert detail["quotes"]["sources"]["weekly"] == "同花顺K线"
+    assert len(detail["quotes"]["daily"]) == 3 and detail["quotes"]["daily"][0]["open"] == 98.0
+    assert len(detail["quotes"]["weekly"]) == 1 and detail["quotes"]["weekly"][0]["amount"] == 1200000000.0
+
+
+@pytest.mark.asyncio
+async def test_ths_detached_warmup_file_cache_and_alias_resolution(monkeypatch, tmp_path):
+    map_file = tmp_path / "ths_map.json"
+    monkeypatch.setattr(svc, "_THS_BOARD_MAP_FILE", str(map_file))
+    monkeypatch.setattr(svc, "_ths_board_code_cache", {"ts": 0.0, "fail_ts": 0.0, "map": {}})
+    monkeypatch.setattr(svc, "_ths_board_map_task", None)
+
+    def slow_sync_loader():
+        import time as _t
+        _t.sleep(0.08)
+        return {
+            "共封装光学(CPO)": "309080",
+            "海南自贸区": "300001",
+            "机器人概念": "301234",
+        }
+
+    monkeypatch.setattr(svc, "_load_ths_board_map_sync", slow_sync_loader)
+
+    # First call times out at 0.01s, but background task must NOT be cancelled
+    res1 = await svc._get_ths_board_code_map(wait_seconds=0.01)
+    assert res1 == {}
+    assert svc._ths_board_map_task is not None
+
+    await svc._ths_board_map_task
+    assert map_file.exists()
+
+    # Clear memory cache and verify instant 0ms reload from disk without touching slow_sync_loader
+    monkeypatch.setattr(svc, "_ths_board_code_cache", {"ts": 0.0, "fail_ts": 0.0, "map": {}})
+    monkeypatch.setattr(svc, "_load_ths_board_map_sync", lambda: (_ for _ in ()).throw(AssertionError("should load from disk")))
+    res2 = await svc._get_ths_board_code_map(wait_seconds=0.01)
+    assert svc._resolve_ths_board_code("光通信模块", res2) == "309080"
+    assert svc._resolve_ths_board_code("海南板块", res2) == "300001"
+    assert svc._resolve_ths_board_code("机器人概念", res2) == "301234"
+
+
+@pytest.mark.asyncio
+async def test_refresh_sector_kline_archive_batch_aborts_on_throttle(monkeypatch):
+    calls = []
+
+    async def fake_em_get(url, params, timeout=3.5):
+        calls.append(params.get("secid"))
+        return {}
+
+    monkeypatch.setattr(svc, "_em_fast_get", fake_em_get)
+    res = await svc.refresh_sector_kline_archive_batch(max_boards=10)
+    assert res == {"status": "throttled", "saved": 0}
+    assert calls == ["90.BK0815"]
+
+
+@pytest.mark.asyncio
+async def test_resolve_ths_inner_code_extracts_clid_and_caches(monkeypatch):
+    monkeypatch.setattr(svc, "_ths_inner_code_cache", {})
+    assert await svc._resolve_ths_inner_code("881121") == "881121"
+
+    class FakeResp:
+        status_code = 200
+        text = '<form><input type="hidden" id="clid" value="885517" /></form>'
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            return FakeResp()
+
+    monkeypatch.setattr(svc.httpx, "AsyncClient", FakeClient)
+    assert await svc._resolve_ths_inner_code("300816") == "885517"
+    # Second call hits memory cache directly
+    monkeypatch.setattr(svc.httpx, "AsyncClient", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("should hit cache")))
+    assert await svc._resolve_ths_inner_code("300816") == "885517"
+
+
+@pytest.mark.asyncio
+async def test_fetch_concept_board_snapshot_scope_with_sector_monitor(monkeypatch):
+    from stock_ai_system import eastmoney_api
+
+    seen_fs = []
+
+    class FakeResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"rc": 0, "data": {"total": 1, "diff": []}}
+
+    class FakeClient:
+        async def get(self, url, params=None, timeout=None):
+            seen_fs.append((True, params.get("fs")))
+            return FakeResp()
+
+    async def fake_shared_client():
+        return FakeClient()
+
+    async def fake_api_get(url, params, timeout=15):
+        seen_fs.append((False, params.get("fs")))
+        return {"rc": 0, "data": {"total": 1, "diff": []}}
+
+    monkeypatch.setattr(eastmoney_api, "_get_shared_client", fake_shared_client)
+    monkeypatch.setattr(eastmoney_api, "_api_get", fake_api_get)
+
+    await eastmoney_api.fetch_concept_board_snapshot(sector_monitor=True)
+    await eastmoney_api.fetch_concept_board_snapshot(sector_monitor=False)
+
+    assert seen_fs[0] == (True, "m:90+t:1+f:!50,m:90+t:2+f:!50,m:90+t:3+f:!50")
+    assert seen_fs[1] == (False, "m:90+t:3+f:!50")
+
+
+@pytest.mark.asyncio
+async def test_fetch_em_board_fund_flow_daily_parses_and_backs_off(monkeypatch):
+    monkeypatch.setattr(svc, "_sector_fund_flow_cache", svc.OrderedDict())
+    monkeypatch.setattr(svc, "_board_kline_persist_ts", {})
+    calls = []
+
+    async def fake_fast_get(url, params, timeout=2.6):
+        calls.append(params.get("secid"))
+        if params.get("secid") == "90.BK0176":
+            return {
+                "rc": 0,
+                "data": {
+                    "klines": [
+                        "2026-12-16,120000000.0,0,0,0,0,0,0,0,0,0,780.0,1.25,0,0",
+                        "2026-12-17,-50000000.0,0,0,0,0,0,0,0,0,0,775.0,-0.64,0,0",
+                    ]
+                },
+            }
+        return {"rc": 0, "data": {"klines": []}}
+
+    monkeypatch.setattr(svc, "_em_fast_get", fake_fast_get)
+    monkeypatch.setattr(svc, "_session_date", lambda v: date.fromisoformat(str(v)[:10]) if str(v).startswith("2026-") else None)
+    monkeypatch.setattr(svc, "_schedule_persist_board_fund_flow", lambda *a, **kw: None)
+
+    rows = await svc._fetch_em_board_fund_flow_daily("BK0176", "海南板块")
+    assert rows == [
+        {"date": "2026-12-16", "change_pct": 1.25, "main_net_flow": 12000.0},
+        {"date": "2026-12-17", "change_pct": -0.64, "main_net_flow": -5000.0},
+    ]
+    # Cached hit skips network
+    rows_cached = await svc._fetch_em_board_fund_flow_daily("BK0176", "海南板块")
+    assert rows_cached == rows
+    assert calls == ["90.BK0176"]
+
+    # Confirmed empty rc=0 enters backoff and skips repeat call
+    assert await svc._fetch_em_board_fund_flow_daily("BK1036", "半导体") == []
+    assert await svc._fetch_em_board_fund_flow_daily("BK1036", "半导体") == []
+    assert calls == ["90.BK0176", "90.BK1036"]
+
+
+def test_merge_fund_flow_series_and_timeseries_parser(monkeypatch):
+    monkeypatch.setattr(svc, "_session_date", lambda v: date.fromisoformat(str(v)[:10]) if str(v).startswith("2026-") else None)
+
+    raw_rows = [
+        ("2026-12-16", [{"sectorCode": "BK0176", "changePct": 1.2, "mainNetFlow": 3.5, "turnover": 1.2e10}]),
+        ("2026-12-17", [{"sectorCode": "BK0176", "changePct": 2.1, "mainNetFlow": -1.25, "turnover": 1.5e10}]),
+    ]
+    flows_map, turnovers_map = svc._parse_timeseries_daily_rows(raw_rows)
+    assert flows_map["BK0176"] == [
+        {"date": "2026-12-16", "change_pct": 1.2, "main_net_flow": 35000.0},
+        {"date": "2026-12-17", "change_pct": 2.1, "main_net_flow": -12500.0},
+    ]
+    assert turnovers_map["BK0176"] == (1.5e10, 1.35e10)
+
+    merged = svc._merge_fund_flow_series(
+        flows_map["BK0176"],
+        [{"date": "2026-12-17", "change_pct": 2.2, "main_net_flow": -12000.0}],
+        today_point={"date": "2026-12-18", "change_pct": 5.35, "main_net_flow": 76475.84},
+        limit=20,
+    )
+    assert merged == [
+        {"date": "2026-12-16", "change_pct": 1.2, "main_net_flow": 35000.0},
+        {"date": "2026-12-17", "change_pct": 2.2, "main_net_flow": -12000.0},
+        {"date": "2026-12-18", "change_pct": 5.35, "main_net_flow": 76475.84},
+    ]

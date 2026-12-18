@@ -775,6 +775,80 @@ async def get_eastmoney_stock_event_sample() -> Dict[str, Any]:
     return empty
 
 
+async def get_stock_intraday_anomaly_summary(
+    code: str,
+    timeout_seconds: float = 1.5,
+) -> Dict[str, Any]:
+    """获取单只个股当日盘口实时异动摘要（复用内存缓存，带短超时保护）。"""
+    clean_code = str(code or "").strip()
+    now = datetime.now(SH_TZ)
+    session_date = now.date().isoformat()
+    if not is_a_share_session(now.date()) or (now.hour, now.minute) < (9, 25):
+        return {"status": "outside_session", "count": 0, "events": []}
+
+    def _collect_snapshot_event() -> Optional[Dict[str, Any]]:
+        snap = _stock_event_snapshot
+        if not isinstance(snap, dict) or snap.get("session_date") != session_date:
+            return None
+        for item in snap.get("events") or []:
+            if str(item.get("code") or "").strip() == clean_code:
+                return item
+        return None
+
+    events: List[Dict[str, Any]] = []
+    timed_out_or_failed = False
+    try:
+        events = await asyncio.wait_for(
+            _fetch_em_stock_changes(ttl_seconds=20),
+            timeout=timeout_seconds,
+        )
+    except Exception:
+        timed_out_or_failed = True
+
+    matched: List[Dict[str, Any]] = [
+        item for item in (events or [])
+        if str(item.get("code") or "").strip() == clean_code
+    ]
+    snap_item = _collect_snapshot_event()
+    if snap_item:
+        snap_key = (str(snap_item.get("time") or ""), int(snap_item.get("typeCode") or 0))
+        existing_keys = {
+            (str(e.get("time") or ""), int(e.get("typeCode") or 0))
+            for e in matched
+        }
+        if snap_key not in existing_keys:
+            matched.append(snap_item)
+
+    if matched:
+        matched.sort(key=lambda x: int(x.get("rawTm") or 0), reverse=True)
+        deduped: List[Dict[str, Any]] = []
+        seen_keys = set()
+        for item in matched:
+            key = (str(item.get("time") or ""), int(item.get("typeCode") or 0))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            deduped.append(item)
+        return {
+            "status": "available",
+            "count": len(deduped),
+            "events": [
+                {
+                    "time": str(e.get("time") or ""),
+                    "type": str(e.get("anomalyType") or "盘中异动"),
+                    "direction": int(e.get("direction") or 1),
+                    "changePct": e.get("changePct"),
+                }
+                for e in deduped[:3]
+            ],
+        }
+
+    slot = _changes_cache.get(EM_CHANGE_TYPES) or {}
+    if timed_out_or_failed or (slot.get("degraded") and not events):
+        return {"status": "unavailable", "count": 0, "events": []}
+    return {"status": "none", "count": 0, "events": []}
+
+
 def _match_overview_filters(
     evt: Dict[str, Any],
     market: str,

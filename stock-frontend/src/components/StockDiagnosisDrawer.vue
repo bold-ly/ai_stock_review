@@ -118,9 +118,58 @@
           </el-tag>
           <span v-if="!detail.concepts?.length" class="empty-hint">暂无关联概念标签</span>
         </div>
-        <div v-if="detail.anomaly" class="anomaly-box" :class="`level-${detail.anomaly.level}`">
-          <div class="anomaly-title">{{ detail.anomaly.title }}</div>
+        <div v-if="detail.anomaly" class="anomaly-box" :class="`level-${detail.anomaly.level || 'safe'}`">
+          <!-- 第 1 层：监管定级结论 + 跳转入口 -->
+          <div class="anomaly-head">
+            <div class="anomaly-title-wrap">
+              <span class="anomaly-level-badge">{{ anomalyBadgeText }}</span>
+              <span class="anomaly-title">{{ detail.anomaly.title }}</span>
+            </div>
+            <div class="anomaly-nav-links">
+              <button type="button" class="anomaly-nav-btn" @click="navigateToAnomaly('monitor')">
+                严重异动监控 ↗
+              </button>
+              <button type="button" class="anomaly-nav-btn" @click="navigateToAnomaly('workbench')">
+                实时异动追踪 ↗
+              </button>
+            </div>
+          </div>
           <div class="anomaly-desc">{{ detail.anomaly.desc }}</div>
+
+          <!-- 第 2 层：量化指标胶囊条（仅展示命中的真实指标） -->
+          <div v-if="anomalyPills.length" class="anomaly-metrics-row">
+            <span v-for="pill in anomalyPills" :key="pill.label" class="anomaly-pill">
+              <span class="pill-k">{{ pill.label }}</span>
+              <span class="pill-v">{{ pill.value }}</span>
+            </span>
+          </div>
+
+          <!-- 第 3 层：今日盘口异动摘要 -->
+          <div class="anomaly-intraday-row">
+            <span class="intraday-label">今日盘口异动</span>
+            <template v-if="detail.anomaly.intraday?.status === 'available' && detail.anomaly.intraday.events?.length">
+              <div class="intraday-events">
+                <span
+                  v-for="(evt, idx) in detail.anomaly.intraday.events"
+                  :key="`${evt.time}-${evt.type}-${idx}`"
+                  class="intraday-chip"
+                  :class="evt.direction < 0 ? 'is-fall' : 'is-rise'"
+                >
+                  {{ evt.time }} {{ evt.type }}
+                </span>
+                <span class="intraday-count">共 {{ detail.anomaly.intraday.count }} 次</span>
+              </div>
+            </template>
+            <span v-else-if="detail.anomaly.intraday?.status === 'outside_session'" class="intraday-muted">
+              当前非盘中交易时段
+            </span>
+            <span v-else-if="detail.anomaly.intraday?.status === 'unavailable'" class="intraday-muted">
+              实时异动通道暂不可用
+            </span>
+            <span v-else class="intraday-muted">
+              暂未捕捉到盘口异动信号
+            </span>
+          </div>
         </div>
       </div>
 
@@ -191,6 +240,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
 import * as echarts from 'echarts'
@@ -211,6 +261,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'watchlist-changed'])
+const router = useRouter()
 
 const drawerVisible = computed({
   get: () => props.modelValue,
@@ -271,6 +322,49 @@ const changeClass = computed(() => {
   if (v < 0) return 'val-fall'
   return ''
 })
+
+const anomalyBadgeText = computed(() => {
+  const lv = detail.value?.anomaly?.level
+  if (lv === 'danger') return '高危'
+  if (lv === 'warn') return '预警'
+  return '正常'
+})
+
+const anomalyPills = computed(() => {
+  const m = detail.value?.anomaly?.metrics || {}
+  const pills = []
+  if (m.deviation10d !== undefined && m.deviation10d !== null) {
+    const n = Number(m.deviation10d)
+    pills.push({ label: '10日偏离', value: `${n >= 0 ? '+' : ''}${n.toFixed(2)}%` })
+  }
+  if (m.distanceToRedline !== undefined && m.distanceToRedline !== null) {
+    const n = Number(m.distanceToRedline)
+    const bm = m.benchmarkName ? ` (${m.benchmarkName})` : ''
+    pills.push({ label: '距红线', value: `${n >= 0 ? '+' : ''}${n.toFixed(2)}%${bm}` })
+  }
+  if (m.rangeDeviation !== undefined && m.rangeDeviation !== null) {
+    const n = Number(m.rangeDeviation)
+    const prefix = m.window ? `${m.window} ` : ''
+    pills.push({ label: '区间偏离', value: `${prefix}${n >= 0 ? '+' : ''}${n.toFixed(2)}%` })
+  }
+  if (m.monitorPeriod) {
+    pills.push({ label: '监控期', value: m.monitorPeriod })
+  }
+  if (m.abnormalCount10d !== undefined && m.abnormalCount10d !== null && Number(m.abnormalCount10d) > 0) {
+    pills.push({ label: '10日异动', value: `${m.abnormalCount10d} 次` })
+  }
+  return pills
+})
+
+function navigateToAnomaly(target) {
+  const code = detail.value?.code || props.stockCode
+  drawerVisible.value = false
+  if (target === 'workbench') {
+    router.push({ path: '/anomaly-workbench', query: code ? { code } : undefined })
+    return
+  }
+  router.push({ path: '/anomaly-monitor' })
+}
 
 function formatPct(val) {
   if (val === undefined || val === null) return '--'
@@ -656,25 +750,144 @@ watch(
   gap: 6px;
 }
 .anomaly-box {
-  padding: 10px 12px;
+  padding: 12px;
   border-radius: 8px;
   font-size: 12px;
   line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--el-border-color-lighter);
 }
 .anomaly-box.level-safe {
-  background: rgba(16, 185, 129, 0.1);
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+.anomaly-box.level-safe .anomaly-level-badge,
+.anomaly-box.level-safe .anomaly-title {
   color: #10b981;
 }
 .anomaly-box.level-warn {
-  background: rgba(245, 158, 11, 0.1);
+  background: rgba(245, 158, 11, 0.09);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+.anomaly-box.level-warn .anomaly-level-badge,
+.anomaly-box.level-warn .anomaly-title {
   color: #f59e0b;
 }
 .anomaly-box.level-danger {
-  background: rgba(239, 68, 68, 0.12);
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.32);
+}
+.anomaly-box.level-danger .anomaly-level-badge,
+.anomaly-box.level-danger .anomaly-title {
   color: #ef4444;
 }
+.anomaly-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.anomaly-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.anomaly-level-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  line-height: 1.4;
+}
 .anomaly-title {
+  font-size: 13px;
   font-weight: 600;
+}
+.anomaly-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.anomaly-nav-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--el-color-primary);
+}
+.anomaly-nav-btn:hover {
+  text-decoration: underline;
+}
+.anomaly-desc {
+  color: var(--el-text-color-regular);
+}
+.anomaly-metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.anomaly-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  font-size: 11px;
+}
+.pill-k {
+  color: var(--el-text-color-secondary);
+}
+.pill-v {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.anomaly-intraday-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+.intraday-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
+}
+.intraday-events {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.intraday-chip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+}
+.intraday-chip.is-rise {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.25);
+}
+.intraday-chip.is-fall {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.25);
+}
+.intraday-count,
+.intraday-muted {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 .ai-box {
   background: var(--el-fill-color-light);

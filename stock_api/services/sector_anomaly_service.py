@@ -14,6 +14,7 @@ from collections import OrderedDict
 import json
 import logging
 import math
+import os
 import re
 import time
 from datetime import date, datetime, time as clock_time, timedelta
@@ -65,10 +66,33 @@ _sector_rows_cache: Dict[str, Any] = {"ts": 0.0, "rows": [], "degraded": False}
 _sector_rows_task: Optional[asyncio.Task] = None
 _timeseries_intraday_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "today": "", "date": "", "snapshots": []}
 _timeseries_intraday_lock: Optional[asyncio.Lock] = None
+_timeseries_daily_archive_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "today": "", "flows": {}, "turnovers": {}}
+_timeseries_daily_archive_lock: Optional[asyncio.Lock] = None
 _ai_review_guard = asyncio.Semaphore(2)
 _ai_review_inflight: Dict[str, asyncio.Task] = {}
 _sector_kline_cache: "OrderedDict[Tuple[str, int], Dict[str, Any]]" = OrderedDict()
 _SECTOR_KLINE_CACHE_MAX = 256
+_sector_fund_flow_cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_SECTOR_FUND_FLOW_CACHE_MAX = 512
+_sector_intraday_cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_SECTOR_INTRADAY_CACHE_MAX = 256
+_board_intraday_persist_ts: Dict[str, float] = {}
+_board_kline_persist_ts: Dict[Tuple[str, str], float] = {}
+_ths_board_code_cache: Dict[str, Any] = {"ts": 0.0, "fail_ts": 0.0, "map": {}}
+_ths_board_code_lock: Optional[asyncio.Lock] = None
+_ths_board_map_task: Optional[asyncio.Task] = None
+_THS_BOARD_MAP_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "cache",
+    "ths_board_code_map.json",
+)
+_THS_SECTOR_ALIASES: Dict[str, str] = {
+    "光通信模块": "共封装光学(CPO)",
+    "CPO概念": "共封装光学(CPO)",
+    "海南板块": "海南自贸区",
+    "算力概念": "东数西算(算力)",
+    "东数西算": "东数西算(算力)",
+}
 DETAIL_BUDGET = 4.8
 
 _sector_ai_cache: Dict[str, Dict[str, Any]] = {}
@@ -86,6 +110,13 @@ def _get_timeseries_lock() -> asyncio.Lock:
     if _timeseries_intraday_lock is None:
         _timeseries_intraday_lock = asyncio.Lock()
     return _timeseries_intraday_lock
+
+
+def _get_timeseries_daily_lock() -> asyncio.Lock:
+    global _timeseries_daily_archive_lock
+    if _timeseries_daily_archive_lock is None:
+        _timeseries_daily_archive_lock = asyncio.Lock()
+    return _timeseries_daily_archive_lock
 
 
 def validate_sector_code(raw_code: str) -> str:
@@ -344,6 +375,13 @@ async def _load_prev_board_turnovers() -> Dict[str, Tuple[float, Optional[float]
             prev = vals[0]
             avg5 = sum(vals[:5]) / len(vals[:5]) if vals[:5] else None
             result[sname] = (prev, avg5)
+        try:
+            _, ts_turnovers = await _load_timeseries_daily_archive(limit_days=20)
+            for code, t_tuple in ts_turnovers.items():
+                if code not in result:
+                    result[code] = t_tuple
+        except Exception:
+            pass
         return result
     except Exception as exc:
         logger.warning("读取 concept_board_daily 历史成交额失败: %s", exc)
@@ -731,6 +769,587 @@ def _write_sector_kline_cache(sector_code: str, range_days: int, today_str: str,
         _sector_kline_cache.popitem(last=False)
 
 
+def _get_intraday_cache_ttl() -> float:
+    return 25.0 if _format_trade_header()["tradingStatus"] == "交易中" else 3600.0
+
+
+def _read_sector_intraday_cache(sector_code: str, today_str: str) -> Tuple[Optional[Dict[str, Any]], bool]:
+    entry = _sector_intraday_cache.get(sector_code)
+    if not entry:
+        return None, False
+    _sector_intraday_cache.move_to_end(sector_code)
+    is_fresh = entry.get("date") == today_str and (time.monotonic() - entry.get("ts", 0.0)) < _get_intraday_cache_ttl()
+    return entry, is_fresh
+
+
+def _write_sector_intraday_cache(sector_code: str, today_str: str, rows: List[dict]) -> None:
+    _sector_intraday_cache[sector_code] = {
+        "ts": time.monotonic(),
+        "date": today_str,
+        "rows": rows,
+    }
+    _sector_intraday_cache.move_to_end(sector_code)
+    while len(_sector_intraday_cache) > _SECTOR_INTRADAY_CACHE_MAX:
+        _sector_intraday_cache.popitem(last=False)
+
+
+def _schedule_persist_intraday(sector_code: str, sector_name: str, rows: List[dict]) -> None:
+    """将成功拉取的东财分钟 OHLC 分时异步落库，供限流/断连时回退。"""
+    if not rows or len(rows) < 2:
+        return
+    latest_day = str(rows[-1].get("date") or "")[:10]
+    day_obj = _session_date(latest_day)
+    if day_obj is None:
+        return
+    now_m = time.monotonic()
+    last_m = _board_intraday_persist_ts.get(sector_code, 0.0)
+    if now_m - last_m < 60.0:
+        return
+    try:
+        db = get_async_db()
+    except Exception:
+        return
+    if not hasattr(db, "save_board_intraday_cache"):
+        return
+    _board_intraday_persist_ts[sector_code] = now_m
+
+    async def _persist():
+        try:
+            await db.save_board_intraday_cache(day_obj, sector_code, sector_name or sector_code, "kline", rows)
+        except Exception as exc:
+            logger.debug("异步归档板块分时失败(%s): %s", sector_code, type(exc).__name__)
+
+    try:
+        asyncio.create_task(_persist())
+    except RuntimeError:
+        pass
+
+
+def _schedule_persist_board_kline(
+    sector_code: str,
+    sector_name: str,
+    data_type: str,
+    bars: List[dict],
+) -> None:
+    """将成功拉取的东财完整日K/周K OHLCV 异步持久化至 board_intraday_cache，防限流和重启丢失。"""
+    if not bars or len(bars) < 2 or data_type not in ("daily_kline", "weekly_kline"):
+        return
+    latest_day = str(bars[-1].get("date") or "")[:10]
+    day_obj = _session_date(latest_day)
+    if day_obj is None:
+        return
+    key = (sector_code, data_type)
+    now_m = time.monotonic()
+    if now_m - _board_kline_persist_ts.get(key, 0.0) < 300.0:
+        return
+    try:
+        db = get_async_db()
+    except Exception:
+        return
+    if not hasattr(db, "save_board_intraday_cache"):
+        return
+    _board_kline_persist_ts[key] = now_m
+
+    async def _persist():
+        try:
+            await db.save_board_intraday_cache(day_obj, sector_code, sector_name or sector_code, data_type, bars)
+        except Exception as exc:
+            logger.debug("异步归档板块 %s 失败(%s): %s", data_type, sector_code, type(exc).__name__)
+
+    try:
+        asyncio.create_task(_persist())
+    except RuntimeError:
+        pass
+
+
+def _valid_ohlc_bars(raw: Any) -> List[dict]:
+    if not isinstance(raw, list):
+        return []
+    out: List[dict] = []
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        day = _session_date(row.get("date"))
+        op = _number(row.get("open"))
+        cl = _number(row.get("close"))
+        hi = _number(row.get("high"))
+        lo = _number(row.get("low"))
+        if day is None or not all(v is not None and v > 0 for v in (op, cl, hi, lo)):
+            continue
+        out.append({
+            "date": day.isoformat(),
+            "open": round(op, 4),
+            "close": round(cl, 4),
+            "high": round(hi, 4),
+            "low": round(lo, 4),
+            "volume": _number(row.get("volume")),
+            "amount": _number(row.get("amount")),
+            "turnoverRate": _number(row.get("turnoverRate")),
+        })
+    out.sort(key=lambda x: x["date"])
+    return out
+
+
+async def _fetch_archived_board_kline(sector_code: str, data_type: str) -> List[dict]:
+    """从 MySQL board_intraday_cache 读取最近归档的完整 OHLCV 日K/周K。"""
+    try:
+        pool = getattr(get_async_db(), "pool", None)
+    except Exception:
+        return []
+    if not pool:
+        return []
+    try:
+        async with pool.acquire() as conn, conn.cursor(asyncmy.cursors.DictCursor) as cur:
+            await cur.execute(
+                """SELECT data_json FROM board_intraday_cache
+                   WHERE board_code = %s AND data_type = %s
+                   ORDER BY trade_date DESC LIMIT 1""",
+                (sector_code, data_type),
+            )
+            row = await cur.fetchone()
+    except Exception as exc:
+        logger.debug("读取板块 %s 归档失败(%s): %s", data_type, sector_code, type(exc).__name__)
+        return []
+    if not row or not row.get("data_json"):
+        return []
+    raw = row["data_json"]
+    if isinstance(raw, (str, bytes)):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return []
+    return _valid_ohlc_bars(raw)
+
+
+def _valid_fund_flow_rows(raw: Any) -> List[dict]:
+    if not isinstance(raw, list):
+        return []
+    today_str = datetime.now(SH_TZ).strftime("%Y-%m-%d")
+    by_day: Dict[str, dict] = {}
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        day = _session_date(row.get("date"))
+        flow = _number(row.get("main_net_flow"))
+        if day is None or flow is None:
+            continue
+        day_str = day.isoformat()
+        if day_str > today_str:
+            continue
+        chg = _number(row.get("change_pct"))
+        by_day[day_str] = {
+            "date": day_str,
+            "change_pct": round(chg, 2) if chg is not None else None,
+            "main_net_flow": round(flow, 4),
+        }
+    return [by_day[d] for d in sorted(by_day)]
+
+
+def _merge_fund_flow_series(
+    *series_lists: List[dict],
+    today_point: Optional[dict] = None,
+    limit: int = 20,
+) -> List[dict]:
+    merged: Dict[str, dict] = {}
+    for series in series_lists:
+        for row in _valid_fund_flow_rows(series):
+            prev = merged.get(row["date"])
+            if prev is None:
+                merged[row["date"]] = dict(row)
+            else:
+                merged[row["date"]] = {
+                    "date": row["date"],
+                    "change_pct": row["change_pct"] if row["change_pct"] is not None else prev.get("change_pct"),
+                    "main_net_flow": row["main_net_flow"],
+                }
+    if today_point:
+        for row in _valid_fund_flow_rows([today_point]):
+            prev = merged.get(row["date"])
+            merged[row["date"]] = {
+                "date": row["date"],
+                "change_pct": row["change_pct"] if row["change_pct"] is not None else (prev or {}).get("change_pct"),
+                "main_net_flow": row["main_net_flow"],
+            }
+    ordered = [merged[d] for d in sorted(merged)]
+    return ordered[-limit:] if limit > 0 else ordered
+
+
+def _schedule_persist_board_fund_flow(sector_code: str, sector_name: str, rows: List[dict]) -> None:
+    if not rows:
+        return
+    latest_day = str(rows[-1].get("date") or "")[:10]
+    day_obj = _session_date(latest_day)
+    if day_obj is None:
+        return
+    key = (sector_code, "daily_fund_flow")
+    now_m = time.monotonic()
+    if now_m - _board_kline_persist_ts.get(key, 0.0) < 300.0:
+        return
+    try:
+        db = get_async_db()
+    except Exception:
+        return
+    if not hasattr(db, "save_board_intraday_cache"):
+        return
+    _board_kline_persist_ts[key] = now_m
+
+    async def _persist():
+        try:
+            await db.save_board_intraday_cache(day_obj, sector_code, sector_name or sector_code, "daily_fund_flow", rows)
+        except Exception as exc:
+            logger.debug("异步归档板块资金流失败(%s): %s", sector_code, type(exc).__name__)
+
+    try:
+        asyncio.create_task(_persist())
+    except RuntimeError:
+        pass
+
+
+async def _fetch_archived_board_fund_flow(sector_code: str) -> List[dict]:
+    """从 MySQL board_intraday_cache 读取最近归档的板块日资金流序列。"""
+    try:
+        pool = getattr(get_async_db(), "pool", None)
+    except Exception:
+        return []
+    if not pool:
+        return []
+    try:
+        async with pool.acquire() as conn, conn.cursor(asyncmy.cursors.DictCursor) as cur:
+            await cur.execute(
+                """SELECT data_json FROM board_intraday_cache
+                   WHERE board_code = %s AND data_type = 'daily_fund_flow'
+                   ORDER BY trade_date DESC LIMIT 1""",
+                (sector_code,),
+            )
+            row = await cur.fetchone()
+    except Exception as exc:
+        logger.debug("读取板块资金流归档失败(%s): %s", sector_code, type(exc).__name__)
+        return []
+    if not row or not row.get("data_json"):
+        return []
+    raw = row["data_json"]
+    if isinstance(raw, (str, bytes)):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return []
+    return _valid_fund_flow_rows(raw)
+
+
+def _read_sector_fund_flow_cache(sector_code: str, today_str: str) -> Tuple[Optional[Dict[str, Any]], bool]:
+    entry = _sector_fund_flow_cache.get(sector_code)
+    if not entry:
+        return None, False
+    _sector_fund_flow_cache.move_to_end(sector_code)
+    if entry.get("date") != today_str:
+        return None, False
+    age = time.monotonic() - entry.get("ts", 0.0)
+    if entry.get("rows"):
+        return entry, age < _get_kline_cache_ttl()
+    backoff = float(entry.get("backoff", 90.0))
+    return entry, age < backoff
+
+
+def _write_sector_fund_flow_cache(sector_code: str, today_str: str, rows: List[dict], backoff: float = 90.0) -> None:
+    _sector_fund_flow_cache[sector_code] = {
+        "ts": time.monotonic(),
+        "date": today_str,
+        "rows": rows,
+        "backoff": backoff,
+    }
+    _sector_fund_flow_cache.move_to_end(sector_code)
+    while len(_sector_fund_flow_cache) > _SECTOR_FUND_FLOW_CACHE_MAX:
+        _sector_fund_flow_cache.popitem(last=False)
+
+
+async def _fetch_em_board_fund_flow_daily(sector_code: str, sector_name: str = "", limit: int = 20) -> List[dict]:
+    """在线获取东财板块近 N 日主力资金流向（带缓存与限流/空序列退避）。"""
+    today_str = datetime.now(SH_TZ).strftime("%Y-%m-%d")
+    cached, is_fresh = _read_sector_fund_flow_cache(sector_code, today_str)
+    if cached and is_fresh:
+        return list(cached.get("rows") or [])
+
+    params = {
+        "lmt": str(max(5, int(limit))),
+        "klt": "101",
+        "secid": f"90.{sector_code}",
+        "fields1": "f1,f2,f3,f7",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63,f64,f65",
+        "ut": eastmoney_api.UT,
+    }
+    payload = await _em_fast_get(eastmoney_api.BASE_FUND_FLOW, params, timeout=2.6)
+    if not payload:
+        # 断连/限流：短退避并回退旧缓存（如有）
+        stale = list((cached or {}).get("rows") or [])
+        if stale:
+            return stale
+        _write_sector_fund_flow_cache(sector_code, today_str, [], backoff=90.0)
+        return []
+
+    klines = ((payload.get("data") or {}).get("klines")) or []
+    parsed: List[dict] = []
+    for line in klines:
+        parts = str(line or "").split(",")
+        if len(parts) < 2:
+            continue
+        day = _session_date(parts[0])
+        main_yuan = _number(parts[1])
+        if day is None or main_yuan is None:
+            continue
+        day_str = day.isoformat()
+        if day_str > today_str:
+            continue
+        chg = _number(parts[12]) if len(parts) >= 13 else None
+        parsed.append({
+            "date": day_str,
+            "change_pct": round(chg, 2) if chg is not None else None,
+            "main_net_flow": round(main_yuan / 1e4, 4),
+        })
+    valid = _valid_fund_flow_rows(parsed)
+    if valid:
+        _write_sector_fund_flow_cache(sector_code, today_str, valid)
+        _schedule_persist_board_fund_flow(sector_code, sector_name, valid)
+        return valid
+
+    _write_sector_fund_flow_cache(sector_code, today_str, [], backoff=600.0)
+    return []
+
+
+def _parse_timeseries_daily_rows(rows: List[Tuple[Any, Any]]) -> Tuple[Dict[str, List[dict]], Dict[str, Tuple[float, Optional[float]]]]:
+    flows_map: Dict[str, List[dict]] = {}
+    turnovers_raw: Dict[str, List[float]] = {}
+    for trade_day, raw_json in rows:
+        day_obj = _session_date(trade_day)
+        if day_obj is None:
+            continue
+        day_str = day_obj.isoformat()
+        items = raw_json
+        if isinstance(items, (str, bytes)):
+            try:
+                items = json.loads(items)
+            except ValueError:
+                continue
+        if not isinstance(items, list):
+            continue
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            code = str(it.get("sectorCode") or "").strip()
+            if not code:
+                continue
+            flow_yi = _number(it.get("mainNetFlow"))
+            if flow_yi is not None:
+                chg = _number(it.get("changePct"))
+                flows_map.setdefault(code, []).append({
+                    "date": day_str,
+                    "change_pct": round(chg, 2) if chg is not None else None,
+                    "main_net_flow": round(flow_yi * 1e4, 4),
+                })
+            amt = _number(it.get("turnover"))
+            if amt is not None and amt > 0:
+                turnovers_raw.setdefault(code, []).append(amt)
+    turnovers_map: Dict[str, Tuple[float, Optional[float]]] = {}
+    for code, vals in turnovers_raw.items():
+        prev = vals[-1]
+        recent5 = vals[-5:]
+        avg5 = sum(recent5) / len(recent5) if recent5 else None
+        turnovers_map[code] = (prev, avg5)
+    return flows_map, turnovers_map
+
+
+def _query_timeseries_snapshots_sync(db_config: dict, today_dt: date, limit_days: int) -> List[Tuple[Any, Any]]:
+    import pymysql
+
+    conn = pymysql.connect(
+        host=db_config["host"],
+        port=db_config["port"],
+        user=db_config["user"],
+        password=db_config["password"],
+        database=db_config["database"],
+        charset="utf8mb4",
+        cursorclass=pymysql.cursors.Cursor,
+        connect_timeout=4,
+        read_timeout=10,
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT trade_date, MAX(snapshot_time) AS max_time
+                   FROM sector_fund_flow_timeseries
+                   WHERE trade_date < %s
+                   GROUP BY trade_date
+                   ORDER BY trade_date DESC
+                   LIMIT %s""",
+                (today_dt, limit_days + 5),
+            )
+            pairs = [(r[0], r[1]) for r in (cur.fetchall() or []) if _session_date(r[0]) is not None]
+        rows: List[Tuple[Any, Any]] = []
+        with conn.cursor() as cur:
+            for d, t in reversed(pairs[:limit_days]):
+                cur.execute(
+                    "SELECT data_json FROM sector_fund_flow_timeseries WHERE trade_date = %s AND snapshot_time = %s LIMIT 1",
+                    (d, t),
+                )
+                hit = cur.fetchone()
+                if hit and hit[0]:
+                    rows.append((d, hit[0]))
+        return rows
+    finally:
+        conn.close()
+
+
+async def _load_timeseries_daily_archive(limit_days: int = 20) -> Tuple[Dict[str, List[dict]], Dict[str, Tuple[float, Optional[float]]]]:
+    """读取近 N 日全市场板块尾盘快照，按板块汇总日资金流向与前日/5日成交额基准。"""
+    now_dt = datetime.now(SH_TZ)
+    today_dt = now_dt.date()
+    today_str = today_dt.isoformat()
+    ttl = 300.0 if _format_trade_header()["tradingStatus"] == "交易中" else 1800.0
+    now_m = time.monotonic()
+
+    if _timeseries_daily_archive_cache["today"] == today_str and _timeseries_daily_archive_cache["flows"] and (now_m - _timeseries_daily_archive_cache["ts"]) < ttl:
+        return _timeseries_daily_archive_cache["flows"], _timeseries_daily_archive_cache["turnovers"]
+    if _timeseries_daily_archive_cache["today"] == today_str and _timeseries_daily_archive_cache["fail_ts"] and (now_m - _timeseries_daily_archive_cache["fail_ts"]) < 30.0:
+        return _timeseries_daily_archive_cache["flows"], _timeseries_daily_archive_cache["turnovers"]
+
+    try:
+        db = get_async_db()
+    except Exception:
+        return {}, {}
+
+    lock = _get_timeseries_daily_lock()
+    async with lock:
+        now_m = time.monotonic()
+        if _timeseries_daily_archive_cache["today"] == today_str and _timeseries_daily_archive_cache["flows"] and (now_m - _timeseries_daily_archive_cache["ts"]) < ttl:
+            return _timeseries_daily_archive_cache["flows"], _timeseries_daily_archive_cache["turnovers"]
+        if _timeseries_daily_archive_cache["today"] == today_str and _timeseries_daily_archive_cache["fail_ts"] and (now_m - _timeseries_daily_archive_cache["fail_ts"]) < 30.0:
+            return _timeseries_daily_archive_cache["flows"], _timeseries_daily_archive_cache["turnovers"]
+
+        rows: List[Tuple[Any, Any]] = []
+        try:
+            db_cfg = getattr(db, "config", None)
+            if isinstance(db_cfg, dict) and all(k in db_cfg for k in ("host", "port", "user", "password", "database")):
+                rows = await asyncio.to_thread(_query_timeseries_snapshots_sync, db_cfg, today_dt, limit_days)
+            else:
+                pool = getattr(db, "pool", None)
+                if pool:
+                    async with pool.acquire() as conn, conn.cursor() as cur:
+                        await cur.execute(
+                            """SELECT trade_date, MAX(snapshot_time) AS max_time
+                               FROM sector_fund_flow_timeseries
+                               WHERE trade_date < %s
+                               GROUP BY trade_date
+                               ORDER BY trade_date DESC
+                               LIMIT %s""",
+                            (today_dt, limit_days + 5),
+                        )
+                        pairs = [(r[0], r[1]) for r in (await cur.fetchall() or []) if _session_date(r[0]) is not None]
+                        for d, t in reversed(pairs[:limit_days]):
+                            await cur.execute(
+                                "SELECT data_json FROM sector_fund_flow_timeseries WHERE trade_date = %s AND snapshot_time = %s LIMIT 1",
+                                (d, t),
+                            )
+                            hit = await cur.fetchone()
+                            if hit and hit[0]:
+                                rows.append((d, hit[0]))
+            flows_map, turnovers_map = _parse_timeseries_daily_rows(rows)
+            _timeseries_daily_archive_cache.update(
+                ts=time.monotonic(),
+                fail_ts=0.0,
+                today=today_str,
+                flows=flows_map,
+                turnovers=turnovers_map,
+            )
+            return flows_map, turnovers_map
+        except Exception as exc:
+            logger.info("读取全市场板块日终快照失败: %s", type(exc).__name__)
+            _timeseries_daily_archive_cache.update(fail_ts=time.monotonic(), today=today_str)
+            return _timeseries_daily_archive_cache["flows"], _timeseries_daily_archive_cache["turnovers"]
+
+
+async def _load_timeseries_daily_flows(sector_code: str, limit_days: int = 20) -> List[dict]:
+    flows_map, _ = await _load_timeseries_daily_archive(limit_days=limit_days)
+    return list(flows_map.get(sector_code) or [])
+
+
+def _build_today_daily_bar_from_intraday(intraday_rows: List[dict]) -> Optional[dict]:
+    """将当日完整分钟 OHLC 聚合成今日一根日线蜡烛（用于限流时实时更新日K/周K尾部）。"""
+    valid = [
+        r for r in (intraday_rows or [])
+        if _session_date(r.get("date")) is not None
+        and all(_number(r.get(k)) is not None and _number(r.get(k)) > 0 for k in ("open", "close", "high", "low"))
+    ]
+    if not valid:
+        return None
+    target_date = str(valid[-1]["date"])[:10]
+    same_day = [r for r in valid if str(r.get("date"))[:10] == target_date]
+    if not same_day:
+        return None
+    vols = [_number(r.get("volume")) for r in same_day if _number(r.get("volume")) is not None and _number(r.get("volume")) >= 0]
+    amts = [_number(r.get("amount")) for r in same_day if _number(r.get("amount")) is not None and _number(r.get("amount")) >= 0]
+    return {
+        "date": target_date,
+        "open": round(float(same_day[0]["open"]), 4),
+        "close": round(float(same_day[-1]["close"]), 4),
+        "high": round(max(float(r["high"]) for r in same_day), 4),
+        "low": round(min(float(r["low"]) for r in same_day), 4),
+        "volume": round(sum(vols), 2) if vols else None,
+        "amount": round(sum(amts), 2) if amts else None,
+    }
+
+
+def _merge_daily_bar(bars: List[dict], today_bar: Optional[dict], limit: int = 0) -> List[dict]:
+    merged = {b["date"]: dict(b) for b in bars if b.get("date")}
+    if today_bar and today_bar.get("date"):
+        merged[today_bar["date"]] = dict(today_bar)
+    ordered = [merged[d] for d in sorted(merged)]
+    return ordered[-limit:] if limit > 0 else ordered
+
+
+def _aggregate_weekly_bars(daily_bars: List[dict]) -> List[dict]:
+    """将完整日线 OHLCV 按自然周聚合成周K蜡烛（保留真实成交额）。"""
+    buckets: Dict[Tuple[int, int], Dict[str, Any]] = {}
+    for bar in sorted(daily_bars, key=lambda x: x["date"]):
+        day = _session_date(bar.get("date"))
+        if day is None:
+            continue
+        yr, wk, _ = day.isocalendar()
+        key = (yr, wk)
+        amt = _number(bar.get("amount"))
+        vol = _number(bar.get("volume"))
+        b = buckets.get(key)
+        if b is None:
+            buckets[key] = {
+                "date": bar["date"],
+                "open": bar["open"],
+                "close": bar["close"],
+                "high": bar["high"],
+                "low": bar["low"],
+                "amounts": [amt],
+                "volumes": [vol],
+            }
+        else:
+            b["date"] = bar["date"]
+            b["close"] = bar["close"]
+            b["high"] = max(b["high"], bar["high"])
+            b["low"] = min(b["low"], bar["low"])
+            b["amounts"].append(amt)
+            b["volumes"].append(vol)
+    out: List[dict] = []
+    for b in buckets.values():
+        amts = [a for a in b["amounts"] if a is not None and a >= 0]
+        vols = [v for v in b["volumes"] if v is not None and v >= 0]
+        out.append({
+            "date": b["date"],
+            "open": b["open"],
+            "close": b["close"],
+            "high": b["high"],
+            "low": b["low"],
+            "volume": round(sum(vols), 2) if (vols and len(vols) == len(b["volumes"])) else None,
+            "amount": round(sum(amts), 2) if (amts and len(amts) == len(b["amounts"])) else None,
+        })
+    return out
+
+
 async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -> Dict[str, Any]:
     """并行拉取板块分时、日K、周K（单次短超时快速失败，避免阻塞前台请求）。"""
     today_str = datetime.now(SH_TZ).strftime("%Y-%m-%d")
@@ -794,8 +1413,19 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
             "iscr": 0,
             "iscca": 0,
         }
-        data = await _em_fast_get("https://push2.eastmoney.com/api/qt/stock/trends2/get", params, timeout=3.5)
+        data = await _em_fast_get(
+            "https://push2.eastmoney.com/webguest/api/qt/stock/trends2/get",
+            params,
+            timeout=3.2,
+        )
         trends = ((data or {}).get("data") or {}).get("trends") or []
+        if not trends:
+            data = await _em_fast_get(
+                "https://push2.eastmoney.com/api/qt/stock/trends2/get",
+                params,
+                timeout=2.0,
+            )
+            trends = ((data or {}).get("data") or {}).get("trends") or []
         if not trends:
             return []
         pre_close = _number(((data or {}).get("data") or {}).get("prePrice"))
@@ -825,6 +1455,8 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
         return [out[clock] for clock in sorted(out)]
 
     cached_entry, cache_fresh = _read_sector_kline_cache(sector_code, range_days, today_str)
+    intraday_cache_entry, intraday_fresh = _read_sector_intraday_cache(sector_code, today_str)
+    need_intraday = not (intraday_fresh and intraday_cache_entry and intraday_cache_entry.get("rows"))
     need_daily = not (cache_fresh and cached_entry and cached_entry.get("daily"))
     need_weekly = not (cache_fresh and cached_entry and cached_entry.get("weekly"))
 
@@ -834,7 +1466,7 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
     try:
         intraday, daily, weekly = await asyncio.wait_for(
             asyncio.gather(
-                _fetch_intraday_latest(),
+                _fetch_intraday_latest() if need_intraday else _noop(),
                 _fetch_daily() if need_daily else _noop(),
                 _fetch_weekly() if need_weekly else _noop(),
                 return_exceptions=True,
@@ -843,6 +1475,14 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
         )
     except asyncio.TimeoutError:
         intraday, daily, weekly = [], [], []
+
+    intraday_list = intraday if isinstance(intraday, list) and intraday else []
+    if not need_intraday and intraday_cache_entry:
+        intraday_list = list(intraday_cache_entry["rows"])
+    elif intraday_list:
+        _write_sector_intraday_cache(sector_code, today_str, intraday_list)
+    elif intraday_cache_entry and intraday_cache_entry.get("date") == today_str and intraday_cache_entry.get("rows"):
+        intraday_list = list(intraday_cache_entry["rows"])
 
     daily_list = daily[-range_days:] if isinstance(daily, list) and daily else []
     weekly_list = weekly if isinstance(weekly, list) and weekly else []
@@ -865,7 +1505,7 @@ async def _fetch_sector_quotes_payload(sector_code: str, range_days: int = 60) -
             _write_sector_kline_cache(sector_code, range_days, today_str, daily_list, weekly_list)
 
     return {
-        "intraday": intraday if isinstance(intraday, list) else [],
+        "intraday": intraday_list,
         "daily": daily_list,
         "weekly": weekly_list,
         "kline_stale": kline_stale,
@@ -939,12 +1579,22 @@ def _normalize_archived_intraday(record: Optional[dict], archive: List[dict]) ->
         close = _number(row.get("close"))
         if close is None or close <= 0 or not ("09:30" <= clock <= "11:30" or "13:00" <= clock <= "15:00"):
             continue
-        by_time[clock] = {
+        open_p = _number(row.get("open"))
+        high_p = _number(row.get("high"))
+        low_p = _number(row.get("low"))
+        stored_pct = _number(row.get("pct"))
+        pct_val = stored_pct if stored_pct is not None else (round((close / prev_close - 1) * 100, 2) if prev_close else None)
+        item = {
             "date": trade_date, "time": clock, "close": close,
             "amount": _number(row.get("amount")),
             "volume": _number(row.get("volume")),
-            "pct": round((close / prev_close - 1) * 100, 2) if prev_close else None,
+            "pct": pct_val,
         }
+        if open_p is not None and open_p > 0 and high_p is not None and high_p > 0 and low_p is not None and low_p > 0:
+            item["open"] = open_p
+            item["high"] = high_p
+            item["low"] = low_p
+        by_time[clock] = item
     return [by_time[clock] for clock in sorted(by_time)]
 
 
@@ -1057,12 +1707,347 @@ async def _fetch_timeseries_intraday(sector_code: str, sector_name: str) -> List
     return ordered
 
 
-def _select_intraday(direct: list, cached: list, snapshot: list) -> Tuple[list, Optional[str]]:
-    # max 保留同日期同分钟的首项：同样新鲜时采用字段覆盖更多的序列。
-    candidates = [(direct, "东方财富"), (cached, "分时快照"), (snapshot, "1分钟分时快照")]
+def _get_ths_code_lock() -> asyncio.Lock:
+    global _ths_board_code_lock
+    if _ths_board_code_lock is None:
+        _ths_board_code_lock = asyncio.Lock()
+    return _ths_board_code_lock
+
+
+def _load_ths_board_map_sync() -> Dict[str, str]:
+    import akshare as ak
+    mapping: Dict[str, str] = {}
+    for fn_name in ("stock_board_industry_name_ths", "stock_board_concept_name_ths"):
+        try:
+            df = getattr(ak, fn_name)()
+            if df is None or df.empty:
+                continue
+            for _, row in df.iterrows():
+                name = str(row.get("name") or "").strip()
+                code = str(row.get("code") or "").strip()
+                if name and code and name not in mapping:
+                    mapping[name] = code
+        except Exception:
+            continue
+    return mapping
+
+
+def _read_ths_map_file() -> Tuple[Dict[str, str], float]:
+    try:
+        if not os.path.exists(_THS_BOARD_MAP_FILE):
+            return {}, 0.0
+        with open(_THS_BOARD_MAP_FILE, "r", encoding="utf-8") as fh:
+            payload = json.load(fh)
+        if not isinstance(payload, dict):
+            return {}, 0.0
+        mapping = payload.get("map")
+        ts = float(payload.get("updated_at") or 0.0)
+        if isinstance(mapping, dict) and mapping:
+            return {str(k): str(v) for k, v in mapping.items() if k and v}, ts
+    except Exception:
+        pass
+    return {}, 0.0
+
+
+def _write_ths_map_file(mapping: Dict[str, str]) -> None:
+    if not mapping:
+        return
+    try:
+        os.makedirs(os.path.dirname(_THS_BOARD_MAP_FILE), exist_ok=True)
+        tmp_path = f"{_THS_BOARD_MAP_FILE}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump({"updated_at": time.time(), "map": mapping}, fh, ensure_ascii=False)
+        os.replace(tmp_path, _THS_BOARD_MAP_FILE)
+    except Exception as exc:
+        logger.debug("写入同花顺板块映射缓存文件失败: %s", type(exc).__name__)
+
+
+async def _refresh_ths_board_map_detached() -> Dict[str, str]:
+    try:
+        loaded = await asyncio.to_thread(_load_ths_board_map_sync)
+        if loaded:
+            _ths_board_code_cache.update(ts=time.monotonic(), fail_ts=0.0, map=loaded)
+            await asyncio.to_thread(_write_ths_map_file, loaded)
+            return loaded
+    except Exception as exc:
+        logger.debug("后台加载同花顺板块代码映射失败: %s", type(exc).__name__)
+    _ths_board_code_cache["fail_ts"] = time.monotonic()
+    return _ths_board_code_cache["map"]
+
+
+def ensure_ths_board_map_warmed() -> Optional[asyncio.Task]:
+    """确保同花顺板块映射在独立后台任务中完成预热（不被单次接口超时取消）。"""
+    global _ths_board_map_task
+    now_m = time.monotonic()
+    if _ths_board_code_cache["map"] and (now_m - _ths_board_code_cache["ts"]) < 86400.0:
+        return None
+    if not _ths_board_code_cache["map"]:
+        file_map, file_ts = _read_ths_map_file()
+        if file_map and (time.time() - file_ts) < 7 * 86400:
+            _ths_board_code_cache.update(ts=now_m, fail_ts=0.0, map=file_map)
+            if (time.time() - file_ts) < 86400.0:
+                return None
+    if _ths_board_code_cache["fail_ts"] and (now_m - _ths_board_code_cache["fail_ts"]) < 60.0:
+        return None
+    if _ths_board_map_task is None or _ths_board_map_task.done():
+        try:
+            _ths_board_map_task = asyncio.create_task(_refresh_ths_board_map_detached())
+        except RuntimeError:
+            return None
+    return _ths_board_map_task
+
+
+async def _get_ths_board_code_map(wait_seconds: float = 1.5) -> Dict[str, str]:
+    now_m = time.monotonic()
+    if _ths_board_code_cache["map"] and (now_m - _ths_board_code_cache["ts"]) < 86400.0:
+        return _ths_board_code_cache["map"]
+    task = ensure_ths_board_map_warmed()
+    if _ths_board_code_cache["map"]:
+        return _ths_board_code_cache["map"]
+    if task is not None and wait_seconds > 0:
+        try:
+            # 使用 asyncio.wait + shield 避免请求超时取消后台预热，保证 39 页全量字典跑完落盘
+            await asyncio.wait({task}, timeout=wait_seconds)
+        except Exception:
+            pass
+    return _ths_board_code_cache["map"]
+
+
+def _resolve_ths_board_code(sector_name: str, code_map: Dict[str, str]) -> Optional[str]:
+    clean = str(sector_name or "").strip()
+    if not clean or not code_map:
+        return None
+    stripped = re.sub(r"[ⅠⅡⅢ]+$", "", clean)
+    alias = _THS_SECTOR_ALIASES.get(clean) or _THS_SECTOR_ALIASES.get(stripped)
+    return code_map.get(clean) or code_map.get(stripped) or (code_map.get(alias) if alias else None)
+
+
+_ths_inner_code_cache: Dict[str, str] = {}
+
+
+async def _resolve_ths_inner_code(ths_code: Optional[str]) -> Optional[str]:
+    """将同花顺概念页目录代码(30xxxx)解析并缓存为真实指数行情代码(885xxx/88xxxx)。"""
+    raw = str(ths_code or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("88"):
+        return raw
+    if raw in _ths_inner_code_cache:
+        return _ths_inner_code_cache[raw]
+    try:
+        async with httpx.AsyncClient(
+            timeout=2.0,
+            trust_env=False,
+            follow_redirects=True,
+            headers={"User-Agent": eastmoney_api.UA},
+        ) as client:
+            resp = await client.get(f"https://q.10jqka.com.cn/gn/detail/code/{raw}/")
+            if resp.status_code != 200:
+                return None
+        m = (
+            re.search(r'<input[^>]*\bid=["\']clid["\'][^>]*\bvalue=["\'](\d+)["\']', resp.text)
+            or re.search(r'<input[^>]*\bvalue=["\'](\d+)["\'][^>]*\bid=["\']clid["\']', resp.text)
+        )
+        if m:
+            inner = m.group(1)
+            _ths_inner_code_cache[raw] = inner
+            return inner
+    except Exception as exc:
+        logger.debug("解析同花顺概念指数内码失败(%s): %s", raw, type(exc).__name__)
+    return None
+
+
+async def _fetch_ths_sector_intraday(sector_name: str) -> List[dict]:
+    """异源兜底：通过同花顺板块分时接口(last.js)获取同名或明确映射板块分时曲线。"""
+    clean_name = str(sector_name or "").strip()
+    if not clean_name:
+        return []
+    code_map = await _get_ths_board_code_map()
+    ths_code = await _resolve_ths_inner_code(_resolve_ths_board_code(clean_name, code_map))
+    if not ths_code:
+        return []
+    url = f"https://d.10jqka.com.cn/v4/time/bk_{ths_code}/last.js"
+    try:
+        async with httpx.AsyncClient(
+            timeout=2.2,
+            trust_env=False,
+            headers={"Referer": "http://q.10jqka.com.cn/", "User-Agent": eastmoney_api.UA},
+        ) as client:
+            resp = await client.get(url)
+            if resp.status_code != 200:
+                return []
+        m = re.search(r"\((\{.*\})\)", resp.text)
+        if not m:
+            return []
+        payload = json.loads(m.group(1))
+        node = payload.get(f"bk_{ths_code}")
+        if not isinstance(node, dict):
+            return []
+        d_raw = str(node.get("date") or "").strip()
+        if len(d_raw) != 8 or not d_raw.isdigit():
+            return []
+        trade_date = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
+        if not _session_date(trade_date):
+            return []
+        pre_close = _number(node.get("pre"))
+        raw_pts = [p for p in str(node.get("data") or "").split(";") if p]
+        by_time: Dict[str, dict] = {}
+        for row in raw_pts:
+            parts = row.split(",")
+            if len(parts) < 5:
+                continue
+            hhmm = parts[0].strip()
+            clock = f"{hhmm[:2]}:{hhmm[2:4]}" if len(hhmm) >= 4 else hhmm
+            if not ("09:30" <= clock <= "11:30" or "13:00" <= clock <= "15:00"):
+                continue
+            close_p = _number(parts[1])
+            if close_p is None or close_p <= 0:
+                continue
+            amt = _number(parts[2])
+            vol = _number(parts[4])
+            pct_val = round((close_p / pre_close - 1) * 100, 2) if (pre_close and pre_close > 0) else None
+            by_time[clock] = {
+                "date": trade_date,
+                "time": clock,
+                "close": close_p,
+                "amount": amt if (amt is not None and amt >= 0) else None,
+                "volume": vol if (vol is not None and vol >= 0) else None,
+                "pct": pct_val,
+            }
+        return [by_time[clock] for clock in sorted(by_time)]
+    except Exception as exc:
+        logger.debug("同花顺板块分时兜底跳过(%s): %s", clean_name, type(exc).__name__)
+        return []
+
+
+async def _fetch_ths_sector_kline(sector_name: str, range_days: int = 60) -> Dict[str, List[dict]]:
+    """异源兜底：通过同花顺板块历史 K 线接口({year}.js + today.js)获取完整 OHLCV 与成交额。"""
+    clean_name = str(sector_name or "").strip()
+    if not clean_name:
+        return {"daily": [], "weekly": []}
+    code_map = await _get_ths_board_code_map()
+    ths_code = await _resolve_ths_inner_code(_resolve_ths_board_code(clean_name, code_map))
+    if not ths_code:
+        return {"daily": [], "weekly": []}
+
+    now_dt = datetime.now(SH_TZ)
+    cur_year = now_dt.year
+    years_to_fetch = [cur_year] if range_days <= 90 else [cur_year - 1, cur_year]
+    if now_dt.month <= 4 and (cur_year - 1) not in years_to_fetch:
+        years_to_fetch.insert(0, cur_year - 1)
+
+    headers = {"Referer": "http://q.10jqka.com.cn/", "User-Agent": eastmoney_api.UA}
+
+    async def _get_text(client: httpx.AsyncClient, url: str) -> str:
+        try:
+            resp = await client.get(url)
+            return resp.text if resp.status_code == 200 else ""
+        except Exception:
+            return ""
+
+    try:
+        async with httpx.AsyncClient(timeout=2.8, trust_env=False, headers=headers) as client:
+            urls = [f"https://d.10jqka.com.cn/v4/line/bk_{ths_code}/01/{yr}.js" for yr in years_to_fetch]
+            urls.append(f"https://d.10jqka.com.cn/v4/line/bk_{ths_code}/01/today.js")
+            texts = await asyncio.gather(*[_get_text(client, u) for u in urls])
+    except Exception as exc:
+        logger.debug("同花顺板块K线兜底跳过(%s): %s", clean_name, type(exc).__name__)
+        return {"daily": [], "weekly": []}
+
+    by_date: Dict[str, dict] = {}
+    today_str = now_dt.strftime("%Y-%m-%d")
+
+    for raw_text in texts[:-1]:
+        m = re.search(r"\((\{.*\})\)", raw_text or "")
+        if not m:
+            continue
+        try:
+            payload = json.loads(m.group(1))
+        except ValueError:
+            continue
+        for seg in str(payload.get("data") or "").split(";"):
+            parts = seg.split(",")
+            if len(parts) < 7 or len(parts[0]) != 8 or not parts[0].isdigit():
+                continue
+            dt_str = f"{parts[0][:4]}-{parts[0][4:6]}-{parts[0][6:8]}"
+            if dt_str > today_str or _session_date(dt_str) is None:
+                continue
+            op = _number(parts[1])
+            hi = _number(parts[2])
+            lo = _number(parts[3])
+            cl = _number(parts[4])
+            if not all(v is not None and v > 0 for v in (op, hi, lo, cl)):
+                continue
+            by_date[dt_str] = {
+                "date": dt_str,
+                "open": round(op, 3),
+                "high": round(hi, 3),
+                "low": round(lo, 3),
+                "close": round(cl, 3),
+                "volume": _number(parts[5]),
+                "amount": _number(parts[6]),
+            }
+
+    m_today = re.search(r"\((\{.*\})\)", texts[-1] or "")
+    if m_today:
+        try:
+            node = (json.loads(m_today.group(1)) or {}).get(f"bk_{ths_code}")
+            if isinstance(node, dict):
+                d_raw = str(node.get("1") or "").strip()
+                if len(d_raw) == 8 and d_raw.isdigit():
+                    dt_str = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
+                    if dt_str <= today_str and _session_date(dt_str) is not None:
+                        op = _number(node.get("7"))
+                        hi = _number(node.get("8"))
+                        lo = _number(node.get("9"))
+                        cl = _number(node.get("11"))
+                        if cl is not None and cl > 0:
+                            op_v = op if (op is not None and op > 0) else cl
+                            hi_v = hi if (hi is not None and hi > 0) else max(op_v, cl)
+                            lo_v = lo if (lo is not None and lo > 0) else min(op_v, cl)
+                            by_date[dt_str] = {
+                                "date": dt_str,
+                                "open": round(op_v, 3),
+                                "high": round(hi_v, 3),
+                                "low": round(lo_v, 3),
+                                "close": round(cl, 3),
+                                "volume": _number(node.get("13")),
+                                "amount": _number(node.get("19")),
+                            }
+        except ValueError:
+            pass
+
+    all_daily = [by_date[d] for d in sorted(by_date)]
+    if not all_daily:
+        return {"daily": [], "weekly": []}
+    weekly_all = _aggregate_weekly_bars(all_daily)
+    return {
+        "daily": all_daily[-range_days:],
+        "weekly": weekly_all[-60:],
+    }
+
+
+def _select_intraday(
+    direct: list,
+    cached: list,
+    snapshot: list,
+    ths_intraday: Optional[list] = None,
+) -> Tuple[list, Optional[str]]:
+    # max 保留同日期同分钟的首项：同样新鲜时优先完整 OHLC 与点数更多的序列。
+    candidates = [
+        (direct, "东方财富"),
+        (cached, "分时快照"),
+        (ths_intraday or [], "同花顺分时"),
+        (snapshot, "1分钟分时快照"),
+    ]
     return max(
         ((rows, source) for rows, source in candidates if rows),
-        key=lambda item: (item[0][-1]["date"], item[0][-1]["time"]),
+        key=lambda item: (
+            item[0][-1]["date"],
+            item[0][-1]["time"],
+            1 if item[0][0].get("open") is not None else 0,
+            len(item[0]),
+        ),
         default=([], None),
     )
 
@@ -1402,23 +2387,13 @@ async def get_sector_detail(
         if not quotes.get("weekly") and cached_entry.get("weekly"):
             quotes["weekly"] = list(cached_entry["weekly"])
             kline_stale = True
-    from_archive = _archive_series(archive or [])
-    quotes["fund_flow"] = from_archive["fund_flow"]
-    quotes["daily_close"] = [] if quotes.get("daily") else from_archive["daily_close"]
-    quotes["weekly_close"] = [] if quotes.get("weekly") else from_archive["weekly_close"]
-    kline_label = "东方财富(盘中缓存)" if kline_stale else "东方财富"
-    quotes["sources"] = {
-        name: (
-            (kline_label if name in ("daily", "weekly") else "东方财富")
-            if quotes.get(name)
-            else ("历史收盘走势" if quotes.get(name + "_close") else None)
-        )
-        for name in ("intraday", "daily", "weekly")
-    }
-    quotes["sources"]["fund_flow"] = "日终归档" if quotes["fund_flow"] else None
+
     direct_intraday = quotes.get("intraday") or []
+    if len(direct_intraday) >= 2:
+        _schedule_persist_intraday(clean_code, target["sector_name"], direct_intraday)
     cached_intraday = _normalize_archived_intraday(intraday_record, archive or [])
     snapshot_intraday = []
+    ths_intraday = []
     local_now = datetime.now(SH_TZ)
     direct_last = direct_intraday[-1] if direct_intraday else None
     direct_stale = direct_last is None or direct_last["date"] != local_now.date().isoformat()
@@ -1426,12 +2401,125 @@ async def get_sector_detail(
         source_end = datetime.fromisoformat(f"{direct_last['date']}T{direct_last['time']}").replace(tzinfo=SH_TZ)
         direct_stale = (local_now - source_end).total_seconds() > 120
     if direct_stale:
-        snapshot_intraday = await fetch_part(
-            "1分钟分时", _fetch_timeseries_intraday(clean_code, target["sector_name"]), remaining(.2)
-        ) or []
-    quotes["intraday"], quotes["sources"]["intraday"] = _select_intraday(
-        direct_intraday, cached_intraday, snapshot_intraday,
+        fb_budget = remaining(.25)
+        snap_res, ths_res = await asyncio.gather(
+            fetch_part("1分钟分时", _fetch_timeseries_intraday(clean_code, target["sector_name"]), fb_budget),
+            fetch_part("同花顺分时", _fetch_ths_sector_intraday(target["sector_name"]), fb_budget),
+        )
+        snapshot_intraday = snap_res or []
+        ths_intraday = ths_res or []
+    quotes["intraday"], quotes["sources_intraday"] = _select_intraday(
+        direct_intraday, cached_intraday, snapshot_intraday, ths_intraday,
     )
+
+    # 三级 K 线容灾：主源持久化 -> 本地东财OHLCV+当日分时合成 -> 同花顺历史K线(2026.js+today.js)
+    direct_daily = quotes.get("daily") or []
+    direct_weekly = quotes.get("weekly") or []
+    if len(direct_daily) >= 2 and not kline_stale:
+        _schedule_persist_board_kline(clean_code, target["sector_name"], "daily_kline", direct_daily)
+    if len(direct_weekly) >= 2 and not kline_stale:
+        _schedule_persist_board_kline(clean_code, target["sector_name"], "weekly_kline", direct_weekly)
+
+    daily_source = ("东方财富(盘中缓存)" if kline_stale else "东方财富") if direct_daily else None
+    weekly_source = ("东方财富(盘中缓存)" if kline_stale else "东方财富") if direct_weekly else None
+
+    if not direct_daily or not direct_weekly:
+        kline_fb_budget = remaining(.2)
+        if kline_fb_budget > 0.15:
+            arch_d_res, arch_w_res, ths_k_res = await asyncio.gather(
+                fetch_part("日K存档", _fetch_archived_board_kline(clean_code, "daily_kline"), kline_fb_budget)
+                if not direct_daily else asyncio.sleep(0, result=[]),
+                fetch_part("周K存档", _fetch_archived_board_kline(clean_code, "weekly_kline"), kline_fb_budget)
+                if not direct_weekly else asyncio.sleep(0, result=[]),
+                fetch_part("同花顺K线", _fetch_ths_sector_kline(target["sector_name"], range_days=range_days), kline_fb_budget),
+            )
+            archived_daily = arch_d_res or []
+            archived_weekly = arch_w_res or []
+            ths_kline = ths_k_res if isinstance(ths_k_res, dict) else {"daily": [], "weekly": []}
+        else:
+            archived_daily, archived_weekly, ths_kline = [], [], {"daily": [], "weekly": []}
+
+        today_bar = _build_today_daily_bar_from_intraday(direct_intraday or quotes["intraday"])
+        if not direct_daily:
+            if archived_daily:
+                quotes["daily"] = _merge_daily_bar(archived_daily, today_bar, limit=range_days)
+                daily_source = "东方财富(历史存档+分时合成)" if today_bar else "东方财富(历史K线存档)"
+            elif ths_kline.get("daily"):
+                quotes["daily"] = ths_kline["daily"]
+                daily_source = "同花顺K线"
+
+        if not direct_weekly:
+            if archived_daily and today_bar:
+                quotes["weekly"] = _aggregate_weekly_bars(_merge_daily_bar(archived_daily, today_bar))[-60:]
+                weekly_source = "东方财富(历史存档+分时合成)"
+            elif archived_weekly:
+                quotes["weekly"] = archived_weekly[-60:]
+                weekly_source = "东方财富(历史K线存档)"
+            elif archived_daily:
+                quotes["weekly"] = _aggregate_weekly_bars(archived_daily)[-60:]
+                weekly_source = "东方财富(历史K线存档)"
+            elif ths_kline.get("weekly"):
+                quotes["weekly"] = ths_kline["weekly"]
+                weekly_source = "同花顺K线"
+
+    from_archive = _archive_series(archive or [])
+    direct_fund_flow = await fetch_part(
+        "板块资金",
+        _fetch_em_board_fund_flow_daily(clean_code, target["sector_name"], limit=20),
+        min(remaining(.15), 2.8),
+    ) or []
+    archived_fund_flow: List[dict] = []
+    ts_fund_flow: List[dict] = []
+    if len(direct_fund_flow) < 2:
+        ff_fb_budget = remaining(.12)
+        if ff_fb_budget > 0.1:
+            arch_ff_res, ts_flows_res = await asyncio.gather(
+                fetch_part("资金流存档", _fetch_archived_board_fund_flow(clean_code), ff_fb_budget),
+                fetch_part("全市场资金快照", _load_timeseries_daily_flows(clean_code, limit_days=20), ff_fb_budget),
+            )
+            archived_fund_flow = arch_ff_res or []
+            ts_fund_flow = ts_flows_res or []
+
+    today_flow_point = None
+    if _session_date(today_str) is not None and target.get("main_net_inflow_wan") is not None:
+        today_flow_point = {
+            "date": today_str,
+            "change_pct": target.get("change_pct"),
+            "main_net_flow": round(float(target["main_net_inflow_wan"]), 4),
+        }
+
+    # 三级板块资金容灾：全市场日快照/归档兜底 -> 东财在线日线覆盖 -> 今日实时净流入拼尾
+    merged_fund_flow = _merge_fund_flow_series(
+        ts_fund_flow,
+        from_archive["fund_flow"],
+        archived_fund_flow,
+        direct_fund_flow,
+        today_point=today_flow_point,
+        limit=20,
+    )
+    if direct_fund_flow:
+        fund_flow_source = "东方财富资金流"
+    elif from_archive["fund_flow"]:
+        fund_flow_source = "日终归档"
+    elif archived_fund_flow:
+        fund_flow_source = "历史资金存档"
+    elif ts_fund_flow:
+        fund_flow_source = "全市场快照归档"
+    elif today_flow_point is not None:
+        fund_flow_source = "今日实时资金"
+    else:
+        fund_flow_source = None
+
+    quotes["fund_flow"] = merged_fund_flow
+    quotes["daily_close"] = [] if quotes.get("daily") else from_archive["daily_close"]
+    quotes["weekly_close"] = [] if quotes.get("weekly") else from_archive["weekly_close"]
+    intraday_source = quotes.pop("sources_intraday", None)
+    quotes["sources"] = {
+        "intraday": intraday_source,
+        "daily": daily_source,
+        "weekly": weekly_source,
+        "fund_flow": fund_flow_source,
+    }
 
     raw_constituents = constituents_res or {}
     if not isinstance(raw_constituents, dict):
@@ -1454,7 +2542,7 @@ async def get_sector_detail(
     history = _build_sector_history(
         clean_code, target["sector_name"], target["change_pct"], quotes.get("daily") or quotes["daily_close"],
     )
-    history["source"] = quotes["sources"]["daily"]
+    history["source"] = quotes["sources"]["daily"] or ("历史收盘走势" if quotes.get("daily_close") else None)
 
     is_watchlisted = None if wl is None else any(item.get("sector_code") == clean_code for item in wl)
     trigger_reasons = []
@@ -1473,7 +2561,7 @@ async def get_sector_detail(
     constituent_anomaly_feed = _attach_constituent_events(constituents, constituent_events)
     missing = [key for key in ("intraday", "daily", "weekly", "fund_flow") if not quotes.get(key)]
     degraded = bool(
-        missing or list_degraded or quotes["sources"]["intraday"] in ("分时快照", "1分钟分时快照")
+        missing or list_degraded or quotes["sources"]["intraday"] in ("分时快照", "1分钟分时快照", "同花顺分时")
         or not complete or news_list is None or wl is None or related is None
         or bool(quotes["intraday"] and quotes["intraday"][-1]["date"] < local_now.date().isoformat())
     )
@@ -1748,3 +2836,86 @@ async def get_sector_tab_view(tab: str) -> Dict[str, Any]:
         return {**meta, "events": events[:30]}
 
     raise ValueError(f"不支持的 Tab 类型: {tab}")
+
+
+async def refresh_sector_kline_archive_batch(max_boards: int = 30) -> Dict[str, Any]:
+    """
+    温和巡检东财 push2his 是否恢复：
+    1. 先用单个热门板块探测一次，若仍断连/限流立即退避，绝不轰炸东财；
+    2. 一旦通道可用，优先为尚未落库 daily_kline 的板块批量补齐日K/周K OHLCV 并持久化至 MySQL。
+    """
+    today_dt = datetime.now(SH_TZ).date()
+    today_str = today_dt.isoformat()
+    probe_params = {
+        "secid": "90.BK0815",
+        "fields1": "f1,f2,f3,f4,f5,f6",
+        "fields2": "f51,f52,f53,f54,f55,f56,f57,f61",
+        "klt": "101",
+        "fqt": "1",
+        "beg": (today_dt - timedelta(days=20)).strftime("%Y%m%d"),
+        "end": today_dt.strftime("%Y%m%d"),
+        "lmt": "10",
+        "ut": eastmoney_api.UT,
+    }
+    probe_data = await _em_fast_get(eastmoney_api.BASE_KLINE, probe_params, timeout=3.5)
+    probe_klines = ((probe_data or {}).get("data") or {}).get("klines") or []
+    if not probe_klines:
+        return {"status": "throttled", "saved": 0}
+
+    try:
+        db = get_async_db()
+    except Exception:
+        return {"status": "db_unavailable", "saved": 0}
+    pool = getattr(db, "pool", None)
+    if not pool or not hasattr(db, "save_board_intraday_cache"):
+        return {"status": "db_unavailable", "saved": 0}
+
+    by_code, _ = await _fetch_board_snapshot_maps(ttl_seconds=60)
+    if not by_code:
+        return {"status": "no_boards", "saved": 0}
+
+    fresh_codes = set()
+    try:
+        async with pool.acquire() as conn, conn.cursor() as cur:
+            await cur.execute(
+                """SELECT DISTINCT board_code FROM board_intraday_cache
+                   WHERE data_type = 'daily_kline' AND trade_date >= %s""",
+                (today_dt - timedelta(days=2),),
+            )
+            fresh_codes = {str(r[0]).strip() for r in (await cur.fetchall() or []) if r and r[0]}
+    except Exception:
+        fresh_codes = set()
+
+    pending = [
+        (code, str(info.get("sector_name") or code))
+        for code, info in by_code.items()
+        if code not in fresh_codes
+    ]
+    if not pending:
+        return {"status": "all_fresh", "saved": 0}
+
+    targets = pending[: max(1, int(max_boards))]
+    sem = asyncio.Semaphore(2)
+    saved = 0
+    for code, name in targets:
+        async with sem:
+            try:
+                payload = await asyncio.wait_for(_fetch_sector_quotes_payload(code, range_days=120), timeout=4.2)
+            except Exception:
+                payload = {}
+            daily = payload.get("daily") or []
+            weekly = payload.get("weekly") or []
+            if not daily:
+                # 若中途触发限流立即停止，避免延长封禁窗口
+                break
+            d_day = _session_date(daily[-1].get("date"))
+            if d_day is not None:
+                await db.save_board_intraday_cache(d_day, code, name, "daily_kline", daily)
+                if weekly:
+                    w_day = _session_date(weekly[-1].get("date")) or d_day
+                    await db.save_board_intraday_cache(w_day, code, name, "weekly_kline", weekly)
+                saved += 1
+            await asyncio.sleep(0.25)
+
+    logger.info("板块 K 线巡检归档完成: 检查 %d 个待补板块，成功落库 %d 个 (%s)", len(targets), saved, today_str)
+    return {"status": "ok", "saved": saved}

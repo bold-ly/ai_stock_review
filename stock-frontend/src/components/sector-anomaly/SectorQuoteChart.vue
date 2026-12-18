@@ -41,19 +41,6 @@
           量比 <b>{{ overview.volume_ratio }}x</b>
         </span>
       </div>
-
-      <el-button
-        v-if="overview?.sector_code"
-        :disabled="overview.is_watchlisted == null"
-        size="small"
-        :type="overview.is_watchlisted ? 'primary' : 'default'"
-        :plain="!overview.is_watchlisted"
-        :loading="watchlistLoading"
-        @click="$emit('toggle-watchlist')"
-      >
-        <el-icon><StarFilled v-if="overview.is_watchlisted" /><Star v-else /></el-icon>
-        {{ overview.is_watchlisted == null ? '自选状态未知' : overview.is_watchlisted ? '已自选' : '加自选' }}
-      </el-button>
     </div>
 
     <!-- 图表 Tab 与时间范围 -->
@@ -83,8 +70,7 @@
       </el-select>
     </div>
 
-    <p v-if="isArchiveClose" class="sq-source">{{ activeChartTab === 'weekly' ? '历史周收盘走势' : '历史日终收盘走势' }} · 当前无完整 K 线</p>
-    <p v-else-if="activeChartTab === 'intraday' && quotes?.sources?.intraday && lastPoint" class="sq-source">
+    <p v-if="activeChartTab === 'intraday' && quotes?.sources?.intraday && lastPoint" class="sq-source">
       {{ quotes.sources.intraday }} · {{ lastPoint.date }} {{ lastPoint.time }}
     </p>
     <p v-else-if="quotes?.sources?.[activeChartTab] && lastPoint" class="sq-source">
@@ -95,7 +81,7 @@
     <div v-loading="loading" class="sq-chart-box">
       <div v-if="isEmptyChart" class="sq-empty">
         <el-empty
-          :description="activeChartTab === 'fund_flow' ? '暂无可用板块资金历史序列' : '暂无可用行情图表数据'"
+          :description="emptyChartDescription"
           :image-size="68"
         />
       </div>
@@ -108,18 +94,16 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { useTheme } from '@/composables/useTheme'
-import { Star, StarFilled } from '@element-plus/icons-vue'
 
 const props = defineProps({
   overview: { type: Object, default: null },
   quotes: { type: Object, default: () => ({ intraday: [], daily: [], weekly: [], fund_flow: [] }) },
   loading: { type: Boolean, default: false },
   degraded: { type: Boolean, default: false },
-  watchlistLoading: { type: Boolean, default: false },
   rangeDays: { type: Number, default: 60 },
 })
 
-defineEmits(['toggle-watchlist', 'update:rangeDays'])
+defineEmits(['update:rangeDays'])
 
 const { currentTheme } = useTheme()
 const activeChartTab = ref('intraday')
@@ -134,12 +118,30 @@ const chartTabs = [
   { key: 'fund_flow', label: '板块资金' },
 ]
 
-const primarySeries = computed(() => props.quotes?.[activeChartTab.value] || [])
-const archiveSeries = computed(() => props.quotes?.[activeChartTab.value + '_close'] || [])
-const isArchiveClose = computed(() => !primarySeries.value.length && archiveSeries.value.length > 0)
-const currentSeriesData = computed(() => isArchiveClose.value ? archiveSeries.value : primarySeries.value)
+const currentSeriesData = computed(() => {
+  const rows = props.quotes?.[activeChartTab.value] || []
+  if (activeChartTab.value === 'daily' || activeChartTab.value === 'weekly') {
+    return rows.filter(
+      (r) =>
+        r &&
+        r.open != null &&
+        r.close != null &&
+        r.high != null &&
+        r.low != null &&
+        Number(r.close) > 0,
+    )
+  }
+  return rows
+})
 const lastPoint = computed(() => currentSeriesData.value.at(-1))
 const isEmptyChart = computed(() => !currentSeriesData.value || currentSeriesData.value.length === 0)
+const emptyChartDescription = computed(() => {
+  if (activeChartTab.value === 'fund_flow') return '暂无可用板块资金历史序列'
+  if (activeChartTab.value === 'daily' || activeChartTab.value === 'weekly') {
+    return '暂无完整 K 线蜡烛图数据，等待行情通道恢复后自动补齐'
+  }
+  return '暂无可用行情图表数据'
+})
 
 const renderChart = async () => {
   await nextTick()
@@ -261,35 +263,6 @@ const renderChart = async () => {
       vols,
       barColor: (p) => ((pcts[p.dataIndex] ?? 0) >= (pcts[p.dataIndex - 1] ?? 0) ? '#ef4444' : '#10b981'),
     })
-  } else if (isArchiveClose.value) {
-    const dates = rows.map((row) => row.date)
-    const vols = rows.map((r) => (r.amount != null && Number(r.amount) > 0 ? Number(r.amount) : null))
-    option = buildPriceVolumeOption({
-      xData: dates,
-      leftMargin: 56,
-      tooltipCfg: {
-        trigger: 'axis',
-        formatter: (params) => {
-          const idx = params?.[0]?.dataIndex ?? 0
-          const row = rows[idx]
-          if (!row) return ''
-          const lines = [row.date, `收盘点位: <b>${Number(row.close).toFixed(2)}</b>`]
-          if (row.amount != null && Number(row.amount) > 0) {
-            lines.push(`成交额: <b>${fmtTurnover(row.amount)}</b>`)
-          }
-          return lines.join('<br/>')
-        },
-      },
-      mainSeries: {
-        name: '收盘点位',
-        type: 'line',
-        data: rows.map((row) => row.close),
-        showSymbol: rows.length < 3,
-        lineStyle: { width: 2, color: '#2563eb' },
-      },
-      vols,
-      barColor: (p) => ((rows[p.dataIndex]?.close ?? 0) >= (rows[p.dataIndex - 1]?.close ?? rows[p.dataIndex]?.close ?? 0) ? '#ef4444' : '#10b981'),
-    })
   } else if (activeChartTab.value === 'daily' || activeChartTab.value === 'weekly') {
     const dates = rows.map((r) => r.date)
     const ohlc = rows.map((r) => [r.open, r.close, r.low, r.high])
@@ -328,8 +301,30 @@ const renderChart = async () => {
     const dates = rows.map((r) => r.date)
     const flows = rows.map((r) => r.main_net_flow ?? null)
     const chgs = rows.map((r) => r.change_pct ?? null)
+    const fmtNetFlowWan = (wan) => {
+      const n = Number(wan)
+      if (!Number.isFinite(n)) return '--'
+      const sign = n > 0 ? '+' : ''
+      return Math.abs(n) >= 10000 ? `${sign}${(n / 10000).toFixed(2)}亿` : `${sign}${n.toFixed(0)}万`
+    }
     option = {
-      tooltip: { trigger: 'axis' },
+      tooltip: {
+        trigger: 'axis',
+        formatter: (params) => {
+          const idx = params?.[0]?.dataIndex ?? 0
+          const row = rows[idx]
+          if (!row) return ''
+          const lines = [row.date]
+          if (row.main_net_flow != null) {
+            lines.push(`主力净流入: <b>${fmtNetFlowWan(row.main_net_flow)}</b>`)
+          }
+          if (row.change_pct != null) {
+            const pctVal = Number(row.change_pct)
+            lines.push(`涨跌幅: <b>${pctVal >= 0 ? '+' : ''}${pctVal.toFixed(2)}%</b>`)
+          }
+          return lines.join('<br/>')
+        },
+      },
       legend: { data: ['主力净流入(万元)', '涨跌幅(%)'], textStyle: { color: textColor, fontSize: 11 }, top: 0 },
       grid: { left: 56, right: 48, top: 30, bottom: 26 },
       xAxis: { type: 'category', data: dates, axisLabel: { color: textColor, fontSize: 11 } },
@@ -341,6 +336,7 @@ const renderChart = async () => {
         {
           name: '主力净流入(万元)',
           type: 'bar',
+          barMaxWidth: 28,
           data: flows,
           itemStyle: { color: (p) => (p.value >= 0 ? '#ef4444' : '#10b981') },
         },
@@ -350,6 +346,7 @@ const renderChart = async () => {
           yAxisIndex: 1,
           data: chgs,
           smooth: true,
+          showSymbol: rows.length <= 5,
           lineStyle: { color: '#2563eb', width: 2 },
         },
       ],
@@ -437,18 +434,24 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 .sq-tabs {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
 .sq-tab {
   border: none;
   background: transparent;
-  padding: 5px 12px;
+  padding: 4px 8px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--dash-text-secondary, var(--el-text-color-regular));
   cursor: pointer;
 }

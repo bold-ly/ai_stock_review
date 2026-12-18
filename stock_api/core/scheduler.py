@@ -141,17 +141,9 @@ async def _job_ths_hot_crawler():
         logger.info("[定时] 开始同花顺热点数据抓取任务...")
         db = get_async_db()
         crawler = THSHotCrawler(db)
-        
-        # 抓取并保存 hour 和 day 热点（并发执行 + 30s硬超时保护，防止Playwright阻塞）
-        await asyncio.wait_for(
-            asyncio.gather(
-                crawler.fetch_and_save_data('hour'),
-                crawler.fetch_and_save_data('day'),
-                return_exceptions=True
-            ),
-            timeout=30.0
-        )
-        
+
+        await asyncio.wait_for(crawler.fetch_and_save_all(), timeout=20.0)
+
         logger.info("[定时] 同花顺热点数据抓取任务完成")
     except Exception as e:
         logger.error(f"[定时] 同花顺热点数据抓取失败: {e}")
@@ -635,9 +627,9 @@ def _compact_sector_snapshot_items(items: List[Dict[str, Any]]) -> List[Dict[str
 
 
 async def _job_sector_fund_flow_intraday(force: bool = False):
-    """抓取全量概念板块资金流快照（作为 1 分钟分时节点），存入 sector_fund_flow_timeseries"""
+    """抓取全量行业与概念板块资金流快照（作为 1 分钟分时节点），存入 sector_fund_flow_timeseries"""
     now = datetime.now()
-    if not _is_sector_snapshot_window(now):
+    if not force and not _is_sector_snapshot_window(now):
         return
     try:
         from stock_ai_system.db_manager_async import get_async_db
@@ -645,12 +637,15 @@ async def _job_sector_fund_flow_intraday(force: bool = False):
 
         snapshot_time = now.strftime("%H:%M")
 
-        logger.info(f"[定时] 抓取概念板块 1 分钟分时快照 ({snapshot_time})...")
+        logger.info(f"[定时] 抓取全量板块 1 分钟分时快照 ({snapshot_time})...")
 
         snapshot = None
         for attempt in range(2):
             try:
-                snapshot = await asyncio.wait_for(fetch_concept_board_snapshot(strict_quotes=True), timeout=12.0)
+                snapshot = await asyncio.wait_for(
+                    fetch_concept_board_snapshot(sector_monitor=True, strict_quotes=True),
+                    timeout=12.0,
+                )
                 if snapshot and snapshot.get("items"):
                     break
             except Exception:
@@ -658,20 +653,25 @@ async def _job_sector_fund_flow_intraday(force: bool = False):
                     await asyncio.sleep(1.5)
 
         if not snapshot:
-            logger.warning("[定时] 未能获取概念板块分时快照数据")
+            logger.warning("[定时] 未能获取板块分时快照数据")
             return
 
-        data = _compact_sector_snapshot_items(snapshot.get("items", []))
-        if not data or len({row["sectorCode"] for row in data}) != snapshot.get("total"):
-            logger.warning("[定时] 概念板块分时快照不完整，跳过写入")
+        raw_compact = _compact_sector_snapshot_items(snapshot.get("items", []))
+        dedup_by_code = {row["sectorCode"]: row for row in raw_compact}
+        data = list(dedup_by_code.values())
+        expected_total = int(snapshot.get("total") or 0)
+        if not data or (expected_total > 0 and len(data) < max(1, int(expected_total * 0.90))):
+            logger.warning(
+                f"[定时] 板块分时快照覆盖不足 ({len(data)}/{expected_total})，跳过写入"
+            )
             return
 
         db = get_async_db()
         await db.save_sector_fund_flow_snapshot(snapshot_time, data)
-        logger.info(f"[定时] 概念板块 1 分钟分时快照保存成功: {len(data)} 条记录")
+        logger.info(f"[定时] 全量板块 1 分钟分时快照保存成功: {len(data)}/{expected_total} 条记录")
 
     except Exception as e:
-        logger.error(f"[定时] 概念板块分时快照抓取失败: {e}")
+        logger.error(f"[定时] 板块分时快照抓取失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
 #  P3.4.5: 个股资金流向同步 — 每 10 分钟（Phase B 新增）
@@ -1733,6 +1733,24 @@ def _register_all_jobs():
         replace_existing=True,
         misfire_grace_time=3600,
     )
+    scheduler.add_job(
+        _job_sector_kline_archive_refresh,
+        trigger="date",
+        run_date=datetime.now() + timedelta(seconds=12),
+        id="sector_kline_startup_warmup",
+        name="同花顺板块字典与K线存档启动预热",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+    scheduler.add_job(
+        _job_sector_kline_archive_refresh,
+        IntervalTrigger(minutes=15),
+        id="sector_kline_archive_refresh",
+        name="板块日K/周K巡检容灾存档(15分钟)",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
 
     logger.info("所有定时任务已注册")
 
@@ -1807,7 +1825,10 @@ def start_scheduler():
         id='job_fetch_telegraph_news',
         name='财联社电报数据抓取',
         next_run_time=datetime.now(),
-        replace_existing=True
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=300,
     )
 
     scheduler.add_job(
@@ -1887,7 +1908,11 @@ def start_scheduler():
         trigger=IntervalTrigger(minutes=10),
         id='job_ths_hot_crawler',
         name='同花顺热点数据抓取',
-        replace_existing=True
+        next_run_time=datetime.now(),
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=300,
     )
 
     # 市场分析（盘中每 5 分钟刷新）
@@ -1956,6 +1981,22 @@ async def _job_market_analysis_refresh(force: bool = False):
         logger.info(f"[定时] 市场分析归档完成: rows={len(res.get('rows', []))}, fund8Date={res.get('fund8Date')}")
     except Exception as e:
         logger.error(f"[定时] 市场分析刷新失败: {e}", exc_info=True)
+
+
+async def _job_sector_kline_archive_refresh():
+    """后台预热同花顺板块字典，并在东财 push2his 可用时温和补齐日K/周K持久化存档。"""
+    try:
+        from services.sector_anomaly_service import (
+            ensure_ths_board_map_warmed,
+            refresh_sector_kline_archive_batch,
+        )
+
+        ensure_ths_board_map_warmed()
+        res = await refresh_sector_kline_archive_batch(max_boards=30)
+        if res.get("saved"):
+            logger.info("[定时] 板块 K 线巡检落库完成: %s", res)
+    except Exception as e:
+        logger.warning("[定时] 板块 K 线巡检任务异常: %s", type(e).__name__)
 
 
 async def _job_industry_panorama_refresh(force: bool = False):

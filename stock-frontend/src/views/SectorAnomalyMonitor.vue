@@ -120,9 +120,7 @@
             :overview="detailData?.overview || null"
             :quotes="detailData?.quotes || { intraday: [], daily: [], weekly: [], fund_flow: [] }"
             :loading="detailLoading"
-            :watchlist-loading="watchlistLoading"
             :range-days="rangeDays"
-            @toggle-watchlist="handleToggleWatchlist"
             @update:range-days="onRangeDaysChange"
           />
         </div>
@@ -183,11 +181,9 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import {
-  addSectorWatchlist,
   generateSectorAiReview,
   getSectorAnomalies,
   getSectorDetail,
-  removeSectorWatchlist,
 } from '@/api/sectorAnomaly'
 import SectorAnomalyList from '@/components/sector-anomaly/SectorAnomalyList.vue'
 import SectorQuoteChart from '@/components/sector-anomaly/SectorQuoteChart.vue'
@@ -228,7 +224,6 @@ const rangeDays = ref(60)
 const detailData = ref(null)
 const detailLoading = ref(false)
 const detailError = ref('')
-const watchlistLoading = ref(false)
 
 // AI 复盘状态
 const aiReview = ref(null)
@@ -408,28 +403,6 @@ const onRangeDaysChange = (val) => {
   if (selectedCode.value) fetchDetail(selectedCode.value)
 }
 
-const handleToggleWatchlist = async () => {
-  const overview = detailData.value?.overview
-  if (!overview?.sector_code || overview.is_watchlisted == null || watchlistLoading.value) return
-  const wasWatchlisted = overview.is_watchlisted
-  watchlistLoading.value = true
-  try {
-    if (wasWatchlisted) await removeSectorWatchlist(overview.sector_code)
-    else await addSectorWatchlist(overview.sector_code, overview.sector_name)
-    const current = detailData.value?.overview
-    if (current?.sector_code === overview.sector_code) {
-      cancelRequest('detail')
-      detailLoading.value = false
-      current.is_watchlisted = !wasWatchlisted
-    }
-    ElMessage.success(wasWatchlisted ? '已取消板块自选' : '已加入板块自选')
-  } catch (err) {
-    ElMessage.error(errorMessage(err, '自选操作失败'))
-  } finally {
-    watchlistLoading.value = false
-  }
-}
-
 const handleGenerateReview = async (force = false) => {
   if (!selectedCode.value || reviewLoading.value) return
   const code = selectedCode.value
@@ -470,7 +443,7 @@ function pausePage() {
 }
 
 useAutoRefresh('SectorAnomalyMonitor', async (silent = true) => {
-  if (!viewActive || document.hidden || manualRefreshing.value || watchlistLoading.value) return
+  if (!viewActive || document.hidden || manualRefreshing.value) return
   await refreshActive(silent)
 })
 

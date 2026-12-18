@@ -557,7 +557,7 @@ async def fetch_concept_board_snapshot(
         "pn": "1", "pz": str(FETCH_PZ), "po": "1", "np": "1",
         "fltt": "2", "invt": "2",
         "fid": sort_field,
-        "fs": "m:90+t:2+f:!50,m:90+t:3+f:!50" if sector_monitor else "m:90+t:3+f:!50",
+        "fs": "m:90+t:1+f:!50,m:90+t:2+f:!50,m:90+t:3+f:!50" if sector_monitor else "m:90+t:3+f:!50",
         "fields": "f2,f3,f4,f6,f8,f12,f14,f20,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f207,f208,f222",
         "ut": UT,
     }
