@@ -184,10 +184,11 @@ class WeChatNotifier:
     def send_test_message(self) -> bool:
         """发送连通性测试消息"""
         now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+        proxy_mode = "已配置 HTTP 代理" if self.proxy else "直连"
         content = (
             f"### <font color=\"info\">【测试】股票系统监控服务连通性验证</font>\n"
             f"> **通知通道**：企业微信自建应用\n"
-            f"> **代理出口**：`43.138.138.200`\n"
+            f"> **代理模式**：`{proxy_mode}`\n"
             f"> **接收人员**：`{self.to_users}`\n"
             f"> **发送时间**：`{now_str}`\n\n"
             f"恭喜！企业微信告警通道已配置成功，监控守护进程能够正常向您推送通知。"

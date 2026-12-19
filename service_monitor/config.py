@@ -14,7 +14,7 @@ load_dotenv(dotenv_path=env_path)
 class MonitorConfig:
     """监控服务配置对象"""
     # 监控目标配置
-    TARGET_URL: str = os.getenv("TARGET_URL", "http://192.168.2.117:8007/health")
+    TARGET_URL: str = os.getenv("TARGET_URL", "http://127.0.0.1:8007/health")
     CHECK_INTERVAL_SECONDS: int = int(os.getenv("CHECK_INTERVAL_SECONDS", "30"))
     TIMEOUT_SECONDS: float = float(os.getenv("TIMEOUT_SECONDS", "10.0"))
     FAIL_THRESHOLD: int = int(os.getenv("FAIL_THRESHOLD", "3"))
