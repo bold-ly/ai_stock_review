@@ -20,12 +20,12 @@ class MonitorConfig:
     FAIL_THRESHOLD: int = int(os.getenv("FAIL_THRESHOLD", "3"))
     REPEAT_ALERT_MINUTES: int = int(os.getenv("REPEAT_ALERT_MINUTES", "30"))
 
-    # 企业微信自建应用配置
-    WECHAT_CORP_ID: str = os.getenv("WECHAT_CORP_ID", "wwd0286923ed160e3b")
-    WECHAT_CORP_SECRET: str = os.getenv("WECHAT_CORP_SECRET", "QOFDj6NcyVbjxkJkmLsImMeGmbcP8GUzeHtKTaSkgN0")
-    WECHAT_AGENT_ID: int = int(os.getenv("WECHAT_AGENT_ID", "1000069"))
-    WECHAT_PROXY: str = os.getenv("WECHAT_PROXY", "http://ghoti:wphX9NciALNoY916Dh5T@43.138.138.200:8888")
-    WECHAT_TO_USERS: str = os.getenv("WECHAT_TO_USERS", "LiuYou")
+    # 企业微信自建应用配置（通过 service_monitor/.env 注入）
+    WECHAT_CORP_ID: str = os.getenv("WECHAT_CORP_ID", "")
+    WECHAT_CORP_SECRET: str = os.getenv("WECHAT_CORP_SECRET", "")
+    WECHAT_AGENT_ID: int = int(os.getenv("WECHAT_AGENT_ID", "0") or "0")
+    WECHAT_PROXY: str = os.getenv("WECHAT_PROXY", "")
+    WECHAT_TO_USERS: str = os.getenv("WECHAT_TO_USERS", "")
 
 
 config = MonitorConfig()
