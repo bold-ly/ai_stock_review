@@ -290,7 +290,7 @@ onMounted(() => {
   background: var(--page-bg-color);
   padding: 24px;
   box-sizing: border-box;
-  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  font-family: var(--font-family-sans);
 }
 
 /* ================================================================
@@ -371,7 +371,8 @@ onMounted(() => {
 .stat-num {
   font-size: var(--dash-number-stat);
   font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-up .stat-num,

@@ -337,7 +337,7 @@ onMounted(() => {
   padding-bottom: 32px;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-sans);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -589,7 +589,8 @@ onMounted(() => {
 .cell-marketcap,
 .cell-turnover,
 .cell-change {
-  font-family: monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: calc(var(--dash-content) + 2px);
 }
 

@@ -399,7 +399,8 @@ const formatAmount = (val) => {
 
 .amount-val {
   font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

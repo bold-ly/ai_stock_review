@@ -258,6 +258,7 @@ import { Document, TrendCharts, Minus, Bottom, Search, Refresh, DataBoard, Loadi
 import { getNewsOverview, getNewsKeywords, getNewsList, getAiKeywordsRefine } from '@/api/news'
 import { isRequestCanceled } from '@/utils/request'
 import * as echarts from 'echarts'
+import { APP_FONT_FAMILY } from '@/utils/echartsFont'
 import 'echarts-wordcloud'
 import { chartLegend, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange } from '@/utils/chartTheme'
 import { getLatestDate } from '@/utils/dateDefaults'
@@ -451,7 +452,6 @@ function renderWordcloud(keywords, topLimit = topN.value) {
         color: '#ffffff',
         fontSize: 13,
         fontWeight: 'bold',
-        fontFamily: "'DIN Alternate', 'Roboto Mono', sans-serif",
       },
       extraCssText: 'backdrop-filter: blur(12px); box-shadow: 0 8px 30px rgba(0, 240, 255, 0.2); border-radius: 8px;',
       formatter: (params) => {
@@ -459,7 +459,7 @@ function renderWordcloud(keywords, topLimit = topN.value) {
         if (params.data?.sentiment === 'positive') sentLabel = ' <span style="color:#ff4d4f;">[看多]</span>'
         if (params.data?.sentiment === 'negative') sentLabel = ' <span style="color:#00e599;">[看空]</span>'
         if (params.data?.sentiment === 'neutral') sentLabel = ' <span style="color:#ffd000;">[观望]</span>'
-        return `<span style="color: #00f0ff; font-weight: 700;">${params.name}</span>${sentLabel}<br/><span style="color: #94a3b8; font-size: 12px;">热度频次:</span> <span style="color: #ffd000; font-family: monospace; font-weight: 800;">${params.value}</span> 次`
+        return `<span style="color: #00f0ff; font-weight: 700;">${params.name}</span>${sentLabel}<br/><span style="color: #94a3b8; font-size: 12px;">热度频次:</span> <span style="color: #ffd000; font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; font-weight: 800;">${params.value}</span> 次`
       }
     },
     series: [{
@@ -476,7 +476,7 @@ function renderWordcloud(keywords, topLimit = topN.value) {
       drawOutOfBound: false,
       layoutAnimation: true,
       textStyle: {
-        fontFamily: "'DIN Alternate', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        fontFamily: APP_FONT_FAMILY,
         fontWeight: 700,
         color: function (params) {
           if (params?.data?.sentiment === 'positive') return '#ff4d4f'
@@ -617,7 +617,6 @@ function renderTrend(trend) {
       boundaryGap: false,
       axisLabel: {
         formatter: (val) => (val && val.length >= 5 ? val.slice(5) : val),
-        fontFamily: "'DIN Alternate', monospace",
       },
     }),
     yAxis: chartYAxis({
@@ -902,7 +901,8 @@ onUnmounted(() => {
 }
 
 .stat-value {
-  font-family: 'DIN Alternate', 'Roboto Mono', monospace, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 28px;
   font-weight: 800;
   line-height: 1.1;
@@ -1066,7 +1066,8 @@ onUnmounted(() => {
 .cyber-select :deep(.el-input__inner) {
   height: 30px !important;
   line-height: 30px !important;
-  font-family: 'DIN Alternate', 'Roboto Mono', monospace, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   color: #e2e8f0;
   text-align: center;
@@ -1383,7 +1384,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: 'DIN Alternate', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-weight: 800;
   margin-right: 10px;
@@ -1421,7 +1423,8 @@ onUnmounted(() => {
 
 .sentiment-score-badge {
   flex-shrink: 0;
-  font-family: 'DIN Alternate', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   font-weight: 700;
   color: #00e599;

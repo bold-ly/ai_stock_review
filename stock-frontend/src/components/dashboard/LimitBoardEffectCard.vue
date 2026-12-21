@@ -290,7 +290,7 @@ function initChart() {
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;">
               <span style="color:${isDark ? '#94A3B8' : '#64748B'};">股票只数:</span>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:${color};">${count} 只</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${color};">${count} 只</span>
             </div>
           </div>`
       }
@@ -315,7 +315,6 @@ function initChart() {
       axisLabel: {
         color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280',
         fontSize: getChartFontSize('axis'),
-        fontFamily: 'DIN, monospace',
         interval: 0
       }
     },
@@ -328,7 +327,6 @@ function initChart() {
       axisLabel: {
         color: isDark ? 'rgba(255, 255, 255, 0.55)' : '#6B7280',
         fontSize: getChartFontSize('axis'),
-        fontFamily: 'DIN, monospace'
       },
       splitLine: {
         lineStyle: {
@@ -378,7 +376,6 @@ function initChart() {
           position: 'top',
           formatter: (p) => p.value > 0 ? p.value : '',
           color: isDark ? '#E2E8F0' : '#1F2937',
-          fontFamily: 'DIN, monospace',
           fontWeight: 'bold',
           fontSize: 11
         }
@@ -726,7 +723,8 @@ html.dark .metric-box {
 .m-val {
   font-size: 20px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   margin-bottom: 8px;
 }
@@ -844,7 +842,8 @@ html[data-theme="minimal"] .sec-chip {
 
 .s-val {
   font-weight: 700;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .s-val.green { color: #00E676; }

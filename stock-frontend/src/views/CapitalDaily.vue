@@ -565,7 +565,8 @@ onMounted(() => {
   border-radius: 10px;
   padding: 1px 8px;
   font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 成分股卡片 */
@@ -664,7 +665,8 @@ onMounted(() => {
 .info-val {
   font-size: var(--dash-content);
   font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   text-align: right;
   min-width: 0;
 }

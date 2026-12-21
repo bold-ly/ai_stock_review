@@ -1153,7 +1153,7 @@ const handlePreviewRegister = () => {
   background: linear-gradient(160deg, #e5f0ff 0%, #f1f6ff 38%, #f8fbff 100%);
   display: flex;
   flex-direction: column;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-sans);
   overflow-x: hidden;
   position: relative;
 }

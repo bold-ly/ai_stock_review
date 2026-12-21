@@ -282,7 +282,8 @@ onUnmounted(() => {
 .metric-value {
   font-size: var(--dash-content);
   font-weight: 800;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .val-high { color: #67C23A; }

@@ -366,7 +366,7 @@ const handleCurrentChange = (val) => {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-sans);
   box-sizing: border-box;
 }
 

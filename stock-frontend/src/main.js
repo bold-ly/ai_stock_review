@@ -11,6 +11,9 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 // 自定义样式
 import '@/styles/index.scss'
 import { initTheme } from '@/composables/useTheme'
+import { setupEChartsGlobalFont } from '@/utils/echartsFont'
+
+setupEChartsGlobalFont()
 
 const app = createApp(App)
 

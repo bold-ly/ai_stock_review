@@ -201,7 +201,7 @@ const handleYieldClick = (country, val) => {
 .dxy-value {
   font-size: 36px;
   font-weight: bold;
-  font-family: Arial, sans-serif;
+  font-family: var(--font-family-sans);
   margin-bottom: 8px;
 }
 

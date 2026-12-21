@@ -176,7 +176,8 @@ const formatMoney = (val) => {
 
 .amount-val {
   font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 :deep(.el-table__row) {

@@ -110,7 +110,7 @@ import { CaretTop, CaretBottom } from '@element-plus/icons-vue'
   font-weight: bold;
   color: var(--dash-number);
   margin-bottom: 8px;
-  font-family: Arial, sans-serif;
+  font-family: var(--font-family-sans);
 }
 
 .stat-change {

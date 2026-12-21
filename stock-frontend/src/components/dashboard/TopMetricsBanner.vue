@@ -532,7 +532,8 @@ defineExpose({
 .card-main-val {
   font-size: 19px;
   font-weight: bold;
-  font-family: 'DIN', -apple-system, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   margin: 4px 0 2px;
   white-space: nowrap;
@@ -554,7 +555,8 @@ defineExpose({
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  font-family: 'DIN', -apple-system, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1.3;
 }
 

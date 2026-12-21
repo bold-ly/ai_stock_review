@@ -967,7 +967,7 @@ onBeforeUnmount(() => {
 
 .la-mono {
   font-variant-numeric: tabular-nums;
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-family-sans);
 }
 
 .la-muted {

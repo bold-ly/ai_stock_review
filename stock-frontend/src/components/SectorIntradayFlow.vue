@@ -328,12 +328,11 @@ const renderFullChart = () => {
       textStyle: {
         color: textColor,
         fontSize: 12,
-        fontFamily: "'DIN Alternate', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
       },
       extraCssText: `backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: ${tooltipShadow}; border-radius: 8px; z-index: 100;`,
       formatter: (params) => {
         if (!params || !params.length) return ''
-        let html = `<div style="font-size: 13px; font-weight: 700; color: ${textColor}; margin-bottom: 4px;">时间: <span style="font-family: 'DIN Alternate', monospace; font-weight: 800; color: ${isDark ? '#00f0ff' : '#2563eb'};">${params[0].axisValue}</span></div>`
+        let html = `<div style="font-size: 13px; font-weight: 700; color: ${textColor}; margin-bottom: 4px;">时间: <span style="font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; font-weight: 800; color: ${isDark ? '#00f0ff' : '#2563eb'};">${params[0].axisValue}</span></div>`
         
         let displayParams = params
         if (hoveredSeriesName) {
@@ -360,7 +359,7 @@ const renderFullChart = () => {
               <div style="display:flex; align-items:center; min-width: 0;">
                 ${p.marker} <span style="margin-left:6px; color:${sectorNameColor}; font-weight:600; white-space:nowrap;">${p.seriesName}</span>
               </div>
-              <div style="color: ${valColor}; font-weight: 700; font-family: 'DIN Alternate', monospace; text-align: right; margin-left: 12px;">${sign}${valStr}</div>
+              <div style="color: ${valColor}; font-weight: 700; font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; text-align: right; margin-left: 12px;">${sign}${valStr}</div>
             </div>
           `
         })
@@ -383,7 +382,6 @@ const renderFullChart = () => {
       axisLabel: {
         color: subTextColor,
         fontSize: 11,
-        fontFamily: "'DIN Alternate', monospace"
       },
       splitLine: {
         show: true,
@@ -407,7 +405,6 @@ const renderFullChart = () => {
       axisLabel: {
         color: subTextColor,
         fontSize: 11,
-        fontFamily: "'DIN Alternate', monospace",
         formatter: '{value}'
       },
       splitLine: {
@@ -645,7 +642,8 @@ html.dark .active-time-badge {
 .update-time {
   font-size: 12px;
   color: var(--text-color-secondary, #909399);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 时间轴控制器：自适应简约/科技风 */
@@ -763,7 +761,8 @@ html.dark :deep(.stripe-row) {
 }
 
 .font-mono-num {
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .sector-name {

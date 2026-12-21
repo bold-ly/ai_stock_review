@@ -295,7 +295,8 @@ onActivated(() => {
 }
 
 .font-din {
-  font-family: 'DIN', monospace, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .text-red { color: var(--color-rise, #d93025) !important; }

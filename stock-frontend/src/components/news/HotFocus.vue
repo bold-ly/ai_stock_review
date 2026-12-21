@@ -218,7 +218,8 @@ defineProps({
 .tag-heat {
   font-size: var(--dash-content-sm);
   opacity: 0.85;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--dash-text-code);
 }
 

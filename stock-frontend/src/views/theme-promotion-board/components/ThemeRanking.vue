@@ -151,7 +151,8 @@ function handleClick(item) {
     font-size: 15px;
     font-weight: 600;
     color: var(--text-color-regular, #606266);
-    font-family: var(--font-family-mono, monospace);
+    font-family: var(--font-family-sans);
+    font-variant-numeric: tabular-nums;
   }
 
   .item-details {

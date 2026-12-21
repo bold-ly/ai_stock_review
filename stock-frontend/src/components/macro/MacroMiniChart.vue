@@ -361,7 +361,6 @@ const renderChart = async () => {
       axisLabel: {
         color: axis.axisLabel,
         fontSize,
-        fontFamily: 'DIN, monospace',
         hideOverlap: true,
         formatter: (value) => {
           const num = resolveNumeric(value)
@@ -405,14 +404,14 @@ const renderChart = async () => {
       formatter: (params) => {
         if (!params?.length) return ''
         const idx = params[0].dataIndex
-        const header = `<div style="font-size:12px;font-family:DIN,monospace;color:${isDark ? '#94A3B8' : '#64748B'};margin-bottom:6px;">${tooltipDate(idx)}</div>`
+        const header = `<div style="font-size:12px;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${isDark ? '#94A3B8' : '#64748B'};margin-bottom:6px;">${tooltipDate(idx)}</div>`
         const lines = params.map((p) => {
           if (p.value == null || p.value === '') return ''
           const s = props.series?.[p.seriesIndex]
           const unit = seriesUnit(s) || props.unit || ''
           return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0;">
             <span>${p.marker} <span style="font-weight:600;">${p.seriesName || ''}</span></span>
-            <span style="font-family:DIN,monospace;font-weight:700;color:${p.color || (isDark ? '#00F0FF' : '#2563EB')}">${formatValue(p.value, unit)}</span>
+            <span style="font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;font-weight:700;color:${p.color || (isDark ? '#00F0FF' : '#2563EB')}">${formatValue(p.value, unit)}</span>
           </div>`
         }).filter(Boolean)
         return header + lines.join('')
@@ -433,7 +432,6 @@ const renderChart = async () => {
         show: props.showXAxis && !props.hideXAxisLabels,
         color: axis.axisLabel,
         fontSize: xLabelSize,
-        fontFamily: 'DIN, monospace',
         interval: 0,
         rotate: 0,
         margin: 12,

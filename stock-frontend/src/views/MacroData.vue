@@ -530,7 +530,8 @@ onBeforeUnmount(() => {
 }
 
 .cyber-date-picker :deep(.el-input__inner) {
-  font-family: 'DIN Alternate', 'Roboto Mono', monospace, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 12.5px;
   font-weight: 600;
   color: #e2e8f0;

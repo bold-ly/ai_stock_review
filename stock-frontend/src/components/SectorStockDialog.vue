@@ -487,7 +487,8 @@ function valueClass(value) {
 
 .td-num {
   white-space: nowrap;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: calc(var(--dash-content) + 1px);
 }
 

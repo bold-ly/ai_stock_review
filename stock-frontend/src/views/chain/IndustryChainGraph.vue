@@ -838,8 +838,7 @@ function buildEchartsOption(data, config) {
   display: flex;
   flex-direction: column;
   background: #f5f7fa;
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
-    'Microsoft YaHei', Arial, sans-serif;
+  font-family: var(--font-family-sans);
 }
 
 .chain-header-bar {
@@ -1212,7 +1211,8 @@ html.dark .stock-card.active {
 .stock-code {
   font-size: 12px;
   color: var(--text-color-secondary, #909399);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .stock-name {
@@ -1239,7 +1239,8 @@ html.dark .stock-card.active .stock-name {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-color-primary, #303133);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .stock-price .pct {

@@ -488,7 +488,8 @@ onMounted(() => {
       .num {
         font-size: var(--dash-number-stat);
         font-weight: 800;
-        font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+        font-family: var(--font-family-sans);
+        font-variant-numeric: tabular-nums;
       }
 
       .unit {

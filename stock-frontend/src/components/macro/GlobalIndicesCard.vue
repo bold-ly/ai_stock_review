@@ -146,7 +146,7 @@ const getChangeClass = (change) => {
 .index-val {
   font-size: 18px;
   font-weight: bold;
-  font-family: Arial, sans-serif;
+  font-family: var(--font-family-sans);
   margin-bottom: 4px;
   color: var(--dash-number);
 }

@@ -919,7 +919,8 @@ onMounted(() => {
 
 .meta-date {
   color: var(--dash-text-code);
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .stealth-meta strong {
@@ -1212,17 +1213,20 @@ onMounted(() => {
 .limit-table .font-price .price-val {
   font-weight: 700;
   color: #ff3b30;
-  font-family: 'DIN', -apple-system, monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .limit-table .font-seal .seal-val {
   font-weight: 600;
   color: var(--el-color-primary, #3b71ff);
-  font-family: 'DIN', -apple-system, monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .limit-table .font-turnover {
-  font-family: 'DIN', -apple-system, monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .limit-section .stock-name-cell strong {

@@ -202,7 +202,6 @@ const initChart = () => {
           borderWidth: 1,
           color: '#E2E8F0',
           fontSize: 11,
-          fontFamily: 'DIN, monospace'
         }
       },
       backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
@@ -250,18 +249,18 @@ const initChart = () => {
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;margin-bottom:4px;">
               <span style="color:${isDark ? '#94A3B8' : '#64748B'};">当前点位:</span>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:${colorMap[currentChangeClass]};">${price !== null ? price.toFixed(2) : '-'}</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${colorMap[currentChangeClass]};">${price !== null ? price.toFixed(2) : '-'}</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;margin-bottom:4px;">
               <span style="color:${isDark ? '#94A3B8' : '#64748B'};">涨跌幅度:</span>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:${colorMap[currentChangeClass]};">${changeStr} (${pctStr})</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${colorMap[currentChangeClass]};">${changeStr} (${pctStr})</span>
             </div>`
 
         if (avg !== null) {
           html += `
             <div style="display:flex;justify-content:space-between;gap:18px;margin-top:4px;border-top:1px dashed ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'};padding-top:4px;">
               <span style="color:${isDark ? '#94A3B8' : '#64748B'};">分时均线:</span>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:#FADB14;">${avg.toFixed(2)}</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:#FADB14;">${avg.toFixed(2)}</span>
             </div>`
         }
 
@@ -305,7 +304,6 @@ const initChart = () => {
       axisLabel: {
         color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280',
         fontSize: getChartFontSize('axis'),
-        fontFamily: 'DIN, -apple-system, sans-serif',
         interval: (index, value) => ['09:30', '10:30', '11:30', '14:00', '15:00'].includes(value),
         formatter: (value) => {
           if (value === '11:30') return '11:30/13:00'
@@ -332,7 +330,6 @@ const initChart = () => {
         axisLabel: {
           color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
           fontSize: getChartFontSize('axis'),
-          fontFamily: 'DIN, monospace',
           formatter: (val) => val.toFixed(2)
         },
         splitLine: {
@@ -353,7 +350,6 @@ const initChart = () => {
         axisLabel: {
           color: (val) => val > 0 ? '#FF4D4F' : (val < 0 ? '#00E676' : (isDark ? '#94A3B8' : '#6B7280')),
           fontSize: getChartFontSize('axis'),
-          fontFamily: 'DIN, monospace',
           formatter: (val) => `${val > 0 ? '+' : ''}${val.toFixed(2)}%`
         },
         splitLine: { show: false }
@@ -512,7 +508,6 @@ const updateChart = (data, current, change, preCloseVal) => {
       symbolOffset: [0, -4],
       label: {
         fontSize: 10,
-        fontFamily: 'DIN, monospace',
         color: '#FFFFFF',
         offset: [0, -2]
       }
@@ -531,7 +526,6 @@ const updateChart = (data, current, change, preCloseVal) => {
       symbolRotate: 180,
       label: {
         fontSize: 10,
-        fontFamily: 'DIN, monospace',
         color: '#FFFFFF',
         offset: [0, 4]
       }
@@ -980,7 +974,8 @@ html.dark .index-tab-item.active {
 .index-value {
   font-size: 28px;
   font-weight: 800;
-  font-family: 'DIN', 'JetBrains Mono', Consolas, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: -0.5px;
 }
@@ -1007,7 +1002,8 @@ html.dark .index-tab-item.active {
   border-radius: 6px;
   font-size: 13px;
   font-weight: 700;
-  font-family: 'DIN', 'JetBrains Mono', Consolas, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .index-change-pill.positive {
@@ -1072,7 +1068,8 @@ html.dark .index-tab-item.active {
 .stat-value {
   font-size: 12px;
   font-weight: 600;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text-color-primary, #E2E8F0);
 }
 

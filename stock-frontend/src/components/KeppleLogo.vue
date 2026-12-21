@@ -92,7 +92,7 @@ const gradId = `kepple-grad-${useId()}`
 }
 
 .kepple-wordmark {
-  font-family: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  font-family: var(--font-family-sans);
   font-weight: 800;
   letter-spacing: -0.025em;
   color: #0f172a;

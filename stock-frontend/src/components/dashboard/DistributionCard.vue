@@ -223,11 +223,11 @@ const initChart = () => {
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;margin-bottom:3px;">
               <span style="color:${isDark ? '#94A3B8' : '#64748B'};">股票数量:</span>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:${color};">${val} 家</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${color};">${val} 家</span>
             </div>
             <div style="display:flex;justify-content:space-between;gap:18px;">
               <span style="color:${isDark ? '#94A3B8' : '#64748B'};">市场占比:</span>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:${isDark ? '#E2E8F0' : '#1F2937'};">${pct}%</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${isDark ? '#E2E8F0' : '#1F2937'};">${pct}%</span>
             </div>
           </div>`
       }
@@ -251,7 +251,6 @@ const initChart = () => {
       axisTick: { show: false },
       axisLabel: {
         fontSize: getChartFontSize('axis') - 1,
-        fontFamily: 'DIN, -apple-system, sans-serif',
         interval: 0,
         margin: 10,
         formatter: (value, index) => {
@@ -284,7 +283,6 @@ const initChart = () => {
       axisLabel: {
         color: isDark ? 'rgba(255, 255, 255, 0.5)' : '#6B7280',
         fontSize: getChartFontSize('axis') - 2,
-        fontFamily: 'DIN, monospace'
       },
       splitLine: {
         show: true,
@@ -336,7 +334,6 @@ const initChart = () => {
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
         fontSize: 11,
-        fontFamily: 'DIN, monospace',
         fontWeight: 'bold',
         color: (params) => {
           const index = params.dataIndex
@@ -642,7 +639,8 @@ html[data-theme="minimal"] .pulse-dot {
 .stat-value {
   font-size: 24px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
   margin-bottom: 4px;
 }
@@ -663,7 +661,8 @@ html[data-theme="minimal"] .pulse-dot {
 
 .stat-badge {
   font-size: 11px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   padding: 1px 8px;
   border-radius: 10px;

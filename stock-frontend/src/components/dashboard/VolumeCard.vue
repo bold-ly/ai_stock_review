@@ -212,7 +212,7 @@ const initChart = () => {
           const marker = param.marker
           html += `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:3px;">
             <span>${marker} ${param.seriesName}</span>
-            <span style="font-weight:600;font-family:DIN, monospace;">${val} 亿</span>
+            <span style="font-weight:600;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;">${val} 亿</span>
           </div>`
         })
         return html
@@ -250,7 +250,6 @@ const initChart = () => {
       axisLabel: {
         color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280',
         fontSize: getChartFontSize('axis'),
-        fontFamily: 'DIN, -apple-system, sans-serif',
         formatter: (value) => {
           if (!value || typeof value !== 'string') return value || ''
           const parts = value.split('-')
@@ -276,7 +275,6 @@ const initChart = () => {
       axisLabel: {
         color: isDark ? 'rgba(255, 255, 255, 0.55)' : '#6B7280',
         fontSize: getChartFontSize('axis'),
-        fontFamily: 'DIN, monospace',
         formatter: (val) => {
           if (val >= 10000) return (val / 10000).toFixed(1) + '万'
           return val

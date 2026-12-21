@@ -159,7 +159,8 @@ function boardTagClass(status) {
   width: 34px; height: 34px; border-radius: 6px;
   display: flex; align-items: center; justify-content: center;
   font-size: calc(var(--dash-content-sm) + 1px); font-weight: 800; color: #fff;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif; flex-shrink: 0;
+  font-family: var(--font-family-sans); flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .rank-1 { background: linear-gradient(135deg, #f56c6c, #ff6b6b); box-shadow: 0 2px 8px rgba(245,108,108,0.25); font-size: calc(var(--dash-content) + 1px); }
@@ -168,7 +169,7 @@ function boardTagClass(status) {
 .rank-normal { background: var(--dash-tab-bg); color: var(--text-color-primary); border: 1px solid var(--dash-grid-border); font-size: var(--dash-content-sm); font-weight: 700; }
 
 .stock-name { font-size: calc(var(--dash-content) + 2px); font-weight: 700; color: var(--text-color-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
-.stock-code { font-size: var(--dash-content-sm); color: var(--dash-text-label); font-family: 'Consolas', 'Courier New', monospace; margin-top: 2px; font-weight: 600; }
+.stock-code { font-size: var(--dash-content-sm); color: var(--dash-text-label); font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; margin-top: 2px; font-weight: 600; }
 
 .board-tag { font-size: var(--dash-content-sm); font-weight: 600; padding: 2px 8px; border-radius: 3px; white-space: nowrap; flex-shrink: 0; }
 .tag-zt { background: rgba(245, 108, 108, 0.15); color: #f56c6c; border: 1px solid rgba(245,108,108,0.3); }
@@ -184,9 +185,9 @@ function boardTagClass(status) {
 .concept-tag { font-size: var(--dash-content-sm); padding: 3px 10px; border-radius: 3px; background: var(--dash-tab-bg); color: var(--text-color-primary); white-space: nowrap; font-weight: 600; border: 1px solid var(--dash-grid-border); transition: all 0.2s; }
 .concept-tag:hover { background: rgba(64, 158, 255, 0.12); color: var(--dash-link); border-color: rgba(64,158,255,0.3); }
 
-.price-val { font-size: calc(var(--dash-content) + 2px); font-weight: 700; color: var(--text-color-primary); font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif; }
+.price-val { font-size: calc(var(--dash-content) + 2px); font-weight: 700; color: var(--text-color-primary); font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; }
 
-.change-row { display: flex; align-items: center; gap: 3px; font-size: calc(var(--dash-content) + 2px); font-weight: 700; font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif; }
+.change-row { display: flex; align-items: center; gap: 3px; font-size: calc(var(--dash-content) + 2px); font-weight: 700; font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; }
 .change-row.rise { color: #f56c6c; }
 .change-row.fall { color: #67c23a; }
 .change-arrow { font-size: 12px; }

@@ -582,7 +582,8 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
   font-size: var(--dash-number-stat);
   font-weight: 800;
   line-height: 1;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ====== 内容面板 ====== */
@@ -771,7 +772,8 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
   color: var(--dash-link);
   font-size: var(--dash-content-sm);
   font-weight: 700;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .fold-arrow {
@@ -981,7 +983,8 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 .rotation-tag .tag-money {
   font-size: var(--dash-content);
   white-space: nowrap;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .rotation-tag.inflow .tag-money {

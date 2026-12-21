@@ -298,7 +298,7 @@ onMounted(() => {
   box-sizing: border-box;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-sans);
 }
 
 .page-header,

@@ -166,7 +166,7 @@ watch([() => props.visible, () => props.keyword], ([visible]) => {
 
 .dialog-content {
   color: var(--text-color-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-sans);
   line-height: 1.6;
 }
 

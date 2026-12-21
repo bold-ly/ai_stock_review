@@ -948,7 +948,6 @@ const renderTemperatureGauge = () => {
           offsetCenter: [0, '-8%'],
           fontSize: 22,
           fontWeight: 'bold',
-          fontFamily: 'DIN, monospace',
           color: isDark ? '#00f0ff' : '#0f172a',
           formatter: '{value}°',
         },
@@ -1013,7 +1012,6 @@ const renderLimitGauge = () => {
           color: isDark ? '#00e5ff' : '#3B71FF',
           fontSize: 26,
           fontWeight: 'bold',
-          fontFamily: 'DIN, -apple-system, sans-serif',
           offsetCenter: [0, '-24%'],
         },
         data: [
@@ -1064,7 +1062,7 @@ const renderEffectHistogram = () => {
             <div style="color:${isDark ? '#00f0ff' : '#2563eb'};font-weight:bold;margin-bottom:4px;">收益区间: ${p.axisValue}</div>
             <div style="display:flex;justify-content:space-between;gap:16px;">
               <span>股票只数:</span>
-              <span style="font-weight:bold;font-family:DIN;color:${color};">${p.value} 只</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${color};">${p.value} 只</span>
             </div>
           </div>
         `
@@ -1076,7 +1074,7 @@ const renderEffectHistogram = () => {
       data: xAxisData,
       axisLine: { lineStyle: { color: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0,0,0,0.1)' } },
       axisTick: { show: false },
-      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 10, fontFamily: 'DIN, monospace' },
+      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 10 },
     },
     yAxis: {
       type: 'value',
@@ -1084,7 +1082,7 @@ const renderEffectHistogram = () => {
       splitNumber: 2,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 10, fontFamily: 'DIN, monospace' },
+      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 10 },
       splitLine: { lineStyle: { type: 'dashed', color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' } },
     },
     series: [
@@ -1138,7 +1136,7 @@ const renderComprehensiveChart = () => {
       type: 'category',
       data: data.map((d) => d.date),
       axisLine: { lineStyle: { color: isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.15)' } },
-      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontFamily: 'DIN, monospace' },
+      axisLabel: { color: isDark ? '#94a3b8' : '#64748b' },
     },
     yAxis: [
       {
@@ -1146,7 +1144,7 @@ const renderComprehensiveChart = () => {
         name: '家数',
         position: 'left',
         splitLine: { lineStyle: { type: 'dashed', color: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)' } },
-        axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontFamily: 'DIN, monospace' },
+        axisLabel: { color: isDark ? '#94a3b8' : '#64748b' },
         nameTextStyle: { color: isDark ? '#94a3b8' : '#64748b' },
       },
       {
@@ -1155,7 +1153,7 @@ const renderComprehensiveChart = () => {
         position: 'right',
         max: 100,
         splitLine: { show: false },
-        axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontFamily: 'DIN, monospace' },
+        axisLabel: { color: isDark ? '#94a3b8' : '#64748b' },
         nameTextStyle: { color: isDark ? '#94a3b8' : '#64748b' },
       },
     ],
@@ -1321,7 +1319,8 @@ onBeforeUnmount(() => {
 }
 
 .font-din {
-  font-family: 'DIN Alternate', 'Roboto Mono', 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
@@ -2157,7 +2156,8 @@ onBeforeUnmount(() => {
 }
 
 .panel-order-tag {
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
   font-weight: 800;
   color: #00f0ff;

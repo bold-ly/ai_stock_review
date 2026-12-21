@@ -229,20 +229,23 @@ onMounted(() => {
 
 .is-positive {
   color: var(--color-rise, #ff3358);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
 .is-negative {
   color: var(--color-fall, #00e676);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
 .item-bottom {
   font-size: 11px;
   color: var(--text-color-secondary, #94a3b8);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .empty-text {

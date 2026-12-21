@@ -303,7 +303,6 @@ function initChart() {
           borderWidth: 1,
           color: '#E2E8F0',
           fontSize: 11,
-          fontFamily: 'DIN, monospace'
         }
       },
       backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
@@ -338,7 +337,7 @@ function initChart() {
                 <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};box-shadow:0 0 6px ${color};"></span>
                 <span style="color:${isDark ? '#94A3B8' : '#64748B'};font-size:12px;">${p.seriesName}</span>
               </div>
-              <span style="font-weight:bold;font-family:DIN, monospace;color:${color};">${valStr}</span>
+              <span style="font-weight:bold;font-family: var(--font-family-sans); font-variant-numeric: tabular-nums;color:${color};">${valStr}</span>
             </div>`
         })
 
@@ -382,7 +381,6 @@ function initChart() {
       axisLabel: { 
         color: isDark ? 'rgba(255, 255, 255, 0.7)' : '#6B7280', 
         fontSize: getChartFontSize('axis'),
-        fontFamily: 'DIN, monospace',
         showMinLabel: true,
         showMaxLabel: true,
         alignMinLabel: 'left',
@@ -413,7 +411,6 @@ function initChart() {
         axisLabel: {
           color: isDark ? 'rgba(0, 240, 255, 0.75)' : '#2563EB',
           fontSize: getChartFontSize('axis'),
-          fontFamily: 'DIN, monospace',
           formatter: (val) => val.toFixed(1)
         },
         splitLine: { 
@@ -435,7 +432,6 @@ function initChart() {
         axisLabel: {
           color: isDark ? 'rgba(255, 77, 79, 0.75)' : '#E11B1B',
           fontSize: getChartFontSize('axis'),
-          fontFamily: 'DIN, monospace',
           formatter: (val) => `${val}°`
         },
         splitLine: { show: false }
@@ -869,7 +865,8 @@ html[data-theme="minimal"] .pulse-dot {
 .temp-number {
   display: flex;
   align-items: baseline;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .temp-value {
@@ -940,7 +937,8 @@ html.dark .temp-bar-wrapper {
   display: flex;
   justify-content: space-between;
   font-size: 10px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text-color-secondary, #94A3B8);
 }
 
@@ -1031,7 +1029,8 @@ html.dark .metric-card {
 .metric-value {
   font-size: 20px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 

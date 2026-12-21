@@ -151,7 +151,7 @@ const rates = ref([
 .rate-val {
   font-size: 22px;
   font-weight: bold;
-  font-family: Arial, sans-serif;
+  font-family: var(--font-family-sans);
   color: var(--dash-number);
 }
 

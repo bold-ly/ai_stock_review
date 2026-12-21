@@ -237,7 +237,8 @@ onMounted(() => {
   font-size: var(--dash-number-stat);
   font-weight: 800;
   color: var(--dash-number);
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
@@ -359,7 +360,8 @@ onMounted(() => {
   font-size: var(--dash-number-stat);
   font-weight: 800;
   color: var(--dash-number);
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   min-width: 36px;
   text-align: right;
 }

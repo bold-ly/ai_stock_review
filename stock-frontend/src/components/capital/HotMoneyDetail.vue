@@ -207,7 +207,8 @@ const handleCurrentChange = () => {
 .card-value {
   font-size: 22px;
   font-weight: 700;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .is-positive {
@@ -286,7 +287,8 @@ const handleCurrentChange = () => {
 .stock-link {
   text-decoration: none;
   font-weight: 600;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: #00f0ff;
 }
 

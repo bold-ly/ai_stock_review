@@ -1386,7 +1386,7 @@ onBeforeUnmount(() => {
 .wb-table tbody tr { cursor: pointer; background: transparent; }
 .wb-table tbody tr:hover { background: var(--el-fill-color-light, #f7faff); }
 .wb-table tbody tr.sel { background: #eef4fd; }
-.mono { font-family: ui-monospace, Consolas, monospace; color: var(--text-color-regular, #5a6678); }
+.mono { font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; color: var(--text-color-regular, #5a6678); }
 .nm { font-weight: 600; color: var(--text-color-primary, inherit); }
 .tag { display: inline-block; border: 1px solid #cddcf2; background: #f0f6ff; color: #2b68b8; border-radius: 4px; padding: 1px 6px; font-size: 11px; }
 .up { color: var(--color-rise, #D93025); font-weight: 600; }

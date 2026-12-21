@@ -399,7 +399,7 @@ const handleCommand = async (command) => {
   justify-content: center;
   gap: 1px;
   line-height: 1.15;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-family-sans);
   background: transparent;
   padding: 2px 8px;
   border-radius: 4px;

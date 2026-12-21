@@ -485,7 +485,8 @@ html.dark .leader-item:hover {
   justify-content: center;
   font-weight: 800;
   font-size: 15px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
 }
 
@@ -540,7 +541,8 @@ html.dark .leader-item:hover {
 .stock-code {
   font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .tag-row {
@@ -583,7 +585,8 @@ html.dark .leader-item:hover {
 
 .stat-badge {
   font-size: 11px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
@@ -630,7 +633,8 @@ html.dark .leader-item:hover {
   font-size: 15px;
   font-weight: 700;
   color: var(--text-color-primary);
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -659,7 +663,8 @@ html.dark .leader-item:hover {
 .change-pct {
   font-size: 18px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
@@ -683,7 +688,8 @@ html.dark .leader-item:hover {
 
 .seal-time {
   font-size: 11px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .yizi-badge {

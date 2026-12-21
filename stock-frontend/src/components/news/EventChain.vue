@@ -192,7 +192,8 @@ defineProps({
 .node-time {
   font-size: var(--dash-content-sm);
   color: var(--dash-text-code);
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   margin-bottom: 2px;
 }
 

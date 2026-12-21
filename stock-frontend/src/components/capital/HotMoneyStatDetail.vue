@@ -154,7 +154,8 @@ watch(() => props.details, (newVal) => {
 .sector-net {
   font-size: 13px;
   font-weight: 700;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .table-columns-container {
@@ -170,7 +171,8 @@ watch(() => props.details, (newVal) => {
 .stock-link {
   text-decoration: none;
   font-weight: 600;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--dash-link, #409eff);
 }
 

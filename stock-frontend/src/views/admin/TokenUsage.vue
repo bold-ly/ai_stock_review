@@ -802,7 +802,8 @@ onUnmounted(() => {
 .cost-cell {
   color: var(--el-color-warning, #e6a23c);
   font-weight: 600;
-  font-family: monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .pagination-container {

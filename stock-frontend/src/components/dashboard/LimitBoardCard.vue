@@ -351,7 +351,6 @@ function getGaugeOption(score) {
           color: isDark ? '#00e5ff' : '#3B71FF',
           fontSize: 28,
           fontWeight: 'bold',
-          fontFamily: 'DIN, -apple-system, sans-serif',
           offsetCenter: [0, '-25%']
         },
         data: [
@@ -577,7 +576,8 @@ defineExpose({ refreshData: fetchData })
 .metric-val {
   font-size: 20px;
   font-weight: bold;
-  font-family: 'DIN', -apple-system, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
@@ -707,7 +707,8 @@ defineExpose({ refreshData: fetchData })
   font-size: 18px;
   font-weight: bold;
   color: #00e5ff;
-  font-family: 'DIN', -apple-system, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   padding: 6px 0;
 }
 
@@ -758,7 +759,8 @@ defineExpose({ refreshData: fetchData })
 .perf-card-val {
   font-size: 16px;
   font-weight: bold;
-  font-family: 'DIN', -apple-system, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .perf-card-val.red { color: #ff5252; }

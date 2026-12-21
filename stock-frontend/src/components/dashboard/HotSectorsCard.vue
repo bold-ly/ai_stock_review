@@ -451,7 +451,8 @@ html[data-theme="minimal"] .pulse-dot {
 
 .update-time-badge {
   font-size: 11px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text-color-secondary, #94A3B8);
   background: var(--dash-box-bg, rgba(255, 255, 255, 0.04));
   padding: 2px 6px;
@@ -543,7 +544,8 @@ html.dark .hero-card {
 .hero-rank-badge {
   font-size: 10px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   padding: 1px 6px;
   border-radius: 4px;
   letter-spacing: 0.5px;
@@ -593,7 +595,8 @@ html.dark .hero-card {
 .hero-change .change-num {
   font-size: 17px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 
@@ -653,7 +656,8 @@ html.dark .hero-card {
 
 .leader-change-text {
   color: #FF4D4F;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   font-size: 10px;
   margin-left: auto;
@@ -750,7 +754,8 @@ html[data-theme="minimal"] .sector-row:hover {
 .rank-number {
   font-size: 12px;
   font-weight: 800;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   width: 24px;
   height: 20px;
   display: flex;
@@ -811,7 +816,8 @@ html[data-theme="minimal"] .sector-row:hover {
 .change-value {
   font-size: 13px;
   font-weight: 700;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .rise .change-value {
@@ -866,7 +872,8 @@ html[data-theme="minimal"] .sector-row:hover {
   gap: 4px;
   font-size: 11px;
   font-weight: 700;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: #FF4D4F;
   background: rgba(255, 77, 79, 0.12);
   border: 1px solid rgba(255, 77, 79, 0.25);
@@ -934,7 +941,8 @@ html[data-theme="minimal"] .sector-row:hover {
 
 .leader-code {
   font-size: 10px;
-  font-family: 'DIN', monospace;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text-color-secondary, #94A3B8);
   flex-shrink: 0;
 }

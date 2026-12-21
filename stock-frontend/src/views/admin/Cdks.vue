@@ -36,7 +36,7 @@
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="cdk_code" label="卡密" min-width="220">
           <template #default="{ row }">
-            <span style="font-family: monospace; font-size: 14px; font-weight: bold;">{{ row.cdk_code }}</span>
+            <span style="font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; font-size: 14px; font-weight: bold;">{{ row.cdk_code }}</span>
             <el-button link type="primary" size="small" @click="copyCode(row.cdk_code)" style="margin-left: 10px;">复制</el-button>
           </template>
         </el-table-column>

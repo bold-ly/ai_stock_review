@@ -242,7 +242,8 @@ const formatMoney = (val) => {
   font-size: var(--dash-content);
   font-weight: 700;
   color: var(--dash-number);
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .text-red {

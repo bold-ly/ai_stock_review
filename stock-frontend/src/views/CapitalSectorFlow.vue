@@ -1624,7 +1624,7 @@ onBeforeUnmount(() => {
   padding: 24px;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-sans);
 }
 
 .page-header {
@@ -1798,7 +1798,8 @@ onBeforeUnmount(() => {
   font-size: var(--dash-number-stat);
   font-weight: 800;
   line-height: 1;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .summary-value.fall,
@@ -2308,7 +2309,8 @@ onBeforeUnmount(() => {
   font-weight: 800;
   line-height: 20px;
   text-align: center;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .window-card:nth-child(2) .window-rank {
@@ -2339,7 +2341,8 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   font-size: var(--dash-content-sm);
   font-weight: 800;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   line-height: 1.2;
 }
@@ -2374,7 +2377,8 @@ onBeforeUnmount(() => {
 
 .leader-stock-pct {
   flex-shrink: 0;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
   font-size: 11px;
 }
@@ -2808,7 +2812,8 @@ onBeforeUnmount(() => {
   min-width: 18px;
   font-size: var(--dash-content);
   font-weight: 800;
-  font-family: 'DIN', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--dash-number);
   line-height: 1;
 }

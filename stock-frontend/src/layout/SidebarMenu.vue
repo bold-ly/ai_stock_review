@@ -161,7 +161,7 @@ const isMenuLocked = (path) => {
 
 .logo-icon-char {
   color: #070a13;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-family-sans);
   font-size: 19px;
   font-weight: 900;
   line-height: 1;

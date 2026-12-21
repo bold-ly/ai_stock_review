@@ -170,13 +170,15 @@ html.dark .list-item.is-active .item-name {
 .item-net {
   font-size: 13px;
   font-weight: 700;
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .item-bottom {
   font-size: 11px;
   color: var(--text-color-secondary, #909399);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
 }
 
 .is-positive {
