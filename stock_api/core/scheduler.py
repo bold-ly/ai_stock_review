@@ -16,7 +16,6 @@ from apscheduler.triggers.cron import CronTrigger
 from datetime import datetime, timedelta
 
 # 引入 LHB 服务
-from services.lhb_detail_service import force_refresh_lhb_data
 
 # 引入 THS 爬虫
 from stock_ai_system.ths_hot_api import THSHotCrawler
@@ -270,21 +269,22 @@ async def _job_news_limit_stocks_aggregate():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_lhb_yyb_aggregate():
-    """盘后自动拉取游资营业部列表及全部上榜明细并入库（并发限速控制）"""
-    if _is_trading_time():
+    """盘后自动拉取游资营业部列表及全部上榜明细并入库（并发限速控制 + 交易日历校验）"""
+    from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+    now = shanghai_now()
+    if not is_trading_day(now) or _is_trading_time():
         return
     try:
         logger.info("[定时] 开始拉取游资龙虎榜营业部列表与明细...")
         import asyncio
         from services.lhb_yyb_service import LhbYybService
         svc = LhbYybService()
-        today = datetime.now().strftime("%Y-%m-%d")
-        
+        today = now.strftime("%Y-%m-%d")
+
         # 拉取列表并强制存库
         yyb_list = await svc.get_hot_money_list(date=today, force_refresh=True)
         if yyb_list:
             logger.info(f"[定时] 获取到 {len(yyb_list)} 个营业部，准备并发拉取明细...")
-            # 限制并发度为 3，兼顾速度与外部接口防护
             sem = asyncio.Semaphore(3)
 
             async def _fetch_detail(yyb_item: dict):
@@ -504,14 +504,18 @@ async def _job_hot_money_refresh():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_lhb_bias_trend_refresh():
-    """盘后计算并预热龙虎榜机构净额偏向聚合趋势"""
+    """盘后计算并预热龙虎榜机构净额偏向聚合趋势（先确保基础龙虎榜与机构数据入库）"""
+    from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+    now = shanghai_now()
+    if not is_trading_day(now):
+        return
     try:
-        from datetime import datetime, timedelta
         logger.info("[定时] 开始计算并预热龙虎榜机构偏向数据...")
-        today = datetime.now().strftime("%Y-%m-%d")
+        today = now.strftime("%Y-%m-%d")
+        from services.lhb_detail_service import ensure_lhb_detail_range
         from services.lhb_bias_service import calculate_and_save_daily_bias
-        await calculate_and_save_daily_bias(today)
-        logger.info("[定时] 龙虎榜机构偏向数据预热完成")
+        if (await ensure_lhb_detail_range(today, today))["status"] == "ready":
+            await calculate_and_save_daily_bias(today)
     except Exception as e:
         logger.error(f"[定时] 龙虎榜机构偏向数据预热失败: {e}")
 
@@ -1267,18 +1271,55 @@ async def _job_volume_intraday_refresh():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_lhb_daily_refresh():
-    """盘后拉取龙虎榜数据及营业部明细"""
-    now = datetime.now()
-    if now.weekday() >= 5:  # 周六/日 不更新
+    """盘后龙虎榜串行流水线：主榜 -> 机构明细 -> 席位补齐(并发3) -> 营业部 -> 偏向归因"""
+    from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+    now = shanghai_now()
+    if not is_trading_day(now):
         return
 
     try:
-        logger.info("[定时] 开始拉取最新龙虎榜数据并存入数据库...")
-        date_str = now.strftime("%Y%m%d")
-        await force_refresh_lhb_data(start_date=date_str)
-        logger.info("[定时] 龙虎榜数据拉取完成")
+        logger.info("[定时] 开始执行盘后龙虎榜流水线...")
+        today_iso = now.strftime("%Y-%m-%d")
+        from services.lhb_detail_service import enrich_lhb_seats_for_date, ensure_lhb_detail_range
+        from services.lhb_jg_service import ensure_jg_data_range
+        from services.lhb_bias_service import calculate_and_save_daily_bias
+        from stock_ai_system.lhb_repository import update_lhb_inst_net_from_jg
+
+        main = await ensure_lhb_detail_range(today_iso, today_iso, force_refresh=True)
+        if main["status"] != "ready":
+            logger.info("[定时] %s 主榜尚未就绪，保留已发布结果", today_iso)
+            return
+        institutions = await ensure_jg_data_range(today_iso, today_iso, force_refresh=True)
+        seat_cnt = await enrich_lhb_seats_for_date(today_iso, concurrency=3)
+        if institutions["status"] in ("ready", "no_data"):
+            await update_lhb_inst_net_from_jg(today_iso, today_iso)
+            await calculate_and_save_daily_bias(today_iso)
+        else:
+            logger.info("[定时] %s 机构明细尚未就绪，保留上次偏向归因", today_iso)
+        logger.info("[定时] %s 龙虎榜主榜=%s条, 补齐席位=%s只", today_iso, len(main["rows"]), seat_cnt)
     except Exception as e:
         logger.error(f"[定时] 龙虎榜数据刷新异常: {e}", exc_info=True)
+
+
+async def _job_lhb_backfill_recent_45d():
+    """启动后轻量增量补齐最近 45 个交易日的龙虎榜主榜、机构明细与 post_3d（限速、不阻塞启动）。"""
+    try:
+        from stock_ai_system.trading_utils import get_latest_closed_trading_day, get_recent_trading_days
+        from stock_ai_system.lhb_repository import fill_missing_lhb_post_3d
+        from services.lhb_detail_service import ensure_lhb_detail_range
+        from services.lhb_jg_service import ensure_jg_data_range
+
+        latest = get_latest_closed_trading_day(cutoff_hour=16, cutoff_minute=30)
+        days = get_recent_trading_days(latest, 45)
+        if not days:
+            return
+        s_iso, e_iso = days[0], days[-1]
+        await ensure_lhb_detail_range(s_iso, e_iso, force_refresh=False)
+        await ensure_jg_data_range(s_iso, e_iso, force_refresh=False)
+        filled = await fill_missing_lhb_post_3d(s_iso, e_iso)
+        logger.info(f"[定时] 龙虎榜最近45交易日增量补齐完成 ({s_iso}~{e_iso}), post_3d补齐={filled}条")
+    except Exception as e:
+        logger.warning(f"[定时] 龙虎榜45日增量补齐异常: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -1470,7 +1511,10 @@ def _register_all_jobs():
         day_of_week='0-4',  # 周一至周五
         hour='16-20',       # 16:00 到 20:59 期间
         minute='*/10',      # 每 10 分钟一次
-        id='job_lhb_daily_refresh'
+        id='job_lhb_daily_refresh',
+        max_instances=1,
+        coalesce=True,
+        replace_existing=True,
     )
     scheduler.add_job(
         _job_news_cycle_classify,
@@ -1960,6 +2004,17 @@ def start_scheduler():
         trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=20),
         id='job_industry_panorama_close',
         name='行业全景盘后全量归档(15:20)',
+        replace_existing=True,
+    )
+
+    from apscheduler.triggers.date import DateTrigger
+    from datetime import timedelta as _td
+    scheduler.add_job(
+        _job_lhb_backfill_recent_45d,
+        trigger=DateTrigger(run_date=datetime.now() + _td(seconds=20)),
+        id='job_lhb_backfill_recent_45d',
+        name='龙虎榜45日增量补齐',
+        max_instances=1,
         replace_existing=True,
     )
 

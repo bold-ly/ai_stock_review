@@ -2,7 +2,11 @@
 交易日判断工具函数
 提供判断日期是否为交易日、获取最近交易日等功能
 """
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as dt_time, timedelta
+from typing import Any, List, Optional
+from zoneinfo import ZoneInfo
+
+SH_TZ = ZoneInfo("Asia/Shanghai")
 
 # 上交所公布的具体休市日期。超出覆盖年度时，调用方不推定工作日一定开市。
 _CHINA_MARKET_HOLIDAYS = frozenset({
@@ -32,6 +36,22 @@ _CHINA_MARKET_HOLIDAYS = frozenset({
 })
 
 
+def shanghai_now() -> datetime:
+    """获取 Asia/Shanghai 当前本地时间（naive datetime 兼容既有比较逻辑）"""
+    return datetime.now(SH_TZ).replace(tzinfo=None)
+
+
+def _coerce_date(val: Any) -> date:
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    s = str(val).strip().replace("/", "-")
+    if len(s) == 8 and s.isdigit():
+        return datetime.strptime(s, "%Y%m%d").date()
+    return datetime.strptime(s[:10], "%Y-%m-%d").date()
+
+
 def is_a_share_session(day: date) -> bool:
     return 2025 <= day.year <= 2027 and day.weekday() < 5 and day.isoformat() not in _CHINA_MARKET_HOLIDAYS
 
@@ -39,7 +59,7 @@ def is_a_share_session(day: date) -> bool:
 def is_pre_market_or_holiday(check_time: datetime = None) -> bool:
     """判断当前时间是否属于早盘未开盘（9:25集合竞价撮合前）或非交易日"""
     if check_time is None:
-        check_time = datetime.now()
+        check_time = shanghai_now()
     if not is_trading_day(check_time):
         return True
     minutes = check_time.hour * 60 + check_time.minute
@@ -48,24 +68,76 @@ def is_pre_market_or_holiday(check_time: datetime = None) -> bool:
     return False
 
 
-def is_trading_day(check_date: datetime = None) -> bool:
+def is_trading_day(check_date: Any = None) -> bool:
     """
-    判断指定日期是否为交易日（仅周末判断，无法识别节假日）
-    
-    参数:
-        check_date: 要检查的日期，默认为今天
-    
-    返回:
-        bool: True=交易日(工作日), False=非交易日(周末)
+    判断指定日期是否为 A 股交易日（结合工作日与法定节假日日历）。
     """
     if check_date is None:
-        check_date = datetime.now()
-    
-    # 判断是否为周末 (5=周六, 6=周日)
-    if check_date.weekday() >= 5:
+        d = shanghai_now().date()
+    else:
+        d = _coerce_date(check_date)
+
+    if d.weekday() >= 5:
         return False
-    
+    if 2025 <= d.year <= 2027:
+        return d.isoformat() not in _CHINA_MARKET_HOLIDAYS
     return True
+
+
+def get_latest_closed_trading_day(
+    ref_dt: Optional[datetime] = None,
+    cutoff_hour: int = 16,
+    cutoff_minute: int = 0,
+) -> date:
+    """获取最近一个已到达发布/收盘窗口的交易日（默认 16:00 作为龙虎榜公布基准，盘前/盘中取前一个交易日）。"""
+    now = ref_dt or shanghai_now()
+    d = now.date()
+    if is_trading_day(d) and now.time() >= dt_time(cutoff_hour, cutoff_minute):
+        return d
+    cur = d - timedelta(days=1)
+    for _ in range(30):
+        if is_trading_day(cur):
+            return cur
+        cur -= timedelta(days=1)
+    return d - timedelta(days=1)
+
+
+def get_recent_trading_days(end_date: Any, count: int) -> List[str]:
+    """返回截止到 end_date（含，若为交易日）的最近 count 个交易日，按日期升序 YYYY-MM-DD。"""
+    if count <= 0:
+        return []
+    cur = _coerce_date(end_date)
+    days: List[str] = []
+    guard = max(count * 3, 60)
+    while len(days) < count and guard > 0:
+        if is_trading_day(cur):
+            days.append(cur.isoformat())
+        cur -= timedelta(days=1)
+        guard -= 1
+    days.reverse()
+    return days
+
+
+def get_trading_days_between(start_date: Any, end_date: Any) -> List[str]:
+    """返回 [start_date, end_date] 区间内所有交易日（升序 YYYY-MM-DD）。"""
+    s = _coerce_date(start_date)
+    e = _coerce_date(end_date)
+    if s > e:
+        return []
+    out: List[str] = []
+    cur = s
+    while cur <= e:
+        if is_trading_day(cur):
+            out.append(cur.isoformat())
+        cur += timedelta(days=1)
+    return out
+
+
+def get_natural_week_trading_days(ref_date: Any = None) -> List[str]:
+    """返回 ref_date 所在自然周（周一至 ref_date）内的全部 A 股交易日（升序 YYYY-MM-DD）。"""
+    ref = _coerce_date(ref_date) if ref_date is not None else shanghai_now().date()
+    monday = ref - timedelta(days=ref.weekday())
+    return get_trading_days_between(monday, ref)
 
 
 def get_latest_trading_day(before_days: int = 1) -> datetime:
@@ -85,13 +157,13 @@ def get_latest_trading_day(before_days: int = 1) -> datetime:
         datetime(2024, 5, 10, ...)
     """
     for i in range(before_days, before_days + 30):
-        check_date = datetime.now() - timedelta(days=i)
+        check_date = shanghai_now() - timedelta(days=i)
         if is_trading_day(check_date):
             return check_date
     
     # 如果30天内都没找到交易日，返回最近的工作日
     print("  ⚠️ 警告：30天内未找到交易日，返回最近工作日")
-    return datetime.now() - timedelta(days=before_days)
+    return shanghai_now() - timedelta(days=before_days)
 
 
 def get_previous_trading_day(target_date: datetime = None, days_back: int = 1) -> datetime:
@@ -113,7 +185,7 @@ def get_previous_trading_day(target_date: datetime = None, days_back: int = 1) -
         datetime(2024, 5, 9, ...)
     """
     if target_date is None:
-        target_date = datetime.now()
+        target_date = shanghai_now()
     
     count = 0
     current = target_date - timedelta(days=1)
@@ -152,7 +224,7 @@ def get_next_trading_day(target_date: datetime = None, days_forward: int = 1) ->
         datetime(2024, 5, 13, ...)  # 跳过周末
     """
     if target_date is None:
-        target_date = datetime.now()
+        target_date = shanghai_now()
     
     count = 0
     current = target_date + timedelta(days=1)
@@ -224,7 +296,7 @@ def is_trading_time(check_time: datetime = None) -> bool:
         False
     """
     if check_time is None:
-        check_time = datetime.now()
+        check_time = shanghai_now()
     
     # 首先判断是否为交易日
     if not is_trading_day(check_time):
@@ -275,7 +347,7 @@ def get_trading_status(check_time: datetime = None) -> dict:
         }
     """
     if check_time is None:
-        check_time = datetime.now()
+        check_time = shanghai_now()
     
     is_trading = is_trading_day(check_time)
     in_trading_hours = is_trading_time(check_time)

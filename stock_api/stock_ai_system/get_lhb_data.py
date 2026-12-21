@@ -38,11 +38,17 @@ KEY_MAPPING = {
     "上榜原因": "reason",
     "上榜后1日": "post_1d",
     "上榜后2日": "post_2d",
+    "上榜后3日": "post_3d",
     "上榜后5日": "post_5d",
     "上榜后10日": "post_10d",
     "buy_seats": "buy_seats",
     "sell_seats": "sell_seats",
-    "max_buy_amount": "max_buy_amount"
+    "max_buy_amount": "max_buy_amount",
+    "trade_id": "trade_id",
+    "market": "market",
+    "trade_market": "trade_market",
+    "inst_net_buy_amount": "inst_net_buy_amount",
+    "source": "source",
 }
 
 
@@ -50,25 +56,29 @@ def to_date_str(val) -> str:
     """统一转换为 YYYY-MM-DD 字符串格式"""
     if isinstance(val, (date, datetime)):
         return val.strftime("%Y-%m-%d")
-    s = str(val).replace("-", "").replace("/", "").strip()
-    # 处理带有小数点的时间戳字符串或纯数字格式（可能是YYYYMMDD或时间戳）
+    s_raw = str(val).strip()
+    if " " in s_raw:
+        s_raw = s_raw.split(" ", 1)[0]
+    if "T" in s_raw:
+        s_raw = s_raw.split("T", 1)[0]
+    if len(s_raw) == 10 and s_raw[4] in ("-", "/") and s_raw[7] in ("-", "/"):
+        return s_raw.replace("/", "-")
+    s = s_raw.replace("-", "").replace("/", "").strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
+    # 处理带有小数点的时间戳字符串，或纯数字时间戳
     if s.replace(".", "", 1).isdigit():
         try:
             val_num = int(float(s))
-            # 区分 YYYYMMDD 和 时间戳
             if 19000000 <= val_num <= 21000000:
-                # 这是一个 YYYYMMDD 格式的数字
                 s_val = str(val_num)
                 return f"{s_val[:4]}-{s_val[4:6]}-{s_val[6:8]}"
-            else:
-                if val_num > 10000000000:
-                    val_num = val_num // 1000
+            if val_num > 10000000000:
+                val_num = val_num // 1000
+            if val_num > 0:
                 return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
         except Exception:
             pass
-    
-    if len(s) >= 8:
-        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
     raise ValueError(f"无法识别的日期格式: {val}")
 
 
@@ -178,8 +188,10 @@ async def save_lhb_data_to_db_async(lhb_list: List[Dict[str, Any]]) -> bool:
         trade_date, `index`, code, name, analysis, close_price, change_pct,
         net_buy_amount, buy_amount, sell_amount, lhb_turnover, market_turnover,
         net_buy_ratio, turnover_ratio, turnover_rate, circulating_market_cap, reason,
-        post_1d, post_2d, post_5d, post_10d, buy_seats, sell_seats, max_buy_amount
-    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        post_1d, post_2d, post_3d, post_5d, post_10d,
+        buy_seats, sell_seats, max_buy_amount,
+        trade_id, market, trade_market, inst_net_buy_amount, source
+    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
     ON DUPLICATE KEY UPDATE 
         name=VALUES(name), analysis=VALUES(analysis), close_price=VALUES(close_price), 
         change_pct=VALUES(change_pct), net_buy_amount=VALUES(net_buy_amount), 
@@ -187,57 +199,83 @@ async def save_lhb_data_to_db_async(lhb_list: List[Dict[str, Any]]) -> bool:
         lhb_turnover=VALUES(lhb_turnover), market_turnover=VALUES(market_turnover), 
         net_buy_ratio=VALUES(net_buy_ratio), turnover_ratio=VALUES(turnover_ratio), 
         turnover_rate=VALUES(turnover_rate), circulating_market_cap=VALUES(circulating_market_cap), 
-        reason=VALUES(reason), post_1d=VALUES(post_1d), post_2d=VALUES(post_2d), 
-        post_5d=VALUES(post_5d), post_10d=VALUES(post_10d), buy_seats=VALUES(buy_seats), 
-        sell_seats=VALUES(sell_seats), max_buy_amount=VALUES(max_buy_amount)"""
+        reason=VALUES(reason),
+        post_1d=COALESCE(VALUES(post_1d), post_1d),
+        post_2d=COALESCE(VALUES(post_2d), post_2d),
+        post_3d=COALESCE(VALUES(post_3d), post_3d),
+        post_5d=COALESCE(VALUES(post_5d), post_5d),
+        post_10d=COALESCE(VALUES(post_10d), post_10d),
+        buy_seats=COALESCE(VALUES(buy_seats), buy_seats),
+        sell_seats=COALESCE(VALUES(sell_seats), sell_seats),
+        max_buy_amount=COALESCE(VALUES(max_buy_amount), max_buy_amount),
+        trade_id=COALESCE(VALUES(trade_id), trade_id),
+        market=COALESCE(VALUES(market), market),
+        trade_market=COALESCE(VALUES(trade_market), trade_market),
+        inst_net_buy_amount=COALESCE(VALUES(inst_net_buy_amount), inst_net_buy_amount),
+        source=VALUES(source)"""
 
     db = get_async_db()
     try:
         async with db.pool.acquire() as conn:
-            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                for date_str, rows in grouped_records.items():
-                    insert_rows = []
-                    seen_keys = set()
-                    for idx, item in enumerate(rows):
-                        normalized = {KEY_MAPPING.get(k, k): v for k, v in item.items()}
-                        index_val = _safe_int(normalized.get("index"))
-                        if index_val is None:
-                            index_val = idx + 1
-                        code_val = str(normalized.get("code", "")).strip()
-                        reason_raw = normalized.get("reason")
-                        reason_str = str(reason_raw) if reason_raw is not None else ""
-                        dedup_key = (code_val, reason_str[:100])
-                        if dedup_key in seen_keys:
-                            continue
-                        seen_keys.add(dedup_key)
-                        insert_rows.append((
-                            date_str, index_val, code_val,
-                            str(normalized.get("name", "")).strip(),
-                            str(normalized.get("analysis")) if normalized.get("analysis") is not None else None,
-                            _safe_float(normalized.get("close_price")),
-                            _safe_float(normalized.get("change_pct")),
-                            _safe_float(normalized.get("net_buy_amount")),
-                            _safe_float(normalized.get("buy_amount")),
-                            _safe_float(normalized.get("sell_amount")),
-                            _safe_float(normalized.get("lhb_turnover")),
-                            _safe_float(normalized.get("market_turnover")),
-                            _safe_float(normalized.get("net_buy_ratio")),
-                            _safe_float(normalized.get("turnover_ratio")),
-                            _safe_float(normalized.get("turnover_rate")),
-                            _safe_float(normalized.get("circulating_market_cap")),
-                            reason_str if reason_raw is not None else None,
-                            _safe_float(normalized.get("post_1d")),
-                            _safe_float(normalized.get("post_2d")),
-                            _safe_float(normalized.get("post_5d")),
-                            _safe_float(normalized.get("post_10d")),
-                            str(normalized.get("buy_seats", "")),
-                            str(normalized.get("sell_seats", "")),
-                            _safe_float(normalized.get("max_buy_amount")),
-                        ))
-                    if insert_rows:
-                        await cursor.executemany(sql, insert_rows)
-                        logger.info(f"已批量写入 {date_str} 数据，共 {len(insert_rows)} 条")
-            await conn.commit()
+            await conn.begin()
+            try:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    for date_str, rows in grouped_records.items():
+                        insert_rows = []
+                        seen_keys = set()
+                        for idx, item in enumerate(rows):
+                            normalized = {KEY_MAPPING.get(k, k): v for k, v in item.items()}
+                            index_val = _safe_int(normalized.get("index"))
+                            if index_val is None:
+                                index_val = idx + 1
+                            code_val = str(normalized.get("code", "")).strip()
+                            reason_raw = normalized.get("reason")
+                            reason_str = str(reason_raw) if reason_raw is not None else ""
+                            dedup_key = (code_val, reason_str[:100])
+                            if dedup_key in seen_keys:
+                                continue
+                            seen_keys.add(dedup_key)
+                            raw_buy_seats = normalized.get("buy_seats")
+                            raw_sell_seats = normalized.get("sell_seats")
+                            buy_seats_val = str(raw_buy_seats) if raw_buy_seats not in (None, "") else None
+                            sell_seats_val = str(raw_sell_seats) if raw_sell_seats not in (None, "") else None
+                            insert_rows.append((
+                                date_str, index_val, code_val,
+                                str(normalized.get("name", "")).strip(),
+                                str(normalized.get("analysis")) if normalized.get("analysis") is not None else None,
+                                _safe_float(normalized.get("close_price")),
+                                _safe_float(normalized.get("change_pct")),
+                                _safe_float(normalized.get("net_buy_amount")),
+                                _safe_float(normalized.get("buy_amount")),
+                                _safe_float(normalized.get("sell_amount")),
+                                _safe_float(normalized.get("lhb_turnover")),
+                                _safe_float(normalized.get("market_turnover")),
+                                _safe_float(normalized.get("net_buy_ratio")),
+                                _safe_float(normalized.get("turnover_ratio")),
+                                _safe_float(normalized.get("turnover_rate")),
+                                _safe_float(normalized.get("circulating_market_cap")),
+                                reason_str if reason_raw is not None else None,
+                                _safe_float(normalized.get("post_1d")),
+                                _safe_float(normalized.get("post_2d")),
+                                _safe_float(normalized.get("post_3d")),
+                                _safe_float(normalized.get("post_5d")),
+                                _safe_float(normalized.get("post_10d")),
+                                buy_seats_val,
+                                sell_seats_val,
+                                _safe_float(normalized.get("max_buy_amount")),
+                                str(normalized.get("trade_id")) if normalized.get("trade_id") is not None else None,
+                                str(normalized.get("market")) if normalized.get("market") is not None else None,
+                                str(normalized.get("trade_market")) if normalized.get("trade_market") is not None else None,
+                                _safe_float(normalized.get("inst_net_buy_amount")),
+                                str(normalized.get("source") or "eastmoney"),
+                            ))
+                        if insert_rows:
+                            await cursor.executemany(sql, insert_rows)
+                            logger.info(f"已批量写入 {date_str} 数据，共 {len(insert_rows)} 条")
+                await conn.commit()
+            except Exception:
+                await conn.rollback()
+                raise
         logger.info("数据库事务提交成功")
         return True
     except Exception as e:

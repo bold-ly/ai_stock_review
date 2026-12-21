@@ -1,6 +1,7 @@
 """
 龙虎榜营业部数据本地数据库操作封装
 """
+from contextlib import asynccontextmanager
 import os
 import sys
 import math
@@ -57,35 +58,33 @@ def to_date_str(val) -> str:
     if isinstance(val, (date, datetime)):
         return val.strftime("%Y-%m-%d")
     s_raw = str(val).strip()
+    if " " in s_raw:
+        s_raw = s_raw.split(" ", 1)[0]
+    if "T" in s_raw:
+        s_raw = s_raw.split("T", 1)[0]
     import re
     if re.match(r"^\d{4}-\d{2}-\d{2}$", s_raw):
         return s_raw
-        
+    if re.match(r"^\d{4}/\d{2}/\d{2}$", s_raw):
+        return s_raw.replace("/", "-")
+
     s = s_raw.replace("-", "").replace("/", "")
     if s.isdigit() and len(s) == 8:
         return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
-        
+
     # 如果是纯数字，可能是一个Unix时间戳（毫秒或秒）
-    if s.isdigit():
-        val_num = int(s)
-        # 如果时间戳太长，可能是毫秒级
-        if val_num > 10000000000:
-            val_num = val_num // 1000
-        try:
-            return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
-        except Exception:
-            pass
-    # 处理带有小数点的时间戳字符串，如 "1776816000000.0"
     if s.replace(".", "", 1).isdigit():
         try:
             val_num = int(float(s))
+            if 19000000 <= val_num <= 21000000:
+                sv = str(val_num)
+                return f"{sv[:4]}-{sv[4:6]}-{sv[6:8]}"
             if val_num > 10000000000:
                 val_num = val_num // 1000
-            return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
+            if val_num >= 946684800:  # >= 2000-01-01，防止 0 或极小数字转成 1970 年脏日期
+                return datetime.fromtimestamp(val_num).strftime("%Y-%m-%d")
         except Exception:
             pass
-    if len(s) >= 8:
-        return f"{s[:4]}-{s[4:6]}-{s[6:8]}"
     raise ValueError(f"无法识别的日期格式: {val}")
 
 
@@ -122,6 +121,19 @@ def save_yyb_list_to_db(records: List[Dict[str, Any]]) -> bool:
     return asyncio.get_event_loop().run_until_complete(save_yyb_list_to_db_async(records))
 
 
+@asynccontextmanager
+async def _yyb_write_cursor(db):
+    async with db.pool.acquire() as conn:
+        await conn.begin()
+        try:
+            async with conn.cursor() as cursor:
+                yield cursor
+            await conn.commit()
+        except BaseException:
+            await conn.rollback()
+            raise
+
+
 async def save_yyb_list_to_db_async(records: List[Dict[str, Any]]) -> bool:
     """保存营业部列表数据到数据库 (异步版)"""
     if not records:
@@ -149,37 +161,36 @@ async def save_yyb_list_to_db_async(records: List[Dict[str, Any]]) -> bool:
 
     db = get_async_db()
     try:
-        async with db.pool.acquire() as conn:
-            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                for date_str, rows in grouped.items():
-                    await cursor.execute("DELETE FROM lhb_yyb_list WHERE trade_date = %s", (date_str,))
-                    insert_rows = []
-                    seen_keys = set()
-                    for item in rows:
-                        normalized = {YYB_LIST_KEY_MAPPING.get(k, k): v for k, v in item.items()}
-                        yyb_code = str(normalized.get("yyb_code", "")).strip()
-                        if not yyb_code or yyb_code in seen_keys:
-                            if yyb_code in seen_keys: continue
-                            continue
-                        seen_keys.add(yyb_code)
-                        buy_stocks = normalized.get("buy_stocks", "")
-                        if isinstance(buy_stocks, list):
-                            buy_stocks = json.dumps(buy_stocks, ensure_ascii=False)
-                        elif buy_stocks is None:
-                            buy_stocks = ""
-                        insert_rows.append((
-                            date_str, yyb_code, str(normalized.get("yyb_name", "")).strip(),
-                            _safe_int(normalized.get("buy_stock_count", 0)) or 0,
-                            _safe_int(normalized.get("sell_stock_count", 0)) or 0,
-                            _safe_float(normalized.get("buy_amount"), 2),
-                            _safe_float(normalized.get("sell_amount"), 2),
-                            _safe_float(normalized.get("net_amount"), 2),
-                            str(buy_stocks),
-                        ))
-                    if insert_rows:
-                        await cursor.executemany(sql, insert_rows)
-                        logger.info(f"已批量写入营业部列表 {date_str}，共 {len(insert_rows)} 条")
-            await conn.commit()
+        async with _yyb_write_cursor(db) as cursor:
+            for date_str, rows in grouped.items():
+                insert_rows = []
+                seen_keys = set()
+                for item in rows:
+                    normalized = {YYB_LIST_KEY_MAPPING.get(k, k): v for k, v in item.items()}
+                    yyb_code = str(normalized.get("yyb_code", "")).strip()
+                    if not yyb_code:
+                        raise ValueError("营业部代码缺失")
+                    if yyb_code in seen_keys:
+                        continue
+                    seen_keys.add(yyb_code)
+                    buy_stocks = normalized.get("buy_stocks", "")
+                    if isinstance(buy_stocks, list):
+                        buy_stocks = json.dumps(buy_stocks, ensure_ascii=False)
+                    elif buy_stocks is None:
+                        buy_stocks = ""
+                    insert_rows.append((
+                        date_str, yyb_code, str(normalized.get("yyb_name", "")).strip(),
+                        _safe_int(normalized.get("buy_stock_count", 0)) or 0,
+                        _safe_int(normalized.get("sell_stock_count", 0)) or 0,
+                        _safe_float(normalized.get("buy_amount"), 2),
+                        _safe_float(normalized.get("sell_amount"), 2),
+                        _safe_float(normalized.get("net_amount"), 2),
+                        str(buy_stocks),
+                    ))
+                if not insert_rows:
+                    raise ValueError("营业部名单没有有效记录")
+                await cursor.execute("DELETE FROM lhb_yyb_list WHERE trade_date = %s", (date_str,))
+                await cursor.executemany(sql, insert_rows)
         return True
     except Exception as e:
         logger.error(f"保存营业部列表失败: {e}")
@@ -301,41 +312,40 @@ async def save_yyb_detail_to_db_async(records: List[Dict[str, Any]]) -> bool:
 
     db = get_async_db()
     try:
-        async with db.pool.acquire() as conn:
-            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                for date_str, yyb_groups in grouped.items():
-                    for yyb_code, rows in yyb_groups.items():
-                        await cursor.execute(
-                            "DELETE FROM lhb_yyb_detail WHERE trade_date = %s AND yyb_code = %s",
-                            (date_str, yyb_code))
-                        insert_rows = []
-                        seen_keys = set()
-                        for item in rows:
-                            normalized = {YYB_DETAIL_KEY_MAPPING.get(k, k): v for k, v in item.items()}
-                            sc = str(normalized.get("stock_code", "")).strip()
-                            yc = str(normalized.get("yyb_code", "")).strip()
-                            if not sc or not yc: continue
-                            reason_raw = normalized.get("reason")
-                            reason_str = str(reason_raw) if reason_raw is not None else ""
-                            dedup_key = (yc, sc, reason_str[:100])
-                            if dedup_key in seen_keys: continue
-                            seen_keys.add(dedup_key)
-                            post_values = tuple(_safe_float(normalized.get(f"post_{i}d"), 4) for i in _POST_DAYS)
-                            insert_rows.append((
-                                date_str, yc, str(normalized.get("yyb_name", "")).strip(),
-                                str(normalized.get("yyb_short_name", "")).strip(), sc,
-                                str(normalized.get("stock_name", "")).strip(),
-                                _safe_float(normalized.get("change_pct"), 4),
-                                _safe_float(normalized.get("buy_amount"), 2),
-                                _safe_float(normalized.get("sell_amount"), 2),
-                                _safe_float(normalized.get("net_amount"), 2),
-                                reason_str if reason_raw is not None else None,
-                                *post_values,
-                            ))
-                        if insert_rows:
-                            await cursor.executemany(YYB_DETAIL_INSERT_SQL, insert_rows)
-                            logger.info(f"已批量写入营业部明细 {date_str}，共 {len(insert_rows)} 条")
-            await conn.commit()
+        async with _yyb_write_cursor(db) as cursor:
+            for date_str, yyb_groups in grouped.items():
+                for yyb_code, rows in yyb_groups.items():
+                    insert_rows = []
+                    seen_keys = set()
+                    for item in rows:
+                        normalized = {YYB_DETAIL_KEY_MAPPING.get(k, k): v for k, v in item.items()}
+                        sc = str(normalized.get("stock_code", "")).strip()
+                        yc = str(normalized.get("yyb_code", "")).strip()
+                        if not sc or not yc:
+                            raise ValueError("营业部或股票代码缺失")
+                        reason_raw = normalized.get("reason")
+                        reason_str = str(reason_raw) if reason_raw is not None else ""
+                        dedup_key = (yc, sc, reason_str[:100])
+                        if dedup_key in seen_keys: continue
+                        seen_keys.add(dedup_key)
+                        post_values = tuple(_safe_float(normalized.get(f"post_{i}d"), 4) for i in _POST_DAYS)
+                        insert_rows.append((
+                            date_str, yc, str(normalized.get("yyb_name", "")).strip(),
+                            str(normalized.get("yyb_short_name", "")).strip(), sc,
+                            str(normalized.get("stock_name", "")).strip(),
+                            _safe_float(normalized.get("change_pct"), 4),
+                            _safe_float(normalized.get("buy_amount"), 2),
+                            _safe_float(normalized.get("sell_amount"), 2),
+                            _safe_float(normalized.get("net_amount"), 2),
+                            reason_str if reason_raw is not None else None,
+                            *post_values,
+                        ))
+                    if not insert_rows:
+                        raise ValueError("营业部明细没有有效记录")
+                    await cursor.execute(
+                        "DELETE FROM lhb_yyb_detail WHERE trade_date = %s AND yyb_code = %s", (date_str, yyb_code),
+                    )
+                    await cursor.executemany(YYB_DETAIL_INSERT_SQL, insert_rows)
         return True
     except Exception as e:
         logger.error(f"保存营业部明细失败: {e}")

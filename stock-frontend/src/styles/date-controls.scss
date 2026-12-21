@@ -80,6 +80,55 @@
   color: var(--dash-text-label) !important;
 }
 
+// 小号日期选择器 (size="small")：与同行 small 下拉/输入框/按钮保持 24px 等高对齐，避免溢出截断
+.el-date-editor.el-input--small:not(.cyber-date-picker),
+.el-date-editor.el-range-editor--small:not(.cyber-date-picker) {
+  --dash-date-control-width: 148px;
+  --dash-date-control-height: var(--el-component-size-small, 24px);
+  --dash-date-control-focus-width: 148px;
+  --dash-date-control-focus-height: var(--el-component-size-small, 24px);
+  height: var(--el-component-size-small, 24px);
+  min-height: var(--el-component-size-small, 24px);
+}
+
+.el-date-editor.el-input--small:not(.cyber-date-picker) .el-input__wrapper,
+.el-date-editor.el-range-editor--small.el-input__wrapper:not(.cyber-date-picker) {
+  height: var(--el-component-size-small, 24px);
+  min-height: var(--el-component-size-small, 24px) !important;
+  padding: 1px 8px;
+  border-width: 1px !important;
+  border-radius: var(--el-border-radius-base, 4px) !important;
+}
+
+.el-date-editor.el-input--small:not(.cyber-date-picker):focus-within .el-input__wrapper,
+.el-date-editor.el-input--small:not(.cyber-date-picker).is-active .el-input__wrapper,
+.el-date-editor.el-range-editor--small.el-input__wrapper:not(.cyber-date-picker):focus-within,
+.el-date-editor.el-range-editor--small.el-input__wrapper:not(.cyber-date-picker).is-active {
+  min-height: var(--el-component-size-small, 24px) !important;
+  padding: 1px 8px;
+}
+
+.el-date-editor.el-input--small:not(.cyber-date-picker):focus-within,
+.el-date-editor.el-input--small:not(.cyber-date-picker).is-active {
+  width: var(--dash-date-control-width);
+}
+
+.el-date-editor.el-range-editor--small:not(.cyber-date-picker) {
+  width: 240px !important;
+}
+
+.el-date-editor.el-range-editor--small:not(.cyber-date-picker):focus-within,
+.el-date-editor.el-range-editor--small:not(.cyber-date-picker).is-active {
+  width: 240px !important;
+}
+
+.el-date-editor.el-input--small .el-input__inner,
+.el-date-editor.el-range-editor--small .el-range-input {
+  font-size: var(--el-font-size-extra-small, 12px) !important;
+  font-weight: 500 !important;
+  line-height: 22px !important;
+}
+
 // 天数输入 / 下拉
 .days-input,
 .direction-days-input,

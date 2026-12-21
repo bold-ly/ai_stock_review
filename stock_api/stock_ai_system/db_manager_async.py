@@ -546,6 +546,109 @@ class AsyncDatabaseManager:
                 INDEX idx_stock_code (stock_code)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 个股龙虎榜前五席位明细表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_stock_seats (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                stock_code VARCHAR(20) NOT NULL,
+                trade_id VARCHAR(32) NOT NULL DEFAULT '',
+                side ENUM('BUY', 'SELL') NOT NULL,
+                seat_rank INT NOT NULL DEFAULT 1,
+                yyb_code VARCHAR(50) NOT NULL DEFAULT '',
+                yyb_name VARCHAR(150) NOT NULL,
+                buy_amount DECIMAL(20,2) DEFAULT NULL,
+                sell_amount DECIMAL(20,2) DEFAULT NULL,
+                net_amount DECIMAL(20,2) DEFAULT NULL,
+                buy_ratio DECIMAL(10,4) DEFAULT NULL,
+                sell_ratio DECIMAL(10,4) DEFAULT NULL,
+                explanation VARCHAR(500) DEFAULT NULL,
+                source VARCHAR(32) NOT NULL DEFAULT 'eastmoney',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_seat (trade_date, stock_code, trade_id, side, seat_rank, yyb_code),
+                INDEX idx_stock_date (stock_code, trade_date),
+                INDEX idx_trade_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜机构买卖每日明细表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_jg_detail (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                code VARCHAR(20) NOT NULL,
+                name VARCHAR(50) NOT NULL,
+                market VARCHAR(32) DEFAULT NULL,
+                close_price DECIMAL(10,2) DEFAULT NULL,
+                change_pct DECIMAL(10,4) DEFAULT NULL,
+                buy_org_count INT DEFAULT NULL,
+                sell_org_count INT DEFAULT NULL,
+                buy_amount DECIMAL(20,2) DEFAULT NULL,
+                sell_amount DECIMAL(20,2) DEFAULT NULL,
+                net_buy_amount DECIMAL(20,2) DEFAULT NULL,
+                market_turnover DECIMAL(20,2) DEFAULT NULL,
+                net_ratio DECIMAL(10,4) DEFAULT NULL,
+                turnover_rate DECIMAL(10,4) DEFAULT NULL,
+                circulating_market_cap DECIMAL(25,2) DEFAULT NULL,
+                reason VARCHAR(500) DEFAULT NULL,
+                post_1d DECIMAL(10,4) DEFAULT NULL,
+                post_2d DECIMAL(10,4) DEFAULT NULL,
+                post_3d DECIMAL(10,4) DEFAULT NULL,
+                post_5d DECIMAL(10,4) DEFAULT NULL,
+                post_10d DECIMAL(10,4) DEFAULT NULL,
+                source VARCHAR(32) NOT NULL DEFAULT 'eastmoney',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_jg_date_code_reason (trade_date, code, reason(100)),
+                INDEX idx_jg_date (trade_date),
+                INDEX idx_jg_code (code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜数据集采集状态与覆盖率元表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_dataset_status (
+                dataset VARCHAR(64) NOT NULL,
+                trade_date DATE NOT NULL,
+                status VARCHAR(32) NOT NULL,
+                record_count INT NOT NULL DEFAULT 0,
+                unique_stock_count INT NOT NULL DEFAULT 0,
+                expected_count INT DEFAULT NULL,
+                coverage_ratio DECIMAL(6,4) DEFAULT NULL,
+                source VARCHAR(32) NOT NULL DEFAULT 'eastmoney',
+                last_success_at DATETIME DEFAULT NULL,
+                error_message VARCHAR(500) DEFAULT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (dataset, trade_date),
+                INDEX idx_status_date (trade_date, dataset)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 龙虎榜滚动周期统计快照表 ---
+            """CREATE TABLE IF NOT EXISTS lhb_cycle_snapshot (
+                report_name VARCHAR(64) NOT NULL,
+                cycle_code VARCHAR(16) NOT NULL,
+                as_of_date DATE DEFAULT NULL,
+                total_count INT NOT NULL DEFAULT 0,
+                payload_json LONGTEXT NOT NULL,
+                verified TINYINT(1) NOT NULL DEFAULT 0,
+                source VARCHAR(32) NOT NULL DEFAULT 'eastmoney',
+                fetched_at DATETIME NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (report_name, cycle_code)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 个股每日主力资金快照表（支撑自然周累加） ---
+            """CREATE TABLE IF NOT EXISTS stock_main_fund_flow_daily (
+                trade_date DATE NOT NULL,
+                code VARCHAR(10) NOT NULL,
+                name VARCHAR(50) NOT NULL,
+                market VARCHAR(16) NOT NULL,
+                is_st TINYINT(1) NOT NULL DEFAULT 0,
+                close_price DECIMAL(12,4) DEFAULT NULL,
+                change_pct DECIMAL(10,4) DEFAULT NULL,
+                main_net DECIMAL(20,2) DEFAULT NULL,
+                main_ratio DECIMAL(10,4) DEFAULT NULL,
+                turnover_amount DECIMAL(20,2) DEFAULT NULL,
+                source VARCHAR(32) NOT NULL DEFAULT 'eastmoney',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (trade_date, code),
+                INDEX idx_sff_date_net (trade_date, main_net)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
             # --- 人气排行榜表 ---
             """CREATE TABLE IF NOT EXISTS popularity_rank (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1091,6 +1194,40 @@ class AsyncDatabaseManager:
                 pass  # 列/索引已存在则跳过
 
         await self._migrate_national_team_schema(cursor)
+        await self._migrate_lhb_schema(cursor)
+
+    @staticmethod
+    async def _migrate_lhb_schema(cursor) -> None:
+        """为既有 lhb_detail 增量补齐所需扩展列与索引（避免元锁冲突）"""
+        await cursor.execute("SHOW COLUMNS FROM lhb_detail")
+        lhb_fields = {row["Field"] if isinstance(row, dict) else row[0] for row in await cursor.fetchall()}
+        lhb_alter = [
+            f"ADD COLUMN {name} {col_def}"
+            for name, col_def in (
+                ("trade_id", "VARCHAR(32) DEFAULT NULL"),
+                ("source_post_returns", "JSON DEFAULT NULL"),
+                ("market", "VARCHAR(16) DEFAULT NULL"),
+                ("trade_market", "VARCHAR(32) DEFAULT NULL"),
+                ("post_3d", "DECIMAL(10,4) DEFAULT NULL AFTER post_2d"),
+                ("inst_net_buy_amount", "DECIMAL(20,2) DEFAULT NULL"),
+                ("source", "VARCHAR(32) NOT NULL DEFAULT 'eastmoney'"),
+                ("updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"),
+            )
+            if name not in lhb_fields
+        ]
+        if lhb_alter:
+            await cursor.execute("ALTER TABLE lhb_detail " + ", ".join(lhb_alter))
+        await cursor.execute("SHOW INDEX FROM lhb_detail")
+        idx_names = {row["Key_name"] if isinstance(row, dict) else row[2] for row in await cursor.fetchall()}
+        if "idx_lhb_date_net" not in idx_names:
+            await cursor.execute("ALTER TABLE lhb_detail ADD INDEX idx_lhb_date_net (trade_date, net_buy_amount)")
+        await cursor.execute("SHOW COLUMNS FROM stock_main_fund_flow_daily")
+        sff_fields = {row["Field"] if isinstance(row, dict) else row[0] for row in await cursor.fetchall()}
+        if "turnover_amount" not in sff_fields:
+            await cursor.execute("ALTER TABLE stock_main_fund_flow_daily ADD COLUMN turnover_amount DECIMAL(20,2) DEFAULT NULL AFTER main_ratio")
+        await cursor.execute("SHOW COLUMNS FROM lhb_cycle_snapshot LIKE 'verified'")
+        if not await cursor.fetchone():
+            await cursor.execute("ALTER TABLE lhb_cycle_snapshot ADD COLUMN verified TINYINT(1) NOT NULL DEFAULT 0")
 
     @staticmethod
     async def _migrate_national_team_schema(cursor) -> None:

@@ -143,6 +143,12 @@ def _get_client() -> httpx.AsyncClient:
     return client
 
 
+async def close_stock_flow_client() -> None:
+    client = _clients.pop(asyncio.get_running_loop(), None)
+    if client is not None:
+        await client.aclose()
+
+
 def _opt_float(val: Any) -> Optional[float]:
     if val is None or val == "-" or val == "":
         return None
@@ -445,7 +451,10 @@ async def _fetch_by_keyword(
     raw_list = (ulist_resp.json().get("data") or {}).get("diff") or []
     rows = [parsed for raw in raw_list if (parsed := _normalize_row(raw, period)) is not None]
     rows = _apply_row_filters(rows, exclude_st=exclude_st, direction_sign=None)
+    return _sort_rows(rows, sort_by, sort_order)
 
+
+def _sort_rows(rows, sort_by, sort_order):
     reverse = sort_order != "asc"
     non_null = [r for r in rows if r.get(sort_by) is not None]
     nulls = [r for r in rows if r.get(sort_by) is None]

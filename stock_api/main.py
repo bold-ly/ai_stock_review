@@ -230,6 +230,14 @@ async def lifespan(app: FastAPI):
     except Exception:
         pass
 
+    from services.stock_fund_flow_service import close_stock_flow_client
+    from stock_ai_system.eastmoney_lhb_client import close_lhb_client
+    for close_client in (close_stock_flow_client, close_lhb_client):
+        try:
+            await close_client()
+        except Exception:
+            logger.exception("关闭行情客户端失败")
+
     # 关闭异步数据库连接池
     try:
         from stock_ai_system.db_manager_async import close_async_db
