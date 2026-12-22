@@ -411,6 +411,31 @@ class AsyncDatabaseManager:
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 首页盘面总结与市场快照 ---
+            """CREATE TABLE IF NOT EXISTS market_daily_ai_brief (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                trade_date DATE NOT NULL COMMENT '生成日期',
+                session_window VARCHAR(16) NOT NULL COMMENT '时段窗口: pre/midday/post',
+                summary_json LONGTEXT NOT NULL COMMENT 'AI总结JSON',
+                source_snapshot_date VARCHAR(32) DEFAULT '' COMMENT '底层客观快照日期',
+                model_name VARCHAR(64) DEFAULT '' COMMENT '生成模型名',
+                generated_at DATETIME NOT NULL COMMENT '生成时间',
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_trade_date_window (trade_date, session_window),
+                INDEX idx_generated_at (generated_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='首页今日30秒AI盘面总结'""",
+            """CREATE TABLE IF NOT EXISTS market_analysis_daily_cache (
+                trade_date DATE PRIMARY KEY,
+                data_json LONGTEXT NOT NULL,
+                has_fund8 TINYINT(1) DEFAULT 0,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+            """CREATE TABLE IF NOT EXISTS industry_panorama_cache (
+                cache_key VARCHAR(64) PRIMARY KEY,
+                data_json LONGTEXT NOT NULL,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
             # --- 市场成交额和资金流向数据表 ---
             """CREATE TABLE IF NOT EXISTS market_volume_data (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -6180,25 +6205,9 @@ class AsyncDatabaseManager:
 
     # ── 市场分析每日归档缓存 ─────────────────────────────────
 
-    async def ensure_market_analysis_cache_table(self) -> None:
-        """确保 market_analysis_daily_cache 表存在"""
-        sql = """
-        CREATE TABLE IF NOT EXISTS market_analysis_daily_cache (
-            trade_date DATE PRIMARY KEY,
-            data_json LONGTEXT NOT NULL,
-            has_fund8 TINYINT(1) DEFAULT 0,
-            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """
-        async with self.pool.acquire() as conn:
-            async with conn.cursor() as cursor:
-                await cursor.execute(sql)
-            await conn.commit()
-
     async def get_market_analysis_cache(self, days: int = 20) -> List[Dict[str, Any]]:
         """获取最近 N 个交易日的市场分析归档缓存（按日期降序）"""
         try:
-            await self.ensure_market_analysis_cache_table()
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
@@ -6241,7 +6250,6 @@ class AsyncDatabaseManager:
         if not valid_items:
             return 0
         try:
-            await self.ensure_market_analysis_cache_table()
             params = []
             for it in valid_items:
                 has_f8 = 1 if it.get("hasFund8") else 0
@@ -6265,24 +6273,9 @@ class AsyncDatabaseManager:
 
     # ── 行业全景缓存 ──────────────────────────────────────────
 
-    async def ensure_industry_panorama_cache_table(self) -> None:
-        """确保 industry_panorama_cache 表存在"""
-        sql = """
-        CREATE TABLE IF NOT EXISTS industry_panorama_cache (
-            cache_key VARCHAR(64) PRIMARY KEY,
-            data_json LONGTEXT NOT NULL,
-            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """
-        async with self.pool.acquire() as conn:
-            async with conn.cursor() as cursor:
-                await cursor.execute(sql)
-            await conn.commit()
-
     async def get_industry_panorama_cache(self, cache_key: str) -> Optional[Dict[str, Any]]:
         """读取行业全景缓存"""
         try:
-            await self.ensure_industry_panorama_cache_table()
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
@@ -6307,7 +6300,6 @@ class AsyncDatabaseManager:
         if cache_key.startswith("detail:") and not data.get("stocks") and not data.get("history"):
             return False
         try:
-            await self.ensure_industry_panorama_cache_table()
             payload = json.dumps(data, ensure_ascii=False)
             async with self.pool.acquire() as conn:
                 async with conn.cursor() as cursor:

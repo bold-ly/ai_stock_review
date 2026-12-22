@@ -101,7 +101,8 @@ async def lifespan(app: FastAPI):
         # 初始化表结构
         from stock_ai_system.db_manager_async import get_async_db
         db = get_async_db()
-        await db.init_database()
+        if not await db.init_database():
+            raise RuntimeError("数据库表结构初始化未完成")
         logger.info("异步数据库连接池初始化完成")
     except Exception as e:
         logger.error(f"数据库初始化失败: {e}")

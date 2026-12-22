@@ -74,10 +74,10 @@
             size="small"
             class="interval-radio-group"
           >
-            <el-radio-button :label="10">10s</el-radio-button>
-            <el-radio-button :label="15">15s</el-radio-button>
-            <el-radio-button :label="30">30s</el-radio-button>
-            <el-radio-button :label="60">60s</el-radio-button>
+            <el-radio-button :value="10">10s</el-radio-button>
+            <el-radio-button :value="15">15s</el-radio-button>
+            <el-radio-button :value="30">30s</el-radio-button>
+            <el-radio-button :value="60">60s</el-radio-button>
           </el-radio-group>
         </div>
 

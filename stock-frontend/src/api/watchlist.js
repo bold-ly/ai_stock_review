@@ -48,22 +48,24 @@ export function batchAddWatchlist(data) {
 /**
  * 获取个股走势事实（K线+均线+MACD+KDJ+筹码估算）
  */
-export function getStockKlineFacts(code, period = 'day') {
+export function getStockKlineFacts(code, period = 'day', signal) {
   return request({
     url: `/api/v1/stock/${code}/facts`,
     method: 'get',
     params: { period },
+    signal,
   })
 }
 
 /**
  * 异步懒加载个股主力净流入
  */
-export function getStockFundFlow(code) {
+export function getStockFundFlow(code, signal) {
   return request({
     url: `/api/v1/stock/${code}/fund-flow`,
     method: 'get',
     _silent: true,
+    signal,
   })
 }
 
@@ -188,10 +190,11 @@ export function updateWatchlistGroup(code, groupName) {
 /**
  * 获取个股四段式诊断数据
  */
-export function getStockDiagnosis(code) {
+export function getStockDiagnosis(code, signal) {
   return request({
     url: `/api/v1/stock/${code}/diagnosis`,
     method: 'get',
+    signal,
   })
 }
 

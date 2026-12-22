@@ -86,9 +86,9 @@
           <span class="section-title">个股 K 线走势</span>
           <div class="kline-controls">
             <el-radio-group v-model="klinePeriod" size="small" @change="fetchKline">
-              <el-radio-button label="day">日K</el-radio-button>
-              <el-radio-button label="week">周K</el-radio-button>
-              <el-radio-button label="month">月K</el-radio-button>
+              <el-radio-button value="day">日K</el-radio-button>
+              <el-radio-button value="week">周K</el-radio-button>
+              <el-radio-button value="month">月K</el-radio-button>
             </el-radio-group>
           </div>
         </div>
@@ -244,7 +244,8 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { marked } from 'marked'
 import * as echarts from 'echarts'
-import { getEastMoneyUrl } from '@/utils/stockUtils'
+import { getEastMoneyUrl, normalizeStockCode } from '@/utils/stockUtils'
+import { isRequestCanceled } from '@/utils/request'
 import {
   getStockDiagnosis,
   getStockKlineFacts,
@@ -276,6 +277,8 @@ const klinePeriod = ref('day')
 const klineChartRef = ref(null)
 const klineBarsCount = ref(0)
 let klineChart = null
+let klineRequestId = 0
+let stockRequest = null
 const aiLoading = ref(false)
 const aiStreaming = ref(false)
 const detail = ref({})
@@ -386,20 +389,20 @@ function abortAiStream() {
   aiLoading.value = false
 }
 
-async function fetchDetail() {
-  if (!props.stockCode) return
-  abortAiStream()
+async function fetchDetail(code, signal) {
   loading.value = true
-  aiResult.value = null
   try {
-    const res = await getStockDiagnosis(props.stockCode)
-    if (res && res.success) {
-      detail.value = res.data || {}
+    const res = await getStockDiagnosis(code, signal)
+    if (!signal.aborted && res?.success && res.data) {
+      const responseCode = res.data.code
+      if (!responseCode || normalizeStockCode(responseCode) === normalizeStockCode(code)) {
+        detail.value = res.data
+      }
     }
   } catch (e) {
-    ElMessage.warning('加载个股诊断失败')
+    if (!signal.aborted && !isRequestCanceled(e)) ElMessage.warning('加载个股诊断失败')
   } finally {
-    loading.value = false
+    if (!signal.aborted) loading.value = false
   }
 }
 
@@ -417,12 +420,12 @@ async function handleAiDiagnosis() {
     await streamStockAiDiagnosis(props.stockCode, {
       signal: controller.signal,
       onDelta: (chunk) => {
-        if (aiResult.value) {
+        if (streamAbortController === controller && aiResult.value) {
           aiResult.value.summary += chunk
         }
       },
       onDone: (meta) => {
-        if (aiResult.value) {
+        if (streamAbortController === controller && aiResult.value) {
           aiResult.value.generatedAt = meta.generatedAt || ''
           aiResult.value.fromCache = !!meta.fromCache
         }
@@ -431,31 +434,29 @@ async function handleAiDiagnosis() {
         streamError = msg
       },
     })
-    if (streamError) {
+    if (streamAbortController === controller && streamError) {
       ElMessage.warning(streamError)
       if (!aiResult.value?.summary) aiResult.value = null
     }
   } catch (e) {
-    if (e?.name !== 'AbortError') {
+    if (streamAbortController === controller && e?.name !== 'AbortError') {
       ElMessage.warning(e?.message || 'AI 体检服务暂时繁忙，请稍后再试')
       if (!aiResult.value?.summary) aiResult.value = null
     }
   } finally {
     if (streamAbortController === controller) {
       streamAbortController = null
+      aiStreaming.value = false
+      aiLoading.value = false
     }
-    aiStreaming.value = false
-    aiLoading.value = false
   }
 }
 
-async function fetchFundFlow() {
-  if (!props.stockCode) return
+async function fetchFundFlow(code, signal) {
   fundFlowLoading.value = true
-  fundFlowData.value = { mainNet: 0, mainNetPct: 0, source: '' }
   try {
-    const res = await getStockFundFlow(props.stockCode)
-    if (res?.success && res.data) {
+    const res = await getStockFundFlow(code, signal)
+    if (!signal.aborted && res?.success && res.data) {
       fundFlowData.value = {
         mainNet: res.data.mainNet || 0,
         mainNetPct: res.data.mainNetPct || 0,
@@ -465,24 +466,31 @@ async function fetchFundFlow() {
   } catch {
     // 静默兜底显示 --
   } finally {
-    fundFlowLoading.value = false
+    if (!signal.aborted) fundFlowLoading.value = false
   }
 }
 
 async function fetchKline() {
-  if (!props.stockCode) return
+  const signal = stockRequest?.signal
+  if (!signal || signal.aborted) return
+  const requestId = ++klineRequestId
+  const isCurrent = () => !signal.aborted && requestId === klineRequestId
   klineLoading.value = true
   try {
-    const res = await getStockKlineFacts(props.stockCode, klinePeriod.value)
+    const res = await getStockKlineFacts(props.stockCode, klinePeriod.value, signal)
+    if (!isCurrent()) return
     const bars = res?.success ? (res.data?.bars || []) : []
     const indicators = res?.success ? (res.data?.indicators || {}) : {}
     klineBarsCount.value = bars.length
     await nextTick()
-    renderKlineChart(bars, indicators)
+    if (isCurrent()) renderKlineChart(bars, indicators)
   } catch {
-    klineBarsCount.value = 0
+    if (isCurrent()) {
+      klineBarsCount.value = 0
+      klineChart?.clear()
+    }
   } finally {
-    klineLoading.value = false
+    if (isCurrent()) klineLoading.value = false
   }
 }
 
@@ -566,38 +574,50 @@ onBeforeUnmount(() => {
 })
 
 async function handleAdd() {
+  const signal = stockRequest?.signal
   const code = detail.value.code || props.stockCode
   const name = detail.value.name || props.stockName
   const res = await addWatchlist({ code, name, group_name: '主线核心' })
   if (res && res.success) {
     ElMessage.success('已加入自选')
-    detail.value.inWatchlist = true
+    if (signal && !signal.aborted) detail.value.inWatchlist = true
     emit('watchlist-changed')
   }
 }
 
 async function handleRemove() {
+  const signal = stockRequest?.signal
   const code = detail.value.code || props.stockCode
   const res = await removeWatchlist(code)
   if (res && res.success) {
     ElMessage.success('已移出自选')
-    detail.value.inWatchlist = false
+    if (signal && !signal.aborted) detail.value.inWatchlist = false
     emit('watchlist-changed')
   }
 }
 
 watch(
-  () => [props.modelValue, props.stockCode],
-  ([visible, code]) => {
-    if (visible && code) {
-      klinePeriod.value = 'day'
-      fetchDetail()
-      fetchKline()
-      fetchFundFlow()
-    } else if (!visible && klineChart) {
+  [() => props.modelValue, () => props.stockCode],
+  ([visible, code], _, onCleanup) => {
+    abortAiStream()
+    if (klineChart) {
       klineChart.dispose()
       klineChart = null
     }
+    if (!visible || !code) return
+
+    detail.value = {}
+    fundFlowData.value = { mainNet: 0, mainNetPct: 0, source: '' }
+    aiResult.value = null
+    klineBarsCount.value = 0
+    klinePeriod.value = 'day'
+
+    const controller = new AbortController()
+    stockRequest = controller
+    onCleanup(() => controller.abort())
+    fetchDetail(code, controller.signal)
+    fetchKline()
+    fetchFundFlow(code, controller.signal)
   }
 )
 </script>

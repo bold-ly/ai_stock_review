@@ -26,7 +26,7 @@
 4. **刷新与发布**。盘前、盘中、盘后各用自己的时间窗。定时刷库强制重算，同键合并回源（singleflight）。先成功提交 DB 再更新或淘汰关联缓存，失败保留上次成功结果。
 5. **日线**优先批量查 `stock_kline_daily`。交易日 15:05 起结合源就绪时间核对当日缺口，只增量补缺失尾部，去重回写。停牌或未就绪时退避。
 6. **成交量**统一按手入库。展示历史量时同时查 `amount`，调用 `_normalize_stock_kline_volumes(rows)` 处理股与手混用导致的百倍断层。
-7. **真实性与双主题**。禁止用模板、估算或行业名冒充市场事实，缺失与真实零值分开。页面和弹窗用 `--dash-*` / `--el-*` 变量适配科技深色与简约浅色，避免 `v-loading` 遮挡轴标签。
+7. **真实性与双主题**。禁止用模板、估算或行业名冒充市场事实，缺失与真实零值分开。页面和弹窗用 `--dash-*` / `--el-*` 变量适配科技深色与简约浅色，避免 `v-loading` 遮挡轴标签。全局字体统一为 `'Arial', 'PingFang SC', 'Microsoft YaHei', sans-serif`（数字配合 `tabular-nums`，详见 [前端交互规范](.agents/skills/stock-dev-standards/references/frontend.md)）。
 
 ## 按任务加载 Skill
 
