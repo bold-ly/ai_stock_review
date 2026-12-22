@@ -27,11 +27,21 @@ async def _get_with_cache(key: str, func, *args):
     return result
 
 
+async def _resolve_legacy_refresh(
+    request: Request,
+    refresh: bool = Query(False, description="兼容旧参数：是否强制刷新（仅管理员生效）"),
+    force_refresh: bool = Query(False, description="是否强制刷新数据（仅管理员生效）"),
+) -> bool:
+    return await resolve_force_refresh(request, force_refresh=(refresh or force_refresh))
+
+
 @router.get("/hot-money/list")
+@limiter.limit("60/minute")
 async def get_hot_money_list(
+    request: Request,
     date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
-    keyword: Optional[str] = Query(None, description="营业部名称关键词筛选"),
-    refresh: bool = Query(False, description="是否强制刷新"),
+    keyword: Optional[str] = Query(None, max_length=64, description="营业部名称关键词筛选"),
+    allow_refresh: bool = Depends(_resolve_legacy_refresh),
     effective_vip: int = Depends(require_vip(3)),
 ):
     """获取龙虎榜热门营业部列表"""
@@ -43,7 +53,7 @@ async def get_hot_money_list(
 
         cache_key = f"lhb_list_{date}_{keyword or 'all'}"
         marker = f"yyb_refresh_failed:{date}"
-        if refresh:
+        if allow_refresh:
             data = await lhb_yyb_service.get_hot_money_list(date, keyword, True)
             if data and not dashboard_cache.get(marker):
                 dashboard_cache.set(cache_key, data, ttl_seconds=600)
@@ -65,18 +75,20 @@ async def get_hot_money_list(
         }
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"获取热门营业部列表失败: {e}", exc_info=True)
+    except Exception:
+        logger.exception("获取热门营业部列表失败")
         raise HTTPException(status_code=500, detail="获取热门营业部列表失败")
 
 
 @router.get("/hot-money/detail", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_hot_money_detail(
+    request: Request,
     date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
     yyb_code: str = Query(..., min_length=1, max_length=50, pattern=r"^[0-9]+$", description="营业部代码"),
-    page: int = Query(1, description="页码", ge=1),
+    page: int = Query(1, description="页码", ge=1, le=200),
     page_size: int = Query(10, description="每页数量", ge=1, le=100),
-    refresh: bool = Query(False, description="是否强制刷新"),
+    allow_refresh: bool = Depends(_resolve_legacy_refresh),
     effective_vip: int = Depends(require_vip(3)),
 ):
     """获取龙虎榜营业部明细（按营业部代码查询）"""
@@ -87,7 +99,7 @@ async def get_hot_money_detail(
             raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
 
         cache_key = f"lhb_detail_{date}_{yyb_code}_{page}_{page_size}"
-        if refresh:
+        if allow_refresh:
             data = await lhb_yyb_service.get_hot_money_detail(date, yyb_code, page, page_size, True)
             if data and data["status"] == "ready":
                 dashboard_cache.set(cache_key, data, ttl_seconds=600)
@@ -121,17 +133,19 @@ async def get_hot_money_detail(
         )
     except HTTPException:
         raise
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except Exception as e:
-        logger.error(f"获取营业部明细失败: {e}", exc_info=True)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="营业部明细不存在")
+    except Exception:
+        logger.exception("获取营业部明细失败")
         raise HTTPException(status_code=500, detail="获取营业部明细失败")
 
 
 # ── 游资统计 ──────────────────────────────────────────────
 
 @router.get("/hot-money-stat/list", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_hot_money_stat_list(
+    request: Request,
     date: str = Query(..., description="交易日期 (YYYY-MM-DD)"),
     days: int = Query(1, ge=1, le=30, description="统计天数"),
     effective_vip: int = Depends(require_vip(3)),
@@ -171,16 +185,18 @@ async def get_hot_money_stat_list(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"获取游资统计列表失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取游资统计列表失败: {str(e)}")
+    except Exception:
+        logger.exception("获取游资统计列表失败")
+        raise HTTPException(status_code=500, detail="获取游资统计列表失败")
 
 
 @router.get("/hot-money-stat/stats", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_hot_money_stat_stats(
+    request: Request,
     date: str = Query(..., description="交易日期 (YYYY-MM-DD)"),
     days: int = Query(1, ge=1, le=30, description="统计天数"),
-    yybCode: str = Query(..., description="营业部代码"),
+    yybCode: str = Query(..., min_length=1, max_length=50, pattern=r"^[0-9]+$", description="营业部代码"),
     effective_vip: int = Depends(require_vip(3)),
 ):
     """获取游资统计-卡片数据（总买入/总卖出/净额/操作股票数）"""
@@ -211,16 +227,18 @@ async def get_hot_money_stat_stats(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"获取游资统计卡片失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取游资统计卡片失败: {str(e)}")
+    except Exception:
+        logger.exception("获取游资统计卡片失败")
+        raise HTTPException(status_code=500, detail="获取游资统计卡片失败")
 
 
 @router.get("/hot-money-stat/detail", response_model=BaseResponse)
+@limiter.limit("60/minute")
 async def get_hot_money_stat_detail(
+    request: Request,
     date: str = Query(..., description="交易日期 (YYYY-MM-DD)"),
     days: int = Query(1, ge=1, le=30, description="统计天数"),
-    yybCode: str = Query(..., description="营业部代码"),
+    yybCode: str = Query(..., min_length=1, max_length=50, pattern=r"^[0-9]+$", description="营业部代码"),
     effective_vip: int = Depends(require_vip(3)),
 ):
     """获取游资统计-板块明细（按板块聚合的买卖股票明细）"""
@@ -251,9 +269,9 @@ async def get_hot_money_stat_detail(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        logger.error(f"获取游资统计明细失败: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"获取游资统计明细失败: {str(e)}")
+    except Exception:
+        logger.exception("获取游资统计明细失败")
+        raise HTTPException(status_code=500, detail="获取游资统计明细失败")
 
 
 # ── Tab 2 模块5 & 模块6：营业部活跃与回报排行（严格保持 VIP3 权限） ──────────

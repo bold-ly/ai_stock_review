@@ -5,6 +5,7 @@ import os
 import sys
 import math
 import re
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any, Set
@@ -62,7 +63,13 @@ class LhbYybService:
         marker = f"yyb_refresh_failed:{date}"
 
         async def refresh():
-            res = await fetch_active_yyb(date, date)
+            try:
+                async with asyncio.timeout(12.0):
+                    res = await fetch_active_yyb(date, date)
+            except TimeoutError:
+                logger.warning("获取热门营业部列表上游超时: date=%s", date)
+                dashboard_cache.set(marker, True, ttl_seconds=60)
+                return
             if res["status"] != "ok" or not res["data"]:
                 dashboard_cache.set(marker, True, ttl_seconds=60)
                 return
@@ -153,17 +160,23 @@ class LhbYybService:
             if not yyb_code.isascii() or not yyb_code.isdecimal() or len(yyb_code) > 50:
                 dashboard_cache.set(marker, True, ttl_seconds=60)
                 return
-            result = await datacenter_fetch_all_pages(
-                "RPT_OPERATEDEPT_TRADE_DETAILSNEW",
-                {
-                    "sortColumns": "TRADE_DATE,SECURITY_CODE",
-                    "sortTypes": "-1,1",
-                    "pageSize": "100",
-                    "filter": f'(OPERATEDEPT_CODE="{yyb_code}")(TRADE_DATE=\'{date}\')',
-                },
-                max_pages=5,
-                concurrency=2,
-            )
+            try:
+                async with asyncio.timeout(18.0):
+                    result = await datacenter_fetch_all_pages(
+                        "RPT_OPERATEDEPT_TRADE_DETAILSNEW",
+                        {
+                            "sortColumns": "TRADE_DATE,SECURITY_CODE",
+                            "sortTypes": "-1,1",
+                            "pageSize": "100",
+                            "filter": f'(OPERATEDEPT_CODE="{yyb_code}")(TRADE_DATE=\'{date}\')',
+                        },
+                        max_pages=5,
+                        concurrency=2,
+                    )
+            except TimeoutError:
+                logger.warning("获取营业部明细上游超时: date=%s, yyb_code=%s", date, yyb_code)
+                dashboard_cache.set(marker, True, ttl_seconds=60)
+                return
             if result["status"] != "ok":
                 if result["status"] != "empty" or force_refresh:
                     dashboard_cache.set(marker, True, ttl_seconds=60)
@@ -287,14 +300,16 @@ class LhbYybService:
         }
     # ── 游资统计 ────────────────────────────────────────────
     async def _ensure_days_data(self, base_date: str, days: int, yyb_code: Optional[str] = None) -> List[str]:
-        """核心闭环逻辑：按需拉取，确保多日数据入库"""
+        """核心闭环逻辑：按需拉取，确保多日数据入库（带总体时间预算防止冷查询拖死）"""
         dates = self._get_trade_dates_list(base_date, days)
-        for d in dates:
-            # 保证列表入库
-            await self.get_hot_money_list(d, force_refresh=False)
-            # 保证明细入库
-            if yyb_code:
-                await self.get_hot_money_detail(d, yyb_code, page=1, page_size=10, force_refresh=False)
+        try:
+            async with asyncio.timeout(25.0):
+                for d in dates:
+                    await self.get_hot_money_list(d, force_refresh=False)
+                    if yyb_code:
+                        await self.get_hot_money_detail(d, yyb_code, page=1, page_size=10, force_refresh=False)
+        except TimeoutError:
+            logger.warning("游资统计多日补齐超出总预算(25s)，将仅基于已落库数据聚合: base_date=%s, days=%s", base_date, days)
         return dates
     def _get_trade_dates_list(self, base_date: str, days: int) -> List[str]:
         from stock_ai_system.trading_utils import get_recent_trading_days
