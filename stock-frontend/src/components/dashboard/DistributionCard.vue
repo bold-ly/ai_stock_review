@@ -7,6 +7,10 @@
             <el-icon color="#00F0FF" :size="18"><Histogram /></el-icon>
           </div>
           <span class="card-title">市场涨跌</span>
+          <ChartTitleTip
+            label="市场涨跌"
+            text="统计全市场个股按涨跌幅分档的家数分布。红柱集中偏右侧代表普涨赚钱效应较好，绿柱集中偏左侧则偏弱势调整。"
+          />
           <span class="live-tag">
             <span class="pulse-dot"></span>
             涨跌全景
@@ -23,7 +27,7 @@
             title="刷新数据"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
-            东财全景 >
+            市场分析 >
           </el-button>
         </div>
       </div>
@@ -115,10 +119,16 @@
 <script setup>
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Histogram, Opportunity, Refresh } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
+import { useTabs } from '@/composables/useTabs'
+
+const router = useRouter()
+const { addTab } = useTabs()
 
 // 使用数据源混入
 const { loading, fetchWithFallback } = useDataSource()
@@ -406,7 +416,8 @@ const fetchData = async (silent = false) => {
 }
 
 const viewDetails = () => {
-  window.open('https://quote.eastmoney.com/center/gridlist.html#hs_a_board', '_blank')
+  addTab({ path: '/market-analysis', meta: { title: '市场分析' } })
+  router.push('/market-analysis')
 }
 
 const handleRefresh = async () => {

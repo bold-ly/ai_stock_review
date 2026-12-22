@@ -1445,6 +1445,30 @@ async def _job_ai_news_analysis():
         logger.error(f"[定时] AI 新闻深度分析执行异常: {e}", exc_info=True)
 
 
+async def _job_dashboard_ai_brief(session_window: str = "pre"):
+    """[定时] 交易日按窗口生成首页 30 秒 AI 盘面总结（仅使用公共盘面客观数据）。"""
+    from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+    from services.market_ai_brief_service import market_ai_brief_service
+
+    now = shanghai_now()
+    if not is_trading_day(now):
+        logger.debug(f"[定时] 今日非交易日，跳过首页 AI 盘面总结 ({session_window})")
+        return
+
+    try:
+        res = await market_ai_brief_service.generate_brief(
+            session_window=session_window,
+            force=True,
+            operator="scheduler",
+        )
+        if res.get("success"):
+            logger.info(f"[定时] 首页 AI 盘面总结已更新 ({session_window})")
+        else:
+            logger.warning(f"[定时] 首页 AI 盘面总结未更新 ({session_window}): {res.get('message')}")
+    except Exception as e:
+        logger.error(f"[定时] 首页 AI 盘面总结执行异常 ({session_window}): {e}", exc_info=True)
+
+
 # ══════════════════════════════════════════════════════════════
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
@@ -1482,6 +1506,24 @@ def _register_all_jobs():
             trigger=CronTrigger(day_of_week='mon-fri', hour=hour, minute=minute),
             id=f'job_ai_news_analysis_{tag}',
             name=name,
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=300,
+        )
+
+    # 首页今日 30 秒 AI 盘面总结（交易日 盘前 09:05 / 午盘 11:35 / 盘后 15:20）
+    for window, hour, minute, label in (
+        ("pre", 9, 5, "首页AI盘面总结(盘前09:05)"),
+        ("midday", 11, 35, "首页AI盘面总结(午盘11:35)"),
+        ("post", 15, 20, "首页AI盘面总结(盘后15:20)"),
+    ):
+        scheduler.add_job(
+            _job_dashboard_ai_brief,
+            trigger=CronTrigger(day_of_week="mon-fri", hour=hour, minute=minute, timezone="Asia/Shanghai"),
+            kwargs={"session_window": window},
+            id=f"job_dashboard_ai_brief_{window}",
+            name=label,
             replace_existing=True,
             max_instances=1,
             coalesce=True,

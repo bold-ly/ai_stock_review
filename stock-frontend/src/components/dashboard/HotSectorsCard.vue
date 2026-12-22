@@ -7,6 +7,10 @@
             <el-icon color="#00F0FF" :size="18"><Lightning /></el-icon>
           </div>
           <span class="card-title">热点题材</span>
+          <ChartTitleTip
+            label="热点题材"
+            text="按当日板块涨幅排行展示领涨概念题材、涨停家数与龙头股。用于快速定位当日资金聚集的核心热点方向。"
+          />
           <span class="live-tag">
             <span class="pulse-dot"></span>
             主线梯队
@@ -26,7 +30,7 @@
             title="刷新数据"
           />
           <el-button type="primary" link size="small" @click="goToAllSectors" class="detail-link">
-            题材全景 >
+            概念题材 >
           </el-button>
         </div>
       </div>
@@ -180,8 +184,11 @@ import { Opportunity, Refresh, Lightning } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
+import { useTabs } from '@/composables/useTabs'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const { addTab } = useTabs()
 
 const CACHE_KEY = 'hot_sectors_cache_v2'
 const CACHE_TTL = 30 * 60 * 1000 // 30分钟过期
@@ -282,15 +289,19 @@ async function refreshData() {
   
   try {
     const res = await getHotSectors({ limit: 6 })
-    if (res && res.success && res.data) {
-      const time = new Date().toLocaleString('zh-CN', {
+    if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+      const list = res.data.slice(0, 6)
+      const now = new Date()
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const dataDate = String(list[0]?.tradeDate || '').slice(0, 10)
+      const clockStr = now.toLocaleString('zh-CN', {
         hour: '2-digit', minute: '2-digit', second: '2-digit'
       })
-      const list = res.data.slice(0, 6)
+      const timeLabel = dataDate && dataDate !== todayStr ? `归档 ${dataDate.slice(5, 10)}` : clockStr
       sectorList.value = list
-      updateTime.value = time
-      saveCache(list, time)
-      dataSourceInfo.value = '最新数据'
+      updateTime.value = timeLabel
+      saveCache(list, timeLabel)
+      dataSourceInfo.value = dataDate && dataDate !== todayStr ? `归档 ${dataDate}` : '最新数据'
     }
   } catch (err) {
     if (err?.code !== 'ERR_CANCELED' && !err?.isAuthCanceled) {
@@ -303,11 +314,18 @@ async function refreshData() {
 
 function silentLoad() {
   getHotSectors({ limit: 6 }).then(res => {
-    if (res && res.success && res.data) {
-      const time = new Date().toLocaleString('zh-CN', {
+    if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+      const list = res.data.slice(0, 6)
+      const now = new Date()
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const dataDate = String(list[0]?.tradeDate || '').slice(0, 10)
+      const clockStr = now.toLocaleString('zh-CN', {
         hour: '2-digit', minute: '2-digit', second: '2-digit'
       })
-      saveCache(res.data.slice(0, 6), time)
+      const timeLabel = dataDate && dataDate !== todayStr ? `归档 ${dataDate.slice(5, 10)}` : clockStr
+      sectorList.value = list
+      updateTime.value = timeLabel
+      saveCache(list, timeLabel)
     }
   }).catch(() => {})
 }
@@ -325,7 +343,8 @@ onUnmounted(() => {
 })
 
 function goToAllSectors() {
-  window.open('https://quote.eastmoney.com/center/boardlist.html#concept_board', '_blank')
+  addTab({ path: '/theme-concept', meta: { title: '概念题材' } })
+  router.push('/theme-concept')
 }
 
 defineExpose({ refreshData })

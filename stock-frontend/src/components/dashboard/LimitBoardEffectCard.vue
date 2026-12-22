@@ -7,6 +7,10 @@
             <el-icon color="#00F0FF" :size="18"><DataAnalysis /></el-icon>
           </div>
           <span class="card-title">赚亏钱效应</span>
+          <ChartTitleTip
+            label="赚亏钱效应"
+            text="统计昨日涨停、连板等短线资金今日的溢价与承接表现。赚钱效应占优时接力顺畅，亏钱效应扩大时需防范高位回撤。"
+          />
           <span class="live-tag">
             <span class="pulse-dot"></span>
             胜率与溢价
@@ -171,6 +175,7 @@ import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
 
 const { loading, fetchWithFallback } = useDataSource()
 const isRefreshing = ref(false)

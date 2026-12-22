@@ -5,6 +5,12 @@
       <!-- 顶部核心指标看板 -->
       <TopMetricsBanner ref="topMetricsBannerRef" />
 
+      <!-- 今日 30 秒 AI 盘面总结 -->
+      <MarketAiBriefCard ref="marketAiBriefCardRef" :is-preview="isPreview" />
+
+      <!-- 看盘速览（5 大核心模块导览与轻量摘要） -->
+      <FocusGuideBar ref="focusGuideBarRef" :is-preview="isPreview" />
+
       <div class="main-grid-panel dashboard-grid-panel">
         <div class="grid-cell">
           <IndexCard ref="indexCardRef" />
@@ -53,6 +59,8 @@ const props = defineProps({
 })
 import { ElMessage } from 'element-plus'
 import TopMetricsBanner from '@/components/dashboard/TopMetricsBanner.vue'
+import MarketAiBriefCard from '@/components/dashboard/MarketAiBriefCard.vue'
+import FocusGuideBar from '@/components/dashboard/FocusGuideBar.vue'
 import IndexCard from '@/components/dashboard/IndexCard.vue'
 import VolumeCard from '@/components/dashboard/VolumeCard.vue'
 import DistributionCard from '@/components/dashboard/DistributionCard.vue'
@@ -67,6 +75,8 @@ const updateTime = ref('')
 
 // 组件引用
 const topMetricsBannerRef = ref(null)
+const marketAiBriefCardRef = ref(null)
+const focusGuideBarRef = ref(null)
 const indexCardRef = ref(null)
 const volumeCardRef = ref(null)
 const distributionCardRef = ref(null)
@@ -105,6 +115,8 @@ const refreshAllData = async (silent = false) => {
       { key: 'distribution', ref: distributionCardRef, name: '分布数据', ttl: 10 },
 
       // L2: 30秒级中频事件与题材
+      { key: 'ai_brief', ref: marketAiBriefCardRef, name: 'AI盘面总结', ttl: 60 },
+      { key: 'focus_guide', ref: focusGuideBarRef, name: '高频投研导览', ttl: 30 },
       { key: 'sentiment', ref: sentimentCardRef, name: '情绪数据', ttl: 30 },
       { key: 'limit_board', ref: limitBoardCardRef, name: '涨停板数据', ttl: 30 },
       { key: 'limit_board_effect', ref: limitBoardEffectCardRef, name: '打板效应数据', ttl: 30 },

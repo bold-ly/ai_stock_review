@@ -633,15 +633,17 @@ async def fetch_concept_board_snapshot(
 
 
 async def fetch_board_multi_day() -> dict:
-    """获取概念板块多日行情快照（合并今日/5日/10日）"""
-    snapshot = await fetch_concept_board_snapshot()
+    """获取概念板块多日行情快照（合并今日/5日/10日）。
+    分页统一使用稳定的板块代码 f12 排序，避免盘中涨跌幅变动导致翻页漂移漏项。
+    """
+    snapshot = await fetch_concept_board_snapshot(sort_field="f12")
     snapshot_items = snapshot.get("items", [])
     base_map = {s["sectorCode"]: s for s in snapshot_items}
 
     stat_configs = [
-        ("1", "f3", "f12,f14,f2,f3,f6,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f204,f205"),
-        ("5", "f109", "f12,f2,f109,f164,f207,f208,f222"),
-        ("10", "f160", "f12,f2,f160,f174,f260,f261"),
+        ("1", "f12", "f12,f14,f2,f3,f6,f62,f64,f65,f70,f71,f104,f105,f128,f136,f140,f204,f205"),
+        ("5", "f12", "f12,f2,f109,f164,f207,f208,f222"),
+        ("10", "f12", "f12,f2,f160,f174,f260,f261"),
     ]
 
     multi_data = {}

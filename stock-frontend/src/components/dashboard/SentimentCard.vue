@@ -7,6 +7,10 @@
             <el-icon color="#00F0FF" :size="18"><Odometer /></el-icon>
           </div>
           <span class="card-title">市场周期</span>
+          <ChartTitleTip
+            label="市场周期"
+            text="综合涨停、连板、炸板等指标评估当日短线情绪冷暖与周期阶段。得分越高市场越活跃，处于低位时波动风险加大。"
+          />
           <span class="cycle-resonance-tag">
             <span class="pulse-dot"></span>
             周期共振
@@ -144,6 +148,7 @@ import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getSentimentData, getSentimentDataFromDB, getSentimentCycleData } from '@/api/sentiment'
 import { getIndexKline } from '@/api/cycleIndex'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
 import { isRequestCanceled } from '@/utils/request'
 
 // 使用数据源混入

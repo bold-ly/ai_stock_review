@@ -5,6 +5,10 @@
         <div class="header-left">
           <el-icon color="#3B71FF" :size="18"><Histogram /></el-icon>
           <span class="card-title">市场成交额</span>
+          <ChartTitleTip
+            label="市场成交额"
+            text="展示沪深两市每日总成交金额、5日均量及主力净流入。成交额放大通常代表活跃度升温，缩量则偏向观望。"
+          />
         </div>
         <div class="header-right">
           <el-button
@@ -73,10 +77,16 @@
 <script setup>
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { Histogram, Refresh } from '@element-plus/icons-vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { chartTooltip, chartXAxis, chartYAxis, chartLegend, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
+import { useTabs } from '@/composables/useTabs'
+
+const router = useRouter()
+const { addTab } = useTabs()
 
 // 使用数据源混入
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
@@ -468,7 +478,8 @@ const fetchData = async (silent = false) => {
 
 // 查看详情
 const viewDetails = () => {
-  window.open('https://data.eastmoney.com/zjlx/', '_blank')
+  addTab({ path: '/capital-sector-flow', meta: { title: '板块资金流向' } })
+  router.push('/capital-sector-flow')
 }
 
 const handleRefresh = async () => {

@@ -7,6 +7,10 @@
             <el-icon color="#00F0FF" :size="18"><TrendCharts /></el-icon>
           </div>
           <span class="card-title">大盘指数</span>
+          <ChartTitleTip
+            label="大盘指数"
+            text="展示上证、深成、创业板及科创综指盘中实时分时走势与均线。指数站上均线且振幅扩大时，说明资金承接较强。"
+          />
           <span class="live-tag">
             <span class="pulse-dot"></span>
             实时分时
@@ -93,6 +97,7 @@ import * as echarts from 'echarts'
 import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
 import { useWebSocketChannel } from '@/composables/useWebSocketChannel'
 
 // 使用数据源混入

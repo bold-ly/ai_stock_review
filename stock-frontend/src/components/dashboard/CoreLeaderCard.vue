@@ -7,6 +7,10 @@
             <el-icon color="#FF4D4F" :size="18"><Trophy /></el-icon>
           </div>
           <span class="card-title">核心龙头榜</span>
+          <ChartTitleTip
+            label="核心龙头榜"
+            text="按连板高度展示当前市场前排领涨龙头股，点击股票可查看个股诊断。用于观察短线空间高度与情绪风向标。"
+          />
           <span class="live-tag">
             <span class="pulse-dot"></span>
             空间高度
@@ -133,6 +137,7 @@ import { Trophy, Refresh, Opportunity } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 

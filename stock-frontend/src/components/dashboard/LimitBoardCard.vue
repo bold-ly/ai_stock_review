@@ -5,6 +5,10 @@
         <div class="header-left">
           <span class="title-bar"></span>
           <span class="card-title">涨停强度</span>
+          <ChartTitleTip
+            label="涨停强度"
+            text="展示当日涨停、炸板统计与连板梯队分布（一板至高度板）。连板晋级顺畅、炸板率低说明短线做多意愿较强。"
+          />
         </div>
         <div class="header-right">
           <el-button
@@ -161,6 +165,7 @@ import * as echarts from 'echarts'
 import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
+import ChartTitleTip from './ChartTitleTip.vue'
 import { getLatestDate } from '@/utils/dateDefaults'
 import { useTheme } from '@/composables/useTheme'
 import { onChartThemeChange } from '@/utils/chartTheme'

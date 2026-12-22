@@ -59,6 +59,7 @@ class HotSectorsService:
                 target_date = datetime.now().date()
 
             result = None
+            effective_date = target_date
 
             # 1. 优先读 concept_board_daily（调度器每3分钟写入的最新数据）
             result = await self.db_manager.get_concept_board_daily(
@@ -71,9 +72,22 @@ class HotSectorsService:
                     trade_date=target_date, limit=limit
                 )
 
+            # 3. 未指定日期且今日尚无数据时，回退最近可用交易日真实归档（盘前/盘中刚开盘防白屏）
+            if not result and not trade_date:
+                recent_dates = await self.db_manager.get_concept_board_dates(limit=1)
+                if recent_dates:
+                    latest_str = str(recent_dates[0])[:10]
+                    latest_date = datetime.strptime(latest_str, "%Y-%m-%d").date()
+                    if latest_date != target_date:
+                        result = await self.db_manager.get_concept_board_daily(
+                            trade_date=latest_date, limit=limit
+                        )
+                        if result:
+                            effective_date = latest_date
+
             # 补充领涨/领跌股 + 强度（纯DB读，不触发外部API）
             if result:
-                leader_map = await self.db_manager.get_board_leader_stocks(trade_date=target_date)
+                leader_map = await self.db_manager.get_board_leader_stocks(trade_date=effective_date)
                 if leader_map:
                     for item in result:
                         code = item.get("sectorCode", "")

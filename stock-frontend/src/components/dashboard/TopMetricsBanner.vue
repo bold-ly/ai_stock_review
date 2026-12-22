@@ -1,10 +1,6 @@
 <template>
-  <div class="top-metrics-container">
-    <button class="metrics-scroll-button metrics-scroll-left" type="button" aria-label="向左查看市场指标" @click="scrollMetrics(-1)">
-      ‹
-    </button>
-    <div ref="metricsScrollRef" class="top-metrics-scroll" tabindex="0" aria-label="市场指标，可手动左右滑动">
-      <div class="top-metrics-grid">
+  <div class="top-metrics-container" aria-label="核心市场指标">
+    <div class="top-metrics-grid">
       <!-- 1. 上证指数 -->
       <div class="metric-card">
         <div class="card-title-row">
@@ -141,11 +137,7 @@
           <span>{{ sentimentData.summary }}</span>
         </div>
       </div>
-      </div>
     </div>
-    <button class="metrics-scroll-button metrics-scroll-right" type="button" aria-label="向右查看市场指标" @click="scrollMetrics(1)">
-      ›
-    </button>
   </div>
 </template>
 
@@ -176,24 +168,6 @@ const limitData = ref({ maxBoardCount: 0, maxBoardStock: '', limitUpCount: 0, bo
 
 // 市场情绪
 const sentimentData = ref({ score: 60, phase: '中性区', summary: '短线情绪平稳' })
-const metricsScrollRef = ref(null)
-
-const scrollMetrics = (direction = 1) => {
-  const container = metricsScrollRef.value
-  if (!container) return
-
-  const card = container.querySelector('.metric-card')
-  const distance = (card?.getBoundingClientRect().width || 220) + 12
-  const maxScrollLeft = container.scrollWidth - container.clientWidth
-  const reachedEnd = direction > 0 && container.scrollLeft >= maxScrollLeft - 4
-  const reachedStart = direction < 0 && container.scrollLeft <= 4
-
-  container.scrollTo({
-    left: reachedEnd ? 0 : reachedStart ? maxScrollLeft : container.scrollLeft + direction * distance,
-    behavior: 'smooth'
-  })
-
-}
 
 // 格式化辅助方法
 const formatNumber = (val) => {
@@ -416,98 +390,27 @@ defineExpose({
   position: relative;
 }
 
-.top-metrics-scroll {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-behavior: smooth;
-  scrollbar-width: auto;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  overscroll-behavior-x: contain;
-  padding-bottom: 4px;
-}
-
-.top-metrics-scroll::-webkit-scrollbar {
-  height: 9px;
-}
-
-.top-metrics-scroll::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-  border-radius: 999px;
-}
-
-.top-metrics-scroll::-webkit-scrollbar-thumb {
-  min-width: 56px;
-  background: var(--scrollbar-thumb);
-  border: 2px solid var(--scrollbar-track);
-  border-radius: 999px;
-}
-
-.top-metrics-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-}
-
-.top-metrics-scroll:focus-visible {
-  outline: 1px solid var(--el-color-primary);
-  outline-offset: 2px;
-}
-
 .top-metrics-grid {
-  display: flex;
-  gap: 12px;
-  width: max-content;
-  min-width: 100%;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
 }
 
 .metric-card {
-  flex: 0 0 clamp(210px, 14vw, 232px);
+  min-width: 0;
   box-sizing: border-box;
   background: var(--dash-box-bg, rgba(15, 23, 42, 0.65));
   border: 1px solid var(--dash-grid-border, rgba(0, 240, 255, 0.12));
   border-radius: 6px;
-  padding: 10px 12px;
+  padding: 9px 10px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 98px;
+  min-height: 92px;
   transition: all 0.2s ease;
   position: relative;
   overflow: hidden;
-}
-
-.metrics-scroll-button {
-  position: absolute;
-  top: 50%;
-  z-index: 2;
-  width: 28px;
-  height: 42px;
-  padding: 0;
-  transform: translateY(-50%);
-  border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.18));
-  border-radius: 6px;
-  color: var(--text-color-primary, #ffffff);
-  background: var(--dash-box-bg, rgba(15, 23, 42, 0.86));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.2s ease, border-color 0.2s ease;
-}
-
-.top-metrics-container:hover .metrics-scroll-button,
-.metrics-scroll-button:focus-visible {
-  opacity: 1;
-}
-
-.metrics-scroll-button:hover {
-  border-color: var(--el-color-primary);
-}
-
-.metrics-scroll-left {
-  left: 6px;
-}
-
-.metrics-scroll-right {
-  right: 6px;
 }
 
 .metric-card:hover {
@@ -530,34 +433,39 @@ defineExpose({
 
 /* 主数值行 */
 .card-main-val {
-  font-size: 19px;
+  font-size: clamp(15px, 1.15vw, 18.5px);
   font-weight: bold;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   margin: 4px 0 2px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-main-val .unit {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: normal;
   margin-left: 2px;
 }
 
 .ratio-val {
-  font-size: 18px;
+  font-size: clamp(14px, 1.05vw, 17px);
 }
 
 /* 次级指标行 */
 .card-sub-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: 11.5px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 底部辅助行 */
@@ -662,9 +570,15 @@ defineExpose({
   color: #303133;
 }
 
-@media (max-width: 860px) {
-  .metric-card {
-    flex-basis: min(78vw, 232px);
+@media (max-width: 1320px) {
+  .top-metrics-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .top-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>
