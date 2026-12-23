@@ -55,6 +55,17 @@
     </div>
 
     <div class="header-right">
+      <button
+        type="button"
+        class="global-search-trigger"
+        title="搜索个股、题材或功能页面 (Ctrl+K)"
+        @click="$emit('open-search')"
+      >
+        <el-icon :size="14"><Search /></el-icon>
+        <span class="search-trigger-text">搜个股 / 题材 / 页面</span>
+        <kbd class="search-trigger-kbd">Ctrl K</kbd>
+      </button>
+
       <AutoRefreshControl />
       <ThemeSwitcher variant="header" />
 
@@ -92,7 +103,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
-import { ArrowDown, ArrowLeft, ArrowRight, Expand } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowLeft, ArrowRight, Expand, Search, Trophy } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
@@ -112,7 +123,7 @@ let timer = null
 let indicesAnimationFrame = null
 let lastAnimationTime = 0
 
-defineEmits(['toggle-drawer'])
+defineEmits(['toggle-drawer', 'open-search'])
 
 const displayName = computed(() => {
   return userStore.userInfo?.nickname || userStore.userInfo?.phone || userStore.userInfo?.username || '未设置'
@@ -303,13 +314,12 @@ const handleCommand = async (command) => {
 
 <style scoped>
 .top-header {
-  height: 60px;
+  height: 52px;
   background-color: var(--header-bg-color);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
-  box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+  padding: 0 16px;
   z-index: 10;
   border-bottom: 1px solid var(--border-color-light);
 }
@@ -320,15 +330,16 @@ const handleCommand = async (command) => {
   align-items: center;
   justify-content: center;
   color: var(--text-color-primary);
-  margin-right: 16px;
+  margin-right: 12px;
 }
 
 /* 顶部指数条样式 */
 .top-indices-container {
   flex: 1;
+  min-width: 0;
   height: 100%;
   overflow: hidden;
-  margin: 0 16px;
+  margin: 0 12px 0 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -336,24 +347,24 @@ const handleCommand = async (command) => {
 
 .index-scroll-button {
   display: inline-flex;
-  flex: 0 0 24px;
+  flex: 0 0 22px;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 32px;
+  width: 22px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 6px;
-  color: var(--text-color-secondary, #909399);
+  color: var(--text-color-secondary);
   background: transparent;
   cursor: pointer;
-  transition: color 0.2s ease, background 0.2s ease;
+  transition: color 0.18s ease, background 0.18s ease;
   z-index: 2;
 }
 
 .index-scroll-button:hover {
   color: var(--el-color-primary);
-  background: var(--bg-color-hover, rgba(0, 0, 0, 0.06));
+  background: var(--surface-hover-bg);
 }
 
 .top-indices-scroll {
@@ -366,14 +377,14 @@ const handleCommand = async (command) => {
   overflow-x: auto;
   overflow-y: hidden;
   scroll-behavior: auto;
-  scrollbar-width: none; /* Firefox 隐藏原生滚动条 */
-  -ms-overflow-style: none; /* IE/Edge 隐藏原生滚动条 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   overscroll-behavior-x: contain;
   padding: 0 4px;
 }
 
 .top-indices-scroll::-webkit-scrollbar {
-  display: none; /* Chrome/Safari/Edge 隐藏原生滚动条 */
+  display: none;
   width: 0;
   height: 0;
 }
@@ -382,8 +393,8 @@ const handleCommand = async (command) => {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 16px;
-  padding-right: 16px;
+  gap: 12px;
+  padding-right: 14px;
 }
 
 .top-indices-scroll:focus-visible {
@@ -401,64 +412,107 @@ const handleCommand = async (command) => {
   line-height: 1.15;
   font-family: var(--font-family-sans);
   background: transparent;
-  padding: 2px 8px;
-  border-radius: 4px;
+  padding: 2px 6px;
+  border-radius: 5px;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.18s ease;
 }
 
 .indices-section-label {
   flex: 0 0 auto;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
   color: #ffffff;
-  background: var(--el-color-primary, #409eff);
-  font-size: 11px;
+  background: var(--el-color-primary);
+  font-size: 10px;
   line-height: 1.2;
   font-weight: 600;
 }
 
 .index-item:hover {
-  transform: translateY(-1px);
-  background: var(--bg-color-hover, rgba(0,0,0,0.06));
+  background: var(--surface-hover-bg);
 }
 
 .index-name {
-  color: var(--text-color-regular);
+  color: var(--text-color-secondary);
   font-size: 11px;
-  line-height: 1.2;
+  line-height: 1.15;
   font-weight: 500;
 }
 
 .index-price {
-  font-weight: bold;
-  font-size: 14px;
+  font-weight: 700;
+  font-size: 13px;
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
 .index-change {
   font-size: 11px;
   line-height: 1.15;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .text-red {
-  color: #f56c6c;
+  color: var(--color-rise);
 }
 .text-green {
-  color: #67c23a;
+  color: var(--color-fall);
 }
 .text-gray {
-  color: #909399;
+  color: var(--color-neutral);
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
+.global-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color-light);
+  background: var(--surface-muted-bg);
+  color: var(--text-color-secondary);
+  font-family: var(--font-family-sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
 
+.global-search-trigger:hover {
+  border-color: var(--el-color-primary);
+  color: var(--text-color-primary);
+  background: var(--surface-hover-bg);
+}
+
+.search-trigger-text {
+  white-space: nowrap;
+}
+
+.search-trigger-kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: var(--font-family-sans);
+  background: var(--surface-bg-color);
+  border: 1px solid var(--border-color-base);
+  color: var(--text-color-secondary);
+}
+
+@media (max-width: 1180px) {
+  .search-trigger-text,
+  .search-trigger-kbd {
+    display: none;
+  }
+}
 
 .user-info {
   display: flex;
@@ -469,16 +523,16 @@ const handleCommand = async (command) => {
 }
 
 .phone-number {
-  font-size: var(--font-size-base);
+  font-size: 13px;
   margin-right: 4px;
 }
 
 .user-avatar {
   background-color: var(--el-color-primary);
   color: #fff;
-  margin-left: 12px;
-  font-size: var(--font-size-md);
-  font-weight: 500;
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* 消除 dropdown 聚焦时的黑框 */
@@ -490,11 +544,11 @@ const handleCommand = async (command) => {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: bold;
-  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 6px;
   background: linear-gradient(135deg, #e6d3a8, #d4b572);
   color: #5c4510;
 }

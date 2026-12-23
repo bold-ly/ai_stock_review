@@ -62,13 +62,13 @@
           <span class="text-divider">/</span>
           <span class="text-green">{{ distData.downCount }}</span>
         </div>
-        <div class="card-sub-row">
-          <span class="text-red">涨 {{ distData.upCount }}</span>
-          <span class="text-divider">|</span>
-          <span class="text-green">跌 {{ distData.downCount }}</span>
+        <div class="breadth-bar" aria-hidden="true">
+          <span class="breadth-seg is-up" :style="{ width: breadthRatio.up + '%' }"></span>
+          <span class="breadth-seg is-flat" :style="{ width: breadthRatio.flat + '%' }"></span>
+          <span class="breadth-seg is-down" :style="{ width: breadthRatio.down + '%' }"></span>
         </div>
         <div class="card-footer-row">
-          <span>平 {{ distData.flatCount }} 总 {{ distData.totalCount }}</span>
+          <span>平 {{ distData.flatCount }} · 总 {{ distData.totalCount }}</span>
         </div>
       </div>
 
@@ -142,7 +142,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
@@ -156,6 +156,17 @@ const cybIndex = ref({ current: 0, change: 0, changePercent: 0, preClose: 0 })
 
 // 市场涨跌分布
 const distData = ref({ upCount: 0, downCount: 0, flatCount: 0, totalCount: 0 })
+const breadthRatio = computed(() => {
+  const up = Math.max(0, Number(distData.value.upCount || 0))
+  const down = Math.max(0, Number(distData.value.downCount || 0))
+  const flat = Math.max(0, Number(distData.value.flatCount || 0))
+  const sum = up + down + flat
+  if (!sum) return { up: 33.3, flat: 33.4, down: 33.3 }
+  const upPct = (up / sum) * 100
+  const downPct = (down / sum) * 100
+  const flatPct = Math.max(0, 100 - upPct - downPct)
+  return { up: upPct, flat: flatPct, down: downPct }
+})
 
 // 成交额数据
 const volData = ref({ totalVolume: 0, volumeChange: 0, volumeChangePct: 0, yesterdayVolume: 0 })
@@ -386,7 +397,7 @@ defineExpose({
 <style scoped>
 .top-metrics-container {
   width: 100%;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
   position: relative;
 }
 
@@ -400,22 +411,22 @@ defineExpose({
 .metric-card {
   min-width: 0;
   box-sizing: border-box;
-  background: var(--dash-box-bg, rgba(15, 23, 42, 0.65));
-  border: 1px solid var(--dash-grid-border, rgba(0, 240, 255, 0.12));
-  border-radius: 6px;
-  padding: 9px 10px;
+  background: var(--dash-metric-bg, var(--card-bg-color));
+  border: 1px solid var(--dash-metric-border, var(--border-color-light));
+  border-radius: 10px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 92px;
-  transition: all 0.2s ease;
+  min-height: 86px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
   position: relative;
   overflow: hidden;
 }
 
 .metric-card:hover {
-  border-color: rgba(0, 240, 255, 0.35);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  border-color: var(--dash-grid-border-accent);
+  box-shadow: var(--dash-panel-shadow);
 }
 
 /* 标题行 */
@@ -426,32 +437,60 @@ defineExpose({
 }
 
 .card-title {
-  font-size: 13px;
-  color: var(--dash-text-label, #8fa2b4);
-  font-weight: 500;
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  font-weight: 600;
 }
 
 /* 主数值行 */
 .card-main-val {
-  font-size: clamp(15px, 1.15vw, 18.5px);
-  font-weight: bold;
+  font-size: clamp(15px, 1.1vw, 18px);
+  font-weight: 700;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
-  margin: 4px 0 2px;
+  margin: 3px 0 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .card-main-val .unit {
-  font-size: 12px;
-  font-weight: normal;
+  font-size: 11px;
+  font-weight: 500;
   margin-left: 2px;
 }
 
 .ratio-val {
-  font-size: clamp(14px, 1.05vw, 17px);
+  font-size: clamp(14px, 1vw, 16.5px);
+}
+
+.breadth-bar {
+  display: flex;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--dash-box-bg);
+  margin: 3px 0 2px;
+}
+
+.breadth-seg {
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.breadth-seg.is-up {
+  background: var(--color-rise);
+}
+
+.breadth-seg.is-flat {
+  background: var(--color-neutral);
+  opacity: 0.45;
+}
+
+.breadth-seg.is-down {
+  background: var(--color-fall);
 }
 
 /* 次级指标行 */
@@ -462,7 +501,7 @@ defineExpose({
   font-size: 11.5px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
-  line-height: 1.3;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -471,103 +510,72 @@ defineExpose({
 /* 底部辅助行 */
 .card-footer-row {
   font-size: 11px;
-  color: var(--dash-text-label, #8fa2b4);
-  opacity: 0.85;
+  color: var(--dash-text-sub);
+  opacity: 0.88;
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 颜色样式 */
 .text-red {
-  color: #ff5252;
+  color: var(--color-rise);
 }
 
 .text-green {
-  color: #00e599;
+  color: var(--color-fall);
 }
 
 .text-cyan {
-  color: #00f0ff;
+  color: var(--el-color-primary);
 }
 
 .text-orange {
-  color: #ff9900;
+  color: #f59e0b;
 }
 
 .text-gold {
-  color: #ffb800;
+  color: #f59e0b;
 }
 
 .text-gold-sub {
-  color: #ffd13b;
+  color: #d97706;
+}
+
+:global(html.dark) .text-gold-sub {
+  color: #fbbf24;
 }
 
 .text-neutral {
-  color: var(--dash-text-label, #8fa2b4);
+  color: var(--dash-text-sub);
 }
 
 .text-divider {
-  color: var(--dash-text-label, #8fa2b4);
-  opacity: 0.6;
+  color: var(--dash-text-sub);
+  opacity: 0.55;
   margin: 0 2px;
 }
 
 /* 高标标签 */
 .high-tag {
   font-size: 10px;
-  color: #ff9900;
-  background: rgba(255, 153, 0, 0.15);
-  border: 1px solid rgba(255, 153, 0, 0.4);
+  color: #d97706;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
   padding: 0 4px;
   border-radius: 3px;
   margin-left: 4px;
 }
 
+:global(html.dark) .high-tag {
+  color: #fbbf24;
+}
+
 .stock-name-tag {
-  font-weight: bold;
-  color: var(--text-color-primary, #ffffff);
-}
-
-/* 简约风 Minimal Theme 适配 */
-[data-theme='minimal'] .metric-card {
-  background: #ffffff;
-  border: 1px solid var(--border-color-lighter, #ebeef5);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-}
-
-[data-theme='minimal'] .metric-card:hover {
-  border-color: #dcdfe6;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-[data-theme='minimal'] .text-red {
-  color: #f56c6c;
-}
-
-[data-theme='minimal'] .text-green {
-  color: #67c23a;
-}
-
-[data-theme='minimal'] .text-cyan {
-  color: #3b71ff;
-}
-
-[data-theme='minimal'] .text-orange {
-  color: #e6a23c;
-}
-
-[data-theme='minimal'] .text-gold {
-  color: #e6a23c;
-}
-
-[data-theme='minimal'] .text-gold-sub {
-  color: #e6a23c;
-}
-
-[data-theme='minimal'] .stock-name-tag {
-  color: #303133;
+  font-weight: 700;
+  color: var(--text-color-primary);
 }
 
 @media (max-width: 1320px) {

@@ -59,13 +59,12 @@ html.dark .dash-refresh-overlay {
   left: -45%;
   width: 45%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--dash-link, #3b71ff), transparent);
+  background: linear-gradient(90deg, transparent, var(--dash-link, #2563eb), transparent);
   animation: dash-shimmer-sweep 1s ease-in-out infinite;
 }
 
 html.dark .dash-refresh-shimmer {
-  background: linear-gradient(90deg, transparent, #00f0ff, transparent);
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
+  background: linear-gradient(90deg, transparent, #22d3ee, transparent);
 }
 
 .dash-refresh-pill {
@@ -78,16 +77,16 @@ html.dark .dash-refresh-shimmer {
   font-weight: 500;
   font-family: var(--font-family-sans);
   color: var(--dash-link, #2563eb);
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(59, 113, 255, 0.28);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(37, 99, 235, 0.26);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
 }
 
 html.dark .dash-refresh-pill {
-  color: #00f0ff;
-  background: rgba(13, 19, 36, 0.9);
-  border-color: rgba(0, 240, 255, 0.35);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 12px rgba(0, 240, 255, 0.14);
+  color: #22d3ee;
+  background: #141d33;
+  border-color: rgba(34, 211, 238, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
 .dash-overlay-spinner {

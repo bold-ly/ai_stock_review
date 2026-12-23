@@ -134,24 +134,39 @@ html.dark[data-theme='tech'] {
   .el-table {
     --el-table-bg-color: var(--card-bg-color);
     --el-table-tr-bg-color: var(--card-bg-color);
-    --el-table-header-bg-color: var(--card-bg-color);
+    --el-table-header-bg-color: var(--surface-muted-bg);
     --el-table-expanded-cell-bg-color: var(--card-bg-color);
-    --el-table-row-hover-bg-color: var(--card-bg-color);
-    --el-table-current-row-bg-color: rgba(31, 111, 235, 0.28);
+    --el-table-row-hover-bg-color: var(--surface-hover-bg);
+    --el-table-current-row-bg-color: #1e3a5f;
     --el-table-border-color: var(--border-color-lighter);
     --el-table-text-color: var(--text-color-primary);
     --el-table-header-text-color: var(--text-color-primary);
 
-    th.el-table__cell,
+    th.el-table__cell {
+      background-color: var(--surface-muted-bg) !important;
+    }
+
     td.el-table__cell {
       background-color: var(--card-bg-color) !important;
     }
 
+    tr:hover > td.el-table__cell {
+      background-color: var(--surface-hover-bg) !important;
+    }
+
     th.el-table-fixed-column--left,
+    th.el-table-fixed-column--right {
+      background-color: var(--dash-table-sticky-bg, #101728) !important;
+    }
+
     td.el-table-fixed-column--left,
-    th.el-table-fixed-column--right,
     td.el-table-fixed-column--right {
-      background-color: var(--dash-table-sticky-cell-bg, #0d1324) !important;
+      background-color: var(--dash-table-sticky-cell-bg, #101728) !important;
+    }
+
+    tr:hover > td.el-table-fixed-column--left,
+    tr:hover > td.el-table-fixed-column--right {
+      background-color: var(--dash-table-sticky-hover-bg, #1c2947) !important;
     }
 
     td.el-table__cell > .cell {
@@ -269,22 +284,21 @@ html.dark[data-theme='tech'] {
     color: var(--text-color-primary) !important;
 
     &:hover {
-      background-color: rgba(0, 240, 255, 0.06) !important;
+      background-color: rgba(34, 211, 238, 0.07) !important;
     }
 
     &.is-active,
     &.active,
     &.is-current {
-      background: linear-gradient(90deg, rgba(0, 240, 255, 0.16) 0%, rgba(13, 19, 36, 0.85) 100%) !important;
-      border-color: rgba(0, 240, 255, 0.4) !important;
-      border-left: 3px solid #00f0ff !important;
-      color: #00f0ff !important;
+      background: linear-gradient(90deg, rgba(34, 211, 238, 0.14) 0%, rgba(16, 23, 40, 0.95) 100%) !important;
+      border-color: rgba(34, 211, 238, 0.35) !important;
+      border-left: 3px solid #22d3ee !important;
+      color: #22d3ee !important;
 
       .item-name,
       .theme-name,
       .stock-name {
-        color: #00f0ff !important;
-        text-shadow: 0 0 8px rgba(0, 240, 255, 0.35);
+        color: #22d3ee !important;
       }
     }
   }
@@ -302,26 +316,26 @@ html.dark[data-theme='tech'] {
   }
 
   // ── 标签与徽章暗色适配 ──
-  .tag-leader, .role-card.role-leader { background: rgba(255, 51, 88, 0.15) !important; border-color: rgba(255, 51, 88, 0.35) !important; color: #ff5c7c !important; }
-  .tag-front, .hot-tag { background: rgba(230, 162, 60, 0.15) !important; border-color: rgba(230, 162, 60, 0.35) !important; color: #e6a23c !important; }
-  .tag-core, .role-card.role-core { background: rgba(0, 188, 212, 0.15) !important; border-color: rgba(0, 188, 212, 0.35) !important; color: #00bcd4 !important; }
-  .tag-sub, .role-card.role-main { background: rgba(0, 240, 255, 0.12) !important; border-color: rgba(0, 240, 255, 0.3) !important; color: #00f0ff !important; }
-  .tag-default { background: rgba(255, 255, 255, 0.06) !important; border-color: var(--border-color-lighter) !important; color: var(--text-color-secondary) !important; }
+  .tag-leader, .role-card.role-leader { background: rgba(244, 63, 94, 0.14) !important; border-color: rgba(244, 63, 94, 0.32) !important; color: #fb7185 !important; }
+  .tag-front, .hot-tag { background: rgba(245, 158, 11, 0.14) !important; border-color: rgba(245, 158, 11, 0.32) !important; color: #fbbf24 !important; }
+  .tag-core, .role-card.role-core { background: rgba(56, 189, 248, 0.14) !important; border-color: rgba(56, 189, 248, 0.32) !important; color: #38bdf8 !important; }
+  .tag-sub, .role-card.role-main { background: rgba(34, 211, 238, 0.12) !important; border-color: rgba(34, 211, 238, 0.28) !important; color: #22d3ee !important; }
+  .tag-default { background: rgba(148, 163, 184, 0.1) !important; border-color: var(--border-color-lighter) !important; color: var(--text-color-secondary) !important; }
 
   // ── 排名序号圆标 ──
   .rank-num {
-    background: rgba(255, 255, 255, 0.08) !important;
+    background: rgba(148, 163, 184, 0.12) !important;
     color: var(--text-color-secondary) !important;
-    &.rank-1 { background: rgba(255, 51, 88, 0.2) !important; color: #ff5c7c !important; }
-    &.rank-2 { background: rgba(230, 162, 60, 0.2) !important; color: #e6a23c !important; }
-    &.rank-3 { background: rgba(0, 240, 255, 0.2) !important; color: #00f0ff !important; }
+    &.rank-1 { background: rgba(244, 63, 94, 0.18) !important; color: #fb7185 !important; }
+    &.rank-2 { background: rgba(245, 158, 11, 0.18) !important; color: #fbbf24 !important; }
+    &.rank-3 { background: rgba(34, 211, 238, 0.18) !important; color: #22d3ee !important; }
   }
 
   // ── 结论框 ──
   .conclusion-box {
-    background: rgba(255, 51, 88, 0.15) !important;
-    border-color: rgba(255, 51, 88, 0.3) !important;
-    color: #ff5c7c !important;
+    background: rgba(244, 63, 94, 0.14) !important;
+    border-color: rgba(244, 63, 94, 0.28) !important;
+    color: #fb7185 !important;
   }
 
   // ── 卡片根节点通配（scoped 写了 #fff 的 *-card）──
@@ -331,14 +345,14 @@ html.dark[data-theme='tech'] {
 
   // ── Tooltip / Popper 深色不透明适配 ──
   .el-popper.is-dark {
-    background: #0d1324 !important;
-    border: 1px solid rgba(56, 189, 248, 0.28) !important;
+    background: #141d33 !important;
+    border: 1px solid rgba(148, 163, 184, 0.24) !important;
     color: #f1f5f9 !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
 
     .el-popper__arrow::before {
-      background: #0d1324 !important;
-      border-color: rgba(56, 189, 248, 0.28) !important;
+      background: #141d33 !important;
+      border-color: rgba(148, 163, 184, 0.24) !important;
     }
   }
 

@@ -79,7 +79,18 @@ import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue
 import { Histogram } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { chartTooltip, chartXAxis, chartYAxis, chartLegend, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
+import {
+  chartTooltip,
+  chartXAxis,
+  chartYAxis,
+  chartLegend,
+  getChartTheme,
+  getChartFontSize,
+  chartGrid,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
 import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
@@ -188,12 +199,13 @@ const calculateMA = (dayCount, dataList) => {
 
 // 初始化图表
 const initChart = () => {
-  if (!chartRef.value) return
+  if (!chartRef.value) return false
 
   if (chartInstance.value) {
     chartInstance.value.dispose()
     chartInstance.value = null
   }
+  if (!hasChartContainerSize(chartRef.value)) return false
   chartInstance.value = echarts.init(chartRef.value)
 
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
@@ -397,11 +409,12 @@ const initChart = () => {
   }
 
   chartInstance.value.setOption(option)
+  return true
 }
 
 // 更新图表数据
 const updateChart = (trendInfo, days = selectedDays.value) => {
-  if (!chartInstance.value) return
+  if (!chartInstance.value && !initChart()) return
 
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
 
@@ -509,29 +522,41 @@ const handleResize = () => {
   }
 }
 
+const ensureAndReplayChart = () => {
+  if (chartInstance.value) return false
+  if (!initChart()) return false
+  if (volumeData.value.trendData?.length) {
+    updateChart(volumeData.value.trendData, selectedDays.value)
+  }
+  return true
+}
+
 const handleThemeChange = () => {
-  initChart()
+  if (!initChart()) return
   if (volumeData.value.trendData?.length) {
     updateChart(volumeData.value.trendData, selectedDays.value)
   }
 }
 
 let removeThemeListener = null
+let cleanupChartObserver = null
 
 // 生命周期
 onMounted(async () => {
   await nextTick()
-  initChart()
-  window.addEventListener('resize', handleResize)
+  cleanupChartObserver = observeChartContainer(chartRef, {
+    onEnsure: ensureAndReplayChart,
+    onResize: handleResize,
+  })
   removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
   removeThemeListener?.()
+  cleanupChartObserver?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
-  window.removeEventListener('resize', handleResize)
 })
 
 // 暴露方法给父组件

@@ -1,4 +1,5 @@
-import { ref, h, markRaw } from 'vue'
+import { ref, computed, h, markRaw } from 'vue'
+import { usePreferencesStore } from '@/stores/preferences'
 import MenuNavIcon from '@/components/icons/MenuNavIcon.vue'
 import {
   Platform, Compass, Notification, Cloudy, Cpu, Tickets, Timer,
@@ -154,9 +155,54 @@ function findMenuItem(path, items = menuConfig) {
   return null
 }
 
+const allMenuItems = computed(() => {
+  const flat = []
+  for (const item of menuConfig) {
+    if (item.path) {
+      flat.push({ id: item.id, label: item.label, path: item.path, icon: item.icon, category: '' })
+    }
+    if (Array.isArray(item.children)) {
+      for (const child of item.children) {
+        if (child.path) {
+          flat.push({
+            id: child.id,
+            label: child.label,
+            path: child.path,
+            icon: child.icon || item.icon,
+            category: item.label,
+          })
+        }
+      }
+    }
+  }
+  return flat
+})
+
 export function useMenu() {
+  const preferencesStore = usePreferencesStore()
+
+  const favoritePaths = computed(() => preferencesStore.favoriteMenus)
+
+  const favoriteItems = computed(() => {
+    const map = new Map(allMenuItems.value.map((m) => [m.path, m]))
+    return favoritePaths.value.map((p) => map.get(p)).filter(Boolean)
+  })
+
+  function isFavorite(path) {
+    return preferencesStore.isFavoriteMenu(path)
+  }
+
+  function toggleFavorite(path) {
+    return preferencesStore.toggleFavoriteMenu(path)
+  }
+
   return {
     menuConfig,
+    allMenuItems,
+    favoritePaths,
+    favoriteItems,
+    isFavorite,
+    toggleFavorite,
     collapsed,
     toggleCollapse,
     getIcon,

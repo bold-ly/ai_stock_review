@@ -1,84 +1,87 @@
-// 简约风（默认）
+// 简约风（默认）— 机构级浅色金融终端
 :root,
 [data-theme='minimal'] {
-  --color-rise: #f56c6c;
-  --color-fall: #67c23a;
-  --color-neutral: #909399;
+  --color-rise: #e11d48;
+  --color-fall: #059669;
+  --color-neutral: #64748b;
+  --color-ai-accent: #4f46e5;
 
-  --el-color-primary: #409eff;
-  --el-color-primary-light-3: #79bbff;
-  --el-color-primary-light-5: #a0cfff;
-  --el-color-primary-light-7: #c6e2ff;
-  --el-color-primary-light-8: #d9ecff;
-  --el-color-primary-light-9: #ecf5ff;
-  --el-color-primary-dark-2: #337ecc;
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #60a5fa;
+  --el-color-primary-light-5: #93c5fd;
+  --el-color-primary-light-7: #bfdbfe;
+  --el-color-primary-light-8: #dbeafe;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
 
-  --bg-color: #f0f2f5;
-  --page-bg-color: #f0f2f5;
+  --bg-color: #f2f4f8;
+  --page-bg-color: #f2f4f8;
   --card-bg-color: #ffffff;
   --surface-bg-color: #ffffff;
-  --surface-muted-bg: #f5f7fa;
+  --surface-muted-bg: #f7f9fc;
+  --surface-hover-bg: #eef3fa;
   --header-bg-color: #ffffff;
-  --tabs-bg-color: #f0f2f5;
+  --tabs-bg-color: #f7f9fc;
   --sidebar-bg-color: #ffffff;
-  --sidebar-border-color: #e8eaed;
-  --sidebar-divider-color: #f0f2f5;
+  --sidebar-border-color: #e2e8f0;
+  --sidebar-divider-color: #edf2f7;
 
-  --text-color-primary: #303133;
-  --text-color-regular: #606266;
-  --text-color-secondary: #909399;
-  --text-color-placeholder: #c0c4cc;
+  --text-color-primary: #0f172a;
+  --text-color-regular: #334155;
+  --text-color-secondary: #64748b;
+  --text-color-placeholder: #94a3b8;
 
-  --border-color-base: #dcdfe6;
-  --border-color-light: #e4e7ed;
-  --border-color-lighter: #ebeef5;
-  --border-color-extra-light: #f2f6fc;
+  --border-color-base: #cbd5e1;
+  --border-color-light: #e2e8f0;
+  --border-color-lighter: #edf2f7;
+  --border-color-extra-light: #f8fafc;
 
   --el-fill-color-blank: #ffffff;
   --el-table-bg-color: #ffffff;
   --el-table-tr-bg-color: #ffffff;
-  --el-table-header-bg-color: #f8f9fb;
-  --el-table-row-hover-bg-color: #f0f2f5;
-  --el-table-border-color: #ebeef5;
-  --el-table-text-color: #303133;
-  --el-table-header-text-color: #303133;
+  --el-table-header-bg-color: #f7f9fc;
+  --el-table-row-hover-bg-color: #eef3fa;
+  --el-table-border-color: #edf2f7;
+  --el-table-text-color: #0f172a;
+  --el-table-header-text-color: #334155;
 
-  --sidebar-text-color: #303133;
-  --sidebar-text-sub-color: #606266;
-  --sidebar-text-bright: #1a1a2e;
-  --sidebar-theme-option-color: #303133;
-  --sidebar-theme-option-bg: #f8f9fb;
-  --sidebar-theme-option-border: #dcdfe6;
-  --sidebar-hover-bg: rgba(64, 158, 255, 0.06);
-  --sidebar-active-bg: rgba(64, 158, 255, 0.08);
-  --sidebar-active-color: #409eff;
-  --logo-gradient-start: #409eff;
-  --logo-gradient-end: #337ecc;
-  --logo-title-color: #1a1a2e;
+  --sidebar-text-color: #1e293b;
+  --sidebar-text-sub-color: #475569;
+  --sidebar-text-bright: #0f172a;
+  --sidebar-theme-option-color: #1e293b;
+  --sidebar-theme-option-bg: #f7f9fc;
+  --sidebar-theme-option-border: #e2e8f0;
+  --sidebar-hover-bg: rgba(37, 99, 235, 0.06);
+  --sidebar-active-bg: rgba(37, 99, 235, 0.1);
+  --sidebar-active-color: #2563eb;
+  --logo-gradient-start: #2563eb;
+  --logo-gradient-end: #1d4ed8;
+  --logo-title-color: #0f172a;
 
-  --tab-bg-color: #ffffff;
-  --tab-border-color: #e8eaed;
-  --tab-inactive-color: #303133;
-  --tab-pinned-color: #303133;
-  --tab-hover-color: #409eff;
-  --tab-hover-border: #a0cfff;
-  --tab-hover-bg: #f5f7fa;
-  --tab-active-bg: #409eff;
-  --tab-active-color: #ffffff;
-  --tab-active-border: #409eff;
-  --tab-bar-border: #e8eaed;
-  --tab-font-size: 14px;
-  --tab-drag-hint-color: #909399;
-  --tab-action-color: #606266;
-  --tab-bar-bg: #f5f7fa;
-  --tab-bar-divider: #dcdfe6;
-  --tab-bar-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
-  --content-top-border: #e4e7ed;
-  --content-top-highlight: rgba(255, 255, 255, 0.8);
+  --tab-bg-color: transparent;
+  --tab-border-color: transparent;
+  --tab-inactive-color: #475569;
+  --tab-pinned-color: #0f172a;
+  --tab-hover-color: #2563eb;
+  --tab-hover-border: #cbd5e1;
+  --tab-hover-bg: #eef3fa;
+  --tab-active-bg: #ffffff;
+  --tab-active-color: #2563eb;
+  --tab-active-border: #e2e8f0;
+  --tab-active-indicator: #2563eb;
+  --tab-bar-border: #e2e8f0;
+  --tab-font-size: 13px;
+  --tab-drag-hint-color: #94a3b8;
+  --tab-action-color: #475569;
+  --tab-bar-bg: #f7f9fc;
+  --tab-bar-divider: #e2e8f0;
+  --tab-bar-shadow: none;
+  --content-top-border: #e2e8f0;
+  --content-top-highlight: transparent;
 
-  --scrollbar-track: #f1f1f1;
-  --scrollbar-thumb: #c1c1c1;
-  --scrollbar-thumb-hover: #a8a8a8;
+  --scrollbar-track: #f2f4f8;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
 
-  --card-shadow-hover: 0 8px 25px rgba(0, 0, 0, 0.1);
+  --card-shadow-hover: 0 6px 20px rgba(15, 23, 42, 0.07);
 }

@@ -3,7 +3,7 @@
 """
 from datetime import datetime
 import re
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -165,6 +165,76 @@ class CdkGenerateRequest(BaseModel):
     count: int = Field(1, ge=1, le=100, description="生成数量")
     vip_level: int = Field(..., ge=1, le=4, description="VIP等级(1-4)")
     duration_days: int = Field(..., ge=1, description="增加天数")
+
+
+class RecentStockPrefItem(BaseModel):
+    """最近查看个股偏好项"""
+    code: str = Field(..., min_length=6, max_length=12, description="6位股票代码")
+    name: str = Field("", max_length=40, description="股票简称")
+
+    @field_validator("code")
+    @classmethod
+    def validate_code(cls, v: str) -> str:
+        raw = str(v or "").strip()
+        m = re.fullmatch(r"(?:(?:sh|sz|bj)(\d{6})|(\d{6})(?:\.(?:sh|sz|bj))?)", raw, re.IGNORECASE)
+        if not m:
+            raise ValueError("无效的股票代码")
+        return m.group(1) or m.group(2)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, v: Optional[str]) -> str:
+        return str(v or "").strip()[:40]
+
+
+class UserPreferencesUpdateRequest(BaseModel):
+    """更新用户个性化偏好（按用户隔离持久化）"""
+    favorite_menus: Optional[List[str]] = Field(None, description="常用直达菜单路径列表")
+    recent_stocks: Optional[List[RecentStockPrefItem]] = Field(None, description="最近查看个股列表")
+    extra: Optional[Dict[str, Any]] = Field(None, description="可扩展偏好字典（如表格列设置）")
+
+    @field_validator("favorite_menus")
+    @classmethod
+    def validate_favorite_menus(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return None
+        deduped: List[str] = []
+        seen = set()
+        for raw in v:
+            path = str(raw or "").strip()
+            if not path or not path.startswith("/") or len(path) > 80 or path in seen:
+                continue
+            seen.add(path)
+            deduped.append(path)
+            if len(deduped) >= 12:
+                break
+        return deduped
+
+    @field_validator("recent_stocks")
+    @classmethod
+    def validate_recent_stocks(cls, v: Optional[List[RecentStockPrefItem]]) -> Optional[List[RecentStockPrefItem]]:
+        if v is None:
+            return None
+        deduped: List[RecentStockPrefItem] = []
+        seen = set()
+        for item in v:
+            if item.code in seen:
+                continue
+            seen.add(item.code)
+            deduped.append(item)
+            if len(deduped) >= 10:
+                break
+        return deduped
+
+    @field_validator("extra")
+    @classmethod
+    def validate_extra(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if v is None:
+            return None
+        import json
+        if len(json.dumps(v, ensure_ascii=False)) > 16384:
+            raise ValueError("扩展偏好配置体积超出限制")
+        return v
 
 
 # ── 响应模型 ─────────────────────────────────────────────

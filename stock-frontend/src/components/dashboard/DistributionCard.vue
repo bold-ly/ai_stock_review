@@ -4,7 +4,7 @@
       <div class="card-header">
         <div class="header-left">
           <div class="icon-halo">
-            <el-icon color="#00F0FF" :size="18"><Histogram /></el-icon>
+            <el-icon style="color: var(--el-color-primary)" :size="18"><Histogram /></el-icon>
           </div>
           <span class="card-title">市场涨跌</span>
           <ChartTitleTip
@@ -120,7 +120,12 @@ import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick, inject } f
 import { Histogram, Opportunity } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
+import {
+  getChartFontSize,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
@@ -177,12 +182,13 @@ const aiAnalysisText = computed(() => pickCardAiBrief(dashboardAiBrief, 'distrib
 
 // 初始化图表
 const initChart = () => {
-  if (!chartRef.value) return
+  if (!chartRef.value) return false
 
   if (chartInstance.value) {
     chartInstance.value.dispose()
     chartInstance.value = null
   }
+  if (!hasChartContainerSize(chartRef.value)) return false
   chartInstance.value = echarts.init(chartRef.value)
   
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
@@ -344,11 +350,12 @@ const initChart = () => {
   }
 
   chartInstance.value.setOption(option)
+  return true
 }
 
 // 更新图表数据
 const updateChart = (data) => {
-  if (!chartInstance.value) return
+  if (!chartInstance.value && !initChart()) return
 
   // 严格按照顺序：涨停 -> 跌停，从左到右
   const chartData = [
@@ -424,29 +431,41 @@ const handleResize = () => {
   }
 }
 
+const ensureAndReplayChart = () => {
+  if (chartInstance.value) return false
+  if (!initChart()) return false
+  if (distributionData.value.totalStocks > 0) {
+    updateChart(distributionData.value)
+  }
+  return true
+}
+
 const handleThemeChange = () => {
-  initChart()
+  if (!initChart()) return
   if (distributionData.value.totalStocks > 0) {
     updateChart(distributionData.value)
   }
 }
 
 let removeThemeListener = null
+let cleanupChartObserver = null
 
 // 生命周期
 onMounted(async () => {
   await nextTick()
-  initChart()
-  window.addEventListener('resize', handleResize)
+  cleanupChartObserver = observeChartContainer(chartRef, {
+    onEnsure: ensureAndReplayChart,
+    onResize: handleResize,
+  })
   removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
   removeThemeListener?.()
+  cleanupChartObserver?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
-  window.removeEventListener('resize', handleResize)
 })
 
 // 暴露方法给父组件

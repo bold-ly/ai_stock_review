@@ -4,7 +4,7 @@
       <div class="card-header">
         <div class="header-left">
           <div class="icon-halo">
-            <el-icon color="#00F0FF" :size="18"><Odometer /></el-icon>
+            <el-icon style="color: var(--el-color-primary)" :size="18"><Odometer /></el-icon>
           </div>
           <span class="card-title">市场周期</span>
           <ChartTitleTip
@@ -143,7 +143,12 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
 import { Odometer, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
+import {
+  getChartFontSize,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
 import { getSentimentData, getSentimentDataFromDB, getSentimentCycleData } from '@/api/sentiment'
 import { getIndexKline } from '@/api/cycleIndex'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -284,11 +289,12 @@ function formatChange(v) {
 
 // 图表初始化
 function initChart() {
-  if (!chartRef.value) return
+  if (!chartRef.value) return false
   if (chartInstance) {
     chartInstance.dispose()
     chartInstance = null
   }
+  if (!hasChartContainerSize(chartRef.value)) return false
   chartInstance = echarts.init(chartRef.value)
 
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
@@ -491,10 +497,11 @@ function initChart() {
       }
     ]
   })
+  return true
 }
 
 function updateChartDaily(indexData, sentCycleData) {
-  if (!chartInstance) return
+  if (!chartInstance && !initChart()) return
   if (!indexData.length && !sentCycleData.length) {
     chartInstance.clear()
     initChart()
@@ -627,26 +634,38 @@ function handleResize() {
   chartInstance?.resize()
 }
 
+function ensureAndReplayChart() {
+  if (chartInstance) return false
+  if (!initChart()) return false
+  if (dailyIndexData.value.length || dailySentData.value.length) {
+    updateChartDaily(dailyIndexData.value, dailySentData.value)
+  }
+  return true
+}
+
 function handleThemeChange() {
-  initChart()
+  if (!initChart()) return
   if (dailyIndexData.value.length || dailySentData.value.length) {
     updateChartDaily(dailyIndexData.value, dailySentData.value)
   }
 }
 
 let removeThemeListener = null
+let cleanupChartObserver = null
 
 onMounted(async () => {
   await nextTick()
-  initChart()
-  window.addEventListener('resize', handleResize)
+  cleanupChartObserver = observeChartContainer(chartRef, {
+    onEnsure: ensureAndReplayChart,
+    onResize: handleResize,
+  })
   removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
   removeThemeListener?.()
+  cleanupChartObserver?.()
   chartInstance?.dispose()
-  window.removeEventListener('resize', handleResize)
   if (tempAnimFrame) cancelAnimationFrame(tempAnimFrame)
 })
 

@@ -3,6 +3,8 @@ import { ref, computed } from 'vue'
 import { resetTabsState } from '@/composables/useTabs'
 import { abortPendingRequests } from '@/utils/request'
 import { useRefreshStore } from '@/stores/refresh'
+import { useWatchlistStore } from '@/stores/watchlist'
+import { usePreferencesStore } from '@/stores/preferences'
 import { logoutApi } from '@/api/auth'
 
 export const useUserStore = defineStore('user', () => {
@@ -67,6 +69,12 @@ export const useUserStore = defineStore('user', () => {
     abortPendingRequests()
     try {
       useRefreshStore().resetOnLogout()
+    } catch (_) {}
+    try {
+      useWatchlistStore().resetOnLogout()
+    } catch (_) {}
+    try {
+      usePreferencesStore().resetOnLogout()
     } catch (_) {}
     resetTabsState()
     if (revoke && previousToken) {

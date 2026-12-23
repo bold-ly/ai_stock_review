@@ -4,7 +4,7 @@
       <div class="card-header">
         <div class="header-left">
           <div class="icon-halo">
-            <el-icon color="#00F0FF" :size="18"><TrendCharts /></el-icon>
+            <el-icon style="color: var(--el-color-primary)" :size="18"><TrendCharts /></el-icon>
           </div>
           <span class="card-title">大盘指数</span>
           <ChartTitleTip
@@ -93,7 +93,14 @@
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { TrendCharts } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getChartFontSize, getTrendColors, hexToRgba, onChartThemeChange } from '@/utils/chartTheme'
+import {
+  getChartFontSize,
+  getTrendColors,
+  hexToRgba,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
@@ -190,12 +197,13 @@ const selectIndex = (code) => {
 
 // 初始化图表
 const initChart = () => {
-  if (!chartRef.value) return
+  if (!chartRef.value) return false
 
   if (chartInstance.value) {
     chartInstance.value.dispose()
     chartInstance.value = null
   }
+  if (!hasChartContainerSize(chartRef.value)) return false
   chartInstance.value = echarts.init(chartRef.value)
   
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
@@ -301,11 +309,11 @@ const initChart = () => {
       ]
     },
     grid: {
-      top: 28,
-      right: 56,
-      bottom: 24,
-      left: 64,
-      containLabel: false
+      top: 32,
+      right: 12,
+      bottom: 8,
+      left: 10,
+      containLabel: true
     },
     xAxis: {
       type: 'category',
@@ -413,11 +421,12 @@ const initChart = () => {
   }
 
   chartInstance.value.setOption(option)
+  return true
 }
 
 // 更新图表数据
 const updateChart = (data, current, change, preCloseVal) => {
-  if (!chartInstance.value) return
+  if (!chartInstance.value && !initChart()) return
   if (!data || !data.length) {
     chartInstance.value.clear()
     initChart()
@@ -498,9 +507,10 @@ const updateChart = (data, current, change, preCloseVal) => {
     maxDiff = currentPrice * 0.01
   }
 
-  const yMin = Number((preClose - maxDiff * 1.08).toFixed(2))
-  const yMax = Number((preClose + maxDiff * 1.08).toFixed(2))
-  const pctMax = preClose > 0 ? Number(((maxDiff * 1.08 / preClose) * 100).toFixed(2)) : 1
+  const padFactor = 1.22
+  const yMin = Number((preClose - maxDiff * padFactor).toFixed(2))
+  const yMax = Number((preClose + maxDiff * padFactor).toFixed(2))
+  const pctMax = preClose > 0 ? Number(((maxDiff * padFactor / preClose) * 100).toFixed(2)) : 1
   const pctMin = -pctMax
 
   // 5. 主题涨跌色计算（读取全局 --color-rise / --color-fall / --color-neutral）
@@ -511,40 +521,53 @@ const updateChart = (data, current, change, preCloseVal) => {
   const areaGrad2 = hexToRgba(primaryColor, 0.08)
   const areaGrad3 = hexToRgba(primaryColor, 0)
 
-  // 6. 构造 markPoint 极值高低点
+  // 6. 构造 markPoint 极值高低点（圆点 + 清晰胶囊标签，避免文字截断与遮挡横轴）
   const markPointData = []
   if (maxIndex >= 0 && maxPrice > 0) {
+    const isNearRight = maxIndex > fullTimes.length * 0.85
+    const isNearLeft = maxIndex < fullTimes.length * 0.12
     markPointData.push({
       name: '最高',
       value: `高 ${maxPrice.toFixed(2)}`,
       xAxis: fullTimes[maxIndex],
       yAxis: maxPrice,
-      itemStyle: { color: trendColors.rise },
-      symbol: 'pin',
-      symbolSize: 32,
-      symbolOffset: [0, -4],
+      itemStyle: { color: trendColors.rise, borderColor: '#ffffff', borderWidth: 1.5 },
+      symbol: 'circle',
+      symbolSize: 7,
       label: {
-        fontSize: 10,
-        color: '#FFFFFF',
-        offset: [0, -2]
+        show: true,
+        position: isNearRight ? 'left' : (isNearLeft ? 'right' : 'top'),
+        distance: 5,
+        fontSize: 11,
+        fontWeight: 600,
+        color: '#ffffff',
+        backgroundColor: trendColors.rise,
+        padding: [2, 6],
+        borderRadius: 4,
       }
     })
   }
   if (minIndex >= 0 && minPrice < Infinity) {
+    const isNearRight = minIndex > fullTimes.length * 0.85
+    const isNearLeft = minIndex < fullTimes.length * 0.12
     markPointData.push({
       name: '最低',
       value: `低 ${minPrice.toFixed(2)}`,
       xAxis: fullTimes[minIndex],
       yAxis: minPrice,
-      itemStyle: { color: trendColors.fall },
-      symbol: 'pin',
-      symbolSize: 32,
-      symbolOffset: [0, 12],
-      symbolRotate: 180,
+      itemStyle: { color: trendColors.fall, borderColor: '#ffffff', borderWidth: 1.5 },
+      symbol: 'circle',
+      symbolSize: 7,
       label: {
-        fontSize: 10,
-        color: '#FFFFFF',
-        offset: [0, 4]
+        show: true,
+        position: isNearRight ? 'left' : (isNearLeft ? 'right' : 'bottom'),
+        distance: 5,
+        fontSize: 11,
+        fontWeight: 600,
+        color: '#ffffff',
+        backgroundColor: trendColors.fall,
+        padding: [2, 6],
+        borderRadius: 4,
       }
     })
   }
@@ -774,8 +797,18 @@ const handleResize = () => {
   }
 }
 
+const ensureAndReplayChart = () => {
+  if (chartInstance.value) return false
+  if (!initChart()) return false
+  const d = indexData.value
+  if (d.intradayData?.length) {
+    updateChart(d.intradayData, d.current, d.change, d.preClose)
+  }
+  return true
+}
+
 const handleThemeChange = () => {
-  initChart()
+  if (!initChart()) return
   const d = indexData.value
   if (d.intradayData?.length) {
     updateChart(d.intradayData, d.current, d.change, d.preClose)
@@ -783,21 +816,24 @@ const handleThemeChange = () => {
 }
 
 let removeThemeListener = null
+let cleanupChartObserver = null
 
 // 生命周期
 onMounted(async () => {
   await nextTick()
-  initChart()
-  window.addEventListener('resize', handleResize)
+  cleanupChartObserver = observeChartContainer(chartRef, {
+    onEnsure: ensureAndReplayChart,
+    onResize: handleResize,
+  })
   removeThemeListener = onChartThemeChange(handleThemeChange)
 })
 
 onUnmounted(() => {
   removeThemeListener?.()
+  cleanupChartObserver?.()
   if (chartInstance.value) {
     chartInstance.value.dispose()
   }
-  window.removeEventListener('resize', handleResize)
 })
 
 // 暴露方法给父组件

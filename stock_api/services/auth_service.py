@@ -938,3 +938,78 @@ class AuthService:
             
         logger.info(f"批量生成了 {count} 个 VIP{vip_level} 卡密")
         return {"success": True, "data": generated_codes}
+
+    # ── 用户个性化偏好持久化（按 user_id 严格隔离） ──────────────────────
+
+    @staticmethod
+    def _normalize_preferences(raw: Optional[Dict[str, Any]], has_record: bool) -> Dict[str, Any]:
+        data = raw if isinstance(raw, dict) else {}
+        favs = data.get("favorite_menus")
+        clean_favs: List[str] = []
+        seen_paths = set()
+        if isinstance(favs, list):
+            for p in favs:
+                path = str(p or "").strip()
+                if path and path.startswith("/") and len(path) <= 80 and path not in seen_paths:
+                    seen_paths.add(path)
+                    clean_favs.append(path)
+                    if len(clean_favs) >= 12:
+                        break
+
+        recent = data.get("recent_stocks")
+        clean_recent: List[Dict[str, str]] = []
+        seen_codes = set()
+        if isinstance(recent, list):
+            for item in recent:
+                if not isinstance(item, dict):
+                    continue
+                code = str(item.get("code") or "").strip()
+                if len(code) == 6 and code.isdigit() and code not in seen_codes:
+                    seen_codes.add(code)
+                    clean_recent.append({
+                        "code": code,
+                        "name": str(item.get("name") or "").strip()[:40],
+                    })
+                    if len(clean_recent) >= 10:
+                        break
+
+        extra = data.get("extra") if isinstance(data.get("extra"), dict) else {}
+        return {
+            "has_record": has_record,
+            "favorite_menus": clean_favs,
+            "recent_stocks": clean_recent,
+            "extra": extra,
+        }
+
+    async def get_user_preferences(self, user_id: int) -> Dict[str, Any]:
+        """读取当前登录用户的个性化偏好"""
+        raw = await self._db.get_user_preferences(int(user_id))
+        return self._normalize_preferences(raw, has_record=(raw is not None))
+
+    async def update_user_preferences(self, user_id: int, updates: Dict[str, Any]) -> Dict[str, Any]:
+        """局部合并更新并持久化当前登录用户的个性化偏好"""
+        uid = int(user_id)
+        existing = await self._db.get_user_preferences(uid)
+        merged: Dict[str, Any] = dict(existing) if isinstance(existing, dict) else {}
+
+        if "favorite_menus" in updates and updates["favorite_menus"] is not None:
+            merged["favorite_menus"] = list(updates["favorite_menus"])
+        if "recent_stocks" in updates and updates["recent_stocks"] is not None:
+            merged["recent_stocks"] = [
+                item.model_dump() if hasattr(item, "model_dump") else dict(item)
+                for item in updates["recent_stocks"]
+            ]
+        if "extra" in updates and updates["extra"] is not None:
+            current_extra = merged.get("extra") if isinstance(merged.get("extra"), dict) else {}
+            merged["extra"] = {**current_extra, **updates["extra"]}
+
+        normalized = self._normalize_preferences(merged, has_record=True)
+        persisted_payload = {
+            "favorite_menus": normalized["favorite_menus"],
+            "recent_stocks": normalized["recent_stocks"],
+            "extra": normalized["extra"],
+        }
+        ok = await self._db.upsert_user_preferences(uid, persisted_payload)
+        if not ok:
+            return {"success": False, "message": "保存偏好设置失败"}
+        return {"success": True, "data": normalized}

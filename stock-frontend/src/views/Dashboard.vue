@@ -30,7 +30,7 @@
         </div>
       </div>
 
-      <div class="expand-grid-panel dashboard-grid-panel" style="margin-bottom: 24px;">
+      <div class="expand-grid-panel dashboard-grid-panel" style="margin-bottom: 16px;">
         <div class="grid-cell">
           <LimitBoardCard ref="limitBoardCardRef" />
         </div>
@@ -211,34 +211,34 @@ onUnmounted(() => {
 }
 
 .dashboard-main {
-  padding: 24px;
+  padding: 20px 24px 28px;
   background-color: var(--page-bg-color);
 }
 
-/* 通用网格面板：彩色渐变横竖分隔线 */
+/* 独立卡片栅格容器：每张卡片保有独立边界与 16px 呼吸间距 */
 .dashboard-grid-panel {
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--card-bg-color);
-  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
 }
 
 .main-grid-panel {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto auto;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
 .expand-grid-panel {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .expand-grid-panel .grid-cell {
-  min-height: 520px;
+  min-height: 460px;
 }
 
 .dashboard-grid-panel .grid-cell {
@@ -246,66 +246,37 @@ onUnmounted(() => {
   flex-direction: column;
   position: relative;
   border: none;
-  min-height: 480px;
+  min-height: 450px;
   min-width: 0;
-  overflow: hidden;
-}
-
-/* 竖向渐变分隔线（左列右侧） */
-.dashboard-grid-panel .grid-cell:nth-child(odd)::after {
-  content: '';
-  position: absolute;
-  top: 16px;
-  right: 0;
-  bottom: 16px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.dashboard-grid-panel .grid-cell:nth-child(even)::after {
-  display: none;
-}
-
-/* 横向渐变分隔线（首行底部） */
-.main-grid-panel .grid-cell:nth-child(-n + 2)::before {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 0;
-  height: 3px;
-  background: var(--dash-grid-h-line);
-  border-radius: 2px;
-  z-index: 2;
-  pointer-events: none;
+  overflow: visible;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.el-card) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border: none;
-  border-radius: 0;
-  box-shadow: none !important;
+  border: 1px solid var(--dash-panel-border-color) !important;
+  border-radius: 10px !important;
+  background: var(--card-bg-color);
+  box-shadow: var(--dash-panel-shadow) !important;
   transform: none !important;
   min-height: 0;
   min-width: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.el-card:hover) {
   transform: none !important;
-  box-shadow: none !important;
+  border-color: var(--dash-grid-border-accent) !important;
+  box-shadow: var(--card-shadow-hover) !important;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.el-card__header) {
-  border-bottom: 2px solid var(--dash-grid-border);
+  border-bottom: 1px solid var(--dash-grid-divider);
   flex-shrink: 0;
   box-sizing: border-box;
-  min-height: 60px;
-  padding: 12px 20px;
+  min-height: 52px;
+  padding: 12px 18px;
   display: flex;
   align-items: center;
 }
@@ -323,6 +294,7 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  padding: 16px 18px 18px !important;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.card-content) {
@@ -334,7 +306,7 @@ onUnmounted(() => {
 }
 
 .main-grid-panel .grid-cell {
-  min-height: 500px;
+  min-height: 450px;
 }
 
 .main-grid-panel .grid-cell :deep(.chart-container) {
@@ -374,67 +346,37 @@ onUnmounted(() => {
 /* 响应式适配 */
 @media (max-width: 1400px) {
   .dashboard-main {
-    padding: 16px;
+    padding: 16px 18px 24px;
   }
 
   .main-grid-panel,
   .expand-grid-panel {
     grid-template-columns: 1fr;
+    gap: 16px;
     margin-bottom: 16px;
   }
 
   .dashboard-grid-panel .grid-cell {
     min-height: auto;
   }
-
-  .dashboard-grid-panel .grid-cell::after {
-    display: none !important;
-  }
-
-  .main-grid-panel .grid-cell::before {
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: var(--dash-grid-h-line);
-  }
-
-  .main-grid-panel .grid-cell:last-child::before,
-  .expand-grid-panel .grid-cell::before {
-    display: none;
-  }
-
-  .expand-grid-panel .grid-cell:not(:last-child) {
-    border-bottom: 3px solid transparent;
-    border-image: var(--dash-grid-h-line) 1;
-  }
 }
 
-/* 预览弹窗模式：保持 2x2 双列核心栅格与紧凑呼吸感 */
+/* 预览弹窗模式：保持 2x2 双列独立卡片栅格 */
 @media (min-width: 960px) {
   .dashboard-container.is-preview .dashboard-main {
-    padding: 12px;
+    padding: 14px;
   }
 
   .dashboard-container.is-preview .main-grid-panel,
   .dashboard-container.is-preview .expand-grid-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-bottom: 16px;
+    gap: 14px;
+    margin-bottom: 14px;
   }
 
-  .dashboard-container.is-preview .main-grid-panel .grid-cell {
-    min-height: 430px;
-  }
-
-  .dashboard-container.is-preview .dashboard-grid-panel .grid-cell::after {
-    display: block !important;
-  }
-
-  .dashboard-container.is-preview .main-grid-panel .grid-cell:nth-child(-n + 2)::before {
-    display: block;
-  }
-
-  .dashboard-container.is-preview .expand-grid-panel .grid-cell:not(:last-child) {
-    border-bottom: none;
+  .dashboard-container.is-preview .main-grid-panel .grid-cell,
+  .dashboard-container.is-preview .expand-grid-panel .grid-cell {
+    min-height: 420px;
   }
 }
 </style>

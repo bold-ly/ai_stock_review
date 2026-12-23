@@ -11,17 +11,17 @@ const DEFAULT_THEME = 'tech'
 const CHART_THEMES = {
   minimal: {
     backgroundColor: '#ffffff',
-    textColor: '#303133',
-    axisLineColor: '#e4e7ed',
-    splitLineColor: '#ebeef5',
-    colors: ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399'],
+    textColor: '#334155',
+    axisLineColor: '#cbd5e1',
+    splitLineColor: '#edf2f7',
+    colors: ['#2563eb', '#059669', '#d97706', '#e11d48', '#4f46e5'],
   },
   tech: {
-    backgroundColor: '#161b22',
-    textColor: '#c9d1d9',
-    axisLineColor: '#8b949e',
-    splitLineColor: 'rgba(139, 148, 158, 0.45)',
-    colors: ['#58a6ff', '#3fb950', '#d29922', '#f85149', '#a371f7'],
+    backgroundColor: '#101728',
+    textColor: '#cbd5e1',
+    axisLineColor: '#475569',
+    splitLineColor: 'rgba(148, 163, 184, 0.14)',
+    colors: ['#22d3ee', '#10b981', '#f59e0b', '#f43f5e', '#818cf8'],
   },
 }
 

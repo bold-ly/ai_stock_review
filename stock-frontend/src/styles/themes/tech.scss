@@ -1,99 +1,102 @@
-// 科技风 — 配合 html.dark + element-plus dark/css-vars.css
+// 科技风 — 深海石板蓝金融终端（配合 html.dark + element-plus dark/css-vars.css）
 html.dark[data-theme='tech'] {
   color-scheme: dark;
 
-  --color-rise: #ff3358;
-  --color-fall: #00e676;
+  --color-rise: #f43f5e;
+  --color-fall: #10b981;
   --color-neutral: #94a3b8;
+  --color-ai-accent: #818cf8;
 
-  --el-color-primary: #00f0ff;
-  --el-color-primary-light-3: #38bdf8;
-  --el-color-primary-light-5: #00bcd4;
-  --el-color-primary-light-7: rgba(0, 240, 255, 0.35);
-  --el-color-primary-light-8: rgba(0, 240, 255, 0.22);
-  --el-color-primary-light-9: rgba(0, 240, 255, 0.12);
-  --el-color-primary-dark-2: #0284c7;
+  --el-color-primary: #22d3ee;
+  --el-color-primary-light-3: #67e8f9;
+  --el-color-primary-light-5: #06b6d4;
+  --el-color-primary-light-7: rgba(34, 211, 238, 0.32);
+  --el-color-primary-light-8: rgba(34, 211, 238, 0.2);
+  --el-color-primary-light-9: rgba(34, 211, 238, 0.1);
+  --el-color-primary-dark-2: #0891b2;
 
-  --el-bg-color: #070a13;
-  --el-bg-color-page: #070a13;
-  --el-bg-color-overlay: rgba(13, 19, 36, 0.95);
+  --el-bg-color: #090e1a;
+  --el-bg-color-page: #090e1a;
+  --el-bg-color-overlay: #141d33;
   --el-text-color-primary: #f1f5f9;
   --el-text-color-regular: #cbd5e1;
   --el-text-color-secondary: #94a3b8;
   --el-text-color-placeholder: #64748b;
-  --el-border-color: rgba(56, 189, 248, 0.16);
-  --el-border-color-light: rgba(56, 189, 248, 0.1);
-  --el-border-color-lighter: rgba(255, 255, 255, 0.05);
-  --el-border-color-extra-light: rgba(255, 255, 255, 0.03);
-  --el-fill-color: rgba(13, 19, 36, 0.7);
-  --el-fill-color-light: rgba(22, 32, 58, 0.6);
-  --el-fill-color-lighter: rgba(13, 19, 36, 0.5);
-  --el-fill-color-blank: rgba(13, 19, 36, 0.75);
-  --el-mask-color: rgba(7, 10, 19, 0.85);
+  --el-border-color: rgba(148, 163, 184, 0.16);
+  --el-border-color-light: rgba(148, 163, 184, 0.12);
+  --el-border-color-lighter: rgba(148, 163, 184, 0.08);
+  --el-border-color-extra-light: rgba(148, 163, 184, 0.05);
+  --el-fill-color: #162038;
+  --el-fill-color-light: #162038;
+  --el-fill-color-lighter: #131c31;
+  --el-fill-color-blank: #101728;
+  --el-mask-color: rgba(9, 14, 26, 0.82);
 
   --el-menu-bg-color: transparent;
   --el-menu-text-color: #cbd5e1;
-  --el-menu-hover-bg-color: rgba(0, 240, 255, 0.08);
-  --el-menu-active-color: #00f0ff;
+  --el-menu-hover-bg-color: rgba(34, 211, 238, 0.08);
+  --el-menu-active-color: #22d3ee;
 
-  --bg-color: #070a13;
-  --page-bg-color: #070a13;
-  --card-bg-color: rgba(13, 19, 36, 0.82);
-  --surface-bg-color: rgba(13, 19, 36, 0.82);
-  --surface-muted-bg: rgba(22, 32, 58, 0.75);
-  --header-bg-color: rgba(10, 14, 26, 0.9);
-  --tabs-bg-color: #070a13;
-  --sidebar-bg-color: #0a0e1a;
-  --sidebar-border-color: rgba(56, 189, 248, 0.12);
-  --sidebar-divider-color: rgba(56, 189, 248, 0.12);
+  --bg-color: #090e1a;
+  --page-bg-color: #090e1a;
+  --card-bg-color: #101728;
+  --surface-bg-color: #101728;
+  --surface-muted-bg: #162038;
+  --surface-hover-bg: #1c2947;
+  --header-bg-color: #0c1220;
+  --tabs-bg-color: #090e1a;
+  --sidebar-bg-color: #0c1220;
+  --sidebar-border-color: rgba(148, 163, 184, 0.14);
+  --sidebar-divider-color: rgba(148, 163, 184, 0.1);
 
   --text-color-primary: #f1f5f9;
   --text-color-regular: #cbd5e1;
   --text-color-secondary: #94a3b8;
   --text-color-placeholder: #64748b;
 
-  --border-color-base: rgba(56, 189, 248, 0.16);
-  --border-color-light: rgba(56, 189, 248, 0.1);
-  --border-color-lighter: rgba(255, 255, 255, 0.05);
-  --border-color-extra-light: rgba(255, 255, 255, 0.03);
+  --border-color-base: rgba(148, 163, 184, 0.18);
+  --border-color-light: rgba(148, 163, 184, 0.12);
+  --border-color-lighter: rgba(148, 163, 184, 0.09);
+  --border-color-extra-light: rgba(148, 163, 184, 0.05);
 
   --sidebar-text-color: #e2e8f0;
   --sidebar-text-sub-color: #94a3b8;
   --sidebar-text-bright: #f8fafc;
   --sidebar-theme-option-color: #e2e8f0;
-  --sidebar-theme-option-bg: rgba(13, 19, 36, 0.8);
-  --sidebar-theme-option-border: rgba(56, 189, 248, 0.2);
-  --sidebar-hover-bg: rgba(0, 240, 255, 0.08);
-  --sidebar-active-bg: rgba(0, 240, 255, 0.15);
-  --sidebar-active-color: #00f0ff;
-  --logo-gradient-start: #00f0ff;
-  --logo-gradient-end: #3b82f6;
+  --sidebar-theme-option-bg: #131c31;
+  --sidebar-theme-option-border: rgba(148, 163, 184, 0.18);
+  --sidebar-hover-bg: rgba(34, 211, 238, 0.07);
+  --sidebar-active-bg: rgba(34, 211, 238, 0.13);
+  --sidebar-active-color: #22d3ee;
+  --logo-gradient-start: #22d3ee;
+  --logo-gradient-end: #38bdf8;
   --logo-title-color: #f8fafc;
 
-  --tab-bg-color: rgba(13, 19, 36, 0.9);
-  --tab-border-color: rgba(56, 189, 248, 0.15);
+  --tab-bg-color: transparent;
+  --tab-border-color: transparent;
   --tab-inactive-color: #94a3b8;
   --tab-pinned-color: #f1f5f9;
-  --tab-hover-color: #00f0ff;
-  --tab-hover-border: #00f0ff;
-  --tab-hover-bg: rgba(22, 32, 58, 0.85);
-  --tab-active-bg: linear-gradient(135deg, rgba(0, 240, 255, 0.2) 0%, rgba(59, 130, 246, 0.25) 100%);
-  --tab-active-color: #00f0ff;
-  --tab-active-border: #00f0ff;
-  --tab-active-shadow: 0 0 16px rgba(0, 240, 255, 0.25);
-  --tab-bar-border: rgba(56, 189, 248, 0.12);
-  --tab-font-size: 14px;
+  --tab-hover-color: #22d3ee;
+  --tab-hover-border: rgba(34, 211, 238, 0.35);
+  --tab-hover-bg: #162038;
+  --tab-active-bg: #101728;
+  --tab-active-color: #22d3ee;
+  --tab-active-border: rgba(148, 163, 184, 0.18);
+  --tab-active-indicator: #22d3ee;
+  --tab-active-shadow: none;
+  --tab-bar-border: rgba(148, 163, 184, 0.14);
+  --tab-font-size: 13px;
   --tab-drag-hint-color: #64748b;
   --tab-action-color: #94a3b8;
-  --tab-bar-bg: #070a13;
-  --tab-bar-divider: rgba(56, 189, 248, 0.15);
-  --tab-bar-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
-  --content-top-border: rgba(56, 189, 248, 0.12);
-  --content-top-highlight: rgba(0, 240, 255, 0.05);
+  --tab-bar-bg: #0c1220;
+  --tab-bar-divider: rgba(148, 163, 184, 0.14);
+  --tab-bar-shadow: none;
+  --content-top-border: rgba(148, 163, 184, 0.12);
+  --content-top-highlight: transparent;
 
-  --scrollbar-track: #070a13;
-  --scrollbar-thumb: rgba(56, 189, 248, 0.2);
-  --scrollbar-thumb-hover: #00f0ff;
+  --scrollbar-track: #090e1a;
+  --scrollbar-thumb: rgba(148, 163, 184, 0.24);
+  --scrollbar-thumb-hover: #22d3ee;
 
-  --card-shadow-hover: 0 8px 32px rgba(0, 240, 255, 0.12);
+  --card-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.4);
 }

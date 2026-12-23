@@ -4,7 +4,7 @@
       <div class="card-header-modern">
         <div class="header-left">
           <div class="icon-halo">
-            <el-icon color="#00F0FF" :size="18"><DataAnalysis /></el-icon>
+            <el-icon style="color: var(--el-color-primary)" :size="18"><DataAnalysis /></el-icon>
           </div>
           <span class="card-title">赚亏钱效应</span>
           <ChartTitleTip
@@ -170,7 +170,12 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
 import { DataAnalysis, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
+import {
+  getChartFontSize,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
@@ -249,11 +254,12 @@ const aiAnalysisText = computed(() => pickCardAiBrief(dashboardAiBrief, 'limitBo
 
 // === ECharts 初始化与渲染 ===
 function initChart() {
-  if (!chartRef.value) return
+  if (!chartRef.value) return false
   if (chartInstance) {
     chartInstance.dispose()
     chartInstance = null
   }
+  if (!hasChartContainerSize(chartRef.value)) return false
   chartInstance = echarts.init(chartRef.value)
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
   
@@ -385,16 +391,16 @@ function initChart() {
       }
     ]
   })
+  return true
 }
 
 function updateCharts() {
-  if (chartInstance) {
-    const d = effectData.value.distribution
-    const seriesData = activeTab.value === 'makeMoney'
-      ? [d.flat, d.up2, d.up4, d.up6, d.up8, d.up10]
-      : [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat]
-    chartInstance.setOption({ series: [{ data: seriesData }] })
-  }
+  if (!chartInstance && !initChart()) return
+  const d = effectData.value.distribution
+  const seriesData = activeTab.value === 'makeMoney'
+    ? [d.flat, d.up2, d.up4, d.up6, d.up8, d.up10]
+    : [d.down10, d.down8, d.down6, d.down4, d.down2, d.flat]
+  chartInstance.setOption({ series: [{ data: seriesData }] })
 }
 
 async function fetchData(silent = false) {
@@ -470,24 +476,29 @@ function handleResize() {
 }
 
 let removeThemeListener = null
+let cleanupChartObserver = null
 onMounted(async () => {
   await nextTick()
-  initChart()
-  removeThemeListener = onChartThemeChange(() => {
-    if (chartInstance) {
-      chartInstance.dispose()
-      chartInstance = null
-      initChart()
-    }
-    updateCharts()
+  cleanupChartObserver = observeChartContainer(chartRef, {
+    onEnsure: () => {
+      if (chartInstance) return false
+      if (!initChart()) return false
+      updateCharts()
+      return true
+    },
+    onResize: handleResize,
   })
-  window.addEventListener('resize', handleResize)
+  removeThemeListener = onChartThemeChange(() => {
+    if (initChart()) {
+      updateCharts()
+    }
+  })
 })
 
 onUnmounted(() => {
   removeThemeListener?.()
+  cleanupChartObserver?.()
   chartInstance?.dispose()
-  window.removeEventListener('resize', handleResize)
 })
 
 defineExpose({ refreshData })

@@ -144,36 +144,35 @@ const handleManualRefresh = async () => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 16px;
-  background: var(--card-bg, #1e222d);
-  border: 1px solid var(--border-color, #2a2e39);
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--surface-muted-bg);
+  border: 1px solid var(--border-color-light);
   cursor: pointer;
   user-select: none;
   overflow: hidden;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  font-size: 13px;
-  color: var(--text-regular, #d1d4dc);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  font-size: 12px;
+  color: var(--text-color-regular);
 }
 
 .refresh-pill:hover {
-  border-color: #2962ff;
-  color: #2962ff;
-  box-shadow: 0 0 10px rgba(41, 98, 255, 0.2);
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
 }
 
 .refresh-pill.is-refreshing {
-  border-color: #00f0ff;
-  color: #00f0ff;
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
 }
 
 .refresh-pill.is-paused {
-  opacity: 0.65;
+  opacity: 0.7;
 }
 
 .pill-icon {
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .pill-badge {
@@ -188,7 +187,7 @@ const handleManualRefresh = async () => {
   bottom: 0;
   left: 0;
   height: 2px;
-  background: linear-gradient(90deg, #2962ff, #00f0ff);
+  background: var(--el-color-primary);
   transition: width 1s linear;
 }
 
@@ -216,13 +215,13 @@ const handleManualRefresh = async () => {
   justify-content: space-between;
   margin-bottom: 14px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border-color, #2a2e39);
+  border-bottom: 1px solid var(--border-color-lighter);
 }
 
 .panel-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary, #ffffff);
+  color: var(--text-color-primary);
 }
 
 .panel-row {
@@ -231,7 +230,7 @@ const handleManualRefresh = async () => {
   justify-content: space-between;
   margin-bottom: 12px;
   font-size: 13px;
-  color: var(--text-regular, #909399);
+  color: var(--text-color-regular);
 }
 
 .row-label {
@@ -242,7 +241,7 @@ const handleManualRefresh = async () => {
 
 .help-icon {
   font-size: 13px;
-  color: var(--text-secondary, #909399);
+  color: var(--text-color-secondary);
   cursor: help;
 }
 
@@ -254,7 +253,7 @@ const handleManualRefresh = async () => {
 .panel-footer {
   margin-top: 14px;
   padding-top: 10px;
-  border-top: 1px dashed var(--border-color, #2a2e39);
+  border-top: 1px dashed var(--border-color-light);
 }
 
 .manual-refresh-btn {
@@ -264,7 +263,7 @@ const handleManualRefresh = async () => {
 .panel-tips {
   margin-top: 8px;
   font-size: 11px;
-  color: var(--text-secondary, #909399);
+  color: var(--text-color-secondary);
   line-height: 1.4;
   text-align: center;
 }

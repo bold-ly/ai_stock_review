@@ -1194,6 +1194,13 @@ class AsyncDatabaseManager:
                 INDEX idx_kind_pub (holding_kind, pub_date),
                 INDEX idx_kind_period (holding_kind, period_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 用户个性化偏好表（常用直达、最近查看个股、可扩展界面设置，按 user_id 隔离） ---
+            """CREATE TABLE IF NOT EXISTS user_preferences (
+                user_id INT PRIMARY KEY,
+                preferences_json JSON NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
         ]
 
         for sql in tables_sql:
@@ -3890,6 +3897,49 @@ class AsyncDatabaseManager:
             logger.error("更新用户失败  type=%s", type(e).__name__)
             return False
 
+    async def get_user_preferences(self, user_id: int) -> Optional[Dict[str, Any]]:
+        """获取指定用户的持久化偏好配置（无记录返回 None）"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT preferences_json FROM user_preferences WHERE user_id = %s",
+                        (int(user_id),),
+                    )
+                    row = await cursor.fetchone()
+            if not row:
+                return None
+            raw = row.get("preferences_json")
+            if isinstance(raw, dict):
+                return raw
+            if isinstance(raw, (bytes, bytearray)):
+                raw = raw.decode("utf-8", errors="ignore")
+            if isinstance(raw, str) and raw.strip():
+                parsed = json.loads(raw)
+                return parsed if isinstance(parsed, dict) else {}
+            return {}
+        except Exception as e:
+            logger.error("查询用户偏好失败 user_id=%s type=%s", user_id, type(e).__name__)
+            return None
+
+    async def upsert_user_preferences(self, user_id: int, preferences: Dict[str, Any]) -> bool:
+        """写入或更新指定用户的持久化偏好配置"""
+        try:
+            payload = json.dumps(preferences or {}, ensure_ascii=False)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """INSERT INTO user_preferences (user_id, preferences_json)
+                           VALUES (%s, %s)
+                           ON DUPLICATE KEY UPDATE preferences_json = VALUES(preferences_json)""",
+                        (int(user_id), payload),
+                    )
+                await conn.commit()
+            return True
+        except Exception as e:
+            logger.error("保存用户偏好失败 user_id=%s type=%s", user_id, type(e).__name__)
+            return False
+
     # ── VIP 会员卡密操作 ──────────────────────────────────────────
 
     async def create_cdk(self, code: str, vip_level: int, duration_days: int) -> bool:
@@ -5919,6 +5969,44 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"更新自选股分组失败: {e}")
             return False
+
+    async def batch_remove_user_watchlist(self, user_id: int, stock_codes: list) -> int:
+        """批量删除用户自选股（严格校验 user_id 防越权）"""
+        clean_codes = [str(c).strip() for c in (stock_codes or []) if str(c).strip()]
+        if not clean_codes:
+            return 0
+        try:
+            placeholders = ", ".join(["%s"] * len(clean_codes))
+            sql = f"DELETE FROM user_watchlist WHERE user_id = %s AND stock_code IN ({placeholders})"
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(sql, (user_id, *clean_codes))
+                    affected = cursor.rowcount
+                await conn.commit()
+            return int(affected or 0)
+        except Exception as e:
+            logger.error(f"批量删除自选股失败: {e}")
+            return 0
+
+    async def batch_update_user_watchlist_group(
+        self, user_id: int, stock_codes: list, group_name: str
+    ) -> int:
+        """批量更新自选股分组（严格校验 user_id 防越权）"""
+        clean_codes = [str(c).strip() for c in (stock_codes or []) if str(c).strip()]
+        if not clean_codes:
+            return 0
+        try:
+            placeholders = ", ".join(["%s"] * len(clean_codes))
+            sql = f"UPDATE user_watchlist SET group_name = %s WHERE user_id = %s AND stock_code IN ({placeholders})"
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(sql, (group_name, user_id, *clean_codes))
+                    affected = cursor.rowcount
+                await conn.commit()
+            return int(affected or 0)
+        except Exception as e:
+            logger.error(f"批量更新自选股分组失败: {e}")
+            return 0
 
     async def get_stock_recent_lhb(self, stock_code: str, days: int = 10) -> list:
         """查询某只个股近 N 天的龙虎榜明细记录"""

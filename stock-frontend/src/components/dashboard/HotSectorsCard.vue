@@ -4,7 +4,7 @@
       <div class="card-header">
         <div class="header-left">
           <div class="icon-halo">
-            <el-icon color="#00F0FF" :size="18"><Lightning /></el-icon>
+            <el-icon style="color: var(--el-color-primary)" :size="18"><Lightning /></el-icon>
           </div>
           <span class="card-title">热点题材</span>
           <ChartTitleTip
@@ -133,18 +133,28 @@
 
               <!-- Leader Stock -->
               <div class="td td-leader">
-                <a
-                  v-if="item.leaderStock && item.leaderCode"
-                  href="javascript:void(0)"
-                  @click.prevent.stop="openStockDiagnosis?.(item.leaderCode, item.leaderStock)"
-                  class="stock-leader-pill"
-                  title="点击查看个股诊断详情"
-                  style="cursor: pointer;"
-                >
-                  <span class="leader-bolt">⚡</span>
-                  <span class="leader-name">{{ item.leaderStock }}</span>
-                  <span class="leader-code">({{ formatCode(item.leaderCode) }})</span>
-                </a>
+                <div v-if="item.leaderStock && item.leaderCode" class="wb-stock-cell">
+                  <a
+                    href="javascript:void(0)"
+                    @click.prevent.stop="openStockDiagnosis?.(item.leaderCode, item.leaderStock, leaderContextList)"
+                    class="stock-leader-pill"
+                    title="点击查看个股详情"
+                    style="cursor: pointer;"
+                  >
+                    <span class="leader-bolt">⚡</span>
+                    <span class="leader-name">{{ item.leaderStock }}</span>
+                    <span class="leader-code tabular">({{ formatCode(item.leaderCode) }})</span>
+                  </a>
+                  <button
+                    type="button"
+                    class="wb-star-inline"
+                    :class="{ starred: watchlistStore.has(item.leaderCode) }"
+                    :title="watchlistStore.has(item.leaderCode) ? '移出自选' : '加入自选'"
+                    @click.prevent.stop="toggleSectorLeaderWatchlist(item)"
+                  >
+                    {{ watchlistStore.has(item.leaderCode) ? '★' : '☆' }}
+                  </button>
+                </div>
                 <span v-else class="leader-none">-</span>
               </div>
 
@@ -178,6 +188,7 @@
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
 import { Opportunity, Lightning } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
@@ -185,9 +196,11 @@ import CardRefreshControl from './CardRefreshControl.vue'
 import CardRefreshOverlay from './CardRefreshOverlay.vue'
 import { useCardRefresh } from '@/composables/useCardRefresh'
 import { useTabs } from '@/composables/useTabs'
+import { useWatchlistStore } from '@/stores/watchlist'
 import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const watchlistStore = useWatchlistStore()
 const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
 const { addTab } = useTabs()
 
@@ -215,6 +228,19 @@ const {
 const topThreeSectors = computed(() => {
   return sectorList.value.slice(0, 3)
 })
+
+const leaderContextList = computed(() =>
+  sectorList.value
+    .filter((s) => s.leaderCode)
+    .map((s) => ({ code: s.leaderCode, name: s.leaderStock || '' }))
+)
+
+async function toggleSectorLeaderWatchlist(item) {
+  const res = await watchlistStore.toggle(item.leaderCode, item.leaderStock || '')
+  if (res.success) {
+    ElMessage.success(res.inWatchlist ? '已加入自选' : '已移出自选')
+  }
+}
 
 const aiDescription = computed(() => pickCardAiBrief(dashboardAiBrief, 'hotSectors') || AI_BRIEF_PENDING_TEXT)
 
@@ -249,7 +275,7 @@ function changeBarWidth(pct) {
 
 function openSectorLeader(sector) {
   if (sector.leaderCode && openStockDiagnosis) {
-    openStockDiagnosis(sector.leaderCode, sector.leaderStock)
+    openStockDiagnosis(sector.leaderCode, sector.leaderStock, leaderContextList.value)
   } else {
     goToAllSectors()
   }

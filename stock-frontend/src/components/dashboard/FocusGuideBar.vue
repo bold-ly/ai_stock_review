@@ -197,7 +197,7 @@
                   :key="st.code"
                   type="button"
                   class="stock-chip is-alert"
-                  :title="`点击查看 ${st.name}（${st.code}）诊断`"
+                  :title="`点击查看 ${st.name}（${st.code}）个股详情`"
                   @click.prevent.stop="handleStockClick(st)"
                 >
                   {{ st.name }}
@@ -485,7 +485,7 @@ defineExpose({
 
 <style scoped>
 .focus-guide-section {
-  margin-bottom: 24px;
+  margin-bottom: 20px;
   font-family: var(--font-family-sans);
 }
 
@@ -573,12 +573,12 @@ defineExpose({
   position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .guide-card {
-  --tone-color: #3b71ff;
-  --tone-soft: rgba(59, 113, 255, 0.12);
+  --tone-color: var(--el-color-primary);
+  --tone-soft: var(--el-color-primary-light-9);
 
   display: flex;
   flex-direction: column;
@@ -589,7 +589,7 @@ defineExpose({
   border: 1px solid var(--dash-panel-border-color, var(--dash-metric-border));
   box-shadow: var(--dash-panel-shadow, 0 1px 4px rgba(0, 21, 41, 0.06));
   cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
   position: relative;
   overflow: hidden;
 }
@@ -748,11 +748,11 @@ defineExpose({
   flex-direction: column;
   justify-content: center;
   gap: 8px;
-  padding: 9px 10px;
+  padding: 9px 11px;
   border-radius: 8px;
   background: var(--dash-box-bg);
   border: 1px solid var(--dash-metric-border);
-  min-height: 76px;
+  min-height: 74px;
 }
 
 .locked-summary {

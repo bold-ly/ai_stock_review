@@ -14,7 +14,7 @@ from models.user import (
     UserRegisterRequest, UserLoginRequest, UserUpdateRequest, UserPasswordUpdateRequest,
     UserResponse, LoginResponse, MemberInfoResponse, MemberPlanItem,
     SmsSendRequest, SmsLoginRequest, PasswordResetRequest, BindPhoneRequest,
-    SliderVerifyRequest,
+    SliderVerifyRequest, UserPreferencesUpdateRequest,
 )
 from services.auth_service import AuthService
 from core.config import settings
@@ -336,6 +336,36 @@ async def upload_avatar(
         raise HTTPException(status_code=500, detail="更新用户头像失败")
 
     return BaseResponse(success=True, message="上传成功", data={"url": avatar_url})
+
+
+# ── 用户个性化偏好端点 ────────────────────────────────────
+
+@router.get("/preferences", response_model=BaseResponse)
+@limiter.limit("60/minute")
+async def get_preferences(
+    request: Request,
+    current_user: dict = Depends(_get_current_user),
+):
+    """获取当前登录用户的持久化偏好（常用直达菜单、最近查看个股等）"""
+    data = await auth_service.get_user_preferences(int(current_user["id"]))
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.put("/preferences", response_model=BaseResponse)
+@limiter.limit("60/minute")
+async def update_preferences(
+    request: Request,
+    req: UserPreferencesUpdateRequest,
+    current_user: dict = Depends(_get_current_user),
+):
+    """保存当前登录用户的持久化偏好（严格按当前用户隔离）"""
+    updates = req.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="没有需要保存的偏好设置")
+    result = await auth_service.update_user_preferences(int(current_user["id"]), updates)
+    if not result["success"]:
+        raise HTTPException(status_code=500, detail=result["message"])
+    return BaseResponse(success=True, message="保存成功", data=result["data"])
 
 
 # ── 会员端点 ──────────────────────────────────────────────

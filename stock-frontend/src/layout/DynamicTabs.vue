@@ -1,6 +1,6 @@
 <template>
   <div class="dynamic-tabs">
-    <div class="tabs-scroll" ref="tabsScrollRef">
+    <div class="tabs-scroll" ref="tabsScrollRef" @wheel.prevent="onTabsWheel">
       <div class="tabs-list">
         <div
           v-for="(tab, index) in tabs"
@@ -14,6 +14,7 @@
           }"
           :draggable="tab.closable"
           @click="onTabClick(tab)"
+          @auxclick.middle.prevent="tab.closable && onTabClose(tab.path)"
           @contextmenu.prevent="onContextMenu($event, tab)"
           @dragstart="onDragStart($event, index, tab)"
           @dragover.prevent="onDragOver($event, index, tab)"
@@ -88,6 +89,13 @@ const dragOverIndex = ref(-1)
 
 function onTabClick(tab) {
   setActiveTab(tab.path)
+}
+
+function onTabsWheel(e) {
+  const el = tabsScrollRef.value
+  if (!el) return
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  if (delta) el.scrollLeft += delta
 }
 
 function onTabClose(path) {
@@ -179,10 +187,10 @@ onUnmounted(() => {
 .dynamic-tabs {
   display: flex;
   align-items: center;
-  height: 56px;
+  height: 38px;
   background: var(--tab-bar-bg, var(--tabs-bg-color));
-  border-bottom: 3px solid var(--tab-bar-divider, var(--tab-bar-border, var(--sidebar-border-color)));
-  box-shadow: var(--tab-bar-shadow, 0 4px 14px rgba(0, 0, 0, 0.12));
+  border-bottom: 1px solid var(--tab-bar-divider, var(--tab-bar-border, var(--sidebar-border-color)));
+  box-shadow: var(--tab-bar-shadow, none);
   padding: 0 12px;
   gap: 8px;
   flex-shrink: 0;
@@ -195,6 +203,7 @@ onUnmounted(() => {
   overflow-x: auto;
   overflow-y: hidden;
   white-space: nowrap;
+  scrollbar-width: none;
 }
 
 .tabs-scroll::-webkit-scrollbar {
@@ -204,27 +213,29 @@ onUnmounted(() => {
 .tabs-list {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   height: 100%;
-  padding: 6px 0;
+  padding: 4px 0 0;
 }
 
 .tab-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 42px;
-  padding: 0 14px;
-  border-radius: 8px;
-  font-size: var(--tab-font-size, 14px);
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 6px 6px 0 0;
+  font-size: var(--tab-font-size, 13px);
   font-weight: 500;
   color: var(--tab-inactive-color, var(--text-color-regular));
   background: var(--tab-bg-color);
   border: 1px solid var(--tab-border-color);
-  cursor: default;
+  border-bottom: none;
+  cursor: pointer;
   white-space: nowrap;
   user-select: none;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
   flex-shrink: 0;
 }
 
@@ -234,21 +245,29 @@ onUnmounted(() => {
 
 .tab-item:hover {
   color: var(--tab-hover-color, var(--el-color-primary));
-  border-color: var(--tab-hover-border, var(--el-color-primary-light-7));
-  background: var(--tab-hover-bg, var(--tab-bg-color));
+  background: var(--tab-hover-bg, var(--surface-hover-bg));
 }
 
 .tab-item.active {
   background: var(--tab-active-bg);
   color: var(--tab-active-color);
-  border-color: var(--tab-active-border, var(--tab-active-bg));
-  font-weight: 700;
-  box-shadow: var(--tab-active-shadow, none);
+  border-color: var(--tab-active-border, var(--border-color-light));
+  font-weight: 600;
+}
+
+.tab-item.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--tab-active-indicator, var(--el-color-primary));
 }
 
 .tab-item.active:hover {
   color: var(--tab-active-color);
-  border-color: var(--tab-active-border, var(--tab-active-bg));
 }
 
 .tab-item.dragging {
@@ -258,34 +277,31 @@ onUnmounted(() => {
 
 .tab-item.drag-over {
   border-color: var(--el-color-primary);
-  box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.25);
 }
 
 .tab-item.pinned {
   cursor: pointer;
-  background: transparent;
-  border-color: transparent;
   color: var(--tab-pinned-color, var(--tab-inactive-color, var(--text-color-primary)));
   font-weight: 600;
 }
 
 .tab-item.pinned.active {
   background: var(--tab-active-bg);
-  border-color: var(--tab-active-border, var(--tab-active-bg));
+  border-color: var(--tab-active-border, var(--border-color-light));
   color: var(--tab-active-color);
 }
 
 .tab-drag-hint {
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1;
   letter-spacing: -2px;
   color: var(--tab-drag-hint-color, var(--text-color-secondary));
-  opacity: 0.7;
+  opacity: 0.55;
   flex-shrink: 0;
 }
 
 .tab-label {
-  max-width: 150px;
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -294,21 +310,18 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  transition: all 0.15s;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  transition: background-color 0.15s, color 0.15s;
   flex-shrink: 0;
+  opacity: 0.72;
 }
 
 .tab-close:hover {
-  background: rgba(0, 0, 0, 0.12);
-  color: #F56C6C;
-}
-
-.tab-item.active .tab-close:hover {
-  background: rgba(255, 255, 255, 0.25);
-  color: #fff;
+  opacity: 1;
+  background: rgba(225, 29, 72, 0.14);
+  color: var(--color-rise);
 }
 
 .tabs-actions {
@@ -321,17 +334,17 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   cursor: pointer;
   color: var(--tab-action-color, var(--text-color-secondary));
-  transition: all 0.2s;
+  transition: background-color 0.16s, color 0.16s;
 }
 
 .action-btn:hover {
-  background: var(--tab-hover-bg, var(--border-color-lighter));
-  color: var(--tab-hover-color, var(--text-color-regular));
+  background: var(--tab-hover-bg, var(--surface-hover-bg));
+  color: var(--tab-hover-color, var(--text-color-primary));
 }
 
 .tab-context-menu {

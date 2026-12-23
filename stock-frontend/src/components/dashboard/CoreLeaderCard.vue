@@ -4,12 +4,12 @@
       <div class="card-header">
         <div class="header-left">
           <div class="icon-halo">
-            <el-icon color="#FF4D4F" :size="18"><Trophy /></el-icon>
+            <el-icon style="color: var(--color-rise)" :size="18"><Trophy /></el-icon>
           </div>
           <span class="card-title">核心龙头榜</span>
           <ChartTitleTip
             label="核心龙头榜"
-            text="按连板高度展示当前市场前排领涨龙头股，点击股票可查看个股诊断。用于观察短线空间高度与情绪风向标。"
+            text="按连板高度展示当前市场前排领涨龙头股，点击股票可查看个股详情。用于观察短线空间高度与情绪风向标。"
           />
           <span class="live-tag">
             <span class="pulse-dot"></span>
@@ -49,14 +49,14 @@
         <a
           class="leader-item stock-link"
           href="javascript:void(0)"
-          @click.prevent.stop="openStockDiagnosis?.(item.code, item.name)"
+          @click.prevent.stop="openStockDiagnosis?.(item.code, item.name, displayLeaders)"
           v-for="item in displayLeaders"
           :key="item.code"
           :class="[
             `rank-tier-${getRankTier(item.rank)}`,
             { 'is-yizi': item.isYizi }
           ]"
-          title="点击查看个股诊断详情"
+          title="点击查看个股详情"
           style="cursor: pointer;"
         >
           <!-- Rank Badge -->
@@ -70,7 +70,16 @@
           <div class="info-col">
             <div class="name-row">
               <span class="stock-name">{{ item.name }}</span>
-              <span class="stock-code">{{ formatCode(item.code) }}</span>
+              <span class="stock-code tabular">{{ formatCode(item.code) }}</span>
+              <button
+                type="button"
+                class="wb-star-inline"
+                :class="{ starred: watchlistStore.has(item.code) }"
+                :title="watchlistStore.has(item.code) ? '移出自选' : '加入自选'"
+                @click.prevent.stop="toggleLeaderWatchlist(item)"
+              >
+                {{ watchlistStore.has(item.code) ? '★' : '☆' }}
+              </button>
             </div>
             <div class="tag-row">
               <span class="leader-role-tag" :class="labelClass(item.leaderType)">
@@ -135,16 +144,26 @@
 import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue'
 import { Trophy, Opportunity } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
 import CardRefreshControl from './CardRefreshControl.vue'
 import CardRefreshOverlay from './CardRefreshOverlay.vue'
 import { useCardRefresh } from '@/composables/useCardRefresh'
+import { useWatchlistStore } from '@/stores/watchlist'
 import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const watchlistStore = useWatchlistStore()
 const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
+
+async function toggleLeaderWatchlist(item) {
+  const res = await watchlistStore.toggle(item.code, item.name)
+  if (res.success) {
+    ElMessage.success(res.inWatchlist ? '已加入自选' : '已移出自选')
+  }
+}
 const aiLeaderReview = computed(() => pickCardAiBrief(dashboardAiBrief, 'coreLeader') || AI_BRIEF_PENDING_TEXT)
 
 const props = defineProps({

@@ -1,0 +1,40 @@
+// 终端工作台通用组件与联动交互样式（简约风 / 科技风双主题一致）
+
+.wb-stock-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.wb-star-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-color-placeholder);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+
+  &:hover {
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
+    transform: scale(1.08);
+  }
+
+  &.starred {
+    color: #f59e0b;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

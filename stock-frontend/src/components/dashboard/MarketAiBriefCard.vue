@@ -128,7 +128,7 @@ defineExpose({
 <style scoped>
 .ai-brief-card {
   margin-bottom: 20px;
-  padding: 14px 18px 12px;
+  padding: 14px 18px 13px;
   border-radius: 10px;
   background: var(--card-bg-color);
   border: 1px solid var(--dash-panel-border-color, var(--dash-metric-border));
@@ -144,8 +144,8 @@ defineExpose({
   left: 0;
   top: 0;
   bottom: 0;
-  width: 3.5px;
-  background: linear-gradient(180deg, #3b71ff 0%, #06b6d4 100%);
+  width: 3px;
+  background: var(--color-ai-accent, var(--el-color-primary));
 }
 
 .tabular {

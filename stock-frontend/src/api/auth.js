@@ -187,3 +187,29 @@ export function uploadAvatar(data) {
     timeout: 30000
   })
 }
+
+/**
+ * 获取当前登录用户的持久化偏好（常用直达菜单、最近查看个股等）
+ */
+export function getUserPreferences() {
+  return request({
+    url: '/api/v1/auth/preferences',
+    method: 'get',
+    timeout: 10000,
+    _silent: true
+  })
+}
+
+/**
+ * 保存当前登录用户的持久化偏好
+ * @param {Object} data - { favorite_menus?, recent_stocks?, extra? }
+ */
+export function updateUserPreferences(data) {
+  return request({
+    url: '/api/v1/auth/preferences',
+    method: 'put',
+    data,
+    timeout: 10000,
+    _silent: true
+  })
+}

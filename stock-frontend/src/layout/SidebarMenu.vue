@@ -12,15 +12,41 @@
     </div>
 
     <!-- 折叠按钮 -->
-    <div class="collapse-btn" @click="toggleCollapse">
-      <el-icon :size="16">
+    <div class="collapse-btn" :title="collapsed ? '展开菜单' : '收起菜单'" @click="toggleCollapse">
+      <el-icon :size="15">
         <DArrowLeft v-if="!collapsed" />
         <DArrowRight v-else />
       </el-icon>
+      <span v-show="!collapsed" class="collapse-label">收起导航</span>
     </div>
 
     <!-- 菜单 -->
     <el-scrollbar class="menu-scrollbar">
+      <!-- 常用收藏置顶区 -->
+      <div v-if="!collapsed && favoriteItems.length" class="fav-section">
+        <div class="fav-header">
+          <span>★ 常用直达</span>
+          <span class="fav-count tabular">{{ favoriteItems.length }}</span>
+        </div>
+        <div
+          v-for="fav in favoriteItems"
+          :key="`fav-${fav.path}`"
+          class="fav-item"
+          :class="{ 'is-active': activeMenu === fav.path }"
+          @click="navigateToItem(fav)"
+        >
+          <span class="fav-item-label">{{ fav.label }}</span>
+          <button
+            type="button"
+            class="pin-btn pinned"
+            title="取消置顶"
+            @click.stop="toggleFavorite(fav.path)"
+          >
+            ★
+          </button>
+        </div>
+      </div>
+
       <el-menu
         :default-active="activeMenu"
         :collapse="collapsed"
@@ -32,19 +58,34 @@
         <template v-for="item in menuConfig" :key="item.id">
           <!-- 叶子菜单 -->
           <el-menu-item v-if="!item.children" :index="item.path">
-            <el-icon :size="20">
+            <el-icon :size="18">
               <component :is="getIcon(item.icon)" />
             </el-icon>
             <template #title>
-              {{ item.label }}
-              <el-icon v-if="isMenuLocked(item.path)" class="menu-lock-icon" :size="14"><Lock /></el-icon>
+              <div class="menu-title-row">
+                <span class="menu-label-text">{{ item.label }}</span>
+                <span class="menu-right-meta">
+                  <span v-if="isMenuLocked(item.path)" class="menu-vip-pill">
+                    VIP{{ routeVipMap[item.path] }}
+                  </span>
+                  <button
+                    type="button"
+                    class="pin-btn"
+                    :class="{ pinned: isFavorite(item.path) }"
+                    :title="isFavorite(item.path) ? '取消置顶' : '置顶到常用'"
+                    @click.stop.prevent="toggleFavorite(item.path)"
+                  >
+                    {{ isFavorite(item.path) ? '★' : '☆' }}
+                  </button>
+                </span>
+              </div>
             </template>
           </el-menu-item>
 
           <!-- 分组菜单 -->
           <el-sub-menu v-else :index="item.id">
             <template #title>
-              <el-icon :size="20">
+              <el-icon :size="18">
                 <component :is="getIcon(item.icon)" />
               </el-icon>
               <span>{{ item.label }}</span>
@@ -54,12 +95,27 @@
               :key="child.id"
               :index="child.path"
             >
-              <el-icon v-if="child.icon" :size="18">
+              <el-icon v-if="child.icon" :size="16">
                 <component :is="getIcon(child.icon)" />
               </el-icon>
               <template #title>
-                {{ child.label }}
-                <el-icon v-if="isMenuLocked(child.path)" class="menu-lock-icon" :size="14"><Lock /></el-icon>
+                <div class="menu-title-row">
+                  <span class="menu-label-text">{{ child.label }}</span>
+                  <span class="menu-right-meta">
+                    <span v-if="isMenuLocked(child.path)" class="menu-vip-pill">
+                      VIP{{ routeVipMap[child.path] }}
+                    </span>
+                    <button
+                      type="button"
+                      class="pin-btn"
+                      :class="{ pinned: isFavorite(child.path) }"
+                      :title="isFavorite(child.path) ? '取消置顶' : '置顶到常用'"
+                      @click.stop.prevent="toggleFavorite(child.path)"
+                    >
+                      {{ isFavorite(child.path) ? '★' : '☆' }}
+                    </button>
+                  </span>
+                </div>
               </template>
             </el-menu-item>
           </el-sub-menu>
@@ -72,7 +128,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { DArrowLeft, DArrowRight, TrendCharts, Lock } from '@element-plus/icons-vue'
+import { DArrowLeft, DArrowRight } from '@element-plus/icons-vue'
 import KeppleLogo from '@/components/KeppleLogo.vue'
 import { useMenu } from '@/composables/useMenu'
 import { useTabs } from '@/composables/useTabs'
@@ -80,7 +136,16 @@ import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
 const route = useRoute()
-const { menuConfig, collapsed, toggleCollapse, getIcon, findMenuItem } = useMenu()
+const {
+  menuConfig,
+  favoriteItems,
+  isFavorite,
+  toggleFavorite,
+  collapsed,
+  toggleCollapse,
+  getIcon,
+  findMenuItem,
+} = useMenu()
 const { addTab } = useTabs()
 const userStore = useUserStore()
 
@@ -90,6 +155,13 @@ const emit = defineEmits(['close-drawer'])
 function onMenuSelect(index) {
   const item = findMenuItem(index)
   addTab({ path: index, meta: { title: item?.label || index } })
+  emit('close-drawer')
+}
+
+function navigateToItem(item) {
+  if (!item?.path) return
+  addTab({ path: item.path, meta: { title: item.label } })
+  router.push(item.path)
   emit('close-drawer')
 }
 
@@ -110,19 +182,14 @@ const isMenuLocked = (path) => {
 </script>
 
 <style scoped>
-.menu-lock-icon {
-  margin-left: 6px;
-  color: #e6a23c;
-  vertical-align: middle;
-}
 .sidebar-menu {
-  width: 236px;
+  width: 220px;
   height: 100vh;
   background: var(--sidebar-bg-color);
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--sidebar-border-color);
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s ease;
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.25s ease;
   position: fixed;
   left: 0;
   top: 0;
@@ -138,34 +205,13 @@ const isMenuLocked = (path) => {
 .sidebar-logo {
   display: flex;
   align-items: center;
-  height: 60px;
-  padding: 0 16px;
+  height: 52px;
+  padding: 0 14px;
   cursor: pointer;
   border-bottom: 1px solid var(--sidebar-divider-color);
   flex-shrink: 0;
   overflow: hidden;
   white-space: nowrap;
-}
-
-.logo-icon {
-  width: 32px;
-  height: 32px;
-  background: linear-gradient(135deg, #00f0ff 0%, #38bdf8 45%, #2563eb 100%);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
-}
-
-.logo-icon-char {
-  color: #070a13;
-  font-family: var(--font-family-sans);
-  font-size: 19px;
-  font-weight: 900;
-  line-height: 1;
-  letter-spacing: -0.5px;
 }
 
 .logo-text {
@@ -179,26 +225,21 @@ const isMenuLocked = (path) => {
 
 .logo-divider {
   width: 1px;
-  height: 15px;
-  background: rgba(148, 163, 184, 0.45);
+  height: 14px;
+  background: var(--border-color-base);
   flex-shrink: 0;
 }
 
 .logo-title {
-  font-size: 17px;
-  font-weight: 800;
-  background: linear-gradient(90deg, #00f0ff 0%, #38bdf8 50%, #3b82f6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  color: transparent;
-  letter-spacing: 0.8px;
-  filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.25));
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--logo-title-color);
+  letter-spacing: 0.5px;
 }
 
 .logo-text-enter-active,
 .logo-text-leave-active {
-  transition: opacity 0.2s;
+  transition: opacity 0.18s;
 }
 
 .logo-text-enter-from,
@@ -211,22 +252,80 @@ const isMenuLocked = (path) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 36px;
-  margin: 8px 12px;
+  gap: 6px;
+  height: 30px;
+  margin: 6px 10px 4px;
   border-radius: 6px;
   cursor: pointer;
   color: var(--text-color-secondary);
-  transition: all 0.2s;
+  font-size: 12px;
+  border: 1px solid transparent;
+  transition: all 0.18s;
   flex-shrink: 0;
 }
 
 .collapse-btn:hover {
   background: var(--sidebar-hover-bg);
-  color: var(--el-color-primary);
+  color: var(--sidebar-active-color);
+  border-color: var(--border-color-lighter);
 }
 
 .collapsed .collapse-btn {
-  margin: 8px 10px;
+  margin: 6px 10px 4px;
+}
+
+/* 常用收藏区 */
+.fav-section {
+  margin: 4px 8px 8px;
+  padding: 6px;
+  border-radius: 8px;
+  background: var(--surface-muted-bg);
+  border: 1px solid var(--border-color-lighter);
+}
+
+.fav-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
+}
+
+.fav-count {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.fav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--sidebar-text-color);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.fav-item:hover {
+  background: var(--sidebar-hover-bg);
+  color: var(--sidebar-active-color);
+}
+
+.fav-item.is-active {
+  background: var(--sidebar-active-bg);
+  color: var(--sidebar-active-color);
+  font-weight: 600;
+}
+
+.fav-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Menu scroll area */
@@ -238,62 +337,111 @@ const isMenuLocked = (path) => {
 .sidebar-el-menu {
   border-right: none !important;
   background: transparent !important;
+  padding-bottom: 12px;
 }
 
 /* Customize el-menu styles */
 .sidebar-el-menu :deep(.el-menu-item),
 .sidebar-el-menu :deep(.el-sub-menu__title) {
   margin: 2px 8px;
-  border-radius: 8px;
-  transition: all 0.2s;
+  border-radius: 7px;
+  transition: background-color 0.16s, color 0.16s;
 }
 
 .sidebar-el-menu > :deep(.el-menu-item),
 .sidebar-el-menu :deep(.el-sub-menu__title) {
-  height: 46px;
-  line-height: 46px;
-  font-size: 17px;
+  height: 40px;
+  line-height: 40px;
+  font-size: 14px;
   color: var(--sidebar-text-color);
   font-weight: 600;
 }
 
 .sidebar-el-menu :deep(.el-sub-menu .el-menu-item) {
-  height: 44px;
-  line-height: 44px;
-  font-size: 16px;
+  height: 36px;
+  line-height: 36px;
+  font-size: 13px;
   color: var(--sidebar-text-sub-color);
   font-weight: 500;
+  padding-left: 40px !important;
+  padding-right: 10px !important;
 }
 
 .sidebar-el-menu :deep(.el-menu-item .el-icon),
 .sidebar-el-menu :deep(.el-sub-menu__title .el-icon) {
   color: inherit;
-  font-size: 20px;
-  margin-right: 10px;
+  font-size: 18px;
+  margin-right: 9px;
 }
 
 .sidebar-el-menu :deep(.el-sub-menu .el-menu-item .el-icon) {
-  font-size: 18px;
+  font-size: 15px;
+  margin-right: 8px;
 }
 
 .sidebar-el-menu :deep(.el-sub-menu__icon-arrow) {
-  font-size: 14px;
+  font-size: 12px;
+}
+
+.menu-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.menu-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-right-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.menu-vip-pill {
+  font-size: 10px;
+  line-height: 1.3;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+}
+
+.pin-btn {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-color-placeholder);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s;
+}
+
+.sidebar-el-menu :deep(.el-menu-item:hover) .pin-btn,
+.fav-item:hover .pin-btn,
+.pin-btn.pinned {
+  opacity: 1;
+}
+
+.pin-btn.pinned,
+.pin-btn:hover {
+  color: #f59e0b;
 }
 
 .sidebar-el-menu :deep(.el-menu-item:hover),
 .sidebar-el-menu :deep(.el-sub-menu__title:hover) {
   background: var(--sidebar-hover-bg);
   color: var(--sidebar-active-color);
-}
-
-.sidebar-el-menu :deep(.el-menu-item:hover .menu-nav-icon),
-.sidebar-el-menu :deep(.el-sub-menu__title:hover .menu-nav-icon) {
-  transform: scale(1.1) translateY(-0.5px);
-}
-
-.sidebar-el-menu :deep(.el-menu-item:hover .duotone-fill),
-.sidebar-el-menu :deep(.el-sub-menu__title:hover .duotone-fill) {
-  opacity: 0.28;
 }
 
 .sidebar-el-menu :deep(.el-menu-item.is-active),
@@ -303,17 +451,7 @@ const isMenuLocked = (path) => {
 
 .sidebar-el-menu :deep(.el-menu-item.is-active) {
   background: var(--sidebar-active-bg);
-  font-weight: 700;
-}
-
-.sidebar-el-menu :deep(.el-menu-item.is-active .menu-nav-icon),
-.sidebar-el-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title .menu-nav-icon) {
-  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.35));
-}
-
-.sidebar-el-menu :deep(.el-menu-item.is-active .duotone-fill),
-.sidebar-el-menu :deep(.el-sub-menu.is-active > .el-sub-menu__title .duotone-fill) {
-  opacity: 0.34;
+  font-weight: 600;
 }
 
 /* Collapsed state adjustments */
@@ -340,5 +478,9 @@ const isMenuLocked = (path) => {
 
 .collapsed .collapse-btn .el-icon {
   margin: 0 !important;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 </style>

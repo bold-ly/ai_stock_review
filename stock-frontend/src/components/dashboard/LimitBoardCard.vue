@@ -171,7 +171,11 @@ import CardRefreshOverlay from './CardRefreshOverlay.vue'
 import { useCardRefresh } from '@/composables/useCardRefresh'
 import { getLatestDate } from '@/utils/dateDefaults'
 import { useTheme } from '@/composables/useTheme'
-import { onChartThemeChange } from '@/utils/chartTheme'
+import {
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
 import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
@@ -368,20 +372,19 @@ function getGaugeOption(score) {
 
 // 图表初始化
 function initGaugeChart() {
-  if (!gaugeChartRef.value) return
+  if (!gaugeChartRef.value) return false
   if (gaugeChartInstance) {
     gaugeChartInstance.dispose()
     gaugeChartInstance = null
   }
+  if (!hasChartContainerSize(gaugeChartRef.value)) return false
   gaugeChartInstance = echarts.init(gaugeChartRef.value)
   gaugeChartInstance.setOption(getGaugeOption(limitBoardData.value.strengthScore))
+  return true
 }
 
 function updateGaugeChart(score) {
-  if (!gaugeChartInstance) {
-    initGaugeChart()
-    return
-  }
+  if (!gaugeChartInstance && !initGaugeChart()) return
   const displayScore = Math.max(0, Math.min(100, Math.round(score || 0)))
   gaugeChartInstance.setOption({
     series: [
@@ -456,19 +459,25 @@ function handleResize() {
 }
 
 let removeThemeListener = null
+let cleanupChartObserver = null
 
 onMounted(async () => {
   await nextTick()
-  initGaugeChart()
-  window.addEventListener('resize', handleResize)
+  cleanupChartObserver = observeChartContainer(gaugeChartRef, {
+    onEnsure: () => {
+      if (gaugeChartInstance) return false
+      return initGaugeChart()
+    },
+    onResize: handleResize,
+  })
   removeThemeListener = onChartThemeChange(() => {
     initGaugeChart()
   })
 })
 
 onUnmounted(() => {
+  cleanupChartObserver?.()
   gaugeChartInstance?.dispose()
-  window.removeEventListener('resize', handleResize)
   if (removeThemeListener) removeThemeListener()
 })
 

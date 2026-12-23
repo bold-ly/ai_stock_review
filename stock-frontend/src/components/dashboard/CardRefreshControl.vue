@@ -119,15 +119,15 @@ function handleClick() {
 }
 
 .dash-refresh-status.is-refreshing {
-  color: var(--dash-link, #3b71ff);
-  background: rgba(59, 113, 255, 0.1);
-  border-color: rgba(59, 113, 255, 0.28);
+  color: var(--dash-link, #2563eb);
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
 }
 
 html.dark .dash-refresh-status.is-refreshing {
-  color: #00f0ff;
-  background: rgba(0, 240, 255, 0.12);
-  border-color: rgba(0, 240, 255, 0.35);
+  color: var(--dash-link, #22d3ee);
+  background: rgba(34, 211, 238, 0.12);
+  border-color: rgba(34, 211, 238, 0.3);
 }
 
 .dash-refresh-status.is-done {
@@ -179,29 +179,28 @@ html.dark .dash-refresh-status.is-error {
 }
 
 .dash-refresh-btn:hover {
-  color: var(--dash-link, #3b71ff);
-  border-color: var(--dash-link, #3b71ff);
-  background: rgba(59, 113, 255, 0.08);
+  color: var(--dash-link, #2563eb);
+  border-color: var(--dash-link, #2563eb);
+  background: var(--el-color-primary-light-9);
 }
 
 html.dark .dash-refresh-btn:hover {
-  background: rgba(0, 240, 255, 0.1);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.22);
+  background: rgba(34, 211, 238, 0.1);
 }
 
 .dash-refresh-btn.is-spinning {
   cursor: progress;
-  color: var(--dash-link, #3b71ff);
-  border-color: var(--dash-link, #3b71ff);
-  background: rgba(59, 113, 255, 0.12);
-  box-shadow: 0 0 0 2px rgba(59, 113, 255, 0.14);
+  color: var(--dash-link, #2563eb);
+  border-color: var(--dash-link, #2563eb);
+  background: var(--el-color-primary-light-9);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
 }
 
 html.dark .dash-refresh-btn.is-spinning {
-  color: #00f0ff;
-  border-color: #00f0ff;
-  background: rgba(0, 240, 255, 0.16);
-  box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.18), 0 0 12px rgba(0, 240, 255, 0.28);
+  color: var(--dash-link, #22d3ee);
+  border-color: var(--dash-link, #22d3ee);
+  background: rgba(34, 211, 238, 0.14);
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.16);
 }
 
 .dash-refresh-btn.is-done {
