@@ -18,16 +18,19 @@ import asyncmy
 import httpx
 
 from core.cache_utils import dashboard_cache
+from services.fund8_behavior import (
+    ATTACK_KEYS,
+    RETREAT_KEYS,
+    compute_fund8_summary_for_dates,
+    empty_fund8,
+)
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 
-ATTACK_KEYS = ("addPos", "newIn", "turnBuy", "cover")
-RETREAT_KEYS = ("reducePos", "turnSell", "contSell", "exit")
-
 
 def _empty_fund8() -> Dict[str, Dict[str, float]]:
-    return {k: {"c": 0, "a": 0.0} for k in (*ATTACK_KEYS, *RETREAT_KEYS)}
+    return empty_fund8()
 
 
 def _is_trading_session() -> bool:
@@ -420,93 +423,8 @@ class MarketAnalysisService:
             return 0.0
 
     async def _compute_fund8_map(self, target_dates: List[str]) -> Dict[str, Dict[str, Dict[str, float]]]:
-        """基于本地 lhb_yyb_detail 计算连续交易日营业部×个股资金 8 态"""
-        if not target_dates:
-            return {}
-        min_target = min(target_dates)
-
-        async with self.db_manager.pool.acquire() as conn:
-            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                await cursor.execute(
-                    """SELECT DISTINCT trade_date
-                       FROM lhb_yyb_detail
-                       WHERE trade_date <= %s
-                       ORDER BY trade_date DESC
-                       LIMIT %s""",
-                    (max(target_dates), len(target_dates) + 7),
-                )
-                lhb_dates = [str(r["trade_date"]) for r in (await cursor.fetchall() or [])]
-                if not lhb_dates:
-                    return {}
-
-                oldest_lhb = lhb_dates[-1]
-                await cursor.execute(
-                    """SELECT trade_date, yyb_code, stock_code, SUM(net_amount) AS net_amt
-                       FROM lhb_yyb_detail
-                       WHERE trade_date >= %s
-                       GROUP BY trade_date, yyb_code, stock_code""",
-                    (oldest_lhb,),
-                )
-                raw_rows = await cursor.fetchall() or []
-
-        daily_pos: Dict[str, Dict[Tuple[str, str], float]] = defaultdict(dict)
-        for r in raw_rows:
-            dt = str(r["trade_date"])
-            key = (str(r["yyb_code"] or ""), str(r["stock_code"] or ""))
-            daily_pos[dt][key] = float(r["net_amt"] or 0.0)
-
-        # lhb_dates 按降序排列，逐日对比前一日与前 5 日卖出历史
-        out: Dict[str, Dict[str, Dict[str, float]]] = {}
-        for i, dt in enumerate(lhb_dates):
-            if dt < min_target or dt not in target_dates:
-                continue
-            curr_map = daily_pos.get(dt, {})
-            if not curr_map:
-                continue
-            prev_dt = lhb_dates[i + 1] if i + 1 < len(lhb_dates) else None
-            prev_map = daily_pos.get(prev_dt, {}) if prev_dt else {}
-
-            hist_sell_set = set()
-            for h_dt in lhb_dates[i + 2 : i + 6]:
-                for k, v in daily_pos.get(h_dt, {}).items():
-                    if v < 0:
-                        hist_sell_set.add(k)
-
-            states = _empty_fund8()
-            for key, c_net in curr_map.items():
-                p_net = prev_map.get(key)
-                amt_yi = c_net / 1e8
-                if c_net > 0:
-                    if p_net is not None and p_net > 0:
-                        st = "addPos"
-                    elif p_net is not None and p_net < 0:
-                        st = "turnBuy"
-                    elif key in hist_sell_set:
-                        st = "cover"
-                    else:
-                        st = "newIn"
-                    states[st]["c"] += 1
-                    states[st]["a"] += amt_yi
-                elif c_net < 0:
-                    if p_net is not None and p_net < 0:
-                        st = "contSell"
-                    elif p_net is not None and p_net > 0:
-                        st = "turnSell"
-                    else:
-                        st = "reducePos"
-                    states[st]["c"] += 1
-                    states[st]["a"] += amt_yi
-
-            for key, p_net in prev_map.items():
-                if p_net > 0 and key not in curr_map:
-                    states["exit"]["c"] += 1
-                    states["exit"]["a"] -= p_net / 1e8
-
-            for st in states.values():
-                st["a"] = round(st["a"], 2)
-            out[dt] = states
-
-        return out
+        """基于本地 lhb_yyb_detail 计算连续交易日营业部×个股资金 8 态（复用公共模块）"""
+        return await compute_fund8_summary_for_dates(self.db_manager, target_dates)
 
 
 market_analysis_service = MarketAnalysisService()

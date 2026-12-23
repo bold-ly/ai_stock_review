@@ -115,6 +115,15 @@ class LhbYybService:
             archived = [row for row in archived if keyword in str(row.get("营业部名称") or row.get("yyb_name") or "")]
         return self._format_list(archived)
 
+    # ── 资金 8 态行为（复用市场分析公共模块） ──────────────────
+    async def get_hot_money_fund8_behavior(self, date: str) -> Dict[str, Any]:
+        """获取指定交易日的资金 8 态汇总、席位较前日动作与个股级行为明细。"""
+        from services.fund8_behavior import compute_fund8_detail_for_date
+        from stock_ai_system.db_manager_async import get_async_db
+
+        db = get_async_db()
+        return await compute_fund8_detail_for_date(db, date)
+
     def _format_list(self, records: List[Dict]) -> List[Dict[str, Any]]:
         """将 AkShare 中文列名记录格式化为前端列表格式"""
         result = []
@@ -199,6 +208,7 @@ class LhbYybService:
             if await save_yyb_detail_to_db_async(rows):
                 dashboard_cache.delete(marker)
                 dashboard_cache.delete_prefix("lhb_detail_")
+                dashboard_cache.delete_prefix("lhb_fund8_")
             else:
                 dashboard_cache.set(marker, True, ttl_seconds=60)
 

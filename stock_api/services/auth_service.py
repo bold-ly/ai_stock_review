@@ -27,21 +27,21 @@ from stock_ai_system.db_manager_async import get_async_db
 # ── 会员等级映射 ──────────────────────────────────────────
 
 VIP_LEVEL_MAP = {
-    0: {"name": "VIP0", "user_level": "普通用户", "status": "您还不是会员"},
-    1: {"name": "VIP1", "user_level": "VIP1会员", "status": "月度会员·基础版"},
-    2: {"name": "VIP2", "user_level": "VIP2会员", "status": "季度会员·进阶版"},
-    3: {"name": "VIP3", "user_level": "VIP3会员", "status": "年度会员·专业版"},
-    4: {"name": "SVIP", "user_level": "SVIP会员", "status": "永久会员·终身权益"},
+    0: {"name": "VIP0", "user_level": "普通用户", "status": "免费体验版"},
+    1: {"name": "VIP1", "user_level": "VIP1会员", "status": "进阶会员（历史套餐）"},
+    2: {"name": "VIP2", "user_level": "VIP2会员", "status": "专业会员（历史套餐）"},
+    3: {"name": "VIP3", "user_level": "年度会员", "status": "年度会员 · 全功能解锁"},
+    4: {"name": "SVIP", "user_level": "SVIP会员", "status": "尊享会员（历史永久）"},
 }
 
 # ── 会员权益映射 ──────────────────────────────────────────
 
 VIP_RIGHTS_MAP = {
-    0: {"pages": "首页、新闻、数据看板", "market": "延迟15分钟"},
-    1: {"pages": "首页、新闻、数据看板、涨停复盘", "market": "延迟10分钟"},
-    2: {"pages": "首页、新闻、题材、情绪、热点、数据看板、涨停复盘", "market": "延迟5分钟"},
-    3: {"pages": "首页、新闻、题材、情绪、热点、数据看板、涨停复盘、游资龙虎榜、板块轮动", "market": "实时无延迟"},
-    4: {"pages": "全部页面无限制", "market": "极速版无延迟"},
+    0: {"pages": "首页、自选、宏观、新闻词云、概念题材、连板龙头", "market": "休市日可免费体验全部 VIP3 功能"},
+    1: {"pages": "基础页面 + 市场/行业/领涨/快讯/龙虎榜/涨停梯队", "market": "交易日进阶数据开放"},
+    2: {"pages": "进阶页面 + 板块资金/暗盘/情绪周期/国家队/AI新闻", "market": "交易日专业数据开放"},
+    3: {"pages": "全站全部功能页面（含游资龙虎榜、产业链图谱、明天炒什么等）", "market": "全功能无限制 · 高额 AI 研判配额"},
+    4: {"pages": "全站全部功能页面（历史永久/SVIP）", "market": "全功能尊享"},
 }
 
 logger = logging.getLogger(__name__)
@@ -49,36 +49,35 @@ logger = logging.getLogger(__name__)
 # ── 登录安全配置 ──────────────────────────────────────────
 
 
-# ── 会员方案 ──────────────────────────────────────────────
+# ── 会员方案（当前单方案：99 元/年，对应 VIP3 / 365 天） ───
 
 MEMBER_PLANS = [
     {
-        "id": "vip1", "title": "VIP 1", "price": "30", "unit": "/月",
-        "subtitle": "月度会员·基础版",
-        "features": ["可查看页面新增: 首页、新闻、数据看板、涨停复盘", "实时行情推送: 延迟10分钟", "在线客服支持: 及时处理问题"],
-        "cardFeatures": ["可查看页面：首页、新闻、数据看板、涨停复盘", "实时行情推送", "在线客服支持"],
-        "isRecommend": False, "isSuperValue": False,
-    },
-    {
-        "id": "vip2", "title": "VIP 2", "price": "78", "unit": "/季",
-        "subtitle": "季度会员·进阶版",
-        "features": ["可查看页面新增: 首页、新闻、题材、情绪、热点、数据看板、涨停复盘", "实时行情推送: 延迟5分钟", "在线客服支持: 优先处理"],
-        "cardFeatures": ["可查看页面：首页、新闻、题材、情绪、热点、数据看板、涨停复盘", "实时行情推送", "在线客服支持"],
-        "isRecommend": False, "isSuperValue": False,
-    },
-    {
-        "id": "vip3", "title": "VIP 3", "price": "288", "unit": "/年",
-        "subtitle": "年度会员·专业版",
-        "features": ["可查看页面新增: 全部页面", "实时行情推送: 实时无延迟", "在线客服支持: 专属客服1对1"],
-        "cardFeatures": ["可查看页面：全部页面", "实时行情推送", "在线客服支持"],
-        "isRecommend": True, "isSuperValue": False,
-    },
-    {
-        "id": "svip", "title": "SVIP", "price": "1188", "unit": "/月",
-        "subtitle": "永久会员·终身权益",
-        "features": ["可查看所有页面无限制", "实时行情推送: 极速版无延迟", "在线客服支持: 专家级专属服务"],
-        "cardFeatures": ["可查看页面：全部页面", "实时行情推送", "在线客服支持"],
-        "isRecommend": False, "isSuperValue": True,
+        "id": "vip3",
+        "vipLevel": 3,
+        "title": "年度会员",
+        "badge": "VIP3 · 全功能解锁",
+        "price": "99",
+        "unit": "/年",
+        "dailyPriceHint": "折合仅约 ¥0.27/天",
+        "durationDays": 365,
+        "subtitle": "全年解锁全站核心投研数据、游资追踪与高额 AI 研判配额",
+        "features": [
+            "解锁全站全部 VIP 页面（游资龙虎榜、板块轮动、情绪周期、产业链图谱等）",
+            "国家队持仓与动向、暗盘资金、多题材连板晋级看板全量开放",
+            "每日高额 AI 研判调用配额（以系统后台实时配置为准）",
+            "AI 新闻分析、个股深度诊断与首页 AI 盘面总结全开放",
+            "有效期内再次兑换同级卡密，自动顺延叠加 365 天",
+        ],
+        "cardFeatures": [
+            "解锁全站全部 VIP 页面（游资龙虎榜、板块轮动、情绪周期、产业链图谱等）",
+            "国家队持仓与动向、暗盘资金、多题材连板晋级看板全量开放",
+            "每日高额 AI 研判调用配额（以系统后台实时配置为准）",
+            "AI 新闻分析、个股深度诊断与首页 AI 盘面总结全开放",
+            "有效期内再次兑换同级卡密，自动顺延叠加 365 天",
+        ],
+        "isRecommend": True,
+        "isSuperValue": False,
     },
 ]
 
@@ -790,31 +789,104 @@ class AuthService:
         if len(phone) == 11:
             phone = phone[:3] + "****" + phone[7:]
 
-        validity = "永久"
-        if user_resp.get("is_trialing") and user_resp.get("trial_expire_at"):
-            validity = str(user_resp["trial_expire_at"])[:10]
-        elif user_resp.get("vip_expire_at"):
-            validity = str(user_resp["vip_expire_at"])[:10]
+        # 动态读取当日 AI 配额与已用次数 + 休市日提权状态
+        is_admin = bool(user_resp.get("is_admin")) or user_resp.get("role") == "admin"
+
+        is_trialing = bool(user_resp.get("is_trialing"))
+        if is_admin:
+            display_vip_name = "管理员"
+            display_user_level = "超级管理员"
+            display_status_text = "全功能永久开放"
+            validity = "永久"
+            rights = {"pages": "全站全部功能页面（管理员权限）", "market": "全功能无限制 · AI 调用不限次数"}
+        else:
+            display_vip_name = user_resp["vip_name"]
+            display_user_level = vip_info.get("user_level", "")
+            display_status_text = vip_info.get("status", "")
+            if is_trialing and user_resp.get("trial_expire_at"):
+                validity = str(user_resp["trial_expire_at"])[:10]
+            elif user_resp.get("vip_expire_at"):
+                validity = str(user_resp["vip_expire_at"])[:10]
+            elif vip_level > 0:
+                validity = "永久"
+            else:
+                validity = "未开通"
 
         register_time = str(user_resp["created_at"])[:10] if user_resp.get("created_at") else ""
+
+        is_trading_day = True
+        effective_vip = 99 if is_admin else vip_level
+        vip_quotas = {0: 5, 1: 20, 2: 50, 3: 100}
+        ai_used = 0
+        try:
+            from services.vip_service import VipService
+            from services.ai_token_budget import get_effective_ai_runtime_config
+            from stock_ai_system.trading_utils import shanghai_now
+
+            is_trading_day = await VipService.is_trading_day_cached()
+            effective_vip = await VipService.calculate_effective_vip_level(user_resp)
+            runtime_cfg = await get_effective_ai_runtime_config(fail_closed=False)
+            if isinstance(runtime_cfg, dict) and isinstance(runtime_cfg.get("vip_quotas"), dict):
+                vip_quotas = {k: int(runtime_cfg["vip_quotas"].get(k, vip_quotas[k])) for k in (0, 1, 2, 3)}
+            today_str = shanghai_now().strftime("%Y-%m-%d")
+            ai_used = await self._db.get_user_ai_daily_used(int(user_resp["id"]), today_str, scope="global")
+        except Exception as exc:
+            logger.warning(f"获取会员 AI 配额信息失败: {type(exc).__name__}")
+
+        ai_limit = None if is_admin else int(vip_quotas.get(effective_vip, vip_quotas[0]))
+        is_holiday_boost = (not is_admin) and (not is_trading_day) and vip_level < 3
 
         return {
             "success": True,
             "data": {
                 "phone": phone or "未绑定",
+                "is_admin": is_admin,
                 "vip_level": vip_level,
+                "effective_vip_level": effective_vip,
+                "is_holiday_boost": is_holiday_boost,
+                "is_trading_day": is_trading_day,
                 "original_vip_level": user_resp.get("original_vip_level", 0),
-                "vip_name": user_resp["vip_name"],
-                "status_text": vip_info.get("status", ""),
-                "user_level": vip_info.get("user_level", ""),
+                "vip_name": display_vip_name,
+                "status_text": display_status_text,
+                "user_level": display_user_level,
                 "validity": validity,
                 "email": user_resp["email"] or "未绑定",
                 "register_time": register_time,
                 "current_rights": rights,
-                "is_trialing": user_resp.get("is_trialing", False),
-                "trial_expire_at": user_resp.get("trial_expire_at")
+                "is_trialing": False if is_admin else is_trialing,
+                "trial_expire_at": None if is_admin else user_resp.get("trial_expire_at"),
+                "ai_quota": {
+                    "used": ai_used,
+                    "limit": ai_limit,
+                    "unlimited": is_admin,
+                    "vip0_limit": int(vip_quotas[0]),
+                    "vip3_limit": int(vip_quotas[3]),
+                },
             },
         }
+
+    async def get_member_redemptions(self, user_id: int, limit: int = 20) -> Dict[str, Any]:
+        """按登录用户隔离返回脱敏后的卡密兑换记录"""
+        rows = await self._db.get_user_cdk_redemptions(user_id=user_id, limit=limit)
+        items = []
+        for row in rows:
+            raw_code = str(row.get("cdk_code") or "")
+            if len(raw_code) > 8:
+                masked = f"{raw_code[:4]}****{raw_code[-4:]}"
+            elif len(raw_code) > 4:
+                masked = f"{raw_code[:2]}****{raw_code[-2:]}"
+            else:
+                masked = "****"
+            lv = int(row.get("vip_level") or 0)
+            used_at = str(row.get("used_at") or "")[:19].replace("T", " ")
+            items.append({
+                "masked_code": masked,
+                "vip_level": lv,
+                "vip_name": VIP_LEVEL_MAP.get(lv, {}).get("name", f"VIP{lv}"),
+                "duration_days": int(row.get("duration_days") or 0),
+                "used_at": used_at,
+            })
+        return {"success": True, "data": items}
 
     # ── 获取会员方案 ──────────────────────────────────────
 
@@ -825,25 +897,36 @@ class AuthService:
     # ── 卡密核销 ──────────────────────────────────────────
 
     async def redeem_cdk(self, username: str, code: str) -> Dict[str, Any]:
-        """用户核销卡密"""
-        cdk = await self._db.get_cdk_by_code(code)
+        """用户核销卡密（含输入规范化、原子防并发与防降级校验）"""
+        clean_code = (code or "").strip().upper()
+        if not clean_code:
+            return {"success": False, "message": "请输入有效的卡密"}
+
+        cdk = await self._db.get_cdk_by_code(clean_code)
         if not cdk:
             return {"success": False, "message": "无效的卡密"}
         if cdk.get("is_used"):
             return {"success": False, "message": "该卡密已被使用"}
-        
+
         user = await self._db.get_user_by_username(username)
         if not user:
             return {"success": False, "message": "用户不存在"}
-            
+
         current_expire = user.get("vip_expire_at")
-        success = await self._db.redeem_cdk_transaction(user["id"], username, cdk, current_expire)
-        
-        if success:
-            logger.info(f"用户 {username} 核销卡密 {code} 成功，增加天数 {cdk['duration_days']}")
+        tx_result = await self._db.redeem_cdk_transaction(user["id"], username, cdk, current_expire)
+
+        if tx_result is True or (isinstance(tx_result, dict) and tx_result.get("success")):
+            logger.info(f"用户 {username} 核销卡密成功，增加天数 {cdk['duration_days']}")
             return {"success": True, "message": f"兑换成功，成功激活 VIP{cdk['vip_level']}"}
-        else:
-            return {"success": False, "message": "核销失败，请重试或联系客服"}
+        if isinstance(tx_result, dict) and tx_result.get("reason") == "downgrade":
+            curr_lv = tx_result.get("current_level", 0)
+            return {
+                "success": False,
+                "message": f"当前已是更高等级 VIP{curr_lv}，为避免降级暂不可兑换 VIP{cdk['vip_level']} 卡密",
+            }
+        if isinstance(tx_result, dict) and tx_result.get("reason") == "used":
+            return {"success": False, "message": "该卡密已被使用"}
+        return {"success": False, "message": "核销失败，请重试或联系客服"}
 
     async def generate_cdks(self, count: int, vip_level: int, duration_days: int) -> Dict[str, Any]:
         """后台生成卡密（应在路由层加管理员权限拦截）"""

@@ -20,7 +20,6 @@
           v-model="keyword"
           placeholder="搜索游资名称..."
           clearable
-          @input="handleSearch"
           class="search-input"
         >
           <template #suffix>
@@ -28,25 +27,55 @@
           </template>
         </el-input>
       </div>
+      <div v-if="activeStateFilter" class="filter-hint">
+        <span>筛选：<b>{{ stateMetaMap[activeStateFilter]?.label || activeStateFilter }}</b></span>
+        <span class="filter-count">{{ filteredList.length }} 个席位</span>
+      </div>
     </div>
-    
+
     <div class="list-container" v-loading="loading">
-      <div 
-        v-for="item in filteredList" 
-        :key="item.id"
+      <div
+        v-for="item in filteredList"
+        :key="item.yybCode || item.id"
         class="list-item"
-        :class="{ 'is-active': activeName === item.name }"
+        :class="{ 'is-active': activeKey === (item.yybCode || item.name), 'is-exit-only': item.onlyExit }"
         @click="handleSelect(item)"
       >
         <div class="item-top">
-          <span class="item-name">{{ item.name }}</span>
-          <span class="item-net" :class="item.netBuy.startsWith('-') ? 'is-negative' : 'is-positive'">{{ item.netBuy }}</span>
+          <span class="item-name" :title="item.name">{{ item.name }}</span>
+          <span
+            class="item-net"
+            :class="item.onlyExit ? 'is-muted' : (String(item.netBuy).startsWith('-') ? 'is-negative' : 'is-positive')"
+          >
+            {{ item.onlyExit ? '未上榜' : item.netBuy }}
+          </span>
         </div>
         <div class="item-bottom">
-          <span class="item-detail">买入 {{ item.buyAmount }} 卖出 {{ item.sellAmount }}</span>
+          <span v-if="!item.onlyExit" class="item-detail">买入 {{ item.buyAmount }} 卖出 {{ item.sellAmount }}</span>
+          <span v-else class="item-detail is-muted">前日净买 · 今日无记录</span>
+          <span
+            v-if="item.seatStateLabel"
+            class="seat-state-badge"
+            :style="{ '--st-color': item.seatStateColor }"
+          >
+            {{ item.seatStateLabel }}
+          </span>
+        </div>
+        <div v-if="item.deltaText" class="item-delta-row">
+          <span class="delta-label">较前日</span>
+          <span class="delta-val" :class="item.deltaClass">{{ item.deltaText }}</span>
+          <span
+            v-if="activeStateFilter && item.matchedStateCount > 0"
+            class="matched-chip"
+            :style="{ '--st-color': stateMetaMap[activeStateFilter]?.color }"
+          >
+            {{ stateMetaMap[activeStateFilter]?.label }} {{ item.matchedStateCount }} 股
+          </span>
         </div>
       </div>
-      <div v-if="filteredList.length === 0 && !loading" class="empty-text">暂无游资数据</div>
+      <div v-if="filteredList.length === 0 && !loading" class="empty-text">
+        {{ activeStateFilter ? '当前筛选状态下暂无席位' : '暂无游资数据' }}
+      </div>
     </div>
   </div>
 </template>
@@ -55,33 +84,130 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { getHotMoneyList } from '@/api/hotMoney'
-
-const emit = defineEmits(['select', 'trial'])
-
+import { ATTACK_STATES, RETREAT_STATES } from '@/api/marketAnalysis'
 import { getLhbLatestDate } from '@/utils/dateDefaults'
+
+const props = defineProps({
+  fund8Data: {
+    type: Object,
+    default: null
+  },
+  activeStateFilter: {
+    type: String,
+    default: ''
+  }
+})
+
+const emit = defineEmits(['select', 'trial', 'date-change', 'refresh'])
+
+const stateMetaMap = Object.fromEntries(
+  [...ATTACK_STATES, ...RETREAT_STATES].map((s) => [s.key, s])
+)
 
 const queryDate = ref(getLhbLatestDate())
 const keyword = ref('')
 const listData = ref([])
-const activeName = ref('')
+const activeKey = ref('')
 const loading = ref(false)
 
-const filteredList = computed(() => {
-  if (!keyword.value) return listData.value
-  return listData.value.filter(item => item.name.includes(keyword.value))
+const formatYuanDelta = (val) => {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return ''
+  const num = Number(val)
+  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
+  const abs = Math.abs(num)
+  if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}亿`
+  if (abs >= 1e7) return `${sign}${(abs / 1e7).toFixed(2)}千万`
+  if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(0)}万`
+  return `${sign}${abs.toFixed(0)}元`
+}
+
+const mergedList = computed(() => {
+  const seatsMap = props.fund8Data?.seats || {}
+  const seenCodes = new Set()
+  const items = listData.value.map((item) => {
+    const code = String(item.yybCode || '')
+    if (code) seenCodes.add(code)
+    const f8 = code ? seatsMap[code] : null
+    const stKey = f8?.seatState || ''
+    const stMeta = stKey ? stateMetaMap[stKey] : null
+    const deltaVal = f8?.delta
+    const deltaClass = deltaVal > 0 ? 'is-positive' : (deltaVal < 0 ? 'is-negative' : 'is-muted')
+    const matchedStateCount = props.activeStateFilter ? Number(f8?.stateCounts?.[props.activeStateFilter] || 0) : 0
+    return {
+      ...item,
+      onlyExit: false,
+      seatState: stKey,
+      seatStateLabel: f8?.seatStateLabel || stMeta?.label || '',
+      seatStateColor: stMeta?.color || '#64748b',
+      deltaVal,
+      deltaText: props.fund8Data?.hasData && f8 ? formatYuanDelta(deltaVal) : '',
+      deltaClass,
+      stateCounts: f8?.stateCounts || {},
+      matchedStateCount
+    }
+  })
+
+  // 合并「今日无记录但昨日净买入」的离场席位
+  if (props.fund8Data?.hasData) {
+    const exitSeats = Object.values(seatsMap)
+      .filter((s) => s.onlyExit && !seenCodes.has(String(s.yybCode)))
+      .sort((a, b) => Math.abs(Number(b.delta || 0)) - Math.abs(Number(a.delta || 0)))
+    for (const s of exitSeats) {
+      const stMeta = stateMetaMap.exit
+      const matchedStateCount = props.activeStateFilter ? Number(s.stateCounts?.[props.activeStateFilter] || 0) : 0
+      items.push({
+        id: `exit_${s.yybCode}`,
+        yybCode: String(s.yybCode),
+        name: s.yybName || String(s.yybCode),
+        netBuy: '0.00',
+        buyAmount: '0.00',
+        sellAmount: '0.00',
+        onlyExit: true,
+        seatState: 'exit',
+        seatStateLabel: stMeta?.label || '离场',
+        seatStateColor: stMeta?.color || '#64748b',
+        deltaVal: s.delta,
+        deltaText: formatYuanDelta(s.delta),
+        deltaClass: 'is-negative',
+        stateCounts: s.stateCounts || {},
+        matchedStateCount
+      })
+    }
+  }
+
+  return items
 })
+
+const filteredList = computed(() => {
+  const kw = keyword.value.trim()
+  return mergedList.value.filter((item) => {
+    if (kw && !item.name.includes(kw)) return false
+    if (props.activeStateFilter) {
+      return Number(item.stateCounts?.[props.activeStateFilter] || 0) > 0
+    }
+    return true
+  })
+})
+
+const handleSelect = (item) => {
+  activeKey.value = item.yybCode || item.name
+  emit('select', {
+    date: queryDate.value,
+    name: item.name,
+    yybCode: item.yybCode,
+    onlyExit: Boolean(item.onlyExit)
+  })
+}
 
 const fetchList = async () => {
   loading.value = true
   try {
     const res = await getHotMoneyList({ date: queryDate.value })
     if (res.success) {
-      // 触发试看状态更新给父组件
       emit('trial', !!res.is_trial)
-      
       listData.value = res.data || []
-      if (listData.value.length > 0 && !activeName.value) {
-        handleSelect(listData.value[0])
+      if (filteredList.value.length > 0 && !activeKey.value) {
+        handleSelect(filteredList.value[0])
       }
     }
   } catch (error) {
@@ -91,39 +217,34 @@ const fetchList = async () => {
   }
 }
 
-const handleSelect = (item) => {
-  activeName.value = item.name
-  emit('select', {
-    date: queryDate.value,
-    name: item.name,
-    yybCode: item.yybCode
-  })
-}
-
 const handleRefresh = () => {
   fetchList()
-  // Trigger re-selection to refresh right side if already selected
-  if (activeName.value) {
-    const activeItem = listData.value.find(item => item.name === activeName.value)
-    emit('select', {
-      date: queryDate.value,
-      name: activeName.value,
-      yybCode: activeItem?.yybCode || ''
-    })
+  emit('refresh', queryDate.value)
+  if (activeKey.value) {
+    const activeItem = mergedList.value.find((item) => (item.yybCode || item.name) === activeKey.value)
+    if (activeItem) {
+      handleSelect(activeItem)
+    }
   }
 }
 
-const handleSearch = () => {
-  // Local filter is applied via computed
-}
+// 筛选条件变化后，如果当前选中席位不在结果内，自动切换到首项
+watch([() => props.activeStateFilter, keyword], () => {
+  const visible = filteredList.value
+  if (visible.length === 0) return
+  if (!visible.some((item) => (item.yybCode || item.name) === activeKey.value)) {
+    handleSelect(visible[0])
+  }
+})
 
-// Watch date change to refresh data
-watch(queryDate, () => {
-  activeName.value = '' // clear selection on date change
+watch(queryDate, (val) => {
+  activeKey.value = ''
+  emit('date-change', val)
   fetchList()
 })
 
 onMounted(() => {
+  emit('date-change', queryDate.value)
   fetchList()
 })
 </script>
@@ -137,17 +258,15 @@ onMounted(() => {
   bottom: 0;
   left: 0;
   right: 0;
-  background-color: var(--card-bg-color, rgba(13, 19, 36, 0.85));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border-color-base, rgba(56, 189, 248, 0.16));
+  background-color: var(--card-bg-color, var(--el-bg-color));
+  border: 1px solid var(--border-color-base, var(--el-border-color-light));
   border-radius: 8px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--dash-panel-shadow, 0 4px 20px rgba(0, 0, 0, 0.25));
 }
 
 .sidebar-header {
   padding: 16px;
-  border-bottom: 1px solid var(--border-color-light, rgba(56, 189, 248, 0.12));
+  border-bottom: 1px solid var(--border-color-light, var(--el-border-color-lighter));
 }
 
 .date-refresh-row {
@@ -163,18 +282,23 @@ onMounted(() => {
 
 .refresh-btn {
   padding: 8px 12px;
-  color: var(--el-color-primary, #00f0ff);
-  border-color: var(--border-color-base, rgba(56, 189, 248, 0.2));
-  background-color: rgba(0, 240, 255, 0.08);
-}
-
-.refresh-btn:hover {
-  background-color: rgba(0, 240, 255, 0.18);
-  border-color: var(--el-color-primary, #00f0ff);
 }
 
 .search-input {
   width: 100%;
+}
+
+.filter-hint {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-color-secondary, var(--el-text-color-secondary));
+}
+
+.filter-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .list-container {
@@ -183,48 +307,59 @@ onMounted(() => {
   padding: 8px 0;
 }
 
-/* Custom Scrollbar for list */
 .list-container::-webkit-scrollbar {
   width: 4px;
 }
 .list-container::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.2);
+  background: var(--border-color-base, rgba(56, 189, 248, 0.2));
   border-radius: 2px;
 }
 
 .list-item {
-  padding: 12px 16px;
+  padding: 10px 14px;
   cursor: pointer;
-  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.04));
-  transition: all 0.25s;
-  position: relative;
+  border-bottom: 1px solid var(--border-color-lighter, var(--el-border-color-extra-light));
+  border-left: 3px solid transparent;
+  transition: all 0.2s;
   background: transparent;
 }
 
 .list-item:hover {
-  background-color: rgba(0, 240, 255, 0.05);
+  background-color: var(--el-fill-color-light, rgba(0, 240, 255, 0.05));
 }
 
 .list-item.is-active {
-  background: linear-gradient(90deg, rgba(0, 240, 255, 0.14) 0%, rgba(13, 19, 36, 0.8) 100%);
-  border-left: 3px solid #00f0ff;
+  background: color-mix(in srgb, var(--el-color-primary, #00f0ff) 12%, transparent);
+  border-left-color: var(--el-color-primary, #00f0ff);
+}
+
+.list-item.is-exit-only:not(.is-active) {
+  opacity: 0.82;
 }
 
 .item-top {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 6px;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 5px;
   font-size: 13px;
   font-weight: 600;
 }
 
 .item-name {
-  color: var(--text-color-primary, #f1f5f9);
+  color: var(--text-color-primary, var(--el-text-color-primary));
+  line-height: 1.35;
+  word-break: break-all;
 }
 
 .list-item.is-active .item-name {
-  color: #00f0ff;
-  text-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
+  color: var(--el-color-primary, #00f0ff);
+}
+
+.item-net {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .is-positive {
@@ -241,17 +376,64 @@ onMounted(() => {
   font-weight: 700;
 }
 
+.is-muted {
+  color: var(--text-color-secondary, var(--el-text-color-secondary));
+  font-weight: 500;
+}
+
 .item-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   font-size: 11px;
-  color: var(--text-color-secondary, #94a3b8);
+  color: var(--text-color-secondary, var(--el-text-color-secondary));
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
 }
 
+.seat-state-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--st-color);
+  background: color-mix(in srgb, var(--st-color) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--st-color) 35%, transparent);
+}
+
+.item-delta-row {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.delta-label {
+  color: var(--text-color-secondary, var(--el-text-color-secondary));
+}
+
+.delta-val {
+  font-weight: 600;
+}
+
+.matched-chip {
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  color: var(--st-color);
+  background: color-mix(in srgb, var(--st-color) 12%, transparent);
+}
+
 .empty-text {
+  padding: 36px 16px;
   text-align: center;
-  color: var(--text-color-secondary, #94a3b8);
-  padding: 30px 0;
   font-size: 13px;
+  color: var(--text-color-secondary, var(--el-text-color-secondary));
 }
 </style>

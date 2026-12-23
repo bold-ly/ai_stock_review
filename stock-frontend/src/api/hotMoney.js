@@ -25,3 +25,16 @@ export function getHotMoneyDetail(params) {
       params
     })
 }
+
+/**
+ * 获取游资龙虎榜资金 8 态行为数据（复用市场分析口径）
+ * @param {Object} params - 查询参数 (date)
+ * @returns {Promise}
+ */
+export function getHotMoneyFund8Behavior(params) {
+    return request({
+      url: '/api/v1/lhb/hot-money/fund8-behavior',
+      method: 'get',
+      params
+    })
+}

@@ -141,7 +141,7 @@ const formRef = ref(null)
 const form = ref({
   count: 1,
   vipLevel: 3,
-  durationDays: 30
+  durationDays: 365
 })
 
 const rules = {

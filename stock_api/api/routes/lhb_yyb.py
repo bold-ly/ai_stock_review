@@ -80,6 +80,49 @@ async def get_hot_money_list(
         raise HTTPException(status_code=500, detail="获取热门营业部列表失败")
 
 
+@router.get("/hot-money/fund8-behavior", response_model=BaseResponse)
+@limiter.limit("60/minute")
+async def get_hot_money_fund8_behavior(
+    request: Request,
+    date: str = Query(..., description="查询日期 (YYYY-MM-DD)"),
+    allow_refresh: bool = Depends(_resolve_legacy_refresh),
+    effective_vip: int = Depends(require_vip(3)),
+):
+    """获取游资龙虎榜资金 8 态行为数据（严格复用市场分析口径）"""
+    try:
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="日期格式错误，需要 YYYY-MM-DD")
+
+        cache_key = f"lhb_fund8_{date}"
+        if allow_refresh:
+            data = await lhb_yyb_service.get_hot_money_fund8_behavior(date)
+            if data and data.get("hasData"):
+                dashboard_cache.set(cache_key, data, ttl_seconds=600)
+        else:
+            cached = dashboard_cache.get(cache_key)
+            if cached is not None:
+                data = cached
+            else:
+                data = await lhb_singleflight.do(
+                    cache_key, lambda: lhb_yyb_service.get_hot_money_fund8_behavior(date)
+                )
+                if data and data.get("hasData"):
+                    dashboard_cache.set(cache_key, data, ttl_seconds=600)
+
+        return BaseResponse(
+            success=True,
+            message="获取成功" if (data and data.get("hasData")) else f"暂无 {date} 的资金 8 态行为数据",
+            data=data,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("获取游资龙虎榜资金 8 态行为失败")
+        raise HTTPException(status_code=500, detail="获取资金 8 态行为数据失败")
+
+
 @router.get("/hot-money/detail", response_model=BaseResponse)
 @limiter.limit("60/minute")
 async def get_hot_money_detail(

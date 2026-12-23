@@ -355,12 +355,21 @@ async def get_member_plans():
     result = await auth_service.get_member_plans()
     return BaseResponse(success=True, message="ok", data=result["data"])
 
+
+@router.get("/member/redemptions", response_model=BaseResponse)
+async def get_member_redemptions(current_user: dict = Depends(_get_current_user)):
+    """获取当前登录用户的卡密兑换记录（严格按用户隔离并脱敏）"""
+    result = await auth_service.get_member_redemptions(int(current_user["id"]), limit=20)
+    return BaseResponse(success=True, message="ok", data=result["data"])
+
 @router.post("/redeem-cdk", response_model=BaseResponse)
+@limiter.limit("10/minute")
 async def redeem_cdk(
+    request: Request,
     req: __import__('models.user').user.CdkRedeemRequest,
     current_user: dict = Depends(_get_current_user)
 ):
-    """核销卡密兑换VIP"""
+    """核销卡密兑换VIP（限流: 10次/分钟/每IP）"""
     result = await auth_service.redeem_cdk(current_user["username"], req.code)
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])

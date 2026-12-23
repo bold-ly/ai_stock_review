@@ -23,6 +23,17 @@ export function getMemberPlans() {
 }
 
 /**
+ * 获取当前登录用户的卡密兑换记录（脱敏）
+ */
+export function getMemberRedemptions() {
+  return request({
+    url: '/api/v1/auth/member/redemptions',
+    method: 'get',
+    timeout: 15000
+  })
+}
+
+/**
  * 创建支付订单 (暂为 Mock，后续对接支付)
  */
 export function createPaymentOrder(planId, payMethod) {
