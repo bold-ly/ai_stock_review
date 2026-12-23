@@ -82,6 +82,21 @@ class AILLMService:
         except Exception as e:
             logger.warning("记录 Token 消耗流水日志失败: %s", type(e).__name__)
             
+    @staticmethod
+    def _estimate_input_tokens(messages: Any) -> int:
+        """按消息实际字符分布保守估算输入 Token（ASCII ~0.5/字，非 ASCII ~1.5/字，乘以 2 倍安全余量）"""
+        if not isinstance(messages, list):
+            return 512
+        total_est = 64
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            content = str(msg.get("content") or "")
+            ascii_cnt = sum(1 for ch in content if ord(ch) < 128)
+            non_ascii_cnt = len(content) - ascii_cnt
+            total_est += int(ascii_cnt * 0.5 + non_ascii_cnt * 1.5) + 32
+        return max(256, total_est * 2)
+
     def _budgeted_payload(self, payload: dict) -> tuple[dict, int]:
         if not self.api_key:
             raise RuntimeError("模型服务暂未配置")
@@ -94,7 +109,8 @@ class AILLMService:
         if type(output_limit) is not int or not 1 <= output_limit <= _MIMO_MAX_OUTPUT or body.get("n", 1) != 1:
             raise AITokenBudgetError("AI_TOKEN_BUDGET_UNSUPPORTED", 503, "当前模型请求未配置有效的输出上限")
         body["max_completion_tokens"] = output_limit
-        return body, input_limit + output_limit
+        est_input = min(input_limit, self._estimate_input_tokens(body.get("messages")))
+        return body, est_input + output_limit
 
     @property
     def _completion_url(self) -> str:
@@ -103,10 +119,14 @@ class AILLMService:
     async def request_completion(self, payload: dict, timeout: float) -> dict:
         body, tokens = self._budgeted_payload(payload)
         async with reserve_model_tokens(tokens) as usage:
-            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-                response = await client.post(self._completion_url, headers=self.headers, json=body)
-                response.raise_for_status()
-                result = response.json()
+            try:
+                async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+                    response = await client.post(self._completion_url, headers=self.headers, json=body)
+                    response.raise_for_status()
+                    result = response.json()
+            except (httpx.HTTPError, asyncio.CancelledError):
+                usage.release()
+                raise
             usage.record(result.get("usage"))
         return result
 
@@ -115,30 +135,38 @@ class AILLMService:
         body, tokens = self._budgeted_payload(payload)
         body.update(stream=True, stream_options={"include_usage": True})
         async with reserve_model_tokens(tokens) as usage:
-            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-                async with client.stream("POST", self._completion_url, headers=self.headers, json=body) as response:
-                    response.raise_for_status()
+            try:
+                async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+                    async with client.stream("POST", self._completion_url, headers=self.headers, json=body) as response:
+                        response.raise_for_status()
 
-                    async def events():
-                        reported_usage = None
-                        async for raw_line in response.aiter_lines():
-                            line = raw_line.strip()
-                            if not line.startswith("data:"):
-                                continue
-                            data = line[5:].strip()
-                            if data == "[DONE]":
-                                usage.record(reported_usage)
-                                return
+                        async def events():
+                            reported_usage = None
                             try:
-                                event = json.loads(data)
-                            except ValueError:
-                                continue
-                            if isinstance(event, dict):
-                                if event.get("usage"):
-                                    reported_usage = event["usage"]
-                                yield event
+                                async for raw_line in response.aiter_lines():
+                                    line = raw_line.strip()
+                                    if not line.startswith("data:"):
+                                        continue
+                                    data = line[5:].strip()
+                                    if data == "[DONE]":
+                                        usage.record(reported_usage)
+                                        return
+                                    try:
+                                        event = json.loads(data)
+                                    except ValueError:
+                                        continue
+                                    if isinstance(event, dict):
+                                        if event.get("usage"):
+                                            reported_usage = event["usage"]
+                                        yield event
+                            except (httpx.HTTPError, asyncio.CancelledError, GeneratorExit):
+                                usage.release()
+                                raise
 
-                    yield events()
+                        yield events()
+            except (httpx.HTTPError, asyncio.CancelledError):
+                usage.release()
+                raise
 
     async def _request_text(self, payload: dict, timeout: float, call_type: str, operator: str) -> str:
         start = time.perf_counter()

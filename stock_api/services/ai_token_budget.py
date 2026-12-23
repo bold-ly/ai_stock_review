@@ -87,6 +87,7 @@ class AITokenBudgetError(HTTPException):
 @dataclass
 class ModelUsage:
     total_tokens: int | None = None
+    released_on_failure: bool = False
 
     def record(self, usage: object) -> None:
         if not isinstance(usage, dict):
@@ -99,6 +100,11 @@ class ModelUsage:
         if type(prompt) is not int or type(completion) is not int or prompt <= 0 or completion < 0:
             return
         self.total_tokens = max(total, prompt + completion, self.total_tokens or 0)
+
+    def release(self) -> None:
+        """标记本次调用在未产生有效计费前失败或被取消，释放预留额度。"""
+        if self.total_tokens is None:
+            self.released_on_failure = True
 
 
 @asynccontextmanager
@@ -125,12 +131,18 @@ async def reserve_model_tokens(tokens: int):
     try:
         yield usage
     finally:
-        # 未收到完整用量时保留预留。结算失败不重试，避免重复归还。
+        # 收到完整用量则按实际结算；明确失败或客户端取消则释放预留；200 响应中途意外断流未给 [DONE] 则保守扣留。
+        target_actual: int | None = None
         if usage.total_tokens is not None and usage.total_tokens != tokens:
             if usage.total_tokens > tokens:
                 logger.error("供应商报告的 Token 用量超过预留，关闭当日模型额度")
+            target_actual = usage.total_tokens
+        elif usage.released_on_failure:
+            target_actual = 0
+
+        if target_actual is not None:
             try:
                 async with asyncio.timeout(_DB_TIMEOUT_SECONDS):
-                    await db.settle_ai_budget(quota_date, tokens, usage.total_tokens)
+                    await db.settle_ai_budget(quota_date, tokens, target_actual)
             except Exception as exc:
                 logger.warning("模型 Token 预算结算失败: %s", type(exc).__name__)
