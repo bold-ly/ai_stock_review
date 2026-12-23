@@ -10,6 +10,10 @@ import re
 
 import asyncio
 import asyncmy
+import functools
+import time
+import weakref
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 
@@ -25,6 +29,27 @@ from core.cache import async_cache
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
+
+# 个股 K 线专用有界线程池与在途并发闸门（独立于上证指数/名称映射，防止相互饥饿）
+_KLINE_MAX_WORKERS = 2
+_KLINE_REQUEST_BUDGET_SECONDS = 12.0
+_KLINE_MIN_SOURCE_BUDGET_SECONDS = 0.2
+_KLINE_EXECUTOR = ThreadPoolExecutor(
+    max_workers=_KLINE_MAX_WORKERS,
+    thread_name_prefix="kline_ak",
+)
+_kline_slot_sems: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _get_kline_slot_sem() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    sem = _kline_slot_sems.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(_KLINE_MAX_WORKERS)
+        _kline_slot_sems[loop] = sem
+    return sem
 
 
 def _safe_float(val, default: float = 0.0) -> float:
@@ -280,12 +305,65 @@ class ShIndexService:
             return f"bj{raw}"
         return f"sz{raw}"
 
-    async def _call_ak(self, func, *args, timeout: float = 10.0, **kwargs):
-        """在线程池中调用同步 AkShare 接口，并设置硬超时熔断"""
-        return await asyncio.wait_for(
-            asyncio.to_thread(func, *args, **kwargs),
-            timeout=timeout,
-        )
+    async def _call_ak(
+        self,
+        func,
+        *args,
+        timeout: float = 10.0,
+        executor: Optional[ThreadPoolExecutor] = None,
+        slot_sem: Optional[asyncio.Semaphore] = None,
+        **kwargs,
+    ):
+        """在线程池中调用同步 AkShare 接口，并设置硬超时熔断。
+
+        传入 slot_sem 时，并发名额严格绑定底层 Future/线程的实际完成回调，
+        即使协程因超时先返回，名额也不会提前释放，从而限制实际在途线程数。
+        """
+        timeout = float(timeout)
+        if timeout <= 0:
+            raise asyncio.TimeoutError("AkShare 调用预算已耗尽")
+        if executor is None and slot_sem is None:
+            return await asyncio.wait_for(
+                asyncio.to_thread(func, *args, **kwargs),
+                timeout=timeout,
+            )
+
+        deadline = time.monotonic() + timeout
+        loop = asyncio.get_running_loop()
+        if slot_sem is not None:
+            await asyncio.wait_for(slot_sem.acquire(), timeout=timeout)
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if slot_sem is not None:
+                slot_sem.release()
+            raise asyncio.TimeoutError("AkShare 调用预算已耗尽")
+
+        call = functools.partial(func, *args, **kwargs)
+        try:
+            fut = loop.run_in_executor(executor, call)
+        except Exception:
+            if slot_sem is not None:
+                slot_sem.release()
+            raise
+
+        if slot_sem is not None:
+            def _release_slot(done_fut):
+                try:
+                    if not done_fut.cancelled():
+                        exc = done_fut.exception()
+                        if exc is not None:
+                            logger.debug(f"底层 AkShare 任务结束时抛出异常: {exc}")
+                finally:
+                    if not loop.is_closed():
+                        slot_sem.release()
+
+            fut.add_done_callback(_release_slot)
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise asyncio.TimeoutError("AkShare 调用预算已耗尽")
+        return await asyncio.wait_for(asyncio.shield(fut), timeout=remaining)
 
     async def get_stock_kline_history(
         self, symbol: str, start_date: str, end_date: str
@@ -323,62 +401,82 @@ class ShIndexService:
         return rows
 
     async def _fetch_stock_kline_external(
-        self, symbol: str, start_date: str, end_date: str
+        self,
+        symbol: str,
+        start_date: str,
+        end_date: str,
+        *,
+        budget_seconds: float = _KLINE_REQUEST_BUDGET_SECONDS,
     ) -> List[Dict[str, Any]]:
-        """从外部数据源拉取个股日 K 线（腾讯 → 东财 → 新浪）"""
+        """从外部数据源拉取个股日 K 线（腾讯 → 东财 → 新浪），共享单一请求预算。
+
+        超时后立即终止，不再切源追加底层线程；仅在底层调用已快速结束并返回异常时，
+        才在剩余预算内切换下一数据源。
+        """
         start = start_date.replace("-", "")
         end = end_date.replace("-", "")
         tx_symbol = self._code_to_tx_symbol(symbol)
+        deadline = time.monotonic() + max(0.0, float(budget_seconds))
+        slot_sem = _get_kline_slot_sem()
 
-        # 1. 腾讯（与上证指数 K 线同源，网络更稳定）
-        try:
-            logger.info(f"调用 ak.stock_zh_a_hist_tx: symbol={tx_symbol}, {start} ~ {end}")
-            df = await self._call_ak(
+        sources = (
+            (
+                "Tencent",
+                "stock_zh_a_hist_tx",
                 ak.stock_zh_a_hist_tx,
-                symbol=tx_symbol,
-                start_date=start,
-                end_date=end,
-                adjust="qfq",
-            )
-            if df is not None and not df.empty:
-                logger.info(f"Tencent 获取到 {len(df)} 条个股 {symbol} K 线")
-                return self._format_tx_stock_kline_data(df, symbol)
-        except Exception as e:
-            logger.warning(f"Tencent stock_zh_a_hist_tx 失败: {e}")
-
-        # 2. 东方财富
-        try:
-            logger.info(f"调用 ak.stock_zh_a_hist: symbol={symbol}, {start} ~ {end}")
-            df = await self._call_ak(
+                {"symbol": tx_symbol, "start_date": start, "end_date": end, "adjust": "qfq"},
+                lambda df: self._format_tx_stock_kline_data(df, symbol),
+            ),
+            (
+                "EM",
+                "stock_zh_a_hist",
                 ak.stock_zh_a_hist,
-                symbol=symbol,
-                period="daily",
-                start_date=start,
-                end_date=end,
-                adjust="qfq",
-            )
-            if df is not None and not df.empty:
-                logger.info(f"EM 获取到 {len(df)} 条个股 {symbol} K 线")
-                return self._format_stock_kline_data(df)
-        except Exception as e:
-            logger.warning(f"EM stock_zh_a_hist 失败: {e}")
-
-        # 3. 新浪
-        try:
-            logger.info(f"调用 ak.stock_zh_a_daily: symbol={tx_symbol}, {start} ~ {end}")
-            df = await self._call_ak(
+                {"symbol": symbol, "period": "daily", "start_date": start, "end_date": end, "adjust": "qfq"},
+                self._format_stock_kline_data,
+            ),
+            (
+                "Sina",
+                "stock_zh_a_daily",
                 ak.stock_zh_a_daily,
-                symbol=tx_symbol,
-                start_date=start,
-                end_date=end,
-                adjust="qfq",
-            )
-            if df is not None and not df.empty:
-                logger.info(f"Sina 获取到 {len(df)} 条个股 {symbol} K 线")
-                return self._format_sina_daily_data(df)
-        except Exception as e:
-            logger.error(f"所有个股 K 线数据源均失败 ({symbol}): {e}")
+                {"symbol": tx_symbol, "start_date": start, "end_date": end, "adjust": "qfq"},
+                self._format_sina_daily_data,
+            ),
+        )
 
+        last_err: Optional[Exception] = None
+        for label, api_name, func, call_kwargs, formatter in sources:
+            remaining = deadline - time.monotonic()
+            if remaining < _KLINE_MIN_SOURCE_BUDGET_SECONDS:
+                logger.warning(
+                    f"个股 {symbol} K线请求预算已耗尽，停止切换数据源({label}, 剩余 {remaining:.2f}s)"
+                )
+                return []
+            try:
+                logger.info(f"调用 ak.{api_name}: symbol={call_kwargs['symbol']}, {start} ~ {end}")
+                df = await self._call_ak(
+                    func,
+                    timeout=remaining,
+                    executor=_KLINE_EXECUTOR,
+                    slot_sem=slot_sem,
+                    **call_kwargs,
+                )
+                if df is not None and not df.empty:
+                    logger.info(f"{label} 获取到 {len(df)} 条个股 {symbol} K 线")
+                    return formatter(df)
+            except asyncio.TimeoutError:
+                # 底层同步线程可能仍在运行，严禁继续切源放大在途线程与端口占用
+                logger.warning(f"{label} {api_name} 超时 ({symbol})，终止本次切源以避免线程堆积")
+                return []
+            except Exception as e:
+                last_err = e
+                logger.warning(f"{label} {api_name} 失败: {e}")
+                if "10048" in str(e):
+                    backoff = min(0.5, max(0.0, deadline - time.monotonic()))
+                    if backoff > 0:
+                        await asyncio.sleep(backoff)
+
+        if last_err is not None:
+            logger.error(f"所有个股 K 线数据源均失败 ({symbol}): {last_err}")
         return []
 
     def _format_sina_daily_data(self, df: pd.DataFrame) -> List[Dict[str, Any]]:

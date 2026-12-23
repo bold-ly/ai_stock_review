@@ -171,27 +171,35 @@ async def _job_news_fetch():
 # ══════════════════════════════════════════════════════════════
 
 async def _job_news_cycle_classify():
-    """全网拉取新闻并执行板块分类匹配，存入数据库缓存"""
-    if not _is_extended_hours():
+    """按目标交易日强制重算新闻周期分类（持久化由 NewsCycleService 单次完成）"""
+    from stock_ai_system.trading_utils import shanghai_now
+
+    trade_date = shanghai_now().date()
+    if not is_a_share_session(trade_date) or not _is_extended_hours():
         return
     try:
-        logger.info("[定时] 开始新闻周期分类计算...")
-        from services.news_cycle_service import classify
-        from stock_ai_system.db_manager_async import get_async_db
-        
-        # 获取最新分类数据
-        classified_data = await classify()
-        
-        if classified_data:
-            trade_date = datetime.now().date()
-            db = get_async_db()
-            success = await db.save_news_cycle_data(trade_date, classified_data)
-            if success:
-                logger.info(f"[定时] 新闻周期分类完成并入库, 共有 {len(classified_data)} 个分类")
-            else:
-                logger.error("[定时] 新闻周期分类入库失败")
+        logger.info(f"[定时] 开始新闻周期分类计算 ({trade_date})...")
+        from services.news_cycle_service import news_cycle_service
+
+        result = await news_cycle_service.refresh_daily_cycle(trade_date)
+        res = result if isinstance(result, dict) else {}
+        persisted = bool(res.get("persisted"))
+        reason = str(res.get("reason") or "")
+        topic_count = int(res.get("topic_count") or len((res.get("data") or {}).get("topics") or []))
+        effective_date = str(res.get("effective_date") or "")
+
+        if persisted:
+            logger.info(f"[定时] 新闻周期分类完成 ({trade_date}), 共有 {topic_count} 个题材分类")
+        elif reason == "date_mismatch":
+            logger.warning(
+                f"[定时] 新闻周期分类跳过入库 ({trade_date}): 有效数据回退至 {effective_date}，已保留上次有效结果"
+            )
+        elif reason == "empty":
+            logger.warning(f"[定时] 新闻周期分类结果为空 ({trade_date})，已保留上次有效结果")
+        else:
+            logger.error(f"[定时] 新闻周期分类入库失败 ({trade_date}, reason={reason or 'unknown'})，已保留上次有效结果")
     except Exception as e:
-        logger.error(f"[定时] 新闻周期分类失败: {e}")
+        logger.error(f"[定时] 新闻周期分类失败 ({trade_date})，保留上次有效结果: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -1416,6 +1424,8 @@ async def _job_ai_news_analysis():
     全天闭环时钟：盘中每小时 (9:35, 10:35, 11:30, 13:00, 14:00, 15:00) 及晚间总复盘 (20:00)
     仅在 A 股法定交易日触发，非交易日完全跳过以节约 Token 消耗。
     """
+    from services.ai_token_budget import AITokenBudgetError
+
     try:
         from services.vip_service import VipService
         is_trading = await VipService.is_trading_day_cached()
@@ -1441,12 +1451,15 @@ async def _job_ai_news_analysis():
             logger.info(f"[定时] AI 新闻研报处于保护状态({status})：{msg}，跳过本次调度")
         else:
             logger.warning(f"[定时] AI 新闻深度分析任务返回状态: {status}, 消息: {msg}")
+    except AITokenBudgetError as exc:
+        logger.info("[定时] 跳过 AI 新闻深度分析: %s", exc.code)
     except Exception as e:
         logger.error(f"[定时] AI 新闻深度分析执行异常: {e}", exc_info=True)
 
 
 async def _job_dashboard_ai_brief(session_window: str = "pre"):
     """[定时] 交易日按窗口生成首页 30 秒 AI 盘面总结（仅使用公共盘面客观数据）。"""
+    from services.ai_token_budget import AITokenBudgetError
     from stock_ai_system.trading_utils import is_trading_day, shanghai_now
     from services.market_ai_brief_service import market_ai_brief_service
 
@@ -1465,6 +1478,8 @@ async def _job_dashboard_ai_brief(session_window: str = "pre"):
             logger.info(f"[定时] 首页 AI 盘面总结已更新 ({session_window})")
         else:
             logger.warning(f"[定时] 首页 AI 盘面总结未更新 ({session_window}): {res.get('message')}")
+    except AITokenBudgetError as exc:
+        logger.info("[定时] 跳过首页 AI 盘面总结 (%s): %s", session_window, exc.code)
     except Exception as e:
         logger.error(f"[定时] 首页 AI 盘面总结执行异常 ({session_window}): {e}", exc_info=True)
 
@@ -1512,17 +1527,26 @@ def _register_all_jobs():
             misfire_grace_time=300,
         )
 
-    # 首页今日 30 秒 AI 盘面总结（交易日 盘前 09:05 / 午盘 11:35 / 盘后 15:20）
-    for window, hour, minute, label in (
-        ("pre", 9, 5, "首页AI盘面总结(盘前09:05)"),
-        ("midday", 11, 35, "首页AI盘面总结(午盘11:35)"),
-        ("post", 15, 20, "首页AI盘面总结(盘后15:20)"),
-    ):
+    # 首页今日 30 秒 AI 盘面总结（含下方 6 张卡片）：交易日 盘前 09:05 + 盘中每 30 分钟 + 盘后 15:20 自动更新
+    dashboard_ai_brief_points = (
+        ("pre_0905", "pre", 9, 5, "首页AI盘面总结(盘前09:05)"),
+        ("pre_0930", "pre", 9, 30, "首页AI盘面总结(09:30)"),
+        ("pre_1000", "pre", 10, 0, "首页AI盘面总结(10:00)"),
+        ("pre_1030", "pre", 10, 30, "首页AI盘面总结(10:30)"),
+        ("mid_1100", "midday", 11, 0, "首页AI盘面总结(11:00)"),
+        ("mid_1130", "midday", 11, 30, "首页AI盘面总结(11:30)"),
+        ("mid_1330", "midday", 13, 30, "首页AI盘面总结(13:30)"),
+        ("mid_1400", "midday", 14, 0, "首页AI盘面总结(14:00)"),
+        ("post_1430", "post", 14, 30, "首页AI盘面总结(14:30)"),
+        ("post_1500", "post", 15, 0, "首页AI盘面总结(15:00)"),
+        ("post_1520", "post", 15, 20, "首页AI盘面总结(盘后15:20)"),
+    )
+    for tag, window, hour, minute, label in dashboard_ai_brief_points:
         scheduler.add_job(
             _job_dashboard_ai_brief,
             trigger=CronTrigger(day_of_week="mon-fri", hour=hour, minute=minute, timezone="Asia/Shanghai"),
             kwargs={"session_window": window},
-            id=f"job_dashboard_ai_brief_{window}",
+            id=f"job_dashboard_ai_brief_{tag}",
             name=label,
             replace_existing=True,
             max_instances=1,

@@ -1,12 +1,14 @@
 """
 核心龙头API路由
 """
+import logging
 from fastapi import APIRouter, HTTPException, Query, Depends
-from api.dependencies import get_current_user, require_vip
+from api.dependencies import get_current_user, require_vip, resolve_force_refresh
 from typing import Optional
 from models.common import BaseResponse
 from services.core_leader_service import CoreLeaderService
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 core_leader_service = CoreLeaderService()
 
@@ -15,7 +17,7 @@ core_leader_service = CoreLeaderService()
 async def get_core_leader_analysis(
     retry_count: int = Query(3, description="重试次数", ge=1, le=5),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
-    force_refresh: bool = Query(False, description="是否强制刷新数据"),
+    force_refresh: bool = Depends(resolve_force_refresh),
 ):
     """获取核心龙头分析数据"""
     try:
@@ -69,14 +71,15 @@ async def get_core_leader_analysis(
             data=response_data,
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取核心龙头数据失败: {str(e)}")
+    except Exception:
+        logger.exception("获取核心龙头数据失败")
+        raise HTTPException(status_code=500, detail="获取核心龙头数据失败")
 
 @router.get("/history", response_model=BaseResponse, dependencies=[Depends(require_vip(1))])
 async def get_core_leader_history(
     end_date: Optional[str] = Query(None, description="截止日期 (YYYY-MM-DD)"),
     days: int = Query(8, description="天数，默认8天"),
-    force_refresh: bool = Query(False, description="是否强制刷新数据")
+    force_refresh: bool = Depends(resolve_force_refresh),
 ):
     """获取多日历史涨停龙头数据"""
     try:
@@ -86,5 +89,6 @@ async def get_core_leader_history(
             message="获取历史龙头数据成功",
             data=data
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"获取历史龙头数据失败: {str(e)}")
+    except Exception:
+        logger.exception("获取历史龙头数据失败")
+        raise HTTPException(status_code=500, detail="获取历史龙头数据失败")

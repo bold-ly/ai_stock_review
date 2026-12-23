@@ -87,7 +87,7 @@ class CoreLeaderService:
                             from stock_ai_system.trading_utils import is_trading_time
                             if is_trading_time():
                                 leaders_cnt = len(cached.get("leaders") or [])
-                                upd_str = str(cached.get("updateTime") or "").strip()
+                                upd_str = str(cached.get("update_time") or cached.get("updateTime") or "").strip()
                                 age_sec = 9999
                                 if upd_str:
                                     try:
@@ -213,50 +213,77 @@ class CoreLeaderService:
                     code = leader.get("code")
                     net_amount = lhb_net_amounts.get(code)
                     
-                    if net_amount is not None and net_amount != 0:
-                        # 单位是元，转换成易读的 万 或 亿
-                        if abs(net_amount) >= 100000000:
-                            net_str = f"{net_amount / 100000000:.2f}亿"
-                        elif abs(net_amount) >= 10000:
-                            net_str = f"{net_amount / 10000:.0f}万"
+                    if net_amount is not None:
+                        try:
+                            net_num = float(net_amount)
+                        except (TypeError, ValueError):
+                            net_num = 0.0
+                        if net_num != 0:
+                            # 单位是元，转换成易读的 万 或 亿
+                            if abs(net_num) >= 100000000:
+                                net_str = f"{net_num / 100000000:.2f}亿"
+                            elif abs(net_num) >= 10000:
+                                net_str = f"{net_num / 10000:.0f}万"
+                            else:
+                                net_str = f"{net_num:.0f}元"
                         else:
-                            net_str = f"{net_amount:.0f}元"
+                            net_str = "-"
                     else:
                         net_str = "-"
-                        
+
                     # 封单金额处理
                     seal_val = leader.get("seal_amount")
-                    if seal_val:
-                        # 假设原本是纯数字元，或者是带亿结尾的字符串
-                        if isinstance(seal_val, (int, float)):
-                            if seal_val >= 100000000:
-                                seal_str = f"{seal_val / 100000000:.2f}亿"
-                            elif seal_val >= 10000:
-                                seal_str = f"{seal_val / 10000:.0f}万"
+                    if seal_val is not None and seal_val != "":
+                        try:
+                            seal_num = float(seal_val)
+                            if seal_num >= 100000000:
+                                seal_str = f"{seal_num / 100000000:.2f}亿"
+                            elif seal_num >= 10000:
+                                seal_str = f"{seal_num / 10000:.0f}万"
+                            elif seal_num > 0:
+                                seal_str = f"{seal_num:.0f}元"
                             else:
-                                seal_str = str(seal_val)
-                        else:
+                                seal_str = "-"
+                        except (TypeError, ValueError):
                             seal_str = str(seal_val)
                     else:
                         seal_str = "-"
-                    
+
+                    latest_price_val = leader.get("latest_price")
+                    price_str = f"{float(latest_price_val):.2f}" if isinstance(latest_price_val, (int, float)) else ("-" if latest_price_val is None else str(latest_price_val))
+
+                    change_val = leader.get("change_pct")
+                    try:
+                        change_str = f"{float(change_val):+.2f}%" if change_val is not None and change_val != "" else "-"
+                    except (TypeError, ValueError):
+                        change_str = "-"
+
+                    turnover_val = leader.get("turnover_rate")
+                    try:
+                        turnover_str = f"{float(turnover_val):.2f}%" if turnover_val is not None and turnover_val != "" else "-"
+                    except (TypeError, ValueError):
+                        turnover_str = "-"
+
+                    score_val = leader.get("score")
+                    gene_str = str(score_val) if score_val is not None else "-"
+
                     themes = []
                     if leader.get("theme"):
                         themes = leader.get("theme").split("+") if "+" in leader.get("theme") else [leader.get("theme")]
-                        
+
                     col["stocks"].append({
                         "rank": leader.get("rank", idx + 1),
                         "name": leader.get("name"),
                         "code": code,
-                        "limitTime": leader.get("seal_time", ""),
-                        "price": str(leader.get("latest_price", "")),
-                        "change": f"{float(leader.get('change_pct', 0)):+.2f}%",
+                        "limitTime": leader.get("seal_time") or "",
+                        "price": price_str,
+                        "change": change_str,
                         "sealAmount": seal_str,
-                        "turnover": f"{float(leader.get('turnover_rate', 0)):.2f}%",
+                        "turnover": turnover_str,
                         "netAmount": net_str,
-                        "gene": str(leader.get("score", 0)),
+                        "gene": gene_str,
                         "sectors": themes,
-                        "tag": leader.get("title_stats", str(leader.get("board_count", 1)) + "板")
+                        "tag": leader.get("title_stats") or f"{leader.get('board_count') or 1}板"
                     })
                     
             result_list.append(col)

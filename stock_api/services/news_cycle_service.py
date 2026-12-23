@@ -102,7 +102,14 @@ class NewsCycleService:
         current_time = now.time()
         return dt_time(9, 0) <= current_time <= dt_time(15, 30)
 
-    async def _calculate_daily_cycle(self, trade_date: date) -> Dict[str, Any]:
+    async def _calculate_daily_cycle(
+        self,
+        trade_date: date,
+        *,
+        force_refresh: bool = False,
+        persist: Optional[bool] = None,
+        return_meta: bool = False,
+    ) -> Dict[str, Any]:
         """
         核心聚合计算引擎：
         从 hot_tomorrow_news + limit_up_stocks + concept_board_daily 聚合生成题材生命周期
@@ -112,25 +119,37 @@ class NewsCycleService:
         now_ts = datetime.now().timestamp()
         is_intraday = self._is_intraday_trading_hours(trade_date)
 
-        # 1. 检查内存缓存
-        if date_str in self._daily_cache:
+        def _wrap(data: Dict[str, Any], *, persisted: bool = False, reason: str = "cache_hit", effective_date: Optional[str] = None) -> Dict[str, Any]:
+            if not return_meta:
+                return data
+            return {
+                "data": data,
+                "persisted": persisted,
+                "reason": reason,
+                "trade_date": date_str,
+                "effective_date": effective_date or str(data.get("trade_date") or ""),
+                "topic_count": len((data or {}).get("topics") or []),
+            }
+
+        # 1. 检查内存缓存（强制重算时旁路）
+        if not force_refresh and date_str in self._daily_cache:
             cache_entry = self._daily_cache[date_str]
             if now_ts < cache_entry.get("expire_at", 0):
-                return cache_entry["data"]
+                return _wrap(cache_entry["data"], persisted=False, reason="cache_hit")
 
         # 2. 细粒度按日加锁，避免全站不同日期的请求串行阻塞
         async with self._date_locks[date_str]:
-            # 双重检查内存缓存
-            if date_str in self._daily_cache:
+            # 双重检查内存缓存（强制重算时旁路）
+            if not force_refresh and date_str in self._daily_cache:
                 cache_entry = self._daily_cache[date_str]
                 if datetime.now().timestamp() < cache_entry.get("expire_at", 0):
-                    return cache_entry["data"]
+                    return _wrap(cache_entry["data"], persisted=False, reason="cache_hit")
 
             await self._ensure_concepts_loaded()
             db = get_async_db()
 
-            # 3. 历史日期（或盘后收盘后）才尝试从数据库持久化表读取静态快照
-            if not is_intraday:
+            # 3. 历史日期（或盘后收盘后）才尝试从数据库持久化表读取静态快照（强制重算时旁路）
+            if not force_refresh and not is_intraday:
                 saved_json = await db.get_news_cycle_data(trade_date)
                 if saved_json and isinstance(saved_json, dict) and "topics" in saved_json:
                     # 历史数据长缓 1 小时
@@ -138,7 +157,7 @@ class NewsCycleService:
                         "data": saved_json,
                         "expire_at": datetime.now().timestamp() + 3600,
                     }
-                    return saved_json
+                    return _wrap(saved_json, persisted=False, reason="db_hit")
 
             # 4. 从已有数据表提取聚合基石
             async with db.pool.acquire() as conn:
@@ -377,24 +396,59 @@ class NewsCycleService:
             }
 
             # 10. 持久化存储与内存缓存策略
-            # 盘中阶段只写短 TTL (30秒) 内存缓存，不往 MySQL 盖棺定论；收盘后或历史日期才写 MySQL
-            if is_intraday:
+            # 盘中前台读取只写短 TTL (30秒) 内存缓存；定时刷库(persist=True)或盘后/历史日期先成功落库再更新内存缓存
+            # 严格校验有效数据日期与目标日期一致，避免把历史回退数据污染写入目标交易日或覆盖其有效缓存
+            should_persist = (not is_intraday) if persist is None else bool(persist)
+            persisted = False
+            persist_reason = "memory_only"
+            if should_persist:
+                if effective_date_str != date_str:
+                    persist_reason = "date_mismatch"
+                    logger.warning(
+                        f"新闻周期有效数据日期({effective_date_str})与目标交易日({date_str})不一致，跳过写库与缓存覆盖"
+                    )
+                elif not topics_result:
+                    persist_reason = "empty"
+                    logger.warning(f"新闻周期分类结果为空，跳过覆盖持久化 ({date_str})")
+                else:
+                    try:
+                        saved = await db.save_news_cycle_data(trade_date, final_data)
+                    except Exception as e:
+                        logger.warning(f"保存 news_cycle_data 失败: {e}")
+                        saved = False
+                    if saved is True:
+                        persisted = True
+                        persist_reason = "saved"
+                        ttl = 30 if is_intraday else 3600
+                        self._daily_cache[date_str] = {
+                            "data": final_data,
+                            "expire_at": now_ts + ttl,
+                        }
+                    else:
+                        persist_reason = "save_failed"
+                        logger.warning(f"news_cycle_data 落库未成功，保留上次有效缓存 ({date_str})")
+            else:
                 self._daily_cache[date_str] = {
                     "data": final_data,
                     "expire_at": now_ts + 30,  # 盘中 30 秒快速换热
                 }
-            else:
-                try:
-                    await db.save_news_cycle_data(trade_date, final_data)
-                except Exception as e:
-                    logger.warning(f"保存 news_cycle_data 失败: {e}")
 
-                self._daily_cache[date_str] = {
-                    "data": final_data,
-                    "expire_at": now_ts + 3600,  # 盘后 1 小时缓存
-                }
+            return _wrap(
+                final_data,
+                persisted=persisted,
+                reason=persist_reason,
+                effective_date=effective_date_str,
+            )
 
-            return final_data
+    async def refresh_daily_cycle(self, target_date: Optional[date] = None) -> Dict[str, Any]:
+        """定时刷库入口：强制重算指定交易日的新闻周期分类，并返回明确持久化结果。"""
+        if isinstance(target_date, datetime):
+            dt = target_date.date()
+        elif isinstance(target_date, date):
+            dt = target_date
+        else:
+            dt = await self._resolve_trade_date(target_date)
+        return await self._calculate_daily_cycle(dt, force_refresh=True, persist=True, return_meta=True)
 
     async def get_summary(self, trade_date: Optional[str] = None) -> Dict[str, Any]:
         """获取顶部汇总数据"""

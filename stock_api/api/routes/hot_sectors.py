@@ -121,8 +121,8 @@ async def get_sectors_realtime(
         )
         items = result.get("items", [])
 
-        # 当天 DB 无数据时回退到实时 API
-        if not items and query_date == today:
+        # 当天 DB 无数据且未指定只读模式时，回退到实时 API
+        if not from_db and not items and query_date == today:
             from_cache = False
             result = await hot_sectors_service.get_concept_board_realtime(
                 page=1,

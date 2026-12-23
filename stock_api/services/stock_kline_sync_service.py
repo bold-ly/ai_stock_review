@@ -18,8 +18,10 @@ logger = logging.getLogger(__name__)
 DEFAULT_BACKFILL_DAYS = 700
 # 增量同步时向前多取几天，防止漏补
 INCREMENTAL_OVERLAP_DAYS = 5
-# 并发数
-SYNC_CONCURRENCY = 6
+# 并发数（受限以缓解 AkShare 未复用 TCP 会话导致的 Windows 临时端口耗尽 WinError 10048）
+SYNC_CONCURRENCY = 2
+# 单只股票同步间隔（秒）
+SYNC_STOCK_INTERVAL_SECONDS = 0.25
 
 
 class StockKlineSyncService:
@@ -146,7 +148,7 @@ class StockKlineSyncService:
                             f"个股K线同步进度: {idx + 1}/{len(codes)} "
                             f"(成功 {stats['success']}, 空 {stats['empty']}, 失败 {stats['failed']})"
                         )
-                    await asyncio.sleep(0.05)
+                    await asyncio.sleep(SYNC_STOCK_INTERVAL_SECONDS)
 
             await asyncio.gather(*[_worker(i, c) for i, c in enumerate(codes)])
 
