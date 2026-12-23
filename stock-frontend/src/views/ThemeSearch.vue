@@ -108,8 +108,21 @@
               </tr>
               <tr v-for="row in sortedThemeList" :key="row.stockCode" class="data-row">
                 <td class="col-fixed col-time"><span class="time-text">{{ row.lastLimitTime || "—" }}</span></td>
-                <td class="col-fixed col-code"><span class="stock-link code-text" title="点击查看个股完整指标与K线" @click="openStockDiag(row)">{{ row.stockCode }}</span></td>
-                <td class="col-fixed col-name"><span class="stock-link" title="点击查看个股完整指标与K线" @click="openStockDiag(row)">{{ row.stockName }}</span></td>
+                <td class="col-fixed col-code"><span class="stock-link code-text tabular" title="点击查看个股完整指标与K线" @click="openStockDiag(row)">{{ row.stockCode }}</span></td>
+                <td class="col-fixed col-name">
+                  <div class="wb-stock-cell">
+                    <span class="stock-link" title="点击查看个股完整指标与K线" @click="openStockDiag(row)">{{ row.stockName }}</span>
+                    <button
+                      type="button"
+                      class="wb-star-inline"
+                      :class="{ starred: watchlistStore.has(row.stockCode) }"
+                      :title="watchlistStore.has(row.stockCode) ? '移出自选' : '加入自选'"
+                      @click.stop="toggleStockWatchlist(row)"
+                    >
+                      {{ watchlistStore.has(row.stockCode) ? '★' : '☆' }}
+                    </button>
+                  </div>
+                </td>
                 
                 <td class="col-scroll col-num">{{ row.latestPrice ? Number(row.latestPrice).toFixed(2) : '—' }}</td>
                 <td class="col-scroll col-num">
@@ -164,23 +177,17 @@
       v-model:visible="kplDialogVisible"
       :keyword="currentKplKeyword"
     />
-
-    <!-- 个股诊断抽屉 -->
-    <StockDiagnosisDrawer
-      v-model="diagVisible"
-      :stockCode="diagStock.code"
-      :stockName="diagStock.name"
-    />
-
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, inject } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { Search, Sort, Warning, Document } from '@element-plus/icons-vue'
 import KplThemeDialog from '@/components/theme/KplThemeDialog.vue'
-import StockDiagnosisDrawer from '@/components/StockDiagnosisDrawer.vue'
 import { searchThemeStocks, getConceptSuggest } from '@/api/themeSearch'
+import { useWatchlistStore } from '@/stores/watchlist'
 
 // 东方财富概念板相关
 const kplKeyword = ref('')
@@ -218,13 +225,18 @@ const handleKplSearch = () => {
   kplDialogVisible.value = true
 }
 
-// 个股诊断抽屉
-const diagVisible = ref(false)
-const diagStock = ref({ code: '', name: '' })
+const openStockDiagnosis = inject('openStockDiagnosis', null)
+const watchlistStore = useWatchlistStore()
 const openStockDiag = (row) => {
+  if (!row?.stockCode || !openStockDiagnosis) return
+  openStockDiagnosis(row.stockCode, row.stockName || '', sortedThemeList.value)
+}
+const toggleStockWatchlist = async (row) => {
   if (!row?.stockCode) return
-  diagStock.value = { code: row.stockCode, name: row.stockName || '' }
-  diagVisible.value = true
+  const res = await watchlistStore.toggle(row.stockCode, row.stockName || '')
+  if (res.success) {
+    ElMessage.success(res.inWatchlist ? '已加入自选' : '已移出自选')
+  }
 }
 
 // 题材搜索相关
@@ -334,12 +346,27 @@ const fetchThemeData = async () => {
   }
 }
 
+const route = useRoute()
+
 const handleThemeSearch = () => {
   if (!themeKeyword.value.trim()) return
   activeKeyword = themeKeyword.value.trim()
   currentPage.value = 1
   fetchThemeData()
 }
+
+watch(
+  () => route.query.keyword,
+  (kw) => {
+    const clean = typeof kw === 'string' ? kw.trim() : ''
+    if (!clean) return
+    if (clean !== activeKeyword || !hasSearchedTheme.value) {
+      themeKeyword.value = clean
+      handleThemeSearch()
+    }
+  },
+  { immediate: true }
+)
 
 let lastPageSize = pageSize.value
 const handleSizeChange = (val) => {
@@ -359,32 +386,30 @@ const handleCurrentChange = (val) => {
 <style scoped>
 .theme-search-page {
   flex-shrink: 0;
-  min-height: calc(100vh - 64px);
-  padding: 24px;
-  padding-bottom: 32px;
+  min-height: calc(100vh - 90px);
+  padding: 16px;
+  padding-bottom: 24px;
   background: var(--page-bg-color);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   font-family: var(--font-family-sans);
   box-sizing: border-box;
 }
 
 .theme-search-page.is-split {
-  height: calc(100vh - 64px);
-  min-height: 540px;
+  height: calc(100vh - 90px);
+  min-height: 520px;
 }
 
 .search-module {
   flex-shrink: 0;
-  border: 3px solid var(--dash-grid-border-accent);
+  border: 1px solid var(--dash-panel-border-color);
   border-radius: 8px;
   overflow: hidden;
   background: var(--card-bg-color);
-  box-shadow:
-    0 0 0 1px rgba(59, 113, 255, 0.12),
-    0 2px 14px rgba(59, 113, 255, 0.1);
-  padding: 32px 40px;
+  box-shadow: var(--dash-panel-shadow);
+  padding: 22px 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -528,12 +553,11 @@ const handleCurrentChange = (val) => {
 }
 
 .result-table th {
-  background-color: var(--dash-box-bg);
+  background-color: var(--dash-table-sticky-bg, var(--dash-box-bg));
   color: var(--text-color-primary);
   font-weight: 700;
   font-size: var(--dash-content);
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  border-bottom: 1px solid var(--dash-grid-divider);
 }
 
 .result-table tbody tr:hover {
@@ -550,12 +574,17 @@ const handleCurrentChange = (val) => {
 
 .col-fixed {
   position: sticky;
-  background-color: var(--card-bg-color);
+  background-color: var(--dash-table-sticky-cell-bg, var(--card-bg-color));
   z-index: 1;
 }
 
+.result-table thead th.col-fixed {
+  background-color: var(--dash-table-sticky-bg, var(--dash-box-bg));
+  z-index: 3;
+}
+
 .result-table tbody tr:hover td.col-fixed {
-  background-color: var(--dash-box-hover);
+  background-color: var(--dash-table-sticky-hover-bg, var(--dash-box-hover));
 }
 
 .result-table th.col-fixed {

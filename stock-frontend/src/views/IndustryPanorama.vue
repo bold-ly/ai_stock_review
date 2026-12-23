@@ -251,7 +251,7 @@
             <div>
               <div class="panel-title">关联上市公司与估值涨幅明细（{{ sortedStocks.length }} 只）</div>
               <div class="panel-sub">
-                展示 PE(TTM) / PB(MRQ) / 流通市值(亿) / 近一周% / 近一月% / 所属细分与主力净流入（点击代码或名称打开个股诊断）
+                展示 PE(TTM) / PB(MRQ) / 流通市值(亿) / 近一周% / 近一月% / 所属细分与主力净流入（点击代码或名称打开个股详情）
               </div>
             </div>
           </div>
@@ -276,10 +276,21 @@
               <tbody>
                 <tr v-for="stk in sortedStocks" :key="stk.code">
                   <td class="left">
-                    <button class="stock-link-btn" @click="openStockDiag(stk)">
-                      {{ stk.name }}
-                      <span class="stk-code">{{ stk.code }}</span>
-                    </button>
+                    <div class="wb-stock-cell">
+                      <button class="stock-link-btn" @click="openStockDiag(stk)">
+                        {{ stk.name }}
+                        <span class="stk-code tabular">{{ stk.code }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="wb-star-inline"
+                        :class="{ starred: watchlistStore.has(stk.code) }"
+                        :title="watchlistStore.has(stk.code) ? '移出自选' : '加入自选'"
+                        @click.stop="toggleStockWatchlist(stk)"
+                      >
+                        {{ watchlistStore.has(stk.code) ? '★' : '☆' }}
+                      </button>
+                    </div>
                   </td>
                   <td class="left">{{ stk.sub }}</td>
                   <td>{{ stk.price.toFixed(2) }}</td>
@@ -305,24 +316,18 @@
         </div>
       </div>
     </section>
-
-    <!-- 系统已有个股诊断抽屉联动 -->
-    <StockDiagnosisDrawer
-      v-model="diagVisible"
-      :stockCode="diagStock.code"
-      :stockName="diagStock.name"
-    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, inject, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import StockDiagnosisDrawer from '@/components/StockDiagnosisDrawer.vue'
 import { getIndustryPanoramaOverview, getIndustryPanoramaDetail } from '@/api/industryPanorama'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { useWatchlistStore } from '@/stores/watchlist'
+import { getTrendColors } from '@/utils/chartTheme'
 
 const STOCK_NUMERIC_COLS = [
   { key: 'price', label: '现价' },
@@ -353,8 +358,8 @@ const activeSubSector = ref('全部')
 const sortKey = ref('pct')
 const sortAsc = ref(false)
 
-const diagVisible = ref(false)
-const diagStock = ref({ code: '', name: '' })
+const openStockDiagnosis = inject('openStockDiagnosis', null)
+const watchlistStore = useWatchlistStore()
 const klinePeriod = ref('day')
 const klinePeriodOptions = [
   { value: 'day', label: '日线' },
@@ -427,8 +432,15 @@ function toggleSort(key) {
 }
 
 function openStockDiag(stk) {
-  diagStock.value = { code: stk.code, name: stk.name }
-  diagVisible.value = true
+  openStockDiagnosis?.(stk.code, stk.name, sortedStocks.value)
+}
+
+async function toggleStockWatchlist(stk) {
+  if (!stk?.code) return
+  const res = await watchlistStore.toggle(stk.code, stk.name || '')
+  if (res.success) {
+    ElMessage.success(res.inWatchlist ? '已加入自选' : '已移出自选')
+  }
 }
 
 async function selectSector(sectorId) {
@@ -464,12 +476,13 @@ function renderChart() {
     chartInstance = echarts.init(chartRef.value)
   }
 
+  const trend = getTrendColors()
   const dates = bars.map(b => b.date)
   const ohlc = bars.map(b => [b.open, b.close, b.low, b.high])
   const volumes = bars.map(b => ({
     value: b.amountYi ?? b.volumeWan ?? 0,
     itemStyle: {
-      color: b.close >= b.open ? '#f43f5e' : '#10b981'
+      color: b.close >= b.open ? trend.rise : trend.fall
     }
   }))
 
@@ -570,10 +583,10 @@ function renderChart() {
           type: 'candlestick',
           data: ohlc,
           itemStyle: {
-            color: '#f43f5e',
-            color0: '#10b981',
-            borderColor: '#f43f5e',
-            borderColor0: '#10b981'
+            color: trend.rise,
+            color0: trend.fall,
+            borderColor: trend.rise,
+            borderColor0: trend.fall
           }
         },
         {

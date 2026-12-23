@@ -43,6 +43,12 @@ async def _reserve_eight_dimensions(request: Request, code: str, pool: str = "ho
         yield
 
 
+async def _reserve_ai_brief(request: Request, code: str, pool: str = "hold"):
+    key = ("ai_brief", code.strip(), _normalize_pool(pool))
+    async with _reserve_diagnosis(key, True):
+        yield
+
+
 @router.get("/{code}/diagnosis", response_model=BaseResponse)
 async def get_stock_diagnosis(
     code: str,
@@ -101,9 +107,9 @@ async def stream_stock_ai_diagnosis(
 @router.get("/{code}/facts", response_model=BaseResponse)
 async def get_stock_kline_facts(
     code: str,
-    period: str = Query("day", description="周期: day | week | month"),
+    period: str = Query("day", description="周期: intraday | day | week | month"),
 ):
-    """获取个股走势事实（K线+均线+MACD+KDJ+筹码估算，不含买卖点）"""
+    """获取个股走势事实（分时或K线+均线+MACD+KDJ+筹码估算，不含买卖点）"""
     data = await stock_workbench_service.get_kline_facts(code, period=period)
     if not data:
         raise HTTPException(status_code=400, detail="无效的股票代码或暂无行情数据")
@@ -161,6 +167,34 @@ async def stream_stock_ai_diagnosis_v2(
         return StreamingResponse(_degraded_once(), media_type="text/event-stream")
     return StreamingResponse(
         stock_workbench_service.stream_8dim_diagnosis_events(ctx),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/{code}/ai-brief/stream", dependencies=[Depends(_reserve_ai_brief)])
+@limiter.limit("12/minute")
+async def stream_stock_ai_brief(
+    request: Request,
+    code: str,
+    pool: str = Query("hold", description="所属分组: hold | chance"),
+    current_user: dict = Depends(get_current_user),
+):
+    """自选股轻量 AI 速读（SSE 4 步流式输出：定位 / 动因与资金 / 核心看点 / 风险证伪线）"""
+    ctx = await stock_workbench_service._prepare_brief_context(current_user, code, pool=pool)
+    if not ctx["success"]:
+        if ctx.get("status_code", 200) != 200:
+            raise HTTPException(status_code=ctx["status_code"], detail=ctx["message"])
+        async def _degraded_once():
+            import json as _json
+            yield f"data: {_json.dumps({'type': 'error', 'message': ctx['message']}, ensure_ascii=False)}\n\n"
+        return StreamingResponse(_degraded_once(), media_type="text/event-stream")
+    return StreamingResponse(
+        stock_workbench_service.stream_ai_brief_events(ctx),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

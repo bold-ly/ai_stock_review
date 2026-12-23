@@ -3,6 +3,7 @@
 """
 import asyncio
 import logging
+import math
 import os
 import re
 import sys
@@ -29,12 +30,159 @@ logger = logging.getLogger(__name__)
 _diagnosis_cache = MemoryTTLCache(max_entries=512)
 _diagnosis_singleflight = SingleflightGroup()
 SH_TZ = ZoneInfo("Asia/Shanghai")
+EM_UT = "fa5fd1943c7b386f172d6893dbfba10b"
+EM_DAYKLINE_UT = "b2884a393a59ad64002292a3e90d46a5"
+EM_ULIST_URLS = (
+    "https://push2.eastmoney.com/webguest/api/qt/ulist.np/get",
+    "https://push2delay.eastmoney.com/api/qt/ulist.np/get",
+)
+EM_DAYKLINE_URL = "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get"
+_EM_FLOW_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0"
+    ),
+    "Referer": "https://data.eastmoney.com/zjlx/detail.html",
+    "Connection": "close",
+}
 
 FREE_WATCHLIST_LIMIT = 15
 POOL_CAPS = {
     "hold": 20,
     "chance": 10,
 }
+def _opt_finite_float(val: Any) -> Optional[float]:
+    if val is None or val == "-" or val == "":
+        return None
+    try:
+        num = float(val)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def _has_detailed_fund_flow(ff: Optional[Dict[str, Any]]) -> bool:
+    """判断资金流字典是否包含主力净占比或超大/大/中/小单分档明细"""
+    if not isinstance(ff, dict) or not ff:
+        return False
+    return any(
+        ff.get(k) is not None
+        for k in ("superNet", "bigNet", "midNet", "smallNet", "mainNetRatio")
+    )
+
+
+def _parse_em_ulist_fund_flow_row(item: Dict[str, Any]) -> Optional[tuple[str, Dict[str, Any]]]:
+    code = str(item.get("f12") or "").strip()
+    if not code:
+        return None
+    return code, {
+        "nowVolume": _opt_finite_float(item.get("f30")) or 0.0,
+        "mainNetInflow": _opt_finite_float(item.get("f62")),
+        "mainNetRatio": _opt_finite_float(item.get("f184")),
+        "superInflow": _opt_finite_float(item.get("f64")),
+        "superOutflow": _opt_finite_float(item.get("f65")),
+        "superNet": _opt_finite_float(item.get("f66")),
+        "superRatio": _opt_finite_float(item.get("f69")),
+        "bigInflow": _opt_finite_float(item.get("f70")),
+        "bigOutflow": _opt_finite_float(item.get("f71")),
+        "bigNet": _opt_finite_float(item.get("f72")),
+        "bigRatio": _opt_finite_float(item.get("f75")),
+        "midInflow": _opt_finite_float(item.get("f76")),
+        "midOutflow": _opt_finite_float(item.get("f77")),
+        "midNet": _opt_finite_float(item.get("f78")),
+        "midRatio": _opt_finite_float(item.get("f81")),
+        "smallInflow": _opt_finite_float(item.get("f82")),
+        "smallOutflow": _opt_finite_float(item.get("f83")),
+        "smallNet": _opt_finite_float(item.get("f84")),
+        "smallRatio": _opt_finite_float(item.get("f87")),
+        "source": "eastmoney",
+    }
+
+
+def _parse_daykline_fund_flow(klines: Any) -> Dict[str, Any]:
+    """解析东财 fflow/daykline/get 末条记录的完整 5 档净额与净占比"""
+    if not isinstance(klines, list) or not klines:
+        return {}
+    parts = str(klines[-1] or "").split(",")
+    if len(parts) < 2:
+        return {}
+    idx_fields = (
+        (1, "mainNetInflow"),
+        (2, "smallNet"),
+        (3, "midNet"),
+        (4, "bigNet"),
+        (5, "superNet"),
+        (6, "mainNetRatio"),
+        (7, "smallRatio"),
+        (8, "midRatio"),
+        (9, "bigRatio"),
+        (10, "superRatio"),
+    )
+    parsed: Dict[str, Any] = {}
+    for pos, field_name in idx_fields:
+        if pos < len(parts):
+            val = _opt_finite_float(parts[pos])
+            if val is not None:
+                parsed[field_name] = val
+    if not parsed:
+        return {}
+    parsed["nowVolume"] = 0.0
+    parsed["source"] = "eastmoney_daykline"
+    return parsed
+
+
+def _parse_sina_fund_flow(payload: Any) -> Dict[str, Any]:
+    """解析新浪 MoneyFlow.ssi_ssfx_flzjtj 完整 4 档（超大/大/中/小单）及主力汇总"""
+    d = payload[0] if isinstance(payload, list) and payload else (payload if isinstance(payload, dict) else None)
+    if not isinstance(d, dict) or not d:
+        return {}
+
+    tier_defs = (
+        ("r0", "super"),
+        ("r1", "big"),
+        ("r2", "mid"),
+        ("r3", "small"),
+    )
+    tier_nets: Dict[str, Optional[float]] = {}
+    parsed: Dict[str, Any] = {"nowVolume": 0.0, "source": "sina"}
+    total_amt = 0.0
+    has_total_amt = False
+
+    for sina_key, prefix in tier_defs:
+        in_val = _opt_finite_float(d.get(f"{sina_key}_in"))
+        out_val = _opt_finite_float(d.get(f"{sina_key}_out"))
+        turnover_val = _opt_finite_float(d.get(sina_key))
+        if turnover_val is not None:
+            total_amt += turnover_val
+            has_total_amt = True
+        if in_val is not None and out_val is not None:
+            net_val = in_val - out_val
+            tier_nets[prefix] = net_val
+            parsed[f"{prefix}Inflow"] = round(in_val, 2)
+            parsed[f"{prefix}Outflow"] = round(out_val, 2)
+            parsed[f"{prefix}Net"] = round(net_val, 2)
+        else:
+            tier_nets[prefix] = None
+
+    if tier_nets.get("super") is None and tier_nets.get("big") is None:
+        return {}
+
+    main_net = (tier_nets.get("super") or 0.0) + (tier_nets.get("big") or 0.0)
+    parsed["mainNetInflow"] = round(main_net, 2)
+    if has_total_amt and total_amt > 0:
+        parsed["mainNetRatio"] = round((main_net / total_amt) * 100, 2)
+        for _, prefix in tier_defs:
+            net_val = tier_nets.get(prefix)
+            if net_val is not None:
+                parsed[f"{prefix}Ratio"] = round((net_val / total_amt) * 100, 2)
+    else:
+        parsed["mainNetRatio"] = 0.0
+        for _, prefix in tier_defs:
+            if tier_nets.get(prefix) is not None:
+                parsed[f"{prefix}Ratio"] = 0.0
+    return parsed
+
+
 def _is_valid_stock_code(code: str) -> bool:
     return bool(re.fullmatch(r"\d{6}", str(code or "").strip()))
 
@@ -398,125 +546,109 @@ class WatchlistService:
                     break
         return matched
 
+    async def _fetch_daykline_single_fund_flow(
+        self, client: httpx.AsyncClient, secid: str
+    ) -> Dict[str, Any]:
+        """单股快速请求东财 fflow/daykline/get（1.8s 超时，解析完整 5 档净额与净占比）"""
+        try:
+            resp = await client.get(
+                EM_DAYKLINE_URL,
+                params={
+                    "lmt": 1,
+                    "klt": 101,
+                    "secid": secid,
+                    "fields1": "f1,f2,f3,f7",
+                    "fields2": "f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61",
+                    "ut": EM_DAYKLINE_UT,
+                },
+                headers=_EM_FLOW_HEADERS,
+                timeout=1.8,
+            )
+            resp.raise_for_status()
+            klines = ((resp.json() or {}).get("data") or {}).get("klines") or []
+            return _parse_daykline_fund_flow(klines)
+        except Exception as e:
+            logger.debug(f"拉取东财 daykline 分档资金流失败({secid}): {e}")
+            return {}
+
     async def _fetch_em_now_volumes(
         self, client: httpx.AsyncClient, secids: str
     ) -> Dict[str, Dict[str, Any]]:
-        """并发拉取东财现量（f30）及分档资金流向（主力/超大/大/中/小单），带多域名重试"""
-        if not secids:
+        """并发拉取东财现量（f30）及分档资金流向：webguest/ulist.np/get -> daykline/新浪双兜底"""
+        secid_list = [s.strip() for s in str(secids or "").split(",") if s.strip()]
+        if not secid_list:
             return {}
-        urls = (
-            "https://91.push2.eastmoney.com/api/qt/ulist.np/get",
-            "https://push2delay.eastmoney.com/api/qt/ulist.np/get",
-            "https://push2.eastmoney.com/api/qt/ulist.np/get",
-            "http://push2.eastmoney.com/api/qt/ulist.np/get",
-        )
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Referer": "https://quote.eastmoney.com/",
-            "Connection": "close",
-        }
+
         fields = "f12,f30,f62,f184,f64,f65,f66,f69,f70,f71,f72,f75,f76,f77,f78,f81,f82,f83,f84,f87"
+        em_map: Dict[str, Dict[str, Any]] = {}
+        chunks = [secid_list[i:i + 20] for i in range(0, len(secid_list), 20)]
+        chunk_sem = asyncio.Semaphore(2)
 
-        def _num(item: dict, key: str) -> Optional[float]:
-            val = item.get(key)
-            if val is None or val == "-":
-                return None
-            try:
-                return float(val)
-            except Exception:
-                return None
-
-        for idx, url in enumerate(urls):
-            try:
-                if idx > 0:
-                    await asyncio.sleep(0.25)
-                resp = await client.get(
-                    url,
-                    params={"fltt": 2, "secids": secids, "fields": fields},
-                    headers=headers,
-                    timeout=5.0,
-                )
-                resp.raise_for_status()
-                diff = (resp.json().get("data") or {}).get("diff") or []
-                em_map: Dict[str, Dict[str, Any]] = {}
-                for item in diff:
-                    c = str(item.get("f12") or "").strip()
-                    if not c:
-                        continue
-                    em_map[c] = {
-                        "nowVolume": _num(item, "f30") or 0.0,
-                        "mainNetInflow": _num(item, "f62"),
-                        "mainNetRatio": _num(item, "f184"),
-                        "superInflow": _num(item, "f64"),
-                        "superOutflow": _num(item, "f65"),
-                        "superNet": _num(item, "f66"),
-                        "superRatio": _num(item, "f69"),
-                        "bigInflow": _num(item, "f70"),
-                        "bigOutflow": _num(item, "f71"),
-                        "bigNet": _num(item, "f72"),
-                        "bigRatio": _num(item, "f75"),
-                        "midInflow": _num(item, "f76"),
-                        "midOutflow": _num(item, "f77"),
-                        "midNet": _num(item, "f78"),
-                        "midRatio": _num(item, "f81"),
-                        "smallInflow": _num(item, "f82"),
-                        "smallOutflow": _num(item, "f83"),
-                        "smallNet": _num(item, "f84"),
-                        "smallRatio": _num(item, "f87"),
-                    }
-                if em_map:
-                    return em_map
-            except Exception as e:
-                logger.debug(f"拉取东财现量/资金流第 {idx + 1} 次失败({url}): {e}")
-
-        # 兜底：当批量 ulist.np/get 全部断连时，对小批量（<=5 只）复用 eastmoney_api._api_get 请求 fflow/daykline/get
-        secid_list = [s.strip() for s in secids.split(",") if s.strip()]
-        if 0 < len(secid_list) <= 5:
-            from stock_ai_system.eastmoney_api import _api_get
-
-            async def _fetch_single_flow(sid: str):
-                try:
-                    data = await asyncio.wait_for(
-                        _api_get(
-                            "https://push2his.eastmoney.com/api/qt/stock/fflow/daykline/get",
-                            {
-                                "lmt": 1,
-                                "klt": 101,
-                                "secid": sid,
-                                "fields1": "f1,f2,f3,f7",
-                                "fields2": "f51,f52,f53,f54,f55,f56,f57",
+        async def _fetch_ulist_chunk(chunk: List[str]) -> Dict[str, Dict[str, Any]]:
+            chunk_str = ",".join(chunk)
+            async with chunk_sem:
+                for idx, url in enumerate(EM_ULIST_URLS):
+                    try:
+                        resp = await client.get(
+                            url,
+                            params={
+                                "fltt": 2,
+                                "invt": 2,
+                                "secids": chunk_str,
+                                "fields": fields,
+                                "ut": EM_UT,
                             },
-                            timeout=5.0,
-                        ),
-                        timeout=7.0,
-                    )
-                    d = (data or {}).get("data") or {}
-                    code = str(d.get("code") or "").strip()
-                    klines = d.get("klines") or []
-                    if not code or not klines:
-                        return None
-                    parts = str(klines[-1]).split(",")
-                    if len(parts) < 7:
-                        return None
-                    main_net = float(parts[1])
-                    main_ratio = float(parts[6])
-                    return code, {
-                        "nowVolume": 0.0,
-                        "mainNetInflow": main_net,
-                        "mainNetRatio": main_ratio,
-                    }
-                except Exception:
-                    return None
+                            headers=_EM_FLOW_HEADERS,
+                            timeout=1.8,
+                        )
+                        resp.raise_for_status()
+                        diff = (resp.json().get("data") or {}).get("diff") or []
+                        parsed: Dict[str, Dict[str, Any]] = {}
+                        for item in diff:
+                            row = _parse_em_ulist_fund_flow_row(item)
+                            if row:
+                                parsed[row[0]] = row[1]
+                        if parsed:
+                            return parsed
+                    except Exception as e:
+                        logger.debug(f"拉取东财现量/资金流节点 {idx + 1} 失败({url}): {e}")
+                return {}
 
-            fallback_rows = await asyncio.gather(*[_fetch_single_flow(s) for s in secid_list], return_exceptions=True)
-            fallback_map = {
-                res[0]: res[1]
-                for res in fallback_rows
-                if isinstance(res, tuple) and res[0]
-            }
-            if fallback_map:
-                return fallback_map
-        return {}
+        chunk_results = await asyncio.gather(
+            *[_fetch_ulist_chunk(c) for c in chunks],
+            return_exceptions=True,
+        )
+        for chunk_res in chunk_results:
+            if isinstance(chunk_res, dict):
+                em_map.update(chunk_res)
+
+        missing_secids = [s for s in secid_list if s.split(".")[-1] not in em_map]
+        if not missing_secids:
+            return em_map
+
+        fallback_sem = asyncio.Semaphore(6)
+
+        async def _fetch_fallback_one(sid: str) -> tuple[str, Dict[str, Any]]:
+            code = sid.split(".")[-1]
+            async with fallback_sem:
+                flow = await self._fetch_daykline_single_fund_flow(client, sid)
+                if not _has_detailed_fund_flow(flow):
+                    sina_flow = await self._fetch_sina_single_fund_flow(client, code)
+                    if sina_flow:
+                        flow = sina_flow
+                return code, flow
+
+        fallback_results = await asyncio.gather(
+            *[_fetch_fallback_one(sid) for sid in missing_secids],
+            return_exceptions=True,
+        )
+        for res in fallback_results:
+            if isinstance(res, Exception):
+                continue
+            code, flow = res
+            if flow:
+                em_map[code] = flow
+        return em_map
 
     async def _fetch_tencent_batch_quotes(
         self, codes: List[str], include_fund_flow: bool = True
@@ -534,7 +666,7 @@ class WatchlistService:
         secids = ",".join(_to_em_secid(c) for c in clean_codes)
         result: Dict[str, Dict[str, Any]] = {}
         try:
-            async with httpx.AsyncClient(timeout=8.0, trust_env=include_fund_flow) as client:
+            async with httpx.AsyncClient(timeout=8.0, trust_env=False) as client:
                 if include_fund_flow:
                     tx_res, em_res = await asyncio.gather(
                         client.get(f"https://qt.gtimg.cn/q={symbols}"),
@@ -574,10 +706,10 @@ class WatchlistService:
                         except Exception:
                             now_vol = 0.0
                     em_extra = em_extra_map.get(code)
-                    if em_extra:
-                        dashboard_cache.set(f"tx_ff_last_{code}", em_extra, ttl_seconds=60)
-                    else:
-                        em_extra = dashboard_cache.get(f"tx_ff_last_{code}") or {}
+                    if em_extra and _has_detailed_fund_flow(em_extra):
+                        dashboard_cache.set(f"tx_ff_full_last_{code}", em_extra, ttl_seconds=60)
+                    elif not em_extra:
+                        em_extra = dashboard_cache.get(f"tx_ff_full_last_{code}") or {}
                     if not now_vol:
                         now_vol = float(em_extra.get("nowVolume") or 0)
                     result[code] = {
@@ -651,10 +783,11 @@ class WatchlistService:
             return_exceptions=True,
         )
 
-        # 若全市场快照缺少某只股票的主力净流入，用东财个股资金流向接口兜底
+        # 若行情批量接口与全市场快照均缺少主力净流入，才走东财个股日线接口兜底
         missing_ff_codes = [
             c for c in codes
-            if not snapshot.get(c) or snapshot[c].get("netMoneyFlow") is None
+            if (tx_quotes.get(c) or {}).get("fundFlow", {}).get("mainNetInflow") is None
+            and (not snapshot.get(c) or snapshot[c].get("netMoneyFlow") is None)
         ]
         fallback_ff = await self._fetch_fund_flow_fallback(missing_ff_codes) if missing_ff_codes else {}
 
@@ -930,6 +1063,74 @@ class WatchlistService:
             return {"success": False, "status_code": 404, "message": "自选股不存在或无权限修改"}
         return {"success": True, "message": "分组已更新"}
 
+    async def batch_remove_watchlist(self, user_id: int, codes: List[str]) -> Dict[str, Any]:
+        """批量移出当前用户的自选股（严格校验 user_id 与代码合法性）"""
+        clean_codes: List[str] = []
+        seen = set()
+        for raw in codes or []:
+            c = str(raw or "").strip()
+            if _is_valid_stock_code(c) and c not in seen:
+                seen.add(c)
+                clean_codes.append(c)
+        if not clean_codes:
+            return {"success": False, "status_code": 400, "message": "请选择至少 1 只有效股票"}
+        affected = await self.db.batch_remove_user_watchlist(user_id, clean_codes)
+        if affected <= 0:
+            return {"success": False, "status_code": 404, "message": "未找到可移出的自选股"}
+        return {
+            "success": True,
+            "message": f"已移出 {affected} 只自选股",
+            "data": {"removed": affected, "codes": clean_codes},
+        }
+
+    async def batch_update_group(
+        self, user_id: int, codes: List[str], group_name: str
+    ) -> Dict[str, Any]:
+        """批量修改当前用户自选股分组（含持仓 20 / 机会池 10 上限校验）"""
+        clean_codes: List[str] = []
+        seen = set()
+        for raw in codes or []:
+            c = str(raw or "").strip()
+            if _is_valid_stock_code(c) and c not in seen:
+                seen.add(c)
+                clean_codes.append(c)
+        clean_group = str(group_name or "").strip()
+        if not clean_codes or not clean_group:
+            return {"success": False, "status_code": 400, "message": "参数不正确"}
+
+        existing = await self.db.get_user_watchlist(user_id)
+        existing_set = {r["code"] for r in existing}
+        owned_codes = [c for c in clean_codes if c in existing_set]
+        if not owned_codes:
+            return {"success": False, "status_code": 404, "message": "自选股不存在或无权限修改"}
+
+        if clean_group.lower() in ("hold", "chance", "持仓", "机会池"):
+            target_pool = _normalize_pool(clean_group)
+            cap = POOL_CAPS[target_pool]
+            pool_label = "持仓" if target_pool == "hold" else "机会池"
+            owned_set = set(owned_codes)
+            existing_target = sum(
+                1 for r in existing
+                if r["code"] not in owned_set and _normalize_pool(r.get("groupName")) == target_pool
+            )
+            if existing_target + len(owned_codes) > cap:
+                avail = max(0, cap - existing_target)
+                return {
+                    "success": False,
+                    "status_code": 400,
+                    "message": f"超过{pool_label}上限：现有 {existing_target} 个，最多 {cap} 个，本次最多可转入 {avail} 个",
+                }
+            clean_group = target_pool
+
+        affected = await self.db.batch_update_user_watchlist_group(user_id, owned_codes, clean_group)
+        if affected <= 0:
+            return {"success": False, "status_code": 404, "message": "自选股不存在或无权限修改"}
+        return {
+            "success": True,
+            "message": f"已调整 {affected} 只自选股分组",
+            "data": {"updated": affected, "groupName": clean_group, "codes": owned_codes},
+        }
+
     # ── 个股四段式诊断与 AI 体检 ───────────────────────────
 
     async def _get_intraday_anomaly_summary(self, code: str) -> Dict[str, Any]:
@@ -1014,7 +1215,7 @@ class WatchlistService:
     async def _fetch_sina_single_fund_flow(
         self, client: httpx.AsyncClient, code: str
     ) -> Dict[str, Any]:
-        """新浪财经实时个股分档资金流（东财断连时的毫秒级兜底）"""
+        """新浪财经实时个股分档资金流（东财断连时的毫秒级全 4 档兜底）"""
         symbol = _to_tx_symbol(code)
         try:
             resp = await client.get(
@@ -1024,20 +1225,7 @@ class WatchlistService:
                 timeout=3.0,
             )
             resp.raise_for_status()
-            d = resp.json() or {}
-            if not isinstance(d, dict) or not d:
-                return {}
-            r0_net = float(d.get("r0_in") or 0) - float(d.get("r0_out") or 0)
-            r1_net = float(d.get("r1_in") or 0) - float(d.get("r1_out") or 0)
-            main_net = r0_net + r1_net
-            total_amt = sum(float(d.get(k) or 0) for k in ("r0", "r1", "r2", "r3"))
-            main_ratio = round((main_net / total_amt) * 100, 2) if total_amt > 0 else 0.0
-            return {
-                "nowVolume": 0.0,
-                "mainNetInflow": round(main_net, 2),
-                "mainNetRatio": main_ratio,
-                "source": "sina",
-            }
+            return _parse_sina_fund_flow(resp.json())
         except Exception as e:
             logger.debug(f"拉取新浪实时资金流失败({code}): {e}")
             return {}
@@ -1060,22 +1248,15 @@ class WatchlistService:
                 # 1. 快速尝试东财 webguest 主节点（1.8s 超时，不阻塞等待多节点重试）
                 try:
                     resp = await client.get(
-                        "https://push2.eastmoney.com/webguest/api/qt/ulist.np/get",
+                        EM_ULIST_URLS[0],
                         params={
                             "fltt": 2,
                             "invt": 2,
                             "secids": secid,
                             "fields": "f12,f62,f184",
-                            "ut": "fa5fd1943c7b386f172d6893dbfba10b",
+                            "ut": EM_UT,
                         },
-                        headers={
-                            "User-Agent": (
-                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0"
-                            ),
-                            "Referer": "https://data.eastmoney.com/zjlx/detail.html",
-                            "Connection": "close",
-                        },
+                        headers=_EM_FLOW_HEADERS,
                         timeout=1.8,
                     )
                     resp.raise_for_status()

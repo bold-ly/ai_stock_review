@@ -467,7 +467,7 @@
               size="small"
               @click="triggerStockDiagnosis(detail.data.code, detail.data.name)"
             >
-              打开个股实时诊断
+              打开个股详情
             </el-button>
           </div>
         </template>

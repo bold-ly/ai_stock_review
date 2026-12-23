@@ -242,7 +242,7 @@
                   size="small"
                   @click.stop="triggerDiagnosis(row)"
                 >
-                  诊断
+                  详情
                 </el-button>
               </div>
             </template>

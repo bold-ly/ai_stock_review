@@ -147,7 +147,7 @@
       <div class="panel-header">
         <span class="panel-title">龙虎榜明细</span>
         <span class="panel-hint">
-          按(交易日, 股票代码)去重披露 · 点击股票跳转诊断 · 席位详情懒加载
+          按(交易日, 股票代码)去重披露 · 点击股票查看个股详情 · 席位详情懒加载
         </span>
       </div>
 

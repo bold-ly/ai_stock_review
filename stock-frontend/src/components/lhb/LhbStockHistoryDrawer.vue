@@ -17,7 +17,7 @@
           >
             {{ detailData?.name || stockName || stockCode }} ({{ stockCode }})
           </a>
-          <span class="diag-hint">点击名称打开个股诊断</span>
+          <span class="diag-hint">点击名称打开个股详情</span>
         </div>
         <div class="date-selector" v-if="historyList.length > 0">
           <span class="ctrl-label">历史上榜日期：</span>

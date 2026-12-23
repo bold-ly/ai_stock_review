@@ -2,28 +2,49 @@
   <el-drawer
     v-model="drawerVisible"
     :with-header="false"
-    size="700px"
+    :size="drawerSize"
     destroy-on-close
     class="stock-diagnosis-drawer"
   >
     <div v-loading="loading" class="diag-container">
-      <!-- ① 顶部行情头 -->
+      <!-- ① 顶部行情头（吸顶） -->
       <div class="diag-header">
         <div class="diag-title-block">
           <div class="diag-name-row">
             <span class="diag-name">{{ detail.name || stockName || '--' }}</span>
-            <span class="diag-code">{{ detail.code || stockCode }}</span>
+            <span class="diag-code tabular">{{ detail.code || stockCode }}</span>
             <el-tag v-if="detail.boardTag" type="danger" size="small" effect="light">
               {{ detail.boardTag }}
             </el-tag>
           </div>
           <div class="diag-price-row">
-            <span class="diag-price" :class="changeClass">{{ detail.price ? detail.price.toFixed(2) : '--' }}</span>
-            <span class="diag-change" :class="changeClass">{{ formatPct(detail.changePct) }}</span>
-            <span class="diag-meta">成交额 {{ detail.turnover || '--' }} · 换手 {{ detail.turnoverRate || '--' }}</span>
+            <span class="diag-price tabular" :class="changeClass">{{ detail.price ? detail.price.toFixed(2) : '--' }}</span>
+            <span class="diag-change tabular" :class="changeClass">{{ formatPct(detail.changePct) }}</span>
+            <span class="diag-meta tabular">成交额 {{ detail.turnover || '--' }} · 换手 {{ detail.turnoverRate || '--' }}</span>
           </div>
         </div>
         <div class="diag-actions">
+          <div v-if="hasContextNav" class="diag-stepper" title="支持键盘 ↑ / ↓ 快速切换列表标的">
+            <button
+              type="button"
+              class="step-btn"
+              :disabled="currentContextIndex <= 0"
+              title="上一只 (↑)"
+              @click="stepContext(-1)"
+            >
+              ↑
+            </button>
+            <span class="step-pos tabular">{{ currentContextIndex + 1 }}/{{ contextList.length }}</span>
+            <button
+              type="button"
+              class="step-btn"
+              :disabled="currentContextIndex >= contextList.length - 1"
+              title="下一只 (↓)"
+              @click="stepContext(1)"
+            >
+              ↓
+            </button>
+          </div>
           <el-button
             v-if="detail.inWatchlist"
             size="small"
@@ -44,6 +65,21 @@
           </el-button>
           <el-button size="small" @click="drawerVisible = false">关闭</el-button>
         </div>
+      </div>
+
+      <!-- 最近查看快速切换 -->
+      <div v-if="otherRecentStocks.length" class="diag-recent-bar">
+        <span class="recent-label">最近查看</span>
+        <button
+          v-for="item in otherRecentStocks"
+          :key="`drawer-recent-${item.code}`"
+          type="button"
+          class="recent-chip"
+          @click="emit('select-stock', item)"
+        >
+          <span>{{ item.name || item.code }}</span>
+          <span class="recent-code tabular">{{ item.code }}</span>
+        </button>
       </div>
 
       <!-- ①-b 完整行情指标网格 -->
@@ -80,12 +116,16 @@
         <div class="metric-item"><span class="m-label">流通市值</span><span class="m-val">{{ fmtYi(detail.metrics.floatMvYi) }}</span></div>
       </div>
 
-      <!-- ①-c 个股 K 线走势图 -->
+      <!-- ①-c 个股分时与 K 线走势图 -->
       <div class="diag-section">
         <div class="section-head">
-          <span class="section-title">个股 K 线走势</span>
+          <span class="section-title">{{ klinePeriod === 'intraday' ? '个股分时走势' : '个股 K 线走势' }}</span>
           <div class="kline-controls">
+            <span v-if="klinePeriod === 'intraday' && lastChartData?.tradeDate" class="kline-meta">
+              {{ lastChartData.tradeDate }}<template v-if="lastChartData?.preClose"> · 昨收 {{ Number(lastChartData.preClose).toFixed(2) }}</template>
+            </span>
             <el-radio-group v-model="klinePeriod" size="small" @change="fetchKline">
+              <el-radio-button value="intraday">分时</el-radio-button>
               <el-radio-button value="day">日K</el-radio-button>
               <el-radio-button value="week">周K</el-radio-button>
               <el-radio-button value="month">月K</el-radio-button>
@@ -94,7 +134,9 @@
         </div>
         <div v-loading="klineLoading" class="kline-chart-box">
           <div ref="klineChartRef" class="kline-canvas"></div>
-          <div v-if="!klineLoading && !klineBarsCount" class="empty-hint kline-empty">暂无 K 线数据</div>
+          <div v-if="!klineLoading && !klineBarsCount" class="empty-hint kline-empty">
+            暂无{{ klinePeriod === 'intraday' ? '分时' : ' K 线' }}数据
+          </div>
         </div>
       </div>
 
@@ -107,15 +149,17 @@
           </a>
         </div>
         <div class="concept-list">
-          <el-tag
+          <button
             v-for="c in (detail.concepts || [])"
             :key="c"
-            size="small"
-            effect="plain"
-            class="concept-tag"
+            type="button"
+            class="concept-tag-btn"
+            :title="`点击跳转到题材搜索：${c}`"
+            @click="navigateToConcept(c)"
           >
-            {{ c }}
-          </el-tag>
+            <span>{{ c }}</span>
+            <span class="concept-arrow">↗</span>
+          </button>
           <span v-if="!detail.concepts?.length" class="empty-hint">暂无关联概念标签</span>
         </div>
         <div v-if="detail.anomaly" class="anomaly-box" :class="`level-${detail.anomaly.level || 'safe'}`">
@@ -202,11 +246,11 @@
         <div v-else class="empty-hint">近 10 个交易日未登上龙虎榜</div>
       </div>
 
-      <!-- ④ AI 一键大白话体检 -->
+      <!-- ④ AI 一键大白话解读 -->
       <div class="diag-section">
         <div class="section-head">
           <div>
-            <div class="section-title">④ AI 一键大白话体检</div>
+            <div class="section-title">④ AI 一键大白话解读</div>
             <div class="section-sub">结合主线题材、龙虎榜资金与异动规则给出通俗解读</div>
           </div>
           <el-button
@@ -215,7 +259,7 @@
             :loading="aiLoading"
             @click="handleAiDiagnosis"
           >
-            {{ aiResult ? '↻ 重新体检' : '✨ 开始 AI 体检' }}
+            {{ aiResult ? '↻ 重新解读' : '✨ 开始 AI 解读' }}
           </el-button>
         </div>
         <div class="ai-box">
@@ -230,7 +274,7 @@
             </div>
           </template>
           <div v-else class="empty-hint">
-            点击右上角「开始 AI 体检」，即可获得通俗易懂的个股核心看点与风险提示。
+            点击右上角「开始 AI 解读」，即可获得通俗易懂的个股核心看点与风险提示。
           </div>
         </div>
       </div>
@@ -239,13 +283,26 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { renderAiMarkdown } from '@/utils/aiMarkdown'
 import * as echarts from 'echarts'
 import { getEastMoneyUrl, normalizeStockCode } from '@/utils/stockUtils'
 import { isRequestCanceled } from '@/utils/request'
+import {
+  getChartTheme,
+  getTrendColors,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer,
+} from '@/utils/chartTheme'
+import { buildIntradayChartOption } from '@/utils/intradayChartOption'
+import { useTheme } from '@/composables/useTheme'
+import { useMobile } from '@/composables/useMobile'
+import { useTabs } from '@/composables/useTabs'
+import { useRecentStocks } from '@/composables/useRecentStocks'
+import { useWatchlistStore } from '@/stores/watchlist'
 import {
   getStockDiagnosis,
   getStockKlineFacts,
@@ -259,15 +316,53 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   stockCode: { type: String, default: '' },
   stockName: { type: String, default: '' },
+  contextList: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['update:modelValue', 'watchlist-changed'])
+const emit = defineEmits(['update:modelValue', 'watchlist-changed', 'select-stock'])
 const router = useRouter()
+const { currentTheme } = useTheme()
+const { isMobile } = useMobile()
+const { addTab } = useTabs()
+const { recentStocks, recordStock } = useRecentStocks()
+const watchlistStore = useWatchlistStore()
+
+const drawerSize = computed(() => (isMobile.value ? '100%' : 'min(760px, 92vw)'))
 
 const drawerVisible = computed({
   get: () => props.modelValue,
   set: (val) => emit('update:modelValue', val),
 })
+
+const currentCleanCode = computed(() => normalizeStockCode(detail.value?.code || props.stockCode))
+
+const currentContextIndex = computed(() => {
+  if (!Array.isArray(props.contextList) || !props.contextList.length) return -1
+  return props.contextList.findIndex((item) => normalizeStockCode(item?.code) === currentCleanCode.value)
+})
+
+const hasContextNav = computed(() => props.contextList.length > 1 && currentContextIndex.value >= 0)
+
+const otherRecentStocks = computed(() => {
+  const cur = currentCleanCode.value
+  return recentStocks.value.filter((item) => item.code !== cur).slice(0, 5)
+})
+
+function stepContext(delta) {
+  if (!hasContextNav.value) return
+  const nextIdx = currentContextIndex.value + delta
+  if (nextIdx < 0 || nextIdx >= props.contextList.length) return
+  const target = props.contextList[nextIdx]
+  if (target?.code) emit('select-stock', target)
+}
+
+function navigateToConcept(concept) {
+  const kw = String(concept || '').trim()
+  if (!kw) return
+  drawerVisible.value = false
+  addTab({ path: '/theme-search', meta: { title: '题材搜索' } })
+  router.push({ path: '/theme-search', query: { keyword: kw } })
+}
 
 const loading = ref(false)
 const fundFlowLoading = ref(false)
@@ -387,6 +482,11 @@ function abortAiStream() {
   aiLoading.value = false
 }
 
+let lastKlineBars = []
+let lastKlineIndicators = {}
+const lastChartData = ref(null)
+let removeThemeListener = null
+
 async function fetchDetail(code, signal) {
   loading.value = true
   try {
@@ -395,10 +495,14 @@ async function fetchDetail(code, signal) {
       const responseCode = res.data.code
       if (!responseCode || normalizeStockCode(responseCode) === normalizeStockCode(code)) {
         detail.value = res.data
+        watchlistStore.mark(responseCode || code, Boolean(res.data.inWatchlist))
+        if (res.data.name) {
+          recordStock(responseCode || code, res.data.name)
+        }
       }
     }
   } catch (e) {
-    if (!signal.aborted && !isRequestCanceled(e)) ElMessage.warning('加载个股诊断失败')
+    if (!signal.aborted && !isRequestCanceled(e)) ElMessage.warning('加载个股详情失败')
   } finally {
     if (!signal.aborted) loading.value = false
   }
@@ -438,7 +542,7 @@ async function handleAiDiagnosis() {
     }
   } catch (e) {
     if (streamAbortController === controller && e?.name !== 'AbortError') {
-      ElMessage.warning(e?.message || 'AI 体检服务暂时繁忙，请稍后再试')
+      ElMessage.warning(e?.message || 'AI 解读服务暂时繁忙，请稍后再试')
       if (!aiResult.value?.summary) aiResult.value = null
     }
   } finally {
@@ -477,13 +581,16 @@ async function fetchKline() {
   try {
     const res = await getStockKlineFacts(props.stockCode, klinePeriod.value, signal)
     if (!isCurrent()) return
-    const bars = res?.success ? (res.data?.bars || []) : []
-    const indicators = res?.success ? (res.data?.indicators || {}) : {}
+    const payload = res?.success ? (res.data || null) : null
+    const bars = payload?.bars || []
+    const indicators = payload?.indicators || {}
+    lastChartData.value = payload
     klineBarsCount.value = bars.length
     await nextTick()
-    if (isCurrent()) renderKlineChart(bars, indicators)
+    if (isCurrent()) renderKlineChart(bars, indicators, payload)
   } catch {
     if (isCurrent()) {
+      lastChartData.value = null
       klineBarsCount.value = 0
       klineChart?.clear()
     }
@@ -492,8 +599,14 @@ async function fetchKline() {
   }
 }
 
-function renderKlineChart(bars, indicators) {
-  if (!klineChartRef.value) return
+function renderKlineChart(bars, indicators, payload = lastChartData.value) {
+  lastKlineBars = bars || []
+  lastKlineIndicators = indicators || {}
+  if (!hasChartContainerSize(klineChartRef.value)) return
+  if (klineChart && klineChart.getDom() !== klineChartRef.value) {
+    klineChart.dispose()
+    klineChart = null
+  }
   if (!klineChart) {
     klineChart = echarts.init(klineChartRef.value)
   }
@@ -501,11 +614,33 @@ function renderKlineChart(bars, indicators) {
     klineChart.clear()
     return
   }
+  const t = getChartTheme()
+  const trend = getTrendColors()
+  if (payload?.period === 'intraday' || klinePeriod.value === 'intraday') {
+    const intradayOpt = buildIntradayChartOption(payload, {
+      tech: currentTheme.value === 'tech',
+      axisLineColor: t.axisLineColor,
+      splitLineColor: t.splitLineColor,
+      labelColor: t.textColor,
+      riseColor: trend.rise,
+      fallColor: trend.fall,
+      tooltipBg: t.backgroundColor,
+      tooltipBorder: t.axisLineColor,
+      tooltipText: t.textColor,
+    })
+    if (intradayOpt) {
+      klineChart.setOption(intradayOpt, true)
+      klineChart.resize()
+    } else {
+      klineChart.clear()
+    }
+    return
+  }
   const dates = bars.map(b => b.date)
   const ohlc = bars.map(b => [b.open, b.close, b.low, b.high])
   const vols = bars.map(b => ({
     value: b.volume,
-    itemStyle: { color: b.close >= b.open ? '#f56c6c' : '#67c23a' },
+    itemStyle: { color: b.close >= b.open ? trend.rise : trend.fall },
   }))
   const ma5 = indicators.ma5 || []
   const ma10 = indicators.ma10 || []
@@ -517,13 +652,16 @@ function renderKlineChart(bars, indicators) {
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross' },
+      backgroundColor: t.backgroundColor,
+      borderColor: t.axisLineColor,
+      textStyle: { color: t.textColor, fontSize: 12 },
     },
     legend: {
       top: 0,
       left: 8,
       itemWidth: 12,
       itemHeight: 8,
-      textStyle: { fontSize: 11, color: '#909399' },
+      textStyle: { fontSize: 11, color: t.textColor },
       data: ['K线', 'MA5', 'MA10', 'MA20'],
     },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
@@ -532,11 +670,11 @@ function renderKlineChart(bars, indicators) {
       { left: 48, right: 16, top: '74%', height: '18%' },
     ],
     xAxis: [
-      { type: 'category', data: dates, boundaryGap: true, axisLine: { lineStyle: { color: '#dcdfe6' } }, axisLabel: { show: false } },
-      { type: 'category', gridIndex: 1, data: dates, boundaryGap: true, axisLine: { lineStyle: { color: '#dcdfe6' } }, axisLabel: { fontSize: 10, color: '#909399' } },
+      { type: 'category', data: dates, boundaryGap: true, axisLine: { lineStyle: { color: t.axisLineColor } }, axisLabel: { show: false } },
+      { type: 'category', gridIndex: 1, data: dates, boundaryGap: true, axisLine: { lineStyle: { color: t.axisLineColor } }, axisLabel: { fontSize: 10, color: t.textColor } },
     ],
     yAxis: [
-      { scale: true, splitArea: { show: false }, splitLine: { lineStyle: { color: 'rgba(144,147,153,0.15)' } }, axisLabel: { fontSize: 10, color: '#909399' } },
+      { scale: true, splitArea: { show: false }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } }, axisLabel: { fontSize: 10, color: t.textColor } },
       { scale: true, gridIndex: 1, splitNumber: 2, axisLabel: { show: false }, axisLine: { show: false }, splitLine: { show: false } },
     ],
     dataZoom: [
@@ -548,22 +686,71 @@ function renderKlineChart(bars, indicators) {
         type: 'candlestick',
         data: ohlc,
         itemStyle: {
-          color: '#f56c6c',
-          color0: '#67c23a',
-          borderColor: '#f56c6c',
-          borderColor0: '#67c23a',
+          color: trend.rise,
+          color0: trend.fall,
+          borderColor: trend.rise,
+          borderColor0: trend.fall,
         },
       },
-      { name: 'MA5', type: 'line', data: ma5, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#e6a23c' } },
-      { name: 'MA10', type: 'line', data: ma10, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#409eff' } },
-      { name: 'MA20', type: 'line', data: ma20, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#9c27b0' } },
+      { name: 'MA5', type: 'line', data: ma5, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: '#f59e0b' } },
+      { name: 'MA10', type: 'line', data: ma10, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: t.colors[0] } },
+      { name: 'MA20', type: 'line', data: ma20, smooth: true, showSymbol: false, lineStyle: { width: 1.2, color: t.colors[4] } },
       { name: '成交量', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: vols },
     ],
   }, true)
   klineChart.resize()
 }
 
+function handleDrawerKeydown(e) {
+  if (!drawerVisible.value || !hasContextNav.value) return
+  const tag = e.target?.tagName?.toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
+  if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    stepContext(-1)
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    stepContext(1)
+  }
+}
+
+watch(
+  klineChartRef,
+  (el, _, onCleanup) => {
+    if (!el) {
+      if (klineChart) {
+        klineChart.dispose()
+        klineChart = null
+      }
+      return
+    }
+    const stopObserver = observeChartContainer(klineChartRef, {
+      onEnsure: () => {
+        if (klineChart || !lastKlineBars.length) return false
+        renderKlineChart(lastKlineBars, lastKlineIndicators, lastChartData.value)
+        return Boolean(klineChart)
+      },
+      onResize: () => {
+        klineChart?.resize()
+      },
+    })
+    onCleanup(stopObserver)
+  },
+  { flush: 'post' },
+)
+
+onMounted(() => {
+  window.addEventListener('keydown', handleDrawerKeydown)
+  removeThemeListener = onChartThemeChange(() => {
+    if (drawerVisible.value && lastKlineBars.length) {
+      renderKlineChart(lastKlineBars, lastKlineIndicators, lastChartData.value)
+    }
+  })
+})
+
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleDrawerKeydown)
+  removeThemeListener?.()
   abortAiStream()
   if (klineChart) {
     klineChart.dispose()
@@ -578,6 +765,7 @@ async function handleAdd() {
   const res = await addWatchlist({ code, name, group_name: '主线核心' })
   if (res && res.success) {
     ElMessage.success('已加入自选')
+    watchlistStore.mark(code, true)
     if (signal && !signal.aborted) detail.value.inWatchlist = true
     emit('watchlist-changed')
   }
@@ -589,6 +777,7 @@ async function handleRemove() {
   const res = await removeWatchlist(code)
   if (res && res.success) {
     ElMessage.success('已移出自选')
+    watchlistStore.mark(code, false)
     if (signal && !signal.aborted) detail.value.inWatchlist = false
     emit('watchlist-changed')
   }
@@ -607,6 +796,7 @@ watch(
     detail.value = {}
     fundFlowData.value = { mainNet: 0, mainNetPct: 0, source: '' }
     aiResult.value = null
+    lastChartData.value = null
     klineBarsCount.value = 0
     klinePeriod.value = 'day'
 
@@ -627,12 +817,115 @@ watch(
   gap: 16px;
 }
 .diag-header {
+  position: sticky;
+  top: -20px;
+  z-index: 6;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-wrap: wrap;
   gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  margin: -20px -20px 0;
+  padding: 16px 20px 12px;
+  background: var(--surface-bg-color, var(--el-bg-color));
+  border-bottom: 1px solid var(--border-color-light, var(--el-border-color-lighter));
+}
+.diag-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  background: var(--surface-muted-bg, var(--el-fill-color-light));
+  border: 1px solid var(--border-color-light, var(--el-border-color-lighter));
+}
+.step-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-color-primary);
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.step-btn:hover:not(:disabled) {
+  background: var(--surface-hover-bg);
+  color: var(--el-color-primary);
+}
+.step-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.step-pos {
+  font-size: 11px;
+  color: var(--text-color-secondary);
+  padding: 0 3px;
+}
+.diag-recent-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted-bg, var(--el-fill-color-lighter));
+  border: 1px solid var(--border-color-lighter, var(--el-border-color-lighter));
+}
+.recent-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
+  margin-right: 2px;
+}
+.recent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color-light);
+  background: var(--surface-bg-color);
+  color: var(--text-color-regular);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.recent-chip:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+.recent-code {
+  color: var(--text-color-secondary);
+  font-size: 10px;
+}
+.concept-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color-light, var(--el-border-color));
+  background: var(--surface-muted-bg, var(--el-fill-color-light));
+  color: var(--text-color-regular);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+.concept-tag-btn:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+.concept-arrow {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 .diag-name-row {
   display: flex;
@@ -710,6 +1003,16 @@ watch(
   font-weight: 600;
   color: var(--el-text-color-primary);
   white-space: nowrap;
+}
+.kline-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kline-meta {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .kline-chart-box {
   position: relative;
@@ -965,11 +1268,11 @@ watch(
   color: var(--el-text-color-secondary);
 }
 .val-rise {
-  color: #ef4444;
+  color: var(--color-rise, #e11d48);
   font-weight: 600;
 }
 .val-fall {
-  color: #10b981;
+  color: var(--color-fall, #059669);
   font-weight: 600;
 }
 </style>

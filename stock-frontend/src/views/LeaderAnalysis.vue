@@ -436,11 +436,22 @@
                 <span class="la-mono la-muted">{{ row.code }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="name" label="名称" min-width="92">
+            <el-table-column prop="name" label="名称" min-width="116">
               <template #default="{ row }">
-                <button type="button" class="la-link" @click.stop="openStock(row)">
-                  {{ row.name || row.code }}
-                </button>
+                <div class="wb-stock-cell">
+                  <button type="button" class="la-link" @click.stop="openStock(row, visibleStocks)">
+                    {{ row.name || row.code }}
+                  </button>
+                  <button
+                    type="button"
+                    class="wb-star-inline"
+                    :class="{ starred: watchlistStore.has(row.code) }"
+                    :title="watchlistStore.has(row.code) ? '移出自选' : '加入自选'"
+                    @click.stop="toggleStockWatchlist(row)"
+                  >
+                    {{ watchlistStore.has(row.code) ? '★' : '☆' }}
+                  </button>
+                </div>
               </template>
             </el-table-column>
             <el-table-column prop="board" label="所属板块" min-width="105" show-overflow-tooltip>
@@ -485,16 +496,15 @@
         </div>
       </div>
     </section>
-
-    <StockDiagnosisDrawer v-model="drawerOpen" :stock-code="drawerStock.code" :stock-name="drawerStock.name" />
   </main>
 </template>
 
 <script setup>
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
 import { readLeaderAnalysis } from '@/api/leaderAnalysis'
-import StockDiagnosisDrawer from '@/components/StockDiagnosisDrawer.vue'
+import { useWatchlistStore } from '@/stores/watchlist'
 
 const category = ref('industry')
 const period = ref('1')
@@ -517,8 +527,8 @@ const boardError = ref('')
 const overviewError = ref('')
 const stockError = ref('')
 const busy = ref(false)
-const drawerOpen = ref(false)
-const drawerStock = ref({})
+const openStockDiagnosis = inject('openStockDiagnosis', null)
+const watchlistStore = useWatchlistStore()
 const chartEl = ref(null)
 const root = ref(null)
 const pageSize = 25
@@ -695,10 +705,17 @@ function selectBoard(row) {
   boardId.value = boardId.value === row.boardId ? '' : row.boardId
 }
 
-function openStock(stock) {
+function openStock(stock, contextList = visibleStocks.value) {
   if (!stock?.code) return
-  drawerStock.value = stock
-  drawerOpen.value = true
+  openStockDiagnosis?.(stock.code, stock.name || '', contextList)
+}
+
+async function toggleStockWatchlist(stock) {
+  if (!stock?.code) return
+  const res = await watchlistStore.toggle(stock.code, stock.name || '')
+  if (res.success) {
+    ElMessage.success(res.inWatchlist ? '已加入自选' : '已移出自选')
+  }
 }
 
 let controller

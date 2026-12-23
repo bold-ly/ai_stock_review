@@ -221,13 +221,25 @@
             <div class="leader-stocks">
               <span class="leader-badge">{{ selectedRow.maxBoard }}板 · 最高连板股</span>
               <template v-for="(stk, idx) in selectedRow.topStocks" :key="stk.code || stk.name">
-                <button
-                  class="stock-link-btn"
-                  @click="openStockDiag(stk)"
-                  title="点击查看个股诊断详情"
-                >
-                  {{ stk.name }}
-                </button>
+                <span class="wb-stock-cell">
+                  <button
+                    class="stock-link-btn"
+                    @click="openStockDiag(stk, selectedRow.topStocks)"
+                    title="点击查看个股详情"
+                  >
+                    {{ stk.name }}
+                  </button>
+                  <button
+                    v-if="stk.code"
+                    type="button"
+                    class="wb-star-inline"
+                    :class="{ starred: watchlistStore.has(stk.code) }"
+                    :title="watchlistStore.has(stk.code) ? '移出自选' : '加入自选'"
+                    @click.stop="toggleStockWatchlist(stk)"
+                  >
+                    {{ watchlistStore.has(stk.code) ? '★' : '☆' }}
+                  </button>
+                </span>
                 <span v-if="idx < selectedRow.topStocks.length - 1" class="leader-sep">、</span>
               </template>
             </div>
@@ -328,7 +340,7 @@
                       v-for="(stk, idx) in row.topStocks"
                       :key="stk.code || stk.name"
                       class="stock-link-btn"
-                      @click="openStockDiag(stk)"
+                      @click="openStockDiag(stk, row.topStocks)"
                     >
                       {{ stk.name }}<span v-if="idx < row.topStocks.length - 1">、</span>
                     </button>
@@ -436,7 +448,7 @@
           <div class="drawer-kv-box"><label>两市成交额</label><strong>{{ dayDrawerRow.marketAmount }}亿</strong></div>
         </div>
 
-        <div class="drawer-section-title" style="margin-top: 18px;">当日最高连板股（点击打开个股诊断）</div>
+        <div class="drawer-section-title" style="margin-top: 18px;">当日最高连板股（点击打开个股详情）</div>
         <div class="drawer-leader-box">
           <button
             v-for="stk in dayDrawerRow.topStocks"
@@ -478,22 +490,15 @@
         </div>
       </template>
     </el-drawer>
-
-    <!-- 系统已有个股诊断抽屉联动 -->
-    <StockDiagnosisDrawer
-      v-model="diagVisible"
-      :stockCode="diagStock.code"
-      :stockName="diagStock.name"
-    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, inject, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import StockDiagnosisDrawer from '@/components/StockDiagnosisDrawer.vue'
+import { useWatchlistStore } from '@/stores/watchlist'
 import {
   ATTACK_STATES,
   RETREAT_STATES,
@@ -553,9 +558,9 @@ const sortOrder = ref('desc')
 const dayDrawerVisible = ref(false)
 const dayDrawerRow = ref(null)
 
-// 个股诊断抽屉联动
-const diagVisible = ref(false)
-const diagStock = ref({ code: '', name: '' })
+// 全局个股诊断抽屉联动 & 自选状态
+const openStockDiagnosis = inject('openStockDiagnosis', null)
+const watchlistStore = useWatchlistStore()
 
 // ECharts 实例与主题监听
 const chartRef = ref(null)
@@ -674,13 +679,20 @@ function openDayDrawer(row) {
   dayDrawerVisible.value = true
 }
 
-function openStockDiag(stk) {
+function openStockDiag(stk, contextList = []) {
   if (!stk?.code) {
     ElMessage.info(`暂未绑定「${stk?.name || '该个股'}」代码，待第二部分接入实时数据`)
     return
   }
-  diagStock.value = { code: stk.code, name: stk.name }
-  diagVisible.value = true
+  openStockDiagnosis?.(stk.code, stk.name, contextList)
+}
+
+async function toggleStockWatchlist(stk) {
+  if (!stk?.code) return
+  const res = await watchlistStore.toggle(stk.code, stk.name || '')
+  if (res.success) {
+    ElMessage.success(res.inWatchlist ? '已加入自选' : '已移出自选')
+  }
 }
 
 function readCssVar(name, fallback) {

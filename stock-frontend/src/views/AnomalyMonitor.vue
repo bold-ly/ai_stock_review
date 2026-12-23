@@ -128,7 +128,7 @@
         <div class="chart-header">
           <h3 class="chart-title">
             <span class="title-bar" />
-            10日最大偏离度与异动频次分布（Top 10，点击柱条查看个股诊断）
+            10日最大偏离度与异动频次分布（Top 10，点击柱条查看个股详情）
           </h3>
         </div>
         <div ref="radarChartRef" class="radar-chart-canvas" />

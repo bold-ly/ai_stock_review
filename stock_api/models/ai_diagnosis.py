@@ -58,3 +58,25 @@ class EightDimensionDiagnosis(DiagnosisOutput):
     overall: DiagnosisOverall
     dimensions: Annotated[list[Dimension], Field(min_length=8, max_length=8)]
     decision_mapping: DecisionMapping
+
+
+BriefText = Annotated[str, StringConstraints(max_length=180)]
+
+
+class WatchlistAiBriefMeta(DiagnosisOutput):
+    code: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+    name: ShortText
+    as_of: Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")]
+    engine: ShortText
+
+
+class WatchlistAiBrief(DiagnosisOutput):
+    meta: WatchlistAiBriefMeta
+    logic_status: ShortText
+    one_line_summary: BriefText
+    theme_fit: BriefText
+    position_chips: BriefText
+    flow_summary: BriefText
+    catalysts: Annotated[list[BriefText], Field(min_length=1, max_length=4)]
+    capital_risk: BriefText
+    watch_points: Annotated[list[BriefText], Field(min_length=1, max_length=4)]

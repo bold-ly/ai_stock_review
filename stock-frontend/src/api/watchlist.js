@@ -72,11 +72,12 @@ export function getStockFundFlow(code, signal) {
 /**
  * 获取个股资料四 Tab（events/news/notice/report）
  */
-export function getStockMaterials(code, tab = 'events') {
+export function getStockMaterials(code, tab = 'events', signal) {
   return request({
     url: `/api/v1/stock/${code}/materials`,
     method: 'get',
     params: { tab },
+    signal,
   })
 }
 
@@ -111,7 +112,9 @@ async function _consumeSseEvents(path, { signal, onEvent } = {}) {
     } catch {
       // ignore non-json error body
     }
-    throw new Error(msg)
+    const err = new Error(msg)
+    err.status = resp.status
+    throw err
   }
 
   if (!resp.body) {
@@ -148,11 +151,8 @@ async function _consumeSseEvents(path, { signal, onEvent } = {}) {
   }
 }
 
-/**
- * 流式触发八维 AI 诊断（SSE 进度流 + 完整结构化报告）
- */
-export async function streamStockAiDiagnosisV2(code, pool = 'hold', { onProgress, onDone, onError, signal } = {}) {
-  await _consumeSseEvents(`/api/v1/stock/${code}/ai-diagnosis/v2/stream?pool=${encodeURIComponent(pool)}`, {
+async function _streamStockAiEndpoint(path, fallbackErr, { onProgress, onDone, onError, signal } = {}) {
+  await _consumeSseEvents(path, {
     signal,
     onEvent: (evt) => {
       if (evt.type === 'progress') {
@@ -160,10 +160,32 @@ export async function streamStockAiDiagnosisV2(code, pool = 'hold', { onProgress
       } else if (evt.type === 'done') {
         onDone && onDone(evt)
       } else if (evt.type === 'error') {
-        onError && onError(evt.message || '诊断暂不可用')
+        onError && onError(evt.message || fallbackErr)
       }
     },
   })
+}
+
+/**
+ * 流式触发八维 AI 诊断（SSE 进度流 + 完整结构化报告）
+ */
+export async function streamStockAiDiagnosisV2(code, pool = 'hold', handlers = {}) {
+  await _streamStockAiEndpoint(
+    `/api/v1/stock/${code}/ai-diagnosis/v2/stream?pool=${encodeURIComponent(pool)}`,
+    '诊断暂不可用',
+    handlers,
+  )
+}
+
+/**
+ * 流式触发自选股轻量 AI 速读（4 步 SSE 流 + 核心看点与风险提示）
+ */
+export async function streamStockAiBrief(code, pool = 'hold', handlers = {}) {
+  await _streamStockAiEndpoint(
+    `/api/v1/stock/${code}/ai-brief/stream?pool=${encodeURIComponent(pool)}`,
+    'AI 速读暂不可用',
+    handlers,
+  )
 }
 
 /**
@@ -184,6 +206,28 @@ export function updateWatchlistGroup(code, groupName) {
     url: `/api/v1/watchlist/${code}/group`,
     method: 'put',
     data: { group_name: groupName },
+  })
+}
+
+/**
+ * 批量移出自选股
+ */
+export function batchRemoveWatchlist(codes) {
+  return request({
+    url: '/api/v1/watchlist/batch-remove',
+    method: 'post',
+    data: { codes },
+  })
+}
+
+/**
+ * 批量修改自选股分组
+ */
+export function batchUpdateWatchlistGroup(codes, groupName) {
+  return request({
+    url: '/api/v1/watchlist/batch-group',
+    method: 'put',
+    data: { codes, group_name: groupName },
   })
 }
 
@@ -227,7 +271,9 @@ export async function streamStockAiDiagnosis(code, { onDelta, onDone, onError, s
     } catch {
       // ignore non-json error body
     }
-    throw new Error(msg)
+    const err = new Error(msg)
+    err.status = resp.status
+    throw err
   }
 
   if (!resp.body) {
