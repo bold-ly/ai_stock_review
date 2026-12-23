@@ -445,7 +445,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed, toRaw, watch, nextTick } from 'vue'
 import * as echarts from 'echarts'
-import { marked } from 'marked'
+import { renderAiMarkdown } from '@/utils/aiMarkdown'
 import {
   Search, Refresh, Document, DataBoard, Connection,
   Right, Close, Pointer, Loading
@@ -521,7 +521,7 @@ const graphData = ref({ nodes: [], links: [] })
 const reportLoading = ref(false)
 const reportContent = ref('')
 const renderedReport = computed(() => {
-  return reportContent.value ? marked.parse(reportContent.value) : ''
+  return reportContent.value ? renderAiMarkdown(reportContent.value) : ''
 })
 
 // 行业树静态结构

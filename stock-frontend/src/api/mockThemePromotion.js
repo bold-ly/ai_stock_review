@@ -96,7 +96,7 @@ export const MOCK_DATA = {
     technical: { value: 3, max: 20 },
     auction: { value: 15, max: 15 },
     seal: { value: 10, max: 15 },
-    conclusion: '低晋级概率 (50.563 分) · 龙头回避为主 · 未突破关键压力'
+    conclusion: '综合评分偏低 (50.563 分) · 承接偏弱 · 未突破关键压力'
   },
   comparison: [
     { name: '星网宇达', score: 50.563 },
@@ -107,7 +107,7 @@ export const MOCK_DATA = {
     { name: '航天工...', score: 35.063 }
   ],
   suggestion: {
-    title: '低概率，回避为主',
+    title: '综合评分偏低 · 承接偏弱',
     lines: [
       '· 题材地位: 「航天」龙头，2连板，首封 09:53:18',
       '  - 封单数据暂无',
@@ -116,8 +116,8 @@ export const MOCK_DATA = {
       '  - 集合竞价量比 11.8%，竞价偏强',
       '  - 特大单净流入 +3357 万',
       '  - 均线状态: 震荡',
-      '⚠️ 关注: 全市场偏冷 (情绪指数 31)',
-      '💡 观望等待，不参与后排跟风博弈 (未突破关键压力)'
+      '⚠️ 市场背景: 全市场偏冷 (情绪指数 31)',
+      '⚠️ 风险提示：量价或位置结构偏弱，留意后排跟风波动风险 (未突破关键压力)'
     ]
   }
 }
@@ -163,7 +163,7 @@ export function getMockDataByTheme(themeName) {
     data.score.total = baseScore
     data.score.theme.value = 1.936
     data.score.stock.value = 19.5
-    data.score.conclusion = `低晋级概率 (${baseScore} 分) · 龙头回避为主 · 开板2次、未突破关键压力`
+    data.score.conclusion = `综合评分偏低 (${baseScore} 分) · 承接偏弱 · 开板2次、未突破关键压力`
     
     data.comparison = [
       { name: data.currentTheme.leaderInfo.name, score: baseScore },
@@ -181,8 +181,8 @@ export function getMockDataByTheme(themeName) {
       '  - 集合竞价量比 5.7%，竞价偏强',
       '  - 特大单净流入 +3782 万',
       '  - 均线状态: 震荡',
-      '⚠️ 关注: 次日是否弱开或快速兑现；题材整体强度偏弱；全市场偏冷 (情绪指数31)',
-      '💡 观望等待，不参与后排跟风博弈 (开板2次、未突破关键压力)'
+      '⚠️ 风险观察: 次日竞价承接、题材整体强度偏弱、全市场偏冷 (情绪指数31)',
+      '⚠️ 风险提示：量价或位置结构偏弱，留意后排跟风波动风险 (开板2次、未突破关键压力)'
     ]
   }
   

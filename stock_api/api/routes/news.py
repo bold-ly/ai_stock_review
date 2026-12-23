@@ -1,16 +1,27 @@
 """
 新闻情绪分析API路由
 """
-from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends, Request
 from typing import Optional
 from datetime import datetime
+from core.limiter import limiter
 from models.common import BaseResponse
 from services.news_service import NewsService
 from api.routes.auth import _get_current_user
 from api.dependencies import require_vip
+from services.ai_guard import build_safe_operator
 
 
 router = APIRouter(dependencies=[Depends(_get_current_user)])
+
+
+def _validate_ai_trade_date(trade_date: Optional[str]) -> Optional[str]:
+    if trade_date is None:
+        return None
+    try:
+        return datetime.strptime(trade_date, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="日期格式不正确，应为 YYYY-MM-DD") from None
 news_service = NewsService()
 
 
@@ -38,40 +49,18 @@ async def get_news_info():
     )
 
 @router.get("/ai-keywords-refine", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
+@limiter.limit("6/minute")
 async def get_ai_keywords_refine(
+    request: Request,
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     current_user: dict = Depends(_get_current_user)
 ):
-    """词云情感 AI 重判"""
-    # 1. 权限与额度校验
-    if not current_user.get("is_admin", False):
-        import datetime
-        from stock_ai_system.db_manager_async import get_async_db
-        db = get_async_db()
-        
-        today_str = datetime.date.today().isoformat()
-        quota_date = current_user.get("ai_quota_date")
-        quota_used = current_user.get("ai_quota_used", 0)
-
-        # 跨天重置
-        if str(quota_date) != today_str:
-            quota_used = 0
-            quota_date = today_str
-            
-        if quota_used >= 10:
-            raise HTTPException(status_code=403, detail="您今日的 AI 词云重判额度已耗尽 (10/10)，请明日再试。")
-            
-        # 额度内，进行扣减
-        quota_used += 1
-        await db.update_user(current_user["username"], {
-            "ai_quota_used": quota_used,
-            "ai_quota_date": quota_date
-        })
-
-    # 2. 执行大模型任务
+    """词云情感 AI 重判（限流 + 原子日配额 10 次/日）"""
+    trade_date = _validate_ai_trade_date(trade_date)
     try:
-        operator = current_user.get("username") if current_user else "system"
-        data = await news_service.refine_keywords_sentiment_by_ai(trade_date=trade_date, operator=operator)
+        data = await news_service.refine_keywords_sentiment_by_ai(
+            trade_date=trade_date, operator=build_safe_operator(current_user), user=current_user,
+        )
         if not data:
             return BaseResponse(success=False, message="AI 重判失败或暂无数据")
             
@@ -80,8 +69,10 @@ async def get_ai_keywords_refine(
             message="AI 词云分析完成",
             data=data
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="AI 词云分析暂不可用") from None
 
 
 
@@ -378,20 +369,18 @@ async def get_ai_overview(
 
 
 @router.post("/ai-overview/generate", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
+@limiter.limit("6/minute")
 async def generate_ai_overview(
+    request: Request,
     trade_date: Optional[str] = Query(None, description="指定分析日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     current_user: dict = Depends(_get_current_user)
 ):
     """强制重新调用大模型生成当天的 AI 深度分析报告 (受 VIP2、并发互斥锁与 10 分钟全局业务冷却多重保护)"""
-    if trade_date:
-        try:
-            datetime.strptime(trade_date, "%Y-%m-%d")
-        except ValueError:
-            raise HTTPException(status_code=400, detail="日期格式不正确，应为 YYYY-MM-DD")
-
+    trade_date = _validate_ai_trade_date(trade_date)
     try:
-        operator = current_user.get("username") if current_user else "system"
-        res = await news_service.safe_generate_daily_ai_report(trade_date=trade_date, operator=operator)
+        res = await news_service.safe_generate_daily_ai_report(
+            trade_date=trade_date, operator=build_safe_operator(current_user), user=current_user,
+        )
         return BaseResponse(
             success=True,
             message=res.get("message", "ok"),
@@ -399,8 +388,8 @@ async def generate_ai_overview(
         )
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"强制生成AI分析数据失败: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="AI 研报生成暂不可用") from None
 
 
 @router.get("/expected-hotspots", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])

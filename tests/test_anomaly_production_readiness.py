@@ -441,6 +441,10 @@ async def test_last_hour_excludes_event_61_minutes_ago(monkeypatch):
 
 @pytest.fixture
 def ai_snapshot(monkeypatch):
+    from services import ai_token_budget
+    from services.ai_llm_service import AILLMService
+    from types import SimpleNamespace
+
     base = {"isDeepAi": False, "summary": "客观数据", "coreDrivers": ["可验证事实"],
             "riskWarnings": ["价格波动"], "operationNotes": ["关注来源"], "disclaimer": wb.AI_DISCLAIMER}
     detail = {"aiReview": base, "stock": {"name": "样本", "code": "920113", "sector": "样本行业",
@@ -451,8 +455,16 @@ def ai_snapshot(monkeypatch):
     usage = AsyncMock()
     monkeypatch.setattr(wb, "_ai_review_cache", {})
     monkeypatch.setattr(wb, "get_workbench_detail", AsyncMock(return_value=detail))
-    monkeypatch.setattr(wb, "ai_llm_service", type("LLM", (), {"api_key": "fixture-only", "headers": {},
-                        "base_url": "https://llm.test/v1", "model": "fixture", "_async_record_usage": usage})())
+    llm = AILLMService()
+    llm.api_key = "fixture-only"
+    llm.base_url = "https://api.xiaomimimo.com/v1"
+    llm.model = "mimo-v2.6-flash"
+    llm.headers = {}
+    monkeypatch.setattr(llm, "_async_record_usage", usage)
+    monkeypatch.setattr(wb, "ai_llm_service", llm)
+    db = SimpleNamespace(reserve_ai_budget=AsyncMock(return_value=True), settle_ai_budget=AsyncMock())
+    monkeypatch.setattr(ai_token_budget, "get_async_db", lambda: db)
+    monkeypatch.setattr(ai_token_budget.settings, "MIMO_DAILY_TOKEN_LIMIT", 2_000_000)
     return base, usage
 
 

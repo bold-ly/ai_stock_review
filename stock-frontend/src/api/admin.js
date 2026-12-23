@@ -96,3 +96,34 @@ export function getTokenUsageLogs(params) {
     params
   })
 }
+
+/**
+ * 获取后台 AI 预算与 VIP 日配额配置及今日熔断状态
+ */
+export function getAiBudgetConfig() {
+  return request({
+    url: '/api/v1/admin/ai-budget-config',
+    method: 'get'
+  })
+}
+
+/**
+ * 更新后台 AI 预算与 VIP 日配额配置（立即生效）
+ */
+export function updateAiBudgetConfig(data) {
+  return request({
+    url: '/api/v1/admin/ai-budget-config',
+    method: 'put',
+    data
+  })
+}
+
+/**
+ * 解除今日全站 Token 熔断状态（保留已预留额度）
+ */
+export function resetAiBudgetCircuit() {
+  return request({
+    url: '/api/v1/admin/ai-budget-config/reset-circuit',
+    method: 'post'
+  })
+}

@@ -277,7 +277,7 @@ const printPdf = () => {
       <meta charset="utf-8" />
       <title>${esc(r.sector_name || props.sectorName)} 异动复盘报告</title>
       <style>
-        body { font-family: 'Arial', 'PingFang SC', 'Microsoft YaHei', sans-serif; padding: 32px; color: #1e293b; line-height: 1.65; }
+        body { font-family: 'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif; padding: 32px; color: #1e293b; line-height: 1.65; }
         h1 { font-size: 20px; margin-bottom: 6px; }
         .meta { font-size: 12px; color: #64748b; margin-bottom: 18px; }
         h2 { font-size: 15px; margin-top: 16px; border-left: 3px solid #2563eb; padding-left: 8px; }

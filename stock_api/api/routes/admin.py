@@ -7,7 +7,7 @@ from models.common import BaseResponse
 from api.dependencies import get_current_admin_user
 
 # 导入抽离出的业务服务与模型
-from models.admin import CreateAdminUserReq, UpdateAdminUserReq
+from models.admin import CreateAdminUserReq, UpdateAdminUserReq, UpdateAiBudgetConfigReq
 from services.admin_service import AdminService
 
 router = APIRouter()
@@ -124,3 +124,32 @@ async def get_admin_token_logs(
         status=status
     )
     return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.get("/ai-budget-config", response_model=BaseResponse)
+async def get_admin_ai_budget_config(
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """获取后台可配置的 AI Token 预算、VIP 日配额及今日熔断状态"""
+    data = await AdminService.get_ai_budget_config()
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.put("/ai-budget-config", response_model=BaseResponse)
+async def update_admin_ai_budget_config(
+    req: UpdateAiBudgetConfigReq,
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """保存全站每日 Token 上限与 VIP 日配额（立即生效，持久化至数据库）"""
+    operator = str(admin_user.get("username") or admin_user.get("id") or "admin")
+    data = await AdminService.update_ai_budget_config(req, updated_by=operator)
+    return BaseResponse(success=True, message="AI 预算与配额配置已保存并立即生效", data=data)
+
+
+@router.post("/ai-budget-config/reset-circuit", response_model=BaseResponse)
+async def reset_admin_ai_budget_circuit(
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """解除今日全站 Token 熔断状态（保留已预留额度，不清零当日用量）"""
+    data = await AdminService.reset_ai_budget_circuit()
+    return BaseResponse(success=True, message="已解除今日 AI 熔断状态", data=data)

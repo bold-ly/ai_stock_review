@@ -106,7 +106,7 @@ class AdminService:
     ) -> Dict[str, Any]:
         """获取大模型 Token 消耗流水明细"""
         db = get_async_db()
-        return await db.get_token_usage_logs(
+        result = await db.get_token_usage_logs(
             limit=limit,
             offset=offset,
             start_date=start_date,
@@ -114,3 +114,66 @@ class AdminService:
             call_type=call_type,
             status=status
         )
+        return {
+            **result,
+            "list": [
+                {**row, "error_message": "模型调用失败" if row["error_message"] else None}
+                if "error_message" in row else row
+                for row in result.get("list", [])
+            ],
+        }
+
+    @staticmethod
+    async def get_ai_budget_config() -> Dict[str, Any]:
+        """读取后台可配置的 AI Token 预算、VIP 日配额及今日熔断状态（绝不返回 API Key 或地址）。"""
+        from services.ai_token_budget import (
+            MIN_POSITIVE_DAILY_TOKEN_LIMIT,
+            get_effective_ai_runtime_config,
+        )
+        from stock_ai_system.trading_utils import shanghai_now
+
+        cfg = await get_effective_ai_runtime_config(fail_closed=False)
+        today_date = shanghai_now().date()
+        db = get_async_db()
+        today_status = await db.get_ai_daily_budget_status(today_date)
+        return {
+            "daily_token_limit": cfg["daily_token_limit"],
+            "vip0_daily_quota": cfg["vip_quotas"][0],
+            "vip1_daily_quota": cfg["vip_quotas"][1],
+            "vip2_daily_quota": cfg["vip_quotas"][2],
+            "vip3_daily_quota": cfg["vip_quotas"][3],
+            "min_positive_limit": MIN_POSITIVE_DAILY_TOKEN_LIMIT,
+            "source": cfg["source"],
+            "updated_by": cfg["updated_by"],
+            "updated_at": cfg["updated_at"],
+            "today": today_status,
+        }
+
+    @staticmethod
+    async def update_ai_budget_config(req, updated_by: str) -> Dict[str, Any]:
+        """保存全站每日 Token 上限与 VIP 日配额至 DB 并立即失效缓存。"""
+        from services.ai_token_budget import invalidate_ai_runtime_config_cache
+
+        db = get_async_db()
+        vip_quotas = {
+            0: int(req.vip0_daily_quota),
+            1: int(req.vip1_daily_quota),
+            2: int(req.vip2_daily_quota),
+            3: int(req.vip3_daily_quota),
+        }
+        await db.save_ai_runtime_config(
+            daily_token_limit=int(req.daily_token_limit),
+            vip_quotas=vip_quotas,
+            updated_by=updated_by,
+        )
+        invalidate_ai_runtime_config_cache()
+        return await AdminService.get_ai_budget_config()
+
+    @staticmethod
+    async def reset_ai_budget_circuit() -> Dict[str, Any]:
+        """解除今日全站 Token 熔断状态（保留已预留/消耗的 committed_tokens）。"""
+        from stock_ai_system.trading_utils import shanghai_now
+
+        db = get_async_db()
+        await db.reset_ai_daily_budget_circuit(shanghai_now().date())
+        return await AdminService.get_ai_budget_config()

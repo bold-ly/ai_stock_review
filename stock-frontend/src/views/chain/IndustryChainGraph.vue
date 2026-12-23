@@ -282,7 +282,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, nextTick, computed, watch } from 'vue'
 import * as echarts from 'echarts'
-import { marked } from 'marked'
+import { renderAiMarkdown } from '@/utils/aiMarkdown'
 import {
   Search, Download, Document, FolderOpened,
   ArrowLeft, ArrowRight, Close, Pointer
@@ -312,7 +312,7 @@ const nodeSize = ref('medium')
 const reportLoading = ref(false)
 const reportContent = ref('')
 const renderedReport = computed(() => {
-  return reportContent.value ? marked.parse(reportContent.value) : ''
+  return reportContent.value ? renderAiMarkdown(reportContent.value) : ''
 })
 
 // ==================== 行业树数据 ====================

@@ -210,8 +210,14 @@ async def generate_research_review(
     """基于当前研究上下文生成 AI 复盘报告（带并发保护与规则汇总降级）"""
     try:
         operator = str(current_user.get("username") or current_user.get("id") or "user")
-        data = await national_team_research_service.generate_review(payload.model_dump(), operator=operator)
+        data = await national_team_research_service.generate_review(
+            payload.model_dump(),
+            operator=operator,
+            user=current_user,
+        )
         return BaseResponse(success=True, message="生成复盘报告成功", data=data)
+    except HTTPException:
+        raise
     except Exception:
         logger.exception("生成国家队研究复盘报告失败")
         raise HTTPException(status_code=500, detail="生成复盘报告失败")

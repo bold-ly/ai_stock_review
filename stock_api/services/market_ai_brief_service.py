@@ -22,6 +22,8 @@ import asyncmy
 
 from core.cache_utils import SingleflightGroup, dashboard_cache
 from services.ai_llm_service import ai_llm_service
+from services.ai_token_budget import AITokenBudgetError
+from services.stock_workbench_service import check_compliance_forbidden_words
 from stock_ai_system.db_manager_async import get_async_db
 from stock_ai_system.trading_utils import shanghai_now
 
@@ -38,16 +40,33 @@ SESSION_LABELS: Dict[str, str] = {
     "post": "盘后",
 }
 
+CARD_BRIEF_KEYS = (
+    "distribution",
+    "sentiment",
+    "limitBoard",
+    "limitBoardEffect",
+    "hotSectors",
+    "coreLeader",
+)
+
 _SYSTEM_PROMPT = (
     "你是严谨的 A 股市场数据解说员，面向普通投资者用简洁大白话总结当日客观盘面。"
     "严格遵守以下要求：\n"
-    "1. 只能依据用户提供的真实数据陈述事实，禁止编造未提供的点位、个股、事件或政策；\n"
-    "2. 禁止给出买卖指令、仓位建议、目标价或荐股，不得使用“买入/抄底/满仓/必涨/稳赚”等投顾措辞；\n"
-    "3. 只输出纯 JSON 对象，不要包含 Markdown 代码块或任何多余文字，字段如下：\n"
+    "1. 只能依据用户提供的真实数据陈述事实，禁止编造未提供的点位、个股、事件或政策；某项数据缺失时如实说明暂无该项最新统计；\n"
+    "2. 禁止给出买卖指令、仓位建议、目标价或荐股，不得使用“买入/卖出/加仓/减仓/抄底/逃顶/满仓/清仓/必涨/稳赚/目标价/做多/做空”等投顾措辞；\n"
+    "3. 只输出纯 JSON 对象，不要包含 Markdown 代码块或任何多余文字，结构如下：\n"
     '{"headline": "一句话客观总评(30-55字)", '
     '"temperature": "盘面水温/量能与涨跌冷暖(18-40字)", '
     '"mainline": "领涨与走弱行业及连板特征(18-40字)", '
-    '"risk": "客观风险提示如异动红线/分化情况(18-40字)"}'
+    '"risk": "客观风险提示如异动红线/分化情况(18-40字)", '
+    '"cards": {'
+    '"distribution": "涨跌分布卡片解读(20-50字)", '
+    '"sentiment": "短线情绪卡片解读(20-50字)", '
+    '"limitBoard": "涨停板结构卡片解读(20-50字)", '
+    '"limitBoardEffect": "打板效应卡片解读(20-50字)", '
+    '"hotSectors": "热点题材卡片解读(20-50字)", '
+    '"coreLeader": "核心龙头卡片解读(20-50字)"'
+    "}}"
 )
 
 
@@ -69,8 +88,8 @@ def _strip_json_fences(raw_text: str) -> str:
     return text.strip()
 
 
-def parse_and_validate_brief(raw_text: str) -> Optional[Dict[str, str]]:
-    """解析并严格校验大模型返回的 4 字段 JSON。"""
+def parse_and_validate_brief(raw_text: str, *, require_cards: bool = False) -> Optional[Dict[str, Any]]:
+    """解析并严格校验大模型返回的 4 个主字段及可选/必选的 6 张卡片研判 JSON。"""
     cleaned = _strip_json_fences(raw_text)
     if not cleaned:
         return None
@@ -91,7 +110,7 @@ def parse_and_validate_brief(raw_text: str) -> Optional[Dict[str, str]]:
 
     required = ("headline", "temperature", "mainline", "risk")
     max_lens = {"headline": 100, "temperature": 80, "mainline": 80, "risk": 80}
-    out: Dict[str, str] = {}
+    out: Dict[str, Any] = {}
     for key in required:
         val = parsed.get(key)
         if not isinstance(val, str):
@@ -99,7 +118,33 @@ def parse_and_validate_brief(raw_text: str) -> Optional[Dict[str, str]]:
         s = " ".join(val.strip().split())
         if not s or len(s) > max_lens[key]:
             return None
+        if check_compliance_forbidden_words(s):
+            return None
         out[key] = s
+
+    raw_cards = parsed.get("cards")
+    if require_cards and not isinstance(raw_cards, dict):
+        return None
+    if isinstance(raw_cards, dict):
+        cards: Dict[str, str] = {}
+        for key in CARD_BRIEF_KEYS:
+            val = raw_cards.get(key)
+            if not isinstance(val, str):
+                if require_cards:
+                    return None
+                continue
+            s = " ".join(val.strip().split())
+            if not s or len(s) > 100:
+                if require_cards:
+                    return None
+                continue
+            if check_compliance_forbidden_words(s):
+                if require_cards:
+                    return None
+                continue
+            cards[key] = s
+        if cards:
+            out["cards"] = cards
     return out
 
 
@@ -195,6 +240,7 @@ class MarketAiBriefService:
             "market": None,
             "industries": None,
             "anomaly": None,
+            "coreLeader": None,
         }
         if db is None:
             return snapshot
@@ -218,8 +264,18 @@ class MarketAiBriefService:
                 pool = await db.get_latest_anomaly_cache("monitor_pool")
             return severe, pool
 
-        ma_res, ip_res, an_res = await asyncio.gather(
-            _read_market(), _read_industry(), _read_anomaly(), return_exceptions=True
+        async def _read_core_leader():
+            get_fn = getattr(db, "get_core_leader", None)
+            if not callable(get_fn):
+                return None
+            return await get_fn(trade_date=shanghai_now().date())
+
+        ma_res, ip_res, an_res, cl_res = await asyncio.gather(
+            _read_market(),
+            _read_industry(),
+            _read_anomaly(),
+            _read_core_leader(),
+            return_exceptions=True,
         )
 
         dates: List[str] = []
@@ -276,6 +332,34 @@ class MarketAiBriefService:
                 "monitorPoolCount": pool_total,
             }
 
+        if not isinstance(cl_res, dict) and isinstance(ma_res, dict):
+            market_dt_str = str(ma_res.get("date") or "")[:10]
+            get_fn = getattr(db, "get_core_leader", None)
+            if market_dt_str and market_dt_str != today_str and callable(get_fn):
+                try:
+                    market_dt = datetime.strptime(market_dt_str, "%Y-%m-%d").date()
+                    cl_res = await get_fn(trade_date=market_dt)
+                except Exception:
+                    cl_res = None
+
+        if isinstance(cl_res, dict) and cl_res.get("leaders"):
+            top_leaders = [
+                {
+                    "name": item.get("name"),
+                    "boardCount": item.get("board_count"),
+                    "leaderType": item.get("leader_type"),
+                    "theme": item.get("theme"),
+                    "isYizi": bool(item.get("is_yizi")),
+                }
+                for item in cl_res["leaders"][:3]
+                if isinstance(item, dict) and item.get("name")
+            ]
+            snapshot["coreLeader"] = {
+                "date": str(cl_res.get("update_time") or "")[:10],
+                "totalLimitUp": cl_res.get("total_limit_up"),
+                "topLeaders": top_leaders,
+            }
+
         snapshot["sourceSnapshotDate"] = max(dates) if dates else today_str
         return snapshot
 
@@ -303,8 +387,8 @@ class MarketAiBriefService:
                 return {
                     "success": False,
                     "message": (
-                        f"手动重算冷却中，请 {remaining} 秒后再试"
-                        if remaining > 0 else "已有手动重算正在进行，请稍后再试"
+                        f"全站 AI 盘面总结刚触发过重算（全局冷却剩余 {remaining} 秒），已为您展示当前最新内容"
+                        if remaining > 0 else "全站 AI 盘面总结正在重算中，已为您展示当前最新内容，请稍后再试"
                     ),
                     "cooldownRemaining": max(remaining, 1),
                 }
@@ -345,6 +429,7 @@ class MarketAiBriefService:
             f"输出严格 JSON 总结：\n{json.dumps(snapshot, ensure_ascii=False)}"
         )
 
+        previous_cooldown = self._manual_cooldown_until
         if manual:
             self._manual_cooldown_until = time.monotonic() + _COOLDOWN_SECONDS
 
@@ -355,15 +440,19 @@ class MarketAiBriefService:
                     {"role": "user", "content": user_prompt},
                 ],
                 temperature=0.2,
-                max_tokens=450,
+                max_tokens=950,
                 call_type="dashboard_ai_brief",
                 operator=operator,
             )
+        except AITokenBudgetError:
+            if manual:
+                self._manual_cooldown_until = previous_cooldown
+            raise
         except Exception as e:
             logger.error("调用大模型生成首页 AI 总结失败 (%s %s): %s", trade_date, window, type(e).__name__)
             return {"success": False, "message": "大模型调用失败，请稍后再试"}
 
-        parsed = parse_and_validate_brief(raw_text)
+        parsed = parse_and_validate_brief(raw_text, require_cards=True)
         if not parsed:
             logger.warning("首页 AI 总结返回格式校验失败 (%s %s)", trade_date, window)
             return {"success": False, "message": "AI 输出未通过 JSON 格式校验，保留上次成功记录"}

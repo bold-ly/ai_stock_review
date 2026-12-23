@@ -369,7 +369,8 @@ class TestNationalTeamResearch(unittest.TestCase):
             '"disclosure": "边界正常", "followUp": "跟踪"}'
         )
 
-        with patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
+        with patch("services.ai_guard.consume_ai_quota", AsyncMock(return_value=(True, 50, ""))), \
+             patch("core.auth_middleware.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
              patch("api.dependencies.auth_service.get_current_user", AsyncMock(side_effect=self._mock_user)), \
              patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: u["vip_level"])), \
              patch.object(type(national_team_research_service), "db", new_callable=lambda: property(lambda self: mock_db)):

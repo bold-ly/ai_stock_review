@@ -65,6 +65,90 @@
       </el-col>
     </el-row>
 
+    <!-- 全站 AI 预算与 VIP 配额配置 -->
+    <el-card shadow="never" class="budget-config-card" v-loading="budgetLoading">
+      <template #header>
+        <div class="budget-header">
+          <div class="budget-header-left">
+            <span class="budget-title">全站 AI 预算与配额配置</span>
+            <el-tag size="small" :type="budgetStatusTag.type">{{ budgetStatusTag.label }}</el-tag>
+            <el-tag size="small" effect="plain" type="info">
+              {{ budgetMeta.source === 'db' ? '来源：后台配置' : '待后台配置（初始默认值）' }}
+            </el-tag>
+          </div>
+          <div class="budget-header-meta">
+            <span>今日已预留：<b class="mono-num">{{ formatNumber(budgetMeta.today.committed_tokens) }}</b> Tokens</span>
+            <span v-if="budgetMeta.updated_at">
+              最近更新：{{ budgetMeta.updated_by || 'admin' }} · {{ budgetMeta.updated_at }}
+            </span>
+          </div>
+        </div>
+      </template>
+
+      <div class="budget-hint">
+        单次调用会按模型上下文上限预留 <b>1,048,576 + max_completion_tokens</b>（最大 1,179,648），收到响应后按真实 usage 结算退回差额。
+        因此开启全站生成时，每日 Token 上限须 <b>≥ {{ formatNumber(budgetMeta.min_positive_limit) }}</b>；设为 <b>0</b> 则暂停全站新生成（缓存仍可读）。
+      </div>
+
+      <el-form :model="budgetForm" label-position="top" class="budget-form">
+        <div class="budget-row-limit">
+          <el-form-item label="全站每日 Token 上限" class="limit-input-item">
+            <el-input-number
+              v-model="budgetForm.daily_token_limit"
+              :min="0"
+              :max="1000000000000"
+              :step="100000"
+              controls-position="right"
+              style="width: 240px"
+            />
+          </el-form-item>
+          <div class="preset-btns">
+            <el-button size="small" @click="budgetForm.daily_token_limit = 0">暂停 (0)</el-button>
+            <el-button size="small" @click="budgetForm.daily_token_limit = 2000000">200万</el-button>
+            <el-button size="small" @click="budgetForm.daily_token_limit = 5000000">500万</el-button>
+            <el-button size="small" @click="budgetForm.daily_token_limit = 10000000">1000万</el-button>
+          </div>
+        </div>
+
+        <el-row :gutter="16" class="vip-quota-row">
+          <el-col :xs="12" :sm="6">
+            <el-form-item label="VIP0 每日次数上限">
+              <el-input-number v-model="budgetForm.vip0_daily_quota" :min="0" :max="10000" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="12" :sm="6">
+            <el-form-item label="VIP1 每日次数上限">
+              <el-input-number v-model="budgetForm.vip1_daily_quota" :min="0" :max="10000" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="12" :sm="6">
+            <el-form-item label="VIP2 每日次数上限">
+              <el-input-number v-model="budgetForm.vip2_daily_quota" :min="0" :max="10000" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="12" :sm="6">
+            <el-form-item label="VIP3 每日次数上限">
+              <el-input-number v-model="budgetForm.vip3_daily_quota" :min="0" :max="10000" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <div class="budget-actions">
+          <el-button type="primary" :loading="budgetSaving" @click="handleSaveBudgetConfig">保存并立即生效</el-button>
+          <el-button :loading="budgetLoading" @click="fetchBudgetConfig">刷新状态</el-button>
+          <el-button
+            v-if="budgetMeta.today.admission_closed"
+            type="danger"
+            plain
+            :loading="circuitResetting"
+            @click="handleResetCircuit"
+          >
+            解除今日熔断
+          </el-button>
+        </div>
+      </el-form>
+    </el-card>
+
     <!-- 筛选工具栏 -->
     <el-card shadow="never" class="filter-card">
       <el-form :inline="true" :model="filters" class="filter-form">
@@ -223,8 +307,14 @@
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { Search, Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getTokenUsageStats, getTokenUsageLogs } from '@/api/admin'
-import { ElMessage } from 'element-plus'
+import {
+  getTokenUsageStats,
+  getTokenUsageLogs,
+  getAiBudgetConfig,
+  updateAiBudgetConfig,
+  resetAiBudgetCircuit,
+} from '@/api/admin'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTheme } from '@/composables/useTheme'
 import { getAdminChartPalette } from '@/utils/chartTheme'
 
@@ -338,13 +428,14 @@ const CALL_TYPE_DEFS = [
   { value: 'national_team_review', label: '国家队资金 AI 复盘', tagType: 'danger' },
   { value: 'sector_anomaly_review', label: '板块异动 AI 复盘', tagType: 'warning' },
   { value: 'anomaly_workbench_review', label: '实时异动 AI 复盘', tagType: 'danger' },
+  { value: 'dashboard_ai_brief', label: '首页 AI 盘面总结', tagType: 'primary' },
   { value: 'chat_completion', label: '通用 AI 对话分析', tagType: 'info' },
 ]
 const CALL_TYPE_MAP = Object.fromEntries(CALL_TYPE_DEFS.map(item => [item.value, item]))
 
 const PIE_COLORS = [
   '#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de',
-  '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#38bdf8'
+  '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc', '#38bdf8', '#22c55e'
 ]
 
 const formatCallTypeName = (type) => CALL_TYPE_MAP[type]?.label || type || '其他'
@@ -640,8 +731,128 @@ watch(currentTheme, () => {
   })
 })
 
+const budgetLoading = ref(false)
+const budgetSaving = ref(false)
+const circuitResetting = ref(false)
+const budgetForm = reactive({
+  daily_token_limit: 0,
+  vip0_daily_quota: 5,
+  vip1_daily_quota: 20,
+  vip2_daily_quota: 50,
+  vip3_daily_quota: 100,
+})
+const budgetMeta = reactive({
+  min_positive_limit: 1180000,
+  source: 'env',
+  updated_by: '',
+  updated_at: '',
+  today: {
+    quota_date: '',
+    committed_tokens: 0,
+    admission_closed: false,
+  },
+})
+
+const budgetStatusTag = computed(() => {
+  if (budgetMeta.today.admission_closed) {
+    return { type: 'danger', label: '今日已熔断' }
+  }
+  if (!budgetForm.daily_token_limit) {
+    return { type: 'warning', label: '已暂停新生成' }
+  }
+  return { type: 'success', label: '运行中' }
+})
+
+const applyBudgetPayload = (data) => {
+  if (!data) return
+  budgetForm.daily_token_limit = Number(data.daily_token_limit ?? 0)
+  budgetForm.vip0_daily_quota = Number(data.vip0_daily_quota ?? 5)
+  budgetForm.vip1_daily_quota = Number(data.vip1_daily_quota ?? 20)
+  budgetForm.vip2_daily_quota = Number(data.vip2_daily_quota ?? 50)
+  budgetForm.vip3_daily_quota = Number(data.vip3_daily_quota ?? 100)
+  budgetMeta.min_positive_limit = Number(data.min_positive_limit ?? 1180000)
+  budgetMeta.source = data.source || 'env'
+  budgetMeta.updated_by = data.updated_by || ''
+  budgetMeta.updated_at = data.updated_at || ''
+  budgetMeta.today = {
+    quota_date: data.today?.quota_date || '',
+    committed_tokens: Number(data.today?.committed_tokens ?? 0),
+    admission_closed: Boolean(data.today?.admission_closed),
+  }
+}
+
+const fetchBudgetConfig = async () => {
+  budgetLoading.value = true
+  try {
+    const res = await getAiBudgetConfig()
+    if (res?.success && res.data) {
+      applyBudgetPayload(res.data)
+    }
+  } catch {
+    ElMessage.error('读取 AI 预算配置失败')
+  } finally {
+    budgetLoading.value = false
+  }
+}
+
+const handleSaveBudgetConfig = async () => {
+  const limit = Number(budgetForm.daily_token_limit ?? 0)
+  if (limit !== 0 && limit < budgetMeta.min_positive_limit) {
+    ElMessage.warning(
+      `开启全站生成时，每日 Token 上限须 ≥ ${formatNumber(budgetMeta.min_positive_limit)}（高于单次最大预留），设为 0 则暂停生成`
+    )
+    return
+  }
+  budgetSaving.value = true
+  try {
+    const res = await updateAiBudgetConfig({
+      daily_token_limit: limit,
+      vip0_daily_quota: Number(budgetForm.vip0_daily_quota ?? 0),
+      vip1_daily_quota: Number(budgetForm.vip1_daily_quota ?? 0),
+      vip2_daily_quota: Number(budgetForm.vip2_daily_quota ?? 0),
+      vip3_daily_quota: Number(budgetForm.vip3_daily_quota ?? 0),
+    })
+    if (res?.success && res.data) {
+      applyBudgetPayload(res.data)
+      ElMessage.success(res.message || '配置已保存并立即生效')
+    } else {
+      ElMessage.warning(res?.message || '保存配置失败')
+    }
+  } catch (err) {
+    const detail = err?.response?.data?.detail
+    ElMessage.error(typeof detail === 'string' ? detail : '保存配置失败，请检查输入范围')
+  } finally {
+    budgetSaving.value = false
+  }
+}
+
+const handleResetCircuit = async () => {
+  try {
+    await ElMessageBox.confirm(
+      '解除熔断后将恢复今日 AI 调用准入，已预留/消耗的 committed_tokens 会继续保留计入上限。确认解除？',
+      '确认解除今日熔断',
+      { type: 'warning', confirmButtonText: '确认解除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  circuitResetting.value = true
+  try {
+    const res = await resetAiBudgetCircuit()
+    if (res?.success && res.data) {
+      applyBudgetPayload(res.data)
+      ElMessage.success(res.message || '已解除今日熔断')
+    }
+  } catch {
+    ElMessage.error('解除熔断失败')
+  } finally {
+    circuitResetting.value = false
+  }
+}
+
 onMounted(() => {
   fetchData()
+  fetchBudgetConfig()
   window.addEventListener('resize', handleResize)
 })
 
@@ -810,5 +1021,85 @@ onUnmounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.budget-config-card {
+  margin-bottom: 20px;
+  border-radius: 8px;
+}
+
+.budget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.budget-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.budget-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dash-text-label, var(--text-color-primary));
+}
+
+.budget-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--dash-text-sub, var(--text-color-secondary));
+}
+
+.mono-num {
+  font-family: var(--font-family-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--dash-text-label, var(--text-color-primary));
+}
+
+.budget-hint {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--dash-box-bg, var(--el-fill-color-light));
+  border: 1px solid var(--dash-panel-border-color, var(--border-color-lighter));
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dash-text-sub, var(--text-color-regular));
+}
+
+.budget-row-limit {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.limit-input-item {
+  margin-bottom: 0;
+}
+
+.preset-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 2px;
+}
+
+.vip-quota-row {
+  margin-top: 8px;
+}
+
+.budget-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
 }
 </style>

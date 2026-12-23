@@ -151,8 +151,15 @@ async def sector_ai_review(
     """生成板块 AI 异动复盘报告。"""
     try:
         operator = str(current_user.get("username") or current_user.get("id") or "user")
-        data = await generate_sector_ai_review(sector_code=sector_code, operator=operator, force=force and is_admin_user(current_user))
+        data = await generate_sector_ai_review(
+            sector_code=sector_code,
+            operator=operator,
+            force=force and is_admin_user(current_user),
+            user=current_user,
+        )
         return BaseResponse(success=True, message="生成板块复盘成功", data=data)
+    except HTTPException:
+        raise
     except SectorDataUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
     except ValueError as e:

@@ -14,6 +14,13 @@ from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any, List
 from collections import Counter
 
+from fastapi import HTTPException
+
+from core.cache_utils import SingleflightGroup
+from services.ai_guard import consume_ai_quota
+from services.ai_token_budget import AITokenBudgetError
+from stock_ai_system.trading_utils import shanghai_now
+
 # 添加stock_ai_system路径
 current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
@@ -182,8 +189,8 @@ class NewsService:
     """新闻情绪分析服务类"""
 
     _ai_generate_lock = LoopBoundLockProxy()
+    _ai_keywords_singleflight = SingleflightGroup()
     _last_ai_generated_at: float = 0.0
-    _last_ai_generated_by_date: Dict[str, float] = {}
     _COOLDOWN_SECONDS: int = 600  # 10 分钟全局业务冷却
 
     @property
@@ -436,7 +443,7 @@ class NewsService:
 
     def _parse_optional_trade_date(self, trade_date: str = None) -> date:
         if not trade_date:
-            return date.today()
+            return shanghai_now().date()
         return datetime.strptime(trade_date, "%Y-%m-%d").date()
 
     def _find_intel_concept_words(self, text: str, limit: int = 3) -> List[str]:
@@ -1722,17 +1729,17 @@ class NewsService:
         risk_note = ""
 
         if pos > 50:
-            ai_conclusion = "积极信号占主导，科技成长风格引领市场节奏。建议关注AI算力、半导体等确定性方向，把握结构性机会。"
+            ai_conclusion = "积极信号占主导，科技成长风格交投热度较高。复盘可重点跟踪 AI 算力、半导体等主线方向的资金延续性与轮动节奏。"
             risk_note = "注意高位题材获利回吐压力，警惕短期情绪过热后的技术性回调。"
         elif neg > 50:
-            ai_conclusion = "市场风险偏好回落，避险情绪升温。建议控制仓位，聚焦防御性板块，等待情绪企稳信号。"
+            ai_conclusion = "市场风险偏好回落，避险情绪升温。盘面整体趋于防御，复盘需重点观察防御性板块抗跌表现与情绪企稳信号。"
             risk_note = "警惕恐慌情绪蔓延导致的非理性杀跌，关注政策面维稳信号。"
         elif pos > neg:
-            ai_conclusion = "情绪偏积极但分歧仍在，结构性行情延续。精选赛道龙头，关注业绩确定性与估值匹配度。"
+            ai_conclusion = "情绪偏积极但分歧仍在，结构性行情延续。题材内部分化明显，需结合基本面与估值匹配度观察前排核心承接。"
             risk_note = "板块轮动加快，追高风险加大。警惕北向资金短期波动对权重股的影响。"
         else:
-            ai_conclusion = "市场情绪偏谨慎，资金观望氛围浓厚。建议多看少动，等待方向明朗后再做决策。"
-            risk_note = "市场处于方向选择窗口，仓位不宜过重。密切关注政策面与外部环境变化。"
+            ai_conclusion = "市场情绪偏谨慎，资金观望氛围浓厚。盘面处于方向选择窗口，需密切跟踪成交量变化与政策面边际信号。"
+            risk_note = "市场处于方向选择窗口，交投活跃度偏低，需注意短期波动与外部环境扰动风险。"
 
         return {
             "analysisDate": analysis_date.strftime("%Y-%m-%d"),
@@ -1990,7 +1997,9 @@ class NewsService:
 
         return industries
 
-    async def generate_daily_ai_report(self, trade_date: str = None, operator: str = "system") -> bool:
+    async def generate_daily_ai_report(
+        self, trade_date: str = None, operator: str = "system", *, user: Optional[dict] = None,
+    ) -> bool:
         """每日收盘后生成 AI 深度新闻概览并入库"""
         from services.ai_llm_service import ai_llm_service
         import json
@@ -2014,12 +2023,24 @@ class NewsService:
             content = n.get("content", "")
             # 取摘要前50字
             summary = content[:50].replace("\n", " ") if content else ""
-            news_text_lines.append(f"[{t}] {title} - {summary}")
+            news_text_lines.append(f"[{t}] {title[:200]} - {summary}")
             
         news_text = "\n".join(news_text_lines)
         
+        if not ai_llm_service.api_key or not news_text:
+            return False
+        if user is not None:
+            allowed, _, message = await consume_ai_quota(user)
+            if not allowed:
+                raise HTTPException(status_code=429, detail=message)
+        previous_attempt = NewsService._last_ai_generated_at
+        NewsService._last_ai_generated_at = time.time()
         logger.info(f"开始向大模型请求 {target_date} 的新闻深度分析, 数据量: {len(valid_news)}条, 操作人: {operator}")
-        ai_result = await ai_llm_service.analyze_daily_news(news_text, operator=operator)
+        try:
+            ai_result = await ai_llm_service.analyze_daily_news(news_text, operator=operator)
+        except AITokenBudgetError:
+            NewsService._last_ai_generated_at = previous_attempt
+            raise
         
         if not ai_result:
             logger.error(f"{target_date} 大模型返回结果为空")
@@ -2041,21 +2062,18 @@ class NewsService:
                     await conn.commit()
             logger.info(f"{target_date} AI 深度新闻分析报告已生成并入库")
 
-            # 同步更新冷却水位 (无论是定时任务还是手动触发，成功后均统一进入冷却)
-            now_ts = time.time()
-            NewsService._last_ai_generated_at = now_ts
-            NewsService._last_ai_generated_by_date[str(target_date)] = now_ts
-
             # 清除缓存
             from core.cache_utils import dashboard_cache
             cache_key = f"news_overview_{target_date.strftime('%Y-%m-%d')}"
             dashboard_cache._cache.pop(cache_key, None)
             return True
         except Exception as e:
-            logger.error(f"保存 AI 结果到数据库失败: {e}")
+            logger.error("保存 AI 结果到数据库失败: %s", type(e).__name__)
             return False
 
-    async def safe_generate_daily_ai_report(self, trade_date: str = None, operator: str = "system") -> Dict[str, Any]:
+    async def safe_generate_daily_ai_report(
+        self, trade_date: str = None, operator: str = "system", *, user: Optional[dict] = None,
+    ) -> Dict[str, Any]:
         """
         带并发互斥锁与 10 分钟全局业务冷却的安全大模型研报生成方法 (四重防刷保护)
         返回:
@@ -2068,11 +2086,8 @@ class NewsService:
         """
         target_date_str = str(self._parse_optional_trade_date(trade_date))
         now = time.time()
-        last_for_date = max(
-            NewsService._last_ai_generated_by_date.get(target_date_str, 0.0),
-            NewsService._last_ai_generated_at if not trade_date else 0.0
-        )
-        elapsed = now - last_for_date
+        last_attempt = NewsService._last_ai_generated_at
+        elapsed = now - last_attempt
 
         # 1. 检查并发锁状态：若有其他请求正在等待大模型（耗时 30-50s），直接软性返回
         if NewsService._ai_generate_lock.locked():
@@ -2080,20 +2095,20 @@ class NewsService:
             current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
             return {
                 "status": "in_progress",
-                "message": "AI 深度分析任务正在进行中，请耐心等待片刻...",
+                "message": "全站 AI 深度分析任务正在进行中，已为您展示当前最新内容，请耐心等待片刻...",
                 "cooldown_remaining": 60,
                 "data": current_data
             }
 
-        # 2. 检查该日期的 10 分钟业务冷却
-        if last_for_date > 0 and elapsed < NewsService._COOLDOWN_SECONDS:
+        # 2. 检查全站 10 分钟业务冷却
+        if last_attempt > 0 and elapsed < NewsService._COOLDOWN_SECONDS:
             rem = int(NewsService._COOLDOWN_SECONDS - elapsed)
             rem_min = max(1, (rem + 59) // 60)
             logger.info(f"触发 {target_date_str} 的 10 分钟业务冷却拦截，剩余 {rem} 秒，直接返回当前最新数据")
             current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
             return {
                 "status": "cooldown",
-                "message": f"当前研报已是最新版本（距上次生成不足10分钟，冷却期剩余约 {rem_min} 分钟）",
+                "message": f"当前研报已是最新版本（全站共享，距上次生成不足10分钟，冷却期剩余约 {rem_min} 分钟）",
                 "cooldown_remaining": rem,
                 "data": current_data
             }
@@ -2102,28 +2117,23 @@ class NewsService:
         async with NewsService._ai_generate_lock:
             # 双重锁校验 (Double-checked locking)
             now = time.time()
-            last_for_date = max(
-                NewsService._last_ai_generated_by_date.get(target_date_str, 0.0),
-                NewsService._last_ai_generated_at if not trade_date else 0.0
-            )
-            elapsed = now - last_for_date
-            if last_for_date > 0 and elapsed < NewsService._COOLDOWN_SECONDS:
+            last_attempt = NewsService._last_ai_generated_at
+            elapsed = now - last_attempt
+            if last_attempt > 0 and elapsed < NewsService._COOLDOWN_SECONDS:
                 rem = int(NewsService._COOLDOWN_SECONDS - elapsed)
                 rem_min = max(1, (rem + 59) // 60)
                 current_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
                 return {
                     "status": "cooldown",
-                    "message": f"当前研报已是最新版本（冷却期剩余约 {rem_min} 分钟）",
+                    "message": f"当前研报已是最新版本（全站共享，冷却期剩余约 {rem_min} 分钟）",
                     "cooldown_remaining": rem,
                     "data": current_data
                 }
 
             # 4. 真正触发大模型分析与生成
-            success = await self.generate_daily_ai_report(trade_date=trade_date, operator=operator)
+            success = await self.generate_daily_ai_report(trade_date=trade_date, operator=operator, user=user)
             if success:
-                now_ts = time.time()
-                NewsService._last_ai_generated_at = now_ts
-                NewsService._last_ai_generated_by_date[target_date_str] = now_ts
+                NewsService._last_ai_generated_at = time.time()
 
                 latest_data = await self.get_ai_overview(retry_count=3, trade_date=trade_date)
                 return {
@@ -2137,16 +2147,24 @@ class NewsService:
                 return {
                     "status": "failed",
                     "message": "大模型生成未返回有效结果，已为您展示当前已有数据",
-                    "cooldown_remaining": 0,
+                    "cooldown_remaining": max(
+                        0, math.ceil(NewsService._COOLDOWN_SECONDS - (time.time() - NewsService._last_ai_generated_at))
+                    ),
                     "data": current_data
                 }
 
-    async def refine_keywords_sentiment_by_ai(self, trade_date: str = None, operator: str = "system") -> Dict[str, Any]:
+    async def refine_keywords_sentiment_by_ai(
+        self, trade_date: str = None, operator: str = "system", *, user: Optional[dict] = None,
+    ) -> Dict[str, Any]:
+        target_date = self._parse_optional_trade_date(trade_date)
+        return await self._ai_keywords_singleflight.do(
+            target_date.isoformat(), lambda: self._refine_keywords_for_date(target_date, operator, user),
+        )
+
+    async def _refine_keywords_for_date(self, target_date: date, operator: str, user: Optional[dict]) -> Dict[str, Any]:
         """拉取当天的词云热词及新闻，使用大模型对词汇情绪进行重分类"""
         from services.ai_llm_service import ai_llm_service
         import json
-        
-        target_date = self._parse_optional_trade_date(trade_date)
         
         # 1. 检查数据库是否已经有当天的 AI 词云结果 (通过连接池读取)
         try:
@@ -2165,7 +2183,8 @@ class NewsService:
                         elif isinstance(cached_json, dict):
                             return cached_json
         except Exception as e:
-            logger.error(f"读取 AI 词云缓存失败: {e}")
+            logger.error("读取 AI 词云缓存失败: %s", type(e).__name__)
+            raise HTTPException(status_code=503, detail="AI 词云缓存暂不可用") from None
 
         # 2. 如果没有缓存，则获取当天基础数据
         overview = await self.get_news_overview(retry_count=1, trade_date=target_date.strftime("%Y-%m-%d"))
@@ -2183,8 +2202,13 @@ class NewsService:
         # 选取带有热词的新闻标题，组成上下文（限制在30条以内避免超长）
         import random
         selected_news = random.sample(news_list, min(len(news_list), 30))
-        news_text = "\n".join([n.get("title", "") for n in selected_news if len(n.get("title", "")) > 5])
+        news_text = "\n".join([n.get("title", "")[:200] for n in selected_news if len(n.get("title", "")) > 5])
 
+        if not ai_llm_service.api_key:
+            return {}
+        allowed, _, message = await consume_ai_quota(user)
+        if not allowed:
+            raise HTTPException(status_code=429, detail=message)
         logger.info(f"开始向大模型请求 {target_date} 词云情感重塑, 词数: {len(keyword_names)}, 操作人: {operator}")
         ai_result = await ai_llm_service.refine_keywords_sentiment(keyword_names, news_text, operator=operator)
         
@@ -2208,6 +2232,6 @@ class NewsService:
                     await conn.commit()
             logger.info(f"{target_date} AI 词云情感重塑完毕，已入库")
         except Exception as e:
-            logger.error(f"保存 AI 词云情感结果失败: {e}")
+            logger.error("保存 AI 词云情感结果失败: %s", type(e).__name__)
 
         return ai_result

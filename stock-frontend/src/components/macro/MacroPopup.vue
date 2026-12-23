@@ -34,7 +34,7 @@
         <div class="chart-container" ref="chartRef"></div>
       </div>
       <div class="section">
-        <div class="section-title">投资建议</div>
+        <div class="section-title">宏观观察要点</div>
         <div class="advice-text" v-html="popupData.advice"></div>
       </div>
     </div>
@@ -68,7 +68,7 @@
       </div>
       <div class="section">
         <div class="section-title">市场影响</div>
-        <div class="advice-text">{{ popupData.advice || '当前货币政策环境对权益市场整体利好，低利率环境有利于降低企业融资成本，建议积极关注高成长股和高股息板块，如科技、新能源等。' }}</div>
+        <div class="advice-text">{{ popupData.advice || '当前货币政策环境偏宽松，低利率环境有助于降低企业融资成本；复盘维度通常可重点跟踪利率敏感型与高股息风格在估值与资金面上的边际变化（仅供宏观研究参考）。' }}</div>
       </div>
     </div>
 
@@ -92,8 +92,8 @@
         <div class="chart-container" ref="exchangeChartRef"></div>
       </div>
       <div class="section">
-        <div class="section-title">投资建议</div>
-        <div class="advice-text">{{ popupData.advice || '美元指数高位震荡和中美利差倒挂对人民币汇率形成压力。建议关注出口型企业汇兑损益风险。同时，外资流入可能承压，需关注北向资金动向。' }}</div>
+        <div class="section-title">宏观观察要点</div>
+        <div class="advice-text">{{ popupData.advice || '美元指数高位震荡和中美利差倒挂对人民币汇率形成压力。外向型行业财报中的汇兑损益波动及北向资金流向变化值得持续跟踪观察。' }}</div>
       </div>
     </div>
 
@@ -309,7 +309,7 @@
       </div>
       <div class="section">
         <div class="section-title">市场解读</div>
-        <div class="advice-text">{{ popupData.advice || 'A股三大指数集体上涨，创业板指领涨，显示市场对科技成长板块偏心增强。整体市场情绪回暖，成交温和放大，建议关注高景气度板块。' }}</div>
+        <div class="advice-text">{{ popupData.advice || 'A股三大指数集体上涨，创业板指领涨，显示市场对科技成长方向的交投情绪升温。整体市场成交温和放大，可结合量价结构继续观察高景气度板块持续性。' }}</div>
       </div>
     </div>
 
@@ -376,8 +376,8 @@
         </div>
       </div>
       <div class="section">
-        <div class="section-title">投资建议</div>
-        <div class="advice-text">{{ popupData.advice || '当前A股整体估值处于历史低位，PE和PB分位数均在30%左右，具有较高的安全边际。建议关注低估值蓝筹股。' }}</div>
+        <div class="section-title">宏观观察要点</div>
+        <div class="advice-text">{{ popupData.advice || '当前A股整体估值处于历史偏低区间，PE和PB分位数均在30%左右。从历史统计维度看，低估值风格在估值修复阶段波动特征相对稳健，具体仍需结合盈利周期综合研判。' }}</div>
       </div>
     </div>
 
@@ -402,8 +402,8 @@
         </div>
       </div>
       <div class="section">
-        <div class="section-title">投资建议</div>
-        <div class="advice-text">{{ popupData.advice || '当前A股整体估值处于历史低位，PE和PB分位数均在30%左右，具有较高的安全边际。建议关注低估值蓝筹股。' }}</div>
+        <div class="section-title">宏观观察要点</div>
+        <div class="advice-text">{{ popupData.advice || '当前A股整体估值处于历史偏低区间，PE和PB分位数均在30%左右。从历史统计维度看，低估值风格在估值修复阶段波动特征相对稳健，具体仍需结合盈利周期综合研判。' }}</div>
       </div>
     </div>
 

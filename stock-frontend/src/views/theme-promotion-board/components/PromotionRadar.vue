@@ -2,7 +2,7 @@
   <div class="panel-card promotion-radar">
     <div class="panel-header">
       <el-icon class="panel-icon" color="#F56C6C"><Aim /></el-icon>
-      晋级概率雷达对比
+      多维强度雷达对比
       <span class="sub-link text-blue" v-if="data">{{ data.selectedName || '--' }}</span>
     </div>
 

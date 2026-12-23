@@ -4,10 +4,11 @@
 import logging
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from api.dependencies import get_current_user
+from core.limiter import limiter
 from models.common import BaseResponse
 from services.anomaly_workbench_service import (
     build_workbench_report,
@@ -112,15 +113,19 @@ async def workbench_sector_stocks(
 
 
 @router.post("/ai-review")
+@limiter.limit("10/minute")
 async def workbench_ai_review(
+    request: Request,
     body: AiReviewRequest,
     current_user: dict = Depends(get_current_user),
 ):
     """按需调用大模型生成深度 AI 异动复盘。"""
     try:
         operator = str(current_user.get("username") or current_user.get("id") or "user")
-        data = await generate_ai_deep_review(code=body.code, operator=operator)
+        data = await generate_ai_deep_review(code=body.code, operator=operator, user=current_user)
         return BaseResponse(success=True, message="AI深度复盘完成", data=data)
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:

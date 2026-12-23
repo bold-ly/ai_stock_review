@@ -1,15 +1,46 @@
 """
 站内个股诊断抽屉 API 路由
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from api.dependencies import get_current_user
+from core.limiter import limiter
 from models.common import BaseResponse
 from services.stock_workbench_service import stock_workbench_service
-from services.watchlist_service import watchlist_service
+from services.watchlist_service import _normalize_pool, watchlist_service
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
+_active_diagnoses: dict[tuple, int] = {}
+
+
+@asynccontextmanager
+async def _reserve_diagnosis(key: tuple, streaming: bool):
+    active = _active_diagnoses.get(key, 0)
+    if active < 0 or (streaming and active) or (not active and len(_active_diagnoses) >= 8):
+        raise HTTPException(status_code=429, detail="诊断正在生成或服务繁忙，请稍后重试")
+    _active_diagnoses[key] = -1 if streaming else active + 1
+    try:
+        yield
+    finally:
+        remaining = _active_diagnoses[key] - 1
+        if remaining <= 0:
+            _active_diagnoses.pop(key, None)
+        else:
+            _active_diagnoses[key] = remaining
+
+
+async def _reserve_basic(request: Request, code: str):
+    async with _reserve_diagnosis(("basic", code.strip()), request.scope["route"].path.endswith("/stream")):
+        yield
+
+
+async def _reserve_eight_dimensions(request: Request, code: str, pool: str = "hold"):
+    key = ("eight_dimensions", code.strip(), _normalize_pool(pool))
+    async with _reserve_diagnosis(key, request.scope["route"].path.endswith("/stream")):
+        yield
 
 
 @router.get("/{code}/diagnosis", response_model=BaseResponse)
@@ -31,8 +62,10 @@ async def get_stock_fund_flow(code: str):
     return BaseResponse(success=True, message="获取主力净流入成功", data=data)
 
 
-@router.post("/{code}/ai-diagnosis", response_model=BaseResponse)
+@router.post("/{code}/ai-diagnosis", response_model=BaseResponse, dependencies=[Depends(_reserve_basic)])
+@limiter.limit("10/minute")
 async def run_stock_ai_diagnosis(
+    request: Request,
     code: str,
     current_user: dict = Depends(get_current_user),
 ):
@@ -43,8 +76,10 @@ async def run_stock_ai_diagnosis(
     return BaseResponse(success=True, message="AI 体检完成", data=res["data"])
 
 
-@router.post("/{code}/ai-diagnosis/stream")
+@router.post("/{code}/ai-diagnosis/stream", dependencies=[Depends(_reserve_basic)])
+@limiter.limit("10/minute")
 async def stream_stock_ai_diagnosis(
+    request: Request,
     code: str,
     current_user: dict = Depends(get_current_user),
 ):
@@ -90,8 +125,10 @@ async def get_stock_materials(
     return BaseResponse(success=True, message="获取个股资料成功", data=data)
 
 
-@router.post("/{code}/ai-diagnosis/v2", response_model=BaseResponse)
+@router.post("/{code}/ai-diagnosis/v2", response_model=BaseResponse, dependencies=[Depends(_reserve_eight_dimensions)])
+@limiter.limit("10/minute")
 async def run_stock_ai_diagnosis_v2(
+    request: Request,
     code: str,
     pool: str = Query("hold", description="所属分组: hold | chance"),
     current_user: dict = Depends(get_current_user),
@@ -105,8 +142,10 @@ async def run_stock_ai_diagnosis_v2(
     return BaseResponse(success=True, message="八维 AI 诊断完成", data=res["data"])
 
 
-@router.post("/{code}/ai-diagnosis/v2/stream")
+@router.post("/{code}/ai-diagnosis/v2/stream", dependencies=[Depends(_reserve_eight_dimensions)])
+@limiter.limit("10/minute")
 async def stream_stock_ai_diagnosis_v2(
+    request: Request,
     code: str,
     pool: str = Query("hold", description="所属分组: hold | chance"),
     current_user: dict = Depends(get_current_user),

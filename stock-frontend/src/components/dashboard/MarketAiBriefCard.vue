@@ -18,17 +18,6 @@
         <span v-if="generatedAtDisplay" class="meta-time tabular">
           生成于 {{ generatedAtDisplay }}
         </span>
-        <el-button
-          v-if="isAdmin && !isPreview"
-          size="small"
-          plain
-          class="regen-btn"
-          :loading="regenerating"
-          :icon="Refresh"
-          @click="handleRegenerate"
-        >
-          重算总结
-        </el-button>
       </div>
     </div>
 
@@ -69,7 +58,7 @@
     <!-- 暂无生成记录 -->
     <div v-else class="brief-empty">
       <span>
-        {{ isPreview ? '登录后查看每日盘前 / 午盘 / 盘后 AI 盘面总结。' : '暂未生成 AI 盘面总结，将在交易日盘前 09:05 / 午盘 11:35 / 盘后 15:20 自动更新。' }}
+        {{ isPreview ? '登录后查看交易日自动更新的 AI 盘面总结。' : '暂未生成 AI 盘面总结，将在交易日盘前 09:05、盘中每 30 分钟及盘后 15:20 自动更新。' }}
       </span>
     </div>
   </section>
@@ -77,10 +66,8 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { Opportunity, Refresh } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
-import { getMarketAiBrief, generateMarketAiBrief } from '@/api/marketAiBrief'
-import { useUserStore } from '@/stores/user'
+import { Opportunity } from '@element-plus/icons-vue'
+import { getMarketAiBrief } from '@/api/marketAiBrief'
 
 const props = defineProps({
   isPreview: {
@@ -89,11 +76,9 @@ const props = defineProps({
   },
 })
 
-const userStore = useUserStore()
-const isAdmin = computed(() => Boolean(userStore.userInfo?.is_admin || userStore.userInfo?.role === 'admin'))
+const emit = defineEmits(['brief-updated'])
 
 const loading = ref(false)
-const regenerating = ref(false)
 const hasLoadedOnce = ref(false)
 const brief = ref({
   hasData: false,
@@ -124,6 +109,7 @@ async function refreshData(silent = false) {
     if (res?.success && res.data) {
       brief.value = res.data
       hasLoadedOnce.value = true
+      emit('brief-updated', res.data)
     }
   } catch {
     // 静默保留上次有效状态
@@ -131,25 +117,6 @@ async function refreshData(silent = false) {
     if (!silent) {
       loading.value = false
     }
-  }
-}
-
-async function handleRegenerate() {
-  if (regenerating.value) return
-  regenerating.value = true
-  try {
-    const res = await generateMarketAiBrief()
-    if (res?.success && res.data) {
-      brief.value = res.data
-      hasLoadedOnce.value = true
-      ElMessage.success('AI 盘面总结已更新')
-    } else {
-      ElMessage.warning(res?.message || '暂未完成重算')
-    }
-  } catch {
-    ElMessage.error('重算请求失败，请稍后重试')
-  } finally {
-    regenerating.value = false
   }
 }
 

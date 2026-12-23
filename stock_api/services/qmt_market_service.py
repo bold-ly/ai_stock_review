@@ -448,14 +448,14 @@ class QMTMarketService:
         if self._remote_url:
             res = await self._get_market_volume_data_remote()
         else:
-            res = await self._get_market_volume_data_local()
+            res = await self._get_market_volume_data_local(force_refresh=force_refresh)
 
         if res.get("success"):
             res_data = res.get("data", {})
             res_vol = res_data.get("volumeData", {}).get("totalVolume", 0)
             if res_vol > 0:
-                # 区分实时数据与降级数据：降级历史数据仅缓存 15 秒以便快速重试自愈；真实最新快照缓存 90 秒
-                ttl = 15 if res_data.get("isHistorical") else 90
+                # 区分实时数据与降级数据：降级历史数据仅缓存 15 秒以便快速重试自愈；实时数据缓存 20 秒对齐腾讯/新浪刷新节奏
+                ttl = 15 if res_data.get("isHistorical") else 20
                 dashboard_cache.set(cache_key, res_data, ttl_seconds=ttl)
         elif not force_refresh:
             try:
@@ -510,9 +510,10 @@ class QMTMarketService:
             logger.error(f"远程 QMT 请求失败 ({url}): {e}")
             return {"success": False, "message": f"远程 QMT 请求失败: {str(e)}"}
 
-    async def _get_market_volume_data_local(self) -> Dict[str, Any]:
+    async def _get_market_volume_data_local(self, force_refresh: bool = False) -> Dict[str, Any]:
         try:
             import math
+            import asyncmy
 
             def to_float(value: Any, default: float = 0.0) -> float:
                 try:
@@ -550,25 +551,32 @@ class QMTMarketService:
                     return f"{s[0:4]}-{s[4:6]}-{s[6:8]}"
                 return s
 
-            # 1. 获取全市场股票池
-            from stock_ai_system.market_data_adapter import MarketDataAdapter
-            full_ticks = await MarketDataAdapter.get_full_tick()
-            
-            # 由于通过 Adapter 我们直接拿到了以 .SH 和 .SZ 结尾的字典，可以不用重新获取 set
-            sh_set = {k for k in full_ticks.keys() if k.endswith('.SH')}
-            sz_set = {k for k in full_ticks.keys() if k.endswith('.SZ')}
-            
-            # 3. 计算今日成交额
-            sh_volume = 0.0
-            sz_volume = 0.0
-            for symbol, tick in full_ticks.items():
-                amount = to_float(tick.get('amount', 0), 0.0)
-                if symbol in sh_set:
-                    sh_volume += amount
-                elif symbol in sz_set:
-                    sz_volume += amount
-            
-            total_volume = (sh_volume + sz_volume) / 1e8  # 亿元（实时逐股累加）
+            # 1. 获取沪深两市实时成交额（三级兜底：L1 腾讯 qt.gtimg.cn → L2 新浪 hq.sinajs.cn → L3 本地 DB，零触发东财 56 页快照）
+            from services.market_turnover_fetcher import fetch_live_two_market_turnover
+            live_turnover = await fetch_live_two_market_turnover(force_refresh=force_refresh)
+            if live_turnover is not None:
+                sh_volume = float(live_turnover["shYi"]) * 1e8
+                sz_volume = float(live_turnover["szYi"]) * 1e8
+                total_volume = float(live_turnover["totalYi"])
+                turnover_source = f"{live_turnover['source']}+AK"
+            else:
+                logger.warning("L1 腾讯与 L2 新浪两市成交额均失败，回退 L3 本地 DB 最近有效记录")
+                db_fallback = await self.db_manager.get_market_volume_data()
+                if db_fallback and float(db_fallback.get("total_volume", 0) or 0) > 0:
+                    formatted_fb = self._format_db_volume_for_frontend(db_fallback)
+                    formatted_fb["isHistorical"] = True
+                    return {"success": True, "data": formatted_fb}
+                async with self.db_manager.pool.acquire() as conn:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        await cursor.execute(
+                            "SELECT * FROM market_volume_data WHERE total_volume > 0 ORDER BY trade_date DESC, trade_time DESC LIMIT 1"
+                        )
+                        row = await cursor.fetchone()
+                        if row:
+                            formatted_row = self._format_db_volume_for_frontend(row)
+                            formatted_row["isHistorical"] = True
+                            return {"success": True, "data": formatted_row}
+                return {"success": False, "message": "腾讯、新浪与本地 DB 均无可用两市成交额数据"}
             
             # 6. 获取北向资金 (回退至 akshare，使用工作线程并加硬超时保护)
             north_net = 0
@@ -813,7 +821,7 @@ class QMTMarketService:
                     },
                     "trendData": trend_data,
                     "date": datetime.now().strftime("%Y-%m-%d"),
-                    "dataSource": "QMT+AK"
+                    "dataSource": turnover_source
                 }
             }
             
@@ -823,7 +831,7 @@ class QMTMarketService:
                 try:
                     db_data = {
                         "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                        "data_source": "QMT+AK",
+                        "data_source": turnover_source,
                         "sh_volume": round(sh_volume / 1e8, 2),
                         "sz_volume": round(sz_volume / 1e8, 2),
                         "total_volume": round(total_volume, 2),

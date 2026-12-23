@@ -302,7 +302,7 @@ async def rate_limit_exception_handler(request: Request, exc: RateLimitExceeded)
 
 
 app.state.limiter = limiter
-app.add_exception_handler(429, rate_limit_exception_handler)
+app.add_exception_handler(RateLimitExceeded, rate_limit_exception_handler)
 app.add_middleware(SlowAPIMiddleware)
 logger.info("限流中间件已配置 (登录5次/分钟, 注册3次/分钟)")
 

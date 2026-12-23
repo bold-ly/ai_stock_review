@@ -28,7 +28,6 @@ class TestAiOverviewSafeGenerate(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         # 每次单测前重置 NewsService 的静态冷却时间与锁状态
         NewsService._last_ai_generated_at = 0.0
-        NewsService._last_ai_generated_by_date.clear()
 
     async def test_first_generation_success(self):
         """测试初次生成或冷却期过后正常触发大模型研报生成"""
@@ -103,6 +102,41 @@ class TestAiOverviewSafeGenerate(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["data"], mock_overview)
             # 失败时不锁定 10 分钟冷却
             self.assertEqual(NewsService._last_ai_generated_at, 0.0)
+
+    async def test_failed_model_attempt_applies_cooldown_to_other_trade_dates(self):
+        svc = NewsService()
+        mock_db = MagicMock()
+        mock_db.get_news_list = AsyncMock(return_value=[
+            {"title": "样本市场资讯摘要", "sentiment_score": 0, "content": "用于隔离外发的测试数据"},
+        ])
+        with patch("services.news_service.get_async_db", return_value=mock_db), \
+             patch.object(svc, "get_ai_overview", AsyncMock(return_value={})), \
+             patch("services.news_service.consume_ai_quota", AsyncMock(return_value=(True, 50, ""))) as quota, \
+             patch("services.ai_llm_service.ai_llm_service.api_key", "fixture-only"), \
+             patch("services.ai_llm_service.ai_llm_service.analyze_daily_news", AsyncMock(return_value={})) as model:
+            first = await svc.safe_generate_daily_ai_report("2026-11-18", user={"id": 11})
+            second = await svc.safe_generate_daily_ai_report("2026-11-17", user={"id": 11})
+
+        self.assertEqual(first["status"], "failed")
+        self.assertGreater(first["cooldown_remaining"], 0)
+        self.assertEqual(second["status"], "cooldown")
+        quota.assert_awaited_once()
+        model.assert_awaited_once()
+
+    def test_news_route_denies_exhausted_daily_allowance_before_model(self):
+        svc = NewsService()
+        mock_db = MagicMock()
+        mock_db.get_news_list = AsyncMock(return_value=[{"title": "样本市场资讯摘要"}])
+        with patch.dict(app.dependency_overrides, {
+            _get_current_user: lambda: {"id": 11, "username": "fixture", "vip_level": 2},
+        }), patch("services.news_service.get_async_db", return_value=mock_db), \
+             patch("api.routes.news.news_service", svc), \
+             patch("services.news_service.consume_ai_quota", AsyncMock(return_value=(False, 50, "配额已耗尽"))), \
+             patch("services.ai_llm_service.ai_llm_service.api_key", "fixture-only"), \
+             patch("services.ai_llm_service.ai_llm_service.analyze_daily_news", AsyncMock()) as model:
+            result = TestClient(app).post("/api/v1/news/ai-overview/generate")
+        self.assertEqual(result.status_code, 429)
+        model.assert_not_called()
 
     def test_api_route_vip_and_auth_protection(self):
         """测试路由鉴权与 VIP 拦截"""

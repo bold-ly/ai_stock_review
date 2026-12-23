@@ -316,9 +316,9 @@ export const mockThemeConceptRealtime = mockSectorFlowArray.map((item, idx) => {
     ...item,
     fiveDayChange: fiveDay,
     tenDayChange: tenDay,
-    netMoneyFlow: Number(((item.netMoneyFlow || 0) / 1e8).toFixed(2)),
-    fiveDayFlow: Number(((item.fiveDayFlow || 0) / 1e8).toFixed(2)),
-    tenDayFlow: Number(((item.tenDayFlow || 0) / 1e8).toFixed(2)),
+    netMoneyFlow: Number(item.netMoneyFlow || 0),
+    fiveDayFlow: Number(item.fiveDayFlow || 0),
+    tenDayFlow: Number(item.tenDayFlow || 0),
   }
 })
 

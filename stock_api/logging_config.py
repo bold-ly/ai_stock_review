@@ -7,6 +7,8 @@ import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler, TimedRotatingFileHandler
 
+from httpx import URL
+
 
 class _RedactQueryCredentials(logging.Filter):
     _pattern = re.compile(r'''([?&](?:token|access_token|refresh_token)=)[^&#\s"'<>]+''', re.IGNORECASE)
@@ -21,6 +23,12 @@ class _RedactQueryCredentials(logging.Filter):
             # Keep the argument tuple for Uvicorn's access formatter.
             record.args = tuple(self.redact(arg) for arg in record.args)
         return True
+
+
+class _ExcludeModelRequestURL(logging.Filter):
+    def filter(self, record):
+        args = record.args if isinstance(record.args, tuple) else ()
+        return not any(isinstance(arg, URL) and arg.path.endswith("/chat/completions") for arg in args)
 
 
 def setup_logging(log_dir: str = "logs", log_level: str = "INFO"):
@@ -115,6 +123,9 @@ def setup_logging(log_dir: str = "logs", log_level: str = "INFO"):
     for uvicorn_logger in (uvicorn_access_logger, logging.getLogger("uvicorn.error")):
         if not any(isinstance(log_filter, _RedactQueryCredentials) for log_filter in uvicorn_logger.filters):
             uvicorn_logger.addFilter(_RedactQueryCredentials())
+    httpx_logger = logging.getLogger("httpx")
+    if not any(isinstance(log_filter, _ExcludeModelRequestURL) for log_filter in httpx_logger.filters):
+        httpx_logger.addFilter(_ExcludeModelRequestURL())
     
     # 5. 数据获取日志处理器
     data_log_file = os.path.join(log_dir, f"data_fetch_{datetime.now().strftime('%Y%m%d')}.log")

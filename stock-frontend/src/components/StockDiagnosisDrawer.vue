@@ -242,7 +242,7 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { marked } from 'marked'
+import { renderAiMarkdown } from '@/utils/aiMarkdown'
 import * as echarts from 'echarts'
 import { getEastMoneyUrl, normalizeStockCode } from '@/utils/stockUtils'
 import { isRequestCanceled } from '@/utils/request'
@@ -307,16 +307,14 @@ const fmtFlow = (net, pct) => {
 
 function normalizeAiMarkdown(raw) {
   if (!raw) return ''
-  // 转义潜在原始 HTML，避免 XSS
-  const escaped = raw.replace(/</g, '&lt;').replace(/>/g, '&gt;')
   // 修正模型偶发输出的带空格粗体标记（如 ** 【核心看点】 ** -> **【核心看点】**）
-  return escaped.replace(/\*\*\s*([^*\n]+?)\s*\*\*/g, (_, inner) => `**${inner.trim()}**`)
+  return raw.replace(/\*\*\s*([^*\n]+?)\s*\*\*/g, (_, inner) => `**${inner.trim()}**`)
 }
 
 const renderedAiHtml = computed(() => {
   const text = aiResult.value?.summary || ''
   if (!text) return ''
-  return marked.parse(normalizeAiMarkdown(text), { breaks: true, gfm: true })
+  return renderAiMarkdown(normalizeAiMarkdown(text), { breaks: true })
 })
 
 const changeClass = computed(() => {

@@ -2,7 +2,7 @@
   <div class="panel-card operation-suggestion">
     <div class="panel-header">
       <el-icon class="panel-icon"><Document /></el-icon>
-      综合操作建议
+      综合复盘要点
     </div>
     
     <div class="suggestion-content" v-if="data">

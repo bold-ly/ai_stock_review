@@ -1040,6 +1040,34 @@ class AsyncDatabaseManager:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 用户每日 AI 调用配额 ---
+            """CREATE TABLE IF NOT EXISTS ai_user_daily_quota (
+                user_id INT NOT NULL,
+                quota_date DATE NOT NULL,
+                scope VARCHAR(32) NOT NULL DEFAULT 'global',
+                used_count INT NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (user_id, quota_date, scope)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户每日AI调用原子配额'""",
+
+            # --- 全站每日模型 Token 预算 ---
+            """CREATE TABLE IF NOT EXISTS ai_daily_token_budget (
+                quota_date DATE PRIMARY KEY,
+                committed_tokens BIGINT NOT NULL DEFAULT 0,
+                admission_closed BOOLEAN NOT NULL DEFAULT FALSE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            """CREATE TABLE IF NOT EXISTS ai_runtime_config (
+                id TINYINT PRIMARY KEY,
+                daily_token_limit BIGINT NOT NULL DEFAULT 0,
+                vip0_daily_quota INT NOT NULL DEFAULT 5,
+                vip1_daily_quota INT NOT NULL DEFAULT 20,
+                vip2_daily_quota INT NOT NULL DEFAULT 50,
+                vip3_daily_quota INT NOT NULL DEFAULT 100,
+                updated_by VARCHAR(64) NOT NULL DEFAULT '',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台可配置AI预算与VIP配额'""",
+
             # --- 大模型 Token 用量流水表 ---
             """CREATE TABLE IF NOT EXISTS token_usage_logs (
                 id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -3891,47 +3919,121 @@ class AsyncDatabaseManager:
             logger.error(f"获取卡密失败: {e}")
             return None
 
-    async def redeem_cdk_transaction(self, user_id: int, username: str, cdk: Dict[str, Any], current_expire_str: Optional[str]) -> bool:
-        """开启事务：标记卡密为已使用并延长用户VIP时间"""
+    async def get_user_cdk_redemptions(self, user_id: int, limit: int = 20) -> list:
+        """按登录用户隔离查询其卡密核销记录（按时间倒序）"""
+        try:
+            safe_limit = max(1, min(100, int(limit)))
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT cdk_code, vip_level, duration_days, used_at
+                           FROM vip_cdks
+                           WHERE used_by = %s AND is_used = 1
+                           ORDER BY used_at DESC
+                           LIMIT %s""",
+                        (int(user_id), safe_limit),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [dict(r) for r in rows]
+        except Exception as e:
+            logger.error(f"查询用户卡密兑换记录失败: {e}")
+            return []
+
+    async def get_user_ai_daily_used(self, user_id: int, quota_date: str, scope: str = "global") -> int:
+        """查询指定用户当日 AI 调用已用次数"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """SELECT used_count
+                           FROM ai_user_daily_quota
+                           WHERE user_id = %s AND quota_date = %s AND scope = %s
+                           LIMIT 1""",
+                        (int(user_id), str(quota_date), str(scope)),
+                    )
+                    row = await cursor.fetchone()
+            return int(row[0] or 0) if row else 0
+        except Exception as e:
+            logger.warning(f"查询用户当日 AI 配额用量失败: {e}")
+            return 0
+
+    async def redeem_cdk_transaction(self, user_id: int, username: str, cdk: Dict[str, Any], current_expire_str: Optional[str]) -> Dict[str, Any]:
+        """开启事务：行锁校验防降级、原子标记卡密已使用并更新用户VIP等级与到期时间"""
         try:
             async with self.pool.acquire() as conn:
                 await conn.begin()
                 try:
                     async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                        # 1. 尝试锁定并更新 CDK 状态
+                        # 1. 锁定用户行，防止并发覆盖与误降级
+                        await cursor.execute(
+                            "SELECT vip_level, vip_expire_at FROM users WHERE id = %s FOR UPDATE",
+                            (user_id,),
+                        )
+                        user_row = await cursor.fetchone()
+                        if not user_row:
+                            await conn.rollback()
+                            return {"success": False, "reason": "user_not_found"}
+
+                        now = datetime.now()
+                        curr_level = int(user_row.get("vip_level") or 0)
+                        db_expire = user_row.get("vip_expire_at")
+                        curr_expire = None
+                        if db_expire:
+                            try:
+                                curr_expire = datetime.fromisoformat(str(db_expire)[:19])
+                            except ValueError:
+                                curr_expire = None
+
+                        cdk_level = int(cdk["vip_level"])
+                        cdk_days = int(cdk["duration_days"])
+
+                        is_active_higher = curr_level > cdk_level and (
+                            curr_expire is None or curr_expire > now
+                        )
+                        if is_active_higher:
+                            await conn.rollback()
+                            return {
+                                "success": False,
+                                "reason": "downgrade",
+                                "current_level": curr_level,
+                            }
+
+                        # 2. 尝试原子锁定并更新 CDK 状态
                         await cursor.execute(
                             "UPDATE vip_cdks SET is_used = 1, used_by = %s, used_at = NOW() WHERE id = %s AND is_used = 0",
                             (user_id, cdk["id"])
                         )
                         if cursor.rowcount == 0:
                             await conn.rollback()
-                            return False # CDK 已被别人使用或并发冲突
-                        
-                        # 2. 计算新过期时间
-                        now = datetime.now()
-                        if current_expire_str:
-                            current_expire = datetime.fromisoformat(str(current_expire_str)[:19])
-                            if current_expire > now:
-                                new_expire = current_expire + timedelta(days=cdk["duration_days"])
-                            else:
-                                new_expire = now + timedelta(days=cdk["duration_days"])
+                            return {"success": False, "reason": "used"}
+
+                        # 3. 计算新过期时间：同级且未过期则顺延叠加；升级或已过期则从当前起算
+                        if curr_level == cdk_level and curr_expire is not None and curr_expire > now:
+                            new_expire = curr_expire + timedelta(days=cdk_days)
+                        elif curr_level == cdk_level and curr_level > 0 and curr_expire is None:
+                            new_expire = None
                         else:
-                            new_expire = now + timedelta(days=cdk["duration_days"])
-                            
-                        # 3. 更新用户表
+                            new_expire = now + timedelta(days=cdk_days)
+
+                        # 4. 更新用户表
+                        expire_param = new_expire.strftime("%Y-%m-%d %H:%M:%S") if new_expire is not None else None
                         await cursor.execute(
                             "UPDATE users SET vip_level = %s, vip_expire_at = %s WHERE id = %s",
-                            (cdk["vip_level"], new_expire.strftime("%Y-%m-%d %H:%M:%S"), user_id)
+                            (cdk_level, expire_param, user_id),
                         )
                     await conn.commit()
-                    return True
+                    return {
+                        "success": True,
+                        "vip_level": cdk_level,
+                        "vip_expire_at": expire_param,
+                    }
                 except Exception as e:
                     await conn.rollback()
                     logger.error(f"核销卡密事务失败: {e}")
-                    return False
+                    return {"success": False, "reason": "error"}
         except Exception as e:
             logger.error(f"连接数据库执行事务失败: {e}")
-            return False
+            return {"success": False, "reason": "error"}
 
 
     async def record_login(self, username: str, session_id: str, password_hash: str) -> bool:
@@ -5224,6 +5326,155 @@ class AsyncDatabaseManager:
                     await conn.commit()
         except Exception as e:
             logger.error(f"ensure_token_usage_table 异常: {e}")
+
+    async def reserve_ai_budget(self, quota_date: date, tokens: int, limit: int) -> bool:
+        """按上海日历日期，为一次模型调用原子预留全站额度。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    "INSERT IGNORE INTO ai_daily_token_budget (quota_date) VALUES (%s)",
+                    (quota_date,),
+                )
+                await cursor.execute(
+                    """
+                    UPDATE ai_daily_token_budget
+                    SET committed_tokens = committed_tokens + %s
+                    WHERE quota_date = %s AND admission_closed = FALSE AND committed_tokens <= %s
+                    """,
+                    (tokens, quota_date, limit - tokens),
+                )
+                reserved = cursor.rowcount == 1
+            await conn.commit()
+        return reserved
+
+    async def settle_ai_budget(self, quota_date: date, reserved: int, actual: int) -> None:
+        """按供应商报告的用量结算一次已提交的预留。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                if actual > reserved:
+                    await cursor.execute(
+                        "UPDATE ai_daily_token_budget SET admission_closed = TRUE WHERE quota_date = %s",
+                        (quota_date,),
+                    )
+                else:
+                    await cursor.execute(
+                        """
+                        UPDATE ai_daily_token_budget
+                        SET committed_tokens = committed_tokens - %s
+                        WHERE quota_date = %s AND committed_tokens >= %s
+                        """,
+                        (reserved - actual, quota_date, reserved),
+                    )
+            await conn.commit()
+
+    async def get_ai_runtime_config(self) -> Optional[Dict[str, Any]]:
+        """读取后台保存的 AI 预算与 VIP 日配额配置（单行 id=1）。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    SELECT daily_token_limit, vip0_daily_quota, vip1_daily_quota,
+                           vip2_daily_quota, vip3_daily_quota, updated_by, updated_at
+                    FROM ai_runtime_config
+                    WHERE id = 1
+                    LIMIT 1
+                    """
+                )
+                row = await cursor.fetchone()
+        if not row:
+            return None
+        return {
+            "daily_token_limit": int(row["daily_token_limit"]),
+            "vip_quotas": {
+                0: int(row["vip0_daily_quota"]),
+                1: int(row["vip1_daily_quota"]),
+                2: int(row["vip2_daily_quota"]),
+                3: int(row["vip3_daily_quota"]),
+            },
+            "updated_by": str(row.get("updated_by") or ""),
+            "updated_at": str(row["updated_at"])[:19] if row.get("updated_at") else "",
+        }
+
+    async def save_ai_runtime_config(
+        self,
+        daily_token_limit: int,
+        vip_quotas: Dict[int, int],
+        updated_by: str,
+    ) -> Dict[str, Any]:
+        """写入或更新后台 AI 预算与 VIP 日配额配置（单行 id=1）。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO ai_runtime_config (
+                        id, daily_token_limit, vip0_daily_quota, vip1_daily_quota,
+                        vip2_daily_quota, vip3_daily_quota, updated_by
+                    ) VALUES (1, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        daily_token_limit = VALUES(daily_token_limit),
+                        vip0_daily_quota = VALUES(vip0_daily_quota),
+                        vip1_daily_quota = VALUES(vip1_daily_quota),
+                        vip2_daily_quota = VALUES(vip2_daily_quota),
+                        vip3_daily_quota = VALUES(vip3_daily_quota),
+                        updated_by = VALUES(updated_by)
+                    """,
+                    (
+                        int(daily_token_limit),
+                        int(vip_quotas[0]),
+                        int(vip_quotas[1]),
+                        int(vip_quotas[2]),
+                        int(vip_quotas[3]),
+                        str(updated_by or "")[:64],
+                    ),
+                )
+            await conn.commit()
+        saved = await self.get_ai_runtime_config()
+        return saved or {
+            "daily_token_limit": int(daily_token_limit),
+            "vip_quotas": {k: int(vip_quotas[k]) for k in (0, 1, 2, 3)},
+            "updated_by": str(updated_by or ""),
+            "updated_at": "",
+        }
+
+    async def get_ai_daily_budget_status(self, quota_date: date) -> Dict[str, Any]:
+        """读取指定日期的全站 Token 预留与熔断状态。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    SELECT committed_tokens, admission_closed
+                    FROM ai_daily_token_budget
+                    WHERE quota_date = %s
+                    LIMIT 1
+                    """,
+                    (quota_date,),
+                )
+                row = await cursor.fetchone()
+        if not row:
+            return {
+                "quota_date": quota_date.isoformat(),
+                "committed_tokens": 0,
+                "admission_closed": False,
+            }
+        return {
+            "quota_date": quota_date.isoformat(),
+            "committed_tokens": int(row["committed_tokens"]),
+            "admission_closed": bool(row["admission_closed"]),
+        }
+
+    async def reset_ai_daily_budget_circuit(self, quota_date: date) -> None:
+        """解除当日熔断标志，但保留已预留/消耗的 committed_tokens。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO ai_daily_token_budget (quota_date, committed_tokens, admission_closed)
+                    VALUES (%s, 0, FALSE)
+                    ON DUPLICATE KEY UPDATE admission_closed = FALSE
+                    """,
+                    (quota_date,),
+                )
+            await conn.commit()
 
     async def record_token_usage(
         self,

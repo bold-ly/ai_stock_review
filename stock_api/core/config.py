@@ -2,7 +2,7 @@
 FastAPI应用配置
 """
 from pydantic_settings import BaseSettings
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from typing import List, Union
 
 
@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     MIMO_API_KEY: str = ""
     MIMO_BASE_URL: str = "https://api.xiaomimimo.com/v1"
     MIMO_MODEL: str = "mimo-v2.6-flash" # 默认模型名称，对齐 mimo-v2.6-flash
+    MIMO_DAILY_TOKEN_LIMIT: int = Field(default=0, ge=0, le=2**63 - 1)
 
     # 短信服务配置 (SendCloud)
     AUTH_TERMS_VERSION: str = "2026-12-14"

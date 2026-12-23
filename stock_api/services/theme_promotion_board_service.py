@@ -400,16 +400,16 @@ class ThemePromotionBoardService:
         return "后排"
 
     def _generate_conclusion(self, total: float, stock: dict, theme_ranking: dict) -> str:
-        """基于总分生成结论文本（规则模板）"""
+        """基于总分生成客观强度分档结论（规则模板）"""
         board = _safe_int(stock.get("boardCount") or stock.get("连板数") or 0)
         name = stock.get("name", "")
         theme = theme_ranking.get("themeName", "") if theme_ranking else ""
         if total >= 70:
-            return f"高晋级概率 ({total} 分) · {board}板{name} · 题材「{theme}」强度可观"
+            return f"综合评分较高 ({total} 分) · {board}板{name} · 题材「{theme}」强度领先"
         elif total >= 45:
-            return f"中等晋级概率 ({total} 分) · {board}板{name} · 关注竞价与量能配合"
+            return f"综合评分中等 ({total} 分) · {board}板{name} · 观察竞价与量能配合"
         else:
-            return f"低晋级概率 ({total} 分) · {board}板{name} · 回避为主 · 未突破关键压力"
+            return f"综合评分偏低 ({total} 分) · {board}板{name} · 承接偏弱 · 未突破关键压力"
 
     def _build_radar(self, score_data: dict) -> dict:
         """构建雷达图数据"""
@@ -449,7 +449,7 @@ class ThemePromotionBoardService:
         return sorted(results, key=lambda x: -x["score"])
 
     def _build_suggestion(self, score_data: dict, stock: dict) -> dict:
-        """基于评分生成操作建议（规则模板）"""
+        """基于评分生成复盘观察要点（规则模板）"""
         if not score_data or not stock:
             return {"title": "暂无数据", "lines": ["请确认所选日期为交易日"]}
 
@@ -462,29 +462,29 @@ class ThemePromotionBoardService:
         env_max = score_data["environment"]["max"]
 
         if total >= 70:
-            title = "高概率，积极关注"
+            title = "综合评分较高 · 强度领先"
             lines = [
                 f"· 题材地位: 「{name}」{board}板，首封 {first_time}",
-                f"  - 换手 {turnover:.1f}%，参与度适中",
-                f"  - 总分 {total} 分，晋级概率较高",
-                "💡 观察竞价强度，择机参与",
+                f"  - 换手 {turnover:.1f}%，筹码交换适中",
+                f"  - 综合评分 {total} 分，当前强度特征偏强",
+                "📌 复盘要点：重点观察次日竞价承接与封单稳定性",
             ]
         elif total >= 45:
-            title = "中等概率，谨慎参与"
+            title = "综合评分中等 · 分歧待观察"
             lines = [
                 f"· 题材地位: 「{name}」{board}板，首封 {first_time}",
                 f"  - 换手 {turnover:.1f}%",
-                f"  - 总分 {total} 分，晋级概率中等",
-                "⚠️ 注意控制仓位，关注次日竞价确认",
+                f"  - 综合评分 {total} 分，多空分歧处于中性区间",
+                "⚠️ 风险观察：换手与分歧并存，关注次日竞价反馈",
             ]
         else:
-            title = "低概率，回避为主"
+            title = "综合评分偏低 · 承接偏弱"
             lines = [
                 f"· 题材地位: 「{name}」{board}板，首封 {first_time}",
                 f"  - 换手 {turnover:.1f}%",
-                f"  - 总分 {total} 分",
-                f"⚠️ 关注: 全市场情绪 {env_val}/{env_max}",
-                "💡 观望等待，不参与后排跟风博弈",
+                f"  - 综合评分 {total} 分",
+                f"⚠️ 市场背景: 全市场情绪 {env_val}/{env_max}",
+                "⚠️ 风险提示：量价或题材强度偏弱，留意后排跟风回撤风险",
             ]
         return {"title": title, "lines": lines}
 

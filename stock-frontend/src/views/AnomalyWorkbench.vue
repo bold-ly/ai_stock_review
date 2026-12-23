@@ -790,7 +790,7 @@ const WORKFLOW_STEPS = [
   { id: 3, num: 3, title: '原因分析', desc: '解析触发原因与逻辑' },
   { id: 4, num: 4, title: '关联板块', desc: '定位相关板块与联动标的' },
   { id: 5, num: 5, title: '历史追踪', desc: '回溯历史类似案例与表现' },
-  { id: 6, num: 6, title: 'AI复盘', desc: '生成事件复盘与操作建议' },
+  { id: 6, num: 6, title: 'AI复盘', desc: '生成事件复盘与风险观察要点' },
 ]
 
 const HISTORY_TABS = [
