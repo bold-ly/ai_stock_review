@@ -205,7 +205,7 @@ html.dark[data-theme='tech'] {
   .card-title,
   .section-title,
   .stat-label,
-  .stat-value,
+  .stat-value:not(.high):not(.low):not(.pre):not(.positive):not(.negative):not(.neutral),
   .label-text {
     color: var(--text-color-primary);
   }

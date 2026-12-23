@@ -37,21 +37,20 @@
           </div>
 
           <div class="header-right">
-            <el-button
-              :icon="Refresh"
-              circle
-              size="small"
-              :loading="isRefreshing || loading"
-              @click="handleRefresh"
-              class="refresh-btn"
-              title="刷新数据"
+            <CardRefreshControl
+              :loading="buttonLoading"
+              :status="refreshStatus"
+              :updated-at="lastUpdatedAt"
+              title="刷新赚亏钱效应"
+              @refresh="handleRefresh"
             />
           </div>
         </div>
       </div>
     </template>
 
-    <div class="card-inner" v-loading="loading">
+    <div class="card-inner">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <div class="card-content">
         <!-- 核心四联指标 HUD 卡片 -->
         <div class="metrics-row">
@@ -144,7 +143,7 @@
         </div>
 
         <!-- 收益/跌幅分布直方图 -->
-        <div class="chart-box" v-loading="chartLoading">
+        <div class="chart-box">
           <div class="chart-title-bar">
             <span class="chart-title">
               {{ activeTab === 'makeMoney' ? '今日涨停板收益分布 (0% 及以上)' : '今日跌幅分布 (0% 及以下)' }}
@@ -168,17 +167,30 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { DataAnalysis, Refresh, Opportunity } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
+import { DataAnalysis, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getLimitBoardEffectData, getLimitBoardEffectDataFromDB } from '@/api/limitBoard'
 import { getSentimentData, getSentimentDataFromDB } from '@/api/sentiment'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
+import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
+
+const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
 
 const { loading, fetchWithFallback } = useDataSource()
-const isRefreshing = ref(false)
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
 const chartLoading = ref(false)
 const activeTab = ref('makeMoney')
 
@@ -233,21 +245,7 @@ const formatPercent = (v) => {
   return v > 0 ? `+${v.toFixed(2)}%` : `${v.toFixed(2)}%`
 }
 
-const aiAnalysisText = computed(() => {
-  const d = effectData.value
-  const s = sentimentData.value
-  const p1 = d.comprehensiveScore >= 60 ? '短线赚钱效应良好' : '市场赚钱效应偏弱'
-  const p2 = d.successRate >= 50 ? '打板成功率较高' : '打板成功率受限'
-  const p3 = d.profitRate > 0 ? `平均溢价 +${d.profitRate.toFixed(2)}%` : `平均溢价 ${d.profitRate.toFixed(2)}%`
-  
-  let riskWarning = ''
-  if (s.limitDownCount > 10 || s.down5Count > 50) {
-    riskWarning = `当前跌停 ${s.limitDownCount} 家、大跌 ${s.down5Count} 家，局部亏钱效应显现，需严格防范高位分歧；`
-  }
-  
-  const p4 = d.comprehensiveScore >= 60 ? '建议顺应主线积极参与。' : '接力风险较高，建议控制仓位并观望为主。'
-  return `${p1}，${p2}，${p3}。${riskWarning}${p4}`
-})
+const aiAnalysisText = computed(() => pickCardAiBrief(dashboardAiBrief, 'limitBoardEffect') || AI_BRIEF_PENDING_TEXT)
 
 // === ECharts 初始化与渲染 ===
 function initChart() {
@@ -439,7 +437,8 @@ async function fetchData(silent = false) {
           down5Count: data.down5Count || 0,
           timeseriesData: data.timeseriesData || []
         }
-      }
+      },
+      { showLoading: !silent }
     )
 
     await Promise.all([p1, p2])
@@ -450,16 +449,11 @@ async function fetchData(silent = false) {
 }
 
 async function handleRefresh() {
-  if (isRefreshing.value || loading.value) return
-  isRefreshing.value = true
-  const st = Date.now()
-  try {
-    await fetchData()
-  } finally {
-    const el = Date.now() - st
-    if (el < 500) setTimeout(() => { isRefreshing.value = false }, 500 - el)
-    else isRefreshing.value = false
-  }
+  await triggerManualRefresh(() => fetchData(false))
+}
+
+async function refreshData(silent = false) {
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent))
 }
 
 function switchTab(tab) {
@@ -496,7 +490,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
 })
 
-defineExpose({ refreshData: fetchData })
+defineExpose({ refreshData })
 </script>
 
 <style scoped>
@@ -678,6 +672,32 @@ html.dark .tab-item.active {
 .refresh-btn:hover {
   background-color: transparent;
   color: var(--dash-link, #00F0FF);
+}
+
+@media (min-width: 1401px) and (max-width: 1580px) {
+  .card-header-modern {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .header-left {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .card-title {
+    white-space: nowrap;
+  }
+
+  .header-right-wrapper {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .tab-item {
+    padding: 3px 9px;
+    white-space: nowrap;
+  }
 }
 
 .card-content {

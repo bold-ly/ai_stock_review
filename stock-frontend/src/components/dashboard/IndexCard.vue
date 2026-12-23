@@ -30,14 +30,12 @@
             </div>
           </div>
 
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="loading"
-            @click="handleRefresh"
-            class="refresh-btn"
-            title="刷新数据"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt"
+            title="刷新大盘指数"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
             东财行情 >
@@ -46,7 +44,8 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="card-content">
+    <div class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <!-- 核心行情看板与微指标区 -->
       <div class="index-stats-container">
         <!-- 主行情数字 -->
@@ -55,7 +54,7 @@
             {{ formattedCurrent }}
           </div>
           <div class="index-change-pill" :class="changeClass">
-            <span class="trend-icon">{{ Number(indexData.change) >= 0 ? '▲' : '▼' }}</span>
+            <span class="trend-icon">{{ Number(indexData.change) > 0 ? '▲' : (Number(indexData.change) < 0 ? '▼' : '—') }}</span>
             <span class="change-pct">{{ formattedChangePercent }}</span>
             <span class="change-num">{{ formattedChange }}</span>
           </div>
@@ -92,16 +91,28 @@
 
 <script setup>
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { TrendCharts, Refresh } from '@element-plus/icons-vue'
+import { TrendCharts } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
+import { getChartFontSize, getTrendColors, hexToRgba, onChartThemeChange } from '@/utils/chartTheme'
 import { getIntradayData, getIntradayDataFromDB } from '@/api/intraday'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { useWebSocketChannel } from '@/composables/useWebSocketChannel'
 
 // 使用数据源混入
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+  markSilentUpdated,
+} = useCardRefresh({ externalLoading: loading })
 const selectedIndex = ref('000001')
 const chartRef = ref(null)
 const chartInstance = shallowRef(null)
@@ -188,6 +199,7 @@ const initChart = () => {
   chartInstance.value = echarts.init(chartRef.value)
   
   const isDark = document.documentElement.getAttribute('data-theme') !== 'minimal'
+  const trendColors = getTrendColors()
 
   const option = {
     animation: true,
@@ -242,9 +254,9 @@ const initChart = () => {
         }
 
         const colorMap = {
-          positive: '#FF4D4F',
-          negative: '#00E676',
-          neutral: isDark ? '#94A3B8' : '#6B7280'
+          positive: trendColors.rise,
+          negative: trendColors.fall,
+          neutral: trendColors.neutral
         }
 
         let html = `
@@ -353,7 +365,7 @@ const initChart = () => {
         axisLine: { show: false },
         axisTick: { show: false },
         axisLabel: {
-          color: (val) => val > 0 ? '#FF4D4F' : (val < 0 ? '#00E676' : (isDark ? '#94A3B8' : '#6B7280')),
+          color: (val) => val > 0 ? trendColors.rise : (val < 0 ? trendColors.fall : trendColors.neutral),
           fontSize: getChartFontSize('axis'),
           formatter: (val) => `${val > 0 ? '+' : ''}${val.toFixed(2)}%`
         },
@@ -370,16 +382,16 @@ const initChart = () => {
         smooth: 0.15,
         symbol: 'none',
         lineStyle: {
-          color: '#FF4D4F',
+          color: trendColors.rise,
           width: 2,
-          shadowColor: 'rgba(255, 77, 79, 0.45)',
+          shadowColor: hexToRgba(trendColors.rise, 0.45),
           shadowBlur: 8
         },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(255, 77, 79, 0.28)' },
-            { offset: 0.5, color: 'rgba(255, 77, 79, 0.08)' },
-            { offset: 1, color: 'rgba(255, 77, 79, 0.00)' }
+            { offset: 0, color: hexToRgba(trendColors.rise, 0.28) },
+            { offset: 0.5, color: hexToRgba(trendColors.rise, 0.08) },
+            { offset: 1, color: hexToRgba(trendColors.rise, 0) }
           ])
         }
       },
@@ -491,13 +503,13 @@ const updateChart = (data, current, change, preCloseVal) => {
   const pctMax = preClose > 0 ? Number(((maxDiff * 1.08 / preClose) * 100).toFixed(2)) : 1
   const pctMin = -pctMax
 
-  // 5. 极光主题色计算 (红涨绿跌)
-  const isUp = changeValue >= 0
-  const primaryColor = isUp ? '#FF4D4F' : '#00E676'
-  const shadowGlowColor = isUp ? 'rgba(255, 77, 79, 0.45)' : 'rgba(0, 230, 118, 0.45)'
-  const areaGrad1 = isUp ? 'rgba(255, 77, 79, 0.28)' : 'rgba(0, 230, 118, 0.28)'
-  const areaGrad2 = isUp ? 'rgba(255, 77, 79, 0.08)' : 'rgba(0, 230, 118, 0.08)'
-  const areaGrad3 = isUp ? 'rgba(255, 77, 79, 0.00)' : 'rgba(0, 230, 118, 0.00)'
+  // 5. 主题涨跌色计算（读取全局 --color-rise / --color-fall / --color-neutral）
+  const trendColors = getTrendColors()
+  const primaryColor = changeValue > 0 ? trendColors.rise : (changeValue < 0 ? trendColors.fall : trendColors.neutral)
+  const shadowGlowColor = hexToRgba(primaryColor, 0.45)
+  const areaGrad1 = hexToRgba(primaryColor, 0.28)
+  const areaGrad2 = hexToRgba(primaryColor, 0.08)
+  const areaGrad3 = hexToRgba(primaryColor, 0)
 
   // 6. 构造 markPoint 极值高低点
   const markPointData = []
@@ -507,7 +519,7 @@ const updateChart = (data, current, change, preCloseVal) => {
       value: `高 ${maxPrice.toFixed(2)}`,
       xAxis: fullTimes[maxIndex],
       yAxis: maxPrice,
-      itemStyle: { color: '#FF4D4F' },
+      itemStyle: { color: trendColors.rise },
       symbol: 'pin',
       symbolSize: 32,
       symbolOffset: [0, -4],
@@ -524,7 +536,7 @@ const updateChart = (data, current, change, preCloseVal) => {
       value: `低 ${minPrice.toFixed(2)}`,
       xAxis: fullTimes[minIndex],
       yAxis: minPrice,
-      itemStyle: { color: '#00E676' },
+      itemStyle: { color: trendColors.fall },
       symbol: 'pin',
       symbolSize: 32,
       symbolOffset: [0, 12],
@@ -700,6 +712,7 @@ const { isConnected: isWsConnected } = useWebSocketChannel('market_index', (payl
   if (indexTick) {
     lastUpdatedByIndex.value[selectedIndex.value] = Date.now()
     processIntradayData(indexTick)
+    markSilentUpdated()
   }
 })
 
@@ -730,8 +743,7 @@ const fetchData = async (silent = false) => {
 }
 
 const handleRefresh = async () => {
-  if (loading.value) return
-  await fetchData()
+  await triggerManualRefresh(() => fetchData(false))
 }
 
 // 查看详情 (外部跳转)
@@ -752,7 +764,7 @@ const viewDetails = () => {
 
 // 刷新数据（供父组件调用）
 const refreshData = async (silent = false) => {
-  await fetchData(silent)
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent))
 }
 
 // 响应式处理
@@ -908,7 +920,8 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .index-tab-item {
-  padding: 4px 10px;
+  padding: 3px 10px;
+  line-height: 1.4;
   border-radius: 4px;
   font-size: 12px;
   font-weight: 500;
@@ -951,6 +964,7 @@ html.dark .index-tab-item.active {
 }
 
 .card-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -986,17 +1000,17 @@ html.dark .index-tab-item.active {
 }
 
 .index-value.positive {
-  color: #FF4D4F;
-  text-shadow: 0 0 12px rgba(255, 77, 79, 0.35);
+  color: var(--color-rise);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--color-rise) 35%, transparent);
 }
 
 .index-value.negative {
-  color: #00E676;
-  text-shadow: 0 0 12px rgba(0, 230, 118, 0.35);
+  color: var(--color-fall);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--color-fall) 35%, transparent);
 }
 
 .index-value.neutral {
-  color: #94A3B8;
+  color: var(--color-neutral);
 }
 
 .index-change-pill {
@@ -1012,21 +1026,21 @@ html.dark .index-tab-item.active {
 }
 
 .index-change-pill.positive {
-  background: rgba(255, 77, 79, 0.12);
-  color: #FF4D4F;
-  border: 1px solid rgba(255, 77, 79, 0.3);
+  background: color-mix(in srgb, var(--color-rise) 12%, transparent);
+  color: var(--color-rise);
+  border: 1px solid color-mix(in srgb, var(--color-rise) 30%, transparent);
 }
 
 .index-change-pill.negative {
-  background: rgba(0, 230, 118, 0.12);
-  color: #00E676;
-  border: 1px solid rgba(0, 230, 118, 0.3);
+  background: color-mix(in srgb, var(--color-fall) 12%, transparent);
+  color: var(--color-fall);
+  border: 1px solid color-mix(in srgb, var(--color-fall) 30%, transparent);
 }
 
 .index-change-pill.neutral {
-  background: rgba(148, 163, 184, 0.12);
-  color: #94A3B8;
-  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: color-mix(in srgb, var(--color-neutral) 12%, transparent);
+  color: var(--color-neutral);
+  border: 1px solid color-mix(in srgb, var(--color-neutral) 20%, transparent);
 }
 
 .trend-icon {
@@ -1065,10 +1079,10 @@ html.dark .index-tab-item.active {
   display: inline-block;
 }
 
-.dot-high { background: #FF4D4F; }
-.dot-low { background: #00E676; }
-.dot-pre { background: #94A3B8; }
-.dot-amp { background: #00F0FF; }
+.dot-high { background: var(--color-rise); }
+.dot-low { background: var(--color-fall); }
+.dot-pre { background: var(--color-neutral); }
+.dot-amp { background: var(--dash-link, #00F0FF); }
 
 .stat-value {
   font-size: 12px;
@@ -1078,9 +1092,9 @@ html.dark .index-tab-item.active {
   color: var(--text-color-primary, #E2E8F0);
 }
 
-.stat-value.high { color: #FF4D4F; }
-.stat-value.low { color: #00E676; }
-.stat-value.pre { color: var(--text-color-secondary, #94A3B8); }
+.stat-value.high { color: var(--color-rise); }
+.stat-value.low { color: var(--color-fall); }
+.stat-value.pre { color: var(--color-neutral); }
 
 /* 图表区 */
 .chart-container {
@@ -1098,6 +1112,37 @@ html.dark .index-tab-item.active {
 }
 
 /* 响应式适配 */
+@media (min-width: 1401px) and (max-width: 1580px) {
+  .card-header {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .header-left {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .card-title {
+    white-space: nowrap;
+  }
+
+  .header-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .index-tabs {
+    gap: 2px;
+    padding: 2px;
+  }
+
+  .index-tab-item {
+    padding: 2px 6px;
+    font-size: 12px !important;
+  }
+}
+
 @media (max-width: 900px) {
   .index-stats-container {
     flex-direction: column;

@@ -17,17 +17,12 @@
           </span>
         </div>
         <div class="header-right">
-          <span v-if="updateTime" class="update-time-badge">
-            {{ updateTime }}
-          </span>
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="loading"
-            @click="refreshData"
-            class="refresh-btn"
-            title="刷新数据"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt || updateTime"
+            title="刷新热点题材"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" @click="goToAllSectors" class="detail-link">
             概念题材 >
@@ -36,7 +31,8 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="card-content">
+    <div class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <!-- 头部精选 TOP 3 题材卡片 (TOP 3 Hero Cards) -->
       <div class="top-hero-container" v-if="topThreeSectors.length > 0">
         <div
@@ -180,14 +176,19 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
-import { Opportunity, Refresh, Lightning } from '@element-plus/icons-vue'
+import { Opportunity, Lightning } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getHotSectors } from '@/api/hotSectors'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { useTabs } from '@/composables/useTabs'
+import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
 const { addTab } = useTabs()
 
 const CACHE_KEY = 'hot_sectors_cache_v2'
@@ -198,26 +199,24 @@ const sectorList = ref([])
 const updateTime = ref('')
 let silentTimer = null
 
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+  setUpdatedAt,
+} = useCardRefresh({
+  externalLoading: loading,
+  resolveTimeLabel: (result) => result?.timeLabel || updateTime.value,
+})
+
 const topThreeSectors = computed(() => {
   return sectorList.value.slice(0, 3)
 })
 
-const aiDescription = computed(() => {
-  if (sectorList.value.length >= 3) {
-    const s1 = sectorList.value[0]
-    const s2 = sectorList.value[1]
-    const s3 = sectorList.value[2]
-    const limitTotal = sectorList.value.reduce((acc, cur) => acc + (cur.limitUpCount || 0), 0)
-    return `题材聚集效应：${s1.sectorName}领跑市场（${fmtChange(s1.avgChange)}），与${s2.sectorName}、${s3.sectorName}共振形成主线梯队，前排累计封板 ${limitTotal} 家，资金进攻意愿突出。`
-  } else if (sectorList.value.length >= 2) {
-    const s1 = sectorList.value[0]
-    const s2 = sectorList.value[1]
-    return `资金聚焦: ${s1.sectorName}与${s2.sectorName}形成双主线共振，题材赚钱效应扩散。`
-  } else if (sectorList.value.length === 1) {
-    return `资金聚焦: ${sectorList.value[0].sectorName}成为当前唯一强势主线。`
-  }
-  return '暂无题材轮动研判数据'
-})
+const aiDescription = computed(() => pickCardAiBrief(dashboardAiBrief, 'hotSectors') || AI_BRIEF_PENDING_TEXT)
 
 function fmtChange(val) {
   if (val == null) return '-'
@@ -269,6 +268,7 @@ function loadCache() {
       if (cache.data && cache.data.length > 0) {
         sectorList.value = cache.data.slice(0, 6)
         updateTime.value = cache.updateTime || ''
+        if (updateTime.value) setUpdatedAt(updateTime.value)
         return true
       }
     }
@@ -282,14 +282,14 @@ function saveCache(data, time) {
   } catch {}
 }
 
-async function refreshData() {
-  if (sectorList.value.length === 0) {
+async function fetchHotSectors(silent = false) {
+  if (!silent && sectorList.value.length === 0) {
     loading.value = true
   }
-  
+
   try {
     const res = await getHotSectors({ limit: 6 })
-    if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
+    if (res && res.success && Array.isArray(res.data)) {
       const list = res.data.slice(0, 6)
       const now = new Date()
       const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
@@ -298,42 +298,41 @@ async function refreshData() {
         hour: '2-digit', minute: '2-digit', second: '2-digit'
       })
       const timeLabel = dataDate && dataDate !== todayStr ? `归档 ${dataDate.slice(5, 10)}` : clockStr
-      sectorList.value = list
+      if (list.length > 0) {
+        sectorList.value = list
+        saveCache(list, timeLabel)
+      }
       updateTime.value = timeLabel
-      saveCache(list, timeLabel)
       dataSourceInfo.value = dataDate && dataDate !== todayStr ? `归档 ${dataDate}` : '最新数据'
+      return { timeLabel }
     }
+    return false
   } catch (err) {
     if (err?.code !== 'ERR_CANCELED' && !err?.isAuthCanceled) {
       console.error('获取热点题材失败:', err)
     }
+    return false
   } finally {
     loading.value = false
   }
 }
 
+async function handleRefresh() {
+  await triggerManualRefresh(() => fetchHotSectors(false))
+}
+
+async function refreshData(silent = false) {
+  await runExposedRefresh(silent, (isSilent) => fetchHotSectors(isSilent))
+}
+
 function silentLoad() {
-  getHotSectors({ limit: 6 }).then(res => {
-    if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
-      const list = res.data.slice(0, 6)
-      const now = new Date()
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-      const dataDate = String(list[0]?.tradeDate || '').slice(0, 10)
-      const clockStr = now.toLocaleString('zh-CN', {
-        hour: '2-digit', minute: '2-digit', second: '2-digit'
-      })
-      const timeLabel = dataDate && dataDate !== todayStr ? `归档 ${dataDate.slice(5, 10)}` : clockStr
-      sectorList.value = list
-      updateTime.value = timeLabel
-      saveCache(list, timeLabel)
-    }
-  }).catch(() => {})
+  runExposedRefresh(true, () => fetchHotSectors(true))
 }
 
 onMounted(() => {
   const hasCache = loadCache()
   if (!hasCache) {
-    refreshData()
+    refreshData(false)
   }
   silentTimer = setInterval(silentLoad, 300000) // 5分钟静默更新
 })
@@ -378,11 +377,6 @@ html.dark .hot-sectors-card {
 html.dark .hot-sectors-card:hover {
   box-shadow: 0 8px 30px rgba(0, 240, 255, 0.12);
   border-color: rgba(0, 240, 255, 0.3);
-}
-
-.hot-sectors-card :deep(.el-card__header) {
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
 }
 
 .hot-sectors-card :deep(.el-card__body) {
@@ -495,6 +489,7 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .card-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

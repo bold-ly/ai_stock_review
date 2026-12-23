@@ -6,7 +6,11 @@
       <TopMetricsBanner ref="topMetricsBannerRef" />
 
       <!-- 今日 30 秒 AI 盘面总结 -->
-      <MarketAiBriefCard ref="marketAiBriefCardRef" :is-preview="isPreview" />
+      <MarketAiBriefCard
+        ref="marketAiBriefCardRef"
+        :is-preview="isPreview"
+        @brief-updated="handleAiBriefUpdated"
+      />
 
       <!-- 看盘速览（5 大核心模块导览与轻量摘要） -->
       <FocusGuideBar ref="focusGuideBarRef" :is-preview="isPreview" />
@@ -48,8 +52,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, provide, onMounted, onUnmounted } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { DASHBOARD_AI_BRIEF_KEY } from '@/components/dashboard/dashboardAiBrief'
 
 const props = defineProps({
   isPreview: {
@@ -72,6 +77,12 @@ import CoreLeaderCard from '@/components/dashboard/CoreLeaderCard.vue'
 
 // 响应式数据
 const updateTime = ref('')
+const dashboardAiBrief = ref(null)
+provide(DASHBOARD_AI_BRIEF_KEY, dashboardAiBrief)
+
+const handleAiBriefUpdated = (payload) => {
+  dashboardAiBrief.value = payload || null
+}
 
 // 组件引用
 const topMetricsBannerRef = ref(null)
@@ -292,6 +303,18 @@ onUnmounted(() => {
 .dashboard-grid-panel .grid-cell :deep(.el-card__header) {
   border-bottom: 2px solid var(--dash-grid-border);
   flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 60px;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+}
+
+.dashboard-grid-panel .grid-cell :deep(.el-card__header > *) {
+  width: 100%;
+  box-sizing: border-box;
+  border-bottom: none !important;
+  border-image: none !important;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.el-card__body) {
@@ -338,6 +361,15 @@ onUnmounted(() => {
 }
 
 
+
+/* 1401px~1580px 中等桌面双列态：精简刷新时间戳与脉冲标签，确保宽头部卡片单行对齐 60px */
+@media (min-width: 1401px) and (max-width: 1580px) {
+  .dashboard-grid-panel .grid-cell :deep(.dash-refresh-status),
+  .dashboard-grid-panel .grid-cell :deep(.live-tag),
+  .dashboard-grid-panel .grid-cell :deep(.cycle-resonance-tag) {
+    display: none;
+  }
+}
 
 /* 响应式适配 */
 @media (max-width: 1400px) {

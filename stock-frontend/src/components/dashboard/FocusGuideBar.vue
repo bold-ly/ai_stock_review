@@ -20,22 +20,18 @@
       </div>
 
       <div class="header-right">
-        <span v-if="updatedAtDisplay" class="updated-text tabular">
-          更新于 {{ updatedAtDisplay }}
-        </span>
-        <el-button
-          :icon="Refresh"
-          circle
-          size="small"
-          :loading="loading"
-          class="refresh-btn"
+        <CardRefreshControl
+          :loading="buttonLoading"
+          :status="refreshStatus"
+          :updated-at="lastUpdatedAt || updatedAtDisplay"
           title="刷新导览摘要"
-          @click="refreshData(false)"
+          @refresh="handleRefresh"
         />
       </div>
     </div>
 
     <div class="focus-guide-grid">
+      <CardRefreshOverlay :visible="hasLoadedOnce && buttonLoading" />
       <div
         v-for="mod in displayModules"
         :key="mod.id"
@@ -254,9 +250,11 @@ import {
   Aim,
   WarningFilled,
   Lock,
-  Refresh,
 } from '@element-plus/icons-vue'
 import { getDashboardFocusGuide } from '@/api/focusGuide'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { useTabs } from '@/composables/useTabs'
 import { useUserStore } from '@/stores/user'
 import { normalizeStockCode } from '@/utils/stockUtils'
@@ -362,6 +360,14 @@ const serverDate = ref('')
 const updatedAt = ref('')
 const modules = ref([])
 
+const {
+  buttonLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
+
 const userVip = computed(() =>
   userStore.userInfo?.is_admin ? 99 : Number(userStore.userInfo?.vip_level || 0)
 )
@@ -438,9 +444,9 @@ function handleStockClick(stock) {
   openStockDiagnosis(code, stock?.name || '')
 }
 
-async function refreshData(silent = false) {
-  if (props.isPreview) return
-  if (!localStorage.getItem('auth_token')) return
+async function fetchGuide(silent = false) {
+  if (props.isPreview) return true
+  if (!localStorage.getItem('auth_token')) return true
   if (!silent) {
     loading.value = true
   }
@@ -451,14 +457,25 @@ async function refreshData(silent = false) {
       updatedAt.value = res.data.updatedAt || ''
       serverDate.value = res.data.serverDate || ''
       hasLoadedOnce.value = true
+      return true
     }
+    return false
   } catch {
-    // 保持上次成功状态，静默降级
+    // 保持上次成功状态，返回 false 让手动刷新感知失败
+    return false
   } finally {
     if (!silent) {
       loading.value = false
     }
   }
+}
+
+async function handleRefresh() {
+  await triggerManualRefresh(() => fetchGuide(false))
+}
+
+async function refreshData(silent = false) {
+  await runExposedRefresh(silent, (isSilent) => fetchGuide(isSilent))
 }
 
 defineExpose({
@@ -553,6 +570,7 @@ defineExpose({
 }
 
 .focus-guide-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;

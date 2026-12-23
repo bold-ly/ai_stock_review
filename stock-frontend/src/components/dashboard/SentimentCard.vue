@@ -17,14 +17,12 @@
           </span>
         </div>
         <div class="header-right">
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="isRefreshing || loading"
-            @click="handleRefresh"
-            class="refresh-btn"
-            title="刷新数据"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt"
+            title="刷新市场周期"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="cycle-btn">
             情绪周期 >
@@ -33,7 +31,8 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="card-content">
+    <div class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <!-- 情绪温度区 -->
       <div class="temperature-section">
         <div class="temp-header-row">
@@ -141,19 +140,32 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Refresh, Odometer, Opportunity } from '@element-plus/icons-vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
+import { Odometer, Opportunity } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
 import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getSentimentData, getSentimentDataFromDB, getSentimentCycleData } from '@/api/sentiment'
 import { getIndexKline } from '@/api/cycleIndex'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { isRequestCanceled } from '@/utils/request'
+import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
+
+const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
 
 // 使用数据源混入
 const { loading, fetchWithFallback } = useDataSource()
-const isRefreshing = ref(false)
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
 const chartLoading = ref(false)
 let lastKlineFetchTime = 0
 
@@ -261,17 +273,7 @@ const limitSubLabel = computed(() => {
   return '多空博弈'
 })
 
-const aiAnalysisText = computed(() => {
-  const data = sentimentData.value
-  const yestChange = data.yesterdayAvgChange || 0
-  const maxBoard = data.maxContinuousBoard || 0
-  
-  let part1 = yestChange > 0 ? '昨日涨停呈正反馈态势' : '昨日涨停溢价偏弱'
-  let part2 = maxBoard >= 5 ? '连板空间向上打开' : (maxBoard >= 3 ? '连板高度中位维系' : '连板空间受情绪压制')
-  let part3 = data.sentimentScore >= 60 ? '短线赚钱效应良好，主线板块可顺势参与。' : (data.sentimentScore <= 25 ? '当前处于低位冰点，建议防守并等待右侧拐点信号。' : '结构性分化行情，宜精选核心龙头。')
-  
-  return `${part1}，${part2}；${part3}`
-})
+const aiAnalysisText = computed(() => pickCardAiBrief(dashboardAiBrief, 'sentiment') || AI_BRIEF_PENDING_TEXT)
 
 // 格式化
 function formatChange(v) {
@@ -606,21 +608,11 @@ async function fetchData(silent = false) {
 }
 
 async function handleRefresh() {
-  if (isRefreshing.value || loading.value) return
-  
-  isRefreshing.value = true
-  const startTime = Date.now()
-  
-  try {
-    await fetchData()
-  } finally {
-    const elapsed = Date.now() - startTime
-    if (elapsed < 500) {
-      setTimeout(() => { isRefreshing.value = false }, 500 - elapsed)
-    } else {
-      isRefreshing.value = false
-    }
-  }
+  await triggerManualRefresh(() => fetchData(false))
+}
+
+async function refreshData(silent = false) {
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent))
 }
 
 import { useRouter } from 'vue-router'
@@ -658,7 +650,7 @@ onUnmounted(() => {
   if (tempAnimFrame) cancelAnimationFrame(tempAnimFrame)
 })
 
-defineExpose({ refreshData: fetchData })
+defineExpose({ refreshData })
 </script>
 
 <style scoped>
@@ -777,6 +769,7 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .card-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

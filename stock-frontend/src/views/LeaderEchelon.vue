@@ -1,7 +1,7 @@
 <template>
   <div class="leader-echelon-view leader-echelon-page">
-    <EchelonMatrix ref="matrixRef" />
     <DailyEchelon ref="dailyRef" />
+    <EchelonMatrix ref="matrixRef" />
   </div>
 </template>
 

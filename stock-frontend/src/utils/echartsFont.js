@@ -1,6 +1,6 @@
 import * as echarts from 'echarts'
 
-export const APP_FONT_FAMILY = "'Arial', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+export const APP_FONT_FAMILY = "'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif"
 
 let installed = false
 

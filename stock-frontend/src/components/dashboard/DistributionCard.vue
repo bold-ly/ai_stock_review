@@ -17,14 +17,12 @@
           </span>
         </div>
         <div class="header-right">
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="isRefreshing || loading"
-            @click="handleRefresh"
-            class="refresh-btn"
-            title="刷新数据"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt"
+            title="刷新市场涨跌"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
             市场分析 >
@@ -33,7 +31,8 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="card-content">
+    <div class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <!-- 汇总数据 HUD 与多空能量条 -->
       <div class="summary-hud-wrapper">
         <div class="summary-stats-container">
@@ -117,22 +116,35 @@
 </template>
 
 <script setup>
-import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Histogram, Opportunity, Refresh } from '@element-plus/icons-vue'
+import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
+import { Histogram, Opportunity } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { getChartFontSize, onChartThemeChange } from '@/utils/chartTheme'
 import { getDistributionData, getDistributionDataFromDB } from '@/api/distribution'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { useTabs } from '@/composables/useTabs'
+import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
+
+const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
 
 const router = useRouter()
 const { addTab } = useTabs()
 
 // 使用数据源混入
 const { loading, fetchWithFallback } = useDataSource()
-const isRefreshing = ref(false)
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
 
 // 图表相关
 const chartRef = ref(null)
@@ -161,31 +173,7 @@ const formattedTotalUp = computed(() => Number(distributionData.value.totalUp ||
 const formattedTotalDown = computed(() => Number(distributionData.value.totalDown || 0).toLocaleString())
 const formattedTotalFlat = computed(() => Number(distributionData.value.totalFlat || 0).toLocaleString())
 
-const aiAnalysisText = computed(() => {
-  const data = distributionData.value
-  const breadth = Number(data.totalUp || 0) - Number(data.totalDown || 0)
-  const breadthStr = breadth > 0 ? `+${breadth.toLocaleString()}` : breadth.toLocaleString()
-  
-  let sentiment = ''
-  let advice = ''
-  const upRatio = data.upRatio || 0
-  
-  if (upRatio >= 70) {
-    sentiment = '全市场多头主导，赚钱效应显著'
-    advice = '主线板块可顺势积极做多。'
-  } else if (upRatio >= 50) {
-    sentiment = '市场处于偏强震荡，结构性机会为主'
-    advice = '精选核心标的择机参与。'
-  } else if (upRatio >= 30) {
-    sentiment = '空方占优，个股分化与亏钱效应显现'
-    advice = '建议谨慎防守，严格控制仓位。'
-  } else {
-    sentiment = '市场处于弱势冰点区域'
-    advice = '建议防守观望，等待放量企稳信号。'
-  }
-  
-  return `市场净上涨宽度 ${breadthStr} 家，${sentiment}；${advice}`
-})
+const aiAnalysisText = computed(() => pickCardAiBrief(dashboardAiBrief, 'distribution') || AI_BRIEF_PENDING_TEXT)
 
 // 初始化图表
 const initChart = () => {
@@ -421,26 +409,12 @@ const viewDetails = () => {
 }
 
 const handleRefresh = async () => {
-  if (isRefreshing.value || loading.value) return
-  
-  isRefreshing.value = true
-  const startTime = Date.now()
-  
-  try {
-    await fetchData()
-  } finally {
-    const elapsed = Date.now() - startTime
-    if (elapsed < 500) {
-      setTimeout(() => { isRefreshing.value = false }, 500 - elapsed)
-    } else {
-      isRefreshing.value = false
-    }
-  }
+  await triggerManualRefresh(() => fetchData(false))
 }
 
 // 刷新数据（供父组件调用）
 const refreshData = async (silent = false) => {
-  await fetchData(silent)
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent))
 }
 
 // 响应式处理
@@ -597,6 +571,7 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .card-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

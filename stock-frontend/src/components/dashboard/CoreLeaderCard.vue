@@ -17,14 +17,12 @@
           </span>
         </div>
         <div class="header-right">
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="loading"
-            @click="fetchData(false, true)"
-            class="refresh-btn"
-            title="刷新数据"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt"
+            title="刷新核心龙头榜"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" class="detail-link" @click="viewDetails">
             连板梯队 >
@@ -33,18 +31,20 @@
       </div>
     </template>
 
-    <!-- Loading -->
-    <div v-if="loading" class="card-content loading-state">
+    <!-- Initial Loading (仅首次空数据时展示骨架屏，后续刷新保留列表并叠加柔和加载层) -->
+    <div v-if="loading && !leaders.length" class="card-content loading-state">
       <el-skeleton animated :rows="6" />
     </div>
 
     <!-- Empty -->
     <div v-else-if="!leaders.length" class="card-content empty-state">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <el-empty description="暂无核心龙头数据，等待交易盘口更新" :image-size="70" />
     </div>
 
     <!-- Leader Content -->
     <div v-else class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <div class="leader-list">
         <a
           class="leader-item stock-link"
@@ -119,12 +119,12 @@
       </div>
 
       <!-- AI 智能研判舱 -->
-      <div class="ai-analysis-box" v-if="review">
+      <div class="ai-analysis-box">
         <div class="ai-chip-badge">
           <el-icon class="ai-icon"><Opportunity /></el-icon>
           <span>AI 龙头研判</span>
         </div>
-        <span class="ai-text">{{ review }}</span>
+        <span class="ai-text">{{ aiLeaderReview }}</span>
         <div class="ai-disclaimer">注：以上内容由 AI 自动生成，仅供投研参考，不构成任何投资建议。</div>
       </div>
     </div>
@@ -133,13 +133,19 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, inject } from 'vue'
-import { Trophy, Refresh, Opportunity } from '@element-plus/icons-vue'
+import { Trophy, Opportunity } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
+import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
+const aiLeaderReview = computed(() => pickCardAiBrief(dashboardAiBrief, 'coreLeader') || AI_BRIEF_PENDING_TEXT)
 
 const props = defineProps({
   tradeDate: {
@@ -156,6 +162,14 @@ const emit = defineEmits(['update'])
 const router = useRouter()
 
 const { dataSourceInfo, loading, fetchWithFallback } = useDataSource()
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
 const leaders = ref([])
 const review = ref('')
 const updateTime = ref('')
@@ -271,7 +285,15 @@ function viewDetails() {
   router.push('/leader-consecutive')
 }
 
-defineExpose({ refreshData: fetchData })
+async function handleRefresh() {
+  await triggerManualRefresh(() => fetchData(false, true))
+}
+
+async function refreshData(silent = false) {
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent, false))
+}
+
+defineExpose({ refreshData })
 </script>
 
 <style scoped>
@@ -301,11 +323,6 @@ html.dark .core-leader-card:hover {
   border-color: rgba(0, 240, 255, 0.3);
 }
 
-.core-leader-card :deep(.el-card__header) {
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
-}
-
 .core-leader-card :deep(.el-card__body) {
   flex: 1;
   display: flex;
@@ -314,6 +331,7 @@ html.dark .core-leader-card:hover {
 }
 
 .card-content {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;

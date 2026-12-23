@@ -76,6 +76,30 @@ export function onChartThemeChange(handler) {
   return () => window.removeEventListener('theme-change', handler)
 }
 
+/** 将十六进制色值转为 rgba 字符串（兼容 3/6 位 hex） */
+export function hexToRgba(hex, alpha = 1) {
+  const raw = (hex || '').trim().replace('#', '')
+  if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(raw)) return hex
+  const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw
+  const r = parseInt(full.slice(0, 2), 16)
+  const g = parseInt(full.slice(2, 4), 16)
+  const b = parseInt(full.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+/** 读取当前主题 CSS 变量中的涨/跌/平盘色，供 ECharts Canvas 使用 */
+export function getTrendColors() {
+  const isDark =
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-theme') !== 'minimal'
+  const cs = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null
+  return {
+    rise: cs?.getPropertyValue('--color-rise').trim() || (isDark ? '#ff3358' : '#f56c6c'),
+    fall: cs?.getPropertyValue('--color-fall').trim() || (isDark ? '#00e676' : '#67c23a'),
+    neutral: cs?.getPropertyValue('--color-neutral').trim() || (isDark ? '#94a3b8' : '#909399'),
+  }
+}
+
 /** 管理后台 ECharts 双主题配色（科技风隐藏横向网格线，简约风保留淡色虚线） */
 export function getAdminChartPalette(themeId) {
   const isDark = themeId === 'tech'

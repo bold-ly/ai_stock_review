@@ -11,13 +11,12 @@
           />
         </div>
         <div class="header-right">
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="isRefreshing || loading"
-            @click="handleRefresh"
-            class="refresh-btn"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt"
+            title="刷新涨停强度"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
             历史对比 >
@@ -26,7 +25,8 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="card-content">
+    <div class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <!-- 顶部：渐变半圆盘与两侧核心指标 -->
       <div class="top-gauge-section">
         <!-- 左侧指标：炸板率 -->
@@ -159,22 +159,34 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick, inject } from 'vue'
-import { Refresh, Opportunity } from '@element-plus/icons-vue'
+import { Opportunity } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import * as echarts from 'echarts'
 import { getLimitBoardData, getLimitBoardDataFromDB } from '@/api/limitBoard'
 import { getEchelonMatrix } from '@/api/leaderEchelon'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { getLatestDate } from '@/utils/dateDefaults'
 import { useTheme } from '@/composables/useTheme'
 import { onChartThemeChange } from '@/utils/chartTheme'
+import { AI_BRIEF_PENDING_TEXT, DASHBOARD_AI_BRIEF_KEY, pickCardAiBrief } from './dashboardAiBrief'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
+const dashboardAiBrief = inject(DASHBOARD_AI_BRIEF_KEY, null)
 
 const { loading, fetchWithFallback } = useDataSource()
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
 const { currentTheme } = useTheme()
-const isRefreshing = ref(false)
 
 const gaugeChartRef = ref(null)
 let gaugeChartInstance = null
@@ -288,22 +300,7 @@ const calculateStrengthScore = (data) => {
   return Math.min(score, 100)
 }
 
-const aiAnalysisText = computed(() => {
-  const data = limitBoardData.value
-  const max = data.maxBoardCount
-  const bomb = data.bombRate
-  
-  let part1 = "涨停溢价表现平稳"
-  if (data.strengthScore >= 80) part1 = "涨停溢价全部为正"
-  else if (data.strengthScore < 40) part1 = "涨停溢价表现低迷"
-  
-  let part2 = max >= 5 ? `${max}板打开空间` : `最高${max}板高度受压制`
-  let part3 = data.twoBoard > 0 && data.threeBoard > 0 ? "连板梯队完整" : "连板梯队出现断层"
-  let part4 = `炸板率仅${bomb.toFixed(1)}%`
-  let part5 = bomb < 20 ? "短线情绪良性循环，关注低位补涨机会。" : "短线情绪面临分歧，注意避险。"
-  
-  return `💡 ${part1}，${part2}，${part3}，${part4}，${part5}`
-})
+const aiAnalysisText = computed(() => pickCardAiBrief(dashboardAiBrief, 'limitBoard') || AI_BRIEF_PENDING_TEXT)
 
 // 生成图表配置项（渐变半圆环仪表盘）
 function getGaugeOption(score) {
@@ -440,19 +437,11 @@ async function fetchData(silent = false) {
 }
 
 async function handleRefresh() {
-  if (isRefreshing.value || loading.value) return
-  isRefreshing.value = true
-  const startTime = Date.now()
-  try {
-    await fetchData()
-  } finally {
-    const elapsed = Date.now() - startTime
-    if (elapsed < 500) {
-      setTimeout(() => { isRefreshing.value = false }, 500 - elapsed)
-    } else {
-      isRefreshing.value = false
-    }
-  }
+  await triggerManualRefresh(() => fetchData(false))
+}
+
+async function refreshData(silent = false) {
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent))
 }
 
 import { useRouter } from 'vue-router'
@@ -483,7 +472,7 @@ onUnmounted(() => {
   if (removeThemeListener) removeThemeListener()
 })
 
-defineExpose({ refreshData: fetchData })
+defineExpose({ refreshData })
 </script>
 
 <style scoped>
@@ -553,6 +542,7 @@ defineExpose({ refreshData: fetchData })
 
 /* 总体卡片内容 */
 .card-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

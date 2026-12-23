@@ -11,13 +11,12 @@
           />
         </div>
         <div class="header-right">
-          <el-button
-            :icon="Refresh"
-            circle
-            size="small"
-            :loading="loading"
-            @click="handleRefresh"
-            class="refresh-btn"
+          <CardRefreshControl
+            :loading="buttonLoading"
+            :status="refreshStatus"
+            :updated-at="lastUpdatedAt"
+            title="刷新市场成交额"
+            @refresh="handleRefresh"
           />
           <el-button type="primary" link size="small" @click="viewDetails" class="detail-link">
             资金流向 >
@@ -26,7 +25,8 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="card-content">
+    <div class="card-content">
+      <CardRefreshOverlay :visible="overlayLoading" />
       <!-- 核心数据区 -->
       <div class="volume-stats-container">
         <!-- 左侧：总成交额与变动 -->
@@ -76,13 +76,16 @@
 
 <script setup>
 import { ref, shallowRef, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Histogram, Refresh } from '@element-plus/icons-vue'
+import { Histogram } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { chartTooltip, chartXAxis, chartYAxis, chartLegend, getChartTheme, getChartFontSize, chartGrid, onChartThemeChange } from '@/utils/chartTheme'
 import { getVolumeData, getVolumeDataFromDB } from '@/api/volume'
 import { useDataSource } from '@/components/common/DataSourceMixin.js'
 import ChartTitleTip from './ChartTitleTip.vue'
+import CardRefreshControl from './CardRefreshControl.vue'
+import CardRefreshOverlay from './CardRefreshOverlay.vue'
+import { useCardRefresh } from '@/composables/useCardRefresh'
 import { useTabs } from '@/composables/useTabs'
 
 const router = useRouter()
@@ -90,6 +93,14 @@ const { addTab } = useTabs()
 
 // 使用数据源混入
 const { dataSourceInfo, loading, getDataSourceType, fetchWithFallback } = useDataSource()
+const {
+  buttonLoading,
+  overlayLoading,
+  refreshStatus,
+  lastUpdatedAt,
+  triggerManualRefresh,
+  runExposedRefresh,
+} = useCardRefresh({ externalLoading: loading })
 
 // 响应式数据
 const chartRef = ref(null)
@@ -483,13 +494,12 @@ const viewDetails = () => {
 }
 
 const handleRefresh = async () => {
-  if (loading.value) return
-  await fetchData()
+  await triggerManualRefresh(() => fetchData(false))
 }
 
 // 刷新数据（供父组件调用）
 const refreshData = async (silent = false) => {
-  await fetchData(silent)
+  await runExposedRefresh(silent, (isSilent) => fetchData(isSilent))
 }
 
 // 响应式处理
@@ -584,6 +594,7 @@ defineExpose({
 }
 
 .card-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

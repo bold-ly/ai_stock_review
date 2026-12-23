@@ -155,16 +155,14 @@
               :key="`${day.date}-${tag.name}`"
               class="rotation-tag"
               :class="[
-                tag.net >= 0 ? 'inflow' : 'outflow',
+                tag.netYi >= 0 ? 'inflow' : 'outflow',
                 { active: selectedTheme === tag.name }
               ]"
               @click="selectTheme(tag.name)"
             >
               <span class="tag-name">{{ tag.name }}</span>
               <span class="tag-money">
-                {{ tag.net >= 0 ? '封' : '流出' }}{{ Math.abs(tag.net).toFixed(2) }}
-                {{ tag.net >= 0 ? '+' : '-' }}{{ Math.abs(tag.mainNet).toFixed(1) }}
-                {{ tag.count }}只
+                {{ tag.netYi >= 0 ? '流入' : '流出' }}{{ Math.abs(tag.netYi).toFixed(2) }}亿 · {{ tag.count }}只
               </span>
             </button>
           </div>
@@ -362,8 +360,7 @@ async function loadRotationData() {
         total: sectors.length,
         tags: sectors.slice(0, 8).map(s => ({
           name: s.sectorName,
-          net: s.netMoneyFlow || 0,
-          mainNet: 0,
+          netYi: Number(s.netMoneyFlow || 0) / 1e8,
           count: s.limitUpCount || 0,
         })),
       }

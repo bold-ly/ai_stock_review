@@ -21,16 +21,16 @@
 
 ## 全局字体规范
 
-全站正文、控件、表格、弹窗及图表统一使用以下字体栈（英文/数字优先匹配 `Arial`，苹果电脑中文使用 `PingFang SC`，Windows 中文回落 `Microsoft YaHei`）：
+全站正文、控件、表格、弹窗及图表统一使用以下字体栈（Windows 优先 `Microsoft YaHei`，苹果电脑优先 `PingFang SC`，`Arial` 兜底）：
 
 ```css
-'Arial', 'PingFang SC', 'Microsoft YaHei', sans-serif
+'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif
 ```
 
 - **CSS 唯一真源**：在 [typography.scss](../../../../stock-frontend/src/styles/typography.scss) 中定义 `--font-family-sans`，并将 `--font-family-mono` 与 `--el-font-family` 指向 `var(--font-family-sans)`。新增或修改样式时引用 `var(--font-family-sans)`，禁止重新硬编码 `DIN`、`Inter`、`Roboto`、`Segoe UI`、`JetBrains Mono`、`Consolas`、`-apple-system`、`monospace` 等旧字体栈。
 - **数字等宽对齐**：需要列对齐的价格、涨跌幅、金额、股票代码使用 `font-variant-numeric: tabular-nums;`，不另设独立数字字体。
 - **ECharts 图表**：Canvas 不继承 CSS 字体，统一由 [echartsFont.js](../../../../stock-frontend/src/utils/echartsFont.js) 导出的 `APP_FONT_FAMILY` 与 `setupEChartsGlobalFont()` 预处理器注入（已在 [main.js](../../../../stock-frontend/src/main.js) 全局注册）。若个别配置（如词云）需显式声明 `fontFamily`，引用 `APP_FONT_FAMILY`。
-- **独立打印/导出 HTML**：如无法继承应用根样式，直接声明 `font-family: 'Arial', 'PingFang SC', 'Microsoft YaHei', sans-serif;`。
+- **独立打印/导出 HTML**：如无法继承应用根样式，直接声明 `font-family: 'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif;`。
 
 ## 轮询、取消与并发响应
 

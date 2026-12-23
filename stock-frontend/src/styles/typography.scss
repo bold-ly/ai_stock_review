@@ -1,8 +1,8 @@
 :root,
 [data-theme='minimal'],
 html.dark[data-theme='tech'] {
-  // 统一字体栈：英文/数字 Arial，中文 macOS PingFang SC / Windows Microsoft YaHei
-  --font-family-sans: 'Arial', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  // 统一字体栈：Windows 优先 Microsoft YaHei，macOS 优先 PingFang SC，Arial 兜底
+  --font-family-sans: 'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif;
   --font-family-mono: var(--font-family-sans);
   --el-font-family: var(--font-family-sans);
 

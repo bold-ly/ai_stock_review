@@ -56,7 +56,10 @@
 
       <article class="stats-card red">
         <div class="stats-icon-wrap">
-          <el-icon :size="28"><Top /></el-icon>
+          <svg class="stats-trend-svg" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 17 9 11 13 15 21 7" />
+            <polyline points="15 7 21 7 21 13" />
+          </svg>
         </div>
         <div class="stats-content">
           <div class="stats-label">上涨概念</div>
@@ -66,7 +69,10 @@
 
       <article class="stats-card green">
         <div class="stats-icon-wrap">
-          <el-icon :size="28"><Bottom /></el-icon>
+          <svg class="stats-trend-svg" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="3 7 9 13 13 9 21 17" />
+            <polyline points="15 17 21 17 21 11" />
+          </svg>
         </div>
         <div class="stats-content">
           <div class="stats-label">下跌概念</div>
@@ -131,19 +137,49 @@
                 <span class="sector-link" @click="openSectorDialog(row)">{{ row.name }}</span>
               </td>
               <td class="cell-change" :class="valueClass(getWindowChange(row))">
-                <el-icon class="arrow-icon">
-                  <Top v-if="getWindowChange(row) > 0" />
-                  <Bottom v-else-if="getWindowChange(row) < 0" />
-                  <Minus v-else />
-                </el-icon>
-                {{ fmtSigned(getWindowChange(row), 2) }}%
+                <span class="change-cell-inner">
+                  <svg
+                    v-if="getWindowChange(row) > 0"
+                    class="trend-arrow-svg"
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="3 17 9 11 13 15 21 7" />
+                    <polyline points="15 7 21 7 21 13" />
+                  </svg>
+                  <svg
+                    v-else-if="getWindowChange(row) < 0"
+                    class="trend-arrow-svg"
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="3 7 9 13 13 9 21 17" />
+                    <polyline points="15 17 21 17 21 11" />
+                  </svg>
+                  <el-icon v-else class="arrow-icon"><Minus /></el-icon>
+                  <span>{{ fmtSigned(getWindowChange(row), 2) }}%</span>
+                </span>
               </td>
               <td class="cell-updown">
                 <span class="updown-num rise">{{ row.upCount }}</span>
                 <span class="updown-sep">/</span>
                 <span class="updown-num fall">{{ row.downCount }}</span>
               </td>
-              <td class="cell-limit rise">{{ row.limitUpCount }}</td>
+              <td class="cell-limit" :class="Number(row.limitUpCount) > 0 ? 'rise' : 'neutral'">{{ row.limitUpCount }}</td>
               <td class="cell-leader">
                 <div class="stock-tags">
                   <a
@@ -217,7 +253,7 @@ const props = defineProps({
 })
 import { ElMessage } from 'element-plus'
 import {
-  Refresh, Top, Bottom, Minus, TrendCharts,
+  Refresh, Minus, TrendCharts,
   Document, Sort,
 } from '@element-plus/icons-vue'
 import SectorStockDialog from '@/components/SectorStockDialog.vue'
@@ -509,14 +545,7 @@ function fmtFundFlow(value) {
   if (value == null || value === '') return '--'
   const num = Number(value)
   if (!Number.isFinite(num)) return '--'
-  const abs = Math.abs(num)
-  let text
-  if (abs >= 10000) {
-    text = `${(num / 10000).toFixed(2)}亿`
-  } else {
-    text = `${num.toFixed(2)}亿`
-  }
-  return text
+  return `${(num / 1e8).toFixed(2)}亿`
 }
 
 function valueClass(value) {
@@ -903,10 +932,28 @@ onMounted(() => {
 
 .cell-change {
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.change-cell-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  line-height: 1.2;
+}
+
+.trend-arrow-svg {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.stats-trend-svg {
+  display: block;
 }
 
 .arrow-icon {
-  margin-right: 2px;
+  margin-right: 0;
   font-size: var(--dash-content-sm);
 }
 
@@ -990,16 +1037,19 @@ onMounted(() => {
 }
 
 /* ===== 颜色 ===== */
+.concept-table td.rise,
 .rise {
-  color: #d91b3c;
+  color: var(--color-rise, #d91b3c);
   font-weight: 700;
 }
 
+.concept-table td.fall,
 .fall {
-  color: #008760;
+  color: var(--color-fall, #008760);
   font-weight: 700;
 }
 
+.concept-table td.neutral,
 .neutral {
   color: var(--text-color-primary);
   opacity: 0.85;
