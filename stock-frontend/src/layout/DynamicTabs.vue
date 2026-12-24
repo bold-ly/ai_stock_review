@@ -226,7 +226,7 @@ onUnmounted(() => {
   height: 32px;
   padding: 0 11px;
   border-radius: 6px 6px 0 0;
-  font-size: var(--tab-font-size, 13px);
+  font-size: var(--tab-font-size, 14px);
   font-weight: 500;
   color: var(--tab-inactive-color, var(--text-color-regular));
   background: var(--tab-bg-color);
