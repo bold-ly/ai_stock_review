@@ -6,8 +6,23 @@ import akshare as ak
 import asyncio
 import time
 import random
+import re
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
+from urllib.parse import urlsplit
+
+if __name__ == "__main__" and not __package__:
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from core.cache_utils import SingleflightGroup
+
+
+_FUTU_FETCH = SingleflightGroup()
+_NEWS_SOURCE_WAIT_SECONDS = 10.0
+_FUTU_FLASH_PATH = re.compile(r"/flash/[0-9]+(?:/[^/\s]+)?/?")
 
 
 # # 沪深300核心成分股（覆盖主要行业），用于 stock_news_em 获取A股个股新闻
@@ -46,14 +61,18 @@ def _safe_str(val) -> str:
     return "" if s.lower() == "nan" else s
 
 
-async def _fetch_with_retry(fetch_fn, retry_count: int = 3) -> List[Dict[str, Any]]:
-    """通用重试获取逻辑（工作线程池卸载 + 10s硬超时保护）"""
+async def _fetch_with_retry(fetch_fn, retry_count: int = 3, *, singleflight=None) -> List[Dict[str, Any]]:
+    """线程池卸载同步源。共享任务的等待超时不释放实际在途名额。"""
     for attempt in range(retry_count):
         try:
             if attempt > 0:
                 await asyncio.sleep(attempt * 2)
             await _anti_crawler_delay()
-            result = await asyncio.wait_for(asyncio.to_thread(fetch_fn), timeout=10.0)
+            if singleflight is None:
+                work = asyncio.to_thread(fetch_fn)
+            else:
+                work = singleflight.do("fetch", lambda: asyncio.to_thread(fetch_fn))
+            result = await asyncio.wait_for(work, timeout=_NEWS_SOURCE_WAIT_SECONDS)
             if result is not None:
                 return result
         except Exception as e:
@@ -124,36 +143,52 @@ async def fetch_news_em(retry_count: int = 3) -> List[Dict[str, Any]]:
     return await _fetch_with_retry(_fetch, retry_count)
 
 
-async def fetch_news_sina(retry_count: int = 3) -> List[Dict[str, Any]]:
+def _is_futu_flash_url(url: str) -> bool:
+    if any(char.isspace() or ord(char) < 32 for char in url):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and parts.netloc.lower() == "news.futunn.com" and bool(_FUTU_FLASH_PATH.fullmatch(parts.path))
+
+
+async def fetch_news_futu(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
-    获取新浪财经-全球财经快讯
-    接口: stock_info_global_sina
-    字段: 时间、内容
+    获取富途快讯-全球财经快讯
+    接口: stock_info_global_futu
+    字段: 标题、内容、发布时间、链接（每条均带原文链接）
+
+    替代原新浪财经 stock_info_global_sina（该接口仅返回时间/内容，无原文链接）。
     """
-    print("正在获取新浪财经新闻 [stock_info_global_sina]...")
+    print("正在获取富途快讯新闻 [stock_info_global_futu]...")
 
     def _fetch():
-        df = ak.stock_info_global_sina()
+        df = ak.stock_info_global_futu()
         if df is None or df.empty:
             print("  数据为空")
             return None
         news_list = []
         for _, row in df.iterrows():
-            content = _safe_str(row.get("内容", ""))
-            if not content:
+            content = _safe_str(row.get("内容", "")).strip()
+            title = _safe_str(row.get("标题", "")).strip()
+            url = _safe_str(row.get("链接", "")).strip()
+            if not content or not _is_futu_flash_url(url):
                 continue
-            # 接口无标题字段，取内容前40字作为标题
-            title = content[:40] + ("..." if len(content) > 40 else "")
+            # 部分快讯无独立标题，取内容前40字作为标题（与原新浪快讯口径一致）
+            if not title:
+                title = content[:40] + ("..." if len(content) > 40 else "")
             news_list.append({
                 "title": title,
                 "content": content,
-                "source": "新浪财经",
-                "publish_time": _safe_str(row.get("时间", "")),
+                "source": "富途快讯",
+                "publish_time": _safe_str(row.get("发布时间", "")),
+                "url": url,
             })
         print(f"  获取成功，共 {len(news_list)} 条")
         return news_list
 
-    return await _fetch_with_retry(_fetch, retry_count)
+    return await _fetch_with_retry(_fetch, retry_count, singleflight=_FUTU_FETCH)
 
 
 async def fetch_news_ths(retry_count: int = 3) -> List[Dict[str, Any]]:
@@ -444,7 +479,7 @@ async def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     """
     合并多个数据源，按标题去重
 
-    数据源: 财联社 → 新浪财经 → 同花顺 → 央视新闻 → 东方财富全球快讯 → 财新网 → 个股新闻 → 华尔街见闻
+    数据源: 富途快讯 → 同花顺 → 东方财富全球快讯 → 财新网 → 华尔街见闻
 
     返回:
         list: 合并去重后的新闻列表
@@ -457,26 +492,26 @@ async def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     # except Exception as e:
     #     print(f"获取财联社新闻失败: {e}")
 
-    # 2. 新浪财经
+    # 1. 富途快讯（替代原新浪财经，全部带原文链接）
     try:
-        all_news.extend(await fetch_news_sina(retry_count))
+        all_news.extend(await fetch_news_futu(retry_count))
     except Exception as e:
-        print(f"获取新浪财经新闻失败: {e}")
+        print(f"获取富途快讯新闻失败: {e}")
 
-    # 3. 同花顺
+    # 2. 同花顺
     try:
         all_news.extend(await fetch_news_ths(retry_count))
     except Exception as e:
         print(f"获取同花顺财经新闻失败: {e}")
 
 
-    # 4. 东方财富全球快讯
+    # 3. 东方财富全球快讯
     try:
         all_news.extend(await fetch_news_em(retry_count))
     except Exception as e:
         print(f"获取东方财富全球快讯失败: {e}")
 
-    # 5. 财新网
+    # 4. 财新网
     try:
         all_news.extend(await fetch_news_cx(retry_count))
     except Exception as e:
@@ -488,7 +523,7 @@ async def fetch_all_news(retry_count: int = 3) -> List[Dict[str, Any]]:
     # except Exception as e:
     #     print(f"获取个股新闻失败: {e}")
 
-    # 7. 华尔街见闻
+    # 5. 华尔街见闻
     try:
         all_news.extend(await fetch_news_wallstreetcn(retry_count))
     except Exception as e:

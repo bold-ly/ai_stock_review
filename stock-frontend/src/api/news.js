@@ -19,11 +19,12 @@ export function getNewsOverview(params = {}) {
  * @param {Object} params - 查询参数
  * @returns {Promise}
  */
-export function getNewsList(params = {}) {
+export function getNewsList(params = {}, signal) {
   return request({
     url: '/api/v1/news/list',
     method: 'get',
     params,
+    signal,
     timeout: 120000
   })
 }
@@ -86,11 +87,12 @@ export function getTopNegativeNews(params = {}) {
  * @param {Object} params - 查询参数
  * @returns {Promise}
  */
-export function getAiOverview(params = {}) {
+export function getAiOverview(params = {}, signal) {
   return request({
     url: '/api/v1/news/ai-overview',
     method: 'get',
     params,
+    signal,
     timeout: 120000
   })
 }

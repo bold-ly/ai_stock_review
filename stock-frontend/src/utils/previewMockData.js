@@ -57,7 +57,7 @@ export const mockNewsAnalysis = {
     newsCountChange: 15,
     newsCountChangePct: 8.8,
     conclusion: '今日市场情绪整体偏暖，政策面与产业催化共振，资金围绕 AI 算力、半导体设备及人形机器人主线积极做多，短线赚钱效应延续。',
-    riskNote: '高位连板股分歧有所加大，注意规避无基本面支撑的纯情绪跟风炒作，聚焦前排核心容量标的。',
+    riskNote: '高位连板股分歧有所加大，部分高波动标的缺少基本面信息。',
     summary: '今日市场情绪整体偏暖，政策面利好频出，资金围绕主线板块活跃。AI算力、半导体与低空经济等成长方向重获资金青睐。',
   },
   sentimentIndex: {
@@ -84,8 +84,6 @@ export const mockNewsAnalysis = {
       meso: { title: '中观', subtitle: '产业景气', content: 'AI 算力资本开支加速，国产替代订单饱满' },
       micro: { title: '微观', subtitle: '资金反馈', content: '核心容量票放量突破，游资与机构共振做多' }
     },
-    allocation: { title: '潜在配置方向', items: ['AI算力硬件', '半导体设备', '人形机器人'] },
-    riskAvoidance: { title: '重点规避领域', items: ['无业绩纯题材高位跟风股'] }
   },
   cycleSentiment: {
     cyclePhase: '主升初期', growthMomentum: 76, inflationExpectation: 38,

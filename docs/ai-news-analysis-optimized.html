@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="tech">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 新闻分析 · 优化原型</title>
+<style>
+:root { --font-family: 'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif; }
+html[data-theme='tech'] {
+  --bg: #080d18; --panel: #0e1626; --panel-2: #131e33; --hover: #1a2942;
+  --border: #21314d; --border-soft: #1a2740;
+  --text: #e6edf3; --muted: #8fa3bd; --sub: #6f86a4;
+  --link: #4ea8ff; --link-bg: #142846;
+  --rise: #f2556a; --rise-bg: rgba(242,85,106,.10);
+  --fall: #1eb980; --fall-bg: rgba(30,185,128,.10);
+  --warn: #f59e0b; --warn-bg: rgba(245,158,11,.10);
+  --shadow: 0 4px 16px rgba(0,0,0,.28); --mask: rgba(4,8,16,.72);
+}
+html[data-theme='minimal'] {
+  --bg: #f5f7fa; --panel: #ffffff; --panel-2: #f8fafc; --hover: #eef3f9;
+  --border: #e2e8f0; --border-soft: #edf1f6;
+  --text: #0f172a; --muted: #64748b; --sub: #94a3b8;
+  --link: #2563eb; --link-bg: #eff6ff;
+  --rise: #d91b3c; --rise-bg: rgba(217,27,60,.07);
+  --fall: #008760; --fall-bg: rgba(0,135,96,.07);
+  --warn: #d97706; --warn-bg: rgba(217,119,6,.08);
+  --shadow: 0 2px 8px rgba(15,23,42,.06); --mask: rgba(15,23,42,.45);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-family); font-size: 14px; line-height: 1.5; }
+.num { font-variant-numeric: tabular-nums; }
+button, input { font-family: inherit; font-size: 12px; color: inherit; }
+button { cursor: pointer; }
+.wrap { max-width: 1920px; margin: 0 auto; padding: 16px 24px 24px; }
+
+/* 页头 */
+.page-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 10px; flex-wrap: wrap; }
+.title-group h1 { margin: 0; font-size: 20px; font-weight: 600; }
+.title-group .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn { height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--text); display: inline-flex; align-items: center; gap: 5px; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--link-bg); border-color: var(--link); color: var(--link); font-weight: 600; }
+.btn:disabled { opacity: .6; cursor: not-allowed; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmented button { height: 30px; padding: 0 11px; border: none; border-right: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+.segmented button:last-child { border-right: none; }
+.segmented button:hover { background: var(--hover); }
+.segmented button.active { background: var(--link-bg); color: var(--link); font-weight: 600; }
+.date-box { height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); display: inline-flex; align-items: center; font-size: 12px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 7px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--panel); }
+.badge.real { color: var(--link); border-color: var(--link); background: var(--link-bg); }
+.badge.fallback { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+
+/* 来源口径条 */
+.provenance { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); margin-bottom: 12px; overflow: hidden; }
+.prov-cell { padding: 9px 14px; border-right: 1px solid var(--border-soft); min-width: 0; }
+.prov-cell:last-child { border-right: none; display: flex; align-items: center; justify-content: center; }
+.prov-label { font-size: 11px; color: var(--sub); }
+.prov-value { font-size: 13px; font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prov-value small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+
+/* 模块 */
+.module { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow); margin-bottom: 12px; overflow: hidden; }
+.module-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.module-title { font-size: 14px; font-weight: 600; }
+.module-meta { font-size: 11px; color: var(--sub); margin-top: 2px; }
+.module-body { padding: 14px; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 8px; border-radius: 4px; border: 1px solid var(--border); color: var(--text); background: var(--panel-2); white-space: nowrap; }
+.tag.ai { color: var(--muted); border-style: dashed; }
+.tag .cnt { color: var(--link); font-variant-numeric: tabular-nums; }
+.tag.rise { color: var(--rise); border-color: var(--rise); background: var(--rise-bg); }
+.tag.fall { color: var(--fall); border-color: var(--fall); background: var(--fall-bg); }
+.tag.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.empty { font-size: 12px; color: var(--sub); padding: 10px 0; }
+
+/* 概览 */
+.kpi-row { display: grid; grid-template-columns: 1fr 1.45fr; gap: 12px; }
+.kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kpi { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 12px 14px; }
+.kpi-label { font-size: 12px; color: var(--muted); }
+.kpi-value { font-size: 24px; font-weight: 600; line-height: 1.25; margin-top: 3px; }
+.kpi-value small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.kpi-foot { font-size: 11px; color: var(--sub); margin-top: 5px; }
+.rise { color: var(--rise); } .fall { color: var(--fall); }
+.sent-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: var(--border-soft); }
+.sent-bar i { display: block; height: 100%; }
+.sent-bar .s-pos { background: var(--rise); }
+.sent-bar .s-neu { background: var(--sub); }
+.sent-bar .s-neg { background: var(--fall); }
+.sent-legend { display: flex; gap: 14px; margin-top: 7px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.sent-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dot { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+.text-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; }
+.text-card { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 11px 14px; }
+.text-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; margin-bottom: 7px; }
+.text-card p { margin: 0; font-size: 13px; line-height: 1.65; }
+.text-card .note { font-size: 11px; color: var(--sub); margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border-soft); }
+
+/* 热点聚焦 */
+.focus-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.focus-col { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 11px 12px; min-width: 0; }
+.focus-title { font-size: 12px; font-weight: 600; margin-bottom: 9px; display: flex; align-items: center; gap: 6px; }
+.focus-title i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
+
+/* 事件与推演 */
+.event-grid { display: flex; flex-direction: column; gap: 14px; }
+.col-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 9px; }
+.event-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.evidence-summary { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 10px 12px; }
+.evidence-summary .col-title { margin-bottom: 10px; }
+.ev-stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border-soft); font-size: 12px; }
+.ev-stat-row b { font-size: 14px; font-weight: 600; color: var(--text); }
+.ev-stat-note { font-size: 11px; color: var(--sub); line-height: 1.6; margin-top: 8px; }
+.event-card { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 10px 12px; border-left: 2px solid var(--border); }
+.event-card.pos { border-left-color: var(--rise); }
+.event-card.neg { border-left-color: var(--fall); }
+.event-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--sub); flex-wrap: wrap; }
+.event-title { font-size: 13px; font-weight: 600; margin-top: 5px; }
+.event-desc { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.55; }
+.evidence { margin-top: 8px; padding: 7px 9px; border: 1px solid var(--border-soft); border-radius: 4px; background: var(--panel); font-size: 11px; }
+.evidence-head { color: var(--sub); margin-bottom: 3px; display: flex; justify-content: space-between; gap: 6px; }
+.evidence-title { color: var(--text); line-height: 1.5; }
+.evidence a { color: var(--link); text-decoration: none; margin-left: 6px; white-space: nowrap; }
+.evidence a:hover { text-decoration: underline; }
+.evidence.none { color: var(--sub); }
+.deduction-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ded-card { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 10px 12px; }
+.ded-title { font-size: 12px; font-weight: 600; color: var(--link); margin-bottom: 6px; }
+.ded-text { font-size: 12px; color: var(--text); line-height: 1.6; }
+
+/* 周期与产业 */
+.cycle-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.6fr); gap: 12px; }
+.cycle-card { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 12px 14px; }
+.phase { font-size: 18px; font-weight: 600; color: var(--link); }
+.phase-sub { font-size: 11px; color: var(--sub); margin-top: 2px; }
+.behavior { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border-soft); font-size: 12px; color: var(--muted); line-height: 1.6; }
+.honest-empty { display: flex; align-items: center; justify-content: center; min-height: 116px; border: 1px dashed var(--border); border-radius: 6px; color: var(--sub); font-size: 12px; text-align: center; padding: 14px; }
+.trend-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.trend-card { border: 1px solid var(--border-soft); border-radius: 6px; background: var(--panel-2); padding: 12px 14px; }
+.trend-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.trend-name { font-size: 14px; font-weight: 600; }
+.trend-line { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+.trend-line b { color: var(--sub); font-weight: 500; margin-right: 6px; }
+
+/* 口径弹窗 */
+.mask { position: fixed; inset: 0; background: var(--mask); display: none; align-items: center; justify-content: center; z-index: 99; padding: 16px; }
+.mask.open { display: flex; }
+.modal { width: 640px; max-width: 100%; max-height: 82vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+.modal-body { padding: 14px 16px; font-size: 12px; color: var(--muted); line-height: 1.75; }
+.modal-body strong { color: var(--text); }
+.modal-body ol { margin: 8px 0; padding-left: 20px; }
+.modal-foot { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; margin: 10px 0; }
+.kv dt { color: var(--sub); } .kv dd { margin: 0; color: var(--text); }
+@media (max-width: 1200px) {
+  .provenance { grid-template-columns: repeat(2, 1fr); }
+  .prov-cell:nth-child(2) { border-right: none; }
+  .focus-grid { grid-template-columns: repeat(2, 1fr); }
+  .event-grid, .kpi-row, .cycle-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .wrap { padding: 12px; }
+  .provenance, .focus-grid, .kpi-grid, .text-grid, .trend-grid, .deduction-grid, .event-list { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-header">
+    <div class="title-group">
+      <h1>AI 新闻分析 <span class="badge real" id="reportBadge">当日大模型研报</span></h1>
+      <div class="sub">市场复盘与新闻信息展示 · 全部内容基于真实新闻样本生成，可核验来源，不提供任何股票建议</div>
+    </div>
+    <div class="header-right">
+      <div class="segmented"><button class="active">今日</button><button>昨日</button></div>
+      <div class="date-box num">2026-12-24</div>
+      <button class="btn" onclick="openModal()">数据来源与口径</button>
+      <button class="btn primary">AI 重新生成 (600s)</button>
+      <button class="btn">刷新</button>
+      <button class="btn" onclick="toggleTheme()">切换主题</button>
+    </div>
+  </div>
+
+  <!-- 来源口径条：回答「喂给 AI 了什么」 -->
+  <div class="provenance">
+    <div class="prov-cell"><div class="prov-label">研报数据日期</div><div class="prov-value num">2026-12-24 <small>非历史回退</small></div></div>
+    <div class="prov-cell"><div class="prov-label">生成时间</div><div class="prov-value num">2026-12-24 12:14:39</div></div>
+    <div class="prov-cell"><div class="prov-label">AI 输入样本</div><div class="prov-value num">100 / 898 条 <small>极端情绪优先</small></div></div>
+    <div class="prov-cell"><div class="prov-label">样本时间范围</div><div class="prov-value num">11:56 ~ 12:14</div></div>
+    <div class="prov-cell"><button class="btn" onclick="openModal()">查看口径</button></div>
+  </div>
+
+  <!-- 1 市场数据概览 -->
+  <section class="module">
+    <div class="module-head">
+      <div><div class="module-title">市场数据概览</div><div class="module-meta">新闻数量 · 情绪指数 · AI 研判 · 风险提示</div></div>
+      <span class="badge">统计口径：当日入库新闻</span>
+    </div>
+    <div class="module-body">
+      <div class="kpi-row">
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label">新闻数量</div>
+            <div class="kpi-value num">898<small> 篇</small></div>
+            <div class="kpi-foot fall num">较昨日 -68.7% · 盘中未满日</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">情绪综合指数</div>
+            <div class="kpi-value num">68<small> 偏积极</small> <span class="tag fall num" style="vertical-align:middle">↓ 下降</span></div>
+            <div class="kpi-foot">仅按当日占比换算，不含跨日绝对量差值</div>
+          </div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">真实情绪占比</div>
+          <div class="sent-bar"><i class="s-pos" style="width:25.5%"></i><i class="s-neu" style="width:63.1%"></i><i class="s-neg" style="width:11.4%"></i></div>
+          <div class="sent-legend num"><span><i class="dot" style="background:var(--rise)"></i>积极 25.5%</span><span><i class="dot" style="background:var(--sub)"></i>中性 63.1%</span><span><i class="dot" style="background:var(--fall)"></i>消极 11.4%</span></div>
+          <div class="kpi-foot">公式：50 + (积极% - 消极%) × 0.8 + 中性% × 0.1；趋势按每日积极占比对比</div>
+        </div>
+      </div>
+      <div class="text-grid" style="margin-top:12px">
+        <div class="text-card">
+          <div class="text-card-head"><span>AI 研判结论</span><span class="badge real">大模型生成</span></div>
+          <p>A股早盘震荡拉升，创业板、科创50涨超1%，人形机器人、AI、半导体、创新药等成长题材活跃，大消费、地产、钢铁走弱，成交缩量，风格明显偏向科技成长。</p>
+          <div class="note">注：以上内容由 AI 基于当日真实新闻样本自动生成，仅作新闻信息归纳与功能展示，不提供任何股票推荐、配置建议或买卖依据。生成时间 2026-12-24 12:14:39。</div>
+        </div>
+        <div class="text-card">
+          <div class="text-card-head"><span>风险提示</span><span class="badge">大模型生成</span></div>
+          <p>两市成交缩量，题材股涨幅过大存在回调压力，AI板块持续性受海外警示信号扰动，需警惕高位兑现风险。</p>
+          <div class="note">样本为极端情绪优先的 100 条新闻，非全量统计结论。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 热点聚焦 -->
+  <section class="module">
+    <div class="module-head">
+      <div><div class="module-title">热点聚焦</div><div class="module-meta">行业 · 概念 · 风格 · 风险标识</div></div>
+      <span class="badge">提及次数来自真实词频 · 虚线框为 AI 提取、无词频佐证</span>
+    </div>
+    <div class="module-body">
+      <div class="focus-grid">
+        <div class="focus-col"><div class="focus-title"><i style="background:var(--link)"></i>行业板块</div><div class="tag-row">
+          <span class="tag">机器人 <span class="cnt">提及50</span></span>
+          <span class="tag">半导体 <span class="cnt">提及12</span></span>
+          <span class="tag ai">医药 · AI 提取</span>
+        </div></div>
+        <div class="focus-col"><div class="focus-title"><i style="background:var(--warn)"></i>概念主题</div><div class="tag-row">
+          <span class="tag ai">人形机器人 · AI 提取</span>
+          <span class="tag ai">AI应用 · AI 提取</span>
+          <span class="tag ai">固态电池 · AI 提取</span>
+        </div></div>
+        <div class="focus-col"><div class="focus-title"><i style="background:var(--fall)"></i>风格板块</div><div class="tag-row">
+          <span class="tag ai">科技成长 · AI 提取</span>
+          <span class="tag ai">主题投资 · AI 提取</span>
+        </div></div>
+        <div class="focus-col"><div class="focus-title"><i style="background:var(--rise)"></i>风险标识（真实占比）</div><div class="tag-row">
+          <span class="empty" style="padding:0">无触发项 · 消极占比 11.4% 未达 35% 阈值</span>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 核心事件与逻辑推演 -->
+  <section class="module">
+    <div class="module-head">
+      <div><div class="module-title">核心事件与逻辑推演</div><div class="module-meta">事件链 · 证据回溯 · 宏观/中观/微观传导</div></div>
+      <span class="badge">每条事件附真实新闻证据（标题 bigram ≥ 2 匹配）</span>
+    </div>
+    <div class="module-body">
+      <div class="event-grid">
+        <div>
+          <div class="col-title">事件链 · 5 条</div>
+          <div class="event-list">
+            <div class="event-card pos">
+              <div class="event-meta"><span class="num">10:52</span><span>东方财富</span><span class="tag rise">积极情绪</span><span class="num">原文已匹配</span></div>
+              <div class="event-title">人形机器人量产提速，板块掀涨停潮</div>
+              <div class="event-desc">宇树G1-D双臂机器人落地汽配产线，全年出货预估10万台，多只机器人ETF涨超6%，十余股涨停。</div>
+              <div class="evidence"><div class="evidence-head"><span>真实新闻证据</span><span>原文链接</span></div>
+                <div class="evidence-title">机器人ETF景顺跟踪指数涨超6.51%，人形机器人量产提速，全年出货预估10万台！<a href="https://finance.eastmoney.com/a/202612243963200617.html" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></div>
+              </div>
+            </div>
+            <div class="event-card">
+              <div class="event-meta"><span class="num">10:55</span><span>东方财富</span><span class="tag">中性情绪</span></div>
+              <div class="event-title">蔚来与宁德时代布局大圆柱电池</div>
+              <div class="event-desc">蔚来牵手宁德时代布局大圆柱电池，固态电池设备端先行兑现，电池ETF盘中涨超2.4%。</div>
+              <div class="evidence"><div class="evidence-head"><span>真实新闻证据</span><span>原文链接</span></div>
+                <div class="evidence-title">蔚来“牵手”宁德时代布局大圆柱电池，电池ETF鹏华、创业板新能源ETF鹏华均涨2%<a href="https://finance.eastmoney.com/a/202612243963200772.html" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></div>
+              </div>
+            </div>
+            <div class="event-card pos">
+              <div class="event-meta"><span class="num">10:42</span><span>新浪财经（历史记录）</span><span class="tag rise">积极情绪</span></div>
+              <div class="event-title">国家大基金持股板块拉升，半导体走强</div>
+              <div class="event-desc">赛微电子涨超10%，燧原科技、盛科通信等跟涨，算力芯片概念震荡反弹。</div>
+              <div class="evidence"><div class="evidence-head"><span>真实新闻证据</span><span class="tag">来源未提供原文链接</span></div>
+                <div class="evidence-title">【国家大基金持股板块短线拉升，赛微电子涨超10%】国家大基金持股板块短线拉升，赛...</div>
+              </div>
+            </div>
+            <div class="event-card pos">
+              <div class="event-meta"><span class="num">11:05</span><span>同花顺</span><span class="tag rise">积极情绪</span></div>
+              <div class="event-title">全国发电装机容量同比增长10.8%</div>
+              <div class="event-desc">国家能源局数据显示，截至11月底全国累计发电装机容量42.0亿千瓦，同比增长10.8%。</div>
+              <div class="evidence"><div class="evidence-head"><span>真实新闻证据</span><span>原文链接</span></div>
+                <div class="evidence-title">截至11月底全国累计发电装机容量42亿千瓦同比增长10.8%<a href="https://news.10jqka.com.cn/20261224/c683223032.shtml" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></div>
+              </div>
+            </div>
+            <div class="event-card">
+              <div class="event-meta"><span class="tag">未匹配到当日原文</span><span>仅保留大模型描述</span></div>
+              <div class="event-title">国际金价续创阶段新高</div>
+              <div class="event-desc">纽约期金突破3650美元/盎司，现货黄金突破3630美元，避险与配置需求共振。</div>
+              <div class="evidence none">未在当日新闻库中找到匹配的原始报道，请谨慎采信该条描述。</div>
+            </div>
+            <div class="evidence-summary">
+              <div class="col-title">证据核验概览</div>
+              <div class="ev-stat-row"><span>匹配到当日原文</span><b class="num">4 / 5 条</b></div>
+              <div class="ev-stat-row"><span>附可跳转原文链接</span><b class="num">3 / 5 条</b></div>
+              <div class="ev-stat-row"><span>仅匹配标题无链接</span><b class="num">1 / 5 条</b></div>
+              <div class="ev-stat-note">匹配规则：事件标题与当日新闻标题 bigram 重合 ≥ 2。本模块仅做新闻事实与证据展示，不提供任何股票推荐、配置建议或买卖依据。</div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="col-title">逻辑推演 · 大模型输出</div>
+          <div class="deduction-grid">
+            <div class="ded-card"><div class="ded-title">宏观影响</div><div class="ded-text">国内政策预期与利率预期稳定对A股托底显著，美国出口管制等外部变量扰动科技板块风险偏好。</div></div>
+            <div class="ded-card"><div class="ded-title">中观影响</div><div class="ded-text">机器人、AI算力、半导体等高层景气赛道资金集中，传统消费、地产、钢铁承压，行业分化加剧。</div></div>
+            <div class="ded-card"><div class="ded-title">微观影响</div><div class="ded-text">头部车企带动电池龙头、人形机器人量产带动核心零部件放量，交投增量集中于题材前排，下游推动板块活跃。</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 周期定位与情绪监控 -->
+  <section class="module">
+    <div class="module-head">
+      <div><div class="module-title">周期定位与情绪监控</div><div class="module-meta">周期阶段 · 情绪特征 · 多维画像</div></div>
+      <span class="badge">无真实量化来源时不绘制雷达图</span>
+    </div>
+    <div class="module-body">
+      <div class="cycle-grid">
+        <div class="cycle-card">
+          <div class="phase">复苏分化期</div>
+          <div class="phase-sub">大模型依据当日新闻给出的阶段判断</div>
+          <div class="behavior"><b style="color:var(--text)">大模型感知：</b>结构性乐观，题材活跃但量能萎缩，谨慎中带进攻</div>
+        </div>
+        <div class="honest-empty">暂无可验证的多维情绪量化指标<br>旧版「增长动能 / 通胀预期 / 情绪雷达图」由公式派生，已移除，避免把合成数值当成市场事实</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 产业趋势 -->
+  <section class="module">
+    <div class="module-head">
+      <div><div class="module-title">产业趋势</div><div class="module-meta">大模型提取 · 生命周期 · 阶段特征与核心洞察</div></div>
+      <span class="badge">已取消「强制输出 6 条」约束，有多少真实支撑输出多少</span>
+    </div>
+    <div class="module-body">
+      <div class="trend-grid">
+        <div class="trend-card"><div class="trend-head"><span class="trend-name">人形机器人</span><span class="tag">成长期</span><span class="tag">人形机器人</span><span class="tag">执行器</span></div>
+          <div class="trend-line"><b>阶段特征</b>量产提速，订单落地</div><div class="trend-line"><b>核心洞察</b>出货量级与产线验证不断兑现，执行器、减速器等核心零部件环节最受益，关注估值与业绩匹配度。</div></div>
+        <div class="trend-card"><div class="trend-head"><span class="trend-name">AI算力与半导体</span><span class="tag">成长期</span><span class="tag">AI算力</span><span class="tag">国产芯片</span></div>
+          <div class="trend-line"><b>阶段特征</b>需求驱动，国产替代</div><div class="trend-line"><b>核心洞察</b>算力需求持续扩张叠加国产芯片自主可控，大基金加持下龙头具备中长期配置价值。</div></div>
+        <div class="trend-card"><div class="trend-head"><span class="trend-name">创新药与医疗研发外包</span><span class="tag">成长期</span><span class="tag">创新药</span><span class="tag">CRO</span></div>
+          <div class="trend-line"><b>阶段特征</b>催化频繁，资金回流</div><div class="trend-line"><b>核心洞察</b>研发外包景气度回升与新药管线推进共振，优选兑现能力强的标的。</div></div>
+        <div class="trend-card"><div class="trend-head"><span class="trend-name">电力与新能源运营</span><span class="tag">成熟期</span><span class="tag">电力</span><span class="tag">装机增长</span></div>
+          <div class="trend-line"><b>阶段特征</b>装机稳增，增速放缓</div><div class="trend-line"><b>核心洞察</b>装机容量维持双位数增长但行业进入稳定回报期，关注绿电消纳与电价机制带来的结构性机会。</div></div>
+        <div class="trend-card"><div class="trend-head"><span class="trend-name">黄金</span><span class="tag warn">情绪驱动</span><span class="tag">避险资产</span><span class="tag">贵金属</span></div>
+          <div class="trend-line"><b>阶段特征</b>避险升温，价格新高</div><div class="trend-line"><b>核心洞察</b>海外扰动与配置需求共振推升金价，注意短线涨速过快后的波动风险。</div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 口径说明弹窗 -->
+<div class="mask" id="mask" onclick="if(event.target===this) closeModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="数据来源与生成口径">
+    <div class="modal-head"><span>数据来源与生成口径</span><button class="btn" onclick="closeModal()">关闭</button></div>
+    <div class="modal-body">
+      <strong>1. 真实输入链路</strong>
+      <ol>
+        <li>从 <code>news_list</code> 表读取 <strong>2026-12-24 全量 898 条</strong>真实入库新闻；</li>
+        <li>过滤标题过短记录，按<strong>情绪分绝对值降序</strong>选取 <strong>100 条</strong>最具分歧/强度的样本（占全量 11.1%）；</li>
+        <li>每条仅送入 <strong>发布时间 + 标题前 200 字 + 正文前 50 字</strong>，不送入来源、链接与统计汇总；</li>
+        <li>大模型按固定 JSON Schema 输出结论，经 <code>DailyNewsAnalysis</code> 严格校验与合规词检查后写入 <code>news_overview.ai_analysis_json</code>；</li>
+        <li>事件卡用标题 bigram ≥ 2 从当日真实新闻回填发布时间、来源、原文链接与证据标题；匹配不到则明确标注「未匹配到当日原文」。</li>
+      </ol>
+      <strong>2. 指标口径</strong>
+      <dl class="kv">
+        <dt>情绪综合指数</dt><dd>50 + (积极% − 消极%) × 0.8 + 中性% × 0.1，仅使用当日占比，不含跨日绝对量差值。示例：50 + (25.5 − 11.4) × 0.8 + 63.1 × 0.1 ≈ 68。</dd>
+        <dt>趋势方向</dt><dd>按每日积极占比前后对比，差值 ≥3 个百分点判升/降，当日样本不足 20 条不参与。</dd>
+        <dt>热点提及</dt><dd>「提及 N 次」为真实词频；虚线框「AI 提取」表示模型识别但词频表无对应计数，不代表涨跌幅或热度排名。</dd>
+        <dt>历史回退</dt><dd>当日尚无研报时展示最近一次有效研报，统计、事件证据与热词词频整体取自该历史日期，并在页头明确标注回退日期，不混用当日盘中数据。</dd>
+      </dl>
+      <strong>3. 免责声明</strong>
+      <div>以上内容由 AI 基于真实新闻样本自动生成，仅作新闻信息归纳与功能展示，不提供任何股票推荐、配置建议或买卖依据。历史样本口径字段仅对本次改动后生成的研报可用，更早研报显示「未记录输入样本明细」。</div>
+    </div>
+    <div class="modal-foot"><button class="btn primary" onclick="closeModal()">知道了</button></div>
+  </div>
+</div>
+<script>
+function toggleTheme() {
+  const html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === 'tech' ? 'minimal' : 'tech';
+}
+function openModal() { document.getElementById('mask').classList.add('open'); }
+function closeModal() { document.getElementById('mask').classList.remove('open'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+</script>
+</body>
+</html>

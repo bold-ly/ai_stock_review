@@ -4,6 +4,7 @@
 """
 import sys
 import os
+import re
 import math
 import time
 import asyncio
@@ -17,7 +18,7 @@ from collections import Counter
 from fastapi import HTTPException
 
 from core.cache_utils import SingleflightGroup
-from services.ai_guard import consume_ai_quota
+from services.ai_guard import consume_ai_quota, has_news_investment_advice
 from services.ai_token_budget import AITokenBudgetError
 from stock_ai_system.trading_utils import shanghai_now
 
@@ -30,6 +31,52 @@ from stock_ai_system.get_news_data import fetch_all_news
 from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
+
+_CATALYST_DATE_RE = re.compile(r"(?:(\d{4})年\s*)?(\d{1,2})月(\d{1,2})日")
+_CATALYST_TIME_RE = re.compile(r"\s*(上午|下午|晚间|晚上|凌晨|晚)?\s*(\d{1,2})(?:[:：](\d{2})|[时点](?:(\d{1,2})分)?)")
+_CATALYST_BEFORE_RE = re.compile(r"(?:将于|定于|拟于|计划于|预计于|预定于|将在|拟在|计划在|预计在)\s*$")
+_CATALYST_ACTION_RE = re.compile(
+    r"^(?:(?:将|拟|计划|预计)(?:正式)?|正式)?(?:召开|举行|举办|开幕|发布|公布|披露|生效|施行|"
+    r"实施|上市|解禁|开售|启用|上线|启动|交付|下调|上调|开放|发售|投产)"
+)
+
+
+def _find_catalyst_date(text: str, target_date: date, reference: datetime, days_ahead: int) -> Optional[date]:
+    candidates = []
+    for clause in re.split(r"[。！？；\n]", text):
+        matches = list(_CATALYST_DATE_RE.finditer(clause))
+        for index, match in enumerate(matches):
+            year, month, day = match.groups()
+            year = int(year) if year else target_date.year + (target_date.month == 12 and int(month) <= 2)
+            try:
+                event_day = date(year, int(month), int(day))
+            except ValueError:
+                continue
+            cutoff = matches[index + 1].start() if index + 1 < len(matches) else len(clause)
+            tail = clause[match.end():cutoff]
+            time_match = _CATALYST_TIME_RE.match(tail)
+            after = tail[time_match.end():] if time_match else tail
+            prefix = clause[max(0, match.start() - 12):match.start()]
+            after = after.lstrip(" 、，,")
+            starts_at = after.startswith("起") and prefix.endswith(("自", "从"))
+            if not (_CATALYST_BEFORE_RE.search(prefix) or _CATALYST_ACTION_RE.match(after) or starts_at):
+                continue
+            if not 0 <= (event_day - target_date).days <= days_ahead:
+                continue
+            if not time_match:
+                if event_day > target_date:
+                    candidates.append(event_day)
+                continue
+            period, hour, colon_minute, chinese_minute = time_match.groups()
+            hour, minute = int(hour), int(colon_minute or chinese_minute or 0)
+            if hour > 24 or minute > 59 or (hour == 24 and minute):
+                continue
+            if period in {"下午", "晚间", "晚上", "晚"} and hour < 12:
+                hour += 12
+            event_at = datetime.combine(event_day, datetime.min.time()) + timedelta(hours=hour, minutes=minute)
+            if event_at > reference and (event_at.date() - target_date).days <= days_ahead:
+                candidates.append(event_at.date())
+    return min(candidates, default=None)
 
 # ============================================================
 # 情绪词典（基于关键词规则，无需额外模型依赖）
@@ -735,20 +782,12 @@ class NewsService:
         """
         从当日新闻中提取含明确未来日期的预期热点事件。
 
-        流程：
-        1. 从 DB 读取当日 news_list
-        2. 正则匹配 "X月X日" / "XXXX年X月X日" 格式的日期
-        3. 筛选出 target_date 之后、days_ahead 天以内的事件
-        4. 用 _extract_intel_tags() 提取关联题材
-        5. 从 hot_sectors 表查询该题材的涨跌幅附加到关联题材字段
-        6. 按事件日期升序返回
+        日期须与排期或事件动作同句。今日事件须有晚于当前时间的明确时点，历史查询以当日结束为基准。
         """
-        import re
-
         try:
             target_date_obj = self._parse_optional_trade_date(trade_date)
         except ValueError:
-            target_date_obj = date.today()
+            target_date_obj = shanghai_now().date()
 
         # 1. 读取当日新闻
         news_list: List[Dict[str, Any]] = []
@@ -761,20 +800,8 @@ class NewsService:
         if not news_list:
             return []
 
-        # 2. 板块涨跌幅查找表（允许回退到前几日数据）
-        change_map: Dict[str, float] = await self._get_hot_sector_change_map(target_date_obj)
-        if not change_map:
-            # 回退：往前最多查 7 天
-            for delta in range(1, 8):
-                fallback_date = target_date_obj - timedelta(days=delta)
-                change_map = await self._get_hot_sector_change_map(fallback_date)
-                if change_map:
-                    break
-
-        # 3. 正则：匹配 "2026年6月23日" 或 "6月23日"
-        date_pattern = re.compile(r'(\d{4}年)?(\d{1,2})月(\d{1,2})日')
-        current_year = target_date_obj.year
-
+        now = shanghai_now()
+        reference = now if target_date_obj == now.date() else datetime.combine(target_date_obj, datetime.max.time())
         results: List[Dict[str, Any]] = []
         seen_titles: set = set()
 
@@ -784,23 +811,8 @@ class NewsService:
             if not title or title in seen_titles:
                 continue
 
-            text = f"{title} {content[:200]}"
-            matches = date_pattern.findall(text)
-            if not matches:
-                continue
-
-            # 取第一个匹配日期
-            year_str, month_str, day_str = matches[0]
-            try:
-                year = int(year_str.replace("年", "")) if year_str else current_year
-                event_date = date(year, int(month_str), int(day_str))
-            except (ValueError, OverflowError):
-                continue
-
-            # 只保留未来事件
-            if event_date < target_date_obj:
-                continue
-            if (event_date - target_date_obj).days > days_ahead:
+            event_date = _find_catalyst_date(f"{title}\n{content}", target_date_obj, reference, days_ahead)
+            if event_date is None:
                 continue
 
             # 4. 提取关联题材
@@ -808,25 +820,20 @@ class NewsService:
             if not tags:
                 continue
 
-            theme_name = tags[0]
-
-            # 5. 附加涨跌幅
-            change_pct = change_map.get(theme_name)
-            if change_pct is not None:
-                sign = "+" if change_pct >= 0 else ""
-                related_theme = f"{theme_name} ({sign}{change_pct:.2f}%)"
-            else:
-                related_theme = theme_name
-
             seen_titles.add(title)
             results.append({
                 "summary": title,
                 "fullContent": content,
                 "eventDate": str(event_date),
-                "relatedTheme": related_theme,
+                "relatedTheme": tags[0],
             })
 
-        # 6. 按事件日期升序
+        if results:
+            change_map = await self._get_hot_sector_change_map(target_date_obj)
+            for item in results:
+                change_pct = change_map.get(item["relatedTheme"])
+                if change_pct is not None:
+                    item["relatedTheme"] += f" ({change_pct:+.2f}%)"
         results.sort(key=lambda x: x["eventDate"])
         return results
 
@@ -1448,8 +1455,10 @@ class NewsService:
                         fallback_date = rec_date
                         fallback_time = str(latest_valid.get("update_time", ""))
                     ai_data = latest_valid.get("ai_analysis_json", {})
-                    # 若今日概览完全为空或新闻为0，借用该条有效记录兜底，防止组件全空崩溃
-                    if not overview or overview.get("total_count", 0) == 0:
+                    # 回退历史研报时整体使用历史记录做统计与证据来源，避免历史结论混用当日盘中统计
+                    if is_fallback:
+                        overview = latest_valid
+                    elif not overview or overview.get("total_count", 0) == 0:
                         overview = latest_valid
 
         if not overview:
@@ -1484,73 +1493,72 @@ class NewsService:
         cycle_sentiment = self._build_cycle_sentiment(overview, trend)
         industry_trends = self._build_industry_trends(keywords)
 
-        # --- 读取大模型分析结果并深度覆盖 ---
+        # --- 读取大模型分析结果并深度覆盖（仅填真实来源，缺失留空） ---
         if ai_data:
-            # 1. 覆盖市场特征和风险提示
-            ai_char = ai_data.get("market_characteristics", "")
+            word_map = {k["name"]: k["value"] for k in keywords} if keywords else {}
+
+            # 1. 覆盖市场特征和风险提示（同步做去建议化合规清洗）
+            ai_char = self._sanitize_news_ai_text(ai_data.get("market_characteristics", ""))
             if ai_char:
                 market_profile["conclusion"] = ai_char
-                market_profile["features"] = ["基于大语言模型深度提炼", "实时市场情绪解析"]
-            
-            ai_risk = ai_data.get("risk_warning", "")
+                market_profile["features"] = ["基于大语言模型深度提炼", "基于当日新闻统计"]
+
+            ai_risk = self._sanitize_news_ai_text(ai_data.get("risk_warning", ""))
             if ai_risk:
                 market_profile["riskNote"] = ai_risk
 
-            # 2. 覆盖热点聚焦
+            # 2. 覆盖热点聚焦：只保留模型识别的名称与真实词频，不编造热度/趋势/涨跌幅
             ai_hot = ai_data.get("hot_labels", {})
             if ai_hot:
-                # 重新映射行业板块
                 if "industry" in ai_hot and isinstance(ai_hot["industry"], list):
-                    hot_focus["hotIndustries"] = [{"name": n, "heat": 90 + i} for i, n in enumerate(ai_hot["industry"][:5])]
-                # 重新映射概念主题
+                    hot_focus["hotIndustries"] = [
+                        {"name": n, "heat": None, "mentions": word_map.get(n), "type": "industry"}
+                        for n in self._safe_news_ai_labels(ai_hot["industry"])[:5]
+                    ]
                 if "concept" in ai_hot and isinstance(ai_hot["concept"], list):
-                    hot_focus["conceptThemes"] = [{"name": n, "heat": 85 + i, "trend": "up"} for i, n in enumerate(ai_hot["concept"][:5])]
-                # 重新映射风格板块
+                    hot_focus["conceptThemes"] = [
+                        {"name": n, "heat": None, "mentions": word_map.get(n), "trend": None, "type": "concept"}
+                        for n in self._safe_news_ai_labels(ai_hot["concept"])[:5]
+                    ]
                 if "style" in ai_hot and isinstance(ai_hot["style"], list):
-                    hot_focus["styleSectors"] = [{"name": n, "performance": round(2.0 - i*0.5, 1)} for i, n in enumerate(ai_hot["style"][:4])]
+                    hot_focus["styleSectors"] = [
+                        {"name": n, "performance": None, "mentions": word_map.get(n), "type": "style"}
+                        for n in self._safe_news_ai_labels(ai_hot["style"])[:4]
+                    ]
 
-            # 3. 覆盖事件链与逻辑推演
+            # 3. 覆盖事件链与逻辑推演：事件时间/来源/情绪取真实匹配新闻，匹配不到留空
             ai_events = ai_data.get("core_events", [])
             if ai_events:
-                event_chain["events"] = [
-                    {
-                        "time": datetime.now().strftime("%H:%M"),
-                        "title": e.get("title", ""),
-                        "level": "high",
-                        "impact": "positive" if i % 2 == 0 else "neutral"
-                    } for i, e in enumerate(ai_events[:5])
-                ]
-            
+                evidence_news = []
+                if self.db_manager:
+                    try:
+                        # 证据必须与研报同日，避免历史研报匹配到当日新闻
+                        evidence_date = str(overview.get("trade_date") or (fallback_date or analysis_date.strftime("%Y-%m-%d")))
+                        evidence_news = await self.get_news_list(trade_date=evidence_date) or []
+                    except Exception:
+                        evidence_news = []
+                event_chain["events"] = self._match_event_evidence(ai_events, evidence_news)
+
             ai_deduction = ai_data.get("logical_deduction", {})
             if ai_deduction:
                 event_chain["deduction"] = {
-                    "macro": {"title": "宏观影响", "content": ai_deduction.get("macro", ""), "indicators": event_chain.get("deduction", {}).get("macro", {}).get("indicators", [])},
-                    "meso": {"title": "中观影响", "content": ai_deduction.get("mid", ""), "indicators": event_chain.get("deduction", {}).get("meso", {}).get("indicators", [])},
-                    "micro": {"title": "微观影响", "content": ai_deduction.get("micro", ""), "indicators": event_chain.get("deduction", {}).get("micro", {}).get("indicators", [])},
+                    "macro": {"title": "宏观影响", "content": self._sanitize_news_ai_text(ai_deduction.get("macro", "")), "indicators": []},
+                    "meso": {"title": "中观影响", "content": self._sanitize_news_ai_text(ai_deduction.get("mid", "")), "indicators": []},
+                    "micro": {"title": "微观影响", "content": self._sanitize_news_ai_text(ai_deduction.get("micro", "")), "indicators": []},
                 }
 
-            ai_invest = ai_data.get("investment_directions", {})
-            if ai_invest:
-                pos = ai_invest.get("positive", [])
-                neg = ai_invest.get("negative", [])
-                event_chain["allocation"] = {
-                    "title": "大模型建议配置",
-                    "items": [item.get("name", "") for item in pos] if pos else ["无明确建议"]
-                }
-                event_chain["riskAvoidance"] = {
-                    "title": "大模型建议规避",
-                    "items": [item.get("name", "") for item in neg] if neg else ["无明确建议"]
-                }
-
-            # 4. 覆盖周期定位
+            # 4. 覆盖周期定位：仅取大模型原文，不填充公式派生雷达与动能数值
             ai_cycle = ai_data.get("cycle_position", {})
             if ai_cycle:
-                stage = ai_cycle.get("stage", "")
+                stage = self._safe_news_ai_label(ai_cycle.get("stage"))
                 if stage:
                     cycle_sentiment["cyclePhase"] = stage
-                sentiment = ai_cycle.get("sentiment", "")
+                sentiment = self._sanitize_news_ai_text(ai_cycle.get("sentiment"))
                 if sentiment:
                     cycle_sentiment["behaviorFeatures"] = [{"label": "大模型感知", "value": sentiment}]
+                cycle_sentiment["radar"] = []
+                cycle_sentiment["growthMomentum"] = None
+                cycle_sentiment["inflationExpectation"] = None
 
             # 5. 覆盖产业趋势
             ai_industry_trends = ai_data.get("industry_trends", [])
@@ -1562,19 +1570,24 @@ class NewsService:
                 }
                 new_trends = []
                 for item in ai_industry_trends:
-                    lc = item.get("lifecycle", "mature")
+                    name = self._safe_news_ai_label(item.get("name"))
+                    if not name:
+                        continue
+                    lc = self._safe_news_ai_label(item.get("lifecycle")) or "mature"
                     new_trends.append({
-                        "name": item.get("name", ""),
+                        "name": name,
                         "lifecycle": lc,
-                        "lifecycleLabel": item.get("lifecycleLabel", ""),
-                        "tags": item.get("tags", []),
-                        "phaseFeature": item.get("phaseFeature", ""),
-                        "insight": item.get("insight", ""),
+                        "lifecycleLabel": self._safe_news_ai_label(item.get("lifecycleLabel")),
+                        "tags": self._safe_news_ai_labels(item.get("tags")),
+                        "phaseFeature": self._safe_news_ai_label(item.get("phaseFeature")),
+                        "insight": self._sanitize_news_ai_text(item.get("insight", "")),
                         "color": color_map.get(lc, "#409EFF")
                     })
                 if new_trends:
                     industry_trends = new_trends
 
+        report_date = fallback_date if is_fallback else analysis_date.strftime("%Y-%m-%d")
+        input_meta = ai_data.get("input_meta") if isinstance(ai_data, dict) else None
         return {
             "marketProfile": market_profile,
 
@@ -1585,16 +1598,28 @@ class NewsService:
                 "neutralPct": round(overview.get("neutral_pct", 0), 1),
                 "negativePct": round(neg_pct, 1),
                 "trend": self._sentiment_trend_direction(trend),
+                "basis": "仅按当日积极/消极/中性新闻占比换算，不含跨日绝对量差值",
             },
             "hotFocus": hot_focus,
             "eventChain": event_chain,
             "cycleSentiment": cycle_sentiment,
             "industryTrends": industry_trends,
             "analysisDate": analysis_date.strftime("%Y-%m-%d"),
+            "dataDate": report_date,
             "updateTime": (fallback_time if is_fallback else (overview.get("update_time") if overview else None)) or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "isFallback": is_fallback,
             "fallbackDate": fallback_date,
             "fallbackTime": fallback_time,
+            "dataProvenance": {
+                "hasAiReport": bool(ai_data and ai_data.get("market_characteristics")),
+                "reportDate": report_date,
+                "isFallback": is_fallback,
+                "fallbackDate": fallback_date,
+                "fallbackTime": fallback_time,
+                "generatedAt": (overview.get("update_time") if overview else None) or "",
+                "inputMeta": input_meta if isinstance(input_meta, dict) else None,
+                "sentimentBasis": "仅按当日积极/消极/中性新闻占比换算",
+            },
         }
 
     @staticmethod
@@ -1645,21 +1670,13 @@ class NewsService:
             "newsCountChangeRate": change_pct,
         }
 
-    def _calc_sentiment_index(self, overview: Dict, trend: list) -> int:
-        """计算情绪综合指数 0-100"""
-        pos = overview.get("positive_pct", 0)
-        neg = overview.get("negative_pct", 0)
-        neu = overview.get("neutral_pct", 0)
+    def _calc_sentiment_index(self, overview: Dict, trend: list = None) -> int:
+        """计算情绪综合指数 0-100：仅基于当日真实占比，禁止拿盘中绝对量与昨日全日相减"""
+        pos = float(overview.get("positive_pct", 0) or 0)
+        neg = float(overview.get("negative_pct", 0) or 0)
+        neu = float(overview.get("neutral_pct", 0) or 0)
         base = 50 + (pos - neg) * 0.8 + neu * 0.1
-
-        if trend and len(trend) >= 2:
-            recent = trend[-1]
-            prev = trend[-2]
-            if recent.get("total_count", 0) > 0 and prev.get("total_count", 0) > 0:
-                delta = recent.get("positive_count", 0) - prev.get("positive_count", 0)
-                base += delta * 2
-
-        return max(5, min(95, int(base)))
+        return max(0, min(100, int(round(base))))
 
     @staticmethod
     def _sentiment_level(score: int) -> str:
@@ -1676,13 +1693,25 @@ class NewsService:
 
     @staticmethod
     def _sentiment_trend_direction(trend: list) -> str:
-        if not trend or len(trend) < 2:
-            return "持平"
-        recent = sum(t.get("positive_count", 0) for t in trend[-2:])
-        older = sum(t.get("positive_count", 0) for t in trend[:2])
-        if recent > older * 1.1:
+        """按每日积极占比比较趋势，避免盘中新闻量不完整导致的虚假升降"""
+        if not trend:
+            return ""
+        pcts = []
+        for item in trend:
+            total = int(item.get("total_count", 0) or 0)
+            if total >= 20:
+                pcts.append(float(item.get("positive_count", 0) or 0) / total * 100)
+        if len(pcts) < 2:
+            return ""
+        if len(pcts) == 2:
+            recent, older = pcts[1], pcts[0]
+        else:
+            half = len(pcts) // 2
+            recent = sum(pcts[-half:]) / half
+            older = sum(pcts[:half]) / half
+        if recent - older >= 3:
             return "上升"
-        elif recent < older * 0.9:
+        if older - recent >= 3:
             return "下降"
         return "持平"
 
@@ -1755,60 +1784,39 @@ class NewsService:
         }
 
     def _build_hot_focus(self, keywords: list, overview: Dict) -> Dict:
-        """构建热点聚焦数据"""
+        """构建热点聚焦数据：仅展示真实词频，不编造热度、趋势与板块涨跌幅"""
         industry_keywords = {
-            "半导体": "industry", "芯片": "industry", "AI算力": "industry",
-            "光伏": "industry", "储能": "industry", "锂电池": "industry",
-            "医药": "industry", "白酒": "industry", "券商": "industry",
-            "银行": "industry", "地产": "industry", "军工": "industry",
+            "半导体", "芯片", "AI算力", "光伏", "储能", "锂电池",
+            "医药", "白酒", "券商", "银行", "地产", "军工",
         }
         concept_keywords = {
-            "CPO": "concept", "光模块": "concept", "机器人": "concept",
-            "数据要素": "concept", "信创": "concept", "自动驾驶": "concept",
-            "低空经济": "concept", "商业航天": "concept", "合成生物": "concept",
-            "固态电池": "concept", "氢能": "concept", "数字经济": "concept",
+            "CPO", "光模块", "机器人", "数据要素", "信创", "自动驾驶",
+            "低空经济", "商业航天", "合成生物", "固态电池", "氢能", "数字经济",
         }
-        style_keywords = {
-            "大盘": "style", "小盘": "style", "成长": "style", "价值": "style",
-            "红利": "style", "微盘": "style",
-        }
-
-        hot_industries = []
-        concept_themes = []
-        style_sectors = []
-        risk_tags = []
+        style_keywords = {"大盘", "小盘", "成长", "价值", "红利", "微盘"}
 
         word_map = {k["name"]: k["value"] for k in keywords} if keywords else {}
 
-        for word, wtype in industry_keywords.items():
-            if word in word_map:
-                hot_industries.append({
-                    "name": word, "heat": min(99, word_map[word] * 3 + 40),
-                    "type": "industry",
-                })
+        hot_industries = [
+            {"name": word, "heat": None, "mentions": word_map[word], "type": "industry"}
+            for word in industry_keywords if word in word_map
+        ]
+        concept_themes = [
+            {"name": word, "heat": None, "mentions": word_map[word], "trend": None, "type": "concept"}
+            for word in concept_keywords if word in word_map
+        ]
+        style_sectors = [
+            {"name": word, "performance": None, "mentions": word_map[word], "type": "style"}
+            for word in style_keywords if word in word_map
+        ]
+        hot_industries.sort(key=lambda x: x["mentions"], reverse=True)
+        concept_themes.sort(key=lambda x: x["mentions"], reverse=True)
 
-        for word, wtype in concept_keywords.items():
-            if word in word_map:
-                concept_themes.append({
-                    "name": word, "heat": min(99, word_map[word] * 3 + 40),
-                    "trend": "up", "type": "concept",
-                })
-
-        for word, wtype in style_keywords.items():
-            if word in word_map:
-                style_sectors.append({
-                    "name": word, "performance": round(word_map[word] * 0.5, 2),
-                    "type": "style",
-                })
-
-        hot_industries.sort(key=lambda x: x["heat"], reverse=True)
-        concept_themes.sort(key=lambda x: x["heat"], reverse=True)
-
+        risk_tags = []
         if overview.get("negative_pct", 0) > 35:
-            risk_tags.append({"name": "情绪偏冷", "level": "warning", "type": "risk"})
+            risk_tags.append({"name": "消极新闻占比较高", "level": "warning", "type": "risk"})
         if overview.get("positive_pct", 0) > 55:
-            risk_tags.append({"name": "短期过热", "level": "warning", "type": "risk"})
-        risk_tags.append({"name": "轮动加速", "level": "info", "type": "risk"})
+            risk_tags.append({"name": "积极新闻占比较高", "level": "warning", "type": "risk"})
 
         return {
             "hotIndustries": hot_industries[:8],
@@ -1817,185 +1825,88 @@ class NewsService:
             "riskTags": risk_tags,
         }
 
+    @staticmethod
+    def _sanitize_news_ai_text(text: str) -> str:
+        """旧研报删除建议性语句，保留独立的事实和风险说明。"""
+        raw = text.strip() if isinstance(text, str) else ""
+        if not has_news_investment_advice(raw):
+            return raw
+        sentences = re.findall(r"[^。！？；\n]+[。！？；\n]*", raw)
+        cleaned = "".join(sentence for sentence in sentences if not has_news_investment_advice(sentence)).strip("；\n ")
+        return cleaned or "相关新闻与盘面变化仅供客观信息参考，不构成任何投资或操作建议。"
+
+    @staticmethod
+    def _safe_news_ai_label(value) -> str:
+        text = value.strip() if isinstance(value, str) else ""
+        return "" if has_news_investment_advice(text) else text
+
+    @classmethod
+    def _safe_news_ai_labels(cls, values) -> list:
+        if not isinstance(values, list):
+            return []
+        return [label for value in values if (label := cls._safe_news_ai_label(value))]
+
+    @classmethod
+    def _match_event_evidence(cls, ai_events: list, news_list: list) -> list:
+        """用真实新闻为大模型事件补时间/来源/链接/情绪，匹配不到一律留空"""
+        def _bigrams(text: str) -> set:
+            cleaned = "".join(ch for ch in (text or "") if "\u4e00" <= ch <= "\u9fff" or ch.isalnum())
+            return {cleaned[i:i + 2] for i in range(len(cleaned) - 1)}
+
+        enriched = []
+        for ev in ai_events:
+            title = cls._safe_news_ai_label(ev.get("title"))
+            if not title:
+                continue
+            ev_bg = _bigrams(title)
+            best, best_score = None, 0
+            for item in news_list:
+                score = len(ev_bg & _bigrams(item.get("title", "")))
+                if score > best_score:
+                    best, best_score = item, score
+            matched = best if best_score >= 2 else None
+            pub = (matched.get("publish_time") or "") if matched else ""
+            raw_assets = ev.get("related_assets") or ev.get("relatedAssets") or []
+            enriched.append({
+                "time": pub[11:16] if len(pub) >= 16 else "",
+                "publishTime": pub or "",
+                "title": title,
+                "description": cls._sanitize_news_ai_text(ev.get("description")),
+                "source": matched.get("source", "") if matched else "",
+                "url": matched.get("url", "") if matched else "",
+                "evidenceTitle": matched.get("title", "") if matched else "",
+                "level": cls._safe_news_ai_label(ev.get("category")) or "high",
+                "impact": matched.get("sentiment", "") if matched else "",
+                "relatedAssets": cls._safe_news_ai_labels(raw_assets),
+            })
+            if len(enriched) == 5:
+                break
+        return enriched
+
     def _build_event_chain(self, overview: Dict) -> Dict:
-        """构建事件链与逻辑推演"""
-        pos = overview.get("positive_pct", 0)
-        neg = overview.get("negative_pct", 0)
-
-        events = [
-            {"time": "盘前", "title": "隔夜外盘涨跌互现，美股科技股走强",
-             "level": "macro", "impact": "positive" if pos > 40 else "neutral"},
-            {"time": "09:30", "title": "A股开盘，市场情绪" + ("偏暖" if pos > 45 else "偏谨慎"),
-             "level": "macro", "impact": "positive" if pos > 45 else "negative"},
-            {"time": "10:30", "title": "行业板块分化，资金向" + ("科技成长" if pos > neg else "防御板块") + "集中",
-             "level": "meso", "impact": "positive"},
-            {"time": "13:00", "title": "午后市场" + ("维持强势震荡" if pos > 40 else "延续弱势整理"),
-             "level": "meso", "impact": "positive" if pos > 40 else "negative"},
-            {"time": "14:30", "title": "尾盘资金" + ("小幅流入" if pos > neg else "流出加速"),
-             "level": "micro", "impact": "positive" if pos > neg else "negative"},
-        ]
-
-        direction = "偏多" if pos > 45 else ("偏空" if neg > 45 else "中性")
-
+        """构建事件链骨架：无大模型研报时留空，禁止用模板文案冒充市场事实"""
         return {
-            "events": events,
+            "events": [],
             "deduction": {
-                "macro": {
-                    "title": "宏观层面",
-                    "subtitle": "政策与流动性",
-                    "content": f"当前宏观环境整体{direction}，流动性维持合理充裕。"
-                              f"政策端持续发力稳增长，市场对经济复苏预期逐步改善。",
-                    "indicators": [
-                        {"label": "流动性", "value": "合理充裕", "trend": "stable"},
-                        {"label": "政策力度", "value": "积极", "trend": "up"},
-                        {"label": "外部环境", "value": "分化", "trend": "down"},
-                    ],
-                },
-                "meso": {
-                    "title": "中观层面",
-                    "subtitle": "产业与资金",
-                    "content": f"行业轮动加速，资金从传统板块向科技成长切换。"
-                              f"AI产业链景气度持续走高，成为市场核心主线。",
-                    "indicators": [
-                        {"label": "资金流向", "value": "科技成长", "trend": "up"},
-                        {"label": "行业景气", "value": "结构性分化", "trend": "stable"},
-                        {"label": "产业趋势", "value": "AI为主线", "trend": "up"},
-                    ],
-                },
-                "micro": {
-                    "title": "微观层面",
-                    "subtitle": "筹码与情绪",
-                    "content": f"市场情绪{direction}，个股活跃度{'提升' if pos > 40 else '下降'}。"
-                              f"龙头股筹码集中度提升，资金聚焦核心标的。",
-                    "indicators": [
-                        {"label": "个股活跃度", "value": "中等偏高" if pos > 40 else "中等偏低", "trend": "up" if pos > 40 else "down"},
-                        {"label": "筹码集中度", "value": "提升", "trend": "up"},
-                        {"label": "赚钱效应", "value": "回升" if pos > 40 else "回落", "trend": "up" if pos > 40 else "down"},
-                    ],
-                },
-            },
-            "allocation": {
-                "title": "潜在配置方向",
-                "items": ["AI算力基建", "半导体设备材料", "数据要素", "机器人产业链", "低空经济"],
-            },
-            "riskAvoidance": {
-                "title": "重点规避领域",
-                "items": ["纯概念炒作题材", "业绩持续亏损个股", "大比例解禁标的", "高位次新股"],
+                "macro": {"title": "宏观层面", "content": "", "indicators": []},
+                "meso": {"title": "中观层面", "content": "", "indicators": []},
+                "micro": {"title": "微观层面", "content": "", "indicators": []},
             },
         }
 
     def _build_cycle_sentiment(self, overview: Dict, trend: list) -> Dict:
-        """构建周期定位与情绪监控"""
-        pos = overview.get("positive_pct", 0)
-        neg = overview.get("negative_pct", 0)
-        keywords = overview.get("keywords", [])
-
-        word_names = {k["name"] for k in keywords} if keywords else set()
-
-        growth_keywords = {"增长", "复苏", "扩张", "景气", "盈利", "订单", "扩产"}
-        inflation_keywords = {"涨价", "通胀", "CPI", "PPI", "原材料", "成本"}
-
-        growth_momentum = 50 + len(word_names & growth_keywords) * 6
-        inflation_expect = 40 + len(word_names & inflation_keywords) * 5
-
-        growth_momentum = min(95, max(10, growth_momentum))
-        inflation_expect = min(90, max(10, inflation_expect))
-
-        if pos > 50 and growth_momentum > 55:
-            phase = "复苏扩张"
-        elif pos < 40 and growth_momentum < 45:
-            phase = "收缩筑底"
-        elif growth_momentum > 55:
-            phase = "增长阶段"
-        else:
-            phase = "震荡整理"
-
+        """构建周期定位骨架：无真实来源时留空，禁止用公式派生伪指标"""
         return {
-            "cyclePhase": phase,
-            "growthMomentum": growth_momentum,
-            "inflationExpectation": inflation_expect,
-            "radar": [
-                {"name": "敏感度", "value": min(90, max(15, 50 + (pos - neg) * 0.6)), "max": 100},
-                {"name": "波动性", "value": min(90, max(15, 60 - pos * 0.3 + neg * 0.3)), "max": 100},
-                {"name": "一致性", "value": min(90, max(15, 50 + (pos - neg) * 0.4)), "max": 100},
-                {"name": "积极性", "value": min(90, max(15, pos * 0.8)), "max": 100},
-                {"name": "持续性", "value": min(90, max(15, 45 + len(trend) * 3)), "max": 100},
-            ],
-            "behaviorFeatures": [
-                {"label": "追涨意愿", "value": "强" if pos > 50 else ("弱" if pos < 35 else "中等")},
-                {"label": "恐慌指数", "value": "低" if neg < 25 else ("高" if neg > 45 else "中等")},
-                {"label": "轮动速度", "value": "快" if len(word_names) > 30 else ("慢" if len(word_names) < 15 else "中等")},
-                {"label": "资金偏好", "value": "成长" if pos > 45 else ("防御" if neg > 40 else "均衡")},
-            ],
+            "cyclePhase": "",
+            "growthMomentum": None,
+            "inflationExpectation": None,
+            "radar": [],
+            "behaviorFeatures": [],
         }
 
     def _build_industry_trends(self, keywords: list) -> list:
-        """构建产业趋势卡片"""
-        word_map = {k["name"]: k["value"] for k in keywords} if keywords else {}
-
-        industries = [
-            {
-                "name": "AI算力基建",
-                "lifecycle": "growth",
-                "lifecycleLabel": "成长期",
-                "tags": ["算力", "CPO", "服务器", "数据中心"],
-                "phaseFeature": "需求爆发期，全球AI资本开支持续上调",
-                "insight": "算力是AI时代的基础设施，确定性最强。关注光模块、服务器、散热等细分方向，龙头公司订单能见度已延伸至2027年。",
-                "color": "#409EFF",
-            },
-            {
-                "name": "半导体国产替代",
-                "lifecycle": "growth",
-                "lifecycleLabel": "成长期",
-                "tags": ["设备", "材料", "EDA", "先进封装"],
-                "phaseFeature": "国产化率加速提升，政策持续加码",
-                "insight": "外部制裁倒逼国产替代加速，设备与材料环节优先受益。关注刻蚀、薄膜沉积、检测等前道设备龙头。",
-                "color": "#67C23A",
-            },
-            {
-                "name": "机器人产业链",
-                "lifecycle": "growth",
-                "lifecycleLabel": "成长期",
-                "tags": ["人形机器人", "减速器", "传感器", "电机"],
-                "phaseFeature": "产业化从0到1，特斯拉Optimus持续迭代",
-                "insight": "人形机器人商业化进程加速，核心零部件供应商率先受益。关注谐波减速器、力矩传感器等壁垒高的细分环节。",
-                "color": "#409EFF",
-            },
-            {
-                "name": "数据要素",
-                "lifecycle": "growth",
-                "lifecycleLabel": "成长期",
-                "tags": ["数据交易", "数据确权", "隐私计算"],
-                "phaseFeature": "政策框架逐步完善，数据资产入表落地",
-                "insight": "数据要素市场化配置改革深化，拥有数据资源的企业价值重估。关注政务数据、行业数据平台类公司。",
-                "color": "#E6A23C",
-            },
-            {
-                "name": "新能源",
-                "lifecycle": "mature",
-                "lifecycleLabel": "成熟期",
-                "tags": ["光伏", "储能", "锂电", "风电"],
-                "phaseFeature": "行业进入洗牌期，产能过剩问题逐步消化",
-                "insight": "行业从增量竞争转向存量博弈，龙头集中度提升。关注技术迭代（TOPCon/HJT）和出海能力强的企业。",
-                "color": "#909399",
-            },
-            {
-                "name": "低空经济",
-                "lifecycle": "sentiment",
-                "lifecycleLabel": "情绪驱动",
-                "tags": ["eVTOL", "无人机", "空域管理"],
-                "phaseFeature": "政策催化密集，商业化路径尚不清晰",
-                "insight": "低空经济写入政府工作报告，政策预期强烈。但产业处于极早期，投资以主题炒作为主，注意波动风险。",
-                "color": "#F56C6C",
-            },
-        ]
-
-        for ind in industries:
-            for tag in ind["tags"]:
-                if tag in word_map:
-                    pass
-
-        return industries
+        """构建产业趋势骨架：无大模型研报时留空，禁止用写死产业卡片冒充当日结论"""
+        return []
 
     async def generate_daily_ai_report(
         self, trade_date: str = None, operator: str = "system", *, user: Optional[dict] = None,
@@ -2045,7 +1956,18 @@ class NewsService:
         if not ai_result:
             logger.error(f"{target_date} 大模型返回结果为空")
             return False
-            
+
+        # 记录真实输入样本口径，供前端展示「喂给 AI 了什么」
+        pub_times = sorted(str(n.get("publish_time", "")) for n in valid_news if n.get("publish_time"))
+        ai_result["input_meta"] = {
+            "newsTotal": len(news_list),
+            "selectedCount": len(valid_news),
+            "selectionRule": "按情绪分绝对值降序取前100条，标题≤200字、正文≤50字",
+            "sampleTimeStart": pub_times[0] if pub_times else "",
+            "sampleTimeEnd": pub_times[-1] if pub_times else "",
+            "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
         # 存入数据库 (使用连接池与 UPSERT 保证绝不静默丢失数据)
         ai_json_str = json.dumps(ai_result, ensure_ascii=False)
         try:
@@ -2162,11 +2084,13 @@ class NewsService:
         )
 
     async def _refine_keywords_for_date(self, target_date: date, operator: str, user: Optional[dict]) -> Dict[str, Any]:
-        """拉取当天的词云热词及新闻，使用大模型对词汇情绪进行重分类"""
+        """拉取当天词云热词及对应真实新闻，使用大模型对有效热词做语境情绪判读"""
         from services.ai_llm_service import ai_llm_service
         import json
-        
-        # 1. 检查数据库是否已经有当天的 AI 词云结果 (通过连接池读取)
+        import re
+
+        # 1. 读取当天的 AI 词云缓存（后续按当前热词集合校验是否仍有效）
+        cached_result = None
         try:
             import asyncmy
             async with self.db_manager.pool.acquire() as conn:
@@ -2177,46 +2101,70 @@ class NewsService:
                         cached_json = row["ai_keywords_json"]
                         if isinstance(cached_json, str):
                             try:
-                                return json.loads(cached_json)
+                                cached_result = json.loads(cached_json)
                             except Exception:
-                                pass
+                                cached_result = None
                         elif isinstance(cached_json, dict):
-                            return cached_json
+                            cached_result = cached_json
         except Exception as e:
             logger.error("读取 AI 词云缓存失败: %s", type(e).__name__)
             raise HTTPException(status_code=503, detail="AI 词云缓存暂不可用") from None
 
-        # 2. 如果没有缓存，则获取当天基础数据
+        # 2. 获取当天基础数据，过滤纯数字/百分比等噪声词后取前 40 个有效热词
         overview = await self.get_news_overview(retry_count=1, trade_date=target_date.strftime("%Y-%m-%d"))
         if not overview or not overview.get("keywords"):
             return {}
 
-        keywords_list = overview["keywords"][:40] # 取前40个最重要的热词，避免大模型生成时间过长导致超时
-        keyword_names = [k["name"] for k in keywords_list]
+        noise_re = re.compile(r"^[\d.%％+\-]+$")
+        keyword_names = [
+            k["name"] for k in overview["keywords"]
+            if len(k.get("name", "")) >= 2 and not noise_re.match(k["name"])
+        ][:40]
+        if not keyword_names:
+            return {}
 
-        # 拉取关联新闻标题 (数据瘦身)
+        if isinstance(cached_result, dict) and cached_result:
+            hit = sum(1 for name in keyword_names if name in cached_result)
+            if hit >= len(keyword_names) * 0.8:
+                return cached_result
+
+        # 3. 拉取当天真实新闻，按热词取对应证据标题（替代随机抽样）
         news_list = await self.db_manager.get_news_list(trade_date=target_date)
         if not news_list:
             return {}
-        
-        # 选取带有热词的新闻标题，组成上下文（限制在30条以内避免超长）
-        import random
-        selected_news = random.sample(news_list, min(len(news_list), 30))
-        news_text = "\n".join([n.get("title", "")[:200] for n in selected_news if len(n.get("title", "")) > 5])
 
-        if not ai_llm_service.api_key:
+        evidence_lines = []
+        seen = set()
+        for word in keyword_names:
+            added = 0
+            for item in news_list:
+                title = (item.get("title") or "").strip()
+                if not title or word not in title or title in seen:
+                    continue
+                pub = (item.get("publish_time") or "")[11:16]
+                source = item.get("source") or ""
+                evidence_lines.append(f"[{source} {pub}] {title[:120]}")
+                seen.add(title)
+                added += 1
+                if added >= 2:
+                    break
+            if sum(len(line) for line in evidence_lines) > 6000:
+                break
+        news_text = "\n".join(evidence_lines)[:6000]
+        if not news_text or not ai_llm_service.api_key:
             return {}
+
         allowed, _, message = await consume_ai_quota(user)
         if not allowed:
             raise HTTPException(status_code=429, detail=message)
-        logger.info(f"开始向大模型请求 {target_date} 词云情感重塑, 词数: {len(keyword_names)}, 操作人: {operator}")
+        logger.info(f"开始向大模型请求 {target_date} 词云情感判读, 词数: {len(keyword_names)}, 操作人: {operator}")
         ai_result = await ai_llm_service.refine_keywords_sentiment(keyword_names, news_text, operator=operator)
-        
+
         if not ai_result:
             logger.error("大模型返回的词云情感结果为空")
             return {}
 
-        # 3. 将 AI 的分析结果落库缓存 (使用连接池与原子 UPSERT)
+        # 4. 将 AI 的分析结果落库缓存 (使用连接池与原子 UPSERT)
         try:
             ai_json_str = json.dumps(ai_result, ensure_ascii=False)
             async with self.db_manager.pool.acquire() as conn:
@@ -2230,7 +2178,7 @@ class NewsService:
                     """
                     await cursor.execute(upsert_sql, (target_date, ai_json_str))
                     await conn.commit()
-            logger.info(f"{target_date} AI 词云情感重塑完毕，已入库")
+            logger.info(f"{target_date} AI 词云情感判读完毕，已入库")
         except Exception as e:
             logger.error("保存 AI 词云情感结果失败: %s", type(e).__name__)
 

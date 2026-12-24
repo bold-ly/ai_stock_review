@@ -64,11 +64,12 @@ export async function getNewsPotential(params = {}) {
   return unwrapPayload(response)
 }
 
-export async function getNewsLimitStocks(params = {}) {
+export async function getNewsLimitStocks(params = {}, signal) {
   const response = await silentRequest({
     url: '/api/v1/news/intel/limit-stocks',
     method: 'get',
     params,
+    signal,
   })
 
   return unwrapPayload(response)

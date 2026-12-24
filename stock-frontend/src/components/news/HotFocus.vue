@@ -10,10 +10,10 @@
           v-for="item in data?.hotIndustries"
           :key="item.name"
           class="focus-tag tag-industry"
-          :style="{ '--heat': item.heat / 100 }"
+          :style="{ '--heat': Math.min(1, (item.mentions || 0) / 60) }"
         >
           <span class="tag-name">{{ item.name }}</span>
-          <span class="tag-heat">{{ item.heat }}</span>
+          <span v-if="item.mentions" class="tag-heat">提及{{ item.mentions }}</span>
         </span>
         <span v-if="!data?.hotIndustries?.length" class="no-data">暂无数据</span>
       </div>
@@ -33,7 +33,7 @@
         >
           <span class="tag-name">{{ item.name }}</span>
           <span v-if="item.trend === 'up'" class="tag-arrow-up">▲</span>
-          <span class="tag-heat">{{ item.heat }}</span>
+          <span v-if="item.mentions" class="tag-heat">提及{{ item.mentions }}</span>
         </span>
         <span v-if="!data?.conceptThemes?.length" class="no-data">暂无数据</span>
       </div>

@@ -11,6 +11,7 @@ import os
 import time
 import asyncio
 import unittest
+from datetime import datetime
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
@@ -183,26 +184,44 @@ class TestAiOverviewSafeGenerate(unittest.IsolatedAsyncioTestCase):
         app.dependency_overrides.clear()
 
     async def test_job_ai_news_analysis_skip_on_non_trading_day(self):
-        """测试定时调度器：非交易日（周末或法定节假日）智能跳过大模型分析，0 Token 消耗"""
         from core.scheduler import _job_ai_news_analysis
-        with patch("services.vip_service.VipService.is_trading_day_cached", AsyncMock(return_value=False)), \
-             patch("services.news_service.NewsService.safe_generate_daily_ai_report", AsyncMock()) as mock_safe_gen:
+        for day in (datetime(2026, 10, 1, 10), datetime(2026, 10, 3, 10), datetime(2028, 1, 3, 10)):
+            with self.subTest(day=day), \
+                 patch("core.scheduler.shanghai_now", return_value=day), \
+                 patch.object(NewsService, "safe_generate_daily_ai_report", new_callable=AsyncMock) as generate:
+                await _job_ai_news_analysis()
+                generate.assert_not_awaited()
 
+    async def test_job_ai_news_analysis_skips_on_calendar_error(self):
+        from core.scheduler import _job_ai_news_analysis
+        with patch("core.scheduler.shanghai_now", return_value=datetime(2026, 12, 24, 10)), \
+             patch("core.scheduler.is_a_share_session", side_effect=RuntimeError("日历不可用")), \
+             patch.object(NewsService, "safe_generate_daily_ai_report", new_callable=AsyncMock) as generate:
             await _job_ai_news_analysis()
-
-            # 严格断言：大模型研报生成方法绝对未被调用
-            mock_safe_gen.assert_not_called()
+            generate.assert_not_awaited()
 
     async def test_job_ai_news_analysis_executes_on_trading_day(self):
         """测试定时调度器：交易日正常触发调度，且 operator 标记为 scheduler"""
         from core.scheduler import _job_ai_news_analysis
         mock_result = {"status": "generated", "message": "成功"}
-        with patch("services.vip_service.VipService.is_trading_day_cached", AsyncMock(return_value=True)), \
-             patch("services.news_service.NewsService.safe_generate_daily_ai_report", AsyncMock(return_value=mock_result)) as mock_safe_gen:
+        with patch("core.scheduler.shanghai_now", return_value=datetime(2026, 12, 24, 20)), \
+             patch.object(NewsService, "safe_generate_daily_ai_report", AsyncMock(return_value=mock_result)) as mock_safe_gen:
 
             await _job_ai_news_analysis()
 
-            mock_safe_gen.assert_called_once_with(operator="scheduler")
+            mock_safe_gen.assert_awaited_once_with(trade_date="2026-12-24", operator="scheduler")
+
+    def test_ai_news_schedule_points_half_hour_intraday(self):
+        """测试盘中每半小时（09:30~11:30、13:00~15:00）+ 晚间 20:00 自动更新排班"""
+        from core.scheduler import AI_NEWS_SCHEDULE_POINTS
+
+        times = [(hour, minute) for _, hour, minute, _ in AI_NEWS_SCHEDULE_POINTS]
+        expected = [
+            (9, 30), (10, 0), (10, 30), (11, 0), (11, 30),
+            (13, 0), (13, 30), (14, 0), (14, 30), (15, 0),
+            (20, 0),
+        ]
+        self.assertEqual(times, expected)
 
     async def test_get_ai_overview_fallback_to_latest_historical(self):
         """测试智能回退：今日尚未产生研报时，自动回退展示最近一次有效历史研报并打上 fallback 标记"""

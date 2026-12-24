@@ -31,16 +31,6 @@ class LogicalDeduction(NewsOutput):
     micro: ShortText
 
 
-class Direction(NewsOutput):
-    name: ShortText
-    reason: MarketText
-
-
-class InvestmentDirections(NewsOutput):
-    positive: Annotated[list[Direction], Field(max_length=10)]
-    negative: Annotated[list[Direction], Field(max_length=10)]
-
-
 class CyclePosition(NewsOutput):
     stage: ShortText
     sentiment: ShortText
@@ -61,6 +51,5 @@ class DailyNewsAnalysis(NewsOutput):
     hot_labels: HotLabels
     core_events: Annotated[list[CoreEvent], Field(max_length=12)]
     logical_deduction: LogicalDeduction
-    investment_directions: InvestmentDirections
     cycle_position: CyclePosition
-    industry_trends: Annotated[list[IndustryTrend], Field(min_length=6, max_length=6)]
+    industry_trends: Annotated[list[IndustryTrend], Field(max_length=6)]

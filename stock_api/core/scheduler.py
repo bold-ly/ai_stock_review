@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 
 # 引入 THS 爬虫
 from stock_ai_system.ths_hot_api import THSHotCrawler
-from stock_ai_system.trading_utils import is_a_share_session
+from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
 
 logger = logging.getLogger(__name__)
 
@@ -1419,30 +1419,28 @@ async def _job_macro_p0_sync():
 
 
 async def _job_ai_news_analysis():
-    """
-    [AI新闻深度分析定时任务]
-    全天闭环时钟：盘中每小时 (9:35, 10:35, 11:30, 13:00, 14:00, 15:00) 及晚间总复盘 (20:00)
-    仅在 A 股法定交易日触发，非交易日完全跳过以节约 Token 消耗。
-    """
+    """仅在日历确认的 A 股交易日生成盘中及晚间新闻研报。"""
     from services.ai_token_budget import AITokenBudgetError
 
+    now = shanghai_now()
+    trade_date = now.date()
     try:
-        from services.vip_service import VipService
-        is_trading = await VipService.is_trading_day_cached()
-        if not is_trading:
-            logger.info("[定时] 今日为非交易日(周末或法定节假日休市)，跳过 AI 新闻深度分析调度")
-            return
-    except Exception as e:
-        logger.warning(f"[定时] 检查交易日状态异常: {e}，将尝试基于星期判断")
-        if datetime.now().weekday() >= 5:
-            return
+        is_trading = is_a_share_session(trade_date)
+    except Exception:
+        logger.exception("[定时] A 股交易日历检查失败，跳过 AI 新闻研报: %s", trade_date)
+        return
+    if not is_trading:
+        logger.info("[定时] A 股交易日历未确认开市，跳过 AI 新闻研报: %s", trade_date)
+        return
 
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = now.strftime("%Y-%m-%d %H:%M:%S")
     logger.info(f"[定时] 到达触发时段({now_str})，开始执行 AI 新闻深度分析与大模型研报生成...")
     try:
         from services.news_service import NewsService
         news_service_instance = NewsService()
-        res = await news_service_instance.safe_generate_daily_ai_report(operator="scheduler")
+        res = await news_service_instance.safe_generate_daily_ai_report(
+            trade_date=trade_date.isoformat(), operator="scheduler"
+        )
         status = res.get("status") if isinstance(res, dict) else None
         msg = res.get("message", "") if isinstance(res, dict) else ""
         if status == "generated":
@@ -1488,6 +1486,21 @@ async def _job_dashboard_ai_brief(session_window: str = "pre"):
 #  注册 & 启停
 # ══════════════════════════════════════════════════════════════
 
+AI_NEWS_SCHEDULE_POINTS = (
+    ("0930", 9, 30, "AI新闻深度分析(早盘09:30)"),
+    ("1000", 10, 0, "AI新闻深度分析(盘中10:00)"),
+    ("1030", 10, 30, "AI新闻深度分析(盘中10:30)"),
+    ("1100", 11, 0, "AI新闻深度分析(盘中11:00)"),
+    ("1130", 11, 30, "AI新闻深度分析(午间休市11:30)"),
+    ("1300", 13, 0, "AI新闻深度分析(午后开盘13:00)"),
+    ("1330", 13, 30, "AI新闻深度分析(盘中13:30)"),
+    ("1400", 14, 0, "AI新闻深度分析(盘中14:00)"),
+    ("1430", 14, 30, "AI新闻深度分析(盘中14:30)"),
+    ("1500", 15, 0, "AI新闻深度分析(全天收盘15:00)"),
+    ("2000", 20, 0, "AI新闻深度分析(晚间总复盘20:00)"),
+)
+
+
 def _register_all_jobs():
     """注册所有定时任务"""
     from services.leader_analysis_jobs import collect_leader_analysis
@@ -1505,20 +1518,11 @@ def _register_all_jobs():
             replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=180,
         )
 
-    # AI 新闻深度分析大模型研报全天闭环定时生成（周一至周五 9:35, 10:35, 11:30, 13:00, 14:00, 15:00, 20:00）
-    ai_news_schedule_points = [
-        ("0935", 9, 35, "AI新闻深度分析(开盘吸收09:35)"),
-        ("1035", 10, 35, "AI新闻深度分析(盘中10:35)"),
-        ("1130", 11, 30, "AI新闻深度分析(午间休市11:30)"),
-        ("1300", 13, 0, "AI新闻深度分析(午后开盘13:00)"),
-        ("1400", 14, 0, "AI新闻深度分析(盘中14:00)"),
-        ("1500", 15, 0, "AI新闻深度分析(全天收盘15:00)"),
-        ("2000", 20, 0, "AI新闻深度分析(晚间总复盘20:00)"),
-    ]
-    for tag, hour, minute, name in ai_news_schedule_points:
+    # AI 新闻深度分析大模型研报：交易日盘中每半小时（09:30~11:30、13:00~15:00）+ 晚间 20:00 总复盘自动更新
+    for tag, hour, minute, name in AI_NEWS_SCHEDULE_POINTS:
         scheduler.add_job(
             _job_ai_news_analysis,
-            trigger=CronTrigger(day_of_week='mon-fri', hour=hour, minute=minute),
+            trigger=CronTrigger(day_of_week='mon-fri', hour=hour, minute=minute, timezone="Asia/Shanghai"),
             id=f'job_ai_news_analysis_{tag}',
             name=name,
             replace_existing=True,

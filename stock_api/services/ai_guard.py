@@ -8,6 +8,7 @@ AI 接口统一安全与防刷守卫
 """
 import logging
 import re
+import unicodedata
 from typing import Any, Dict, Optional, Tuple
 
 from services.vip_service import VipService
@@ -26,6 +27,20 @@ AI_DAILY_QUOTA_BY_VIP: Dict[int, int] = {
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f`{}\[\]<>\"'\\]+")
 _MULTI_SPACE_RE = re.compile(r"\s+")
+_NEWS_ADVICE_RE = re.compile(
+    r"配置价值|配置机会|推荐|追涨|逢低|重点配置|重点关注|注意规避|聚焦前排|"
+    r"(?:建议|宜|可|应|值得|不妨|优先)(?:以|考虑|适当|适度|适量|重点|继续|积极|谨慎|少量|小幅)*"
+    r"(?:关注|配置|投资|买|卖|介入|布局|参与|规避|回避|持有|增持|减持)"
+)
+
+
+def has_news_investment_advice(text: str) -> bool:
+    """新闻研报沿用通用交易词规则，并拦截配置和标的引导语。"""
+    from services.stock_workbench_service import check_compliance_forbidden_words
+
+    normalized = unicodedata.normalize("NFKC", text)
+    normalized = re.sub(r"[\s\u200b-\u200f\u2060\ufeff]+", "", normalized)
+    return bool(check_compliance_forbidden_words(normalized) or _NEWS_ADVICE_RE.search(normalized))
 
 
 def is_admin_account(user: Optional[dict]) -> bool:

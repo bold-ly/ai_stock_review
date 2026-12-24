@@ -10,12 +10,17 @@
           v-for="(evt, i) in data?.events"
           :key="i"
           class="timeline-node"
-          :class="'impact-' + evt.impact"
+          :class="evt.impact ? 'impact-' + evt.impact : ''"
         >
           <div class="node-dot" :class="'dot-' + evt.level"></div>
           <div class="node-card">
-            <div class="node-time">{{ evt.time }}</div>
+            <div v-if="evt.time" class="node-time">
+              {{ evt.time }}<span v-if="evt.source" class="node-source"> · {{ evt.source }}</span>
+            </div>
             <div class="node-title">{{ evt.title }}</div>
+            <div v-if="evt.description" class="node-desc">{{ evt.description }}</div>
+            <a v-if="evt.url" :href="evt.url" target="_blank" rel="noopener noreferrer" class="node-link">查看原文</a>
+            <div v-else class="node-unverified">未匹配到原文来源</div>
           </div>
         </div>
         <div v-if="!data?.events?.length" class="no-data">暂无事件数据</div>
@@ -57,31 +62,6 @@
         </div>
       </div>
 
-      <!-- 配置方向 + 规避领域 -->
-      <div class="allocation-row">
-        <div class="alloc-card alloc-green">
-          <div class="alloc-header">
-            <span class="alloc-icon">✓</span>
-            <span class="alloc-title">{{ data?.allocation?.title || '潜在配置方向' }}</span>
-          </div>
-          <div class="alloc-tags">
-            <span v-for="item in data?.allocation?.items" :key="item" class="alloc-tag tag-green">
-              {{ item }}
-            </span>
-          </div>
-        </div>
-        <div class="alloc-card alloc-red">
-          <div class="alloc-header">
-            <span class="alloc-icon">✕</span>
-            <span class="alloc-title">{{ data?.riskAvoidance?.title || '重点规避领域' }}</span>
-          </div>
-          <div class="alloc-tags">
-            <span v-for="item in data?.riskAvoidance?.items" :key="item" class="alloc-tag tag-red">
-              {{ item }}
-            </span>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </template>
@@ -203,8 +183,28 @@ defineProps({
   line-height: 1.5;
 }
 
-.impact-positive .node-card { border-left: 2px solid #67C23A; }
-.impact-negative .node-card { border-left: 2px solid #F56C6C; }
+.node-source { color: var(--dash-text-label); }
+.node-desc {
+  margin-top: 4px;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+  line-height: 1.5;
+}
+.node-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-link);
+  text-decoration: none;
+}
+.node-link:hover { text-decoration: underline; }
+.node-unverified {
+  margin-top: 4px;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-muted, var(--dash-text-label));
+}
+.impact-positive .node-card { border-left: 2px solid var(--color-rise); }
+.impact-negative .node-card { border-left: 2px solid var(--color-fall); }
 .impact-neutral .node-card  { border-left: 2px solid var(--dash-grid-border); }
 
 /* ====== Deduction Column ====== */
@@ -299,95 +299,6 @@ defineProps({
 .trend-down { color: #2E9E44; }
 .trend-stable { color: var(--dash-text-sub); }
 
-/* ====== Allocation Row ====== */
-.allocation-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-  border-top: 3px solid transparent;
-  border-image: var(--dash-grid-h-line) 1;
-}
-
-.alloc-card {
-  position: relative;
-  border-radius: 0;
-  padding: 14px 16px;
-  border: none;
-}
-
-.alloc-card:first-child::after {
-  content: '';
-  position: absolute;
-  top: 8px;
-  right: 0;
-  bottom: 8px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.alloc-green {
-  background: var(--news-alloc-green-bg);
-  border-color: rgba(103, 194, 58, 0.2);
-}
-
-.alloc-red {
-  background: var(--news-alloc-red-bg);
-  border-color: rgba(245, 108, 108, 0.2);
-}
-
-.alloc-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.alloc-icon {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-}
-
-.alloc-green .alloc-icon { background: #67C23A; }
-.alloc-red .alloc-icon { background: #F56C6C; }
-
-.alloc-title {
-  font-size: var(--dash-label);
-  font-weight: 700;
-  color: var(--text-color-primary);
-}
-
-.alloc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.alloc-tag {
-  font-size: var(--dash-content-sm);
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-weight: 500;
-}
-
-.tag-green {
-  background: rgba(103, 194, 58, 0.12);
-  color: #529b2e;
-}
-
-.tag-red {
-  background: rgba(245, 108, 108, 0.1);
-  color: #d94848;
-}
-
 .no-data {
   font-size: var(--dash-content);
   color: var(--dash-text-sub);
@@ -446,18 +357,6 @@ defineProps({
   .deduction-card:not(:last-child) {
     border-bottom: 3px solid transparent;
     border-image: var(--dash-grid-h-line) 1;
-  }
-  .allocation-row {
-    grid-template-columns: 1fr;
-  }
-  .alloc-card:first-child::after {
-    top: auto;
-    left: 12px;
-    right: 12px;
-    bottom: 0;
-    width: auto;
-    height: 3px;
-    background: var(--dash-grid-h-line);
   }
 }
 </style>

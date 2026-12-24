@@ -18,13 +18,14 @@ function formatAmount(val) {
  * @param {string} params.date - 查询日期 YYYY-MM-DD
  * @returns {Promise}
  */
-export function getExpectedHotSpots(params = {}) {
+export function getExpectedHotSpots(params = {}, signal) {
   return request({
     url: '/api/v1/news/expected-hotspots',
     method: 'get',
     params: {
       trade_date: params.date || undefined,
     },
+    signal,
     timeout: 60000,
   })
 }

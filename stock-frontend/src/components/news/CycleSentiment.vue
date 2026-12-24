@@ -11,34 +11,35 @@
         <div class="phase-desc">当前经济周期阶段</div>
       </div>
 
-      <div class="metric-bars">
+      <div v-if="data?.growthMomentum != null || data?.inflationExpectation != null" class="metric-bars">
         <!-- 增长动能 -->
-        <div class="metric-item">
+        <div v-if="data?.growthMomentum != null" class="metric-item">
           <div class="metric-header">
             <span class="metric-label">增长动能</span>
-            <span class="metric-value" :class="momentumClass">{{ data?.growthMomentum ?? 0 }}</span>
+            <span class="metric-value" :class="momentumClass">{{ data.growthMomentum }}</span>
           </div>
           <div class="metric-bar">
             <div
               class="metric-fill fill-growth"
-              :style="{ width: (data?.growthMomentum ?? 0) + '%' }"
+              :style="{ width: data.growthMomentum + '%' }"
             ></div>
           </div>
         </div>
         <!-- 通胀预期 -->
-        <div class="metric-item">
+        <div v-if="data?.inflationExpectation != null" class="metric-item">
           <div class="metric-header">
             <span class="metric-label">通胀预期</span>
-            <span class="metric-value" :class="inflationClass">{{ data?.inflationExpectation ?? 0 }}</span>
+            <span class="metric-value" :class="inflationClass">{{ data.inflationExpectation }}</span>
           </div>
           <div class="metric-bar">
             <div
               class="metric-fill fill-inflation"
-              :style="{ width: (data?.inflationExpectation ?? 0) + '%' }"
+              :style="{ width: data.inflationExpectation + '%' }"
             ></div>
           </div>
         </div>
       </div>
+      <div v-else class="metric-unavailable">暂无可验证的周期量化指标</div>
 
       <!-- 行为特征 -->
       <div class="section-subtitle" style="margin-top: 4px;">
@@ -62,6 +63,7 @@
         <span class="subtitle-dot dot-radar"></span>市场情绪多维画像
       </div>
       <div ref="radarRef" class="radar-chart"></div>
+      <div v-if="!data?.radar?.length" class="radar-empty">暂无可验证的多维情绪数据</div>
     </div>
   </div>
 </template>
@@ -342,6 +344,7 @@ onUnmounted(() => {
 
 /* ====== Right: Radar ====== */
 .cycle-right {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -354,6 +357,20 @@ onUnmounted(() => {
   flex: 1;
   width: 100%;
   min-height: 320px;
+}
+.metric-unavailable,
+.radar-empty {
+  padding: 12px 0;
+  font-size: var(--dash-content-sm);
+  color: var(--dash-text-label);
+}
+.radar-empty {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* ====== Responsive ====== */

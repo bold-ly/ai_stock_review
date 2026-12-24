@@ -8,12 +8,13 @@ import request from '@/utils/request'
  * 获取跨市场行业热力矩阵概览（A股 / 美股ETF / 港股ETF与蓝筹）
  * @param {{ forceRefresh?: boolean }} params
  */
-export function getIndustryPanoramaOverview(params = {}) {
+export function getIndustryPanoramaOverview(params = {}, signal) {
   const { forceRefresh = false } = params
   return request({
     url: '/api/v1/industry-panorama/overview',
     method: 'get',
     params: { force_refresh: forceRefresh },
+    signal,
     timeout: 30000
   })
 }

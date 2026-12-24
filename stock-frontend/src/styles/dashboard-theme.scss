@@ -74,6 +74,31 @@
   --anomaly-sub-bg: #f7f9fc;
   --anomaly-track: #edf2f7;
   --anomaly-tick: rgba(0, 0, 0, 0.45);
+  /* 新闻词云与舆情速览 · 双主题通用语义令牌 */
+  --nc-bg: #f5f7fa;
+  --nc-panel: #ffffff;
+  --nc-panel-2: #f8fafc;
+  --nc-hover: #eef3f9;
+  --nc-border: #e2e8f0;
+  --nc-border-soft: #edf1f6;
+  --nc-text: #0f172a;
+  --nc-muted: #64748b;
+  --nc-sub: #94a3b8;
+  --nc-link: #2563eb;
+  --nc-link-bg: #eff6ff;
+  --nc-rise: var(--color-rise);
+  --nc-fall: var(--color-fall);
+  --nc-warn: #d97706;
+  --nc-mark: rgba(37, 99, 235, 0.14);
+  --nc-wc-1: #1e3a8a;
+  --nc-wc-2: #1d4ed8;
+  --nc-wc-3: #475569;
+  --nc-wc-positive: #b91c1c;
+  --nc-wc-negative: #047857;
+  --nc-wc-hit: #92400e;
+  --na-update-text: #1e40af;
+  --nc-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --nc-mask: rgba(15, 23, 42, 0.45);
 }
 
 html.dark[data-theme='tech'] {
@@ -147,6 +172,31 @@ html.dark[data-theme='tech'] {
   --anomaly-sub-bg: #162038;
   --anomaly-track: rgba(148, 163, 184, 0.12);
   --anomaly-tick: rgba(148, 163, 184, 0.45);
+  /* 新闻词云与舆情速览 · 双主题通用语义令牌 */
+  --nc-bg: #080d18;
+  --nc-panel: #0e1626;
+  --nc-panel-2: #131e33;
+  --nc-hover: #1a2942;
+  --nc-border: #21314d;
+  --nc-border-soft: #1a2740;
+  --nc-text: #e6edf3;
+  --nc-muted: #8fa3bd;
+  --nc-sub: #6f86a4;
+  --nc-link: #4ea8ff;
+  --nc-link-bg: #142846;
+  --nc-rise: var(--color-rise);
+  --nc-fall: var(--color-fall);
+  --nc-warn: #f59e0b;
+  --nc-mark: rgba(78, 168, 255, 0.24);
+  --nc-wc-1: #7cc6ff;
+  --nc-wc-2: #60a5fa;
+  --nc-wc-3: #a1afc4;
+  --nc-wc-positive: #fda4af;
+  --nc-wc-negative: #6ee7b7;
+  --nc-wc-hit: #fbbf24;
+  --na-update-text: #67e8f9;
+  --nc-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --nc-mask: rgba(0, 0, 0, 0.5);
 }
 
 // 简约风：大面板中性灰边框，无蓝色栅格外框

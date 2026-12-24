@@ -3,11 +3,12 @@ import request, { buildApiUrl } from '@/utils/request'
 /**
  * 获取当前登录用户的自选股看板数据
  */
-export function getWatchlist(params) {
+export function getWatchlist(params, signal) {
   return request({
     url: '/api/v1/watchlist/list',
     method: 'get',
     params,
+    signal,
   })
 }
 

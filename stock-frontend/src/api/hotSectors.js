@@ -8,11 +8,12 @@ import request from '@/utils/request'
  * @param {boolean} params.refresh - 是否重新获取
  * @returns {Promise}
  */
-export function getHotSectors(params = {}) {
+export function getHotSectors(params = {}, signal) {
   return request({
     url: '/api/v1/hot-sectors/analysis',
     method: 'get',
     params,
+    signal,
     timeout: 60000
   })
 }
