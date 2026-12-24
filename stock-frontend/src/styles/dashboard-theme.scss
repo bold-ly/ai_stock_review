@@ -62,6 +62,18 @@
   --capital-toolbar-bg: #f2f4f8;
   --capital-text-strong: #0f172a;
   --capital-text-muted: #64748b;
+  /* 严重异动监控 · 双主题通用语义令牌 */
+  --anomaly-tag-triggered-bg: #fff1f0;
+  --anomaly-tag-triggered-text: #cf1322;
+  --anomaly-tag-warning-bg: #e6f4ff;
+  --anomaly-tag-warning-text: #0958d9;
+  --anomaly-tag-neutral-bg: #f5f5f5;
+  --anomaly-tag-neutral-text: rgba(0, 0, 0, 0.65);
+  --anomaly-warn: #d48806;
+  --anomaly-warn-bg: #fffbe6;
+  --anomaly-sub-bg: #f7f9fc;
+  --anomaly-track: #edf2f7;
+  --anomaly-tick: rgba(0, 0, 0, 0.45);
 }
 
 html.dark[data-theme='tech'] {
@@ -123,6 +135,18 @@ html.dark[data-theme='tech'] {
   --capital-toolbar-bg: #0c1220;
   --capital-text-strong: #f1f5f9;
   --capital-text-muted: #94a3b8;
+  /* 严重异动监控 · 双主题通用语义令牌 */
+  --anomaly-tag-triggered-bg: rgba(244, 63, 94, 0.14);
+  --anomaly-tag-triggered-text: #fb7185;
+  --anomaly-tag-warning-bg: rgba(34, 211, 238, 0.12);
+  --anomaly-tag-warning-text: #22d3ee;
+  --anomaly-tag-neutral-bg: rgba(148, 163, 184, 0.12);
+  --anomaly-tag-neutral-text: #94a3b8;
+  --anomaly-warn: #e6a23c;
+  --anomaly-warn-bg: rgba(230, 162, 60, 0.14);
+  --anomaly-sub-bg: #162038;
+  --anomaly-track: rgba(148, 163, 184, 0.12);
+  --anomaly-tick: rgba(148, 163, 184, 0.45);
 }
 
 // 简约风：大面板中性灰边框，无蓝色栅格外框

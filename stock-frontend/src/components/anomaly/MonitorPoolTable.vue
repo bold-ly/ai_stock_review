@@ -2,11 +2,8 @@
   <div class="table-module">
     <div class="panel-header">
       <div class="header-main">
-        <h3 class="panel-title">
-          <span class="title-bar"></span>
-          重点监控池
-        </h3>
-        <span class="header-meta">共 {{ total }} 只证券处于监控期</span>
+        <h3 class="panel-title">重点监控池</h3>
+        <span class="header-meta num">共 {{ total }} 只证券处于监控期</span>
       </div>
       <el-button
         v-if="hasMore"
@@ -22,35 +19,34 @@
     <div class="table-wrap">
       <el-table
         :data="previewList"
-        stripe
         class="pool-table"
         style="width: 100%"
       >
-        <el-table-column prop="code" label="股票代码" min-width="90" align="center">
+        <el-table-column label="股票代码" min-width="96">
           <template #default="{ row }">
-            <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
+            <a href="javascript:void(0)" class="col-code num" @click.prevent.stop="handleStockClick(row)">{{ row.code }}</a>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="股票名称" min-width="90" align="center" show-overflow-tooltip>
+        <el-table-column label="股票名称" min-width="100" show-overflow-tooltip>
           <template #default="{ row }">
-            <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
+            <a href="javascript:void(0)" class="col-name" @click.prevent.stop="handleStockClick(row)">{{ row.name }}</a>
           </template>
         </el-table-column>
-        <el-table-column label="监控区间" min-width="155" align="center" show-overflow-tooltip>
+        <el-table-column label="监控区间" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="col-date">{{ row.startDate }} ~ {{ row.endDate }}</span>
+            <span class="col-date num">{{ row.startDate }} ~ {{ row.endDate }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="剩余天数" min-width="80" align="center">
+        <el-table-column label="剩余天数" min-width="96" align="center">
           <template #default="{ row }">
-            <el-tag size="small" :type="remainingTagType(row.endDate)" effect="plain">
+            <span class="status-pill num" :class="remainingTagClass(row.endDate)">
               {{ remainingText(row.endDate) }}
-            </el-tag>
+            </span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" min-width="88" align="center">
+        <el-table-column label="状态" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="col-status" :title="row.reason || ''">{{ row.status }}</span>
+            <span class="col-status" :title="row.reason || ''">{{ row.status || '--' }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -76,41 +72,40 @@
       <div class="drawer-table-wrap">
         <el-table
           :data="filteredDrawerList"
-          stripe
           class="pool-table drawer-pool-table"
           style="width: 100%"
           max-height="calc(100vh - 170px)"
         >
-          <el-table-column prop="code" label="股票代码" min-width="90" align="center">
+          <el-table-column label="股票代码" min-width="96">
             <template #default="{ row }">
-              <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
+              <a href="javascript:void(0)" class="col-code num" @click.prevent.stop="handleStockClick(row)">{{ row.code }}</a>
             </template>
           </el-table-column>
-          <el-table-column prop="name" label="股票名称" min-width="90" align="center" show-overflow-tooltip>
+          <el-table-column label="股票名称" min-width="100" show-overflow-tooltip>
             <template #default="{ row }">
-              <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
+              <a href="javascript:void(0)" class="col-name" @click.prevent.stop="handleStockClick(row)">{{ row.name }}</a>
             </template>
           </el-table-column>
-          <el-table-column label="监控区间" min-width="175" align="center" show-overflow-tooltip>
+          <el-table-column label="监控区间" min-width="170" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="col-date">{{ row.startDate }} ~ {{ row.endDate }}</span>
+              <span class="col-date num">{{ row.startDate }} ~ {{ row.endDate }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="剩余天数" min-width="85" align="center">
+          <el-table-column label="剩余天数" min-width="96" align="center">
             <template #default="{ row }">
-              <el-tag size="small" :type="remainingTagType(row.endDate)" effect="plain">
+              <span class="status-pill num" :class="remainingTagClass(row.endDate)">
                 {{ remainingText(row.endDate) }}
-              </el-tag>
+              </span>
             </template>
           </el-table-column>
-          <el-table-column prop="reason" label="异动原因" min-width="180" show-overflow-tooltip>
+          <el-table-column prop="reason" label="异动原因" min-width="200" show-overflow-tooltip>
             <template #default="{ row }">
               <span>{{ row.reason || '--' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" min-width="96" align="center">
+          <el-table-column label="状态" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="col-status">{{ row.status }}</span>
+              <span class="col-status">{{ row.status || '--' }}</span>
             </template>
           </el-table-column>
         </el-table>
@@ -144,7 +139,6 @@ const drawerVisible = ref(false)
 const drawerKeyword = ref('')
 
 const previewList = computed(() => props.list.slice(0, props.previewCount))
-
 const hasMore = computed(() => props.total > props.previewCount)
 
 const filteredDrawerList = computed(() => {
@@ -157,6 +151,13 @@ const filteredDrawerList = computed(() => {
       String(item.reason || '').toLowerCase().includes(kw)
   )
 })
+
+function handleStockClick(row) {
+  const code = normalizeStockCode(row?.code)
+  if (code && typeof openStockDiagnosis === 'function') {
+    openStockDiagnosis(code, row.name)
+  }
+}
 
 function calcDaysDiff(endDate) {
   if (!endDate) return null
@@ -175,16 +176,16 @@ function remainingText(endDate) {
   return '已到期'
 }
 
-function remainingTagType(endDate) {
+function remainingTagClass(endDate) {
   const days = calcDaysDiff(endDate)
-  if (days === null) return 'info'
-  if (days <= 2 && days >= 0) return 'warning'
-  if (days > 2) return 'danger'
-  return 'info'
+  if (days === null) return 'tag-neutral'
+  if (days < 0) return 'tag-danger'
+  if (days <= 2) return 'tag-warn'
+  return 'tag-neutral'
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .table-module {
   min-width: 0;
   display: flex;
@@ -197,9 +198,8 @@ function remainingTagType(endDate) {
   justify-content: space-between;
   gap: 12px;
   min-height: 56px;
-  padding: 14px 18px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-panel-border-color);
 }
 
 .header-main {
@@ -212,64 +212,50 @@ function remainingTagType(endDate) {
 
 .panel-title {
   margin: 0;
-  font-size: calc(var(--dash-card-title) + 4px);
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--text-color-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .header-meta {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  font-weight: 600;
+  font-size: 12px;
+  color: var(--dash-text-sub);
   white-space: nowrap;
-}
-
-.title-bar {
-  display: inline-block;
-  width: 4px;
-  height: 28px;
-  background: var(--dash-link);
-  border-radius: 2px;
-  flex-shrink: 0;
 }
 
 .table-wrap {
   min-width: 0;
   overflow-x: auto;
-  padding: 0 12px 14px;
+  padding: 0 16px 16px;
 }
 
 .pool-table {
   --el-table-bg-color: var(--card-bg-color);
   --el-table-tr-bg-color: var(--card-bg-color);
   --el-table-header-bg-color: var(--dash-box-bg);
-  --el-table-row-hover-bg-color: var(--dash-box-hover);
-  --el-table-border-color: transparent;
-  --el-table-text-color: var(--text-color-primary);
-  --el-table-header-text-color: var(--text-color-primary);
+  --el-table-row-hover-bg-color: var(--dash-row-hover);
+  --el-table-border-color: var(--dash-grid-border);
+  --el-table-text-color: var(--dash-number);
+  --el-table-header-text-color: var(--dash-text-sub);
 }
 
 .pool-table :deep(.el-table__header th) {
+  font-size: 12px;
+  font-weight: 600;
+  height: 47px;
   background-color: var(--dash-box-bg) !important;
-  color: var(--text-color-primary) !important;
-  font-size: var(--dash-content);
-  font-weight: 700;
-  height: 48px;
-  border-bottom: 1px dashed var(--dash-link) !important;
+  color: var(--dash-text-sub) !important;
+  border-bottom: 1px solid var(--dash-grid-border) !important;
 }
 
 .pool-table :deep(.el-table__body td) {
-  font-size: var(--dash-content);
-  font-weight: 600;
-  height: 44px;
+  font-size: 14px;
+  height: 46px;
   padding: 0 8px;
   background-color: var(--card-bg-color);
-  color: var(--text-color-primary);
-  border-bottom: 1px dashed var(--dash-link) !important;
+  color: var(--dash-number);
+  border-bottom: 1px solid var(--dash-grid-border) !important;
 }
 
 .pool-table :deep(.el-table__body tr:last-child td) {
@@ -277,36 +263,66 @@ function remainingTagType(endDate) {
 }
 
 .pool-table :deep(.el-table__body tr:hover > td) {
-  background-color: var(--dash-box-hover) !important;
-  border-bottom-color: var(--dash-grid-border-accent) !important;
+  background-color: var(--dash-row-hover) !important;
 }
 
 .col-code {
   color: var(--dash-link);
-  font-weight: 700;
-}
-
-.col-name {
-  color: var(--text-color-primary);
-  font-weight: 700;
-}
-
-.col-date {
-  color: var(--dash-text-label);
   font-weight: 600;
 }
 
+.col-name {
+  color: var(--dash-number);
+  font-weight: 600;
+}
+
+.col-date,
 .col-status {
-  color: #f56c6c;
-  font-weight: 700;
+  color: var(--dash-text-label);
+}
+
+.col-status {
+  font-weight: 600;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 0 8px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+
+  &.tag-neutral {
+    color: var(--anomaly-tag-neutral-text);
+    background: var(--anomaly-tag-neutral-bg);
+    border-color: var(--dash-panel-border-color);
+  }
+
+  &.tag-warn {
+    color: var(--anomaly-warn);
+    background: var(--anomaly-warn-bg);
+    border-color: var(--anomaly-warn);
+  }
+
+  &.tag-danger {
+    color: var(--anomaly-tag-triggered-text);
+    background: var(--anomaly-tag-triggered-bg);
+    border-color: var(--anomaly-tag-triggered-text);
+  }
 }
 
 .view-all-btn {
   flex-shrink: 0;
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  color: var(--dash-link) !important;
+  font-size: 12px;
+  font-weight: 600;
   padding: 0;
+}
+
+.drawer-toolbar {
+  margin-bottom: 16px;
 }
 
 .drawer-table-wrap {
@@ -315,18 +331,17 @@ function remainingTagType(endDate) {
 
 .pool-drawer :deep(.el-drawer__header) {
   margin-bottom: 0;
-  padding: 18px 20px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-panel-border-color);
 }
 
 .pool-drawer :deep(.el-drawer__title) {
-  font-size: calc(var(--dash-card-title) + 2px);
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--text-color-primary);
 }
 
 .pool-drawer :deep(.el-drawer__body) {
-  padding: 16px 20px;
+  padding: 16px 24px;
 }
 </style>

@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="tech">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>严重异动监控 · UI 优化方案预览</title>
+<style>
+:root {
+  --font-family-sans: 'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+}
+:root, [data-theme='minimal'] {
+  --bg-layout: #f0f2f5;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f7f9fc;
+  --border: #e2e8f0;
+  --border-strong: #d9d9d9;
+  --text-primary: rgba(0, 0, 0, 0.88);
+  --text-secondary: rgba(0, 0, 0, 0.65);
+  --text-tertiary: rgba(0, 0, 0, 0.45);
+  --accent: #1677ff;
+  --accent-soft: #e6f4ff;
+  --rise: #cf1322;
+  --fall: #389e0d;
+  --warn: #d48806;
+  --warn-soft: #fffbe6;
+  --danger: #cf1322;
+  --danger-soft: #fff1f0;
+  --success-soft: #f6ffed;
+  --neutral-soft: #f5f5f5;
+  --track: #edf2f7;
+  --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
+  --shadow-popup: 0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12);
+  --mask: rgba(15, 23, 42, 0.45);
+}
+[data-theme='tech'] {
+  --bg-layout: #090e1a;
+  --bg-surface: #101728;
+  --bg-subtle: #131c31;
+  --border: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.28);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-tertiary: #64748b;
+  --accent: #22d3ee;
+  --accent-soft: rgba(34, 211, 238, 0.12);
+  --rise: #f56c6c;
+  --fall: #67c23a;
+  --warn: #e6a23c;
+  --warn-soft: rgba(230, 162, 60, 0.14);
+  --danger: #f56c6c;
+  --danger-soft: rgba(245, 108, 108, 0.14);
+  --success-soft: rgba(103, 194, 58, 0.14);
+  --neutral-soft: rgba(148, 163, 184, 0.12);
+  --track: rgba(148, 163, 184, 0.12);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-popup: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --mask: rgba(2, 6, 18, 0.68);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-family-sans);
+  background: var(--bg-layout);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+button, input, select { font-family: var(--font-family-sans); font-size: 14px; }
+button { cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+.rise { color: var(--rise); }
+.fall { color: var(--fall); }
+.muted { color: var(--text-secondary); }
+.page {
+  max-width: 1840px;
+  margin: 0 auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+/* 顶部 */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+}
+.header-title { display: flex; align-items: baseline; gap: var(--space-3); }
+h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; }
+.header-sub { font-size: 12px; color: var(--text-secondary); }
+.header-right { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.meta-block { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
+.meta-line { font-size: 12px; color: var(--text-secondary); }
+.meta-flag {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  font-size: 12px; color: var(--warn); background: var(--warn-soft);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+}
+.btn {
+  height: 32px; padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-control);
+  background: var(--bg-surface); color: var(--text-primary); font-size: 14px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.btn:hover { background: var(--bg-subtle); border-color: var(--accent); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+.btn-primary:hover { background: var(--accent); border-color: var(--accent); opacity: 0.9; }
+.btn-text {
+  height: 32px; padding: 0 var(--space-2);
+  border: none; background: transparent; color: var(--accent); font-size: 14px;
+}
+.btn-text:hover { text-decoration: underline; }
+/* KPI */
+.kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.kpi {
+  padding: var(--space-4) var(--space-6);
+  display: flex; flex-direction: column; gap: var(--space-2);
+}
+.kpi-main { border-left: 3px solid var(--danger); }
+.kpi-label { font-size: 12px; color: var(--text-secondary); display: flex; align-items: center; gap: var(--space-2); }
+.dot { width: 6px; height: 6px; border-radius: 2px; background: var(--danger); display: inline-block; }
+.kpi-value { font-size: 24px; font-weight: 600; line-height: 1.3; color: var(--text-primary); }
+.kpi-sub-value { font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--text-primary); }
+.kpi-sub { font-size: 12px; color: var(--text-secondary); }
+/* 区块头 */
+.section-head {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.section-title-group { display: flex; align-items: baseline; gap: var(--space-3); }
+h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.section-count { font-size: 12px; color: var(--text-secondary); }
+.toolbar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.segmented {
+  display: inline-flex; border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control); overflow: hidden;
+}
+.segmented button {
+  height: 30px; padding: 0 var(--space-3); border: none;
+  border-right: 1px solid var(--border); background: var(--bg-surface);
+  color: var(--text-secondary); font-size: 12px;
+}
+.segmented button:last-child { border-right: none; }
+.segmented button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.control {
+  height: 32px; padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-control);
+  background: var(--bg-surface); color: var(--text-primary); font-size: 12px;
+}
+.control:focus, .btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+/* 卡片网格 */
+.cards-body { padding: var(--space-6); }
+.cards-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.stock-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: var(--space-6);
+  display: flex; flex-direction: column; gap: var(--space-4);
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.stock-card:hover { border-color: var(--accent); box-shadow: var(--shadow-popup); }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.stock-name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stock-code { font-size: 12px; color: var(--text-secondary); margin-left: var(--space-2); }
+.tag {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  font-size: 12px; line-height: 1.4; padding: 0 var(--space-2);
+  border-radius: var(--radius-sm); border: 1px solid transparent; white-space: nowrap;
+}
+.tag-triggered { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+.tag-warning { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.tag-neutral { background: var(--neutral-soft); color: var(--text-secondary); border-color: var(--border); }
+.tag-warn { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.primary-metric { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.primary-metric .label { font-size: 12px; color: var(--text-secondary); }
+.primary-metric .value { font-size: 20px; font-weight: 600; }
+.sub-metrics {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+.sub-metric { min-width: 0; }
+.sub-metric .label { display: block; font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub-metric .value { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.redline { display: flex; flex-direction: column; gap: var(--space-2); }
+.redline-meta { display: flex; justify-content: space-between; gap: var(--space-2); font-size: 12px; color: var(--text-secondary); }
+.redline-dist { font-weight: 600; }
+.redline-dist.danger { color: var(--danger); }
+.redline-dist.warn { color: var(--warn); }
+.redline-dist.safe { color: var(--accent); }
+.track { position: relative; height: 6px; background: var(--track); border-radius: var(--radius-sm); }
+.fill { height: 6px; border-radius: var(--radius-sm); }
+.fill.danger { background: var(--danger); }
+.fill.warn { background: var(--warn); }
+.fill.safe { background: var(--accent); }
+.threshold-mark { position: absolute; left: 80%; top: -2px; bottom: -2px; width: 2px; background: var(--text-tertiary); }
+.card-footer {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  border-top: 1px solid var(--border); padding-top: var(--space-3);
+}
+.footer-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.footer-text { font-size: 12px; color: var(--text-secondary); }
+.reason-line { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.expand-bar { display: flex; justify-content: center; margin-top: var(--space-4); }
+.empty { padding: var(--space-8); text-align: center; color: var(--text-secondary); font-size: 14px; }
+/* 图表 */
+.chart-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+.chart-body { padding: var(--space-6); }
+.chart-row {
+  display: grid; grid-template-columns: 24px 160px 1fr 96px 96px;
+  align-items: center; gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.chart-row:last-child { border-bottom: none; }
+.chart-row:hover { background: var(--bg-subtle); }
+.chart-rank { font-size: 12px; color: var(--text-secondary); text-align: center; }
+.chart-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-name small { color: var(--text-secondary); margin-left: var(--space-2); }
+.bar-area { position: relative; height: 16px; background: var(--bg-subtle); border-radius: var(--radius-sm); }
+.bar-zero { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--border-strong); }
+.bar { position: absolute; top: var(--space-1); bottom: var(--space-1); border-radius: var(--radius-sm); }
+.bar.rise { background: var(--rise); }
+.bar.fall { background: var(--fall); }
+.chart-num { font-size: 12px; text-align: right; }
+.chart-legend { display: flex; gap: var(--space-4); align-items: center; font-size: 12px; color: var(--text-secondary); }
+.legend-swatch { width: 8px; height: 8px; border-radius: var(--radius-sm); display: inline-block; margin-right: var(--space-1); }
+/* 表格 */
+.tables-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.table-module { display: flex; flex-direction: column; min-width: 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 0 var(--space-4); height: 46px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { height: 47px; background: var(--bg-subtle); color: var(--text-secondary); font-size: 12px; font-weight: 600; text-align: left; }
+td { color: var(--text-primary); }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--bg-subtle); }
+td.right, th.right { text-align: right; }
+td.center, th.center { text-align: center; }
+td.ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.link { color: var(--accent); cursor: pointer; background: none; border: none; padding: 0; font-size: 14px; }
+.rank-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; border-radius: var(--radius-sm);
+  background: var(--neutral-soft); color: var(--text-secondary); font-size: 12px; font-weight: 600;
+}
+.rank-badge.top { background: var(--accent-soft); color: var(--accent); }
+.table-footer { display: flex; justify-content: flex-end; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
+/* 弹窗 */
+.mask {
+  position: fixed; inset: 0; background: var(--mask); z-index: 1000;
+  display: none; align-items: center; justify-content: center; padding: var(--space-6);
+}
+.mask.open { display: flex; }
+.dialog {
+  width: 100%; max-width: 720px; max-height: calc(100vh - 96px);
+  display: flex; flex-direction: column;
+  background: var(--bg-surface); border: 1px solid var(--border);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-popup);
+}
+.dialog-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border);
+}
+.dialog-title { margin: 0; font-size: 16px; font-weight: 600; }
+.dialog-close { width: 32px; height: 32px; border: none; background: transparent; color: var(--text-secondary); font-size: 20px; border-radius: var(--radius-control); }
+.dialog-close:hover { background: var(--bg-subtle); color: var(--text-primary); }
+.dialog-body { padding: var(--space-6); overflow-y: auto; }
+.dialog-foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
+.detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.detail-item { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-3); }
+.detail-item .label { display: block; font-size: 12px; color: var(--text-secondary); }
+.detail-item .value { display: block; font-size: 16px; font-weight: 600; margin-top: var(--space-1); }
+.detail-reason { margin-top: var(--space-4); padding: var(--space-4); background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 14px; line-height: 1.6; }
+.disclaimer { margin-top: var(--space-4); font-size: 12px; color: var(--text-tertiary); }
+.dialog-toolbar { display: flex; gap: var(--space-2); margin-bottom: var(--space-4); }
+@media (max-width: 1580px) {
+  .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tables-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chart-row { grid-template-columns: 24px 120px 1fr 80px; }
+  .chart-row .chart-num:last-child { display: none; }
+}
+@media (max-width: 640px) {
+  .page { padding: var(--space-4); }
+  .kpi-strip, .cards-grid { grid-template-columns: minmax(0, 1fr); }
+  .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="panel page-header">
+    <div class="header-title">
+      <h1>严重异动监控</h1>
+      <span class="header-sub">监管红线预警 · 监控池 · 10日雷达</span>
+    </div>
+    <div class="header-right">
+      <div class="meta-block">
+        <span class="meta-line" id="updateLine">更新于 --</span>
+        <span class="meta-flag" id="archiveFlag">雷达榜数据日 --</span>
+      </div>
+      <button class="btn" id="themeBtn" type="button">切换简约浅色</button>
+      <button class="btn" id="refreshBtn" type="button">刷新</button>
+    </div>
+  </header>
+
+  <section class="kpi-strip" id="kpiStrip"></section>
+
+  <section class="panel">
+    <div class="section-head">
+      <div class="section-title-group">
+        <h2>监控概览</h2>
+        <span class="section-count" id="cardCount">显示 0 / 0 只</span>
+      </div>
+      <div class="toolbar">
+        <div class="segmented" id="statusFilter">
+          <button type="button" data-value="all" class="active">全部</button>
+          <button type="button" data-value="triggered">已触发</button>
+          <button type="button" data-value="warning">临界</button>
+        </div>
+        <select class="control" id="devFilter" aria-label="偏离方向">
+          <option value="all">正向 / 负向</option>
+          <option value="positive">正向偏离</option>
+          <option value="negative">负向偏离</option>
+        </select>
+        <select class="control" id="sortBy" aria-label="排序方式">
+          <option value="deviation">按偏离度</option>
+          <option value="today">按今日涨跌</option>
+          <option value="redline">按距红线</option>
+        </select>
+        <input class="control" id="keyword" type="search" placeholder="搜索代码 / 名称" style="width: 168px">
+      </div>
+    </div>
+    <div class="cards-body">
+      <div class="cards-grid" id="cardsGrid"></div>
+      <div class="expand-bar"><button class="btn-text" id="expandBtn" type="button"></button></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <div class="section-title-group">
+        <h2>异动频次与偏离分布</h2>
+        <span class="section-count" id="chartMeta">Top 10 · 点击行查看个股详情</span>
+      </div>
+      <div class="chart-legend">
+        <span><i class="legend-swatch" style="background: var(--rise)"></i>正向偏离</span>
+        <span><i class="legend-swatch" style="background: var(--fall)"></i>负向偏离</span>
+      </div>
+    </div>
+    <div class="chart-body" id="chartBody"></div>
+  </section>
+
+  <section class="tables-grid">
+    <div class="panel table-module">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2>重点监控池</h2>
+          <span class="section-count" id="poolMeta">共 0 只证券处于监控期</span>
+        </div>
+        <button class="btn-text" id="poolAllBtn" type="button"></button>
+      </div>
+      <div class="table-wrap" id="poolTable"></div>
+    </div>
+    <div class="panel table-module">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2>密集异动雷达 · 10日频率榜</h2>
+          <span class="section-count" id="radarMeta">共 0 条上榜记录</span>
+        </div>
+        <button class="btn-text" id="radarAllBtn" type="button"></button>
+      </div>
+      <div class="table-wrap" id="radarTable"></div>
+    </div>
+  </section>
+</div>
+
+<div class="mask" id="dialogMask" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+  <div class="dialog">
+    <div class="dialog-head">
+      <h3 class="dialog-title" id="dialogTitle">个股详情</h3>
+      <button class="dialog-close" id="dialogClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="dialog-body" id="dialogBody"></div>
+    <div class="dialog-foot">
+      <button class="btn" id="dialogCancel" type="button">取消</button>
+      <button class="btn btn-primary" id="dialogOk" type="button">知道了</button>
+    </div>
+  </div>
+</div>
+
+<script id="snapshot" type="application/json">{"cards": {"updateTime": "2026-12-24 08:57:30", "cards": [{"name": "良品铺子", "code": "603719", "status": "临界", "todayChange": 5.92, "rangeDeviation": 20.23, "window": "2日周期", "abnormalGain": 19.09, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票交易自2026年12月21日、12月22日、12月23日连续三个交易日内日收盘价格涨幅偏离值累计达到20%，根据《上海证券交易所交易规则》的有关规定，属于股票交易异常波动情形", "benchmarkName": "上证A指", "deviation10d": 22.67, "redlinePct": 100.0, "redlineProgress": 22.7, "distanceToRedline": 77.33}, {"name": "东方海洋", "code": "002086", "status": "临界", "todayChange": 10.02, "rangeDeviation": 23.42, "window": "1日周期", "abnormalGain": 19.93, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "山东东方海洋科技股份有限公司股票连续两个交易日（2026年12月22日、2026年12月23日）收盘价格涨幅偏离值累计超过20%", "benchmarkName": "深证A指", "deviation10d": 13.35, "redlinePct": 100.0, "redlineProgress": 13.4, "distanceToRedline": 86.65}, {"name": "嘉戎技术", "code": "301148", "status": "临界", "todayChange": 3.03, "rangeDeviation": 31.2, "window": "2日周期", "abnormalGain": 27.91, "threshold": "3日涨幅偏离值达到30%", "noticeDate": "2026-12-24", "reason": "厦门嘉戎技术股份有限公司股票交易价格于2026年12月21日、12月22日、12月23日连续三个交易日收盘价格涨幅偏离值累计超过30%，根据深圳证券交易所相关规定，属于股票交易异常波动的情况", "benchmarkName": "创业板综", "deviation10d": 32.6, "redlinePct": 100.0, "redlineProgress": 32.6, "distanceToRedline": 67.4}, {"name": "奥普光电", "code": "002338", "status": "临界", "todayChange": 9.8, "rangeDeviation": 26.34, "window": "2日周期", "abnormalGain": 24.28, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "长春奥普光电技术股份有限公司股票2026年12月21日、2026年12月22日、2026年12月23日连续三个交易日收盘价格涨幅偏离值累计超过20.00%，根据深圳证券交易所的有关规定，属于股票交易异常波动的情况", "benchmarkName": "深证A指", "deviation10d": 11.01, "redlinePct": 100.0, "redlineProgress": 11.0, "distanceToRedline": 88.99}, {"name": "*ST晶华", "code": "688130", "status": "临界", "todayChange": -20.09, "rangeDeviation": -34.27, "window": "2日周期", "abnormalGain": -41.54, "threshold": "3日跌幅偏离值达到30%", "noticeDate": "2026-12-24", "reason": "公司股票交易连续3个交易日内(2026年12月21日、2026年12月22日和2026年12月23日)收盘价格跌幅偏离值累计达到30%,根据《上海证券交易所交易规则》《上海证券交易所科创板股票异常交易实时监控细则》的有关规定,属于股票交易异常波动情形。", "benchmarkName": "科创50", "deviation10d": -67.34, "redlinePct": -50.0, "redlineProgress": 100.0, "distanceToRedline": -17.34}, {"name": "蒙娜丽莎", "code": "002918", "status": "临界", "todayChange": 9.98, "rangeDeviation": 24.48, "window": "1日周期", "abnormalGain": 20.99, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "蒙娜丽莎集团股份有限公司股票于2026年12月22日、2026年12月23日连续两个交易日收盘价格涨幅偏离值累计达到24.48%，根据《深圳证券交易所交易规则》的规定，属于股票交易异常波动的情况", "benchmarkName": "深证A指", "deviation10d": 25.38, "redlinePct": 100.0, "redlineProgress": 25.4, "distanceToRedline": 74.62}, {"name": "扬州金泉", "code": "603307", "status": "临界", "todayChange": 10.0, "rangeDeviation": 20.56, "window": "2日周期", "abnormalGain": 19.42, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票价格于2026年12月21日、12月22日、12月23日连续三个交易日内收盘价格涨幅偏离值累计达到20%，根据《上海证券交易所交易规则》的有关规定，属于股票交易异常波动情形", "benchmarkName": "上证A指", "deviation10d": 64.74, "redlinePct": 100.0, "redlineProgress": 64.7, "distanceToRedline": 35.26}, {"name": "红四方", "code": "603395", "status": "临界", "todayChange": 6.98, "rangeDeviation": 21.76, "window": "2日周期", "abnormalGain": 20.62, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票交易于2026年12月21日、12月22日、12月23日连续3个交易日内日收盘价格涨幅偏离值累计达20%", "benchmarkName": "上证A指", "deviation10d": 18.87, "redlinePct": 100.0, "redlineProgress": 18.9, "distanceToRedline": 81.13}, {"name": "安记食品", "code": "603696", "status": "临界", "todayChange": 10.03, "rangeDeviation": 24.03, "window": "2日周期", "abnormalGain": 22.89, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票于2026年12月21日、12月22日、12月23日连续三个交易日的收盘价格涨幅偏离值累计超过20%，根据《上海证券交易所交易规则》的有关规定，属于股票交易异常波动的情况", "benchmarkName": "上证A指", "deviation10d": 36.38, "redlinePct": 100.0, "redlineProgress": 36.4, "distanceToRedline": 63.62}, {"name": "*ST华鹏", "code": "603021", "status": "临界", "todayChange": 7.11, "rangeDeviation": 21.85, "window": "2日周期", "abnormalGain": 20.71, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票于2026年12月21日、12月22日、12月23日连续三个交易日内收盘价格涨幅偏离值超过20%,根据《上海证券交易所交易规则》的有关规定,属于股票交易异常波动情形", "benchmarkName": "上证A指", "deviation10d": 20.16, "redlinePct": 100.0, "redlineProgress": 20.2, "distanceToRedline": 79.84}, {"name": "首开股份", "code": "600376", "status": "临界", "todayChange": -9.85, "rangeDeviation": -20.1, "window": "2日周期", "abnormalGain": -21.24, "threshold": "3日跌幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "北京首都开发股份有限公司股票交易于2026年12月21日、12月22日及12月23日连续三个交易日跌幅偏离值累计超过20%,触及《上海证券交易所交易规则》规定的异常波动标准", "benchmarkName": "上证A指", "deviation10d": 26.25, "redlinePct": 100.0, "redlineProgress": 26.2, "distanceToRedline": 73.75}, {"name": "*ST启环", "code": "000826", "status": "临界", "todayChange": -9.38, "rangeDeviation": -23.58, "window": "2日周期", "abnormalGain": -25.64, "threshold": "3日跌幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票于2026年12月21日、12月22日、12月23日连续3个交易日收盘价格跌幅偏离值累计超过20%,根据《深圳证券交易所交易规则》的有关规定,属于股票交易异常波动的情况", "benchmarkName": "深证A指", "deviation10d": -53.83, "redlinePct": -50.0, "redlineProgress": 100.0, "distanceToRedline": -3.83}, {"name": "*ST美芝", "code": "002856", "status": "临界", "todayChange": 9.99, "rangeDeviation": 25.49, "window": "2日周期", "abnormalGain": 23.43, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "深圳市美芝装饰设计工程股份有限公司股票连续三个交易日内(2026年12月21日、2026年12月22日、2026年12月23日)日收盘价格涨幅偏离值累计超过20%,根据《深圳证券交易所交易规则》的有关规定,属于股票交易异常波动情形", "benchmarkName": "深证A指", "deviation10d": 17.45, "redlinePct": 100.0, "redlineProgress": 17.4, "distanceToRedline": 82.55}, {"name": "广东鸿图", "code": "002101", "status": "临界", "todayChange": 9.99, "rangeDeviation": 24.51, "window": "1日周期", "abnormalGain": 21.02, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "本公司股票于2026年12月22日、12月23日连续2个交易日收盘价格涨幅偏离值累计超过20%，根据深圳证券交易所的有关规定，属于股票交易异常波动的情形", "benchmarkName": "深证A指", "deviation10d": 26.7, "redlinePct": 100.0, "redlineProgress": 26.7, "distanceToRedline": 73.3}, {"name": "太极股份", "code": "002368", "status": "临界", "todayChange": 7.56, "rangeDeviation": 20.06, "window": "1日周期", "abnormalGain": 16.57, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票交易价格连续二个交易日内（2026年12月22日、2026年12月23日）收盘价涨幅偏离值累计超过20%", "benchmarkName": "深证A指", "deviation10d": 49.74, "redlinePct": 100.0, "redlineProgress": 49.7, "distanceToRedline": 50.26}, {"name": "英洛华", "code": "000795", "status": "临界", "todayChange": 10.03, "rangeDeviation": 24.47, "window": "1日周期", "abnormalGain": 20.98, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-24", "reason": "公司股票连续两个交易日（2026年12月22日、12月23日）收盘价格涨幅偏离值累计超过20%，根据《深圳证券交易所交易规则》的相关规定，属于股票交易异常波动的情形", "benchmarkName": "深证A指", "deviation10d": 31.75, "redlinePct": 100.0, "redlineProgress": 31.8, "distanceToRedline": 68.25}, {"name": "铭利达", "code": "301268", "status": "临界", "todayChange": 8.7, "rangeDeviation": 35.7, "window": "1日周期", "abnormalGain": 30.43, "threshold": "3日涨幅偏离值达到30%", "noticeDate": "2026-12-23", "reason": "深圳市铭利达精密技术股份有限公司股票连续2个交易日(2026年12月22日、2026年12月23日)收盘价格涨幅偏离值累计达到35.70%,根据深圳证券交易所相关规定,属于股票交易异常波动的情况", "benchmarkName": "创业板综", "deviation10d": 39.38, "redlinePct": 100.0, "redlineProgress": 39.4, "distanceToRedline": 60.62}, {"name": "艾布鲁", "code": "301259", "status": "临界", "todayChange": -18.06, "rangeDeviation": -37.72, "window": "2日周期", "abnormalGain": -41.01, "threshold": "3日跌幅偏离值达到30%", "noticeDate": "2026-12-23", "reason": "湖南艾布鲁环保科技股份有限公司股票于2026年12月21日、2026年12月22日、2026年12月23日连续三个交易日收盘价格跌幅偏离值累计超过30%,根据《深圳证券交易所交易规则》的有关规定,属于股票交易异常波动的情况", "benchmarkName": "创业板综", "deviation10d": -44.73, "redlinePct": -50.0, "redlineProgress": 89.5, "distanceToRedline": 5.27}, {"name": "天普股份", "code": "605255", "status": "临界", "todayChange": -9.99, "rangeDeviation": -28.97, "window": "4日周期", "abnormalGain": -30.01, "threshold": "3日跌幅偏离值达到20%", "noticeDate": "2026-12-23", "reason": "公司股票价格于2026年12月18日、12月21日、12月22日连续3个交易日内收盘价格跌幅偏离值累计达到20%，根据《上海证券交易所交易规则》的有关规定，属于股票交易异常波动情形", "benchmarkName": "上证A指", "deviation10d": -42.52, "redlinePct": -50.0, "redlineProgress": 85.0, "distanceToRedline": 7.48}, {"name": "力鼎光电", "code": "605118", "status": "临界", "todayChange": -6.93, "rangeDeviation": 13.74, "window": "2日周期", "abnormalGain": 12.6, "threshold": "3日涨幅偏离值达到20%", "noticeDate": "2026-12-23", "reason": "公司股票于2026年12月21日、12月22日连续两个交易日内收盘价格涨幅偏离值累计超过20%，根据《上海证券交易所交易规则》的有关规定，属于股票交易异常波动情形", "benchmarkName": "上证A指", "deviation10d": 15.15, "redlinePct": 100.0, "redlineProgress": 15.2, "distanceToRedline": 84.85}]}, "pool": {"total": 16, "list": [{"code": "688130", "name": "*ST晶华", "startDate": "2026-12-24", "endDate": "2027-01-07", "triggerStartDate": "", "triggerEndDate": "2026-12-23", "noticeDate": "2026-12-24", "reason": "公司股票连续10个交易日内3次出现同向异常波动情形,根据《上海证券交易所交易规则》《上海证券交易所科创板股票异常交易实时监控细则》的有关规定,属于股票交易严重异常波动情形。", "marketType": "上交所", "status": "严重异常波动"}, {"code": "920575", "name": "*ST康乐", "startDate": "2026-12-24", "endDate": "2027-01-07", "triggerStartDate": "2026-11-27", "triggerEndDate": "2026-12-23", "noticeDate": "2026-12-23", "reason": "公司股票连续19个交易日2026/11/27-2026/12/23内日收盘价跌幅偏离值累计达到75.57%,根据《北京证券交易所交易规则》的有关规定,属于股票交易严重异常波动情形", "marketType": "北交所", "status": "严重异常波动"}, {"code": "300044", "name": "*ST赛为", "startDate": "2026-12-24", "endDate": "2027-01-07", "triggerStartDate": "", "triggerEndDate": "2026-12-23", "noticeDate": "2026-12-23", "reason": "深圳市赛为智能股份有限公司股票交易价格连续八个交易日收盘价跌幅偏离值累计达到-51.93%", "marketType": "深交所", "status": "严重异常波动"}, {"code": "600537", "name": "*ST亿晶", "startDate": "2026-12-23", "endDate": "2027-01-06", "triggerStartDate": "2026-12-09", "triggerEndDate": "2026-12-22", "noticeDate": "2026-12-23", "reason": "公司股票于2026年12月9日至2026年12月22日连续10个交易日内日收盘价格跌幅偏离值累计超过50%,根据《交易规则》的有关规定,属于股票交易严重异常波动情形", "marketType": "上交所", "status": "严重异常波动"}, {"code": "920575", "name": "*ST康乐", "startDate": "2026-12-23", "endDate": "2027-01-06", "triggerStartDate": "2026-12-17", "triggerEndDate": "2026-12-22", "noticeDate": "2026-12-22", "reason": "公司股票连续4个交易日2026/12/17-2026/12/22内日收盘价跌幅偏离值累计达到60.87%,根据《北京证券交易所交易规则》的有关规定,属于股票交易严重异常波动情形", "marketType": "北交所", "status": "严重异常波动"}, {"code": "000826", "name": "*ST启环", "startDate": "2026-12-22", "endDate": "2027-01-05", "triggerStartDate": "", "triggerEndDate": "2026-12-21", "noticeDate": "2026-12-22", "reason": "截至2026年12月21日收盘,公司股票连续10个交易日内收盘价格跌幅偏离值累计达到50%以上,根据《深圳证券交易所交易规则》的有关规定,属于股票交易严重异常波动的情况", "marketType": "深交所", "status": "严重异常波动"}, {"code": "000656", "name": "金科股份", "startDate": "2026-12-22", "endDate": "2027-01-05", "triggerStartDate": "2026-12-11", "triggerEndDate": "2026-12-21", "noticeDate": "2026-12-22", "reason": "金科地产集团股份有限公司股票连续7个交易日(2026年12月11日至12月21日)收盘价格跌幅偏离值累计偏离超过50%,根据《深圳证券交易所股票上市规则》的相关规定,属于股票交易严重异常波动的情形", "marketType": "深交所", "status": "严重异常波动"}, {"code": "002630", "name": "*ST华西", "startDate": "2026-12-21", "endDate": "2027-01-04", "triggerStartDate": "2026-12-07", "triggerEndDate": "2026-12-18", "noticeDate": "2026-12-21", "reason": "华西能源工业股份有限公司股票连续10个交易日内(2026年12月7日至12月18日)日收盘价格跌幅偏离值累计超过50%,根据《深圳证券交易所交易规则》有关规定,属于股票交易严重异常波动情形", "marketType": "深交所", "status": "严重异常波动"}, {"code": "603778", "name": "ST国晟", "startDate": "2026-12-21", "endDate": "2027-01-04", "triggerStartDate": "2026-12-09", "triggerEndDate": "2026-12-18", "noticeDate": "2026-12-19", "reason": "公司股票于2026年12月9日至2026年12月18日连续8个交易日内收盘价格跌幅偏离值累计超过50%,根据《上海证券交易所交易规则》的有关规定,属于股票交易严重异常波动的情形", "marketType": "上交所", "status": "严重异常波动"}, {"code": "688130", "name": "*ST晶华", "startDate": "2026-12-21", "endDate": "2027-01-04", "triggerStartDate": "", "triggerEndDate": "2026-12-18", "noticeDate": "2026-12-19", "reason": "公司股票交易连续10个交易日内收盘价格跌幅偏离值累计达到50%,根据《上海证券交易所交易规则》《上海证券交易所科创板股票异常交易实时监控细则》的有关规定,属于股票交易严重异常波动情形。", "marketType": "上交所", "status": "严重异常波动"}, {"code": "600537", "name": "*ST亿晶", "startDate": "2026-12-18", "endDate": "2026-12-31", "triggerStartDate": "2026-11-06", "triggerEndDate": "2026-12-17", "noticeDate": "2026-12-18", "reason": "公司股票于2026年11月6日至2026年12月17日连续30个交易日内日收盘价格跌幅偏离值累计超过70%,根据《交易规则》的有关规定,属于股票交易严重异常波动情形", "marketType": "上交所", "status": "严重异常波动"}, {"code": "000838", "name": "*ST发展", "startDate": "2026-12-16", "endDate": "2026-12-29", "triggerStartDate": "2026-12-02", "triggerEndDate": "2026-12-15", "noticeDate": "2026-12-16", "reason": "公司股票于2026年12月2日至12月15日连续10个交易日内收盘价格跌幅偏离值累计达到50%以上,根据《深圳证券交易所交易规则》的有关规定,属于股票交易严重异常波动的情况", "marketType": "深交所", "status": "严重异常波动"}, {"code": "920023", "name": "*ST田野", "startDate": "2026-12-16", "endDate": "2026-12-29", "triggerStartDate": "2026-12-08", "triggerEndDate": "2026-12-15", "noticeDate": "2026-12-15", "reason": "公司股票连续6个交易日(2026年12月8日至2026年12月15日)内日收盘价跌幅偏离值累计达到60.61%,根据《北京证券交易所交易规则》的有关规定,属于股票交易严重异常波动情形", "marketType": "北交所", "status": "严重异常波动"}, {"code": "688066", "name": "*ST航图", "startDate": "2026-12-15", "endDate": "2026-12-28", "triggerStartDate": "2026-12-01", "triggerEndDate": "2026-12-14", "noticeDate": "2026-12-15", "reason": "公司股票连续十个交易日(2026年12月1日至12月14日)内日收盘价格跌幅偏离值累计超过50%", "marketType": "上交所", "status": "严重异常波动"}, {"code": "603359", "name": "*ST东珠", "startDate": "2026-12-15", "endDate": "2026-12-28", "triggerStartDate": "2026-12-01", "triggerEndDate": "2026-12-14", "noticeDate": "2026-12-15", "reason": "公司股票价格于2026年12月1日至2026年12月14日连续十个交易日内收盘价格跌幅偏离值累计超过50%,属于《上海证券交易所交易规则》规定的股票交易严重异常波动情形", "marketType": "上交所", "status": "严重异常波动"}, {"code": "300044", "name": "*ST赛为", "startDate": "2026-12-11", "endDate": "2026-12-24", "triggerStartDate": "", "triggerEndDate": "2026-12-10", "noticeDate": "2026-12-10", "reason": "深圳市赛为智能股份有限公司股票交易价格连续八个交易日收盘价跌幅偏离值累计达到-51.56%,根据《深圳证券交易所交易规则》的有关规定:连续十个交易日内日收盘价涨跌幅偏离值累计达到+100%(-50%)的,属于股票交易严重异常波动的情况", "marketType": "深交所", "status": "严重异常波动"}]}, "radar": {"updateTime": "2026-12-24 08:57:29", "list": [{"rank": 1, "code": "688130", "name": "*ST晶华", "gain": -20.09, "price": 3.42, "maxDeviation": -34.27, "abnormalCount": 3, "market": 1, "statDays": 3, "tradeDate": "20261223"}, {"rank": 2, "code": "000826", "name": "*ST启环", "gain": -9.38, "price": 0.29, "maxDeviation": -13.65, "abnormalCount": 3, "market": 0, "statDays": 2, "tradeDate": "20261223"}, {"rank": 3, "code": "000838", "name": "*ST发展", "gain": -9.3, "price": 0.39, "maxDeviation": -43.05, "abnormalCount": 3, "market": 0, "statDays": 6, "tradeDate": "20261223"}, {"rank": 4, "code": "000888", "name": "峨眉山Ａ", "gain": 5.5, "price": 18.21, "maxDeviation": 54.33, "abnormalCount": 3, "market": 0, "statDays": 10, "tradeDate": "20261223"}, {"rank": 5, "code": "002467", "name": "二六三", "gain": -8.77, "price": 6.76, "maxDeviation": 34.89, "abnormalCount": 3, "market": 0, "statDays": 10, "tradeDate": "20261223"}, {"rank": 6, "code": "002630", "name": "*ST华西", "gain": -9.23, "price": 0.59, "maxDeviation": -24.19, "abnormalCount": 3, "market": 0, "statDays": 3, "tradeDate": "20261223"}, {"rank": 7, "code": "002432", "name": "九安医疗", "gain": 4.71, "price": 69.85, "maxDeviation": 42.98, "abnormalCount": 2, "market": 0, "statDays": 10, "tradeDate": "20261223"}, {"rank": 8, "code": "603778", "name": "ST国晟", "gain": -10.05, "price": 1.97, "maxDeviation": -15.27, "abnormalCount": 2, "market": 1, "statDays": 2, "tradeDate": "20261223"}, {"rank": 9, "code": "603370", "name": "华新精科", "gain": 0.91, "price": 35.45, "maxDeviation": 43.48, "abnormalCount": 2, "market": 1, "statDays": 10, "tradeDate": "20261223"}, {"rank": 10, "code": "603307", "name": "扬州金泉", "gain": 10.0, "price": 34.43, "maxDeviation": 65.44, "abnormalCount": 2, "market": 1, "statDays": 9, "tradeDate": "20261223"}, {"rank": 11, "code": "600537", "name": "*ST亿晶", "gain": -9.3, "price": 0.39, "maxDeviation": -8.62, "abnormalCount": 2, "market": 1, "statDays": 1, "tradeDate": "20261223"}, {"rank": 12, "code": "600376", "name": "首开股份", "gain": -9.85, "price": 2.93, "maxDeviation": 26.25, "abnormalCount": 2, "market": 1, "statDays": 10, "tradeDate": "20261223"}, {"rank": 13, "code": "920575", "name": "*ST康乐", "gain": -17.93, "price": 1.19, "maxDeviation": -15.09, "abnormalCount": 2, "market": 0, "statDays": 1, "tradeDate": "20261223"}, {"rank": 14, "code": "000573", "name": "粤宏远Ａ", "gain": 9.93, "price": 6.75, "maxDeviation": 69.67, "abnormalCount": 2, "market": 0, "statDays": 8, "tradeDate": "20261223"}, {"rank": 15, "code": "002368", "name": "太极股份", "gain": 7.56, "price": 18.36, "maxDeviation": 57.85, "abnormalCount": 2, "market": 0, "statDays": 6, "tradeDate": "20261223"}, {"rank": 16, "code": "002086", "name": "东方海洋", "gain": 10.02, "price": 6.92, "maxDeviation": 23.42, "abnormalCount": 2, "market": 0, "statDays": 2, "tradeDate": "20261223"}, {"rank": 17, "code": "002045", "name": "国光电器", "gain": -9.98, "price": 12.0, "maxDeviation": 41.08, "abnormalCount": 2, "market": 0, "statDays": 9, "tradeDate": "20261223"}, {"rank": 18, "code": "000926", "name": "福星股份", "gain": -10.14, "price": 0.62, "maxDeviation": -47.41, "abnormalCount": 2, "market": 0, "statDays": 8, "tradeDate": "20261223"}, {"rank": 19, "code": "000818", "name": "航锦科技", "gain": -8.22, "price": 10.27, "maxDeviation": 12.95, "abnormalCount": 2, "market": 0, "statDays": 10, "tradeDate": "20261223"}]}}</script>
+<script>
+(function () {
+  const SNAP = JSON.parse(document.getElementById('snapshot').textContent);
+  const cards = SNAP.cards.cards || [];
+  const pool = SNAP.pool.list || [];
+  const poolTotal = SNAP.pool.total || pool.length;
+  const radar = SNAP.radar.list || [];
+  const radarDateRaw = radar[0] && radar[0].tradeDate ? String(radar[0].tradeDate) : '';
+  const radarDate = radarDateRaw.length === 8
+    ? radarDateRaw.slice(0, 4) + '-' + radarDateRaw.slice(4, 6) + '-' + radarDateRaw.slice(6, 8)
+    : radarDateRaw;
+
+  let statusFilter = 'all';
+  let devFilter = 'all';
+  let sortBy = 'deviation';
+  let keyword = '';
+  let showAll = false;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtPct = (v) => (v == null || Number.isNaN(Number(v))) ? '--' : (Number(v) > 0 ? '+' + Number(v).toFixed(2) + '%' : Number(v).toFixed(2) + '%');
+  const tone = (v) => Number(v) > 0 ? 'rise' : (Number(v) < 0 ? 'fall' : '');
+  const num = (v, d) => (v == null || Number.isNaN(Number(v))) ? '--' : Number(v).toFixed(d == null ? 2 : d);
+
+  $('updateLine').textContent = '更新于 ' + (SNAP.cards.updateTime || '--');
+  $('archiveFlag').textContent = radarDate ? ('雷达榜数据日 ' + radarDate + ' · 非当日归档') : '雷达榜日期未提供';
+
+  function renderKpi() {
+    const triggered = cards.filter((c) => c.status === '已触发').length;
+    const warning = cards.length - triggered;
+    const maxAbnormal = radar.reduce((m, r) => Math.max(m, Number(r.abnormalCount) || 0), 0);
+    $('kpiStrip').innerHTML = [
+      `<div class="panel kpi kpi-main"><span class="kpi-label"><i class="dot"></i>已触发红线 / 临界</span><strong class="kpi-value num">${triggered} <span class="muted">/</span> ${warning}</strong><span class="kpi-sub">预警线：红线 80%（+80% / -40%）</span></div>`,
+      `<div class="panel kpi"><span class="kpi-label">监控预警标的</span><strong class="kpi-sub-value num">${cards.length}</strong><span class="kpi-sub">正偏离 ${cards.filter((c) => (c.rangeDeviation ?? 0) >= 0).length} · 负偏离 ${cards.filter((c) => (c.rangeDeviation ?? 0) < 0).length}</span></div>`,
+      `<div class="panel kpi"><span class="kpi-label">重点监控池</span><strong class="kpi-sub-value num">${poolTotal}</strong><span class="kpi-sub">当前处于监管监控期证券</span></div>`,
+      `<div class="panel kpi"><span class="kpi-label">10日雷达上榜</span><strong class="kpi-sub-value num">${radar.length}</strong><span class="kpi-sub">最高 ${maxAbnormal} 次异动</span></div>`
+    ].join('');
+  }
+
+  function filteredCards() {
+    const kw = keyword.trim().toLowerCase();
+    const list = cards.filter((c) => {
+      if (statusFilter === 'triggered' && c.status !== '已触发') return false;
+      if (statusFilter === 'warning' && c.status === '已触发') return false;
+      if (devFilter === 'positive' && (c.rangeDeviation ?? 0) < 0) return false;
+      if (devFilter === 'negative' && (c.rangeDeviation ?? 0) >= 0) return false;
+      if (kw && !(String(c.code || '').toLowerCase().includes(kw) || String(c.name || '').toLowerCase().includes(kw))) return false;
+      return true;
+    });
+    return list.sort((a, b) => {
+      if (sortBy === 'today') return Math.abs(Number(b.todayChange) || 0) - Math.abs(Number(a.todayChange) || 0);
+      if (sortBy === 'redline') return (Number(a.distanceToRedline) || 0) - (Number(b.distanceToRedline) || 0);
+      return Math.abs(Number(b.rangeDeviation) || 0) - Math.abs(Number(a.rangeDeviation) || 0);
+    });
+  }
+
+  function cardHtml(c) {
+    const progress = Math.min(100, Math.max(0, Number(c.redlineProgress) || 0));
+    const dist = c.distanceToRedline;
+    const distText = typeof dist === 'number' ? (dist <= 0 ? '已触及监管红线' : '距红线余 ' + dist.toFixed(1) + '%') : '--';
+    const toneCls = progress >= 80 ? 'danger' : (progress >= 50 ? 'warn' : 'safe');
+    const distCls = progress >= 80 ? 'danger' : (progress >= 50 ? 'warn' : 'safe');
+    const isTriggered = c.status === '已触发';
+    return `<article class="stock-card" data-code="${esc(c.code)}" tabindex="0">
+      <div class="card-top">
+        <div><span class="stock-name">${esc(c.name)}</span><span class="stock-code num">${esc(c.code)}</span></div>
+        <span class="tag ${isTriggered ? 'tag-triggered' : 'tag-warning'}">${isTriggered ? '已触发' : '临界'}</span>
+      </div>
+      <div class="primary-metric"><span class="label">区间偏离（${esc(c.window || '--')}）</span><strong class="value num ${tone(c.rangeDeviation)}">${fmtPct(c.rangeDeviation)}</strong></div>
+      <div class="sub-metrics">
+        <div class="sub-metric"><span class="label">今日涨跌</span><span class="value num ${tone(c.todayChange)}">${fmtPct(c.todayChange)}</span></div>
+        <div class="sub-metric"><span class="label">异常窗口</span><span class="value">${esc(c.window || '--')}</span></div>
+        <div class="sub-metric"><span class="label">异动涨幅</span><span class="value num ${tone(c.abnormalGain)}">${fmtPct(c.abnormalGain)}</span></div>
+      </div>
+      <div class="redline">
+        <div class="redline-meta"><span title="按10日滚动相对基准指数偏离判定">10日滚动红线 (${c.rangeDeviation >= 0 ? '+100%' : '-50%'})</span><span class="redline-dist ${distCls}">${distText}</span></div>
+        <div class="track"><div class="fill ${toneCls}" style="width: ${progress}%"></div><div class="threshold-mark" title="80% 预警线"></div></div>
+      </div>
+      <div class="card-footer">
+        <div class="footer-row"><span class="footer-text">异动类型：${esc(c.threshold || '--')}</span><span class="tag tag-neutral">${esc(c.benchmarkName || '--')}</span></div>
+        <div class="footer-row"><span class="footer-text num">公告日 ${esc(c.noticeDate || '--')}</span><span class="footer-text num" title="10日滚动相对基准指数偏离，用于红线判定">10日偏离 ${fmtPct(c.deviation10d)}</span></div>
+        <div class="reason-line" title="${esc(c.reason || '')}">${esc(c.reason || '暂无监管公告说明')}</div>
+      </div>
+    </article>`;
+  }
+
+  function renderCards() {
+    const list = filteredCards();
+    const visible = showAll ? list : list.slice(0, 8);
+    $('cardCount').textContent = `显示 ${visible.length} / ${list.length} 只`;
+    $('cardsGrid').innerHTML = visible.length ? visible.map(cardHtml).join('') : '<div class="empty">暂无符合条件的监控数据</div>';
+    $('expandBtn').textContent = list.length > 8 ? (showAll ? '收起部分卡片' : '展开全部 (' + list.length + ')') : '';
+  }
+
+  function renderChart() {
+    const top10 = radar.slice(0, 10);
+    const maxAbs = Math.max(1, ...top10.map((r) => Math.abs(Number(r.maxDeviation) || 0)));
+    $('chartMeta').textContent = `Top ${top10.length} · 数据日 ${radarDate || '--'} · 点击行查看个股详情`;
+    $('chartBody').innerHTML = top10.map((r, idx) => {
+      const dev = Number(r.maxDeviation) || 0;
+      const width = (Math.abs(dev) / maxAbs * 46).toFixed(1);
+      const barStyle = dev >= 0
+        ? `left: 50%; width: ${width}%`
+        : `right: 50%; width: ${width}%`;
+      return `<div class="chart-row" data-code="${esc(r.code)}" tabindex="0">
+        <span class="chart-rank num">${idx + 1}</span>
+        <span class="chart-name">${esc(r.name)}<small class="num">${esc(r.code)}</small></span>
+        <span class="bar-area"><span class="bar-zero"></span><span class="bar ${dev >= 0 ? 'rise' : 'fall'}" style="${barStyle}"></span></span>
+        <span class="chart-num num">偏离 <b class="${tone(dev)}">${fmtPct(dev)}</b></span>
+        <span class="chart-num num">异动 ${esc(r.abnormalCount == null ? '--' : r.abnormalCount)} 次</span>
+      </div>`;
+    }).join('') || '<div class="empty">暂无雷达榜数据</div>';
+  }
+
+  function remainingDays(endDate) {
+    if (!endDate) return null;
+    const target = new Date(String(endDate).slice(0, 10) + 'T00:00:00');
+    if (Number.isNaN(target.getTime())) return null;
+    const now = new Date();
+    return Math.ceil((target.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+  }
+  function remainingCell(endDate) {
+    const d = remainingDays(endDate);
+    if (d === null) return '<span class="tag tag-neutral">--</span>';
+    if (d < 0) return '<span class="tag tag-triggered">已到期</span>';
+    if (d === 0) return '<span class="tag tag-warn">今日到期</span>';
+    if (d <= 2) return '<span class="tag tag-warn num">剩 ' + d + ' 天</span>';
+    return '<span class="tag tag-neutral num">剩 ' + d + ' 天</span>';
+  }
+
+  function poolRows(list) {
+    return list.map((r) => `<tr>
+      <td><button class="link num" data-code="${esc(r.code)}" data-name="${esc(r.name)}">${esc(r.code)}</button></td>
+      <td><button class="link" data-code="${esc(r.code)}" data-name="${esc(r.name)}">${esc(r.name)}</button></td>
+      <td class="num">${esc(r.startDate || '--')} ~ ${esc(r.endDate || '--')}</td>
+      <td>${remainingCell(r.endDate)}</td>
+      <td class="ellipsis" title="${esc(r.reason || '')}">${esc(r.status || '--')}</td>
+    </tr>`).join('');
+  }
+  function renderPool() {
+    $('poolMeta').textContent = `共 ${poolTotal} 只证券处于监控期`;
+    $('poolAllBtn').textContent = pool.length > 5 ? `查看全部 (${poolTotal})` : '';
+    $('poolTable').innerHTML = `<table><thead><tr><th>股票代码</th><th>股票名称</th><th>监控区间</th><th>剩余天数</th><th>状态</th></tr></thead><tbody>${poolRows(pool.slice(0, 5))}</tbody></table>`;
+  }
+
+  function radarRows(list) {
+    return list.map((r, idx) => `<tr>
+      <td class="center"><span class="rank-badge ${idx < 3 ? 'top' : ''} num">${r.rank == null ? idx + 1 : r.rank}</span></td>
+      <td><button class="link num" data-code="${esc(r.code)}" data-name="${esc(r.name)}">${esc(r.code)}</button></td>
+      <td><button class="link" data-code="${esc(r.code)}" data-name="${esc(r.name)}">${esc(r.name)}</button></td>
+      <td class="right num ${tone(r.gain)}">${fmtPct(r.gain)}</td>
+      <td class="right num">&yen;${num(r.price)}</td>
+      <td class="right num ${tone(r.maxDeviation)}">${fmtPct(r.maxDeviation)}</td>
+      <td class="center"><span class="tag tag-warning num">${r.abnormalCount == null ? '--' : r.abnormalCount} 次</span></td>
+    </tr>`).join('');
+  }
+  function renderRadar() {
+    $('radarMeta').textContent = `共 ${radar.length} 条上榜记录`;
+    $('radarAllBtn').textContent = radar.length > 5 ? `查看全部 (${radar.length})` : '';
+    $('radarTable').innerHTML = `<table><thead><tr><th class="center">排名</th><th>股票代码</th><th>股票名称</th><th class="right">涨幅</th><th class="right">现价</th><th class="right">10日最大偏离</th><th class="center">异动次数</th></tr></thead><tbody>${radarRows(radar.slice(0, 5))}</tbody></table>`;
+  }
+
+  const mask = $('dialogMask');
+  function openDialog(title, html) {
+    $('dialogTitle').textContent = title;
+    $('dialogBody').innerHTML = html;
+    mask.classList.add('open');
+    $('dialogCancel').focus();
+  }
+  function closeDialog() { mask.classList.remove('open'); }
+  function openStock(code, name) {
+    const c = cards.find((x) => x.code === code);
+    const r = radar.find((x) => x.code === code);
+    const dev = c ? c.rangeDeviation : (r ? r.maxDeviation : null);
+    const dist = c ? c.distanceToRedline : null;
+    const html = `<div class="detail-grid">
+      <div class="detail-item"><span class="label">股票名称 / 代码</span><span class="value">${esc(name || (c && c.name) || (r && r.name) || '--')} <small class="muted num">${esc(code || '--')}</small></span></div>
+      <div class="detail-item"><span class="label">区间偏离</span><span class="value num ${tone(dev)}">${fmtPct(dev)}</span></div>
+      <div class="detail-item"><span class="label">距10日红线</span><span class="value num">${typeof dist === 'number' ? dist.toFixed(1) + '%' : '--'}</span></div>
+      <div class="detail-item"><span class="label">今日涨跌</span><span class="value num ${tone(c && c.todayChange)}">${fmtPct(c && c.todayChange)}</span></div>
+      <div class="detail-item"><span class="label">异动涨幅</span><span class="value num ${tone(c && c.abnormalGain)}">${fmtPct(c && c.abnormalGain)}</span></div>
+      <div class="detail-item"><span class="label">异常窗口 / 基准</span><span class="value">${esc((c && c.window) || '--')} · ${esc((c && c.benchmarkName) || '--')}</span></div>
+    </div>
+    <div class="detail-reason"><b>监管公告摘要</b><br>${esc((c && c.reason) || (r && r.tradeDate ? '雷达榜数据日 ' + r.tradeDate : '暂无公告原文'))}</div>
+    <div class="disclaimer">此预览模拟原系统 openStockDiagnosis 个股诊断入口；以上内容仅供投研参考，不构成任何投资建议。</div>`;
+    openDialog('个股诊断 · ' + (name || (c && c.name) || (r && r.name) || code), html);
+  }
+  function openListDialog(title, headers, rowsHtml, filterList, rowBuilder) {
+    const html = `<div class="dialog-toolbar"><input class="control" id="dialogSearch" type="search" placeholder="搜索代码 / 名称" style="width: 240px"></div>
+      <div class="table-wrap"><table><thead><tr>${headers}</tr></thead><tbody id="dialogRows"></tbody></table></div>`;
+    openDialog(title, html);
+    const render = (kw) => {
+      const q = (kw || '').trim().toLowerCase();
+      const list = q ? filterList.filter((x) => String(x.code || '').toLowerCase().includes(q) || String(x.name || '').toLowerCase().includes(q)) : filterList;
+      $('dialogRows').innerHTML = list.length ? rowBuilder(list) : `<tr><td colspan="${headers.length}" class="center muted">暂无数据</td></tr>`;
+    };
+    render('');
+    $('dialogSearch').addEventListener('input', (e) => render(e.target.value));
+  }
+
+  document.addEventListener('click', (e) => {
+    const card = e.target.closest('.stock-card');
+    if (card) { openStock(card.dataset.code); return; }
+    const chartRow = e.target.closest('.chart-row');
+    if (chartRow) { openStock(chartRow.dataset.code); return; }
+    const link = e.target.closest('button.link');
+    if (link) { openStock(link.dataset.code, link.dataset.name); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('.stock-card, .chart-row')) openStock(e.target.dataset.code);
+    if (e.key === 'Escape' && mask.classList.contains('open')) closeDialog();
+  });
+  $('statusFilter').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-value]');
+    if (!b) return;
+    statusFilter = b.dataset.value;
+    $('statusFilter').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+    renderCards();
+  });
+  $('devFilter').addEventListener('change', (e) => { devFilter = e.target.value; renderCards(); });
+  $('sortBy').addEventListener('change', (e) => { sortBy = e.target.value; renderCards(); });
+  $('keyword').addEventListener('input', (e) => { keyword = e.target.value; renderCards(); });
+  $('expandBtn').addEventListener('click', () => { showAll = !showAll; renderCards(); });
+  $('poolAllBtn').addEventListener('click', () => openListDialog(
+    `重点监控池 · 全部 (${poolTotal})`,
+    '<th>股票代码</th><th>股票名称</th><th>监控区间</th><th>剩余天数</th><th>状态 / 原因</th>',
+    '', pool, (list) => poolRows(list)
+  ));
+  $('radarAllBtn').addEventListener('click', () => openListDialog(
+    `密集异动雷达 · 10日频率榜全部 (${radar.length})`,
+    '<th class="center">排名</th><th>股票代码</th><th>股票名称</th><th class="right">涨幅</th><th class="right">现价</th><th class="right">10日最大偏离</th><th class="center">异动次数</th>',
+    '', radar, (list) => radarRows(list)
+  ));
+  $('dialogClose').addEventListener('click', closeDialog);
+  $('dialogCancel').addEventListener('click', closeDialog);
+  $('dialogOk').addEventListener('click', closeDialog);
+  mask.addEventListener('click', (e) => { if (e.target === mask) closeDialog(); });
+  $('themeBtn').addEventListener('click', () => {
+    const root = document.documentElement;
+    const isTech = root.getAttribute('data-theme') === 'tech';
+    root.setAttribute('data-theme', isTech ? 'minimal' : 'tech');
+    $('themeBtn').textContent = isTech ? '切换科技深色' : '切换简约浅色';
+  });
+  $('refreshBtn').addEventListener('click', () => {
+    $('refreshBtn').textContent = '刷新中';
+    setTimeout(() => { $('refreshBtn').textContent = '刷新'; renderKpi(); renderCards(); renderChart(); }, 300);
+  });
+
+  renderKpi(); renderCards(); renderChart(); renderPool(); renderRadar();
+})();
+</script>
+</body>
+</html>

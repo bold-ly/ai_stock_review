@@ -220,7 +220,7 @@ async def get_potential_news(
 @router.get("/intel/limit-stocks", response_model=BaseResponse, dependencies=[Depends(require_vip(1))])
 async def get_news_limit_stocks(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
-    group_limit: int = Query(8, description="返回分组数量", ge=1, le=20),
+    group_limit: int = Query(8, description="返回分组数量", ge=1, le=500),
     stock_limit: int = Query(50, description="参与聚合的涨停股票数量", ge=1, le=100),
     refresh: bool = Query(False, description="是否强制重新获取完整涨停池数据"),
 ):

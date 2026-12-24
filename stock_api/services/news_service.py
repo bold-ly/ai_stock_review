@@ -1054,10 +1054,10 @@ class NewsService:
             target_date = datetime.now().date()
         logger.info(f"开始后台聚合封板资金数据 (日期: {target_date})")
         
-        # 强制刷新计算
+        # 强制刷新计算（缓存全量题材组，读取时按调用方 group_limit 切片）
         result = await self.get_news_limit_stocks(
             trade_date=str(target_date),
-            group_limit=15, 
+            group_limit=1000,
             stock_limit=150,
             refresh=True
         )
@@ -1371,7 +1371,7 @@ class NewsService:
             "sectorCount": sector_count,
             "mainNetTotal": main_net_total,
             "mainNetScope": "limit_stocks_dedup",
-            "groups": groups,
+            "groups": groups[:group_limit],
         }
 
     async def _get_sentiment_trend(self, days: int = 7, end_date: date = None) -> List[Dict[str, Any]]:

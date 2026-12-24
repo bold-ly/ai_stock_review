@@ -87,3 +87,42 @@ async def test_new_dedup_limit_stocks_cache_uses_saved_main_net(monkeypatch):
     res = await service.get_news_limit_stocks(trade_date="2026-12-18", group_limit=5, stock_limit=100, refresh=False)
     assert res["mainNetTotal"] == 76.13
     assert res["mainNetScope"] == "limit_stocks_dedup"
+
+
+def test_limit_stocks_route_accepts_large_group_limit():
+    from api.routes.news import get_news_limit_stocks
+    import inspect
+
+    sig = inspect.signature(get_news_limit_stocks)
+    param = sig.parameters["group_limit"]
+    # 验证路由允许全量题材拉取（例如 group_limit=500），不截断为 20
+    le_values = [getattr(m, "le", None) for m in getattr(param.default, "metadata", [])]
+    assert 500 in le_values
+
+
+@pytest.mark.asyncio
+async def test_save_news_limit_stocks_cache_persists_full_groups(monkeypatch):
+    from datetime import date
+    service = NewsService()
+    fake_db = AsyncMock()
+    fake_db.save_news_limit_stocks_cache = AsyncMock(return_value=True)
+    monkeypatch.setattr("services.news_service.get_async_db", lambda: fake_db)
+
+    captured_calls = []
+
+    async def fake_get_news_limit_stocks(**kwargs):
+        captured_calls.append(kwargs)
+        return {
+            "totalCount": 50,
+            "sectorCount": 1000,
+            "mainNetTotal": 50.0,
+            "mainNetScope": "limit_stocks_dedup",
+            "groups": [{"id": f"2026-12-24-t{i}", "name": f"t{i}", "stocks": []} for i in range(40)],
+        }
+
+    monkeypatch.setattr(service, "get_news_limit_stocks", fake_get_news_limit_stocks)
+    ok = await service.save_news_limit_stocks_cache(target_date=date(2026, 12, 24))
+    assert ok is True
+    assert captured_calls[0]["group_limit"] >= 500
+    saved_payload = fake_db.save_news_limit_stocks_cache.call_args[0][1]
+    assert len(saved_payload["groups"]) == 40

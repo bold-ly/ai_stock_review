@@ -310,13 +310,11 @@ onUnmounted(() => {
 }
 
 .main-grid-panel .grid-cell :deep(.chart-container) {
-  flex: 1;
-  min-height: 260px;
+  flex: none;
+  height: 256px;
   min-width: 0;
-  height: auto !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  overflow: hidden;
 }
 
 .dashboard-grid-panel .grid-cell :deep(.ai-analysis-box),

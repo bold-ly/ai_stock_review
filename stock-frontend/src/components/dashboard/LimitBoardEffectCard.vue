@@ -886,11 +886,12 @@ html[data-theme="minimal"] .sec-chip {
 
 /* ================= 图表区域 ================= */
 .chart-box {
-  flex: 1;
-  min-height: 200px;
+  flex: none;
+  height: 256px;
   display: flex;
   flex-direction: column;
   margin-bottom: 12px;
+  overflow: hidden;
 }
 
 .chart-title-bar {
@@ -898,6 +899,7 @@ html[data-theme="minimal"] .sec-chip {
   justify-content: center;
   align-items: center;
   margin-bottom: 4px;
+  flex-shrink: 0;
 }
 
 .chart-title {
@@ -910,7 +912,8 @@ html[data-theme="minimal"] .sec-chip {
 .echart-container {
   flex: 1;
   width: 100%;
-  min-height: 180px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* ================= AI 研判舱 ================= */

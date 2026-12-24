@@ -1134,10 +1134,10 @@ html.dark .index-tab-item.active {
 
 /* 图表区 */
 .chart-container {
-  flex: 1;
-  min-height: 270px;
+  flex: none;
+  height: 256px;
   width: 100%;
-  overflow: visible;
+  overflow: hidden;
   position: relative;
 }
 

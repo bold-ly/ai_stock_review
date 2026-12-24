@@ -4,6 +4,7 @@
     width="min(90vw, 920px)"
     align-center
     destroy-on-close
+    append-to-body
     :show-close="false"
     class="sector-stock-dialog"
     @close="handleClose"
@@ -80,7 +81,7 @@
                     <span class="stock-code-text">{{ row.code }}</span>
                     <span v-if="row.role === 'leader'" class="role-tag leader-tag">领涨</span>
                     <span v-else-if="row.role === 'laggard'" class="role-tag laggard-tag">领跌</span>
-                    <span v-else class="role-tag flat-tag">平盘</span>
+                    <span v-else class="role-tag flat-tag">成分股</span>
                   </div>
                   <div v-if="row.desc && row.desc !== '--'" class="desc-line">{{ row.desc }}</div>
                 </a>
@@ -130,7 +131,7 @@
 import { ref, computed, watch, inject } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close, Sort } from '@element-plus/icons-vue'
-import { getBoardStocks } from '@/api/hotSectors'
+import { getBoardStocks, getSectorsRealtime } from '@/api/hotSectors'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
@@ -156,7 +157,7 @@ const dialogVisible = computed({
 })
 
 const currentPage = ref(1)
-const pageSize = ref(30)
+const pageSize = ref(20)
 const loading = ref(false)
 const stockList = ref([])
 const sortKey = ref('changePct')
@@ -167,9 +168,6 @@ function normalizeStockList(items) {
 
   return items.map((item) => {
     const changePct = Number(item.changePct) || 0
-    let role = 'flat'
-    if (changePct > 0) role = 'leader'
-    else if (changePct < 0) role = 'laggard'
 
     const circulatingMarketCap = item.circulatingMarketCap
       ? Number(item.circulatingMarketCap) / 1e8
@@ -182,7 +180,6 @@ function normalizeStockList(items) {
       name: item.name || '',
       code: item.code || '',
       desc: [item.industry, item.region].filter(Boolean).join(' | ') || '--',
-      role,
       latestPrice: Number(item.latestPrice) || 0,
       changePct,
       turnoverRate: Number(item.turnoverRate) || 0,
@@ -204,19 +201,16 @@ watch(
       loading.value = true
       stockList.value = []
 
-      let code = props.sectorCode
-      // 兜底：如果外部仅传了板块名称未传代码，自动根据板块名解析
+      let code = String(props.sectorCode || '').trim()
+      // 兜底：外部仅传板块名称时，从实时板块行情按名称解析代码
       if (!code && props.sectorName) {
         try {
-          const sRes = await request.get('/api/v1/hot-sectors/realtime', { params: { page_size: 500 } })
-          if (sRes && sRes.success && sRes.data?.items) {
-            const match = sRes.data.items.find(
-              (item) => item.name === props.sectorName || item.sectorName === props.sectorName
-            )
-            if (match) {
-              code = match.code || match.sectorCode || ''
-            }
-          }
+          const sRes = await getSectorsRealtime({ page_size: 500 })
+          const items = sRes?.success && Array.isArray(sRes.data?.items) ? sRes.data.items : []
+          const match = items.find(
+            (item) => item.sectorName === props.sectorName || item.name === props.sectorName
+          )
+          code = String(match?.sectorCode || match?.conceptCode || match?.code || '').trim()
         } catch (e) {
           console.warn('根据板块名称解析板块代码失败', e)
         }
@@ -227,6 +221,9 @@ watch(
           const res = await getBoardStocks(code)
           if (res && res.success && res.data) {
             stockList.value = normalizeStockList(res.data.items || [])
+            if (!stockList.value.length) {
+              ElMessage.warning('该板块暂无成分股数据')
+            }
           } else {
             ElMessage.warning('暂无成分股数据')
             stockList.value = []
@@ -240,7 +237,7 @@ watch(
         }
       } else {
         loading.value = false
-        ElMessage.warning('未找到该板块对应的成分股数据')
+        ElMessage.warning('未找到该板块代码，无法获取成分股')
       }
     }
   },
@@ -257,19 +254,24 @@ const sortHint = computed(() => {
 })
 
 const totalCount = computed(() => stockList.value.length)
-const leaderCount = computed(() => stockList.value.filter(s => s.role === 'leader').length)
-const laggardCount = computed(() => stockList.value.filter(s => s.role === 'laggard').length)
 
 const sortedStockList = computed(() => {
   const key = sortKey.value
-  const list = [...stockList.value]
+  const list = stockList.value.map(item => ({ ...item, role: 'flat' }))
   list.sort((a, b) => {
     const va = Number(a[key]) || 0
     const vb = Number(b[key]) || 0
     return sortOrder.value === 'asc' ? va - vb : vb - va
   })
+  if (list.length > 1) {
+    list[0].role = 'leader'
+    list[list.length - 1].role = 'laggard'
+  }
   return list
 })
+
+const leaderCount = computed(() => sortedStockList.value.filter(s => s.role === 'leader').length)
+const laggardCount = computed(() => sortedStockList.value.filter(s => s.role === 'laggard').length)
 
 const pagedStockList = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value

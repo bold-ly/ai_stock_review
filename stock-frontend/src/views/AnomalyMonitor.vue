@@ -2,100 +2,107 @@
   <div class="anomaly-monitor anomaly-monitor-page">
     <header class="page-header">
       <div class="header-left-title">
-        <h1 class="page-title">严重偏离监控</h1>
-        <el-tag size="small" type="info" effect="plain">监管红线预警 · 监控池 · 10日雷达</el-tag>
+        <h1 class="page-title">严重异动监控</h1>
+        <span class="header-sub">监管红线预警 · 监控池 · 10日雷达</span>
       </div>
       <div class="header-right">
-        <span class="update-time">更新于: {{ updateTime || '--' }}</span>
+        <div class="meta-block">
+          <span class="update-time num">更新于 {{ updateTime || '--' }}</span>
+          <span v-if="radarDate" class="archive-flag num">
+            雷达榜数据日 {{ radarDate }}{{ isRadarArchive ? ' · 非当日归档' : '' }}
+          </span>
+        </div>
         <el-button
           class="refresh-btn"
           :icon="Refresh"
-          circle
           :loading="loading"
           @click="refreshAll"
-        />
+        >
+          刷新
+        </el-button>
       </div>
     </header>
 
     <!-- 顶部态势 KPI 汇总 -->
     <section class="kpi-strip">
+      <div class="kpi-card kpi-primary">
+        <span class="kpi-label"><i class="kpi-dot" />已触发红线 / 临界</span>
+        <strong class="kpi-val num">
+          <span class="value-rise">{{ triggeredCount }}</span>
+          <span class="kpi-sep">/</span>
+          <span>{{ warningCount }}</span>
+        </strong>
+        <span class="kpi-sub">预警线：红线 80%（+80% / -40%）</span>
+      </div>
       <div class="kpi-card">
         <span class="kpi-label">监控预警标的</span>
-        <strong class="kpi-val">{{ cards.length }}</strong>
+        <strong class="kpi-val num">{{ cards.length }}</strong>
         <span class="kpi-sub">正偏离 {{ positiveCardCount }} · 负偏离 {{ negativeCardCount }}</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-label">已触发红线 / 临界</span>
-        <strong class="kpi-val">
-          <span class="value-rise">{{ triggeredCount }}</span>
-          <span class="kpi-sep">/</span>
-          <span class="value-blue">{{ warningCount }}</span>
-        </strong>
-        <span class="kpi-sub">10日偏离 +100% / -50% 红线</span>
-      </div>
-      <div class="kpi-card">
         <span class="kpi-label">重点监控池</span>
-        <strong class="kpi-val">{{ monitorPoolTotal }}</strong>
+        <strong class="kpi-val num">{{ monitorPoolTotal }}</strong>
         <span class="kpi-sub">当前处于监管监控期证券</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">10日雷达上榜</span>
-        <strong class="kpi-val">{{ radarRankList.length }}</strong>
+        <strong class="kpi-val num">{{ radarRankList.length }}</strong>
         <span class="kpi-sub">最高 {{ maxRadarCount }} 次异动</span>
       </div>
     </section>
 
-    <section class="data-panel">
-      <div class="cards-section">
-        <div class="section-header">
-          <div class="section-title-row">
-            <h2 class="section-title">监控概览</h2>
-            <span class="section-count">显示 {{ visibleCards.length }} / {{ filteredCards.length }} 只</span>
-          </div>
-
-          <div class="section-toolbar">
-            <div class="filter-pills">
-              <button
-                v-for="tab in CARD_FILTERS"
-                :key="tab.key"
-                type="button"
-                class="filter-pill"
-                :class="{ active: cardFilter === tab.key }"
-                @click="cardFilter = tab.key"
-              >
-                {{ tab.label }}
-              </button>
-            </div>
-            <el-input
-              v-model="cardKeyword"
-              size="small"
-              clearable
-              placeholder="搜索代码 / 名称"
-              style="width: 170px"
-            />
-            <el-select v-model="cardSort" size="small" style="width: 140px">
-              <el-option label="按偏离度排序" value="deviation" />
-              <el-option label="按今日涨跌排序" value="today" />
-            </el-select>
-          </div>
+    <section class="overview-panel">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2 class="section-title">监控概览</h2>
+          <span class="section-count num">显示 {{ visibleCards.length }} / {{ filteredCards.length }} 只</span>
         </div>
 
+        <div class="section-toolbar">
+          <div class="segmented" role="group" aria-label="状态筛选">
+            <button
+              v-for="tab in STATUS_FILTERS"
+              :key="tab.key"
+              type="button"
+              :class="{ active: cardFilter === tab.key }"
+              @click="cardFilter = tab.key"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+          <el-select v-model="devFilter" size="small" style="width: 124px" aria-label="偏离方向">
+            <el-option label="正向 / 负向" value="all" />
+            <el-option label="正向偏离" value="positive" />
+            <el-option label="负向偏离" value="negative" />
+          </el-select>
+          <el-select v-model="cardSort" size="small" style="width: 132px" aria-label="排序方式">
+            <el-option label="按偏离度" value="deviation" />
+            <el-option label="按今日涨跌" value="today" />
+            <el-option label="按距红线" value="redline" />
+          </el-select>
+          <el-input
+            v-model="cardKeyword"
+            size="small"
+            clearable
+            placeholder="搜索代码 / 名称"
+            style="width: 168px"
+          />
+        </div>
+      </div>
+
+      <div class="cards-body">
         <div v-if="loading && cards.length === 0" class="cards-grid">
           <div v-for="i in 8" :key="i" class="card-skeleton">
             <el-skeleton animated>
               <template #template>
-                <div style="padding: 14px;">
-                  <div style="display: flex; justify-content: space-between; margin-bottom: 12px;">
+                <div style="padding: 24px;">
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 16px;">
                     <el-skeleton-item variant="text" style="width: 40%;" />
-                    <el-skeleton-item variant="text" style="width: 15%;" />
+                    <el-skeleton-item variant="text" style="width: 16%;" />
                   </div>
-                  <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px;">
-                    <div v-for="j in 4" :key="j" style="text-align: center;">
-                      <el-skeleton-item variant="text" style="width: 60%; margin: 0 auto 4px;" />
-                      <el-skeleton-item variant="text" style="width: 80%; margin: 0 auto;" />
-                    </div>
-                  </div>
-                  <el-skeleton-item variant="text" style="width: 50%;" />
+                  <el-skeleton-item variant="text" style="width: 60%; margin-bottom: 16px;" />
+                  <el-skeleton-item variant="text" style="width: 100%; margin-bottom: 16px;" />
+                  <el-skeleton-item variant="text" style="width: 80%;" />
                 </div>
               </template>
             </el-skeleton>
@@ -122,36 +129,59 @@
           <el-empty description="暂无符合条件的监控数据" />
         </div>
       </div>
+    </section>
 
-      <!-- 10日偏离度与异动频次分布图 -->
-      <div v-if="radarRankList.length > 0" class="radar-chart-section">
-        <div class="chart-header">
-          <h3 class="chart-title">
-            <span class="title-bar" />
-            10日最大偏离度与异动频次分布（Top 10，点击柱条查看个股详情）
-          </h3>
+    <!-- 异动频次与偏离分布（Top 10） -->
+    <section v-if="topRadar.length > 0" class="radar-chart-section">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2 class="section-title">异动频次与偏离分布</h2>
+          <span class="section-count num">Top {{ topRadar.length }} · 数据日 {{ radarDate || '--' }} · 点击行查看个股详情</span>
         </div>
-        <div ref="radarChartRef" class="radar-chart-canvas" />
+        <div class="chart-legend">
+          <span><i class="legend-swatch value-rise" />正向偏离</span>
+          <span><i class="legend-swatch value-fall" />负向偏离</span>
+        </div>
       </div>
+      <div class="chart-body">
+        <div
+          v-for="(item, idx) in topRadar"
+          :key="item.code"
+          class="chart-row"
+          tabindex="0"
+          @click="handleRadarRowClick(item)"
+          @keydown.enter="handleRadarRowClick(item)"
+        >
+          <span class="chart-rank num">{{ idx + 1 }}</span>
+          <span class="chart-name" :title="`${item.name} ${item.code}`">
+            {{ item.name }}<small class="num">{{ item.code }}</small>
+          </span>
+          <span class="bar-area">
+            <span class="bar-zero" />
+            <span class="bar" :class="barTone(item.maxDeviation)" :style="barStyle(item.maxDeviation)" />
+          </span>
+          <span class="chart-num num">偏离 <b :class="barTone(item.maxDeviation)">{{ formatPercent(item.maxDeviation) }}</b></span>
+          <span class="chart-num num">异动 {{ item.abnormalCount ?? '--' }} 次</span>
+        </div>
+      </div>
+    </section>
 
-      <div class="tables-grid">
-        <div class="table-col">
-          <MonitorPoolTable
-            :list="monitorPoolList"
-            :total="monitorPoolTotal"
-          />
-        </div>
-        <div class="table-col">
-          <AbnormalRadarTable :list="radarRankList" />
-        </div>
+    <section class="tables-grid">
+      <div class="panel table-card">
+        <MonitorPoolTable
+          :list="monitorPoolList"
+          :total="monitorPoolTotal"
+        />
+      </div>
+      <div class="panel table-card">
+        <AbnormalRadarTable :list="radarRankList" />
       </div>
     </section>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, inject, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import * as echarts from 'echarts'
+import { ref, computed, inject, onMounted } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -163,12 +193,10 @@ import { normalizeStockCode } from '@/utils/stockUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
-const CARD_FILTERS = [
+const STATUS_FILTERS = [
   { key: 'all', label: '全部' },
   { key: 'triggered', label: '已触发' },
   { key: 'warning', label: '临界' },
-  { key: 'positive', label: '正向偏离' },
-  { key: 'negative', label: '负向偏离' },
 ]
 
 const loading = ref(false)
@@ -179,29 +207,47 @@ const monitorPoolTotal = ref(0)
 const radarRankList = ref([])
 
 const cardFilter = ref('all')
+const devFilter = ref('all')
 const cardKeyword = ref('')
 const cardSort = ref('deviation')
 const showAllCards = ref(false)
 
-const radarChartRef = ref(null)
-let radarChart = null
-let themeObserver = null
-
 const positiveCardCount = computed(() => cards.value.filter((c) => (c.rangeDeviation ?? 0) >= 0).length)
 const negativeCardCount = computed(() => cards.value.filter((c) => (c.rangeDeviation ?? 0) < 0).length)
 const triggeredCount = computed(() => cards.value.filter((c) => c.status === '已触发').length)
-const warningCount = computed(() => cards.value.filter((c) => c.status !== '已触发').length)
+const warningCount = computed(() => cards.value.length - triggeredCount.value)
 const maxRadarCount = computed(() =>
   radarRankList.value.reduce((max, item) => Math.max(max, Number(item.abnormalCount) || 0), 0)
 )
 
+const radarDate = computed(() => {
+  const raw = radarRankList.value[0]?.tradeDate
+  if (!raw) return ''
+  const s = String(raw)
+  return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : s
+})
+
+const isRadarArchive = computed(() => {
+  const raw = radarRankList.value[0]?.tradeDate
+  if (!raw) return false
+  const d = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  const today = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`
+  return String(raw) !== today
+})
+
+const topRadar = computed(() => radarRankList.value.slice(0, 10))
+const maxAbsDeviation = computed(() =>
+  Math.max(1, ...topRadar.value.map((item) => Math.abs(Number(item.maxDeviation) || 0)))
+)
+
 const filteredCards = computed(() => {
   const kw = cardKeyword.value.trim().toLowerCase()
-  let list = cards.value.filter((c) => {
+  const list = cards.value.filter((c) => {
     if (cardFilter.value === 'triggered' && c.status !== '已触发') return false
     if (cardFilter.value === 'warning' && c.status === '已触发') return false
-    if (cardFilter.value === 'positive' && (c.rangeDeviation ?? 0) < 0) return false
-    if (cardFilter.value === 'negative' && (c.rangeDeviation ?? 0) >= 0) return false
+    if (devFilter.value === 'positive' && (c.rangeDeviation ?? 0) < 0) return false
+    if (devFilter.value === 'negative' && (c.rangeDeviation ?? 0) >= 0) return false
     if (kw) {
       return (
         String(c.code || '').toLowerCase().includes(kw) ||
@@ -211,13 +257,15 @@ const filteredCards = computed(() => {
     return true
   })
 
-  list = [...list].sort((a, b) => {
+  return [...list].sort((a, b) => {
     if (cardSort.value === 'today') {
       return Math.abs(Number(b.todayChange) || 0) - Math.abs(Number(a.todayChange) || 0)
     }
+    if (cardSort.value === 'redline') {
+      return (Number(a.distanceToRedline) || 0) - (Number(b.distanceToRedline) || 0)
+    }
     return Math.abs(Number(b.rangeDeviation) || 0) - Math.abs(Number(a.rangeDeviation) || 0)
   })
-  return list
 })
 
 const visibleCards = computed(() =>
@@ -232,6 +280,23 @@ function formatNow() {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+function formatPercent(val) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return '--'
+  const fixed = val.toFixed(2)
+  return val > 0 ? `+${fixed}%` : `${fixed}%`
+}
+
+function barTone(val) {
+  return (Number(val) || 0) >= 0 ? 'value-rise' : 'value-fall'
+}
+
+function barStyle(val) {
+  const width = Math.min(46, (Math.abs(Number(val) || 0) / maxAbsDeviation.value) * 46)
+  return (Number(val) || 0) >= 0
+    ? { left: '50%', width: `${width.toFixed(1)}%` }
+    : { right: '50%', width: `${width.toFixed(1)}%` }
 }
 
 async function loadApiData() {
@@ -252,116 +317,29 @@ async function loadApiData() {
   if (radarRes.success) {
     radarRankList.value = radarRes.data.list || []
   }
-  await nextTick()
-  renderRadarChart()
+  return [Boolean(cardsRes.success), Boolean(poolRes.success), Boolean(radarRes.success)]
 }
-
-function renderRadarChart() {
-  if (!radarChartRef.value || radarRankList.value.length === 0) return
-  if (!radarChart) {
-    radarChart = echarts.init(radarChartRef.value)
-    radarChart.on('click', (params) => {
-      const item = topRadar.value[params.dataIndex]
-      const code = normalizeStockCode(item?.code)
-      if (code && typeof openStockDiagnosis === 'function') {
-        openStockDiagnosis(code, item.name)
-      }
-    })
-  }
-  const top10 = radarRankList.value.slice(0, 10)
-  const cs = getComputedStyle(document.documentElement)
-  const isDark = document.documentElement.classList.contains('dark')
-  const textSub = cs.getPropertyValue('--dash-text-sub').trim() || (isDark ? '#94a3b8' : '#4a5568')
-  const textMain = cs.getPropertyValue('--dash-text-label').trim() || (isDark ? '#f1f5f9' : '#303133')
-  const gridLine = cs.getPropertyValue('--dash-grid-border').trim() || (isDark ? 'rgba(56,189,248,0.16)' : '#e4e7ed')
-  const tooltipBg = isDark ? 'rgba(13, 19, 36, 0.94)' : 'rgba(255, 255, 255, 0.96)'
-
-  radarChart.setOption({
-    animationDuration: 300,
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      backgroundColor: tooltipBg,
-      borderColor: gridLine,
-      textStyle: { color: textMain, fontSize: 12 },
-    },
-    legend: {
-      top: 0,
-      left: 'center',
-      itemWidth: 16,
-      itemHeight: 10,
-      itemGap: 24,
-      textStyle: { color: textSub, fontSize: 11.5 },
-    },
-    grid: { left: 48, right: 48, top: 44, bottom: 28 },
-    xAxis: {
-      type: 'category',
-      data: top10.map((i) => i.name),
-      axisLine: { lineStyle: { color: gridLine } },
-      axisLabel: { color: textSub, fontSize: 11, interval: 0 },
-    },
-    yAxis: [
-      {
-        type: 'value',
-        name: '10日最大偏离(%)',
-        nameTextStyle: { color: textSub, fontSize: 11 },
-        axisLabel: { color: textSub, fontSize: 11 },
-        splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
-      },
-      {
-        type: 'value',
-        name: '异动次数',
-        minInterval: 1,
-        nameTextStyle: { color: textSub, fontSize: 11 },
-        axisLabel: { color: textSub, fontSize: 11 },
-        splitLine: { show: false },
-      },
-    ],
-    series: [
-      {
-        name: '10日最大偏离(%)',
-        type: 'bar',
-        barMaxWidth: 26,
-        itemStyle: { color: '#f56c6c' },
-        data: top10.map((i) => ({
-          value: Number(i.maxDeviation) || 0,
-          itemStyle: {
-            color: (Number(i.maxDeviation) || 0) >= 0 ? '#f56c6c' : '#67c23a',
-            borderRadius: (Number(i.maxDeviation) || 0) >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4],
-          },
-        })),
-      },
-      {
-        name: '异动次数',
-        type: 'line',
-        yAxisIndex: 1,
-        smooth: 0.2,
-        symbolSize: 7,
-        lineStyle: { width: 2, color: '#3b82f6' },
-        itemStyle: { color: '#3b82f6' },
-        data: top10.map((i) => Number(i.abnormalCount) || 0),
-      },
-    ],
-  }, true)
-}
-
-const topRadar = computed(() => radarRankList.value.slice(0, 10))
 
 async function loadAllData(silent = false) {
   if (!silent) loading.value = true
   try {
-    await loadApiData()
+    const results = await loadApiData()
+    return results.every(Boolean)
   } catch (err) {
     console.error('加载严重异动监控数据失败:', err)
-    if (!silent) ElMessage.warning('部分数据加载失败')
+    return false
   } finally {
     if (!silent) loading.value = false
   }
 }
 
 async function refreshAll() {
-  await loadAllData()
-  ElMessage.success('数据已刷新')
+  const allOk = await loadAllData()
+  if (allOk) {
+    ElMessage.success('数据已刷新')
+  } else {
+    ElMessage.warning('部分数据加载失败，已保留上次成功结果')
+  }
 }
 
 function handleCardClick(card) {
@@ -371,25 +349,15 @@ function handleCardClick(card) {
   }
 }
 
-function handleResize() {
-  radarChart?.resize()
+function handleRadarRowClick(item) {
+  const code = normalizeStockCode(item?.code)
+  if (code && typeof openStockDiagnosis === 'function') {
+    openStockDiagnosis(code, item.name)
+  }
 }
 
 onMounted(() => {
   loadAllData()
-  window.addEventListener('resize', handleResize)
-  themeObserver = new MutationObserver(() => renderRadarChart())
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme', 'class'],
-  })
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleResize)
-  themeObserver?.disconnect()
-  radarChart?.dispose()
-  radarChart = null
 })
 </script>
 
@@ -401,9 +369,10 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px;
+  gap: 16px;
+  padding: 24px;
   background-color: var(--page-bg-color);
+  font-family: var(--font-family-sans);
 }
 
 .page-header {
@@ -411,9 +380,9 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 18px;
-  border: 2px solid var(--dash-grid-border-accent);
+  gap: 16px;
+  padding: 16px 24px;
+  border: 1px solid var(--dash-panel-border-color);
   border-radius: 8px;
   background: var(--card-bg-color);
   box-shadow: var(--dash-panel-shadow);
@@ -421,113 +390,153 @@ onBeforeUnmount(() => {
 
 .header-left-title {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .page-title {
-  font-size: var(--dash-card-title);
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--text-color-primary);
   margin: 0;
 }
 
-.update-time {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  font-weight: 600;
-}
-
-.refresh-btn {
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--dash-grid-border);
-  background: var(--dash-box-bg);
-  color: var(--dash-link);
+.header-sub {
+  font-size: 12px;
+  color: var(--dash-text-sub);
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
+}
+
+.meta-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.update-time {
+  font-size: 12px;
+  color: var(--dash-text-sub);
+}
+
+.archive-flag {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 0 8px;
+  border-radius: 2px;
+  border: 1px solid var(--anomaly-warn);
+  color: var(--anomaly-warn);
+  background: var(--anomaly-warn-bg);
+}
+
+.refresh-btn {
+  height: 32px;
+  padding: 0 16px;
 }
 
 .kpi-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
 }
 
 .kpi-card {
-  padding: 12px 16px;
+  padding: 16px 24px;
   border-radius: 8px;
   border: 1px solid var(--dash-panel-border-color);
   background: var(--card-bg-color);
+  box-shadow: var(--dash-panel-shadow);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
+}
+
+.kpi-primary {
+  border-left: 3px solid var(--color-rise);
 }
 
 .kpi-label {
   font-size: 12px;
   color: var(--dash-text-sub);
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kpi-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--color-rise);
 }
 
 .kpi-val {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--dash-number);
-  font-variant-numeric: tabular-nums;
+}
+
+.kpi-primary .kpi-val {
+  font-size: 24px;
+  line-height: 1.3;
 }
 
 .kpi-sep {
   margin: 0 4px;
   color: var(--dash-text-sub);
+  font-weight: 400;
 }
 
 .kpi-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
-.value-rise { color: #f56c6c; }
-.value-blue { color: var(--dash-link); }
+.value-rise { color: var(--color-rise); }
+.value-fall { color: var(--color-fall); }
 
-.data-panel {
+.overview-panel,
+.radar-chart-section,
+.table-card {
   min-width: 0;
-  border: 2px solid var(--dash-grid-border-accent);
+  border: 1px solid var(--dash-panel-border-color);
   border-radius: 8px;
   overflow: hidden;
   background: var(--card-bg-color);
   box-shadow: var(--dash-panel-shadow);
 }
 
-.cards-section {
-  padding: 16px 18px 18px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.section-header {
+.section-head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-panel-border-color);
 }
 
-.section-title-row {
+.section-title-group {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
+  min-width: 0;
 }
 
 .section-title {
   margin: 0;
-  font-size: calc(var(--dash-card-title) + 4px);
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--text-color-primary);
 }
 
@@ -543,96 +552,157 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 
-.filter-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--dash-panel-border-color);
+  border-radius: 6px;
+  overflow: hidden;
+
+  button {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    border-right: 1px solid var(--dash-panel-border-color);
+    background: var(--card-bg-color);
+    color: var(--dash-text-sub);
+    font-size: 12px;
+
+    &:last-child { border-right: none; }
+    &:hover { background: var(--dash-box-hover); }
+    &.active {
+      color: var(--dash-link);
+      background: var(--dash-tab-bg);
+      font-weight: 600;
+    }
+  }
 }
 
-.filter-pill {
-  border: 1px solid var(--dash-grid-border);
-  background: var(--dash-tab-bg);
-  color: var(--dash-text-label);
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-
-  &.active {
-    background: var(--dash-link);
-    border-color: var(--dash-link);
-    color: #fff;
-    font-weight: 600;
-  }
+.cards-body {
+  padding: 24px;
 }
 
 .cards-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.expand-bar {
-  margin-top: 12px;
-  text-align: center;
+  gap: 16px;
 }
 
 .card-skeleton {
   min-width: 0;
-  background: var(--dash-box-bg);
-  border: 2px solid var(--dash-grid-border);
   border-radius: 8px;
+  border: 1px solid var(--dash-panel-border-color);
+  background: var(--card-bg-color);
+}
+
+.expand-bar {
+  margin-top: 16px;
+  text-align: center;
 }
 
 .empty-state {
-  padding: 24px 0 8px;
+  padding: 32px 0 16px;
 }
 
-.radar-chart-section {
-  padding: 14px 18px 10px;
-  border-bottom: 2px solid var(--dash-grid-border-accent);
-}
-
-.chart-header {
-  margin-bottom: 8px;
-}
-
-.chart-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-color-primary);
+.chart-legend {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--dash-text-sub);
 }
 
-.title-bar {
+.legend-swatch {
   display: inline-block;
-  width: 4px;
-  height: 18px;
-  background: var(--dash-link);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 4px;
+  background: var(--color-rise);
+
+  &.value-fall { background: var(--color-fall); }
+}
+
+.chart-body {
+  padding: 16px 24px;
+}
+
+.chart-row {
+  display: grid;
+  grid-template-columns: 24px 160px minmax(0, 1fr) 116px 96px;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--dash-grid-border);
+  cursor: pointer;
+
+  &:last-child { border-bottom: none; }
+  &:hover,
+  &:focus-visible {
+    background: var(--dash-row-hover);
+    outline: none;
+  }
+}
+
+.chart-rank {
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  text-align: center;
+}
+
+.chart-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dash-number);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  small {
+    margin-left: 8px;
+    font-weight: 400;
+    color: var(--dash-text-sub);
+  }
+}
+
+.bar-area {
+  position: relative;
+  height: 16px;
+  background: var(--anomaly-sub-bg);
   border-radius: 2px;
 }
 
-.radar-chart-canvas {
-  width: 100%;
-  height: 220px;
+.bar-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--dash-grid-border-accent);
+}
+
+.bar {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 2px;
+
+  &.value-rise { background: var(--color-rise); }
+  &.value-fall { background: var(--color-fall); }
+}
+
+.chart-num {
+  font-size: 12px;
+  color: var(--dash-text-label);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .tables-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
+  gap: 16px;
   align-items: stretch;
-}
-
-.table-col {
-  min-width: 0;
-}
-
-.table-col:first-child {
-  border-right: 1px dashed var(--dash-link);
 }
 
 @media (max-width: 1580px) {
@@ -643,37 +713,28 @@ onBeforeUnmount(() => {
   .tables-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .table-col:first-child {
-    border-right: none;
-    border-bottom: 1px dashed var(--dash-link);
-  }
 }
 
 @media (max-width: 1100px) {
-  .kpi-strip,
-  .cards-grid {
+  .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-row {
+    grid-template-columns: 24px 120px minmax(0, 1fr) 116px;
+
+    .chart-num:last-child { display: none; }
   }
 }
 
 @media (max-width: 768px) {
   .anomaly-monitor-page {
-    padding: 12px;
+    padding: 16px;
   }
 
   .kpi-strip,
   .cards-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tables-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .table-col:first-child {
-    border-right: none;
-    border-bottom: 1px dashed var(--dash-link);
   }
 }
 </style>

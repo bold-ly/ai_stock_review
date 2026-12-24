@@ -61,6 +61,7 @@ async def get_hot_sectors_analysis(
             data = []
             for item in raw:
                 data.append({
+                    "sectorCode": item.get("sectorCode", ""),
                     "sectorName": item.get("sectorName", ""),
                     "avgChange": float(item.get("changePct", 0)),
                     "limitUpCount": int(item.get("limitUpCount", 0)),

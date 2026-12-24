@@ -1,25 +1,25 @@
 <template>
-  <section class="intraday-flow-panel">
+  <section class="intraday-flow-panel" :class="{ 'is-empty': !hasData }">
     <!-- 面板顶部标题与操作栏 -->
     <div class="panel-header">
       <div class="header-left">
         <h2 class="panel-title">概念板块资金分时流向</h2>
         <span class="active-time-badge" v-if="hasData && currentTimeStr">
-          分时截面: <strong>{{ currentTimeStr }}</strong>
+          分时截面: <strong class="num">{{ currentTimeStr }}</strong>
         </span>
       </div>
-      
+
       <div class="panel-controls">
-        <el-button 
-          size="small" 
-          :type="isPlaying ? 'warning' : 'primary'" 
+        <el-button
+          size="small"
+          :type="isPlaying ? 'warning' : 'primary'"
           :icon="isPlaying ? 'VideoPause' : 'VideoPlay'"
           @click="togglePlay"
           :disabled="!hasData"
         >
           {{ isPlaying ? '暂停回放' : '动态播放' }}
         </el-button>
-        <span class="update-time" v-if="lastUpdateTime">最后更新: {{ lastUpdateTime }}</span>
+        <span class="update-time num" v-if="lastUpdateTime">最后更新: {{ lastUpdateTime }}</span>
         <el-button size="small" circle icon="Refresh" @click="fetchData" :loading="loading"></el-button>
       </div>
     </div>
@@ -39,25 +39,27 @@
     
     <div class="intraday-content" v-loading="loading && !hasData">
       <div v-if="!hasData && !loading" class="empty-state">
-        暂无当天的分时资金数据，请等待开盘 (09:30) 或确认服务已启动
+        暂无可用的分时资金数据，请等待开盘 (09:30) 或切换至有数据的基准日
       </div>
-      
+
       <div v-else class="flow-layout">
         <!-- 左侧多折线走势图 -->
         <div class="chart-container" ref="chartRef"></div>
-        
-        <!-- 右侧板块资金排行榜 (加宽 + 字体放大) -->
+
+        <!-- 右侧板块资金排行榜 -->
         <div class="table-container">
           <div class="table-title">
             <span>主力资金排序 (前 50 名)</span>
             <span class="table-tip">点击板块或走势线查看成分股</span>
           </div>
-          <el-table 
-            :data="currentRankingList" 
-            height="100%" 
+          <el-table
+            :data="currentRankingList"
+            height="100%"
             size="default"
             class="custom-table"
             :row-class-name="tableRowClassName"
+            @row-mouse-enter="handleTableRowEnter"
+            @row-mouse-leave="handleTableRowLeave"
             @row-click="(row) => openSectorDialog(row.sector_name, row.sector_code)"
           >
             <el-table-column prop="sector_name" label="板块名称" width="120" show-overflow-tooltip>
@@ -209,10 +211,29 @@ const valClass = (val) => {
   return ''
 }
 
-const tableRowClassName = ({ rowIndex }) => {
-  return rowIndex % 2 === 0 ? '' : 'stripe-row'
+const focusedSectorName = ref('')
+const tableRowClassName = ({ row }) => {
+  const cls = []
+  if (row && row.sector_name === focusedSectorName.value) cls.push('focused-row')
+  return cls.join(' ')
 }
 
+const handleTableRowEnter = (row) => {
+  focusedSectorName.value = row?.sector_name || ''
+  updateChartData()
+}
+
+const handleTableRowLeave = () => {
+  focusedSectorName.value = ''
+  updateChartData()
+}
+
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const cssVar = (name, fallback) => {
+  if (typeof window === 'undefined') return fallback
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return val || fallback
+}
 let hoveredSeriesName = null
 
 // 格式化滑块 Tooltip
@@ -234,34 +255,42 @@ const togglePlay = () => {
   }
 }
 
-const startPlay = () => {
-  if (!chartData.times.length) return
-  isPlaying.value = true
-  
-  if (currentTimeIndex.value >= chartData.times.length - 1) {
-    currentTimeIndex.value = 0
-  }
-  
-  if (playTimer) clearInterval(playTimer)
-  playTimer = setInterval(() => {
+let playRaf = null
+let playLastTs = 0
+const playStep = (ts) => {
+  if (!isPlaying.value) return
+  if (ts - playLastTs >= 180) {
+    playLastTs = ts
     if (currentTimeIndex.value < chartData.times.length - 1) {
       currentTimeIndex.value++
       updateChartData()
     } else {
       pausePlay()
+      return
     }
-  }, 180)
+  }
+  playRaf = requestAnimationFrame(playStep)
+}
+
+const startPlay = () => {
+  if (!chartData.times.length) return
+  isPlaying.value = true
+  if (currentTimeIndex.value >= chartData.times.length - 1) {
+    currentTimeIndex.value = 0
+  }
+  playLastTs = 0
+  cancelAnimationFrame(playRaf)
+  playRaf = requestAnimationFrame(playStep)
 }
 
 const pausePlay = () => {
   isPlaying.value = false
-  if (playTimer) {
-    clearInterval(playTimer)
-    playTimer = null
-  }
+  cancelAnimationFrame(playRaf)
+  playRaf = null
 }
 
 // 绑定 ECharts 事件监听（包括主题切换重新创建时）
+let tooltipDelegated = false
 const bindChartEvents = (instance) => {
   if (!instance) return
 
@@ -288,6 +317,15 @@ const bindChartEvents = (instance) => {
       openSectorDialog(hoveredSeriesName)
     }
   })
+
+  // 4. tooltip 事件委托，避免内联拼接板块名造成 DOM 注入
+  if (!tooltipDelegated) {
+    document.addEventListener('click', (e) => {
+      const row = e.target.closest('.tooltip-sector-row[data-sector]')
+      if (row) openSectorDialog(row.dataset.sector)
+    })
+    tooltipDelegated = true
+  }
 }
 
 // ECharts 初始化与更新
@@ -304,15 +342,15 @@ const initChart = () => {
 const renderFullChart = () => {
   if (!chartInstance || !chartData.times.length) return
 
-  const isDark = document.documentElement.classList.contains('dark') || document.documentElement.getAttribute('data-theme') !== 'minimal'
-  const textColor = isDark ? '#ffffff' : '#0f172a'
-  const sectorNameColor = isDark ? '#f1f5f9' : '#1e293b'
-  const subTextColor = isDark ? '#94a3b8' : '#64748b'
-  const tooltipBg = isDark ? 'rgba(10, 15, 30, 0.94)' : 'rgba(255, 255, 255, 0.96)'
-  const tooltipBorder = isDark ? 'rgba(0, 240, 255, 0.35)' : 'rgba(203, 213, 225, 0.9)'
-  const tooltipShadow = isDark ? '0 8px 32px rgba(0, 240, 255, 0.2)' : '0 4px 16px rgba(0, 0, 0, 0.1)'
-  const rowHoverBg = isDark ? 'rgba(0, 240, 255, 0.15)' : 'rgba(37, 99, 235, 0.08)'
-  const splitLineColor = isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(0, 0, 0, 0.06)'
+  const textColor = cssVar('--text-color-primary', '#e6edf3')
+  const subTextColor = cssVar('--dash-text-sub', cssVar('--text-color-secondary', '#8fa3bd'))
+  const linkColor = cssVar('--dash-link', cssVar('--el-color-primary', '#409eff'))
+  const riseColor = cssVar('--color-rise', '#f2556a')
+  const fallColor = cssVar('--color-fall', '#1eb980')
+  const tooltipBg = cssVar('--card-bg-color', '#0e1626')
+  const tooltipBorder = cssVar('--dash-panel-border-color', '#21314d')
+  const splitLineColor = cssVar('--dash-panel-border-color', 'rgba(143,163,189,0.12)')
+  const axisLineColor = cssVar('--dash-panel-border-color', '#21314d')
 
   const maxIndex = Math.min(currentTimeIndex.value, chartData.times.length - 1)
 
@@ -329,35 +367,33 @@ const renderFullChart = () => {
         color: textColor,
         fontSize: 12,
       },
-      extraCssText: `backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: ${tooltipShadow}; border-radius: 8px; z-index: 100;`,
+      extraCssText: `box-shadow: var(--dash-panel-shadow); border-radius: 6px; z-index: 100;`,
       formatter: (params) => {
         if (!params || !params.length) return ''
-        let html = `<div style="font-size: 13px; font-weight: 700; color: ${textColor}; margin-bottom: 4px;">时间: <span style="font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; font-weight: 800; color: ${isDark ? '#00f0ff' : '#2563eb'};">${params[0].axisValue}</span></div>`
-        
+        let html = `<div style="font-size: 13px; font-weight: 700; color: ${textColor}; margin-bottom: 4px;">时间: <span style="font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; font-weight: 800; color: ${linkColor};">${escHtml(params[0].axisValue)}</span></div>`
+
         let displayParams = params
         if (hoveredSeriesName) {
           displayParams = params.filter(p => p.seriesName === hoveredSeriesName)
         } else {
           displayParams = [...params].sort((a, b) => Math.abs(b.value || 0) - Math.abs(a.value || 0)).slice(0, 10)
-          html += `<div style="font-size: 11px; color: ${subTextColor}; margin-bottom: 8px;">(点击任意板块直接查看成分股)</div>`
+          html += `<div style="font-size: 11px; color: ${subTextColor}; margin-bottom: 8px;">按绝对净额取前 10 · 点击板块查看成分股</div>`
         }
-        
+
         displayParams.forEach(p => {
           if (p.value === undefined || p.value === null || p.value === '-') return
           const valNum = Number(p.value)
           const valStr = Math.abs(valNum).toFixed(2) + '亿'
-          const valColor = valNum > 0 ? (isDark ? '#ff4d4f' : '#dc2626') : (valNum < 0 ? (isDark ? '#00e599' : '#16a34a') : (isDark ? '#94a3b8' : '#64748b'))
+          const valColor = valNum > 0 ? riseColor : (valNum < 0 ? fallColor : subTextColor)
           const sign = valNum > 0 ? '+' : (valNum < 0 ? '-' : '')
           html += `
-            <div 
-              class="tooltip-sector-row" 
-              onclick="window.__openSectorFromFlow && window.__openSectorFromFlow('${p.seriesName}')" 
+            <div
+              class="tooltip-sector-row"
+              data-sector="${escHtml(p.seriesName)}"
               style="display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:4px; padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size:12px; transition: background 0.2s;"
-              onmouseover="this.style.background='${rowHoverBg}'"
-              onmouseout="this.style.background='transparent'"
             >
               <div style="display:flex; align-items:center; min-width: 0;">
-                ${p.marker} <span style="margin-left:6px; color:${sectorNameColor}; font-weight:600; white-space:nowrap;">${p.seriesName}</span>
+                ${p.marker} <span style="margin-left:6px; color:${textColor}; font-weight:600; white-space:nowrap;">${escHtml(p.seriesName)}</span>
               </div>
               <div style="color: ${valColor}; font-weight: 700; font-family: var(--font-family-sans); font-variant-numeric: tabular-nums; text-align: right; margin-left: 12px;">${sign}${valStr}</div>
             </div>
@@ -367,17 +403,17 @@ const renderFullChart = () => {
       }
     },
     grid: {
-      top: 30,
-      right: 120, // 容纳 endLabel
-      bottom: 25,
-      left: 60,
+      top: 20,
+      right: 132,
+      bottom: 26,
+      left: 56,
       containLabel: false
     },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: chartData.times,
-      axisLine: { lineStyle: { color: isDark ? 'rgba(0, 240, 255, 0.2)' : '#e2e8f0' } },
+      axisLine: { lineStyle: { color: axisLineColor } },
       axisTick: { show: false },
       axisLabel: {
         color: subTextColor,
@@ -415,61 +451,132 @@ const renderFullChart = () => {
         }
       }
     },
-    series: chartData.series.map(item => {
-      // 如果处于回放状态，截取前 maxIndex 长度的数据，其余填充 '-'
-      const slicedData = item.data.map((val, idx) => idx <= maxIndex ? val : '-')
-      return {
-        name: item.name,
-        type: 'line',
-        triggerLineEvent: true, // 开启曲线点击事件
-        cursor: 'pointer',
-        data: slicedData,
-        smooth: true,
-        symbol: 'none',
-        endLabel: {
-          show: true,
-          formatter: (p) => {
-            const val = p.value
-            if (val === undefined || val === null || val === '-') return ''
-            const num = Number(val)
-            return `${p.seriesName} ${num > 0 ? '+' : ''}${num.toFixed(1)}`
-          },
-          fontSize: 11,
-          distance: 8,
-          color: subTextColor
-        },
+    series: computeSeriesStyles(maxIndex).map(item => ({
+      name: item.name,
+      type: 'line',
+      triggerLineEvent: true,
+      cursor: 'pointer',
+      data: item.data,
+      smooth: true,
+      symbol: 'none',
+      endLabel: { show: false },
+      lineStyle: {
+        color: item.color,
+        width: item.width,
+        opacity: item.opacity
+      },
+      emphasis: {
+        focus: 'series',
+        blurScope: 'coordinateSystem',
         lineStyle: {
-          width: 1.8,
-          opacity: 0.85
-        },
-        emphasis: {
-          focus: 'series',
-          blurScope: 'coordinateSystem',
-          lineStyle: {
-            width: 3.6,
-            opacity: 1
-          }
+          width: 3.2,
+          opacity: 1
         }
       }
-    })
+    }))
   }
-  
+
   chartInstance.setOption(option, true)
+  renderEndLabels(maxIndex)
+}
+
+// 按当前截面净额语义着色与分层：正红负绿，TOP5 加粗，其余低透明度
+const computeSeriesStyles = (maxIndex) => {
+  const riseColor = cssVar('--color-rise', '#f2556a')
+  const fallColor = cssVar('--color-fall', '#1eb980')
+  const snap = chartData.series.map(s => {
+    const raw = s.data && s.data[maxIndex]
+    const val = typeof raw === 'number' && isFinite(raw) ? raw : null
+    return { name: s.name, val }
+  })
+  const sorted = snap.filter(s => s.val !== null).sort((a, b) => b.val - a.val)
+  const topSet = new Set(sorted.slice(0, 5).map(s => s.name))
+  const bottomSet = new Set(sorted.slice(-3).map(s => s.name))
+  const focusName = focusedSectorName.value || hoveredSeriesName
+
+  return chartData.series.map(s => {
+    const snapItem = snap.find(x => x.name === s.name)
+    const val = snapItem ? snapItem.val : null
+    const isTop = topSet.has(s.name)
+    const isBottom = bottomSet.has(s.name)
+    const priority = s.name === focusName ? 3 : (isTop ? 2 : (val !== null && val > 0 ? 1 : 0))
+    return {
+      name: s.name,
+      val,
+      priority,
+      color: (val !== null && val >= 0) ? riseColor : fallColor,
+      width: (s.name === focusName || isTop) ? 2.2 : 1.0,
+      opacity: focusName ? (s.name === focusName ? 1 : 0.12) : ((isTop || isBottom) ? 0.92 : 0.28),
+      data: s.data.map((v, idx) => idx <= maxIndex ? v : '-')
+    }
+  }).sort((a, b) => a.priority - b.priority || Math.abs(b.val || 0) - Math.abs(a.val || 0))
+}
+
+// 末端标签仅展示 Top 5 / Bottom 3，并做垂直避让，避免重叠
+const renderEndLabels = (maxIndex) => {
+  if (!chartInstance) return
+  const riseColor = cssVar('--color-rise', '#f2556a')
+  const fallColor = cssVar('--color-fall', '#1eb980')
+  const snap = chartData.series.map(s => {
+    const raw = s.data && s.data[maxIndex]
+    return { name: s.name, val: typeof raw === 'number' && isFinite(raw) ? raw : null }
+  }).filter(s => s.val !== null).sort((a, b) => b.val - a.val)
+  const labelRows = [...snap.slice(0, 5), ...snap.slice(-3)]
+    .map(row => ({ ...row, py: chartInstance.convertToPixel({ yAxisIndex: 0 }, row.val) }))
+    .filter(row => typeof row.py === 'number' && isFinite(row.py))
+    .sort((a, b) => a.py - b.py)
+
+  const height = chartInstance.getHeight() || 340
+  const x = chartInstance.convertToPixel({ xAxisIndex: 0 }, chartData.times.length - 1) + 10
+  let prevY = -999
+  const elements = labelRows.map(row => {
+    const y = Math.max(16, Math.min(height - 20, Math.max(row.py, prevY + 17)))
+    prevY = y
+    const color = row.val >= 0 ? riseColor : fallColor
+    const short = row.name.length > 7 ? `${row.name.slice(0, 7)}…` : row.name
+    const label = `${short} ${row.val > 0 ? '+' : ''}${row.val.toFixed(1)}`
+    return {
+      type: 'group',
+      children: [
+        { type: 'circle', shape: { cx: x, cy: row.py, r: 2 }, style: { fill: color }, silent: true },
+        {
+          type: 'line',
+          shape: { x1: x, y1: row.py, x2: x + 4, y2: y },
+          style: { stroke: color, opacity: 0.45, lineWidth: 1 },
+          silent: true
+        },
+        {
+          type: 'text',
+          style: {
+            x: x + 7,
+            y: y - 6,
+            text: label,
+            fill: color,
+            font: `11px ${cssVar('--font-family-sans', 'Microsoft YaHei, PingFang SC, Arial, sans-serif')}`
+          },
+          cursor: 'pointer',
+          onclick: () => openSectorDialog(row.name)
+        }
+      ]
+    }
+  })
+  chartInstance.setOption({ graphic: { $action: 'replace', elements } })
 }
 
 const updateChartData = () => {
   if (!chartInstance || !chartData.series.length) return
 
   const maxIndex = Math.min(currentTimeIndex.value, chartData.times.length - 1)
-  
-  const seriesUpdate = chartData.series.map(item => ({
-    name: item.name,
-    data: item.data.map((val, idx) => idx <= maxIndex ? val : '-')
-  }))
+  const styles = computeSeriesStyles(maxIndex)
 
   chartInstance.setOption({
-    series: seriesUpdate
+    series: styles.map(item => ({
+      name: item.name,
+      data: item.data,
+      lineStyle: { color: item.color, width: item.width, opacity: item.opacity }
+    }))
   })
+  renderEndLabels(maxIndex)
 }
 
 let lastRenderedDate = null
@@ -585,15 +692,17 @@ onUnmounted(() => {
   box-shadow: var(--dash-panel-shadow, 0 1px 4px rgba(0, 21, 41, 0.06));
   display: flex;
   flex-direction: column;
-  height: clamp(520px, 62vh, 860px);
-  transition: all 0.3s;
+  height: clamp(480px, 58vh, 780px);
+  transition: height 0.2s;
+}
+
+.intraday-flow-panel.is-empty {
+  height: auto;
 }
 
 html.dark .intraday-flow-panel {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-color: rgba(56, 189, 248, 0.16);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  border-color: var(--dash-panel-border-color);
+  box-shadow: var(--dash-panel-shadow);
 }
 
 .panel-header {
@@ -678,12 +787,13 @@ html.dark .timeline-control-bar {
 }
 
 .empty-state {
-  height: 100%;
+  min-height: 72px;
+  padding: 16px 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-color-secondary, #909399);
-  font-size: 14px;
+  color: var(--dash-text-sub, var(--text-color-secondary, #909399));
+  font-size: 12px;
 }
 
 .flow-layout {
@@ -804,7 +914,15 @@ html.dark .leader-name {
 
 :deep(.el-table th.el-table__cell) {
   font-weight: 600;
-  font-size: 13px;
-  color: var(--text-color-secondary, #909399);
+  font-size: 12px;
+  color: var(--dash-text-sub, var(--text-color-secondary, #909399));
+}
+
+:deep(.focused-row.el-table__row) {
+  background-color: var(--dash-tab-bg, var(--dash-row-hover, rgba(64, 158, 255, 0.08))) !important;
+}
+
+:deep(.tooltip-sector-row:hover) {
+  background-color: var(--dash-row-hover, rgba(64, 158, 255, 0.08));
 }
 </style>

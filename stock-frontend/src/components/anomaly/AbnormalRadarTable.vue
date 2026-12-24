@@ -2,11 +2,8 @@
   <div class="table-module">
     <div class="panel-header">
       <div class="header-main">
-        <h3 class="panel-title">
-          <span class="title-bar"></span>
-          密集异动雷达 · 10日频率榜
-        </h3>
-        <span class="header-meta">共 {{ list.length }} 条上榜记录</span>
+        <h3 class="panel-title">密集异动雷达 · 10日频率榜</h3>
+        <span class="header-meta num">共 {{ list.length }} 条上榜记录</span>
       </div>
       <el-button
         v-if="hasMore"
@@ -22,45 +19,42 @@
     <div class="table-wrap">
       <el-table
         :data="previewList"
-        stripe
         class="radar-table"
         style="width: 100%"
       >
-        <el-table-column prop="rank" label="排名" min-width="56" align="center" sortable>
+        <el-table-column label="排名" min-width="64" align="center">
           <template #default="{ row }">
-            <span class="rank-badge" :class="`rank-${row.rank}`">{{ row.rank }}</span>
+            <span class="rank-badge num" :class="rankClass(row.rank)">{{ row.rank ?? '--' }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="code" label="股票代码" min-width="88" align="center">
+        <el-table-column label="股票代码" min-width="92">
           <template #default="{ row }">
-            <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
+            <a href="javascript:void(0)" class="col-code num" @click.prevent.stop="handleStockClick(row)">{{ row.code }}</a>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="股票名称" min-width="88" align="center" show-overflow-tooltip>
+        <el-table-column label="股票名称" min-width="96" show-overflow-tooltip>
           <template #default="{ row }">
-            <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
+            <a href="javascript:void(0)" class="col-name" @click.prevent.stop="handleStockClick(row)">{{ row.name }}</a>
           </template>
         </el-table-column>
-        <el-table-column prop="gain" label="涨幅" min-width="72" align="center" sortable>
+        <el-table-column label="涨幅" min-width="84" align="right">
           <template #default="{ row }">
-            <span class="col-gain" :class="row.gain > 0 ? 'value-rise' : 'value-fall'">
-              {{ formatGain(row.gain) }}
-            </span>
+            <span class="col-gain num" :class="changeClass(row.gain)">{{ formatPercent(row.gain) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="price" label="现价" min-width="72" align="center" sortable>
+        <el-table-column label="现价" min-width="80" align="right">
           <template #default="{ row }">
-            <span class="col-price">&yen;{{ row.price.toFixed(2) }}</span>
+            <span class="col-price num">{{ formatPrice(row.price) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="maxDeviation" label="10日最大偏离" min-width="110" align="center" sortable>
+        <el-table-column label="10日最大偏离" min-width="116" align="right">
           <template #default="{ row }">
-            <span class="col-deviation">{{ row.maxDeviation.toFixed(2) }}</span>
+            <span class="col-deviation num" :class="changeClass(row.maxDeviation)">{{ formatPercent(row.maxDeviation) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="abnormalCount" label="异动次数" min-width="88" align="center" sortable>
+        <el-table-column label="异动次数" min-width="92" align="center">
           <template #default="{ row }">
-            <el-tag class="abnormal-tag">{{ row.abnormalCount }}次异动</el-tag>
+            <span class="abnormal-tag num">{{ row.abnormalCount == null ? '--' : `${row.abnormalCount} 次` }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -72,8 +66,9 @@
       direction="rtl"
       size="760px"
       destroy-on-close
+      class="pool-drawer"
     >
-      <div style="margin-bottom: 12px">
+      <div class="drawer-toolbar">
         <el-input
           v-model="drawerKeyword"
           size="small"
@@ -82,51 +77,50 @@
           style="width: 240px"
         />
       </div>
-      <el-table
-        :data="filteredList"
-        stripe
-        class="radar-table"
-        style="width: 100%"
-        max-height="calc(100vh - 170px)"
-      >
-        <el-table-column prop="rank" label="排名" min-width="64" align="center" sortable>
-          <template #default="{ row }">
-            <span class="rank-badge" :class="`rank-${row.rank}`">{{ row.rank }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="code" label="股票代码" min-width="90" align="center">
-          <template #default="{ row }">
-            <a href="javascript:void(0)" class="col-code stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.code }}</a>
-          </template>
-        </el-table-column>
-        <el-table-column prop="name" label="股票名称" min-width="96" align="center" show-overflow-tooltip>
-          <template #default="{ row }">
-            <a href="javascript:void(0)" class="col-name stock-link" @click.prevent.stop="openStockDiagnosis?.(row.code, row.name)" style="cursor: pointer;">{{ row.name }}</a>
-          </template>
-        </el-table-column>
-        <el-table-column prop="gain" label="涨幅" min-width="80" align="center" sortable>
-          <template #default="{ row }">
-            <span class="col-gain" :class="row.gain > 0 ? 'value-rise' : 'value-fall'">
-              {{ formatGain(row.gain) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="price" label="现价" min-width="76" align="center" sortable>
-          <template #default="{ row }">
-            <span class="col-price">&yen;{{ row.price.toFixed(2) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="maxDeviation" label="10日最大偏离" min-width="115" align="center" sortable>
-          <template #default="{ row }">
-            <span class="col-deviation">{{ row.maxDeviation.toFixed(2) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="abnormalCount" label="异动次数" min-width="92" align="center" sortable>
-          <template #default="{ row }">
-            <el-tag class="abnormal-tag">{{ row.abnormalCount }}次异动</el-tag>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="drawer-table-wrap">
+        <el-table
+          :data="filteredList"
+          class="radar-table"
+          style="width: 100%"
+          max-height="calc(100vh - 170px)"
+        >
+          <el-table-column label="排名" min-width="64" align="center">
+            <template #default="{ row }">
+              <span class="rank-badge num" :class="rankClass(row.rank)">{{ row.rank ?? '--' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="股票代码" min-width="92">
+            <template #default="{ row }">
+              <a href="javascript:void(0)" class="col-code num" @click.prevent.stop="handleStockClick(row)">{{ row.code }}</a>
+            </template>
+          </el-table-column>
+          <el-table-column label="股票名称" min-width="96" show-overflow-tooltip>
+            <template #default="{ row }">
+              <a href="javascript:void(0)" class="col-name" @click.prevent.stop="handleStockClick(row)">{{ row.name }}</a>
+            </template>
+          </el-table-column>
+          <el-table-column label="涨幅" min-width="84" align="right">
+            <template #default="{ row }">
+              <span class="col-gain num" :class="changeClass(row.gain)">{{ formatPercent(row.gain) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="现价" min-width="80" align="right">
+            <template #default="{ row }">
+              <span class="col-price num">{{ formatPrice(row.price) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="10日最大偏离" min-width="116" align="right">
+            <template #default="{ row }">
+              <span class="col-deviation num" :class="changeClass(row.maxDeviation)">{{ formatPercent(row.maxDeviation) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="异动次数" min-width="92" align="center">
+            <template #default="{ row }">
+              <span class="abnormal-tag num">{{ row.abnormalCount == null ? '--' : `${row.abnormalCount} 次` }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </el-drawer>
   </div>
 </template>
@@ -163,14 +157,35 @@ const filteredList = computed(() => {
   )
 })
 
-function formatGain(val) {
-  if (val == null) return '--'
+function handleStockClick(row) {
+  const code = normalizeStockCode(row?.code)
+  if (code && typeof openStockDiagnosis === 'function') {
+    openStockDiagnosis(code, row.name)
+  }
+}
+
+function rankClass(rank) {
+  return Number(rank) <= 3 ? 'rank-top' : ''
+}
+
+function changeClass(val) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return ''
+  return val > 0 ? 'value-rise' : (val < 0 ? 'value-fall' : '')
+}
+
+function formatPercent(val) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return '--'
   const fixed = val.toFixed(2)
   return val > 0 ? `+${fixed}%` : `${fixed}%`
 }
+
+function formatPrice(val) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return '--'
+  return `¥${val.toFixed(2)}`
+}
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .table-module {
   min-width: 0;
   display: flex;
@@ -183,9 +198,8 @@ function formatGain(val) {
   justify-content: space-between;
   gap: 12px;
   min-height: 56px;
-  padding: 14px 18px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-panel-border-color);
 }
 
 .header-main {
@@ -198,64 +212,50 @@ function formatGain(val) {
 
 .panel-title {
   margin: 0;
-  font-size: calc(var(--dash-card-title) + 4px);
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--text-color-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
 }
 
 .header-meta {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  font-weight: 600;
+  font-size: 12px;
+  color: var(--dash-text-sub);
   white-space: nowrap;
-}
-
-.title-bar {
-  display: inline-block;
-  width: 4px;
-  height: 28px;
-  background: var(--dash-link);
-  border-radius: 2px;
-  flex-shrink: 0;
 }
 
 .table-wrap {
   min-width: 0;
   overflow-x: auto;
-  padding: 0 12px 14px;
+  padding: 0 16px 16px;
 }
 
 .radar-table {
   --el-table-bg-color: var(--card-bg-color);
   --el-table-tr-bg-color: var(--card-bg-color);
   --el-table-header-bg-color: var(--dash-box-bg);
-  --el-table-row-hover-bg-color: var(--dash-box-hover);
-  --el-table-border-color: transparent;
-  --el-table-text-color: var(--text-color-primary);
-  --el-table-header-text-color: var(--text-color-primary);
+  --el-table-row-hover-bg-color: var(--dash-row-hover);
+  --el-table-border-color: var(--dash-grid-border);
+  --el-table-text-color: var(--dash-number);
+  --el-table-header-text-color: var(--dash-text-sub);
 }
 
 .radar-table :deep(.el-table__header th) {
+  font-size: 12px;
+  font-weight: 600;
+  height: 47px;
   background-color: var(--dash-box-bg) !important;
-  color: var(--text-color-primary) !important;
-  font-size: var(--dash-content);
-  font-weight: 700;
-  height: 48px;
-  border-bottom: 1px dashed var(--dash-link) !important;
+  color: var(--dash-text-sub) !important;
+  border-bottom: 1px solid var(--dash-grid-border) !important;
 }
 
 .radar-table :deep(.el-table__body td) {
-  font-size: var(--dash-content);
-  font-weight: 600;
-  height: 44px;
+  font-size: 14px;
+  height: 46px;
   padding: 0 8px;
   background-color: var(--card-bg-color);
-  color: var(--text-color-primary);
-  border-bottom: 1px dashed var(--dash-link) !important;
+  color: var(--dash-number);
+  border-bottom: 1px solid var(--dash-grid-border) !important;
 }
 
 .radar-table :deep(.el-table__body tr:last-child td) {
@@ -263,81 +263,97 @@ function formatGain(val) {
 }
 
 .radar-table :deep(.el-table__body tr:hover > td) {
-  background-color: var(--dash-box-hover) !important;
-  border-bottom-color: var(--dash-grid-border-accent) !important;
+  background-color: var(--dash-row-hover) !important;
 }
 
 .rank-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  color: var(--dash-text-label);
-  background: var(--dash-box-bg);
-  border: 2px solid var(--dash-grid-border);
-}
+  width: 24px;
+  height: 24px;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--anomaly-tag-neutral-text);
+  background: var(--anomaly-tag-neutral-bg);
 
-.rank-badge.rank-1 {
-  background: linear-gradient(135deg, #ffd700, #ffaa00);
-  color: #fff;
-  border: none;
-}
-
-.rank-badge.rank-2 {
-  background: linear-gradient(135deg, #c0c0c0, #a0a0a0);
-  color: #fff;
-  border: none;
-}
-
-.rank-badge.rank-3 {
-  background: linear-gradient(135deg, #cd7f32, #b87333);
-  color: #fff;
-  border: none;
+  &.rank-top {
+    color: var(--anomaly-tag-warning-text);
+    background: var(--anomaly-tag-warning-bg);
+  }
 }
 
 .col-code {
   color: var(--dash-link);
-  font-weight: 700;
-}
-
-.col-name {
-  color: var(--text-color-primary);
-  font-weight: 700;
-}
-
-.col-gain {
-  font-size: calc(var(--dash-content) + 1px);
-  font-weight: 700;
-}
-
-.value-rise {
-  color: #f56c6c;
-}
-
-.value-fall {
-  color: #67c23a;
-}
-
-.col-price {
-  color: var(--text-color-primary);
   font-weight: 600;
 }
 
+.col-name {
+  color: var(--dash-number);
+  font-weight: 600;
+}
+
+.col-gain {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.value-rise {
+  color: var(--color-rise);
+}
+
+.value-fall {
+  color: var(--color-fall);
+}
+
+.col-price,
 .col-deviation {
-  color: var(--dash-text-label);
+  color: var(--dash-number);
   font-weight: 600;
 }
 
 .abnormal-tag {
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  padding: 2px 10px;
-  --el-tag-bg-color: rgba(59, 113, 255, 0.12);
-  --el-tag-border-color: rgba(59, 113, 255, 0.4);
-  --el-tag-text-color: var(--dash-link);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 0 8px;
+  border-radius: 2px;
+  border: 1px solid var(--anomaly-tag-warning-text);
+  color: var(--anomaly-tag-warning-text);
+  background: var(--anomaly-tag-warning-bg);
+  white-space: nowrap;
+}
+
+.view-all-btn {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+}
+
+.drawer-toolbar {
+  margin-bottom: 16px;
+}
+
+.drawer-table-wrap {
+  padding: 0 4px;
+}
+
+.pool-drawer :deep(.el-drawer__header) {
+  margin-bottom: 0;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--dash-panel-border-color);
+}
+
+.pool-drawer :deep(.el-drawer__title) {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-color-primary);
+}
+
+.pool-drawer :deep(.el-drawer__body) {
+  padding: 16px 24px;
 }
 </style>

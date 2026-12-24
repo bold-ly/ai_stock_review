@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="minimal">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>封板资金 · 优化对比原型（真实数据快照）</title>
+<style>
+  :root,
+  [data-theme='minimal'] {
+    --page-bg: #f2f4f8;
+    --dash-surface-bg: #ffffff;
+    --dash-tab-bg: #f7f9fc;
+    --dash-tab-hover: #eef3fa;
+    --dash-box-bg: #f7f9fc;
+    --dash-box-hover: #eef3fa;
+    --dash-metric-bg: #ffffff;
+    --dash-metric-border: #e2e8f0;
+    --dash-table-bg: #f7f9fc;
+    --dash-table-cell-bg: #ffffff;
+    --dash-table-sticky-bg: #f7f9fc;
+    --dash-table-sticky-cell-bg: #ffffff;
+    --dash-table-sticky-hover-bg: #eef3fa;
+    --dash-table-sticky-selected-bg: #dbeafe;
+    --dash-table-border: #edf2f7;
+    --dash-row-hover: #eef3fa;
+    --dash-link: #2563eb;
+    --dash-number: #0f172a;
+    --dash-text-label: #0f172a;
+    --dash-text-sub: #475569;
+    --dash-text-code: #64748b;
+    --dash-grid-border: #e2e8f0;
+    --dash-grid-divider: #edf2f7;
+    --dash-grid-border-accent: #cbd5e1;
+    --dash-panel-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    --dash-control-focus-border: #2563eb;
+    --dash-control-focus-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    --capital-toolbar-bg: #f8fafc;
+    --rise: #dc2626;
+    --rise-bg: rgba(220, 38, 38, 0.09);
+    --rise-border: rgba(220, 38, 38, 0.24);
+    --fall: #059669;
+    --fall-bg: rgba(5, 150, 105, 0.09);
+    --fall-border: rgba(5, 150, 105, 0.24);
+    --warn: #d97706;
+    --warn-bg: rgba(217, 119, 6, 0.1);
+    --warn-border: rgba(217, 119, 6, 0.28);
+    --accent: #2563eb;
+    --accent-bg: rgba(37, 99, 235, 0.1);
+    --accent-border: rgba(37, 99, 235, 0.28);
+    --track-bg: #e2e8f0;
+  }
+
+  html.dark[data-theme='tech'] {
+    --page-bg: #090e1a;
+    --dash-surface-bg: #101728;
+    --dash-tab-bg: #131c31;
+    --dash-tab-hover: #1c2947;
+    --dash-box-bg: #162038;
+    --dash-box-hover: #1c2947;
+    --dash-metric-bg: #131c31;
+    --dash-metric-border: rgba(148, 163, 184, 0.16);
+    --dash-text-label: #f1f5f9;
+    --dash-text-sub: #94a3b8;
+    --dash-text-code: #38bdf8;
+    --dash-table-bg: #101728;
+    --dash-table-cell-bg: #101728;
+    --dash-table-sticky-bg: #131c31;
+    --dash-table-sticky-cell-bg: #101728;
+    --dash-table-sticky-hover-bg: #1c2947;
+    --dash-table-sticky-selected-bg: #1e3a5f;
+    --dash-table-border: rgba(148, 163, 184, 0.11);
+    --dash-row-hover: #1c2947;
+    --dash-link: #22d3ee;
+    --dash-number: #f1f5f9;
+    --dash-grid-border: rgba(148, 163, 184, 0.16);
+    --dash-grid-divider: rgba(148, 163, 184, 0.12);
+    --dash-grid-border-accent: rgba(34, 211, 238, 0.28);
+    --dash-panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    --dash-control-focus-border: #22d3ee;
+    --dash-control-focus-shadow: 0 0 0 2px rgba(34, 211, 238, 0.2);
+    --capital-toolbar-bg: #0c1220;
+    --rise: #f87171;
+    --rise-bg: rgba(248, 113, 113, 0.14);
+    --rise-border: rgba(248, 113, 113, 0.28);
+    --fall: #34d399;
+    --fall-bg: rgba(52, 211, 153, 0.14);
+    --fall-border: rgba(52, 211, 153, 0.28);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.14);
+    --warn-border: rgba(251, 191, 36, 0.3);
+    --accent: #22d3ee;
+    --accent-bg: rgba(34, 211, 238, 0.14);
+    --accent-border: rgba(34, 211, 238, 0.3);
+    --track-bg: rgba(148, 163, 184, 0.16);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--page-bg);
+    color: var(--dash-text-label);
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .num, .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app-shell {
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 12px 16px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* 顶部原型切换条 */
+  .proto-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--dash-surface-bg);
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 8px;
+    box-shadow: var(--dash-panel-shadow);
+  }
+
+  .proto-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .proto-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--accent-bg);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+  }
+
+  .proto-meta {
+    font-size: 12px;
+    color: var(--dash-text-sub);
+  }
+
+  .proto-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* 通用控件 */
+  .seg-group {
+    display: inline-flex;
+    background: var(--dash-tab-bg);
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--dash-text-sub);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background-color 0.15s, color 0.15s;
+    white-space: nowrap;
+  }
+
+  .seg-btn:hover {
+    background: var(--dash-tab-hover);
+    color: var(--dash-text-label);
+  }
+
+  .seg-btn.active {
+    background: var(--dash-surface-bg);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+
+  .ctrl-btn {
+    border: 1px solid var(--dash-grid-border);
+    background: var(--dash-surface-bg);
+    color: var(--dash-text-label);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: border-color 0.15s, background-color 0.15s;
+    white-space: nowrap;
+  }
+
+  .ctrl-btn:hover {
+    border-color: var(--dash-grid-border-accent);
+    background: var(--dash-tab-hover);
+  }
+
+  .ctrl-btn.primary {
+    border-color: var(--accent-border);
+    background: var(--accent-bg);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .ctrl-input, .ctrl-select {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 6px;
+    background: var(--dash-surface-bg);
+    color: var(--dash-text-label);
+    font-family: inherit;
+    font-size: 12px;
+    outline: none;
+  }
+
+  .ctrl-input:focus, .ctrl-select:focus {
+    border-color: var(--dash-control-focus-border);
+    box-shadow: var(--dash-control-focus-shadow);
+  }
+
+  /* Live API 配置折叠面板 */
+  .live-panel {
+    display: none;
+    padding: 10px 14px;
+    background: var(--dash-tab-bg);
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 8px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .live-panel.open { display: flex; }
+  .live-fields {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .live-status {
+    font-size: 12px;
+    color: var(--dash-text-sub);
+  }
+
+  /* 主面板容器 */
+  .panel {
+    background: var(--dash-surface-bg);
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 8px;
+    box-shadow: var(--dash-panel-shadow);
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--dash-grid-divider);
+    flex-wrap: wrap;
+  }
+
+  .panel-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--dash-text-label);
+    margin: 0;
+  }
+
+  .panel-sub {
+    font-size: 12px;
+    color: var(--dash-text-sub);
+  }
+
+  /* 页面工具头 */
+  .page-header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--dash-surface-bg);
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 8px;
+    box-shadow: var(--dash-panel-shadow);
+    flex-wrap: wrap;
+  }
+
+  .page-title-block {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .page-title {
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0;
+    color: var(--dash-text-label);
+  }
+
+  .status-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--dash-grid-border);
+    background: var(--dash-tab-bg);
+    color: var(--dash-text-sub);
+  }
+
+  .active-theme-chip {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--accent-bg);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .active-theme-chip.show { display: inline-flex; }
+  .chip-clear {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 0 2px;
+  }
+
+  /* 顶部 5 栏 KPI 概览（1px 精密分割，无斜角飘带与 3px 粗线） */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--dash-surface-bg);
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 8px;
+    box-shadow: var(--dash-panel-shadow);
+    overflow: hidden;
+  }
+
+  .kpi-cell {
+    padding: 14px 16px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-right: 1px solid var(--dash-grid-divider);
+    min-width: 0;
+  }
+
+  .kpi-cell:last-child {
+    border-right: none;
+  }
+
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .kpi-label {
+    font-size: 12px;
+    color: var(--dash-text-sub);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .kpi-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .kpi-tag.rise { color: var(--rise); background: var(--rise-bg); border-color: var(--rise-border); }
+  .kpi-tag.fall { color: var(--fall); background: var(--fall-bg); border-color: var(--fall-border); }
+  .kpi-tag.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+  .kpi-tag.accent { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-border); }
+
+  .kpi-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--dash-number);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-value.rise { color: var(--rise); }
+  .kpi-value.fall { color: var(--fall); }
+  .kpi-value.linkable { cursor: pointer; }
+  .kpi-value.linkable:hover { text-decoration: underline; color: var(--dash-link); }
+
+  .kpi-sub {
+    font-size: 11.5px;
+    color: var(--dash-text-code);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ladder-mini {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--dash-text-sub);
+  }
+  .ladder-mini span {
+    background: var(--dash-tab-bg);
+    border: 1px solid var(--dash-grid-divider);
+    padding: 0 5px;
+    border-radius: 3px;
+  }
+
+  /* 筛选工具栏 */
+  .filter-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--capital-toolbar-bg);
+    border-bottom: 1px solid var(--dash-grid-divider);
+    flex-wrap: wrap;
+  }
+
+  .filter-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .pill-btn {
+    border: 1px solid var(--dash-grid-border);
+    background: var(--dash-surface-bg);
+    color: var(--dash-text-sub);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .pill-btn:hover {
+    border-color: var(--dash-grid-border-accent);
+    color: var(--dash-text-label);
+  }
+
+  .pill-btn.active {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* 手风琴题材卡片 */
+  .sector-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+
+  .sector-card {
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 6px;
+    background: var(--dash-surface-bg);
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+
+  .sector-card.expanded {
+    border-color: var(--dash-grid-border-accent);
+  }
+
+  .sector-card.highlighted {
+    border-color: var(--accent);
+    box-shadow: var(--dash-control-focus-shadow);
+  }
+
+  .sector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--dash-tab-bg);
+    cursor: pointer;
+    user-select: none;
+    flex-wrap: wrap;
+  }
+
+  .sector-head:hover {
+    background: var(--dash-tab-hover);
+  }
+
+  .sector-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .rank-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--dash-surface-bg);
+    border: 1px solid var(--dash-grid-border);
+    color: var(--dash-text-sub);
+    flex-shrink: 0;
+  }
+
+  .rank-badge.top3 {
+    background: var(--rise-bg);
+    border-color: var(--rise-border);
+    color: var(--rise);
+  }
+
+  .sector-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--dash-text-label);
+  }
+
+  .sector-count {
+    font-size: 11.5px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--dash-surface-bg);
+    border: 1px solid var(--dash-grid-border);
+    color: var(--dash-text-sub);
+  }
+
+  .sector-metrics {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .sector-metric {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .sector-metric .lbl { color: var(--dash-text-code); }
+  .sector-metric .val { font-weight: 700; color: var(--dash-number); }
+  .sector-metric .val.rise { color: var(--rise); }
+  .sector-metric .val.fall { color: var(--fall); }
+
+  .chev {
+    color: var(--dash-text-code);
+    font-size: 12px;
+    transition: transform 0.15s;
+  }
+  .sector-card.expanded .chev {
+    transform: rotate(90deg);
+    color: var(--accent);
+  }
+
+  /* 明细表格 */
+  .table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    border-top: 1px solid var(--dash-grid-divider);
+  }
+
+  table.seal-table {
+    width: 100%;
+    min-width: 1040px;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  table.seal-table th {
+    background: var(--dash-table-bg);
+    color: var(--dash-text-sub);
+    font-weight: 600;
+    font-size: 11.5px;
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--dash-grid-divider);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  table.seal-table th:hover {
+    color: var(--dash-text-label);
+  }
+
+  table.seal-table th.num-col,
+  table.seal-table td.num-col {
+    text-align: right;
+  }
+
+  table.seal-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--dash-table-border);
+    background: var(--dash-table-cell-bg);
+    color: var(--dash-text-label);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  table.seal-table tbody tr {
+    cursor: pointer;
+    transition: background-color 0.12s;
+  }
+
+  table.seal-table tbody tr:hover td {
+    background: var(--dash-row-hover);
+  }
+
+  /* 黏性首列，保证 900px 宽度下横向滚动股票列不丢失 */
+  table.seal-table th.sticky-col,
+  table.seal-table td.sticky-col {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    border-right: 1px solid var(--dash-grid-divider);
+  }
+
+  table.seal-table th.sticky-col {
+    background: var(--dash-table-sticky-bg);
+    z-index: 3;
+  }
+  table.seal-table td.sticky-col {
+    background: var(--dash-table-sticky-cell-bg);
+  }
+  table.seal-table tbody tr:hover td.sticky-col {
+    background: var(--dash-table-sticky-hover-bg);
+  }
+
+  .stock-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stock-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .stock-name-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .stock-name {
+    font-weight: 600;
+    color: var(--dash-link);
+  }
+  .stock-code {
+    font-size: 11px;
+    color: var(--dash-text-code);
+  }
+
+  .pop-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    border: 1px solid var(--warn-border);
+  }
+
+  .board-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--dash-grid-border);
+    background: var(--dash-tab-bg);
+    color: var(--dash-text-label);
+  }
+  .board-badge.high {
+    background: var(--rise-bg);
+    border-color: var(--rise-border);
+    color: var(--rise);
+  }
+  .board-badge.mid {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn);
+  }
+
+  .stat-sub {
+    font-size: 11px;
+    color: var(--dash-text-code);
+    margin-left: 4px;
+  }
+
+  .seal-status {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    display: inline-block;
+  }
+  .seal-status.clean {
+    background: var(--fall-bg);
+    color: var(--fall);
+    border: 1px solid var(--fall-border);
+  }
+  .seal-status.bombed {
+    background: var(--warn-bg);
+    color: var(--warn);
+    border: 1px solid var(--warn-border);
+  }
+
+  .ratio-wrap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    min-width: 72px;
+  }
+  .ratio-bar {
+    width: 68px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--track-bg);
+    overflow: hidden;
+  }
+  .ratio-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .ratio-fill.strong { background: var(--rise); }
+  .ratio-fill.weak { background: var(--warn); }
+
+  .reason-cell {
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--dash-text-sub);
+  }
+
+  .theme-chip {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 6px;
+    margin-right: 4px;
+    border-radius: 4px;
+    background: var(--dash-tab-bg);
+    border: 1px solid var(--dash-grid-border);
+    color: var(--dash-text-sub);
+  }
+
+  .summary-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--dash-tab-bg);
+    border-top: 1px solid var(--dash-grid-divider);
+    font-size: 12px;
+    color: var(--dash-text-sub);
+    flex-wrap: wrap;
+  }
+
+  /* 10日题材轮动矩阵 */
+  .rotation-scroll {
+    width: 100%;
+    overflow-x: auto;
+    padding: 12px 16px 14px;
+  }
+
+  .rotation-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(175px, 1fr);
+    gap: 10px;
+    min-width: 980px;
+  }
+
+  .rot-day-col {
+    border: 1px solid var(--dash-grid-border);
+    border-radius: 6px;
+    background: var(--dash-tab-bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .rot-day-col.current-day {
+    border-color: var(--accent-border);
+  }
+
+  .rot-day-head {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--dash-grid-divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--dash-surface-bg);
+  }
+
+  .rot-items {
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rot-item {
+    padding: 6px 8px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: var(--dash-surface-bg);
+    cursor: pointer;
+    transition: all 0.12s;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .rot-item:hover {
+    border-color: var(--dash-grid-border-accent);
+    background: var(--dash-row-hover);
+  }
+
+  .rot-item.active {
+    border-color: var(--accent);
+    background: var(--accent-bg);
+  }
+
+  .rot-item.dimmed {
+    opacity: 0.42;
+  }
+
+  .rot-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .rot-theme {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dash-text-label);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rot-flow {
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .rot-item-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--dash-text-code);
+  }
+  .rot-leader {
+    color: var(--dash-link);
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rot-leader:hover { text-decoration: underline; }
+
+  /* 模拟个股详情抽屉 */
+  .drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 14, 26, 0.45);
+    z-index: 60;
+    justify-content: flex-end;
+  }
+  .drawer-backdrop.open { display: flex; }
+
+  .drawer-panel {
+    width: min(460px, 94vw);
+    height: 100%;
+    background: var(--dash-surface-bg);
+    border-left: 1px solid var(--dash-grid-border);
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.25);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .drawer-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--dash-grid-divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .drawer-body {
+    padding: 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+  }
+
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kv-box {
+    padding: 10px 12px;
+    border: 1px solid var(--dash-grid-divider);
+    border-radius: 6px;
+    background: var(--dash-tab-bg);
+  }
+  .kv-k { font-size: 11px; color: var(--dash-text-code); }
+  .kv-v { font-size: 14px; font-weight: 700; color: var(--dash-number); margin-top: 2px; }
+
+  .empty-state {
+    padding: 36px 16px;
+    text-align: center;
+    color: var(--dash-text-sub);
+    font-size: 13px;
+  }
+
+  /* 响应式收敛 */
+  @media (max-width: 1220px) {
+    .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpi-cell:nth-child(3) { border-right: none; }
+    .kpi-cell:nth-child(1), .kpi-cell:nth-child(2), .kpi-cell:nth-child(3) {
+      border-bottom: 1px solid var(--dash-grid-divider);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .app-shell { padding: 10px; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-cell { border-bottom: 1px solid var(--dash-grid-divider); }
+    .kpi-cell:nth-child(even) { border-right: none; }
+    .kpi-cell:nth-child(3) { border-right: 1px solid var(--dash-grid-divider); }
+    .sector-metrics { gap: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- 原型模式与主题切换条 -->
+  <div class="proto-banner">
+    <div class="proto-left">
+      <span class="proto-badge">UI/交互对比原型</span>
+      <strong style="font-size:13px;">封板资金 · 1px 双主题重构版</strong>
+      <span class="proto-meta" id="snapshotMeta">加载中...</span>
+    </div>
+    <div class="proto-controls">
+      <div class="seg-group" aria-label="数据源模式">
+        <button class="seg-btn active" data-source-mode="snapshot">真实快照模式</button>
+        <button class="seg-btn" data-source-mode="live">直连本地后端 (8007)</button>
+      </div>
+      <div class="seg-group" aria-label="主题切换">
+        <button class="seg-btn active" data-theme-choice="minimal">简约浅色</button>
+        <button class="seg-btn" data-theme-choice="tech">科技深色</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 直连本地后端配置面板 -->
+  <div class="live-panel" id="livePanel">
+    <div class="live-fields">
+      <span style="font-weight:600;">本地接口地址：</span>
+      <input class="ctrl-input" id="apiBaseInput" value="http://127.0.0.1:8007" style="width:170px;" />
+      <input class="ctrl-input" id="tokenInput" type="password" placeholder="可选 Bearer Token（同域可留空读 localStorage）" style="width:270px;" />
+      <button class="ctrl-btn primary" id="connectLiveBtn">拉取实时接口</button>
+    </div>
+    <div class="live-status" id="liveStatus">提示：若鉴权受限（401）或后端离线，将自动保留当前真实快照展示。</div>
+  </div>
+
+  <!-- 页面工具头 -->
+  <div class="page-header-bar">
+    <div class="page-title-block">
+      <h1 class="page-title">封板资金</h1>
+      <span class="status-pill num" id="datePill">--</span>
+      <span class="status-pill" id="caliberPill">--</span>
+      <span class="active-theme-chip" id="activeThemeChip">
+        <span id="activeThemeText">联动题材：--</span>
+        <button class="chip-clear" id="clearThemeFilterBtn" title="清除题材联动">✕</button>
+      </span>
+    </div>
+    <div class="proto-controls">
+      <select class="ctrl-select num" id="dateSelect" title="查看可用交易日"></select>
+      <button class="ctrl-btn" id="refreshBtn">↻ 刷新数据</button>
+    </div>
+  </div>
+
+  <!-- 顶部 4+1 浓缩 KPI -->
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-cell">
+      <div class="kpi-top">
+        <span class="kpi-label">全市场封板总额</span>
+        <span class="kpi-tag rise num" id="kpiLimitUpTag">-- 家涨停</span>
+      </div>
+      <div class="kpi-value rise num" id="kpiSealTotal">--</div>
+      <div class="ladder-mini num" id="kpiLadderMini"></div>
+    </div>
+
+    <div class="kpi-cell">
+      <div class="kpi-top">
+        <span class="kpi-label">全市场炸板率</span>
+        <span class="kpi-tag warn num" id="kpiBombTag">--</span>
+      </div>
+      <div class="kpi-value num" id="kpiBombRate">--</div>
+      <div class="kpi-sub num" id="kpiBombSub">--</div>
+    </div>
+
+    <div class="kpi-cell">
+      <div class="kpi-top">
+        <span class="kpi-label">市场连板最高标</span>
+        <span class="kpi-tag rise num" id="kpiMaxBoardTag">--</span>
+      </div>
+      <div class="kpi-value linkable" id="kpiMaxStock">--</div>
+      <div class="kpi-sub num" id="kpiMaxSub">点击定位该标的详情</div>
+    </div>
+
+    <div class="kpi-cell">
+      <div class="kpi-top">
+        <span class="kpi-label">涨停主力净额（去重）</span>
+        <span class="kpi-tag accent num" id="kpiNetScopeTag">按股去重</span>
+      </div>
+      <div class="kpi-value num" id="kpiMainNet">--</div>
+      <div class="kpi-sub num" id="kpiMainNetSub">--</div>
+    </div>
+
+    <div class="kpi-cell">
+      <div class="kpi-top">
+        <span class="kpi-label">最强热点题材（净流入）</span>
+        <span class="kpi-tag accent num" id="kpiTopSectorTag">--</span>
+      </div>
+      <div class="kpi-value linkable" id="kpiTopSector">--</div>
+      <div class="kpi-sub num" id="kpiTopSectorSub">点击过滤下方热点题材</div>
+    </div>
+  </div>
+
+  <!-- 核心双视图工作区 -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title-wrap">
+        <h2 class="panel-title">热点题材与全市场封单明细</h2>
+        <span class="panel-sub" id="viewSubText">默认折叠，点击题材展开封单明细 · 补全封成比、炸板次数与连板高度</span>
+      </div>
+      <div class="proto-controls">
+        <div class="seg-group" aria-label="视图切换">
+          <button class="seg-btn active" data-view-mode="accordion">题材聚合视图</button>
+          <button class="seg-btn" data-view-mode="flat">全市场封单详表（去重）</button>
+        </div>
+        <button class="ctrl-btn" id="toggleAllAccordionBtn">展开全部</button>
+      </div>
+    </div>
+
+    <!-- 快捷风控筛选条 -->
+    <div class="filter-toolbar">
+      <div class="filter-pills" id="quickFilterPills">
+        <button class="pill-btn active" data-filter="all">全部标的</button>
+        <button class="pill-btn" data-filter="early_solid">早盘秒封 (≤09:35无炸)</button>
+        <button class="pill-btn" data-filter="clean">零炸板稳封</button>
+        <button class="pill-btn" data-filter="bombed">曾炸板回封</button>
+        <button class="pill-btn" data-filter="multi">2板及以上连板</button>
+        <button class="pill-btn" data-filter="high_ratio">高封成比 (≥30%)</button>
+      </div>
+      <div class="search-box">
+        <input class="ctrl-input" id="searchInput" placeholder="搜索代码 / 名称 / 题材 / 涨停原因..." style="width:240px;" />
+        <select class="ctrl-select" id="sortSelect" title="排序字段">
+          <option value="sealAmount_desc">按封板资金 ↓</option>
+          <option value="sealRatio_desc">按封成比 ↓</option>
+          <option value="boardCount_desc">按连板高度 ↓</option>
+          <option value="firstTime_asc">按首封时间 ↑</option>
+          <option value="mainNetInflow_desc">按主力净额 ↓</option>
+          <option value="openTimes_desc">按炸板次数 ↓</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 内容区 -->
+    <div id="mainContentArea"></div>
+
+    <div class="summary-footer">
+      <span id="footerSummaryLeft">--</span>
+      <span>提示：点击任意行打开「个股详情」侧边预览（支持 ↑/↓ 连续切换）；实盘接入 Vue 时直接调用 <code>openStockDiagnosis(code, name, contextList)</code>。</span>
+    </div>
+  </div>
+
+  <!-- 10日题材资金轮动 -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title-wrap">
+        <h2 class="panel-title">10日题材资金轮动 · 双向联动</h2>
+        <span class="panel-sub">单击任意题材格联动高亮并筛选上方封板标的；点击龙头股名或双击题材格查看「个股详情」</span>
+      </div>
+      <div class="proto-controls">
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dash-text-sub);cursor:pointer;">
+          <input type="checkbox" id="hideMetaBoardsChk" checked />
+          过滤昨日连板/打板复盘指数标签
+        </label>
+      </div>
+    </div>
+    <div class="rotation-scroll">
+      <div class="rotation-grid" id="rotationGrid"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 模拟个股详情抽屉 -->
+<div class="drawer-backdrop" id="drawerBackdrop" role="dialog" aria-modal="true" aria-label="个股详情预览">
+  <div class="drawer-panel">
+    <div class="drawer-head">
+      <div>
+        <div style="font-size:16px;font-weight:700;" id="drawerTitle">--</div>
+        <div style="font-size:12px;color:var(--dash-text-code);" id="drawerSubtitle">--</div>
+      </div>
+      <div class="proto-controls">
+        <button class="ctrl-btn" id="drawerPrevBtn">↑ 上一只</button>
+        <button class="ctrl-btn" id="drawerNextBtn">↓ 下一只</button>
+        <button class="ctrl-btn" id="drawerCloseBtn">关闭</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </div>
+</div>
+
+<script id="snapshot" type="application/json">{"capturedAt": "2026-12-24 10:38:48", "tradeDate": "2026-12-24", "availableDates": ["2026-12-24", "2026-12-23", "2026-12-22", "2026-12-21", "2026-12-18", "2026-12-17", "2026-12-16", "2026-12-15", "2026-12-14", "2026-12-11"], "limitBoard": {"bomb_rate": 23.73, "seal_amount": 91.2, "max_board_stock": "粤宏远Ａ", "max_board_count": 6, "max_board_change": 10.07, "one_board": 37, "two_board": 6, "three_board": 1, "high_board": 1, "limit_up_count": 45, "bomb_count": 14, "date": "2026-12-24 10:38:28", "data_source": "东方财富"}, "hotSectors": [{"sectorCode": "BK1645", "sectorName": "昨日打二板以上表现", "avgChange": 6.72, "limitUpCount": 1, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.07, "netMoneyFlow": -80506240.0, "fiveDayFlow": -1052853376.0, "tenDayFlow": -2844945120.0, "rank": 1}, {"sectorCode": "BK1145", "sectorName": "机器人执行器", "avgChange": 5.26, "limitUpCount": 4, "leaderStock": "绿的谐波", "leaderCode": "688017", "leaderChange": 13.51, "netMoneyFlow": 2156743008.0, "fiveDayFlow": 526488512.0, "tenDayFlow": 5909655696.0, "rank": 2}, {"sectorCode": "BK1100", "sectorName": "减速器", "avgChange": 4.86, "limitUpCount": 11, "leaderStock": "恒工精密", "leaderCode": "301261", "leaderChange": 20.0, "netMoneyFlow": 2738503424.0, "fiveDayFlow": 2777448816.0, "tenDayFlow": 8620339504.0, "rank": 3}, {"sectorCode": "BK1051", "sectorName": "昨日连板_含一字", "avgChange": 4.68, "limitUpCount": 2, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.07, "netMoneyFlow": -495404400.0, "fiveDayFlow": -2800099472.0, "tenDayFlow": -5637811696.0, "rank": 4}, {"sectorCode": "BK1184", "sectorName": "人形机器人", "avgChange": 3.33, "limitUpCount": 5, "leaderStock": "恒工精密", "leaderCode": "301261", "leaderChange": 20.0, "netMoneyFlow": 5992373504.0, "fiveDayFlow": -6978300160.0, "tenDayFlow": 5682215936.0, "rank": 5}, {"sectorCode": "BK1793", "sectorName": "物理AI", "avgChange": 2.97, "limitUpCount": 3, "leaderStock": "丰光精密", "leaderCode": "920510", "leaderChange": 10.66, "netMoneyFlow": 1476740640.0, "fiveDayFlow": -6050284464.0, "tenDayFlow": -2925117104.0, "rank": 6}, {"sectorCode": "BK1119", "sectorName": "PLC概念", "avgChange": 2.94, "limitUpCount": 1, "leaderStock": "伟创电气", "leaderCode": "688698", "leaderChange": 11.15, "netMoneyFlow": 370515504.0, "fiveDayFlow": 347020848.0, "tenDayFlow": 1025749984.0, "rank": 7}, {"sectorCode": "BK1131", "sectorName": "同步磁阻电机", "avgChange": 2.59, "limitUpCount": 0, "leaderStock": "伟创电气", "leaderCode": "688698", "leaderChange": 11.15, "netMoneyFlow": 77377852.0, "fiveDayFlow": -291209301.0, "tenDayFlow": 271108498.0, "rank": 8}, {"sectorCode": "BK1093", "sectorName": "汽车一体化压铸", "avgChange": 2.55, "limitUpCount": 1, "leaderStock": "文灿股份", "leaderCode": "603348", "leaderChange": 10.02, "netMoneyFlow": 216682800.0, "fiveDayFlow": 181141616.0, "tenDayFlow": 965901972.0, "rank": 9}, {"sectorCode": "BK1004", "sectorName": "工业母机", "avgChange": 2.36, "limitUpCount": 1, "leaderStock": "绿的谐波", "leaderCode": "688017", "leaderChange": 13.51, "netMoneyFlow": 891515312.0, "fiveDayFlow": -1404184832.0, "tenDayFlow": -769018400.0, "rank": 10}, {"sectorCode": "BK0897", "sectorName": "IPv6", "avgChange": 2.28, "limitUpCount": 0, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03, "netMoneyFlow": 575685648.0, "fiveDayFlow": -3591344.0, "tenDayFlow": -1461869760.0, "rank": 11}, {"sectorCode": "BK0885", "sectorName": "VPN", "avgChange": 2.16, "limitUpCount": 1, "leaderStock": "天融信", "leaderCode": "002212", "leaderChange": 10.0, "netMoneyFlow": 217308000.0, "fiveDayFlow": -1656528832.0, "tenDayFlow": -1714598336.0, "rank": 12}, {"sectorCode": "BK0984", "sectorName": "华为汽车", "avgChange": 2.07, "limitUpCount": 2, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83, "netMoneyFlow": 1431570624.0, "fiveDayFlow": -688359840.0, "tenDayFlow": 1467285696.0, "rank": 13}, {"sectorCode": "BK0816", "sectorName": "昨日连板", "avgChange": 2.03, "limitUpCount": 0, "leaderStock": "广东鸿图", "leaderCode": "002101", "leaderChange": 9.99, "netMoneyFlow": -380431892.0, "fiveDayFlow": -2195291284.0, "tenDayFlow": -3634691416.0, "rank": 14}, {"sectorCode": "BK1150", "sectorName": "新型工业化", "avgChange": 2.0, "limitUpCount": 2, "leaderStock": "禾川科技", "leaderCode": "688320", "leaderChange": 15.67, "netMoneyFlow": 632114624.0, "fiveDayFlow": -2239498528.0, "tenDayFlow": -3339062688.0, "rank": 15}, {"sectorCode": "BK0644", "sectorName": "特斯拉概念", "avgChange": 1.96, "limitUpCount": 5, "leaderStock": "德尔股份", "leaderCode": "300473", "leaderChange": 12.07, "netMoneyFlow": 1737132032.0, "fiveDayFlow": -10744134656.0, "tenDayFlow": -3326728704.0, "rank": 17}, {"sectorCode": "BK1156", "sectorName": "PEEK材料概念", "avgChange": 1.96, "limitUpCount": 1, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83, "netMoneyFlow": 134781568.0, "fiveDayFlow": -1254032992.0, "tenDayFlow": -560771344.0, "rank": 16}, {"sectorCode": "BK1075", "sectorName": "电子身份证", "avgChange": 1.95, "limitUpCount": 0, "leaderStock": "楚天龙", "leaderCode": "003040", "leaderChange": 10.01, "netMoneyFlow": 676595648.0, "fiveDayFlow": 1344413712.0, "tenDayFlow": 353445264.0, "rank": 18}, {"sectorCode": "BK1089", "sectorName": "汽车热管理", "avgChange": 1.92, "limitUpCount": 0, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83, "netMoneyFlow": 978007056.0, "fiveDayFlow": -2624785152.0, "tenDayFlow": -3280625056.0, "rank": 19}, {"sectorCode": "BK1155", "sectorName": "小米汽车", "avgChange": 1.91, "limitUpCount": 0, "leaderStock": "震裕科技", "leaderCode": "300953", "leaderChange": 16.97, "netMoneyFlow": 802563712.0, "fiveDayFlow": -2883156352.0, "tenDayFlow": -866358224.0, "rank": 20}, {"sectorCode": "BK0998", "sectorName": "机器视觉", "avgChange": 1.9, "limitUpCount": 1, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.84, "netMoneyFlow": 541154608.0, "fiveDayFlow": -2671653136.0, "tenDayFlow": -3090134112.0, "rank": 21}, {"sectorCode": "BK1090", "sectorName": "机器人概念", "avgChange": 1.86, "limitUpCount": 3, "leaderStock": "舜宇精工", "leaderCode": "920906", "leaderChange": 29.94, "netMoneyFlow": 4314726656.0, "fiveDayFlow": -22568446464.0, "tenDayFlow": -16566451200.0, "rank": 22}, {"sectorCode": "BK1047", "sectorName": "数据安全", "avgChange": 1.86, "limitUpCount": 1, "leaderStock": "英方软件", "leaderCode": "688435", "leaderChange": 10.96, "netMoneyFlow": 558672064.0, "fiveDayFlow": 2368499920.0, "tenDayFlow": -121996688.0, "rank": 23}, {"sectorCode": "BK0883", "sectorName": "数字货币", "avgChange": 1.85, "limitUpCount": 4, "leaderStock": "东信和平", "leaderCode": "002017", "leaderChange": 10.01, "netMoneyFlow": 560914752.0, "fiveDayFlow": 1407871344.0, "tenDayFlow": -1016655360.0, "rank": 24}, {"sectorCode": "BK1157", "sectorName": "飞行汽车(eVTOL)", "avgChange": 1.79, "limitUpCount": 1, "leaderStock": "震裕科技", "leaderCode": "300953", "leaderChange": 16.97, "netMoneyFlow": 360751744.0, "fiveDayFlow": -790956672.0, "tenDayFlow": -198993424.0, "rank": 25}, {"sectorCode": "BK1132", "sectorName": "MLOps概念", "avgChange": 1.76, "limitUpCount": 0, "leaderStock": "绿盟科技", "leaderCode": "300369", "leaderChange": 4.68, "netMoneyFlow": 142034745.0, "fiveDayFlow": 370681353.0, "tenDayFlow": 354316662.0, "rank": 26}, {"sectorCode": "BK0960", "sectorName": "无线充电", "avgChange": 1.7, "limitUpCount": 0, "leaderStock": "田中精机", "leaderCode": "300461", "leaderChange": 10.53, "netMoneyFlow": 612976224.0, "fiveDayFlow": -1196541664.0, "tenDayFlow": 452411760.0, "rank": 27}, {"sectorCode": "BK0901", "sectorName": "3D摄像头", "avgChange": 1.69, "limitUpCount": 0, "leaderStock": "奥比中光-W", "leaderCode": "688322", "leaderChange": 7.75, "netMoneyFlow": 197577712.0, "fiveDayFlow": -1690467328.0, "tenDayFlow": -1011856880.0, "rank": 28}, {"sectorCode": "BK0619", "sectorName": "3D打印", "avgChange": 1.66, "limitUpCount": 5, "leaderStock": "华曙高科", "leaderCode": "688433", "leaderChange": 12.62, "netMoneyFlow": 725249376.0, "fiveDayFlow": -3586677792.0, "tenDayFlow": -2952236784.0, "rank": 29}, {"sectorCode": "BK1675", "sectorName": "历史新高", "avgChange": 1.63, "limitUpCount": 0, "leaderStock": "模塑科技", "leaderCode": "000700", "leaderChange": 10.0, "netMoneyFlow": 109422096.0, "fiveDayFlow": -269508382.0, "tenDayFlow": -1003995694.0, "rank": 30}, {"sectorCode": "BK1780", "sectorName": "两轮车", "avgChange": 1.62, "limitUpCount": 4, "leaderStock": "文灿股份", "leaderCode": "603348", "leaderChange": 10.02, "netMoneyFlow": 556566784.0, "fiveDayFlow": 200645184.0, "tenDayFlow": 495754064.0, "rank": 31}, {"sectorCode": "BK1141", "sectorName": "混合现实", "avgChange": 1.61, "limitUpCount": 0, "leaderStock": "蓝思科技", "leaderCode": "300433", "leaderChange": 6.93, "netMoneyFlow": 614035536.0, "fiveDayFlow": -1049295088.0, "tenDayFlow": 582191328.0, "rank": 32}, {"sectorCode": "BK0881", "sectorName": "3D玻璃", "avgChange": 1.6, "limitUpCount": 0, "leaderStock": "昊志机电", "leaderCode": "300503", "leaderChange": 9.51, "netMoneyFlow": 295220464.0, "fiveDayFlow": -852803024.0, "tenDayFlow": -583031776.0, "rank": 34}, {"sectorCode": "BK1126", "sectorName": "ChatGPT概念", "avgChange": 1.6, "limitUpCount": 2, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.84, "netMoneyFlow": 653248704.0, "fiveDayFlow": -552354992.0, "tenDayFlow": -6066536848.0, "rank": 33}, {"sectorCode": "BK0905", "sectorName": "传感器", "avgChange": 1.51, "limitUpCount": 0, "leaderStock": "德尔股份", "leaderCode": "300473", "leaderChange": 12.07, "netMoneyFlow": 501421488.0, "fiveDayFlow": -6706764976.0, "tenDayFlow": -6402772656.0, "rank": 35}, {"sectorCode": "BK1153", "sectorName": "多模态AI", "avgChange": 1.5, "limitUpCount": 0, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03, "netMoneyFlow": 742321040.0, "fiveDayFlow": -1006230144.0, "tenDayFlow": -2378461120.0, "rank": 36}, {"sectorCode": "BK1164", "sectorName": "AIPC", "avgChange": 1.49, "limitUpCount": 1, "leaderStock": "智微智能", "leaderCode": "001339", "leaderChange": 10.0, "netMoneyFlow": 979040880.0, "fiveDayFlow": -3175415680.0, "tenDayFlow": -4522696528.0, "rank": 37}, {"sectorCode": "BK0655", "sectorName": "网络安全", "avgChange": 1.46, "limitUpCount": 1, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03, "netMoneyFlow": 354976256.0, "fiveDayFlow": -3999380736.0, "tenDayFlow": -17472831488.0, "rank": 38}, {"sectorCode": "BK0666", "sectorName": "苹果概念", "avgChange": 1.44, "limitUpCount": 1, "leaderStock": "田中精机", "leaderCode": "300461", "leaderChange": 10.53, "netMoneyFlow": 1113323136.0, "fiveDayFlow": -12307899264.0, "tenDayFlow": -7730328640.0, "rank": 39}, {"sectorCode": "BK1002", "sectorName": "激光雷达", "avgChange": 1.42, "limitUpCount": 0, "leaderStock": "赛微电子", "leaderCode": "300456", "leaderChange": 11.92, "netMoneyFlow": 509970368.0, "fiveDayFlow": -2805138000.0, "tenDayFlow": -714251136.0, "rank": 40}, {"sectorCode": "BK1127", "sectorName": "AI芯片", "avgChange": 1.41, "limitUpCount": 0, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.84, "netMoneyFlow": 254661952.0, "fiveDayFlow": -2532016576.0, "tenDayFlow": -4999786688.0, "rank": 41}, {"sectorCode": "BK1013", "sectorName": "华为欧拉", "avgChange": 1.39, "limitUpCount": 0, "leaderStock": "埃夫特-U", "leaderCode": "688165", "leaderChange": 5.63, "netMoneyFlow": -95283568.0, "fiveDayFlow": -1067400736.0, "tenDayFlow": -4793432864.0, "rank": 42}, {"sectorCode": "BK1082", "sectorName": "噪声防治", "avgChange": 1.36, "limitUpCount": 0, "leaderStock": "德尔股份", "leaderCode": "300473", "leaderChange": 12.07, "netMoneyFlow": 69561234.0, "fiveDayFlow": 67648614.0, "tenDayFlow": 177155052.0, "rank": 43}, {"sectorCode": "BK1161", "sectorName": "英伟达概念", "avgChange": 1.35, "limitUpCount": 0, "leaderStock": "东睦股份", "leaderCode": "600114", "leaderChange": 10.0, "netMoneyFlow": 693470368.0, "fiveDayFlow": -8334427296.0, "tenDayFlow": -9080421248.0, "rank": 44}, {"sectorCode": "BK1760", "sectorName": "农机", "avgChange": 1.33, "limitUpCount": 0, "leaderStock": "斯菱智驱", "leaderCode": "301550", "leaderChange": 20.0, "netMoneyFlow": 375448336.0, "fiveDayFlow": -576235792.0, "tenDayFlow": -732414800.0, "rank": 45}, {"sectorCode": "BK0710", "sectorName": "量子科技", "avgChange": 1.33, "limitUpCount": 3, "leaderStock": "楚天龙", "leaderCode": "003040", "leaderChange": 10.01, "netMoneyFlow": 886869952.0, "fiveDayFlow": -5247925824.0, "tenDayFlow": -8488787024.0, "rank": 46}, {"sectorCode": "BK1092", "sectorName": "麒麟电池", "avgChange": 1.31, "limitUpCount": 0, "leaderStock": "银轮股份", "leaderCode": "002126", "leaderChange": 10.0, "netMoneyFlow": -80770112.0, "fiveDayFlow": 680976784.0, "tenDayFlow": 1569095360.0, "rank": 47}, {"sectorCode": "BK0900", "sectorName": "新能源车", "avgChange": 1.31, "limitUpCount": 2, "leaderStock": "翔楼新材", "leaderCode": "301160", "leaderChange": 20.0, "netMoneyFlow": 2242536448.0, "fiveDayFlow": -20557174272.0, "tenDayFlow": -11477520640.0, "rank": 48}, {"sectorCode": "BK1781", "sectorName": "华为鲲鹏", "avgChange": 1.28, "limitUpCount": 0, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03, "netMoneyFlow": 566776816.0, "fiveDayFlow": -3459225616.0, "tenDayFlow": -17846671632.0, "rank": 49}, {"sectorCode": "BK1172", "sectorName": "AI语料", "avgChange": 1.27, "limitUpCount": 0, "leaderStock": "芒果超媒", "leaderCode": "300413", "leaderChange": 7.08, "netMoneyFlow": 531306768.0, "fiveDayFlow": 455351584.0, "tenDayFlow": -1826254752.0, "rank": 50}, {"sectorCode": "BK1190", "sectorName": "虚拟机器人", "avgChange": 1.25, "limitUpCount": 1, "leaderStock": "金证股份", "leaderCode": "600446", "leaderChange": 9.98, "netMoneyFlow": 109501869.0, "fiveDayFlow": -1128077043.0, "tenDayFlow": -2793880707.0, "rank": 51}, {"sectorCode": "BK0556", "sectorName": "移动支付", "avgChange": 1.25, "limitUpCount": 0, "leaderStock": "东信和平", "leaderCode": "002017", "leaderChange": 10.01, "netMoneyFlow": -17162848.0, "fiveDayFlow": 182591904.0, "tenDayFlow": -2010119104.0, "rank": 52}, {"sectorCode": "BK0946", "sectorName": "EDA概念", "avgChange": 1.24, "limitUpCount": 0, "leaderStock": "赛微电子", "leaderCode": "300456", "leaderChange": 11.67, "netMoneyFlow": 147309577.0, "fiveDayFlow": 225358300.0, "tenDayFlow": -101977556.0, "rank": 53}, {"sectorCode": "BK0641", "sectorName": "智能穿戴", "avgChange": 1.24, "limitUpCount": 2, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.76, "netMoneyFlow": 885862144.0, "fiveDayFlow": -7617899520.0, "tenDayFlow": -6044411392.0, "rank": 54}, {"sectorCode": "BK0898", "sectorName": "胎压监测", "avgChange": 1.23, "limitUpCount": 0, "leaderStock": "汉威科技", "leaderCode": "300007", "leaderChange": 7.81, "netMoneyFlow": -16171832.0, "fiveDayFlow": -730646723.0, "tenDayFlow": -810973269.0, "rank": 55}, {"sectorCode": "BK0991", "sectorName": "工程机械概念", "avgChange": 1.22, "limitUpCount": 1, "leaderStock": "思看科技", "leaderCode": "688583", "leaderChange": 10.71, "netMoneyFlow": 132558080.0, "fiveDayFlow": 23958576.0, "tenDayFlow": -377426240.0, "rank": 57}, {"sectorCode": "BK1189", "sectorName": "腾讯概念", "avgChange": 1.22, "limitUpCount": 0, "leaderStock": "天融信", "leaderCode": "002212", "leaderChange": 10.0, "netMoneyFlow": -33129536.0, "fiveDayFlow": -2834394256.0, "tenDayFlow": -6302325744.0, "rank": 56}, {"sectorCode": "BK0893", "sectorName": "无线耳机", "avgChange": 1.2, "limitUpCount": 0, "leaderStock": "田中精机", "leaderCode": "300461", "leaderChange": 10.51, "netMoneyFlow": 1032306912.0, "fiveDayFlow": -5558530592.0, "tenDayFlow": -5842929440.0, "rank": 58}, {"sectorCode": "BK0861", "sectorName": "数字孪生", "avgChange": 1.2, "limitUpCount": 0, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03, "netMoneyFlow": 408284080.0, "fiveDayFlow": -968264064.0, "tenDayFlow": -3918923232.0, "rank": 59}, {"sectorCode": "BK1783", "sectorName": "汽车电子", "avgChange": 1.19, "limitUpCount": 2, "leaderStock": "德尔股份", "leaderCode": "300473", "leaderChange": 12.05, "netMoneyFlow": 1427962368.0, "fiveDayFlow": -33407848192.0, "tenDayFlow": -31689679360.0, "rank": 60}, {"sectorCode": "BK1727", "sectorName": "定增股", "avgChange": 1.18, "limitUpCount": 1, "leaderStock": "禾川科技", "leaderCode": "688320", "leaderChange": 15.67, "netMoneyFlow": 11225504.0, "fiveDayFlow": -3432094976.0, "tenDayFlow": -7145229936.0, "rank": 61}, {"sectorCode": "BK1178", "sectorName": "AI眼镜", "avgChange": 1.17, "limitUpCount": 1, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03, "netMoneyFlow": 1293407904.0, "fiveDayFlow": -7862197344.0, "tenDayFlow": -5202382768.0, "rank": 62}, {"sectorCode": "BK0969", "sectorName": "汽车芯片", "avgChange": 1.16, "limitUpCount": 0, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83, "netMoneyFlow": 29872624.0, "fiveDayFlow": -7098098192.0, "tenDayFlow": -9495341552.0, "rank": 63}, {"sectorCode": "BK1162", "sectorName": "AI手机", "avgChange": 1.15, "limitUpCount": 0, "leaderStock": "领益智造", "leaderCode": "002600", "leaderChange": 4.98, "netMoneyFlow": 165479328.0, "fiveDayFlow": -2497278768.0, "tenDayFlow": -2027423920.0, "rank": 66}, {"sectorCode": "BK0865", "sectorName": "电子烟", "avgChange": 1.15, "limitUpCount": 1, "leaderStock": "科森科技", "leaderCode": "603626", "leaderChange": 10.0, "netMoneyFlow": 519613168.0, "fiveDayFlow": -633283280.0, "tenDayFlow": -2463776.0, "rank": 68}, {"sectorCode": "BK1175", "sectorName": "玻璃基板", "avgChange": 1.15, "limitUpCount": 0, "leaderStock": "赛微电子", "leaderCode": "300456", "leaderChange": 11.92, "netMoneyFlow": 631247552.0, "fiveDayFlow": -5409063648.0, "tenDayFlow": -7428955456.0, "rank": 65}, {"sectorCode": "BK1762", "sectorName": "高端装备", "avgChange": 1.15, "limitUpCount": 2, "leaderStock": "舜宇精工", "leaderCode": "920906", "leaderChange": 29.94, "netMoneyFlow": 962141904.0, "fiveDayFlow": -7558450224.0, "tenDayFlow": -5832068400.0, "rank": 64}, {"sectorCode": "BK1104", "sectorName": "信创", "avgChange": 1.15, "limitUpCount": 0, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.76, "netMoneyFlow": 61647872.0, "fiveDayFlow": -8186543616.0, "tenDayFlow": -28069727488.0, "rank": 67}, {"sectorCode": "BK1715", "sectorName": "趋势股", "avgChange": 1.14, "limitUpCount": 0, "leaderStock": "禾川科技", "leaderCode": "688320", "leaderChange": 15.67, "netMoneyFlow": 592467712.0, "fiveDayFlow": -7693294848.0, "tenDayFlow": -20283020288.0, "rank": 69}, {"sectorCode": "BK1182", "sectorName": "智谱AI概念", "avgChange": 1.13, "limitUpCount": 0, "leaderStock": "阿尔特", "leaderCode": "300825", "leaderChange": 8.03, "netMoneyFlow": -126944736.0, "fiveDayFlow": -1485217072.0, "tenDayFlow": -5237808432.0, "rank": 70}, {"sectorCode": "BK0920", "sectorName": "车联网(车路云)", "avgChange": 1.13, "limitUpCount": 2, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83, "netMoneyFlow": 886271680.0, "fiveDayFlow": -5054822976.0, "tenDayFlow": -13330829632.0, "rank": 72}, {"sectorCode": "BK0995", "sectorName": "华为昇腾", "avgChange": 1.13, "limitUpCount": 0, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.76, "netMoneyFlow": -138458336.0, "fiveDayFlow": -6766914272.0, "tenDayFlow": -21548953872.0, "rank": 71}, {"sectorCode": "BK1099", "sectorName": "轮毂电机", "avgChange": 1.12, "limitUpCount": 0, "leaderStock": "兆丰股份", "leaderCode": "300695", "leaderChange": 5.72, "netMoneyFlow": -5005161.0, "fiveDayFlow": -11123617.0, "tenDayFlow": 37958326.0, "rank": 73}, {"sectorCode": "BK0802", "sectorName": "智能驾驶", "avgChange": 1.12, "limitUpCount": 3, "leaderStock": "斯菱智驱", "leaderCode": "301550", "leaderChange": 20.0, "netMoneyFlow": 1798945280.0, "fiveDayFlow": -17104773120.0, "tenDayFlow": -14368176896.0, "rank": 74}, {"sectorCode": "BK1160", "sectorName": "柔性屏(折叠屏)", "avgChange": 1.1, "limitUpCount": 1, "leaderStock": "东睦股份", "leaderCode": "600114", "leaderChange": 10.0, "netMoneyFlow": 682200992.0, "fiveDayFlow": -5187443424.0, "tenDayFlow": -4470149808.0, "rank": 76}, {"sectorCode": "BK1761", "sectorName": "AI视频", "avgChange": 1.1, "limitUpCount": 0, "leaderStock": "芒果超媒", "leaderCode": "300413", "leaderChange": 7.08, "netMoneyFlow": 251278528.0, "fiveDayFlow": 232348432.0, "tenDayFlow": -1463420112.0, "rank": 75}, {"sectorCode": "BK0706", "sectorName": "脑机接口", "avgChange": 1.09, "limitUpCount": 0, "leaderStock": "汉威科技", "leaderCode": "300007", "leaderChange": 7.81, "netMoneyFlow": 430951808.0, "fiveDayFlow": -401391776.0, "tenDayFlow": -1909374176.0, "rank": 78}, {"sectorCode": "BK1694", "sectorName": "社保新进", "avgChange": 1.09, "limitUpCount": 2, "leaderStock": "震裕科技", "leaderCode": "300953", "leaderChange": 16.97, "netMoneyFlow": 609347504.0, "fiveDayFlow": -6971242064.0, "tenDayFlow": -8348193616.0, "rank": 77}, {"sectorCode": "BK1646", "sectorName": "消费电子概念", "avgChange": 1.07, "limitUpCount": 3, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.76, "netMoneyFlow": 672653968.0, "fiveDayFlow": -14100228208.0, "tenDayFlow": -12198993248.0, "rank": 79}, {"sectorCode": "BK0674", "sectorName": "蓝宝石", "avgChange": 1.06, "limitUpCount": 0, "leaderStock": "高测股份", "leaderCode": "688556", "leaderChange": 10.61, "netMoneyFlow": 132556672.0, "fiveDayFlow": -1061975936.0, "tenDayFlow": -1780605440.0, "rank": 83}, {"sectorCode": "BK0549", "sectorName": "深圳特区", "avgChange": 0.44, "limitUpCount": 5, "leaderStock": "飞亚达", "leaderCode": "000026", "leaderChange": 10.01, "netMoneyFlow": 430144512.0, "fiveDayFlow": -13595950080.0, "tenDayFlow": -19481360384.0, "rank": 183}, {"sectorCode": "BK1728", "sectorName": "定增预案", "avgChange": 0.34, "limitUpCount": 5, "leaderStock": "斯菱智驱", "leaderCode": "301550", "leaderChange": 20.0, "netMoneyFlow": -17368064.0, "fiveDayFlow": -17576954368.0, "tenDayFlow": -27830791680.0, "rank": 212}], "hotSectorsTotalCount": 576, "limitStocks": {"tradeDate": "2026-12-24", "dataSource": "limit_up_stocks_cache", "totalCount": 47, "sectorCount": 1068, "mainNetTotal": 44.9, "mainNetScope": "limit_stocks_dedup", "groups": [{"id": "2026-12-24-减速器", "name": "减速器", "stocks": [{"code": "000573", "date": "2026-12-24", "name": "粤宏远Ａ", "logic": "6连板龙头，09:39早盘封板，封单7738万，盘中开板12次换手充分", "amount": 1281435552.0, "bombed": true, "reason": "广东板块 + 并购重组概念 + 减速器", "record": "6板", "industry": "房地产开", "lastTime": "102324", "turnover": "27.91%", "changePct": 10.074073791503906, "firstTime": "093909", "limitStat": "13/7", "openTimes": 12, "boardCount": 6, "sealAmount": 77378308.0, "latestPrice": 7.43, "turnoverRate": 27.914278030395508, "mainNetInflow": -117015248.0}, {"code": "002903", "date": "2026-12-24", "name": "宇环数控", "logic": "首板突破，09:33早盘封板，封单1.90亿资金坚决", "amount": 220197681.0, "bombed": false, "reason": "回购计划 + 通用设备 + 减速器", "record": "1板", "industry": "通用设备", "lastTime": "093333", "turnover": "9.75%", "changePct": 9.989701271057127, "firstTime": "093333", "limitStat": "4/2", "openTimes": 0, "boardCount": 1, "sealAmount": 190381680.0, "latestPrice": 21.36, "turnoverRate": 9.75369644165039, "mainNetInflow": 99714594.0}, {"code": "000837", "date": "2026-12-24", "name": "秦川机床", "logic": "首板突破，09:34早盘封板，封单3.05亿资金坚决", "amount": 465759216.0, "bombed": false, "reason": "减速器 + 工业母机 + 3D打印", "record": "1板", "industry": "通用设备", "lastTime": "093421", "turnover": "3.78%", "changePct": 10.0, "firstTime": "093421", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 304772338.0, "latestPrice": 12.43, "turnoverRate": 3.781506776809693, "mainNetInflow": 176061200.0}, {"code": "603926", "date": "2026-12-24", "name": "铁流股份", "logic": "首板突破，09:36早盘封板，封单1.12亿资金坚决", "amount": 392775984.0, "bombed": false, "reason": "减速器 + 汽车 + 汽车零部件", "record": "1板", "industry": "汽车零部", "lastTime": "093614", "turnover": "5.60%", "changePct": 10.003534317016602, "firstTime": "093614", "limitStat": "8/4", "openTimes": 0, "boardCount": 1, "sealAmount": 111503208.0, "latestPrice": 31.12, "turnoverRate": 5.595273494720459, "mainNetInflow": 56027668.0}, {"code": "000026", "date": "2026-12-24", "name": "飞亚达", "logic": "首板突破，09:37早盘封板，封单5.14亿资金坚决", "amount": 654447968.0, "bombed": false, "reason": "私募新进 + 广东板块 + 钟表珠宝", "record": "1板", "industry": "饰品", "lastTime": "093718", "turnover": "5.92%", "changePct": 10.007097244262695, "firstTime": "093718", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 513924138.0, "latestPrice": 31.0, "turnoverRate": 5.923966407775879, "mainNetInflow": 130666955.0}, {"code": "002708", "date": "2026-12-24", "name": "光洋股份", "logic": "首板突破，09:37早盘封板，封单2.16亿资金坚决", "amount": 973194176.0, "bombed": false, "reason": "汽车电子 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "093739", "turnover": "6.25%", "changePct": 9.98509693145752, "firstTime": "093739", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 215853192.0, "latestPrice": 29.52, "turnoverRate": 6.2528181076049805, "mainNetInflow": 335441259.0}, {"code": "603270", "date": "2026-12-24", "name": "金帝股份", "logic": "首板突破，09:50早盘封板，封单1.04亿资金坚决，盘中开板1次换手充分", "amount": 230070488.0, "bombed": true, "reason": "通用设备 + 芯片概念 + 减速器", "record": "1板", "industry": "通用设备", "lastTime": "095200", "turnover": "6.82%", "changePct": 9.99338150024414, "firstTime": "095000", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 103720035.0, "latestPrice": 33.24, "turnoverRate": 6.8194074630737305, "mainNetInflow": 62877129.0}, {"code": "002164", "date": "2026-12-24", "name": "宁波东力", "logic": "首板突破，10:00早盘封板，封单3.59亿资金坚决，盘中开板2次换手充分", "amount": 1415513664.0, "bombed": true, "reason": "通用设备 + 减速器 + 定增预案", "record": "1板", "industry": "通用设备", "lastTime": "101412", "turnover": "11.83%", "changePct": 9.995691299438477, "firstTime": "100015", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 359424666.0, "latestPrice": 25.53, "turnoverRate": 11.833511352539062, "mainNetInflow": 285779234.0}, {"code": "301261", "date": "2026-12-24", "name": "恒工精密", "logic": "首板突破，10:07早盘封板，封单1.82亿资金坚决，盘中开板1次换手充分", "amount": 707434480.0, "bombed": true, "reason": "通用设备 + 减速器 + 机械设备", "record": "1板", "industry": "通用设备", "lastTime": "100839", "turnover": "8.02%", "changePct": 20.0, "firstTime": "100703", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 181635552.0, "latestPrice": 88.2, "turnoverRate": 8.015486717224121, "mainNetInflow": 70521496.0}, {"code": "301550", "date": "2026-12-24", "name": "斯菱智驱", "logic": "首板突破，10:12早盘封板，封单3.93亿资金坚决，盘中开板2次换手充分", "amount": 2093942016.0, "bombed": true, "reason": "百元股 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "102106", "turnover": "7.64%", "changePct": 19.996543884277344, "firstTime": "101227", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 392892154.0, "latestPrice": 138.92, "turnoverRate": 7.642394065856934, "mainNetInflow": 164321776.0}, {"code": "603915", "date": "2026-12-24", "name": "国茂股份", "logic": "首板突破，10:21早盘封板，封单8646万，盘中开板1次换手充分", "amount": 325566992.0, "bombed": true, "reason": "减速器 + 机器人执行器", "record": "1板", "industry": "通用设备", "lastTime": "102242", "turnover": "2.73%", "changePct": 10.0, "firstTime": "102133", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 86455274.0, "latestPrice": 18.81, "turnoverRate": 2.727123737335205, "mainNetInflow": 49611608.0}], "turnover": 87.60338217, "netMoneyFlow": 27.31}, {"id": "2026-12-24-汽车零部件", "name": "汽车零部件", "stocks": [{"code": "002101", "date": "2026-12-24", "name": "广东鸿图", "logic": "3连板龙头，09:31早盘封板，封单2.61亿资金坚决，盘中开板1次换手充分", "amount": 356098000.0, "bombed": true, "reason": "两轮车 + 3D打印 + 汽车零部件", "record": "3板", "industry": "汽车零部", "lastTime": "093145", "turnover": "5.61%", "changePct": 9.988649368286133, "firstTime": "093103", "limitStat": "3/3", "openTimes": 1, "boardCount": 3, "sealAmount": 260889296.0, "latestPrice": 9.69, "turnoverRate": 5.61325216293335, "mainNetInflow": -37285468.0}, {"code": "603926", "date": "2026-12-24", "name": "铁流股份", "logic": "首板突破，09:36早盘封板，封单1.12亿资金坚决", "amount": 392775984.0, "bombed": false, "reason": "减速器 + 汽车 + 汽车零部件", "record": "1板", "industry": "汽车零部", "lastTime": "093614", "turnover": "5.60%", "changePct": 10.003534317016602, "firstTime": "093614", "limitStat": "8/4", "openTimes": 0, "boardCount": 1, "sealAmount": 111503208.0, "latestPrice": 31.12, "turnoverRate": 5.595273494720459, "mainNetInflow": 56027668.0}, {"code": "002708", "date": "2026-12-24", "name": "光洋股份", "logic": "首板突破，09:37早盘封板，封单2.16亿资金坚决", "amount": 973194176.0, "bombed": false, "reason": "汽车电子 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "093739", "turnover": "6.25%", "changePct": 9.98509693145752, "firstTime": "093739", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 215853192.0, "latestPrice": 29.52, "turnoverRate": 6.2528181076049805, "mainNetInflow": 335441259.0}, {"code": "002472", "date": "2026-12-24", "name": "双环传动", "logic": "首板突破，09:48早盘封板，封单4.38亿资金坚决，盘中开板4次换手充分", "amount": 2343607552.0, "bombed": true, "reason": "中证500 + 两轮车 + 汽车零部件", "record": "1板", "industry": "汽车零部", "lastTime": "101827", "turnover": "5.54%", "changePct": 9.994200706481934, "firstTime": "094803", "limitStat": "1/1", "openTimes": 4, "boardCount": 1, "sealAmount": 437757874.0, "latestPrice": 56.9, "turnoverRate": 5.5384721755981445, "mainNetInflow": 242938304.0}, {"code": "002126", "date": "2026-12-24", "name": "银轮股份", "logic": "首板突破，09:54早盘封板，封单2.24亿资金坚决，盘中开板1次换手充分", "amount": 669330784.0, "bombed": true, "reason": "中证500 + 汽车零部件 + 电池技术", "record": "1板", "industry": "汽车零部", "lastTime": "095557", "turnover": "3.08%", "changePct": 9.996033668518066, "firstTime": "095454", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 224461095.0, "latestPrice": 27.73, "turnoverRate": 3.0836076736450195, "mainNetInflow": 153936360.0}, {"code": "301550", "date": "2026-12-24", "name": "斯菱智驱", "logic": "首板突破，10:12早盘封板，封单3.93亿资金坚决，盘中开板2次换手充分", "amount": 2093942016.0, "bombed": true, "reason": "百元股 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "102106", "turnover": "7.64%", "changePct": 19.996543884277344, "firstTime": "101227", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 392892154.0, "latestPrice": 138.92, "turnoverRate": 7.642394065856934, "mainNetInflow": 164321776.0}, {"code": "002870", "date": "2026-12-24", "name": "香山股份", "logic": "首板突破，10:13早盘封板，封单1.25亿资金坚决", "amount": 124279030.0, "bombed": false, "reason": "充电桩 + 并购重组概念 + 高压快充", "record": "1板", "industry": "汽车零部", "lastTime": "101303", "turnover": "2.61%", "changePct": 9.988317489624023, "firstTime": "101303", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 125430396.0, "latestPrice": 37.66, "turnoverRate": 2.609752893447876, "mainNetInflow": 24637115.0}, {"code": "920906", "date": "2026-12-24", "name": "舜宇精工", "logic": "首板突破，10:30早盘封板，封单281万", "amount": 105450927.0, "bombed": false, "reason": "高端装备 + 汽车 + 汽车零部件", "record": "1板", "industry": "汽车零部", "lastTime": "103001", "turnover": "19.03%", "changePct": 29.941001892089844, "firstTime": "103001", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 2806090.0, "latestPrice": 17.62, "turnoverRate": 19.030864715576172, "mainNetInflow": null}], "turnover": 70.58678469, "netMoneyFlow": 23.04}, {"id": "2026-12-24-汽车", "name": "汽车", "stocks": [{"code": "002101", "date": "2026-12-24", "name": "广东鸿图", "logic": "3连板龙头，09:31早盘封板，封单2.61亿资金坚决，盘中开板1次换手充分", "amount": 356098000.0, "bombed": true, "reason": "两轮车 + 3D打印 + 汽车零部件", "record": "3板", "industry": "汽车零部", "lastTime": "093145", "turnover": "5.61%", "changePct": 9.988649368286133, "firstTime": "093103", "limitStat": "3/3", "openTimes": 1, "boardCount": 3, "sealAmount": 260889296.0, "latestPrice": 9.69, "turnoverRate": 5.61325216293335, "mainNetInflow": -37285468.0}, {"code": "603926", "date": "2026-12-24", "name": "铁流股份", "logic": "首板突破，09:36早盘封板，封单1.12亿资金坚决", "amount": 392775984.0, "bombed": false, "reason": "减速器 + 汽车 + 汽车零部件", "record": "1板", "industry": "汽车零部", "lastTime": "093614", "turnover": "5.60%", "changePct": 10.003534317016602, "firstTime": "093614", "limitStat": "8/4", "openTimes": 0, "boardCount": 1, "sealAmount": 111503208.0, "latestPrice": 31.12, "turnoverRate": 5.595273494720459, "mainNetInflow": 56027668.0}, {"code": "002708", "date": "2026-12-24", "name": "光洋股份", "logic": "首板突破，09:37早盘封板，封单2.16亿资金坚决", "amount": 973194176.0, "bombed": false, "reason": "汽车电子 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "093739", "turnover": "6.25%", "changePct": 9.98509693145752, "firstTime": "093739", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 215853192.0, "latestPrice": 29.52, "turnoverRate": 6.2528181076049805, "mainNetInflow": 335441259.0}, {"code": "301550", "date": "2026-12-24", "name": "斯菱智驱", "logic": "首板突破，10:12早盘封板，封单3.93亿资金坚决，盘中开板2次换手充分", "amount": 2093942016.0, "bombed": true, "reason": "百元股 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "102106", "turnover": "7.64%", "changePct": 19.996543884277344, "firstTime": "101227", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 392892154.0, "latestPrice": 138.92, "turnoverRate": 7.642394065856934, "mainNetInflow": 164321776.0}, {"code": "002870", "date": "2026-12-24", "name": "香山股份", "logic": "首板突破，10:13早盘封板，封单1.25亿资金坚决", "amount": 124279030.0, "bombed": false, "reason": "充电桩 + 并购重组概念 + 高压快充", "record": "1板", "industry": "汽车零部", "lastTime": "101303", "turnover": "2.61%", "changePct": 9.988317489624023, "firstTime": "101303", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 125430396.0, "latestPrice": 37.66, "turnoverRate": 2.609752893447876, "mainNetInflow": 24637115.0}, {"code": "920906", "date": "2026-12-24", "name": "舜宇精工", "logic": "首板突破，10:30早盘封板，封单281万", "amount": 105450927.0, "bombed": false, "reason": "高端装备 + 汽车 + 汽车零部件", "record": "1板", "industry": "汽车零部", "lastTime": "103001", "turnover": "19.03%", "changePct": 29.941001892089844, "firstTime": "103001", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 2806090.0, "latestPrice": 17.62, "turnoverRate": 19.030864715576172, "mainNetInflow": null}], "turnover": 40.45740133, "netMoneyFlow": 23.06}, {"id": "2026-12-24-通用设备", "name": "通用设备", "stocks": [{"code": "002903", "date": "2026-12-24", "name": "宇环数控", "logic": "首板突破，09:33早盘封板，封单1.90亿资金坚决", "amount": 220197681.0, "bombed": false, "reason": "回购计划 + 通用设备 + 减速器", "record": "1板", "industry": "通用设备", "lastTime": "093333", "turnover": "9.75%", "changePct": 9.989701271057127, "firstTime": "093333", "limitStat": "4/2", "openTimes": 0, "boardCount": 1, "sealAmount": 190381680.0, "latestPrice": 21.36, "turnoverRate": 9.75369644165039, "mainNetInflow": 99714594.0}, {"code": "603028", "date": "2026-12-24", "name": "赛福天", "logic": "首板突破，09:38早盘封板，封单6909万", "amount": 56051620.0, "bombed": false, "reason": "通用设备 + 微盘股 + 知识产权", "record": "1板", "industry": "通用设备", "lastTime": "093817", "turnover": "3.07%", "changePct": 9.983360290527344, "firstTime": "093817", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 69086398.0, "latestPrice": 6.61, "turnoverRate": 3.070673704147339, "mainNetInflow": 23843158.0}, {"code": "603270", "date": "2026-12-24", "name": "金帝股份", "logic": "首板突破，09:50早盘封板，封单1.04亿资金坚决，盘中开板1次换手充分", "amount": 230070488.0, "bombed": true, "reason": "通用设备 + 芯片概念 + 减速器", "record": "1板", "industry": "通用设备", "lastTime": "095200", "turnover": "6.82%", "changePct": 9.99338150024414, "firstTime": "095000", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 103720035.0, "latestPrice": 33.24, "turnoverRate": 6.8194074630737305, "mainNetInflow": 62877129.0}, {"code": "002164", "date": "2026-12-24", "name": "宁波东力", "logic": "首板突破，10:00早盘封板，封单3.59亿资金坚决，盘中开板2次换手充分", "amount": 1415513664.0, "bombed": true, "reason": "通用设备 + 减速器 + 定增预案", "record": "1板", "industry": "通用设备", "lastTime": "101412", "turnover": "11.83%", "changePct": 9.995691299438477, "firstTime": "100015", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 359424666.0, "latestPrice": 25.53, "turnoverRate": 11.833511352539062, "mainNetInflow": 285779234.0}, {"code": "301261", "date": "2026-12-24", "name": "恒工精密", "logic": "首板突破，10:07早盘封板，封单1.82亿资金坚决，盘中开板1次换手充分", "amount": 707434480.0, "bombed": true, "reason": "通用设备 + 减速器 + 机械设备", "record": "1板", "industry": "通用设备", "lastTime": "100839", "turnover": "8.02%", "changePct": 20.0, "firstTime": "100703", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 181635552.0, "latestPrice": 88.2, "turnoverRate": 8.015486717224121, "mainNetInflow": 70521496.0}, {"code": "301160", "date": "2026-12-24", "name": "翔楼新材", "logic": "首板突破，10:26早盘封板，封单1.53亿资金坚决", "amount": 428891152.0, "bombed": false, "reason": "通用设备 + 近期解禁", "record": "1板", "industry": "通用设备", "lastTime": "102615", "turnover": "11.04%", "changePct": 20.0, "firstTime": "102615", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 152618155.0, "latestPrice": 36.42, "turnoverRate": 11.037989616394045, "mainNetInflow": 48659123.0}], "turnover": 30.58159085, "netMoneyFlow": 13.85}, {"id": "2026-12-24-人形机器人", "name": "人形机器人", "stocks": [{"code": "001326", "date": "2026-12-24", "name": "联域股份", "logic": "首板突破，09:31早盘封板，封单9008万，盘中开板2次换手充分", "amount": 181134389.0, "bombed": true, "reason": "回购计划 + 广东板块 + LED概念", "record": "1板", "industry": "照明设备", "lastTime": "093539", "turnover": "10.09%", "changePct": 10.005166053771973, "firstTime": "093154", "limitStat": "4/2", "openTimes": 2, "boardCount": 1, "sealAmount": 90077188.0, "latestPrice": 63.88, "turnoverRate": 10.091641426086426, "mainNetInflow": 48300910.0}, {"code": "002708", "date": "2026-12-24", "name": "光洋股份", "logic": "首板突破，09:37早盘封板，封单2.16亿资金坚决", "amount": 973194176.0, "bombed": false, "reason": "汽车电子 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "093739", "turnover": "6.25%", "changePct": 9.98509693145752, "firstTime": "093739", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 215853192.0, "latestPrice": 29.52, "turnoverRate": 6.2528181076049805, "mainNetInflow": 335441259.0}, {"code": "603028", "date": "2026-12-24", "name": "赛福天", "logic": "首板突破，09:38早盘封板，封单6909万", "amount": 56051620.0, "bombed": false, "reason": "通用设备 + 微盘股 + 知识产权", "record": "1板", "industry": "通用设备", "lastTime": "093817", "turnover": "3.07%", "changePct": 9.983360290527344, "firstTime": "093817", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 69086398.0, "latestPrice": 6.61, "turnoverRate": 3.070673704147339, "mainNetInflow": 23843158.0}, {"code": "301261", "date": "2026-12-24", "name": "恒工精密", "logic": "首板突破，10:07早盘封板，封单1.82亿资金坚决，盘中开板1次换手充分", "amount": 707434480.0, "bombed": true, "reason": "通用设备 + 减速器 + 机械设备", "record": "1板", "industry": "通用设备", "lastTime": "100839", "turnover": "8.02%", "changePct": 20.0, "firstTime": "100703", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 181635552.0, "latestPrice": 88.2, "turnoverRate": 8.015486717224121, "mainNetInflow": 70521496.0}, {"code": "301550", "date": "2026-12-24", "name": "斯菱智驱", "logic": "首板突破，10:12早盘封板，封单3.93亿资金坚决，盘中开板2次换手充分", "amount": 2093942016.0, "bombed": true, "reason": "百元股 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "102106", "turnover": "7.64%", "changePct": 19.996543884277344, "firstTime": "101227", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 392892154.0, "latestPrice": 138.92, "turnoverRate": 7.642394065856934, "mainNetInflow": 164321776.0}], "turnover": 40.11756681, "netMoneyFlow": 60.0}, {"id": "2026-12-24-特斯拉概念", "name": "特斯拉概念", "stocks": [{"code": "002101", "date": "2026-12-24", "name": "广东鸿图", "logic": "3连板龙头，09:31早盘封板，封单2.61亿资金坚决，盘中开板1次换手充分", "amount": 356098000.0, "bombed": true, "reason": "两轮车 + 3D打印 + 汽车零部件", "record": "3板", "industry": "汽车零部", "lastTime": "093145", "turnover": "5.61%", "changePct": 9.988649368286133, "firstTime": "093103", "limitStat": "3/3", "openTimes": 1, "boardCount": 3, "sealAmount": 260889296.0, "latestPrice": 9.69, "turnoverRate": 5.61325216293335, "mainNetInflow": -37285468.0}, {"code": "603348", "date": "2026-12-24", "name": "文灿股份", "logic": "首板突破，09:33早盘封板，封单8390万", "amount": 48407557.0, "bombed": false, "reason": "汽车一体化压铸 + 两轮车 + 特斯拉概念", "record": "1板", "industry": "汽车零部", "lastTime": "093333", "turnover": "1.05%", "changePct": 10.02194595336914, "firstTime": "093333", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 83896128.0, "latestPrice": 15.04, "turnoverRate": 1.0452513694763184, "mainNetInflow": 22192848.0}, {"code": "603626", "date": "2026-12-24", "name": "科森科技", "logic": "首板突破，09:41早盘封板，封单1.70亿资金坚决", "amount": 842106944.0, "bombed": false, "reason": "电子烟 + 固态电池 + 定增预案", "record": "1板", "industry": "消费电子", "lastTime": "094113", "turnover": "4.91%", "changePct": 10.003510475158691, "firstTime": "094113", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 169555668.0, "latestPrice": 31.34, "turnoverRate": 4.905936241149902, "mainNetInflow": 213803860.0}, {"code": "002870", "date": "2026-12-24", "name": "香山股份", "logic": "首板突破，10:13早盘封板，封单1.25亿资金坚决", "amount": 124279030.0, "bombed": false, "reason": "充电桩 + 并购重组概念 + 高压快充", "record": "1板", "industry": "汽车零部", "lastTime": "101303", "turnover": "2.61%", "changePct": 9.988317489624023, "firstTime": "101303", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 125430396.0, "latestPrice": 37.66, "turnoverRate": 2.609752893447876, "mainNetInflow": 24637115.0}, {"code": "002850", "date": "2026-12-24", "name": "科达利", "logic": "首板突破，10:27早盘封板，封单2.23亿资金坚决，盘中开板1次换手充分", "amount": 811276400.0, "bombed": true, "reason": "中证500 + 固态电池 + 深圳特区", "record": "1板", "industry": "电池", "lastTime": "103045", "turnover": "2.36%", "changePct": 10.0, "firstTime": "102730", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 222907696.0, "latestPrice": 168.08, "turnoverRate": 2.357804536819458, "mainNetInflow": 60992368.0}], "turnover": 21.82167931, "netMoneyFlow": 17.35}, {"id": "2026-12-24-3D打印", "name": "3D打印", "stocks": [{"code": "002101", "date": "2026-12-24", "name": "广东鸿图", "logic": "3连板龙头，09:31早盘封板，封单2.61亿资金坚决，盘中开板1次换手充分", "amount": 356098000.0, "bombed": true, "reason": "两轮车 + 3D打印 + 汽车零部件", "record": "3板", "industry": "汽车零部", "lastTime": "093145", "turnover": "5.61%", "changePct": 9.988649368286133, "firstTime": "093103", "limitStat": "3/3", "openTimes": 1, "boardCount": 3, "sealAmount": 260889296.0, "latestPrice": 9.69, "turnoverRate": 5.61325216293335, "mainNetInflow": -37285468.0}, {"code": "000837", "date": "2026-12-24", "name": "秦川机床", "logic": "首板突破，09:34早盘封板，封单3.05亿资金坚决", "amount": 465759216.0, "bombed": false, "reason": "减速器 + 工业母机 + 3D打印", "record": "1板", "industry": "通用设备", "lastTime": "093421", "turnover": "3.78%", "changePct": 10.0, "firstTime": "093421", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 304772338.0, "latestPrice": 12.43, "turnoverRate": 3.781506776809693, "mainNetInflow": 176061200.0}, {"code": "002347", "date": "2026-12-24", "name": "泰尔股份", "logic": "首板突破，09:34早盘封板，封单9506万", "amount": 96083466.0, "bombed": false, "reason": "新型工业化 + 3D打印 + 机器视觉", "record": "1板", "industry": "通用设备", "lastTime": "093427", "turnover": "3.14%", "changePct": 9.982486724853516, "firstTime": "093427", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 95057848.0, "latestPrice": 6.28, "turnoverRate": 3.14496111869812, "mainNetInflow": 58781694.0}, {"code": "600114", "date": "2026-12-24", "name": "东睦股份", "logic": "首板突破，10:08早盘封板，封单1.92亿资金坚决", "amount": 375132320.0, "bombed": false, "reason": "3D打印 + 新材料 + 电池技术", "record": "1板", "industry": "通用设备", "lastTime": "100838", "turnover": "2.69%", "changePct": 10.00476360321045, "firstTime": "100838", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 191969821.0, "latestPrice": 23.09, "turnoverRate": 2.6883018016815186, "mainNetInflow": 73694675.0}, {"code": "603112", "date": "2026-12-24", "name": "华翔股份", "logic": "首板突破，10:26早盘封板，封单5055万，盘中开板1次换手充分", "amount": 875888112.0, "bombed": true, "reason": "3D打印", "record": "1板", "industry": "家电零部", "lastTime": "102717", "turnover": "6.62%", "changePct": 9.98719596862793, "firstTime": "102611", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 50553009.0, "latestPrice": 25.77, "turnoverRate": 6.619753837585449, "mainNetInflow": 77638596.0}], "turnover": 21.68961114, "netMoneyFlow": 7.27}, {"id": "2026-12-24-深圳特区", "name": "深圳特区", "stocks": [{"code": "001326", "date": "2026-12-24", "name": "联域股份", "logic": "首板突破，09:31早盘封板，封单9008万，盘中开板2次换手充分", "amount": 181134389.0, "bombed": true, "reason": "回购计划 + 广东板块 + LED概念", "record": "1板", "industry": "照明设备", "lastTime": "093539", "turnover": "10.09%", "changePct": 10.005166053771973, "firstTime": "093154", "limitStat": "4/2", "openTimes": 2, "boardCount": 1, "sealAmount": 90077188.0, "latestPrice": 63.88, "turnoverRate": 10.091641426086426, "mainNetInflow": 48300910.0}, {"code": "000026", "date": "2026-12-24", "name": "飞亚达", "logic": "首板突破，09:37早盘封板，封单5.14亿资金坚决", "amount": 654447968.0, "bombed": false, "reason": "私募新进 + 广东板块 + 钟表珠宝", "record": "1板", "industry": "饰品", "lastTime": "093718", "turnover": "5.92%", "changePct": 10.007097244262695, "firstTime": "093718", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 513924138.0, "latestPrice": 31.0, "turnoverRate": 5.923966407775879, "mainNetInflow": 130666955.0}, {"code": "600446", "date": "2026-12-24", "name": "金证股份", "logic": "首板突破，09:39早盘封板，封单1.52亿资金坚决", "amount": 271247840.0, "bombed": false, "reason": "数字货币 + 互联网服务 + 广东板块", "record": "1板", "industry": "IT服务Ⅱ", "lastTime": "093930", "turnover": "2.78%", "changePct": 9.97942352294922, "firstTime": "093930", "limitStat": "4/2", "openTimes": 0, "boardCount": 1, "sealAmount": 151626960.0, "latestPrice": 10.69, "turnoverRate": 2.7770836353302, "mainNetInflow": 106500818.0}, {"code": "002979", "date": "2026-12-24", "name": "雷赛智能", "logic": "首板突破，10:12早盘封板，封单3.28亿资金坚决，盘中开板1次换手充分", "amount": 1056678960.0, "bombed": true, "reason": "PLC概念 + 深圳特区 + 自动化设备", "record": "1板", "industry": "自动化设", "lastTime": "102251", "turnover": "7.68%", "changePct": 10.001760482788086, "firstTime": "101233", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 328463699.0, "latestPrice": 62.47, "turnoverRate": 7.675207138061523, "mainNetInflow": 205107205.0}, {"code": "002850", "date": "2026-12-24", "name": "科达利", "logic": "首板突破，10:27早盘封板，封单2.23亿资金坚决，盘中开板1次换手充分", "amount": 811276400.0, "bombed": true, "reason": "中证500 + 固态电池 + 深圳特区", "record": "1板", "industry": "电池", "lastTime": "103045", "turnover": "2.36%", "changePct": 10.0, "firstTime": "102730", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 222907696.0, "latestPrice": 168.08, "turnoverRate": 2.357804536819458, "mainNetInflow": 60992368.0}], "turnover": 29.74785557, "netMoneyFlow": 4.26}, {"id": "2026-12-24-定增预案", "name": "定增预案", "stocks": [{"code": "603626", "date": "2026-12-24", "name": "科森科技", "logic": "首板突破，09:41早盘封板，封单1.70亿资金坚决", "amount": 842106944.0, "bombed": false, "reason": "电子烟 + 固态电池 + 定增预案", "record": "1板", "industry": "消费电子", "lastTime": "094113", "turnover": "4.91%", "changePct": 10.003510475158691, "firstTime": "094113", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 169555668.0, "latestPrice": 31.34, "turnoverRate": 4.905936241149902, "mainNetInflow": 213803860.0}, {"code": "001339", "date": "2026-12-24", "name": "智微智能", "logic": "首板突破，09:44早盘封板，封单3.41亿资金坚决", "amount": 475369056.0, "bombed": false, "reason": "安防概念 + AIPC + 物理AI", "record": "1板", "industry": "计算机设", "lastTime": "094406", "turnover": "4.96%", "changePct": 10.0, "firstTime": "094406", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 341073080.0, "latestPrice": 60.83, "turnoverRate": 4.95871114730835, "mainNetInflow": 143536103.0}, {"code": "002164", "date": "2026-12-24", "name": "宁波东力", "logic": "首板突破，10:00早盘封板，封单3.59亿资金坚决，盘中开板2次换手充分", "amount": 1415513664.0, "bombed": true, "reason": "通用设备 + 减速器 + 定增预案", "record": "1板", "industry": "通用设备", "lastTime": "101412", "turnover": "11.83%", "changePct": 9.995691299438477, "firstTime": "100015", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 359424666.0, "latestPrice": 25.53, "turnoverRate": 11.833511352539062, "mainNetInflow": 285779234.0}, {"code": "600114", "date": "2026-12-24", "name": "东睦股份", "logic": "首板突破，10:08早盘封板，封单1.92亿资金坚决", "amount": 375132320.0, "bombed": false, "reason": "3D打印 + 新材料 + 电池技术", "record": "1板", "industry": "通用设备", "lastTime": "100838", "turnover": "2.69%", "changePct": 10.00476360321045, "firstTime": "100838", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 191969821.0, "latestPrice": 23.09, "turnoverRate": 2.6883018016815186, "mainNetInflow": 73694675.0}, {"code": "301550", "date": "2026-12-24", "name": "斯菱智驱", "logic": "首板突破，10:12早盘封板，封单3.93亿资金坚决，盘中开板2次换手充分", "amount": 2093942016.0, "bombed": true, "reason": "百元股 + 减速器 + 智能驾驶", "record": "1板", "industry": "汽车零部", "lastTime": "102106", "turnover": "7.64%", "changePct": 19.996543884277344, "firstTime": "101227", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 392892154.0, "latestPrice": 138.92, "turnoverRate": 7.642394065856934, "mainNetInflow": 164321776.0}], "turnover": 52.02064, "netMoneyFlow": -0.36}, {"id": "2026-12-24-广东板块", "name": "广东板块", "stocks": [{"code": "000573", "date": "2026-12-24", "name": "粤宏远Ａ", "logic": "6连板龙头，09:39早盘封板，封单7738万，盘中开板12次换手充分", "amount": 1281435552.0, "bombed": true, "reason": "广东板块 + 并购重组概念 + 减速器", "record": "6板", "industry": "房地产开", "lastTime": "102324", "turnover": "27.91%", "changePct": 10.074073791503906, "firstTime": "093909", "limitStat": "13/7", "openTimes": 12, "boardCount": 6, "sealAmount": 77378308.0, "latestPrice": 7.43, "turnoverRate": 27.914278030395508, "mainNetInflow": -117015248.0}, {"code": "001326", "date": "2026-12-24", "name": "联域股份", "logic": "首板突破，09:31早盘封板，封单9008万，盘中开板2次换手充分", "amount": 181134389.0, "bombed": true, "reason": "回购计划 + 广东板块 + LED概念", "record": "1板", "industry": "照明设备", "lastTime": "093539", "turnover": "10.09%", "changePct": 10.005166053771973, "firstTime": "093154", "limitStat": "4/2", "openTimes": 2, "boardCount": 1, "sealAmount": 90077188.0, "latestPrice": 63.88, "turnoverRate": 10.091641426086426, "mainNetInflow": 48300910.0}, {"code": "003040", "date": "2026-12-24", "name": "楚天龙", "logic": "首板突破，09:36早盘封板，封单3.52亿资金坚决", "amount": 478558784.0, "bombed": false, "reason": "数字货币 + ETC + 跨境支付", "record": "1板", "industry": "通信设备", "lastTime": "093618", "turnover": "8.05%", "changePct": 10.008271217346191, "firstTime": "093618", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 352310350.0, "latestPrice": 13.3, "turnoverRate": 8.054096221923828, "mainNetInflow": 222986192.0}, {"code": "000026", "date": "2026-12-24", "name": "飞亚达", "logic": "首板突破，09:37早盘封板，封单5.14亿资金坚决", "amount": 654447968.0, "bombed": false, "reason": "私募新进 + 广东板块 + 钟表珠宝", "record": "1板", "industry": "饰品", "lastTime": "093718", "turnover": "5.92%", "changePct": 10.007097244262695, "firstTime": "093718", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 513924138.0, "latestPrice": 31.0, "turnoverRate": 5.923966407775879, "mainNetInflow": 130666955.0}, {"code": "600446", "date": "2026-12-24", "name": "金证股份", "logic": "首板突破，09:39早盘封板，封单1.52亿资金坚决", "amount": 271247840.0, "bombed": false, "reason": "数字货币 + 互联网服务 + 广东板块", "record": "1板", "industry": "IT服务Ⅱ", "lastTime": "093930", "turnover": "2.78%", "changePct": 9.97942352294922, "firstTime": "093930", "limitStat": "4/2", "openTimes": 0, "boardCount": 1, "sealAmount": 151626960.0, "latestPrice": 10.69, "turnoverRate": 2.7770836353302, "mainNetInflow": 106500818.0}], "turnover": 28.66824533, "netMoneyFlow": 0}, {"id": "2026-12-24-机械设备", "name": "机械设备", "stocks": [{"code": "002903", "date": "2026-12-24", "name": "宇环数控", "logic": "首板突破，09:33早盘封板，封单1.90亿资金坚决", "amount": 220197681.0, "bombed": false, "reason": "回购计划 + 通用设备 + 减速器", "record": "1板", "industry": "通用设备", "lastTime": "093333", "turnover": "9.75%", "changePct": 9.989701271057127, "firstTime": "093333", "limitStat": "4/2", "openTimes": 0, "boardCount": 1, "sealAmount": 190381680.0, "latestPrice": 21.36, "turnoverRate": 9.75369644165039, "mainNetInflow": 99714594.0}, {"code": "603028", "date": "2026-12-24", "name": "赛福天", "logic": "首板突破，09:38早盘封板，封单6909万", "amount": 56051620.0, "bombed": false, "reason": "通用设备 + 微盘股 + 知识产权", "record": "1板", "industry": "通用设备", "lastTime": "093817", "turnover": "3.07%", "changePct": 9.983360290527344, "firstTime": "093817", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 69086398.0, "latestPrice": 6.61, "turnoverRate": 3.070673704147339, "mainNetInflow": 23843158.0}, {"code": "301261", "date": "2026-12-24", "name": "恒工精密", "logic": "首板突破，10:07早盘封板，封单1.82亿资金坚决，盘中开板1次换手充分", "amount": 707434480.0, "bombed": true, "reason": "通用设备 + 减速器 + 机械设备", "record": "1板", "industry": "通用设备", "lastTime": "100839", "turnover": "8.02%", "changePct": 20.0, "firstTime": "100703", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 181635552.0, "latestPrice": 88.2, "turnoverRate": 8.015486717224121, "mainNetInflow": 70521496.0}, {"code": "600114", "date": "2026-12-24", "name": "东睦股份", "logic": "首板突破，10:08早盘封板，封单1.92亿资金坚决", "amount": 375132320.0, "bombed": false, "reason": "3D打印 + 新材料 + 电池技术", "record": "1板", "industry": "通用设备", "lastTime": "100838", "turnover": "2.69%", "changePct": 10.00476360321045, "firstTime": "100838", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 191969821.0, "latestPrice": 23.09, "turnoverRate": 2.6883018016815186, "mainNetInflow": 73694675.0}], "turnover": 13.58816101, "netMoneyFlow": 29.06}, {"id": "2026-12-24-机器人执行器", "name": "机器人执行器", "stocks": [{"code": "000837", "date": "2026-12-24", "name": "秦川机床", "logic": "首板突破，09:34早盘封板，封单3.05亿资金坚决", "amount": 465759216.0, "bombed": false, "reason": "减速器 + 工业母机 + 3D打印", "record": "1板", "industry": "通用设备", "lastTime": "093421", "turnover": "3.78%", "changePct": 10.0, "firstTime": "093421", "limitStat": "1/1", "openTimes": 0, "boardCount": 1, "sealAmount": 304772338.0, "latestPrice": 12.43, "turnoverRate": 3.781506776809693, "mainNetInflow": 176061200.0}, {"code": "002164", "date": "2026-12-24", "name": "宁波东力", "logic": "首板突破，10:00早盘封板，封单3.59亿资金坚决，盘中开板2次换手充分", "amount": 1415513664.0, "bombed": true, "reason": "通用设备 + 减速器 + 定增预案", "record": "1板", "industry": "通用设备", "lastTime": "101412", "turnover": "11.83%", "changePct": 9.995691299438477, "firstTime": "100015", "limitStat": "1/1", "openTimes": 2, "boardCount": 1, "sealAmount": 359424666.0, "latestPrice": 25.53, "turnoverRate": 11.833511352539062, "mainNetInflow": 285779234.0}, {"code": "002979", "date": "2026-12-24", "name": "雷赛智能", "logic": "首板突破，10:12早盘封板，封单3.28亿资金坚决，盘中开板1次换手充分", "amount": 1056678960.0, "bombed": true, "reason": "PLC概念 + 深圳特区 + 自动化设备", "record": "1板", "industry": "自动化设", "lastTime": "102251", "turnover": "7.68%", "changePct": 10.001760482788086, "firstTime": "101233", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 328463699.0, "latestPrice": 62.47, "turnoverRate": 7.675207138061523, "mainNetInflow": 205107205.0}, {"code": "603915", "date": "2026-12-24", "name": "国茂股份", "logic": "首板突破，10:21早盘封板，封单8646万，盘中开板1次换手充分", "amount": 325566992.0, "bombed": true, "reason": "减速器 + 机器人执行器", "record": "1板", "industry": "通用设备", "lastTime": "102242", "turnover": "2.73%", "changePct": 10.0, "firstTime": "102133", "limitStat": "1/1", "openTimes": 1, "boardCount": 1, "sealAmount": 86455274.0, "latestPrice": 18.81, "turnoverRate": 2.727123737335205, "mainNetInflow": 49611608.0}], "turnover": 32.63518832, "netMoneyFlow": 21.47}]}, "popularityEastmoney": [{"code": "002086", "name": "东方海洋", "rank": 1}, {"code": "002104", "name": "恒宝股份", "rank": 2}, {"code": "002017", "name": "东信和平", "rank": 3}, {"code": "002368", "name": "太极股份", "rank": 4}, {"code": "000795", "name": "英洛华", "rank": 5}, {"code": "002242", "name": "九阳股份", "rank": 6}, {"code": "002969", "name": "嘉美包装", "rank": 7}, {"code": "000158", "name": "常山北明", "rank": 8}, {"code": "002467", "name": "二六三", "rank": 9}, {"code": "002212", "name": "天融信", "rank": 10}, {"code": "002583", "name": "海能达", "rank": 11}, {"code": "002101", "name": "广东鸿图", "rank": 12}, {"code": "603122", "name": "合富中国", "rank": 13}, {"code": "002642", "name": "荣联科技", "rank": 14}, {"code": "002197", "name": "证通电子", "rank": 15}, {"code": "000573", "name": "粤宏远Ａ", "rank": 16}, {"code": "003043", "name": "华亚智能", "rank": 17}, {"code": "300308", "name": "中际旭创", "rank": 18}, {"code": "603221", "name": "爱丽家居", "rank": 19}, {"code": "002918", "name": "蒙娜丽莎", "rank": 20}, {"code": "603696", "name": "安记食品", "rank": 21}, {"code": "002584", "name": "西陇科学", "rank": 22}, {"code": "003040", "name": "楚天龙", "rank": 23}, {"code": "002889", "name": "东方嘉盛", "rank": 24}, {"code": "000837", "name": "秦川机床", "rank": 25}, {"code": "002519", "name": "银河电子", "rank": 26}, {"code": "002268", "name": "电科网安", "rank": 27}, {"code": "002131", "name": "利欧股份", "rank": 28}, {"code": "601777", "name": "千里科技", "rank": 29}, {"code": "000888", "name": "峨眉山Ａ", "rank": 30}, {"code": "601360", "name": "三六零", "rank": 31}, {"code": "600467", "name": "好当家", "rank": 32}, {"code": "002472", "name": "双环传动", "rank": 33}, {"code": "300608", "name": "思特奇", "rank": 34}, {"code": "000721", "name": "西安饮食", "rank": 35}, {"code": "600111", "name": "北方稀土", "rank": 36}, {"code": "001278", "name": "一彬科技", "rank": 37}, {"code": "000555", "name": "神州信息", "rank": 38}, {"code": "002696", "name": "百洋股份", "rank": 39}, {"code": "002708", "name": "光洋股份", "rank": 40}, {"code": "600410", "name": "华胜天成", "rank": 41}, {"code": "002005", "name": "德豪润达", "rank": 42}, {"code": "000525", "name": "红太阳", "rank": 43}, {"code": "605108", "name": "同庆楼", "rank": 44}, {"code": "000678", "name": "襄阳轴承", "rank": 45}, {"code": "002432", "name": "九安医疗", "rank": 46}, {"code": "300502", "name": "新易盛", "rank": 47}, {"code": "002724", "name": "海洋王", "rank": 48}, {"code": "002045", "name": "国光电器", "rank": 49}, {"code": "000592", "name": "平潭发展", "rank": 50}, {"code": "600606", "name": "绿地控股", "rank": 51}, {"code": "000066", "name": "中国长城", "rank": 52}, {"code": "002440", "name": "闰土股份", "rank": 53}, {"code": "603232", "name": "格尔软件", "rank": 54}, {"code": "002119", "name": "康强电子", "rank": 55}, {"code": "002164", "name": "宁波东力", "rank": 56}, {"code": "000796", "name": "凯撒旅业", "rank": 57}, {"code": "600797", "name": "浙大网新", "rank": 58}, {"code": "688017", "name": "绿的谐波", "rank": 59}, {"code": "603080", "name": "新疆火炬", "rank": 60}, {"code": "002747", "name": "埃斯顿", "rank": 61}, {"code": "002384", "name": "东山精密", "rank": 62}, {"code": "002292", "name": "奥飞娱乐", "rank": 63}, {"code": "605179", "name": "一鸣食品", "rank": 64}, {"code": "002031", "name": "巨轮智能", "rank": 65}, {"code": "603667", "name": "五洲新春", "rank": 66}, {"code": "002191", "name": "劲嘉股份", "rank": 67}, {"code": "003039", "name": "顺控发展", "rank": 68}, {"code": "600293", "name": "三峡新材", "rank": 69}, {"code": "603335", "name": "迪生力", "rank": 70}, {"code": "688836", "name": "宇树科技", "rank": 71}, {"code": "603307", "name": "扬州金泉", "rank": 72}, {"code": "003012", "name": "东鹏控股", "rank": 73}, {"code": "603926", "name": "铁流股份", "rank": 74}, {"code": "002685", "name": "华东重机", "rank": 75}, {"code": "002607", "name": "中公教育", "rank": 76}, {"code": "002406", "name": "远东传动", "rank": 77}, {"code": "002261", "name": "拓维信息", "rank": 78}, {"code": "603578", "name": "三星新材", "rank": 79}, {"code": "301190", "name": "善水科技", "rank": 80}, {"code": "603626", "name": "科森科技", "rank": 81}, {"code": "001339", "name": "智微智能", "rank": 82}, {"code": "001296", "name": "长江材料", "rank": 83}, {"code": "301550", "name": "斯菱智驱", "rank": 84}, {"code": "002338", "name": "奥普光电", "rank": 85}, {"code": "000026", "name": "飞亚达", "rank": 86}, {"code": "300058", "name": "蓝色光标", "rank": 87}, {"code": "301639", "name": "C优邦", "rank": 88}, {"code": "600446", "name": "金证股份", "rank": 89}, {"code": "600895", "name": "张江高科", "rank": 90}, {"code": "688825", "name": "长鑫科技", "rank": 91}, {"code": "000700", "name": "模塑科技", "rank": 92}, {"code": "300059", "name": "东方财富", "rank": 93}, {"code": "300274", "name": "阳光电源", "rank": 94}, {"code": "603712", "name": "七一二", "rank": 95}, {"code": "600376", "name": "首开股份", "rank": 96}, {"code": "603650", "name": "彤程新材", "rank": 97}, {"code": "000078", "name": "ST海王", "rank": 98}, {"code": "003029", "name": "吉大正元", "rank": 99}, {"code": "002139", "name": "拓邦股份", "rank": 100}], "rotationDays": [{"tradeDate": "2026-12-24", "sectors": [{"sectorName": "昨日打二板以上表现", "netMoneyFlow": -80506240.0, "avgChange": 6.72, "limitUpCount": 1, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.07}, {"sectorName": "机器人执行器", "netMoneyFlow": 2156743008.0, "avgChange": 5.26, "limitUpCount": 4, "leaderStock": "绿的谐波", "leaderCode": "688017", "leaderChange": 13.51}, {"sectorName": "减速器", "netMoneyFlow": 2738503424.0, "avgChange": 4.86, "limitUpCount": 11, "leaderStock": "恒工精密", "leaderCode": "301261", "leaderChange": 20.0}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": -495404400.0, "avgChange": 4.68, "limitUpCount": 2, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.07}, {"sectorName": "人形机器人", "netMoneyFlow": 5992373504.0, "avgChange": 3.33, "limitUpCount": 5, "leaderStock": "恒工精密", "leaderCode": "301261", "leaderChange": 20.0}, {"sectorName": "物理AI", "netMoneyFlow": 1476740640.0, "avgChange": 2.97, "limitUpCount": 3, "leaderStock": "丰光精密", "leaderCode": "920510", "leaderChange": 10.66}, {"sectorName": "PLC概念", "netMoneyFlow": 370515504.0, "avgChange": 2.94, "limitUpCount": 1, "leaderStock": "伟创电气", "leaderCode": "688698", "leaderChange": 11.15}, {"sectorName": "同步磁阻电机", "netMoneyFlow": 77377852.0, "avgChange": 2.59, "limitUpCount": 0, "leaderStock": "伟创电气", "leaderCode": "688698", "leaderChange": 11.15}, {"sectorName": "汽车一体化压铸", "netMoneyFlow": 216682800.0, "avgChange": 2.55, "limitUpCount": 1, "leaderStock": "文灿股份", "leaderCode": "603348", "leaderChange": 10.02}, {"sectorName": "工业母机", "netMoneyFlow": 891515312.0, "avgChange": 2.36, "limitUpCount": 1, "leaderStock": "绿的谐波", "leaderCode": "688017", "leaderChange": 13.51}, {"sectorName": "IPv6", "netMoneyFlow": 575685648.0, "avgChange": 2.28, "limitUpCount": 0, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 15.03}, {"sectorName": "VPN", "netMoneyFlow": 217308000.0, "avgChange": 2.16, "limitUpCount": 1, "leaderStock": "天融信", "leaderCode": "002212", "leaderChange": 10.0}, {"sectorName": "华为汽车", "netMoneyFlow": 1431570624.0, "avgChange": 2.07, "limitUpCount": 2, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83}, {"sectorName": "昨日连板", "netMoneyFlow": -380431892.0, "avgChange": 2.03, "limitUpCount": 0, "leaderStock": "广东鸿图", "leaderCode": "002101", "leaderChange": 9.99}, {"sectorName": "新型工业化", "netMoneyFlow": 632114624.0, "avgChange": 2.0, "limitUpCount": 2, "leaderStock": "禾川科技", "leaderCode": "688320", "leaderChange": 15.67}, {"sectorName": "特斯拉概念", "netMoneyFlow": 1737132032.0, "avgChange": 1.96, "limitUpCount": 5, "leaderStock": "德尔股份", "leaderCode": "300473", "leaderChange": 12.07}, {"sectorName": "PEEK材料概念", "netMoneyFlow": 134781568.0, "avgChange": 1.96, "limitUpCount": 1, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83}, {"sectorName": "电子身份证", "netMoneyFlow": 676595648.0, "avgChange": 1.95, "limitUpCount": 0, "leaderStock": "楚天龙", "leaderCode": "003040", "leaderChange": 10.01}, {"sectorName": "汽车热管理", "netMoneyFlow": 978007056.0, "avgChange": 1.92, "limitUpCount": 0, "leaderStock": "恒勃股份", "leaderCode": "301225", "leaderChange": 14.83}, {"sectorName": "小米汽车", "netMoneyFlow": 802563712.0, "avgChange": 1.91, "limitUpCount": 0, "leaderStock": "震裕科技", "leaderCode": "300953", "leaderChange": 16.97}, {"sectorName": "机器视觉", "netMoneyFlow": 541154608.0, "avgChange": 1.9, "limitUpCount": 1, "leaderStock": "云天励飞-U", "leaderCode": "688343", "leaderChange": 12.84}, {"sectorName": "机器人概念", "netMoneyFlow": 4314726656.0, "avgChange": 1.86, "limitUpCount": 3, "leaderStock": "舜宇精工", "leaderCode": "920906", "leaderChange": 29.94}, {"sectorName": "数据安全", "netMoneyFlow": 558672064.0, "avgChange": 1.86, "limitUpCount": 1, "leaderStock": "英方软件", "leaderCode": "688435", "leaderChange": 10.96}, {"sectorName": "数字货币", "netMoneyFlow": 560914752.0, "avgChange": 1.85, "limitUpCount": 4, "leaderStock": "东信和平", "leaderCode": "002017", "leaderChange": 10.01}, {"sectorName": "飞行汽车(eVTOL)", "netMoneyFlow": 360751744.0, "avgChange": 1.79, "limitUpCount": 1, "leaderStock": "震裕科技", "leaderCode": "300953", "leaderChange": 16.97}, {"sectorName": "MLOps概念", "netMoneyFlow": 142034745.0, "avgChange": 1.76, "limitUpCount": 0, "leaderStock": "绿盟科技", "leaderCode": "300369", "leaderChange": 4.68}, {"sectorName": "无线充电", "netMoneyFlow": 612976224.0, "avgChange": 1.7, "limitUpCount": 0, "leaderStock": "田中精机", "leaderCode": "300461", "leaderChange": 10.53}, {"sectorName": "3D摄像头", "netMoneyFlow": 197577712.0, "avgChange": 1.69, "limitUpCount": 0, "leaderStock": "奥比中光-W", "leaderCode": "688322", "leaderChange": 7.75}, {"sectorName": "3D打印", "netMoneyFlow": 725249376.0, "avgChange": 1.66, "limitUpCount": 5, "leaderStock": "华曙高科", "leaderCode": "688433", "leaderChange": 12.62}, {"sectorName": "历史新高", "netMoneyFlow": 109422096.0, "avgChange": 1.63, "limitUpCount": 0, "leaderStock": "模塑科技", "leaderCode": "000700", "leaderChange": 10.0}]}, {"tradeDate": "2026-12-23", "sectors": [{"sectorName": "昨日打二板以上表现", "netMoneyFlow": -71051456.0, "avgChange": 5.09, "limitUpCount": 0, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.04}, {"sectorName": "昨日首板", "netMoneyFlow": -164585280.0, "avgChange": 2.25, "limitUpCount": 4, "leaderStock": "广田集团", "leaderCode": "002482", "leaderChange": 10.31}, {"sectorName": "昨日涨停_含一字", "netMoneyFlow": -971212640.0, "avgChange": 1.41, "limitUpCount": 3, "leaderStock": "*ST春兴", "leaderCode": "002547", "leaderChange": 10.4}, {"sectorName": "中韩自贸区", "netMoneyFlow": 239497248.0, "avgChange": 1.1, "limitUpCount": 1, "leaderStock": "春雪食品", "leaderCode": "605567", "leaderChange": 0.0}, {"sectorName": "青蒿素", "netMoneyFlow": 35327068.0, "avgChange": 0.92, "limitUpCount": 1, "leaderStock": "复星医药", "leaderCode": "600196", "leaderChange": 0.57}, {"sectorName": "昨日涨停", "netMoneyFlow": -971432144.0, "avgChange": 0.84, "limitUpCount": 3, "leaderStock": "铭利达", "leaderCode": "301268", "leaderChange": 20.0}, {"sectorName": "证金持股", "netMoneyFlow": 166056704.0, "avgChange": 0.55, "limitUpCount": 0, "leaderStock": "人民网", "leaderCode": "603000", "leaderChange": 0.0}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": -637167072.0, "avgChange": 0.49, "limitUpCount": 1, "leaderStock": "*ST春兴", "leaderCode": "002547", "leaderChange": 10.4}, {"sectorName": "价值股", "netMoneyFlow": -107878064.0, "avgChange": 0.4, "limitUpCount": 0, "leaderStock": "中远海特", "leaderCode": "600428", "leaderChange": 3.41}, {"sectorName": "红利破净股", "netMoneyFlow": -288034304.0, "avgChange": 0.38, "limitUpCount": 0, "leaderStock": "中信银行", "leaderCode": "601998", "leaderChange": 0.0}, {"sectorName": "红利股", "netMoneyFlow": -587443968.0, "avgChange": 0.27, "limitUpCount": 0, "leaderStock": "宇通客车", "leaderCode": "600066", "leaderChange": 3.92}, {"sectorName": "大盘价值", "netMoneyFlow": -783445760.0, "avgChange": 0.25, "limitUpCount": 0, "leaderStock": "中信银行", "leaderCode": "601998", "leaderChange": 3.28}, {"sectorName": "水产概念", "netMoneyFlow": 1297047040.0, "avgChange": -0.02, "limitUpCount": 2, "leaderStock": "东方海洋", "leaderCode": "002086", "leaderChange": 9.01}, {"sectorName": "金融地产风格", "netMoneyFlow": -1743895296.0, "avgChange": -0.02, "limitUpCount": 0, "leaderStock": "中信银行", "leaderCode": "601998", "leaderChange": 3.28}, {"sectorName": "资源开采概念", "netMoneyFlow": 479825728.0, "avgChange": -0.18, "limitUpCount": 0, "leaderStock": "广汇能源", "leaderCode": "600256", "leaderChange": 2.28}, {"sectorName": "权重股", "netMoneyFlow": -8032040960.0, "avgChange": -0.22, "limitUpCount": 0, "leaderStock": "中信银行", "leaderCode": "601998", "leaderChange": 3.28}, {"sectorName": "中特估", "netMoneyFlow": -2103331328.0, "avgChange": -0.24, "limitUpCount": 0, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 8.38}, {"sectorName": "第四代半导体", "netMoneyFlow": 150996380.0, "avgChange": -0.31, "limitUpCount": 0, "leaderStock": "蓝晓科技", "leaderCode": "300487", "leaderChange": 0.45}, {"sectorName": "PVDF概念", "netMoneyFlow": -115018336.0, "avgChange": -0.31, "limitUpCount": 1, "leaderStock": "璞泰来", "leaderCode": "603659", "leaderChange": 0.6}, {"sectorName": "低市盈率", "netMoneyFlow": -1509550080.0, "avgChange": -0.36, "limitUpCount": 0, "leaderStock": "好想你", "leaderCode": "002582", "leaderChange": 6.15}, {"sectorName": "超级品牌", "netMoneyFlow": 677636224.0, "avgChange": -0.49, "limitUpCount": 0, "leaderStock": "ST易购", "leaderCode": "002024", "leaderChange": 6.52}, {"sectorName": "上证50_", "netMoneyFlow": -3024921600.0, "avgChange": -0.55, "limitUpCount": 0, "leaderStock": "中芯国际", "leaderCode": "688981", "leaderChange": 0.0}, {"sectorName": "B股", "netMoneyFlow": 124400.0, "avgChange": -0.57, "limitUpCount": 0, "leaderStock": "伊泰Ｂ股", "leaderCode": "900948", "leaderChange": 0.0}, {"sectorName": "科创板做市商", "netMoneyFlow": -517955888.0, "avgChange": -0.57, "limitUpCount": 0, "leaderStock": "华泰证券", "leaderCode": "601688", "leaderChange": 0.3}, {"sectorName": "页岩气", "netMoneyFlow": 141181584.0, "avgChange": -0.61, "limitUpCount": 1, "leaderStock": "纽威股份", "leaderCode": "603699", "leaderChange": 3.04}, {"sectorName": "中盘价值", "netMoneyFlow": -1127717248.0, "avgChange": -0.64, "limitUpCount": 0, "leaderStock": "中稀有色", "leaderCode": "600259", "leaderChange": 4.11}, {"sectorName": "央视50_", "netMoneyFlow": -1414147072.0, "avgChange": -0.69, "limitUpCount": 0, "leaderStock": "东阿阿胶", "leaderCode": "000423", "leaderChange": 1.94}, {"sectorName": "可燃冰", "netMoneyFlow": -98537.0, "avgChange": -0.71, "limitUpCount": 0, "leaderStock": "中集集团", "leaderCode": "000039", "leaderChange": 1.26}, {"sectorName": "包装材料", "netMoneyFlow": 3903096.0, "avgChange": -0.73, "limitUpCount": 2, "leaderStock": "佳合科技", "leaderCode": "920392", "leaderChange": 0.0}, {"sectorName": "北上重仓", "netMoneyFlow": -493961472.0, "avgChange": -0.73, "limitUpCount": 0, "leaderStock": "安克创新", "leaderCode": "300866", "leaderChange": 4.76}]}, {"tradeDate": "2026-12-22", "sectors": [{"sectorName": "昨日连板", "netMoneyFlow": -176111216.0, "avgChange": 4.39, "limitUpCount": 1, "leaderStock": "*ST利源", "leaderCode": "002501", "leaderChange": 10.34}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": -914320144.0, "avgChange": 3.85, "limitUpCount": 2, "leaderStock": "*ST春兴", "leaderCode": "002547", "leaderChange": 10.4}, {"sectorName": "历史新高", "netMoneyFlow": -15414654.0, "avgChange": 1.42, "limitUpCount": 0, "leaderStock": "瀚蓝环境", "leaderCode": "600323", "leaderChange": 1.69}, {"sectorName": "轮毂电机", "netMoneyFlow": 105892659.0, "avgChange": 1.19, "limitUpCount": 1, "leaderStock": "圣龙股份", "leaderCode": "603178", "leaderChange": 9.99}, {"sectorName": "机器人执行器", "netMoneyFlow": 765461760.0, "avgChange": 1.18, "limitUpCount": 1, "leaderStock": "丰立智能", "leaderCode": "301368", "leaderChange": 11.0}, {"sectorName": "免税概念", "netMoneyFlow": 147355536.0, "avgChange": 1.14, "limitUpCount": 0, "leaderStock": "凯撒旅业", "leaderCode": "000796", "leaderChange": 9.95}, {"sectorName": "调味品概念", "netMoneyFlow": 143488640.0, "avgChange": 1.01, "limitUpCount": 2, "leaderStock": "日辰股份", "leaderCode": "603755", "leaderChange": 9.99}, {"sectorName": "乳业", "netMoneyFlow": -61761328.0, "avgChange": 0.97, "limitUpCount": 1, "leaderStock": "良品铺子", "leaderCode": "603719", "leaderChange": 9.99}, {"sectorName": "自由贸易港", "netMoneyFlow": 88530208.0, "avgChange": 0.86, "limitUpCount": 1, "leaderStock": "海汽集团", "leaderCode": "603069", "leaderChange": 10.04}, {"sectorName": "草甘膦", "netMoneyFlow": 151995555.0, "avgChange": 0.86, "limitUpCount": 1, "leaderStock": "红太阳", "leaderCode": "000525", "leaderChange": 9.98}, {"sectorName": "证金持股", "netMoneyFlow": 356089856.0, "avgChange": 0.86, "limitUpCount": 0, "leaderStock": "泸州老窖", "leaderCode": "000568", "leaderChange": 4.22}, {"sectorName": "麒麟电池", "netMoneyFlow": 175747984.0, "avgChange": 0.84, "limitUpCount": 1, "leaderStock": "铭利达", "leaderCode": "301268", "leaderChange": 20.0}, {"sectorName": "稀土永磁", "netMoneyFlow": 816774640.0, "avgChange": 0.81, "limitUpCount": 1, "leaderStock": "英洛华", "leaderCode": "000795", "leaderChange": 9.95}, {"sectorName": "酿酒概念", "netMoneyFlow": 810030144.0, "avgChange": 0.76, "limitUpCount": 0, "leaderStock": "皇台酒业", "leaderCode": "000995", "leaderChange": 6.65}, {"sectorName": "超级品牌", "netMoneyFlow": 596570832.0, "avgChange": 0.76, "limitUpCount": 0, "leaderStock": "ST易购", "leaderCode": "002024", "leaderChange": 6.52}, {"sectorName": "大盘价值", "netMoneyFlow": -105837056.0, "avgChange": 0.73, "limitUpCount": 0, "leaderStock": "招商蛇口", "leaderCode": "001979", "leaderChange": 3.38}, {"sectorName": "汽车一体化压铸", "netMoneyFlow": 15765328.0, "avgChange": 0.7, "limitUpCount": 2, "leaderStock": "*ST春兴", "leaderCode": "002547", "leaderChange": 10.4}, {"sectorName": "味蕾经济", "netMoneyFlow": 776454752.0, "avgChange": 0.68, "limitUpCount": 2, "leaderStock": "日辰股份", "leaderCode": "603755", "leaderChange": 9.99}, {"sectorName": "减速器", "netMoneyFlow": 1613076736.0, "avgChange": 0.63, "limitUpCount": 3, "leaderStock": "丰立智能", "leaderCode": "301368", "leaderChange": 11.0}, {"sectorName": "昨日打二板以上表现", "netMoneyFlow": -774172832.0, "avgChange": 0.49, "limitUpCount": 1, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.04}, {"sectorName": "红利破净股", "netMoneyFlow": 578618112.0, "avgChange": 0.44, "limitUpCount": 0, "leaderStock": "中信银行", "leaderCode": "601998", "leaderChange": 2.95}, {"sectorName": "价值股", "netMoneyFlow": 765996384.0, "avgChange": 0.44, "limitUpCount": 0, "leaderStock": "中远海特", "leaderCode": "600428", "leaderChange": 3.49}, {"sectorName": "红利股", "netMoneyFlow": 678331904.0, "avgChange": 0.3, "limitUpCount": 0, "leaderStock": "宇通客车", "leaderCode": "600066", "leaderChange": 3.45}, {"sectorName": "人造肉", "netMoneyFlow": 92353941.0, "avgChange": 0.3, "limitUpCount": 0, "leaderStock": "富祥股份", "leaderCode": "300497", "leaderChange": 8.18}, {"sectorName": "金融地产风格", "netMoneyFlow": -441097216.0, "avgChange": 0.18, "limitUpCount": 0, "leaderStock": "招商蛇口", "leaderCode": "001979", "leaderChange": 3.38}, {"sectorName": "GDR", "netMoneyFlow": 225274416.0, "avgChange": 0.12, "limitUpCount": 0, "leaderStock": "长江电力", "leaderCode": "600900", "leaderChange": 1.53}, {"sectorName": "白酒", "netMoneyFlow": 770459072.0, "avgChange": 0.07, "limitUpCount": 1, "leaderStock": "来伊份", "leaderCode": "603777", "leaderChange": 10.01}, {"sectorName": "代糖概念", "netMoneyFlow": -70754322.0, "avgChange": 0.06, "limitUpCount": 0, "leaderStock": "一鸣食品", "leaderCode": "605179", "leaderChange": 8.68}, {"sectorName": "社区团购", "netMoneyFlow": -45969120.0, "avgChange": 0.0, "limitUpCount": 2, "leaderStock": "来伊份", "leaderCode": "603777", "leaderChange": 10.01}, {"sectorName": "茅指数", "netMoneyFlow": -1404064256.0, "avgChange": 0.0, "limitUpCount": 0, "leaderStock": "泸州老窖", "leaderCode": "000568", "leaderChange": 4.22}]}, {"tradeDate": "2026-12-21", "sectors": [{"sectorName": "数据安全", "netMoneyFlow": 4870401280.0, "avgChange": 8.45, "limitUpCount": 15, "leaderStock": "吉大正元", "leaderCode": "003029", "leaderChange": 9.99}, {"sectorName": "MLOps概念", "netMoneyFlow": 811812976.0, "avgChange": 8.11, "limitUpCount": 2, "leaderStock": "宇信科技", "leaderCode": "300674", "leaderChange": 19.98}, {"sectorName": "VPN", "netMoneyFlow": 1117436496.0, "avgChange": 7.96, "limitUpCount": 0, "leaderStock": "天威视讯", "leaderCode": "002238", "leaderChange": 10.0}, {"sectorName": "电子身份证", "netMoneyFlow": 2101757104.0, "avgChange": 7.6, "limitUpCount": 8, "leaderStock": "三未信安", "leaderCode": "688489", "leaderChange": 20.0}, {"sectorName": "Kimi概念", "netMoneyFlow": 1795243392.0, "avgChange": 7.54, "limitUpCount": 2, "leaderStock": "亚信集团", "leaderCode": "688225", "leaderChange": 20.03}, {"sectorName": "华为欧拉", "netMoneyFlow": 1070597360.0, "avgChange": 7.28, "limitUpCount": 0, "leaderStock": "宇信科技", "leaderCode": "300674", "leaderChange": 19.98}, {"sectorName": "数字水印", "netMoneyFlow": 1885197360.0, "avgChange": 6.64, "limitUpCount": 0, "leaderStock": "吉大正元", "leaderCode": "003029", "leaderChange": 9.99}, {"sectorName": "网络安全", "netMoneyFlow": 6945620736.0, "avgChange": 6.53, "limitUpCount": 6, "leaderStock": "海能达", "leaderCode": "002583", "leaderChange": 10.05}, {"sectorName": "华为鲲鹏", "netMoneyFlow": 6240541952.0, "avgChange": 6.45, "limitUpCount": 0, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "AI视频", "netMoneyFlow": 2748050224.0, "avgChange": 6.42, "limitUpCount": 0, "leaderStock": "三六零", "leaderCode": "601360", "leaderChange": 10.05}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": 379280768.0, "avgChange": 6.36, "limitUpCount": 2, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.06}, {"sectorName": "数字货币", "netMoneyFlow": 3467035648.0, "avgChange": 6.23, "limitUpCount": 13, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "Web3.0", "netMoneyFlow": 2733476512.0, "avgChange": 6.21, "limitUpCount": 1, "leaderStock": "三未信安", "leaderCode": "688489", "leaderChange": 20.0}, {"sectorName": "财税数字化", "netMoneyFlow": 1667325712.0, "avgChange": 6.17, "limitUpCount": 0, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "ChatGPT概念", "netMoneyFlow": 4860341568.0, "avgChange": 6.06, "limitUpCount": 0, "leaderStock": "三六零", "leaderCode": "601360", "leaderChange": 10.05}, {"sectorName": "数据确权", "netMoneyFlow": 1188606400.0, "avgChange": 6.03, "limitUpCount": 0, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "昨日连板", "netMoneyFlow": 40587584.0, "avgChange": 6.01, "limitUpCount": 2, "leaderStock": "粤宏远Ａ", "leaderCode": "000573", "leaderChange": 10.06}, {"sectorName": "信创", "netMoneyFlow": 9287001344.0, "avgChange": 5.85, "limitUpCount": 24, "leaderStock": "海能达", "leaderCode": "002583", "leaderChange": 10.05}, {"sectorName": "DRG/DIP", "netMoneyFlow": 393264400.0, "avgChange": 5.8, "limitUpCount": 0, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "IPv6", "netMoneyFlow": 2031387904.0, "avgChange": 5.7, "limitUpCount": 0, "leaderStock": "启明星辰", "leaderCode": "002439", "leaderChange": 10.01}, {"sectorName": "量子科技", "netMoneyFlow": 4801063168.0, "avgChange": 5.63, "limitUpCount": 1, "leaderStock": "海能达", "leaderCode": "002583", "leaderChange": 10.05}, {"sectorName": "AI语料", "netMoneyFlow": 2971752320.0, "avgChange": 5.55, "limitUpCount": 2, "leaderStock": "上海电影", "leaderCode": "601595", "leaderChange": 10.0}, {"sectorName": "云计算", "netMoneyFlow": 6287557632.0, "avgChange": 5.55, "limitUpCount": 15, "leaderStock": "大众交通", "leaderCode": "600611", "leaderChange": 10.0}, {"sectorName": "智慧政务", "netMoneyFlow": 2065249920.0, "avgChange": 5.53, "limitUpCount": 6, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "腾讯概念", "netMoneyFlow": 1773574160.0, "avgChange": 5.53, "limitUpCount": 1, "leaderStock": "宇信科技", "leaderCode": "300674", "leaderChange": 19.98}, {"sectorName": "国产软件", "netMoneyFlow": 6879371008.0, "avgChange": 5.5, "limitUpCount": 2, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}, {"sectorName": "跨境支付", "netMoneyFlow": 2174522624.0, "avgChange": 5.48, "limitUpCount": 6, "leaderStock": "凯撒旅业", "leaderCode": "000796", "leaderChange": 10.06}, {"sectorName": "华为昇腾", "netMoneyFlow": 3268988160.0, "avgChange": 5.41, "limitUpCount": 8, "leaderStock": "安恒信息", "leaderCode": "688023", "leaderChange": 20.01}, {"sectorName": "智谱AI概念", "netMoneyFlow": 1739672992.0, "avgChange": 5.11, "limitUpCount": 1, "leaderStock": "宇信科技", "leaderCode": "300674", "leaderChange": 19.98}, {"sectorName": "数据要素", "netMoneyFlow": 5191565312.0, "avgChange": 5.03, "limitUpCount": 4, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.99}]}, {"tradeDate": "2026-12-18", "sectors": [{"sectorName": "昨日打二板以上表现", "netMoneyFlow": -293499632.0, "avgChange": 4.97, "limitUpCount": 0, "leaderStock": "首开股份", "leaderCode": "600376", "leaderChange": 6.59}, {"sectorName": "自由贸易港", "netMoneyFlow": 194197216.0, "avgChange": 3.09, "limitUpCount": 4, "leaderStock": "海汽集团", "leaderCode": "603069", "leaderChange": 9.99}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": -1132488624.0, "avgChange": 2.93, "limitUpCount": 2, "leaderStock": "国光电器", "leaderCode": "002045", "leaderChange": 9.97}, {"sectorName": "免税概念", "netMoneyFlow": 137448608.0, "avgChange": 2.47, "limitUpCount": 2, "leaderStock": "海南发展", "leaderCode": "002163", "leaderChange": 9.93}, {"sectorName": "昨日涨停_含一字", "netMoneyFlow": -2007881216.0, "avgChange": 1.97, "limitUpCount": 7, "leaderStock": "国光电器", "leaderCode": "002045", "leaderChange": 9.97}, {"sectorName": "昨日连板", "netMoneyFlow": -1074058640.0, "avgChange": 1.95, "limitUpCount": 1, "leaderStock": "国光电器", "leaderCode": "002045", "leaderChange": 9.97}, {"sectorName": "昨日涨停", "netMoneyFlow": -1870271744.0, "avgChange": 1.9, "limitUpCount": 9, "leaderStock": "国光电器", "leaderCode": "002045", "leaderChange": 9.97}, {"sectorName": "海南自贸", "netMoneyFlow": 878521536.0, "avgChange": 1.88, "limitUpCount": 2, "leaderStock": "海汽集团", "leaderCode": "603069", "leaderChange": 9.99}, {"sectorName": "旅游酒店", "netMoneyFlow": 630228480.0, "avgChange": 1.7, "limitUpCount": 2, "leaderStock": "凯撒旅业", "leaderCode": "000796", "leaderChange": 10.1}, {"sectorName": "昨日首板", "netMoneyFlow": -902365696.0, "avgChange": 1.54, "limitUpCount": 7, "leaderStock": "海能达", "leaderCode": "002583", "leaderChange": 9.98}, {"sectorName": "最近多板", "netMoneyFlow": -1631664128.0, "avgChange": 1.45, "limitUpCount": 14, "leaderStock": "国光电器", "leaderCode": "002045", "leaderChange": 9.97}, {"sectorName": "可燃冰", "netMoneyFlow": 4399256.0, "avgChange": 1.19, "limitUpCount": 0, "leaderStock": "海默科技", "leaderCode": "300084", "leaderChange": 5.14}, {"sectorName": "毛发医疗", "netMoneyFlow": 132910879.0, "avgChange": 1.13, "limitUpCount": 0, "leaderStock": "澳洋健康", "leaderCode": "002172", "leaderChange": 6.19}, {"sectorName": "DRG/DIP", "netMoneyFlow": 136684326.0, "avgChange": 1.05, "limitUpCount": 1, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.98}, {"sectorName": "网约车", "netMoneyFlow": -179130960.0, "avgChange": 1.03, "limitUpCount": 1, "leaderStock": "海汽集团", "leaderCode": "603069", "leaderChange": 9.99}, {"sectorName": "地摊经济", "netMoneyFlow": 595890528.0, "avgChange": 0.8, "limitUpCount": 3, "leaderStock": "百洋股份", "leaderCode": "002696", "leaderChange": 9.98}, {"sectorName": "中韩自贸区", "netMoneyFlow": -35394384.0, "avgChange": 0.79, "limitUpCount": 0, "leaderStock": "ST新华锦", "leaderCode": "600735", "leaderChange": 6.21}, {"sectorName": "PVDF概念", "netMoneyFlow": -216258064.0, "avgChange": 0.75, "limitUpCount": 1, "leaderStock": "中创环保", "leaderCode": "300056", "leaderChange": 20.03}, {"sectorName": "国资云概念", "netMoneyFlow": -137303744.0, "avgChange": 0.74, "limitUpCount": 0, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.98}, {"sectorName": "旅游概念", "netMoneyFlow": 69736336.0, "avgChange": 0.66, "limitUpCount": 1, "leaderStock": "凯撒旅业", "leaderCode": "000796", "leaderChange": 10.1}, {"sectorName": "水产概念", "netMoneyFlow": -195478192.0, "avgChange": 0.63, "limitUpCount": 1, "leaderStock": "天马科技", "leaderCode": "603668", "leaderChange": 9.94}, {"sectorName": "肝素概念", "netMoneyFlow": 53582964.0, "avgChange": 0.61, "limitUpCount": 0, "leaderStock": "常山药业", "leaderCode": "300255", "leaderChange": 3.8}, {"sectorName": "零售概念", "netMoneyFlow": 91025808.0, "avgChange": 0.61, "limitUpCount": 3, "leaderStock": "海南发展", "leaderCode": "002163", "leaderChange": 9.93}, {"sectorName": "举牌", "netMoneyFlow": -42533216.0, "avgChange": 0.58, "limitUpCount": 0, "leaderStock": "京仪装备", "leaderCode": "688652", "leaderChange": 6.0}, {"sectorName": "退税商店", "netMoneyFlow": -106195168.0, "avgChange": 0.58, "limitUpCount": 0, "leaderStock": "南宁百货", "leaderCode": "600712", "leaderChange": 4.08}, {"sectorName": "昨日高换手", "netMoneyFlow": -1085363456.0, "avgChange": 0.54, "limitUpCount": 9, "leaderStock": "峨眉山Ａ", "leaderCode": "000888", "leaderChange": 10.0}, {"sectorName": "调味品概念", "netMoneyFlow": 70828057.0, "avgChange": 0.52, "limitUpCount": 0, "leaderStock": "华宝股份", "leaderCode": "300741", "leaderChange": 8.36}, {"sectorName": "价值股", "netMoneyFlow": -320156304.0, "avgChange": 0.5, "limitUpCount": 0, "leaderStock": "中远海特", "leaderCode": "600428", "leaderChange": 4.49}, {"sectorName": "资源开采概念", "netMoneyFlow": -83256032.0, "avgChange": 0.5, "limitUpCount": 0, "leaderStock": "海默科技", "leaderCode": "300084", "leaderChange": 5.14}, {"sectorName": "权重股", "netMoneyFlow": -2625630208.0, "avgChange": 0.5, "limitUpCount": 0, "leaderStock": "摩尔线程-U", "leaderCode": "688795", "leaderChange": 4.88}]}, {"tradeDate": "2026-12-17", "sectors": [{"sectorName": "智能音箱", "netMoneyFlow": 1649533360.0, "avgChange": 4.25, "limitUpCount": 0, "leaderStock": "天键股份", "leaderCode": "301383", "leaderChange": 12.63}, {"sectorName": "IPv6", "netMoneyFlow": 723891520.0, "avgChange": 3.86, "limitUpCount": 2, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 20.0}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": 26678832.0, "avgChange": 3.86, "limitUpCount": 1, "leaderStock": "首开股份", "leaderCode": "600376", "leaderChange": 10.09}, {"sectorName": "VPN", "netMoneyFlow": 343214336.0, "avgChange": 2.74, "limitUpCount": 2, "leaderStock": "山石网科", "leaderCode": "688030", "leaderChange": 13.64}, {"sectorName": "数据安全", "netMoneyFlow": 303781120.0, "avgChange": 2.69, "limitUpCount": 0, "leaderStock": "绿盟科技", "leaderCode": "300369", "leaderChange": 14.34}, {"sectorName": "电子身份证", "netMoneyFlow": 43759888.0, "avgChange": 2.46, "limitUpCount": 0, "leaderStock": "盛邦安全", "leaderCode": "688651", "leaderChange": 13.62}, {"sectorName": "昨日连板", "netMoneyFlow": 755024.0, "avgChange": 2.3, "limitUpCount": 1, "leaderStock": "电科芯片", "leaderCode": "600877", "leaderChange": 10.04}, {"sectorName": "量子科技", "netMoneyFlow": 1568122624.0, "avgChange": 2.19, "limitUpCount": 1, "leaderStock": "盛邦安全", "leaderCode": "688651", "leaderChange": 13.62}, {"sectorName": "昨日涨停_含一字", "netMoneyFlow": -310619904.0, "avgChange": 2.18, "limitUpCount": 7, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 20.0}, {"sectorName": "数字水印", "netMoneyFlow": 571396256.0, "avgChange": 2.07, "limitUpCount": 0, "leaderStock": "绿盟科技", "leaderCode": "300369", "leaderChange": 14.34}, {"sectorName": "网络安全", "netMoneyFlow": -29732864.0, "avgChange": 1.94, "limitUpCount": 1, "leaderStock": "绿盟科技", "leaderCode": "300369", "leaderChange": 14.34}, {"sectorName": "昨日资金前十", "netMoneyFlow": 2098896896.0, "avgChange": 1.93, "limitUpCount": 0, "leaderStock": "立讯精密", "leaderCode": "002475", "leaderChange": 4.83}, {"sectorName": "数字货币", "netMoneyFlow": 777788544.0, "avgChange": 1.86, "limitUpCount": 0, "leaderStock": "电科网安", "leaderCode": "002268", "leaderChange": 10.02}, {"sectorName": "MLOps概念", "netMoneyFlow": 165557776.0, "avgChange": 1.79, "limitUpCount": 0, "leaderStock": "绿盟科技", "leaderCode": "300369", "leaderChange": 14.34}, {"sectorName": "AI眼镜", "netMoneyFlow": 2125721344.0, "avgChange": 1.78, "limitUpCount": 1, "leaderStock": "统联精密", "leaderCode": "688210", "leaderChange": 20.02}, {"sectorName": "移动支付", "netMoneyFlow": 777520384.0, "avgChange": 1.75, "limitUpCount": 0, "leaderStock": "广和通", "leaderCode": "300638", "leaderChange": 19.99}, {"sectorName": "无线耳机", "netMoneyFlow": 213607680.0, "avgChange": 1.74, "limitUpCount": 1, "leaderStock": "天键股份", "leaderCode": "301383", "leaderChange": 12.63}, {"sectorName": "PEEK材料概念", "netMoneyFlow": 121933920.0, "avgChange": 1.73, "limitUpCount": 0, "leaderStock": "双林股份", "leaderCode": "300100", "leaderChange": 6.69}, {"sectorName": "空间站概念", "netMoneyFlow": 416513360.0, "avgChange": 1.71, "limitUpCount": 1, "leaderStock": "天奥电子", "leaderCode": "002935", "leaderChange": 9.99}, {"sectorName": "昨日涨停", "netMoneyFlow": -380510464.0, "avgChange": 1.7, "limitUpCount": 1, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 20.0}, {"sectorName": "电子烟", "netMoneyFlow": 291165552.0, "avgChange": 1.69, "limitUpCount": 1, "leaderStock": "统联精密", "leaderCode": "688210", "leaderChange": 20.02}, {"sectorName": "卫星互联网", "netMoneyFlow": 1333138944.0, "avgChange": 1.67, "limitUpCount": 5, "leaderStock": "盛邦安全", "leaderCode": "688651", "leaderChange": 13.62}, {"sectorName": "智慧灯杆", "netMoneyFlow": 330980192.0, "avgChange": 1.65, "limitUpCount": 3, "leaderStock": "茂硕电源", "leaderCode": "002660", "leaderChange": 9.95}, {"sectorName": "AIPC", "netMoneyFlow": 98679808.0, "avgChange": 1.63, "limitUpCount": 1, "leaderStock": "慧为智能", "leaderCode": "920876", "leaderChange": 30.0}, {"sectorName": "WiFi", "netMoneyFlow": 191956288.0, "avgChange": 1.52, "limitUpCount": 0, "leaderStock": "卓翼科技", "leaderCode": "002369", "leaderChange": 6.02}, {"sectorName": "数据确权", "netMoneyFlow": 370999312.0, "avgChange": 1.49, "limitUpCount": 1, "leaderStock": "安妮股份", "leaderCode": "002235", "leaderChange": 9.97}, {"sectorName": "DRG/DIP", "netMoneyFlow": 104041701.0, "avgChange": 1.48, "limitUpCount": 1, "leaderStock": "太极股份", "leaderCode": "002368", "leaderChange": 9.97}, {"sectorName": "6G概念", "netMoneyFlow": 167516480.0, "avgChange": 1.45, "limitUpCount": 1, "leaderStock": "电科思仪", "leaderCode": "301689", "leaderChange": 12.07}, {"sectorName": "激光雷达", "netMoneyFlow": 906816384.0, "avgChange": 1.44, "limitUpCount": 0, "leaderStock": "德迈仕", "leaderCode": "301007", "leaderChange": 5.58}, {"sectorName": "AI芯片", "netMoneyFlow": 1298512640.0, "avgChange": 1.42, "limitUpCount": 0, "leaderStock": "炬芯科技", "leaderCode": "688049", "leaderChange": 7.85}]}, {"tradeDate": "2026-12-16", "sectors": [{"sectorName": "机器人执行器", "netMoneyFlow": 2663639808.0, "avgChange": 3.18, "limitUpCount": 1, "leaderStock": "维宏股份", "leaderCode": "300508", "leaderChange": 20.0}, {"sectorName": "昨日成交前十", "netMoneyFlow": 5674087680.0, "avgChange": 2.59, "limitUpCount": 0, "leaderStock": "天孚通信", "leaderCode": "300394", "leaderChange": 6.52}, {"sectorName": "PLC概念", "netMoneyFlow": 448635744.0, "avgChange": 2.38, "limitUpCount": 1, "leaderStock": "雷赛智能", "leaderCode": "002979", "leaderChange": 10.0}, {"sectorName": "智能音箱", "netMoneyFlow": 911332272.0, "avgChange": 2.18, "limitUpCount": 0, "leaderStock": "智度股份", "leaderCode": "000676", "leaderChange": 10.05}, {"sectorName": "3D摄像头", "netMoneyFlow": 1120821520.0, "avgChange": 2.02, "limitUpCount": 0, "leaderStock": "豪威集团", "leaderCode": "603501", "leaderChange": 7.84}, {"sectorName": "3D玻璃", "netMoneyFlow": 440989008.0, "avgChange": 1.81, "limitUpCount": 0, "leaderStock": "维宏股份", "leaderCode": "300508", "leaderChange": 20.0}, {"sectorName": "IPv6", "netMoneyFlow": -11097808.0, "avgChange": 1.76, "limitUpCount": 0, "leaderStock": "思特奇", "leaderCode": "300608", "leaderChange": 19.98}, {"sectorName": "光通信模块", "netMoneyFlow": 9373281024.0, "avgChange": 1.74, "limitUpCount": 1, "leaderStock": "猎奇智能", "leaderCode": "301661", "leaderChange": 12.0}, {"sectorName": "VPN", "netMoneyFlow": -57210240.0, "avgChange": 1.56, "limitUpCount": 2, "leaderStock": "天融信", "leaderCode": "002212", "leaderChange": 9.94}, {"sectorName": "CPO概念", "netMoneyFlow": 9310375936.0, "avgChange": 1.54, "limitUpCount": 0, "leaderStock": "猎奇智能", "leaderCode": "301661", "leaderChange": 12.0}, {"sectorName": "物理AI", "netMoneyFlow": 849011456.0, "avgChange": 1.41, "limitUpCount": 0, "leaderStock": "德马科技", "leaderCode": "688360", "leaderChange": 12.31}, {"sectorName": "AI手机", "netMoneyFlow": 547346400.0, "avgChange": 1.31, "limitUpCount": 0, "leaderStock": "中石科技", "leaderCode": "300684", "leaderChange": 7.51}, {"sectorName": "电子身份证", "netMoneyFlow": 354668464.0, "avgChange": 1.29, "limitUpCount": 0, "leaderStock": "天融信", "leaderCode": "002212", "leaderChange": 9.94}, {"sectorName": "2026三季报首亏", "netMoneyFlow": 9878945.0, "avgChange": 1.25, "limitUpCount": 0, "leaderStock": "豪声电子", "leaderCode": "920701", "leaderChange": 15.51}, {"sectorName": "人形机器人", "netMoneyFlow": 3883422464.0, "avgChange": 1.23, "limitUpCount": 3, "leaderStock": "维宏股份", "leaderCode": "300508", "leaderChange": 20.0}, {"sectorName": "减速器", "netMoneyFlow": 1207383296.0, "avgChange": 1.22, "limitUpCount": 4, "leaderStock": "鼎智科技", "leaderCode": "920593", "leaderChange": 11.29}, {"sectorName": "无线耳机", "netMoneyFlow": 2496261888.0, "avgChange": 1.19, "limitUpCount": 0, "leaderStock": "国光电器", "leaderCode": "002045", "leaderChange": 9.98}, {"sectorName": "锂矿概念", "netMoneyFlow": 922962176.0, "avgChange": 1.17, "limitUpCount": 1, "leaderStock": "金圆股份", "leaderCode": "000546", "leaderChange": 10.08}, {"sectorName": "荣耀概念", "netMoneyFlow": 600621056.0, "avgChange": 1.09, "limitUpCount": 1, "leaderStock": "兆威机电", "leaderCode": "003021", "leaderChange": 10.0}, {"sectorName": "光纤概念", "netMoneyFlow": 6306980864.0, "avgChange": 1.06, "limitUpCount": 1, "leaderStock": "源杰科技", "leaderCode": "688498", "leaderChange": 11.55}, {"sectorName": "混合现实", "netMoneyFlow": 1708825184.0, "avgChange": 1.04, "limitUpCount": 0, "leaderStock": "兆威机电", "leaderCode": "003021", "leaderChange": 10.0}, {"sectorName": "昨日首板", "netMoneyFlow": -1439765584.0, "avgChange": 1.01, "limitUpCount": 2, "leaderStock": "兆威机电", "leaderCode": "003021", "leaderChange": 10.0}, {"sectorName": "苹果概念", "netMoneyFlow": 3614146816.0, "avgChange": 0.95, "limitUpCount": 0, "leaderStock": "智动力", "leaderCode": "300686", "leaderChange": 9.38}, {"sectorName": "MLOps概念", "netMoneyFlow": 122532243.0, "avgChange": 0.94, "limitUpCount": 0, "leaderStock": "宇信科技", "leaderCode": "300674", "leaderChange": 4.36}, {"sectorName": "激光雷达", "netMoneyFlow": 903933696.0, "avgChange": 0.93, "limitUpCount": 0, "leaderStock": "炬光科技", "leaderCode": "688167", "leaderChange": 5.72}, {"sectorName": "Web3.0", "netMoneyFlow": 603600912.0, "avgChange": 0.91, "limitUpCount": 3, "leaderStock": "智度股份", "leaderCode": "000676", "leaderChange": 10.05}, {"sectorName": "玻璃基板", "netMoneyFlow": 402968944.0, "avgChange": 0.91, "limitUpCount": 1, "leaderStock": "维宏股份", "leaderCode": "300508", "leaderChange": 20.0}, {"sectorName": "F5G概念", "netMoneyFlow": 2440752128.0, "avgChange": 0.88, "limitUpCount": 0, "leaderStock": "剑桥科技", "leaderCode": "603083", "leaderChange": 7.23}, {"sectorName": "同步磁阻电机", "netMoneyFlow": 146581840.0, "avgChange": 0.88, "limitUpCount": 0, "leaderStock": "新时达", "leaderCode": "002527", "leaderChange": 2.98}, {"sectorName": "AIPC", "netMoneyFlow": 996905296.0, "avgChange": 0.87, "limitUpCount": 0, "leaderStock": "豪鹏科技", "leaderCode": "001283", "leaderChange": 5.81}]}, {"tradeDate": "2026-12-15", "sectors": [{"sectorName": "高带宽内存", "netMoneyFlow": 1360461312.0, "avgChange": 2.49, "limitUpCount": 0, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "机器人执行器", "netMoneyFlow": 1062837200.0, "avgChange": 1.98, "limitUpCount": 1, "leaderStock": "巨轮智能", "leaderCode": "002031", "leaderChange": 9.91}, {"sectorName": "光刻机", "netMoneyFlow": 1056796928.0, "avgChange": 1.69, "limitUpCount": 0, "leaderStock": "捷众科技", "leaderCode": "920690", "leaderChange": 12.03}, {"sectorName": "历史新高", "netMoneyFlow": -266955488.0, "avgChange": 1.67, "limitUpCount": 0, "leaderStock": "福赛科技", "leaderCode": "301529", "leaderChange": 6.27}, {"sectorName": "中芯概念", "netMoneyFlow": 2033961728.0, "avgChange": 1.66, "limitUpCount": 0, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "百元股", "netMoneyFlow": 4063570944.0, "avgChange": 1.62, "limitUpCount": 0, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "减速器", "netMoneyFlow": 1117853696.0, "avgChange": 1.59, "limitUpCount": 0, "leaderStock": "精锻科技", "leaderCode": "300258", "leaderChange": 13.53}, {"sectorName": "智能音箱", "netMoneyFlow": 709030208.0, "avgChange": 1.57, "limitUpCount": 0, "leaderStock": "炬芯科技", "leaderCode": "688049", "leaderChange": 5.28}, {"sectorName": "先进封装", "netMoneyFlow": 2748387072.0, "avgChange": 1.52, "limitUpCount": 0, "leaderStock": "猎奇智能", "leaderCode": "301661", "leaderChange": 13.36}, {"sectorName": "同步磁阻电机", "netMoneyFlow": 89169900.0, "avgChange": 1.52, "limitUpCount": 0, "leaderStock": "伟创电气", "leaderCode": "688698", "leaderChange": 8.21}, {"sectorName": "人形机器人", "netMoneyFlow": 4233742592.0, "avgChange": 1.46, "limitUpCount": 7, "leaderStock": "华昌达", "leaderCode": "300278", "leaderChange": 20.06}, {"sectorName": "PLC概念", "netMoneyFlow": 249318496.0, "avgChange": 1.44, "limitUpCount": 0, "leaderStock": "伟创电气", "leaderCode": "688698", "leaderChange": 8.21}, {"sectorName": "存储芯片", "netMoneyFlow": 2769550336.0, "avgChange": 1.42, "limitUpCount": 5, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "第四代半导体", "netMoneyFlow": 75861338.0, "avgChange": 1.4, "limitUpCount": 0, "leaderStock": "艾芬达", "leaderCode": "301575", "leaderChange": 3.47}, {"sectorName": "PVDF概念", "netMoneyFlow": -11706208.0, "avgChange": 1.31, "limitUpCount": 0, "leaderStock": "深圳新星", "leaderCode": "603978", "leaderChange": 5.18}, {"sectorName": "大基金持股", "netMoneyFlow": 1123745024.0, "avgChange": 1.3, "limitUpCount": 0, "leaderStock": "北方华创", "leaderCode": "002371", "leaderChange": 8.64}, {"sectorName": "固态电池", "netMoneyFlow": 1123543808.0, "avgChange": 1.24, "limitUpCount": 5, "leaderStock": "尚水智能", "leaderCode": "301513", "leaderChange": 20.0}, {"sectorName": "基金重仓", "netMoneyFlow": 3401751808.0, "avgChange": 1.21, "limitUpCount": 1, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "举牌", "netMoneyFlow": 220885824.0, "avgChange": 1.21, "limitUpCount": 1, "leaderStock": "德龙汇能", "leaderCode": "000593", "leaderChange": 10.02}, {"sectorName": "昨日打二板以上表现", "netMoneyFlow": -893375360.0, "avgChange": 1.12, "limitUpCount": 0, "leaderStock": "华新精科", "leaderCode": "603370", "leaderChange": 10.02}, {"sectorName": "汽车整车", "netMoneyFlow": 363698784.0, "avgChange": 1.12, "limitUpCount": 2, "leaderStock": "汉马科技", "leaderCode": "600375", "leaderChange": 10.1}, {"sectorName": "噪声防治", "netMoneyFlow": 74459359.0, "avgChange": 1.11, "limitUpCount": 0, "leaderStock": "天溯计量", "leaderCode": "301449", "leaderChange": 7.7}, {"sectorName": "苹果概念", "netMoneyFlow": 589893120.0, "avgChange": 1.1, "limitUpCount": 0, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "次新股", "netMoneyFlow": 310611440.0, "avgChange": 1.06, "limitUpCount": 0, "leaderStock": "尚水智能", "leaderCode": "301513", "leaderChange": 20.0}, {"sectorName": "工业母机", "netMoneyFlow": 905287488.0, "avgChange": 1.06, "limitUpCount": 1, "leaderStock": "巨轮智能", "leaderCode": "002031", "leaderChange": 9.91}, {"sectorName": "混合现实", "netMoneyFlow": 526782992.0, "avgChange": 1.06, "limitUpCount": 0, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "共享经济", "netMoneyFlow": 86109614.0, "avgChange": 1.06, "limitUpCount": 1, "leaderStock": "海马汽车", "leaderCode": "000572", "leaderChange": 10.0}, {"sectorName": "华为汽车", "netMoneyFlow": 843785280.0, "avgChange": 1.04, "limitUpCount": 3, "leaderStock": "捷众科技", "leaderCode": "920690", "leaderChange": 12.03}, {"sectorName": "第三代半导体", "netMoneyFlow": 1023111680.0, "avgChange": 1.03, "limitUpCount": 0, "leaderStock": "精测电子", "leaderCode": "300567", "leaderChange": 14.97}, {"sectorName": "氦气概念", "netMoneyFlow": -143714720.0, "avgChange": 0.99, "limitUpCount": 0, "leaderStock": "正帆科技", "leaderCode": "688596", "leaderChange": 7.43}]}, {"tradeDate": "2026-12-14", "sectors": [{"sectorName": "昨日首板", "netMoneyFlow": -64471072.0, "avgChange": 3.72, "limitUpCount": 7, "leaderStock": "康力源", "leaderCode": "301287", "leaderChange": 20.0}, {"sectorName": "昨日涨停_含一字", "netMoneyFlow": -861880832.0, "avgChange": 3.25, "limitUpCount": 9, "leaderStock": "康力源", "leaderCode": "301287", "leaderChange": 20.0}, {"sectorName": "昨日涨停", "netMoneyFlow": -823108096.0, "avgChange": 3.11, "limitUpCount": 13, "leaderStock": "康力源", "leaderCode": "301287", "leaderChange": 20.0}, {"sectorName": "地热能", "netMoneyFlow": 140318001.0, "avgChange": 3.07, "limitUpCount": 0, "leaderStock": "豫能控股", "leaderCode": "001896", "leaderChange": 9.98}, {"sectorName": "昨日连板_含一字", "netMoneyFlow": -522680416.0, "avgChange": 3.07, "limitUpCount": 1, "leaderStock": "望变电气", "leaderCode": "603191", "leaderChange": 10.0}, {"sectorName": "汽车整车", "netMoneyFlow": 1546637792.0, "avgChange": 2.69, "limitUpCount": 2, "leaderStock": "长城汽车", "leaderCode": "601633", "leaderChange": 9.98}, {"sectorName": "轮毂电机", "netMoneyFlow": 99081707.0, "avgChange": 2.66, "limitUpCount": 0, "leaderStock": "圣龙股份", "leaderCode": "603178", "leaderChange": 6.9}, {"sectorName": "昨日连板", "netMoneyFlow": -435581136.0, "avgChange": 2.45, "limitUpCount": 1, "leaderStock": "望变电气", "leaderCode": "603191", "leaderChange": 10.0}, {"sectorName": "天津自贸区", "netMoneyFlow": 229626900.0, "avgChange": 2.4, "limitUpCount": 1, "leaderStock": "九安医疗", "leaderCode": "002432", "leaderChange": 10.0}, {"sectorName": "柔性直流输电", "netMoneyFlow": 570427312.0, "avgChange": 2.35, "limitUpCount": 1, "leaderStock": "新特电气", "leaderCode": "301120", "leaderChange": 19.98}, {"sectorName": "高压快充", "netMoneyFlow": 416832224.0, "avgChange": 2.19, "limitUpCount": 0, "leaderStock": "双杰电气", "leaderCode": "300444", "leaderChange": 13.12}, {"sectorName": "虚拟电厂", "netMoneyFlow": 619005152.0, "avgChange": 2.18, "limitUpCount": 1, "leaderStock": "双杰电气", "leaderCode": "300444", "leaderChange": 13.12}, {"sectorName": "特高压", "netMoneyFlow": 689458208.0, "avgChange": 2.15, "limitUpCount": 1, "leaderStock": "易事特", "leaderCode": "300376", "leaderChange": 11.7}, {"sectorName": "抽水蓄能", "netMoneyFlow": 646776480.0, "avgChange": 2.07, "limitUpCount": 1, "leaderStock": "豫能控股", "leaderCode": "001896", "leaderChange": 9.98}, {"sectorName": "共享经济", "netMoneyFlow": 148528229.0, "avgChange": 2.06, "limitUpCount": 1, "leaderStock": "ST中路", "leaderCode": "600818", "leaderChange": 10.01}, {"sectorName": "电网概念", "netMoneyFlow": 1397219328.0, "avgChange": 1.97, "limitUpCount": 2, "leaderStock": "益坤电气", "leaderCode": "920222", "leaderChange": 19.34}, {"sectorName": "猪肉概念", "netMoneyFlow": -90571680.0, "avgChange": 1.96, "limitUpCount": 1, "leaderStock": "东瑞股份", "leaderCode": "001201", "leaderChange": 10.02}, {"sectorName": "2026三季报首亏", "netMoneyFlow": 64650575.0, "avgChange": 1.96, "limitUpCount": 0, "leaderStock": "冰川网络", "leaderCode": "300533", "leaderChange": 9.77}, {"sectorName": "智能电网", "netMoneyFlow": 1198560688.0, "avgChange": 1.93, "limitUpCount": 0, "leaderStock": "益坤电气", "leaderCode": "920222", "leaderChange": 19.34}, {"sectorName": "减速器", "netMoneyFlow": 1904285408.0, "avgChange": 1.92, "limitUpCount": 3, "leaderStock": "精锻科技", "leaderCode": "300258", "leaderChange": 20.0}, {"sectorName": "雅下水电概念", "netMoneyFlow": 749828160.0, "avgChange": 1.92, "limitUpCount": 1, "leaderStock": "望变电气", "leaderCode": "603191", "leaderChange": 10.0}, {"sectorName": "禽流感", "netMoneyFlow": -73319636.0, "avgChange": 1.91, "limitUpCount": 0, "leaderStock": "以岭药业", "leaderCode": "002603", "leaderChange": 3.97}, {"sectorName": "绿色电力", "netMoneyFlow": 1200024576.0, "avgChange": 1.89, "limitUpCount": 6, "leaderStock": "新特电气", "leaderCode": "301120", "leaderChange": 19.98}, {"sectorName": "特色药", "netMoneyFlow": 118810832.0, "avgChange": 1.89, "limitUpCount": 0, "leaderStock": "昆药集团", "leaderCode": "600422", "leaderChange": 7.02}, {"sectorName": "滨海新区", "netMoneyFlow": 176149230.0, "avgChange": 1.88, "limitUpCount": 1, "leaderStock": "金开新能", "leaderCode": "600821", "leaderChange": 9.98}, {"sectorName": "超超临界发电", "netMoneyFlow": 913521936.0, "avgChange": 1.88, "limitUpCount": 2, "leaderStock": "豫能控股", "leaderCode": "001896", "leaderChange": 9.98}, {"sectorName": "机器人执行器", "netMoneyFlow": 1564774528.0, "avgChange": 1.86, "limitUpCount": 2, "leaderStock": "丰立智能", "leaderCode": "301368", "leaderChange": 13.69}, {"sectorName": "鸡肉概念", "netMoneyFlow": -96054833.0, "avgChange": 1.85, "limitUpCount": 0, "leaderStock": "华统股份", "leaderCode": "002840", "leaderChange": 5.75}, {"sectorName": "最近多板", "netMoneyFlow": -682841856.0, "avgChange": 1.83, "limitUpCount": 14, "leaderStock": "康力源", "leaderCode": "301287", "leaderChange": 20.0}, {"sectorName": "青蒿素", "netMoneyFlow": -56691269.0, "avgChange": 1.78, "limitUpCount": 0, "leaderStock": "昆药集团", "leaderCode": "600422", "leaderChange": 7.02}]}, {"tradeDate": "2026-12-11", "sectors": [{"sectorName": "社区团购", "netMoneyFlow": 899982336.0, "avgChange": 2.66, "limitUpCount": 1, "leaderStock": "一鸣食品", "leaderCode": "605179", "leaderChange": 10.02}, {"sectorName": "户外露营", "netMoneyFlow": -97250928.0, "avgChange": 2.58, "limitUpCount": 0, "leaderStock": "开润股份", "leaderCode": "300577", "leaderChange": 15.53}, {"sectorName": "地摊经济", "netMoneyFlow": 102409840.0, "avgChange": 2.49, "limitUpCount": 2, "leaderStock": "百洋股份", "leaderCode": "002696", "leaderChange": 10.06}, {"sectorName": "调味品概念", "netMoneyFlow": 114864304.0, "avgChange": 2.48, "limitUpCount": 3, "leaderStock": "华宝股份", "leaderCode": "300741", "leaderChange": 11.95}, {"sectorName": "净水概念", "netMoneyFlow": -25436000.0, "avgChange": 2.45, "limitUpCount": 1, "leaderStock": "长虹美菱", "leaderCode": "000521", "leaderChange": 10.06}, {"sectorName": "冰雪经济", "netMoneyFlow": 150934688.0, "avgChange": 2.41, "limitUpCount": 0, "leaderStock": "康力源", "leaderCode": "301287", "leaderChange": 20.01}, {"sectorName": "旅游酒店", "netMoneyFlow": -104144528.0, "avgChange": 2.39, "limitUpCount": 4, "leaderStock": "曲江文旅", "leaderCode": "600706", "leaderChange": 10.04}, {"sectorName": "乳业", "netMoneyFlow": 427371552.0, "avgChange": 2.22, "limitUpCount": 0, "leaderStock": "青岛食品", "leaderCode": "001219", "leaderChange": 10.03}, {"sectorName": "托育服务", "netMoneyFlow": 30805012.0, "avgChange": 2.22, "limitUpCount": 0, "leaderStock": "昂立教育", "leaderCode": "600661", "leaderChange": 4.73}, {"sectorName": "预制菜概念", "netMoneyFlow": 628166400.0, "avgChange": 2.17, "limitUpCount": 3, "leaderStock": "好当家", "leaderCode": "600467", "leaderChange": 10.09}, {"sectorName": "体育产业", "netMoneyFlow": 153929104.0, "avgChange": 2.14, "limitUpCount": 4, "leaderStock": "康力源", "leaderCode": "301287", "leaderChange": 20.01}, {"sectorName": "退税商店", "netMoneyFlow": -58314352.0, "avgChange": 2.14, "limitUpCount": 0, "leaderStock": "南宁百货", "leaderCode": "600712", "leaderChange": 10.11}, {"sectorName": "微盘精选", "netMoneyFlow": 1174632.0, "avgChange": 2.07, "limitUpCount": 0, "leaderStock": "林海股份", "leaderCode": "600099", "leaderChange": 4.72}, {"sectorName": "人造肉", "netMoneyFlow": 443541664.0, "avgChange": 2.05, "limitUpCount": 0, "leaderStock": "华宝股份", "leaderCode": "300741", "leaderChange": 11.95}, {"sectorName": "新零售", "netMoneyFlow": 1872486144.0, "avgChange": 2.02, "limitUpCount": 7, "leaderStock": "南宁百货", "leaderCode": "600712", "leaderChange": 10.11}, {"sectorName": "昨日首板", "netMoneyFlow": -800850432.0, "avgChange": 2.02, "limitUpCount": 8, "leaderStock": "望变电气", "leaderCode": "603191", "leaderChange": 10.02}, {"sectorName": "民营医院", "netMoneyFlow": 151059056.0, "avgChange": 2.01, "limitUpCount": 1, "leaderStock": "悦心健康", "leaderCode": "002162", "leaderChange": 10.12}, {"sectorName": "昨日涨停", "netMoneyFlow": -1474117888.0, "avgChange": 1.99, "limitUpCount": 13, "leaderStock": "南宁百货", "leaderCode": "600712", "leaderChange": 10.11}, {"sectorName": "昨日涨停_含一字", "netMoneyFlow": -1561329152.0, "avgChange": 1.99, "limitUpCount": 13, "leaderStock": "南宁百货", "leaderCode": "600712", "leaderChange": 10.11}, {"sectorName": "包装材料", "netMoneyFlow": 144465389.0, "avgChange": 1.9, "limitUpCount": 2, "leaderStock": "劲嘉股份", "leaderCode": "002191", "leaderChange": 10.06}, {"sectorName": "啤酒概念", "netMoneyFlow": -63103856.0, "avgChange": 1.89, "limitUpCount": 1, "leaderStock": "永顺泰", "leaderCode": "001338", "leaderChange": 10.04}, {"sectorName": "微盘股", "netMoneyFlow": 113915695.0, "avgChange": 1.85, "limitUpCount": 2, "leaderStock": "曲江文旅", "leaderCode": "600706", "leaderChange": 10.04}, {"sectorName": "农村电商", "netMoneyFlow": 17687056.0, "avgChange": 1.77, "limitUpCount": 0, "leaderStock": "友阿股份", "leaderCode": "002277", "leaderChange": 4.62}, {"sectorName": "文娱消费", "netMoneyFlow": -400157344.0, "avgChange": 1.75, "limitUpCount": 1, "leaderStock": "曲江文旅", "leaderCode": "600706", "leaderChange": 10.04}, {"sectorName": "旅游概念", "netMoneyFlow": -198244336.0, "avgChange": 1.72, "limitUpCount": 0, "leaderStock": "曲江文旅", "leaderCode": "600706", "leaderChange": 10.04}, {"sectorName": "中韩自贸区", "netMoneyFlow": 288243248.0, "avgChange": 1.72, "limitUpCount": 0, "leaderStock": "好当家", "leaderCode": "600467", "leaderChange": 10.09}, {"sectorName": "土地流转", "netMoneyFlow": 267103808.0, "avgChange": 1.71, "limitUpCount": 3, "leaderStock": "天山生物", "leaderCode": "300313", "leaderChange": 20.0}, {"sectorName": "水产概念", "netMoneyFlow": -568421792.0, "avgChange": 1.65, "limitUpCount": 1, "leaderStock": "好当家", "leaderCode": "600467", "leaderChange": 10.09}, {"sectorName": "粮食概念", "netMoneyFlow": 525215008.0, "avgChange": 1.65, "limitUpCount": 0, "leaderStock": "金健米业", "leaderCode": "600127", "leaderChange": 10.0}, {"sectorName": "草甘膦", "netMoneyFlow": 491991670.0, "avgChange": 1.62, "limitUpCount": 1, "leaderStock": "红太阳", "leaderCode": "000525", "leaderChange": 10.02}]}]}</script>
+<script>
+(function () {
+  'use strict';
+
+  const META_BOARD_RE = /昨日(连板|打|涨停|首板|触板|反包)/;
+  const embeddedSnapshot = JSON.parse(document.getElementById('snapshot').textContent);
+
+  const state = {
+    sourceMode: 'snapshot',
+    theme: 'minimal',
+    viewMode: 'accordion',
+    quickFilter: 'all',
+    searchQuery: '',
+    sortBy: 'sealAmount_desc',
+    selectedTheme: '',
+    hideMetaBoards: true,
+    expandAll: false,
+    expandedIds: new Set(),
+    data: cloneData(embeddedSnapshot),
+    selectedDate: embeddedSnapshot.tradeDate || '',
+    drawerList: [],
+    drawerIndex: -1,
+  };
+
+  // 默认全部折叠，点击题材或由10日轮动联动时再展开明细
+
+  function cloneData(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtMoneyYuan(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '--';
+    const n = Number(val);
+    const abs = Math.abs(n);
+    const sign = n < 0 ? '-' : '';
+    if (abs >= 1e8) return sign + (abs / 1e8).toFixed(2) + '亿';
+    if (abs >= 1e4) return sign + Math.round(abs / 1e4) + '万';
+    return sign + abs.toFixed(0) + '元';
+  }
+
+  function fmtSignedYuan(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '--';
+    const n = Number(val);
+    const prefix = n > 0 ? '+' : '';
+    return prefix + fmtMoneyYuan(n);
+  }
+
+  function fmtYi(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '--';
+    const n = Number(val);
+    return (n > 0 ? '+' : '') + n.toFixed(2) + '亿';
+  }
+
+  function fmtTime(t) {
+    const s = String(t || '').replace(/\D/g, '');
+    if (s.length === 6) return s.slice(0, 2) + ':' + s.slice(2, 4) + ':' + s.slice(4, 6);
+    if (s.length === 5) return '0' + s.slice(0, 1) + ':' + s.slice(1, 3) + ':' + s.slice(3, 5);
+    return t || '--';
+  }
+
+  function calcSealRatio(stock) {
+    const seal = Number(stock.sealAmount);
+    const amt = Number(stock.amount);
+    if (!Number.isFinite(seal) || !Number.isFinite(amt) || amt <= 0) return null;
+    return (seal / amt) * 100;
+  }
+
+  function getPopRankMap() {
+    const map = new Map();
+    const list = state.data.popularityEastmoney || [];
+    for (const item of list) {
+      const code = String(item.code || '').padStart(6, '0');
+      if (item.rank != null) map.set(code, Number(item.rank));
+    }
+    return map;
+  }
+
+  function getSectorMetaMap() {
+    const map = new Map();
+    for (const s of (state.data.hotSectors || [])) {
+      if (s.sectorName) map.set(s.sectorName, s);
+    }
+    return map;
+  }
+
+  function matchesQuickFilter(stock) {
+    const openTimes = Number(stock.openTimes || 0);
+    const boardCount = Number(stock.boardCount || 1);
+    const ratio = calcSealRatio(stock);
+    const firstRaw = String(stock.firstTime || '').replace(/\D/g, '').padStart(6, '0');
+    switch (state.quickFilter) {
+      case 'early_solid':
+        return firstRaw <= '093500' && openTimes === 0;
+      case 'clean':
+        return openTimes === 0;
+      case 'bombed':
+        return openTimes > 0 || Boolean(stock.bombed);
+      case 'multi':
+        return boardCount >= 2;
+      case 'high_ratio':
+        return ratio !== null && ratio >= 30;
+      default:
+        return true;
+    }
+  }
+
+  function matchesSearch(stock, groupName) {
+    const q = state.searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const hay = [
+      stock.code,
+      stock.name,
+      stock.reason,
+      stock.industry,
+      stock.logic,
+      groupName,
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  }
+
+  function matchesLinkedTheme(stock, groupName) {
+    if (!state.selectedTheme) return true;
+    const target = state.selectedTheme.toLowerCase();
+    if (String(groupName || '').toLowerCase() === target) return true;
+    const text = [stock.reason, stock.industry, ...(stock.themes || [])].join(' ').toLowerCase();
+    return text.includes(target);
+  }
+
+  function sortStocks(list) {
+    const [field, dir] = state.sortBy.split('_');
+    const mul = dir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (field === 'firstTime') {
+        const ta = String(a.firstTime || '999999').replace(/\D/g, '').padStart(6, '0');
+        const tb = String(b.firstTime || '999999').replace(/\D/g, '').padStart(6, '0');
+        return ta.localeCompare(tb) * mul;
+      }
+      if (field === 'sealRatio') {
+        const ra = calcSealRatio(a) ?? -1;
+        const rb = calcSealRatio(b) ?? -1;
+        return (ra - rb) * mul;
+      }
+      const va = Number(a[field] ?? -1e18);
+      const vb = Number(b[field] ?? -1e18);
+      return (va - vb) * mul;
+    });
+  }
+
+  function getDeduplicatedStocks() {
+    const groups = state.data.limitStocks?.groups || [];
+    const byCode = new Map();
+    for (const g of groups) {
+      for (const s of (g.stocks || [])) {
+        const code = String(s.code || '').padStart(6, '0');
+        if (!byCode.has(code)) {
+          byCode.set(code, { ...s, code, themes: [g.name] });
+        } else {
+          const existing = byCode.get(code);
+          if (!existing.themes.includes(g.name)) existing.themes.push(g.name);
+        }
+      }
+    }
+    return Array.from(byCode.values());
+  }
+
+  function renderTopMeta() {
+    const d = state.data;
+    const ls = d.limitStocks || {};
+    const lb = d.limitBoard || {};
+    const uniqCount = getDeduplicatedStocks().length;
+
+    document.getElementById('snapshotMeta').textContent =
+      (state.sourceMode === 'live' ? '实时后端模式' : '快照采集：' + (d.capturedAt || '--')) +
+      ' · 交易日 ' + (d.tradeDate || '--');
+
+    document.getElementById('datePill').textContent = '交易日 ' + (d.tradeDate || '--');
+    document.getElementById('caliberPill').textContent =
+      '全市场涨停 ' + (ls.totalCount ?? lb.limit_up_count ?? '--') + ' 只 · 热点题材池覆盖 ' + uniqCount + ' 只';
+
+    const chip = document.getElementById('activeThemeChip');
+    if (state.selectedTheme) {
+      chip.classList.add('show');
+      document.getElementById('activeThemeText').textContent = '联动题材：' + state.selectedTheme;
+    } else {
+      chip.classList.remove('show');
+    }
+
+    const sel = document.getElementById('dateSelect');
+    const avail = d.availableDates || [d.tradeDate];
+    sel.innerHTML = avail
+      .map(dt => '<option value="' + esc(dt) + '"' + (dt === state.selectedDate ? ' selected' : '') + '>' + esc(dt) + '</option>')
+      .join('');
+  }
+
+  function renderKPIs() {
+    const lb = state.data.limitBoard || {};
+    const ls = state.data.limitStocks || {};
+    const sectors = (state.data.hotSectors || []).filter(s => !META_BOARD_RE.test(s.sectorName || ''));
+    const topByFlow = [...sectors].sort((a, b) => Number(b.netMoneyFlow || 0) - Number(a.netMoneyFlow || 0))[0];
+
+    document.getElementById('kpiLimitUpTag').textContent = (lb.limit_up_count ?? ls.totalCount ?? '--') + ' 家涨停';
+    document.getElementById('kpiSealTotal').textContent =
+      lb.seal_amount != null ? Number(lb.seal_amount).toFixed(2) + '亿' : '--';
+
+    document.getElementById('kpiLadderMini').innerHTML = [
+      '首板 ' + (lb.one_board ?? '--'),
+      '2板 ' + (lb.two_board ?? '--'),
+      '3板 ' + (lb.three_board ?? '--'),
+      '高位 ' + (lb.high_board ?? '--'),
+    ].map(t => '<span>' + esc(t) + '</span>').join('');
+
+    const bombRate = Number(lb.bomb_rate);
+    const bombTag = document.getElementById('kpiBombTag');
+    document.getElementById('kpiBombRate').textContent = Number.isFinite(bombRate) ? bombRate.toFixed(2) + '%' : '--';
+    document.getElementById('kpiBombSub').textContent = '炸板 ' + (lb.bomb_count ?? '--') + ' 家 · 来源 ' + (lb.data_source || '东方财富');
+    if (Number.isFinite(bombRate)) {
+      if (bombRate < 20) {
+        bombTag.textContent = '承接稳健';
+        bombTag.className = 'kpi-tag fall num';
+      } else if (bombRate <= 35) {
+        bombTag.textContent = '分歧适中';
+        bombTag.className = 'kpi-tag warn num';
+      } else {
+        bombTag.textContent = '高位分歧';
+        bombTag.className = 'kpi-tag rise num';
+      }
+    }
+
+    document.getElementById('kpiMaxBoardTag').textContent = lb.max_board_count ? lb.max_board_count + ' 连板' : '--';
+    const maxStockEl = document.getElementById('kpiMaxStock');
+    maxStockEl.textContent = lb.max_board_stock || '--';
+    maxStockEl.dataset.stockName = lb.max_board_stock || '';
+    document.getElementById('kpiMaxSub').textContent =
+      lb.max_board_change != null ? '涨幅 +' + Number(lb.max_board_change).toFixed(2) + '% · 点击定位详情' : '--';
+
+    const mainNet = ls.mainNetTotal;
+    const netEl = document.getElementById('kpiMainNet');
+    netEl.textContent = mainNet != null ? fmtYi(mainNet) : '--';
+    netEl.className = 'kpi-value num ' + (Number(mainNet) >= 0 ? 'rise' : 'fall');
+    document.getElementById('kpiMainNetSub').textContent =
+      '覆盖全市场 ' + (ls.totalCount ?? '--') + ' 只涨停（已去重）';
+
+    const topSecEl = document.getElementById('kpiTopSector');
+    if (topByFlow) {
+      topSecEl.textContent = topByFlow.sectorName;
+      topSecEl.dataset.sectorName = topByFlow.sectorName;
+      document.getElementById('kpiTopSectorTag').textContent = '+' + (topByFlow.avgChange || 0).toFixed(2) + '%';
+      document.getElementById('kpiTopSectorSub').textContent =
+        '净流入 ' + fmtSignedYuan(topByFlow.netMoneyFlow) + ' · 涨停 ' + topByFlow.limitUpCount + ' 家';
+    } else {
+      topSecEl.textContent = '--';
+      document.getElementById('kpiTopSectorTag').textContent = '--';
+      document.getElementById('kpiTopSectorSub').textContent = '--';
+    }
+  }
+
+  function renderStockTableHtml(stocks, contextKey, showThemesCol) {
+    const popMap = getPopRankMap();
+    if (!stocks.length) {
+      return '<div class="empty-state">当前筛选条件下暂无匹配的封板标的</div>';
+    }
+
+    const sortArrow = (col) => {
+      const [f, d] = state.sortBy.split('_');
+      if (f !== col) return '';
+      return d === 'asc' ? ' ↑' : ' ↓';
+    };
+
+    let rowsHtml = '';
+    stocks.forEach((s, idx) => {
+      const code = String(s.code || '').padStart(6, '0');
+      const popRank = popMap.get(code);
+      const boardCnt = Number(s.boardCount || 1);
+      const boardCls = boardCnt >= 3 ? 'high' : boardCnt === 2 ? 'mid' : '';
+      const openTimes = Number(s.openTimes || 0);
+      const sealRatio = calcSealRatio(s);
+      const ratioCls = sealRatio === null ? '' : sealRatio >= 50 ? 'strong' : sealRatio < 15 ? 'weak' : '';
+      const ratioWidth = sealRatio === null ? 0 : Math.min(100, Math.max(4, sealRatio));
+      const mainNet = s.mainNetInflow;
+      const netCls = mainNet == null ? '' : Number(mainNet) >= 0 ? 'rise' : 'fall';
+      const firstT = fmtTime(s.firstTime);
+      const lastT = fmtTime(s.lastTime);
+      const timeNote = s.lastTime && s.lastTime !== s.firstTime ? ' / 终 ' + lastT : '';
+
+      const themesHtml = showThemesCol
+        ? '<td>' + (s.themes || []).map(t => '<span class="theme-chip">' + esc(t) + '</span>').join('') + '</td>'
+        : '';
+
+      rowsHtml += `
+        <tr data-context-key="${esc(contextKey)}" data-row-idx="${idx}" data-stock-code="${esc(code)}">
+          <td class="sticky-col">
+            <div class="stock-cell">
+              <div class="stock-main">
+                <div class="stock-name-row">
+                  <span class="stock-name">${esc(s.name)}</span>
+                  ${popRank ? '<span class="pop-badge num">人气#' + popRank + '</span>' : ''}
+                </div>
+                <span class="stock-code num">${esc(code)} · ${esc(s.industry || '--')}</span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="board-badge ${boardCls} num">${esc(s.record || boardCnt + '板')}</span>
+            <span class="stat-sub num">${esc(s.limitStat || '')}</span>
+          </td>
+          <td class="num">${esc(firstT)}<span class="stat-sub">${esc(timeNote)}</span></td>
+          <td>
+            ${openTimes === 0
+              ? '<span class="seal-status clean">0炸稳封</span>'
+              : '<span class="seal-status bombed num">炸' + openTimes + '次回封</span>'}
+          </td>
+          <td class="num-col num" style="font-weight:700;">${esc(fmtMoneyYuan(s.sealAmount))}</td>
+          <td class="num-col num">
+            <div class="ratio-wrap">
+              <span>${sealRatio === null ? '--' : sealRatio.toFixed(1) + '%'}</span>
+              <span class="ratio-bar"><span class="ratio-fill ${ratioCls}" style="width:${ratioWidth.toFixed(0)}%"></span></span>
+            </div>
+          </td>
+          <td class="num-col num" style="font-weight:600;color:var(--${netCls || 'dash-text-sub'});">${esc(fmtSignedYuan(mainNet))}</td>
+          <td class="num-col num">${s.turnoverRate != null ? Number(s.turnoverRate).toFixed(2) + '%' : esc(s.turnover || '--')}</td>
+          ${themesHtml}
+          <td class="reason-cell" title="${esc(s.logic || s.reason || '')}">${esc(s.reason || s.logic || '--')}</td>
+        </tr>`;
+    });
+
+    return `
+      <div class="table-scroll">
+        <table class="seal-table">
+          <thead>
+            <tr>
+              <th class="sticky-col" data-sort="none">股票 / 人气</th>
+              <th data-sort="boardCount">连板 · 统计${sortArrow('boardCount')}</th>
+              <th data-sort="firstTime">首封 / 终封${sortArrow('firstTime')}</th>
+              <th data-sort="openTimes">封板质量${sortArrow('openTimes')}</th>
+              <th class="num-col" data-sort="sealAmount">封板资金${sortArrow('sealAmount')}</th>
+              <th class="num-col" data-sort="sealRatio" title="封板资金 / 当日成交额">封成比${sortArrow('sealRatio')}</th>
+              <th class="num-col" data-sort="mainNetInflow">主力净额${sortArrow('mainNetInflow')}</th>
+              <th class="num-col" data-sort="none">换手率</th>
+              ${showThemesCol ? '<th data-sort="none">归属热点题材</th>' : ''}
+              <th data-sort="none">涨停原因 / 题材逻辑</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
+
+  // 记录每个渲染表格对应的标的序列，供「↑/↓ 上一只/下一只」使用
+  const contextLists = new Map();
+
+  function renderMainContent() {
+    contextLists.clear();
+    const area = document.getElementById('mainContentArea');
+    const toggleBtn = document.getElementById('toggleAllAccordionBtn');
+    const sectorMetaMap = getSectorMetaMap();
+
+    if (state.viewMode === 'accordion') {
+      toggleBtn.style.display = 'inline-flex';
+      const groups = state.data.limitStocks?.groups || [];
+      let totalMatchedStocks = 0;
+      let matchedGroups = 0;
+      let html = '<div class="sector-list">';
+
+      groups.forEach((g, idx) => {
+        const filtered = sortStocks(
+          (g.stocks || []).filter(s => matchesQuickFilter(s) && matchesSearch(s, g.name) && matchesLinkedTheme(s, g.name))
+        );
+        if (!filtered.length && (state.searchQuery || state.quickFilter !== 'all' || state.selectedTheme)) {
+          return;
+        }
+        matchedGroups += 1;
+        totalMatchedStocks += filtered.length;
+        const ctxKey = 'group_' + g.id;
+        contextLists.set(ctxKey, filtered);
+
+        const isExpanded = state.expandAll || state.expandedIds.has(g.id) || (state.selectedTheme && g.name === state.selectedTheme);
+        const isHighlighted = state.selectedTheme && g.name === state.selectedTheme;
+        const meta = sectorMetaMap.get(g.name);
+        const groupSealSum = filtered.reduce((acc, s) => acc + Number(s.sealAmount || 0), 0);
+        const avgRatioArr = filtered.map(calcSealRatio).filter(v => v !== null);
+        const avgRatio = avgRatioArr.length ? avgRatioArr.reduce((a, b) => a + b, 0) / avgRatioArr.length : null;
+        const netDisplay = meta ? fmtSignedYuan(meta.netMoneyFlow) : (g.netMoneyFlow ? fmtYi(g.netMoneyFlow) : '--');
+        const netVal = meta ? meta.netMoneyFlow : (g.netMoneyFlow || 0);
+        const avgChg = meta ? meta.avgChange : null;
+
+        html += `
+          <div class="sector-card ${isExpanded ? 'expanded' : ''} ${isHighlighted ? 'highlighted' : ''}" data-group-id="${esc(g.id)}">
+            <div class="sector-head" data-toggle-group="${esc(g.id)}">
+              <div class="sector-head-left">
+                <span class="rank-badge ${idx < 3 ? 'top3' : ''} num">${idx + 1}</span>
+                <span class="sector-name">${esc(g.name)}</span>
+                <span class="sector-count num">${filtered.length} 只封板</span>
+              </div>
+              <div class="sector-metrics">
+                <div class="sector-metric">
+                  <span class="lbl">板块净流</span>
+                  <span class="val num ${netVal >= 0 ? 'rise' : 'fall'}">${esc(netDisplay)}</span>
+                </div>
+                <div class="sector-metric">
+                  <span class="lbl">组内封单</span>
+                  <span class="val num">${esc(fmtMoneyYuan(groupSealSum))}</span>
+                </div>
+                <div class="sector-metric">
+                  <span class="lbl">均封成比</span>
+                  <span class="val num">${avgRatio === null ? '--' : avgRatio.toFixed(1) + '%'}</span>
+                </div>
+                <div class="sector-metric">
+                  <span class="lbl">板块涨幅</span>
+                  <span class="val num ${avgChg != null && avgChg >= 0 ? 'rise' : 'fall'}">${avgChg == null ? '--' : (avgChg > 0 ? '+' : '') + avgChg.toFixed(2) + '%'}</span>
+                </div>
+                <span class="chev">▶</span>
+              </div>
+            </div>
+            ${isExpanded ? renderStockTableHtml(filtered, ctxKey, false) : ''}
+          </div>`;
+      });
+
+      html += '</div>';
+      if (!matchedGroups) {
+        area.innerHTML = '<div class="empty-state">当前题材/条件未命中独立封板分组，可尝试切换为「全市场封单详表」查看跨题材明细，或清除筛选条件。</div>';
+      } else {
+        area.innerHTML = html;
+      }
+      document.getElementById('footerSummaryLeft').textContent =
+        '当前视图：题材聚合手风琴（展示 ' + matchedGroups + ' 个题材 · 含重复归属共 ' + totalMatchedStocks + ' 条记录）';
+      toggleBtn.textContent = state.expandAll ? '收起全部' : '展开全部';
+    } else {
+      toggleBtn.style.display = 'none';
+      const dedup = getDeduplicatedStocks();
+      const filtered = sortStocks(
+        dedup.filter(s => matchesQuickFilter(s) && matchesSearch(s, (s.themes || []).join(' ')) && matchesLinkedTheme(s, (s.themes || []).join(' ')))
+      );
+      const ctxKey = 'flat_all';
+      contextLists.set(ctxKey, filtered);
+      area.innerHTML = renderStockTableHtml(filtered, ctxKey, true);
+
+      const sealSum = filtered.reduce((acc, s) => acc + Number(s.sealAmount || 0), 0);
+      const netSum = filtered.reduce((acc, s) => acc + (Number.isFinite(Number(s.mainNetInflow)) ? Number(s.mainNetInflow) : 0), 0);
+      document.getElementById('footerSummaryLeft').textContent =
+        '当前视图：全市场去重详表 · 命中 ' + filtered.length + ' 只 · 封单合计 ' + fmtMoneyYuan(sealSum) + ' · 主力净额合计 ' + fmtSignedYuan(netSum);
+    }
+  }
+
+  function renderRotation() {
+    const grid = document.getElementById('rotationGrid');
+    const days = state.data.rotationDays || [];
+    if (!days.length) {
+      grid.innerHTML = '<div class="empty-state">暂无10日题材轮动数据</div>';
+      return;
+    }
+
+    let html = '';
+    days.forEach((day, dIdx) => {
+      let sectors = day.sectors || [];
+      if (state.hideMetaBoards) {
+        sectors = sectors.filter(s => !META_BOARD_RE.test(s.sectorName || ''));
+      }
+      sectors = [...sectors].sort((a, b) => Number(b.netMoneyFlow || 0) - Number(a.netMoneyFlow || 0)).slice(0, 8);
+
+      let itemsHtml = '';
+      sectors.forEach(s => {
+        const isActive = state.selectedTheme && state.selectedTheme === s.sectorName;
+        const isDimmed = state.selectedTheme && state.selectedTheme !== s.sectorName;
+        const flow = Number(s.netMoneyFlow || 0);
+        itemsHtml += `
+          <div class="rot-item ${isActive ? 'active' : ''} ${isDimmed ? 'dimmed' : ''}"
+               data-rot-theme="${esc(s.sectorName)}"
+               data-leader-code="${esc(s.leaderCode || '')}"
+               data-leader-name="${esc(s.leaderStock || '')}"
+               data-leader-change="${esc(s.leaderChange ?? '')}">
+            <div class="rot-item-top">
+              <span class="rot-theme" title="${esc(s.sectorName)}">${esc(s.sectorName)}</span>
+              <span class="rot-flow num" style="color:var(--${flow >= 0 ? 'rise' : 'fall'});">${esc(fmtSignedYuan(flow))}</span>
+            </div>
+            <div class="rot-item-sub">
+              <span class="num">${s.limitUpCount}家涨停 · ${s.avgChange >= 0 ? '+' : ''}${Number(s.avgChange).toFixed(2)}%</span>
+              ${s.leaderStock
+                ? '<span class="rot-leader" data-open-leader="1" data-leader-code="' + esc(s.leaderCode) + '" data-leader-name="' + esc(s.leaderStock) + '" data-leader-change="' + esc(s.leaderChange) + '" data-leader-theme="' + esc(s.sectorName) + '" title="点击查看龙头详情">' + esc(s.leaderStock) + '</span>'
+                : ''}
+            </div>
+          </div>`;
+      });
+
+      html += `
+        <div class="rot-day-col ${dIdx === 0 ? 'current-day' : ''}">
+          <div class="rot-day-head">
+            <span class="num">${esc(day.tradeDate)}</span>
+            <span style="font-size:11px;color:var(--dash-text-code);font-weight:500;">${dIdx === 0 ? '最新' : 'T-' + dIdx}</span>
+          </div>
+          <div class="rot-items">${itemsHtml || '<div class="empty-state" style="padding:12px;">无数据</div>'}</div>
+        </div>`;
+    });
+    grid.innerHTML = html;
+  }
+
+  function openDrawer(list, index) {
+    if (!list || !list.length || index < 0 || index >= list.length) return;
+    state.drawerList = list;
+    state.drawerIndex = index;
+    const s = list[index];
+    const code = String(s.code || '').padStart(6, '0');
+    const ratio = calcSealRatio(s);
+    const popRank = getPopRankMap().get(code);
+
+    document.getElementById('drawerTitle').textContent = (s.name || '--') + ' (' + code + ')';
+    document.getElementById('drawerSubtitle').textContent =
+      (s.industry ? s.industry + ' · ' : '') + (s.record || (s.boardCount ? s.boardCount + '板' : '个股详情')) +
+      (popRank ? ' · 东财人气 #' + popRank : '') +
+      ' · 上下文第 ' + (index + 1) + ' / ' + list.length + ' 只';
+
+    document.getElementById('drawerPrevBtn').disabled = index <= 0;
+    document.getElementById('drawerNextBtn').disabled = index >= list.length - 1;
+
+    document.getElementById('drawerBody').innerHTML = `
+      <div style="padding:10px 12px;border:1px solid var(--accent-border);background:var(--accent-bg);border-radius:6px;font-size:12px;color:var(--dash-text-label);">
+        <strong>Vue 集成说明：</strong>当前为 HTML 原型模拟抽屉。正式接入 <code>CapitalSealFund.vue</code> 时，将调用 <code>openStockDiagnosis(stock.code, stock.name, currentVisibleList)</code>，从而复用系统完整分时 K 线、资金流与 AI 诊股面板并支持「上一只 / 下一只」。
+      </div>
+      <div class="kv-grid">
+        <div class="kv-box">
+          <div class="kv-k">最新价 / 涨跌幅</div>
+          <div class="kv-v num" style="color:var(--rise);">${s.latestPrice != null ? Number(s.latestPrice).toFixed(2) : '--'} (${s.changePct != null ? '+' + Number(s.changePct).toFixed(2) + '%' : '--'})</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-k">封板资金 / 封成比</div>
+          <div class="kv-v num">${esc(fmtMoneyYuan(s.sealAmount))} · ${ratio === null ? '--' : ratio.toFixed(1) + '%'}</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-k">主力净流入</div>
+          <div class="kv-v num" style="color:var(--${Number(s.mainNetInflow) >= 0 ? 'rise' : 'fall'});">${esc(fmtSignedYuan(s.mainNetInflow))}</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-k">换手率 / 成交额</div>
+          <div class="kv-v num">${s.turnoverRate != null ? Number(s.turnoverRate).toFixed(2) + '%' : '--'} · ${esc(fmtMoneyYuan(s.amount))}</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-k">首封 / 终封时间</div>
+          <div class="kv-v num">${esc(fmtTime(s.firstTime))} / ${esc(fmtTime(s.lastTime))}</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-k">炸板次数 · 阶段统计</div>
+          <div class="kv-v num">${s.openTimes != null ? s.openTimes + ' 次' : '--'} · ${esc(s.limitStat || '--')}</div>
+        </div>
+      </div>
+      <div class="kv-box">
+        <div class="kv-k">涨停概念归属</div>
+        <div style="margin-top:4px;font-size:13px;font-weight:600;">${esc(s.reason || (s.themes || []).join(' + ') || '--')}</div>
+      </div>
+      <div class="kv-box">
+        <div class="kv-k">封板画像摘要</div>
+        <div style="margin-top:4px;font-size:13px;color:var(--dash-text-sub);">${esc(s.logic || '来自热点题材轮动龙头，点击真实个股详情可查看完整盘口与历史K线。')}</div>
+      </div>`;
+
+    document.getElementById('drawerBackdrop').classList.add('open');
+  }
+
+  function closeDrawer() {
+    document.getElementById('drawerBackdrop').classList.remove('open');
+  }
+
+  function renderAll() {
+    renderTopMeta();
+    renderKPIs();
+    renderMainContent();
+    renderRotation();
+  }
+
+  async function fetchLiveFromBackend() {
+    const base = document.getElementById('apiBaseInput').value.trim().replace(/\/+$/, '');
+    const inputTok = document.getElementById('tokenInput').value.trim();
+    let lsTok = '';
+    try { lsTok = localStorage.getItem('auth_token') || ''; } catch (e) {}
+    const token = inputTok || lsTok;
+    const headers = { 'Accept': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+
+    const statusEl = document.getElementById('liveStatus');
+    statusEl.textContent = '正在请求本地后端 ' + base + ' ...';
+    try {
+      const dateParam = state.selectedDate ? '&trade_date=' + encodeURIComponent(state.selectedDate) : '';
+      const qDate = state.selectedDate ? '?trade_date=' + encodeURIComponent(state.selectedDate) : '';
+      const [lbRes, hsRes, lsRes, popRes, dtRes] = await Promise.all([
+        fetch(base + '/api/v1/limit-board/statistics' + qDate, { headers }),
+        fetch(base + '/api/v1/hot-sectors/analysis?limit=600' + dateParam, { headers }),
+        fetch(base + '/api/v1/news/intel/limit-stocks?group_limit=12&stock_limit=100' + dateParam, { headers }),
+        fetch(base + '/api/v1/popularity/all', { headers }),
+        fetch(base + '/api/v1/hot-sectors/dates', { headers }),
+      ]);
+
+      if ([lbRes, hsRes, lsRes].some(r => r.status === 401 || r.status === 403)) {
+        statusEl.textContent = '鉴权未通过 (401/403)：请在上方填入有效 Bearer Token 或保持同一站点登录态；当前保留真实快照展示。';
+        return;
+      }
+
+      const [lbJson, hsJson, lsJson, popJson, dtJson] = await Promise.all([
+        lbRes.json(), hsRes.json(), lsRes.json(), popRes.json(), dtRes.json()
+      ]);
+
+      const nextData = cloneData(state.data);
+      if (lbJson?.data) nextData.limitBoard = lbJson.data;
+      if (Array.isArray(hsJson?.data)) nextData.hotSectors = hsJson.data;
+      if (lsJson?.data) nextData.limitStocks = lsJson.data;
+      if (popJson?.data?.eastmoney) nextData.popularityEastmoney = popJson.data.eastmoney;
+      const datesArr = dtJson?.data?.dates || dtJson?.data;
+      if (Array.isArray(datesArr) && datesArr.length) nextData.availableDates = datesArr.slice(0, 10);
+      nextData.tradeDate = nextData.limitStocks?.tradeDate || state.selectedDate;
+      nextData.capturedAt = '实时拉取 ' + new Date().toLocaleTimeString();
+
+      state.data = nextData;
+      state.expandedIds = new Set();
+      statusEl.textContent = '已成功对接本地实时数据 (' + nextData.tradeDate + ')。';
+      renderAll();
+    } catch (err) {
+      statusEl.textContent = '连接本地后端失败：' + err.message + '（已保持离线真实快照）。';
+    }
+  }
+
+  // 事件绑定（全部使用事件委托，零 inline onclick）
+  document.addEventListener('click', (e) => {
+    const modeBtn = e.target.closest('[data-source-mode]');
+    if (modeBtn) {
+      state.sourceMode = modeBtn.dataset.sourceMode;
+      document.querySelectorAll('[data-source-mode]').forEach(b => b.classList.toggle('active', b === modeBtn));
+      document.getElementById('livePanel').classList.toggle('open', state.sourceMode === 'live');
+      if (state.sourceMode === 'snapshot') {
+        state.data = cloneData(embeddedSnapshot);
+        state.selectedDate = state.data.tradeDate;
+        renderAll();
+      }
+      return;
+    }
+
+    const themeBtn = e.target.closest('[data-theme-choice]');
+    if (themeBtn) {
+      const choice = themeBtn.dataset.themeChoice;
+      state.theme = choice;
+      document.querySelectorAll('[data-theme-choice]').forEach(b => b.classList.toggle('active', b === themeBtn));
+      document.documentElement.setAttribute('data-theme', choice);
+      document.documentElement.classList.toggle('dark', choice === 'tech');
+      return;
+    }
+
+    const viewBtn = e.target.closest('[data-view-mode]');
+    if (viewBtn) {
+      state.viewMode = viewBtn.dataset.viewMode;
+      document.querySelectorAll('[data-view-mode]').forEach(b => b.classList.toggle('active', b === viewBtn));
+      renderMainContent();
+      return;
+    }
+
+    const pillBtn = e.target.closest('[data-filter]');
+    if (pillBtn) {
+      state.quickFilter = pillBtn.dataset.filter;
+      document.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === pillBtn));
+      renderMainContent();
+      return;
+    }
+
+    const groupToggle = e.target.closest('[data-toggle-group]');
+    if (groupToggle) {
+      const gid = groupToggle.dataset.toggleGroup;
+      state.expandAll = false;
+      if (state.expandedIds.has(gid)) state.expandedIds.delete(gid);
+      else state.expandedIds.add(gid);
+      renderMainContent();
+      return;
+    }
+
+    const sortTh = e.target.closest('th[data-sort]');
+    if (sortTh && sortTh.dataset.sort !== 'none') {
+      const col = sortTh.dataset.sort;
+      const [curCol, curDir] = state.sortBy.split('_');
+      const nextDir = curCol === col && curDir === 'desc' ? 'asc' : 'desc';
+      state.sortBy = col + '_' + nextDir;
+      document.getElementById('sortSelect').value = state.sortBy;
+      renderMainContent();
+      return;
+    }
+
+    const leaderEl = e.target.closest('[data-open-leader]');
+    if (leaderEl) {
+      e.stopPropagation();
+      const lCode = leaderEl.dataset.leaderCode;
+      const dedup = getDeduplicatedStocks();
+      const foundIdx = dedup.findIndex(s => s.code === lCode);
+      if (foundIdx >= 0) {
+        openDrawer(dedup, foundIdx);
+      } else {
+        openDrawer([{
+          code: lCode,
+          name: leaderEl.dataset.leaderName,
+          changePct: Number(leaderEl.dataset.leaderChange || 0),
+          reason: leaderEl.dataset.leaderTheme,
+          record: '题材龙头',
+        }], 0);
+      }
+      return;
+    }
+
+    const rotItem = e.target.closest('[data-rot-theme]');
+    if (rotItem) {
+      const themeName = rotItem.dataset.rotTheme;
+      state.selectedTheme = state.selectedTheme === themeName ? '' : themeName;
+      renderAll();
+      if (state.selectedTheme) {
+        document.getElementById('mainContentArea').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      return;
+    }
+
+    const row = e.target.closest('tr[data-context-key]');
+    if (row) {
+      const list = contextLists.get(row.dataset.contextKey) || [];
+      openDrawer(list, Number(row.dataset.rowIdx || 0));
+      return;
+    }
+
+    if (e.target.id === 'kpiMaxStock') {
+      const targetName = e.target.dataset.stockName;
+      const dedup = getDeduplicatedStocks();
+      const idx = dedup.findIndex(s => s.name === targetName);
+      if (idx >= 0) openDrawer(dedup, idx);
+      return;
+    }
+
+    if (e.target.id === 'kpiTopSector') {
+      const secName = e.target.dataset.sectorName;
+      if (secName) {
+        state.selectedTheme = state.selectedTheme === secName ? '' : secName;
+        renderAll();
+      }
+      return;
+    }
+  });
+
+  document.addEventListener('dblclick', (e) => {
+    const rotItem = e.target.closest('[data-rot-theme]');
+    if (!rotItem) return;
+    const lCode = rotItem.dataset.leaderCode;
+    const lName = rotItem.dataset.leaderName;
+    if (!lName) return;
+    const dedup = getDeduplicatedStocks();
+    const foundIdx = dedup.findIndex(s => s.code === lCode);
+    if (foundIdx >= 0) openDrawer(dedup, foundIdx);
+    else {
+      openDrawer([{
+        code: lCode,
+        name: lName,
+        changePct: Number(rotItem.dataset.leaderChange || 0),
+        reason: rotItem.dataset.rotTheme,
+        record: '题材龙头',
+      }], 0);
+    }
+  });
+
+  document.getElementById('searchInput').addEventListener('input', (e) => {
+    state.searchQuery = e.target.value || '';
+    renderMainContent();
+  });
+
+  document.getElementById('sortSelect').addEventListener('change', (e) => {
+    state.sortBy = e.target.value;
+    renderMainContent();
+  });
+
+  document.getElementById('toggleAllAccordionBtn').addEventListener('click', () => {
+    state.expandAll = !state.expandAll;
+    renderMainContent();
+  });
+
+  document.getElementById('clearThemeFilterBtn').addEventListener('click', () => {
+    state.selectedTheme = '';
+    renderAll();
+  });
+
+  document.getElementById('hideMetaBoardsChk').addEventListener('change', (e) => {
+    state.hideMetaBoards = e.target.checked;
+    renderRotation();
+  });
+
+  document.getElementById('dateSelect').addEventListener('change', (e) => {
+    state.selectedDate = e.target.value;
+    if (state.sourceMode === 'live') fetchLiveFromBackend();
+    else renderAll();
+  });
+
+  document.getElementById('refreshBtn').addEventListener('click', () => {
+    if (state.sourceMode === 'live') fetchLiveFromBackend();
+    else renderAll();
+  });
+
+  document.getElementById('connectLiveBtn').addEventListener('click', fetchLiveFromBackend);
+
+  document.getElementById('drawerCloseBtn').addEventListener('click', closeDrawer);
+  document.getElementById('drawerBackdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'drawerBackdrop') closeDrawer();
+  });
+  document.getElementById('drawerPrevBtn').addEventListener('click', () => {
+    if (state.drawerIndex > 0) openDrawer(state.drawerList, state.drawerIndex - 1);
+  });
+  document.getElementById('drawerNextBtn').addEventListener('click', () => {
+    if (state.drawerIndex < state.drawerList.length - 1) openDrawer(state.drawerList, state.drawerIndex + 1);
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

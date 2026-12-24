@@ -1,12 +1,15 @@
 <template>
-  <div class="sector-flow-page" v-loading="loading.bootstrap || loading.page" element-loading-text="拼命拉取板块数据中..." element-loading-background="var(--page-bg-color)">
+  <div class="sector-flow-page">
     <header class="page-header">
       <div class="page-header-inner">
         <div class="header-left">
           <h1 class="page-title">板块资金流向</h1>
-          <span class="page-subtitle">板块净额 · 资金翻转 · 排行分析</span>
+          <span class="page-subtitle">板块净额 · 分时流向 · 资金翻转 · 排行分析</span>
         </div>
         <div v-if="!isPreview" class="header-right">
+          <span class="data-date-flag num" :title="'基准日 ' + (query.baseDate || '--')">
+            基准日 {{ query.baseDate || '--' }} · {{ query.baseDate === latestDate ? '最新交易日' : '历史归档' }}
+          </span>
           <span class="ctrl-label">基准日</span>
           <el-date-picker
             v-model="query.baseDate"
@@ -40,37 +43,31 @@
     <div class="overview-panel">
       <div class="summary-grid">
         <div class="summary-cell">
-          <div class="card-decor bg-blue"></div>
           <div class="summary-content">
-            <div class="summary-label">净流入 / 净流出</div>
-            <div class="summary-value">{{ summary.inCount }} / {{ summary.outCount }}</div>
-            <div class="summary-note">持平 {{ summary.flatCount }} 家</div>
+            <div class="summary-label">净流入 / 净流出板块</div>
+            <div class="summary-value num"><span class="rise">{{ summary.inCount }}</span> / <span class="fall">{{ summary.outCount }}</span></div>
+            <div class="summary-note num">持平 {{ summary.flatCount }} 家 · 共 {{ summary.totalCount }} 个板块</div>
           </div>
         </div>
         <div class="summary-cell">
-          <div class="card-decor bg-cyan"></div>
           <div class="summary-content">
-            <div class="summary-label">板块净额合计（万）</div>
-            <div class="summary-value" :class="valueClass(summary.netTotal)" :title="fmtNumber(summary.netTotal)">{{ fmtNumber(summary.netTotal) }}</div>
-            <div class="summary-note" :class="valueClass(summary.netDelta)" :title="'较上一交易日 ' + fmtSigned(summary.netDelta) + ' 万'">
-              较上一交易日 {{ fmtSigned(summary.netDelta) }} 万
-            </div>
+            <div class="summary-label">当日 TOP10 净流入（亿元）</div>
+            <div class="summary-value num rise">{{ summary.top10NetYi }}</div>
+            <div class="summary-note">当日净流入前 10 板块合计 · 概念成分重叠不去重</div>
           </div>
         </div>
         <div class="summary-cell">
-          <div class="card-decor bg-amber"></div>
           <div class="summary-content">
             <div class="summary-label">TOP3 资金集中度</div>
-            <div class="summary-value">{{ summary.concentration }}%</div>
-            <div class="summary-note">头部板块吸金效应</div>
+            <div class="summary-value num">{{ summary.concentration }}%</div>
+            <div class="summary-note">前 3 净流入 / 全部净流入板块总额</div>
           </div>
         </div>
         <div class="summary-cell">
-          <div class="card-decor bg-rose"></div>
           <div class="summary-content">
-            <div class="summary-label">偏强主线(粗筛)</div>
-            <div class="summary-value">{{ summary.strongLines }}条</div>
-            <div class="summary-note">涨幅、净额、窗口合力</div>
+            <div class="summary-label">偏强主线（粗筛）</div>
+            <div class="summary-value num">{{ summary.strongLines }} 条</div>
+            <div class="summary-note">当日净流入 &gt; 0 且 5 日累计 &gt; 0 且 均涨 &gt; 0</div>
           </div>
         </div>
       </div>
@@ -80,46 +77,42 @@
 
     <section class="analysis-panel">
       <div class="analysis-toolbar">
-        <div class="toolbar-pill draw-pill">
-          <span class="ctrl-label">周期</span>
-          <strong class="pull-count">{{ query.pullCount }}</strong>
-          <span class="ctrl-subtext">交易日</span>
-        </div>
         <el-segmented v-model="query.window" :options="windowOptions" class="window-switch" />
         <div class="metric-switch">
-          <button :class="{ active: query.metric === 'window' }" @click="query.metric = 'window'">{{ query.window }}净额</button>
+          <button :class="{ active: query.metric === 'window' }" @click="query.metric = 'window'">区间累计净额</button>
           <button :class="{ active: query.metric === 'daily' }" @click="query.metric = 'daily'">基准单日净额</button>
-          <span class="badge" title="已缓存交易日数">{{ loadedDateCount }}</span>
         </div>
-        <el-button class="soft-btn" round @click="goLatest">回到最新</el-button>
+        <span class="toolbar-meta num">{{ rankCycleLabel }} · 已缓存 {{ loadedDateCount }} 日</span>
+        <el-button class="soft-btn" @click="goLatest">回到最新</el-button>
       </div>
 
       <div class="main-grid">
       <article class="grid-cell rank-panel">
         <div class="rank-head">
-          <div class="rank-title red"><span></span>净流入 TOP（万）</div>
-          <span class="rank-base">（{{ rankCycleLabel }}）</span>
-          <div class="rank-title green"><span></span>净流出TOP（万）</div>
+          <h2 class="panel-section-title">净流入 / 净流出 TOP 10</h2>
+          <span class="rank-base num">左右各自按本榜最大绝对值归一化 · 单位：万元 · 点击行查看板块成分股</span>
         </div>
 
         <div class="dual-rank">
           <div class="rank-list">
-            <div v-for="item in mockData.inflowTop" :key="item.name" class="rank-row">
-              <span class="rank-name">{{ item.name }}</span>
+            <div class="rank-col-title"><span class="rise">净流入 TOP 10</span><span class="num">合计 {{ fmtNumber(mockData.inflowTotal, 0) }} 万</span></div>
+            <div v-for="item in mockData.inflowTop" :key="item.name" class="rank-row clickable" @click="openSectorDetail(item.name)">
+              <span class="rank-name" :title="item.name">{{ item.name }}</span>
               <div class="bar-track left">
-                <div class="bar red-bar" :style="{ width: barWidth(item.value) }"></div>
+                <div class="bar red-bar" :style="{ width: barWidth(item.value, 'in') }"></div>
               </div>
-              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
+              <span class="rank-amount num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
             </div>
           </div>
 
           <div class="rank-list">
-            <div v-for="item in mockData.outflowTop" :key="item.name" class="rank-row out">
-              <span class="rank-num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
+            <div class="rank-col-title"><span class="fall">净流出 TOP 10</span><span class="num">合计 {{ fmtNumber(mockData.outflowTotal, 0) }} 万</span></div>
+            <div v-for="item in mockData.outflowTop" :key="item.name" class="rank-row out clickable" @click="openSectorDetail(item.name)">
+              <span class="rank-amount num" :title="fmtNumber(item.value, 0)">{{ fmtNumber(item.value, 0) }}</span>
               <div class="bar-track right">
-                <div class="bar green-bar" :style="{ width: barWidth(item.value) }"></div>
+                <div class="bar green-bar" :style="{ width: barWidth(item.value, 'out') }"></div>
               </div>
-              <span class="rank-name">{{ item.name }}</span>
+              <span class="rank-name" :title="item.name">{{ item.name }}</span>
             </div>
           </div>
         </div>
@@ -131,29 +124,30 @@
             <strong>资金翻转</strong>
             <span> · {{ flipCycleLabel }}</span>
           </div>
-          <span class="date-range">{{ mockData.flipRange }}</span>
+          <span class="date-range num">{{ mockData.flipRange }}</span>
+        </div>
+        <div class="flip-summary num">共 {{ mockData.flipTotal }} 个方向翻转板块 · 各方向展示前 {{ mockData.flipShowLimit }} · 点击标签查看成分股</div>
+
+        <div class="flip-section">
+          <div class="flip-title green"><span></span>多转空</div>
+          <div v-if="mockData.turnNegative.length" class="tag-grid">
+            <div v-for="item in mockData.turnNegative" :key="item.name" class="flow-tag clickable" :title="`${item.name} · ${fmtSigned(item.value, 0)} 万`" @click="openSectorDetail(item.name)">
+              <span class="flow-tag-name">{{ item.name }}</span>
+              <b class="fall num">{{ formatAmountWanCompact(item.value) }}</b>
+            </div>
+          </div>
+          <div v-else class="empty-mini">暂无翻负板块</div>
         </div>
 
         <div class="flip-section">
           <div class="flip-title red"><span></span>空转多</div>
           <div v-if="mockData.turnPositive.length" class="tag-grid">
-            <div v-for="item in mockData.turnPositive" :key="item.name" class="flow-tag">
+            <div v-for="item in mockData.turnPositive" :key="item.name" class="flow-tag clickable" :title="`${item.name} · ${fmtSigned(item.value, 0)} 万`" @click="openSectorDetail(item.name)">
               <span class="flow-tag-name">{{ item.name }}</span>
-              <b class="rise" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
+              <b class="rise num">{{ formatAmountWanCompact(item.value) }}</b>
             </div>
           </div>
           <div v-else class="empty-mini">暂无翻正板块</div>
-        </div>
-
-        <div class="flip-section">
-          <div class="flip-title green"><span></span>多转空</div>
-          <div v-if="mockData.turnNegative.length" class="tag-grid">
-            <div v-for="item in mockData.turnNegative" :key="item.name" class="flow-tag">
-              <span class="flow-tag-name">{{ item.name }}</span>
-              <b class="fall" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
-            </div>
-          </div>
-          <div v-else class="empty-mini">暂无翻负板块</div>
         </div>
       </article>
       </div>
@@ -161,23 +155,24 @@
       <div class="bottom-grid">
       <article class="grid-cell acceleration-panel">
         <h3>资金环比加速变动（{{ accelerationCycleLabel }}）</h3>
+        <p class="sub-note">单位：万元 · 点击行查看板块成分股</p>
         <div class="acceleration-columns">
           <div>
-            <div class="mini-heading red"><span></span>净流入（万）</div>
+            <div class="mini-heading rise"><span></span>净流入（万）</div>
             <div v-if="mockData.acceleratingIn.length">
-              <div v-for="item in mockData.acceleratingIn" :key="item.name" class="mini-row">
+              <div v-for="item in mockData.acceleratingIn" :key="item.name" class="mini-row clickable" @click="openSectorDetail(item.name)">
                 <span>{{ item.name }}</span>
-                <b class="rise" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
+                <b class="rise num" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
               </div>
             </div>
             <div v-else class="empty-mini">暂无数据</div>
           </div>
           <div>
-            <div class="mini-heading green"><span></span>净流出（万）</div>
+            <div class="mini-heading fall"><span></span>净流出（万）</div>
             <div v-if="mockData.acceleratingOut.length">
-              <div v-for="item in mockData.acceleratingOut" :key="item.name" class="mini-row">
+              <div v-for="item in mockData.acceleratingOut" :key="item.name" class="mini-row clickable" @click="openSectorDetail(item.name)">
                 <span>{{ item.name }}</span>
-                <b class="fall" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
+                <b class="fall num" :title="fmtSigned(item.value, 0)">{{ fmtSigned(item.value, 0) }}</b>
               </div>
             </div>
             <div v-else class="empty-mini">暂无数据</div>
@@ -194,23 +189,26 @@
             </span>
           </div>
         </div>
+        <p class="sub-note">近 {{ windowDatesAsc.length }} 个交易日 · 缺失日期留空，不补零</p>
         <div ref="lineChartRef" class="line-chart"></div>
       </article>
 
       <article class="grid-cell window-panel">
         <h3>窗口累计净额 TOP（{{ query.window }}求和）</h3>
+        <p class="sub-note">点击卡片查看板块成分股</p>
         <div v-if="mockData.windowTop.length" class="window-card-grid">
           <div
             v-for="(item, index) in mockData.windowTop"
             :key="item.name"
-            class="window-card"
+            class="window-card clickable"
             :title="`${item.name} · 近${query.window}累计净额：${formatAmountWanDetailed(item.value)}${item.leader ? ` | 领涨股：${item.leader} (${fmtSigned(item.leaderPct, 2)}%)` : ''}`"
+            @click="openSectorDetail(item.name)"
           >
-            <span class="window-rank">{{ index + 1 }}</span>
+            <span class="window-rank num">{{ index + 1 }}</span>
             <div class="window-content">
               <div class="window-header-row">
                 <span class="window-name" :title="item.name">{{ item.name }}</span>
-                <strong :class="valueClass(item.value)" class="window-amount">
+                <strong :class="valueClass(item.value)" class="window-amount num">
                   {{ formatAmountWanAuto(item.value) }}
                 </strong>
               </div>
@@ -218,7 +216,7 @@
                 <span class="leader-prefix">领涨：</span>
                 <template v-if="item.leader">
                   <span class="leader-stock-name" :title="item.leader">{{ item.leader }}</span>
-                  <span v-if="item.leaderPct != null" :class="valueClass(item.leaderPct)" class="leader-stock-pct">
+                  <span v-if="item.leaderPct != null" :class="valueClass(item.leaderPct)" class="leader-stock-pct num">
                     {{ fmtSigned(item.leaderPct, 2) }}%
                   </span>
                 </template>
@@ -289,8 +287,7 @@
             </div>
 
             <div class="limit-flow-row">
-              <span :class="valueClass(card.netIn)">净流入{{ formatWan(card.netIn) }}</span>
-              <span :class="valueClass(card.netOut)">净流出{{ formatWan(card.netOut) }}</span>
+              <span :class="valueClass(card.metricNet)">{{ card.flowLabel }} {{ formatFlowWan(card.flowAbs) }}</span>
             </div>
 
             <div class="limit-stock-section">
@@ -341,9 +338,16 @@
             {{ filter.label }}
           </button>
         </div>
-        <div class="detail-date">基准日 {{ query.baseDate || '--' }}</div>
-        <div class="threshold-note">缺口字段：个股主力净额待接入</div>
-
+        <div class="detail-tools-right">
+          <input
+            v-model="detailSearch"
+            class="detail-search"
+            type="search"
+            placeholder="搜索板块"
+            aria-label="搜索板块"
+          />
+          <span class="detail-date num">基准日 {{ query.baseDate || '--' }} · 点击表头排序</span>
+        </div>
       </div>
 
       <div class="detail-table-wrap">
@@ -351,48 +355,35 @@
           <thead>
             <tr>
               <th class="col-rank">排名</th>
-              <th>板块名称</th>
-              <th>领涨股票</th>
-              <th>净额（万）</th>
-              <th>日环比（万）</th>
-              <th>领涨股%</th>
-              <th>{{ query.window }}累计（万）</th>
-              <th>连红/绿</th>
-              <th>流入/流出（万）</th>
+              <th class="sortable" @click="toggleDetailSort('name')">板块名称{{ sortArrow('name') }}</th>
+              <th class="num-col sortable" @click="toggleDetailSort('avgChange')">均涨%{{ sortArrow('avgChange') }}</th>
+              <th class="num-col sortable" @click="toggleDetailSort('net')">净额（万）{{ sortArrow('net') }}</th>
+              <th class="num-col sortable" @click="toggleDetailSort('dayDelta')">日环比（万）{{ sortArrow('dayDelta') }}</th>
+              <th class="num-col sortable" @click="toggleDetailSort('fiveDaySum')">区间累计（万）{{ sortArrow('fiveDaySum') }}</th>
+              <th class="num-col sortable" @click="toggleDetailSort('limitUpCount')">涨停数{{ sortArrow('limitUpCount') }}</th>
+              <th>领涨股</th>
             </tr>
           </thead>
           <tbody>
             <template v-for="(row, index) in pagedSectorRows" :key="`${row.name}-${detailPage}-${index}`">
               <tr class="detail-main-row" :class="{ expanded: expandedSectorName === row.name }" @click="toggleSectorDetail(row)">
-                <td class="col-rank">
-                  <div class="rank-cell">
-                    <span class="rank-num">{{ detailRankStart + index + 1 }}</span>
-                    <span class="rank-delta" :class="rankDeltaClass(row.rankDelta)">
-                      {{ formatRankDelta(row.rankDelta) }}
-                    </span>
-                  </div>
-                </td>
-                <td class="sector-cell">
+                <td class="col-rank num">{{ detailRankStart + index + 1 }}</td>
+                <td class="sector-cell" :title="`${row.name}${row.code ? ' · ' + row.code : ''}（点击行查看成分股）`">
                   <strong>{{ row.name }}</strong>
-                  <small>{{ row.code || '--' }}</small>
-                  <em v-if="row.isLimitUp">{{ row.stocks.length }}只涨停</em>
                 </td>
+                <td class="num-col" :class="valueClass(row.avgChange)">{{ fmtSigned(row.avgChange, 2) }}%</td>
+                <td class="num-col" :class="valueClass(row.net)">{{ fmtSigned(row.net) }}</td>
+                <td class="num-col" :class="valueClass(row.dayDelta)">{{ fmtSigned(row.dayDelta) }}</td>
+                <td class="num-col" :class="valueClass(row.fiveDaySum)">{{ fmtSigned(row.fiveDaySum) }}</td>
+                <td class="num-col">{{ row.limitUpCount || 0 }}</td>
                 <td>{{ row.leader || '--' }}</td>
-                <td :class="valueClass(row.net)">{{ fmtSigned(row.net) }}</td>
-                <td :class="valueClass(row.dayDelta)">{{ fmtSigned(row.dayDelta) }}</td>
-                <td :class="valueClass(row.leaderPct)">{{ fmtSigned(row.leaderPct, 2) }}</td>
-                <td :class="valueClass(row.fiveDaySum)">{{ fmtSigned(row.fiveDaySum) }}</td>
-                <td>
-                  <span class="streak-pill" :class="row.streakType">{{ row.streak }}</span>
-                </td>
-                <td>
-                  <span class="rise">{{ fmtSigned(row.mainInflow) }}</span>
-                  <span class="slash"> / </span>
-                  <span class="fall">{{ fmtSigned(row.mainOutflow) }}</span>
-                </td>
               </tr>
               <tr v-if="expandedSectorName === row.name" class="stock-detail-row">
-                <td colspan="10">
+                <td colspan="8">
+                  <div class="stock-detail-bar">
+                    <span>涨停成分股（{{ row.stocks.length }}）</span>
+                    <button type="button" class="stock-detail-more" @click.stop="openSectorDetail(row.name)">查看全部成分股</button>
+                  </div>
                   <div v-if="row.stocks.length" class="stock-detail-box">
                     <table class="stock-detail-table">
                       <thead>
@@ -449,6 +440,12 @@
       </div>
       </template>
     </section>
+
+    <SectorStockDialog
+      v-model:visible="sectorDialogVisible"
+      :sector-name="selectedSectorName"
+      :sector-code="selectedSectorCode"
+    />
   </div>
 </template>
 
@@ -469,6 +466,7 @@ import { getChartTheme, chartXAxis, chartYAxis, chartTooltip, onChartThemeChange
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 import SectorIntradayFlow from '@/components/SectorIntradayFlow.vue'
+import SectorStockDialog from '@/components/SectorStockDialog.vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
@@ -478,10 +476,20 @@ import { getCoreLeaderAnalysis } from '@/api/coreLeader'
 const HISTORY_DEPTH = 15
 const DATES_FETCH_LIMIT = 120
 const FETCH_LIMIT = 600
-const TOP_LIMIT = 20
+const TOP_LIMIT = 10
+const FLIP_LIMIT = 14
 const CHART_LIMIT = 4
-const DETAIL_PAGE_SIZE = 10
-const CHART_COLORS = ['#d91b3c', '#61a60e', '#086788', '#f59e1b']
+const DETAIL_PAGE_SIZE = 15
+const cssVar = (name, fallback) => {
+  if (typeof window === 'undefined') return fallback
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+}
+const CHART_COLORS = () => [
+  cssVar('--color-rise', '#d91b3c'),
+  cssVar('--dash-link', '#2563eb'),
+  cssVar('--color-fall', '#008760'),
+  cssVar('--dash-warning', '#f59e0b'),
+]
 
 const query = reactive({
   baseDate: '',
@@ -505,11 +513,17 @@ const isPageRefreshing = ref(false)
 const windowOptions = ['今日', '近5日', '近10日']
 const activeDetailTab = ref('all')
 const activeDetailFilter = ref('all')
+const detailSearch = ref('')
 const detailPage = ref(1)
 const limitFlowMetric = ref('daily')
 const limitFlowPage = ref(1)
 const limitFlowPageSize = ref(8)
 const expandedSectorName = ref('')
+const sectorDialogVisible = ref(false)
+const selectedSectorName = ref('')
+const selectedSectorCode = ref('')
+const detailSortKey = ref('metricValue')
+const detailSortDesc = ref(true)
 const availableDates = ref([])
 const sectorCache = reactive({})
 const limitGroups = ref([])
@@ -686,6 +700,8 @@ const sectorRows = computed(() => {
       rankDelta,
       type: netWan > 0 ? 'in' : netWan < 0 ? 'out' : 'flat',
       isLimitUp: stocks.length > 0,
+      avgChange: item.avgChange,
+      limitUpCount: stocks.length,
       abnormal: dayDelta != null && Math.abs(dayDelta) >= 200,
       mainInflow: yuanToWan(item.mainInflow),
       mainOutflow: -Math.abs(yuanToWan(item.mainOutflow)),
@@ -702,6 +718,14 @@ const sortedSectorRows = computed(() => {
 
 const filteredSectorRows = computed(() => {
   let rows = sortedSectorRows.value
+  const kw = detailSearch.value.trim().toLowerCase()
+  if (kw) {
+    rows = rows.filter(row =>
+      String(row.name || '').toLowerCase().includes(kw) ||
+      String(row.code || '').toLowerCase().includes(kw) ||
+      String(row.leader || '').toLowerCase().includes(kw)
+    )
+  }
   if (activeDetailTab.value === 'limitUp') {
     rows = rows.filter(row => row.isLimitUp)
   }
@@ -712,8 +736,42 @@ const filteredSectorRows = computed(() => {
   } else if (activeDetailFilter.value === 'abnormal') {
     rows = rows.filter(row => row.abnormal)
   }
-  return rows
+  return [...rows].sort((a, b) => {
+    const key = detailSortKey.value
+    if (key === 'name') {
+      const cmp = String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
+      return detailSortDesc.value ? -cmp : cmp
+    }
+    const av = Number(a[key])
+    const bv = Number(b[key])
+    if (!Number.isFinite(av) && !Number.isFinite(bv)) return 0
+    if (!Number.isFinite(av)) return 1
+    if (!Number.isFinite(bv)) return -1
+    return detailSortDesc.value ? bv - av : av - bv
+  })
 })
+
+function toggleDetailSort(key) {
+  if (detailSortKey.value === key) {
+    detailSortDesc.value = !detailSortDesc.value
+  } else {
+    detailSortKey.value = key
+    detailSortDesc.value = key !== 'name' && key !== 'rank'
+  }
+  detailPage.value = 1
+}
+
+function sortArrow(key) {
+  return detailSortKey.value === key ? (detailSortDesc.value ? ' ↓' : ' ↑') : ''
+}
+
+function openSectorDetail(name) {
+  if (!name) return
+  const row = findSectorRowByName(name)
+  selectedSectorName.value = name
+  selectedSectorCode.value = row?.code || ''
+  sectorDialogVisible.value = true
+}
 
 const detailRankStart = computed(() => (detailPage.value - 1) * DETAIL_PAGE_SIZE)
 const pagedSectorRows = computed(() => {
@@ -752,13 +810,20 @@ const summary = computed(() => {
   const strongLines = sectorRows.value.filter(row => {
     return row.net > 0 && row.fiveDaySum > 0 && row.raw.avgChange > 0
   }).length
+  const top10NetYi = sectorRows.value
+    .filter(row => row.net > 0)
+    .sort((a, b) => b.net - a.net)
+    .slice(0, 10)
+    .reduce((sum, row) => sum + row.net, 0) / 10000
 
   return {
     inCount,
     outCount,
     flatCount,
+    totalCount: metricValues.length,
     netTotal,
     netDelta: previousTradeDate.value ? netTotal - previousTotal : null,
+    top10NetYi: fmtNumber(top10NetYi, 1),
     concentration: concentration.toFixed(1),
     strongLines,
   }
@@ -774,15 +839,17 @@ const mockData = computed(() => {
     .sort((a, b) => a.metricValue - b.metricValue)
     .slice(0, TOP_LIMIT)
     .map(row => ({ name: row.name, value: row.metricValue }))
-  const turnPositive = sectorRows.value
+  const allTurnPositive = sectorRows.value
     .filter(row => row.activeNet > 0 && row.prevActiveNet < 0)
     .sort((a, b) => b.activeNet - a.activeNet)
-    .slice(0, 15)
-    .map(row => ({ name: row.name, value: row.activeNet }))
-  const turnNegative = sectorRows.value
+  const allTurnNegative = sectorRows.value
     .filter(row => row.activeNet < 0 && row.prevActiveNet > 0)
     .sort((a, b) => a.activeNet - b.activeNet)
-    .slice(0, 15)
+  const turnPositive = allTurnPositive
+    .slice(0, FLIP_LIMIT)
+    .map(row => ({ name: row.name, value: row.activeNet }))
+  const turnNegative = allTurnNegative
+    .slice(0, FLIP_LIMIT)
     .map(row => ({ name: row.name, value: row.activeNet }))
   const acceleratingIn = sectorRows.value
     .filter(row => row.cycleDelta != null && row.cycleDelta > 0)
@@ -807,18 +874,23 @@ const mockData = computed(() => {
     .sort((a, b) => Math.abs(b.metricValue) - Math.abs(a.metricValue))
     .slice(0, CHART_LIMIT)
   const lineDates = windowDatesAsc.value.map(date => date.slice(5))
+  const lineColors = CHART_COLORS()
   const lineSeries = lineSource.map((row, index) => ({
     name: row.name,
-    color: CHART_COLORS[index % CHART_COLORS.length],
+    color: lineColors[index % lineColors.length],
     data: windowDatesAsc.value.map(date => {
       const daily = historyIndexByDate.value[date]?.get(row.name)
-      return daily ? yuanToWan(daily.netMoneyFlow) : 0
+      return daily && daily.netMoneyFlow != null ? yuanToWan(daily.netMoneyFlow) : null
     }),
   }))
 
   return {
     flipRange: flipRangeLabel.value,
     rankBaseDate: query.baseDate,
+    inflowTotal: inflowTop.reduce((sum, item) => sum + item.value, 0),
+    outflowTotal: outflowTop.reduce((sum, item) => sum + item.value, 0),
+    flipTotal: allTurnPositive.length + allTurnNegative.length,
+    flipShowLimit: FLIP_LIMIT,
     turnPositive,
     turnNegative,
     inflowTop,
@@ -859,6 +931,8 @@ const limitFlowCards = computed(() => {
       metricNet,
       netIn: metricNet > 0 ? metricNet : null,
       netOut: metricNet < 0 ? metricNet : null,
+      flowLabel: metricNet > 0 ? '净流入' : metricNet < 0 ? '净流出' : '净额',
+      flowAbs: metricNet ? Math.abs(metricNet) : null,
       turnover: group.turnover,
       topSealStocks,
       topAmountStocks,
@@ -1123,6 +1197,13 @@ function formatWan(value, digits = 1) {
   return text === '--' ? '--' : `${text}万`
 }
 
+function formatFlowWan(value, digits = 1) {
+  if (value == null || value === '') return '--'
+  const num = Math.abs(Number(value))
+  if (!Number.isFinite(num)) return '--'
+  return `${num.toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}万`
+}
+
 function formatAmountWanAuto(val) {
   if (val == null || val === '') return '--'
   const num = Number(val)
@@ -1133,6 +1214,16 @@ function formatAmountWanAuto(val) {
     return `${sign}${(abs / 10000).toFixed(2)}亿`
   }
   return `${sign}${abs.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}万`
+}
+
+function formatAmountWanCompact(val) {
+  if (val == null || val === '') return '--'
+  const num = Number(val)
+  if (!Number.isFinite(num)) return '--'
+  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
+  const abs = Math.abs(num)
+  if (abs >= 10000) return `${sign}${(abs / 10000).toFixed(1)}亿`
+  return `${sign}${abs.toFixed(1)}万`
 }
 
 function formatAmountWanDetailed(val) {
@@ -1217,14 +1308,11 @@ function formatRankDelta(value) {
   return '—'
 }
 
-function barWidth(value) {
-  const values = [
-    ...mockData.value.inflowTop.map(item => Math.abs(item.value)),
-    ...mockData.value.outflowTop.map(item => Math.abs(item.value)),
-  ]
-  const max = values.length ? Math.max(...values) : 0
-  if (!max) return '8%'
-  return `${Math.max(8, Math.round((Math.abs(value) / max) * 100))}%`
+function barWidth(value, side = 'in') {
+  const list = side === 'out' ? mockData.value.outflowTop : mockData.value.inflowTop
+  const max = list.reduce((m, item) => Math.max(m, Math.abs(item.value)), 0)
+  if (!max) return '4%'
+  return `${Math.max(4, Math.round((Math.abs(value) / max) * 100))}%`
 }
 
 function toggleSectorDetail(row) {
@@ -1349,7 +1437,7 @@ async function loadPageData(force = false, silent = false) {
       loadCoreLeaders(),
     ])
     await nextTick()
-    renderLineChart()
+    scheduleLineChart()
     return true
   } catch (error) {
     console.error('load capital sector flow failed:', error)
@@ -1382,7 +1470,7 @@ async function bootstrapPage() {
         await loadLimitFlowGroups()
       }
       await nextTick()
-      renderLineChart()
+      scheduleLineChart()
     }
   } catch (error) {
     console.error('bootstrap capital sector flow failed:', error)
@@ -1455,6 +1543,15 @@ async function refreshLimitFlow() {
   }
 }
 
+let lineRenderRaf = null
+function scheduleLineChart() {
+  if (lineRenderRaf) cancelAnimationFrame(lineRenderRaf)
+  lineRenderRaf = requestAnimationFrame(() => {
+    lineRenderRaf = null
+    renderLineChart()
+  })
+}
+
 function renderLineChart() {
   if (!lineChartRef.value) return
   lineChart = lineChart || echarts.init(lineChartRef.value)
@@ -1479,6 +1576,7 @@ function renderLineChart() {
       type: 'line',
       smooth: true,
       showSymbol: false,
+      connectNulls: false,
       itemStyle: { color: item.color },
       lineStyle: { width: 3, color: item.color },
       areaStyle: {
@@ -1496,7 +1594,7 @@ function renderLineChart() {
       },
       data: item.data,
     })),
-  })
+  }, true)
 }
 
 function resizeCharts() {
@@ -1526,7 +1624,7 @@ watch(
       await ensureSectorSnapshots(neededDates)
     }
     await nextTick()
-    renderLineChart()
+    scheduleLineChart()
   },
 )
 
@@ -1550,12 +1648,12 @@ watch(
     }
     detailPage.value = 1
     await nextTick()
-    renderLineChart()
+    scheduleLineChart()
   },
 )
 
 watch(
-  () => activeDetailFilter.value,
+  () => [activeDetailFilter.value, detailSearch.value],
   () => {
     detailPage.value = 1
     expandedSectorName.value = ''
@@ -1593,16 +1691,16 @@ watch(
   () => [query.metric, sectorRows.value.length, loadedDateCount.value],
   async () => {
     await nextTick()
-    renderLineChart()
+    scheduleLineChart()
   },
 )
 
 onMounted(async () => {
   await bootstrapPage()
   await nextTick()
-  renderLineChart()
+  scheduleLineChart()
   window.addEventListener('resize', resizeCharts)
-  onChartThemeChange(renderLineChart)
+  onChartThemeChange(scheduleLineChart)
 })
 
 onActivated(() => {
@@ -1610,6 +1708,7 @@ onActivated(() => {
 })
 
 onBeforeUnmount(() => {
+  if (lineRenderRaf) cancelAnimationFrame(lineRenderRaf)
   window.removeEventListener('resize', resizeCharts)
   lineChart?.dispose()
   lineChart = null
@@ -1804,11 +1903,11 @@ onBeforeUnmount(() => {
 
 .summary-value.fall,
 .fall {
-  color: #008760;
+  color: var(--color-fall, #008760);
 }
 
 .rise {
-  color: #d91b3c;
+  color: var(--color-rise, #d91b3c);
 }
 
 .neutral {
@@ -2032,33 +2131,38 @@ onBeforeUnmount(() => {
 
 .tag-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
   gap: 8px;
 }
 
 .flow-tag {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-height: 44px;
-  padding: 8px 6px;
-  border-radius: 10px;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 4px;
   background: var(--dash-box-bg);
   border: 1px solid var(--dash-grid-border);
   color: var(--dash-text-label);
   font-size: var(--dash-content-sm);
-  text-align: center;
   line-height: 1.3;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .flow-tag-name {
-  width: 100%;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flow-tag b {
+  margin-left: auto;
+  flex: none;
 }
 
 .flow-tag b {
@@ -2116,13 +2220,14 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-.rank-num {
+.rank-num,
+.rank-amount {
   color: var(--dash-text-sub);
   font-size: var(--dash-content-sm);
   text-align: right;
 }
 
-.rank-row.out .rank-num {
+.rank-row.out .rank-amount {
   text-align: left;
 }
 
@@ -2442,22 +2547,30 @@ onBeforeUnmount(() => {
 
 .detail-filter {
   display: grid;
+  flex: none;
+  width: 360px;
   grid-template-columns: repeat(4, 1fr);
-  height: 34px;
+  gap: 4px;
+  height: 36px;
   padding: 3px;
-  border-radius: 17px;
+  border-radius: 8px;
   background: var(--dash-box-bg);
   border: 1px solid var(--dash-grid-border);
 }
 
 .detail-filter button {
   border: none;
-  border-radius: 15px;
+  border-radius: 6px;
   background: transparent;
   color: var(--dash-text-label);
   font-size: var(--dash-content-sm);
-  font-weight: 700;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.detail-filter button:hover {
+  background: var(--dash-box-hover);
 }
 
 .detail-filter button.active {
@@ -2685,12 +2798,13 @@ onBeforeUnmount(() => {
 }
 
 .limit-stock-tags {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 5px;
 }
 
 .limit-stock-tag {
+  flex: 0 0 auto;
   height: 22px;
   padding: 0 6px;
   overflow: hidden;
@@ -2699,6 +2813,7 @@ onBeforeUnmount(() => {
   line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .limit-stock-tag.rise-bg {
@@ -2909,6 +3024,31 @@ onBeforeUnmount(() => {
   background: var(--dash-box-bg);
 }
 
+.stock-detail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  color: var(--dash-text-label);
+  font-size: var(--dash-content-sm);
+  font-weight: 600;
+}
+
+.stock-detail-more {
+  padding: 2px 8px;
+  border: 1px solid var(--dash-panel-border-color);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dash-link);
+  font-size: var(--dash-content-sm);
+  cursor: pointer;
+}
+
+.stock-detail-more:hover {
+  background: var(--dash-box-hover);
+}
+
 .stock-detail-box {
   padding: 10px;
   border-radius: 6px;
@@ -3050,9 +3190,12 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 
-  .limit-sector-grid,
-  .limit-stock-tags {
+  .limit-sector-grid {
     grid-template-columns: 1fr;
+  }
+
+  .limit-stock-tags {
+    gap: 4px;
   }
 
   .detail-tabs {
@@ -3068,7 +3211,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 
-.flow-tag b, .mini-row b, .rank-list .rank-num, .limit-stock-tag {
+.flow-tag b, .mini-row b, .rank-list .rank-amount, .limit-stock-tag {
   display: inline-block;
   vertical-align: bottom;
 }
@@ -3086,5 +3229,126 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ===== UI 规范化收敛：1px 边框 / 8px 圆角 / 8pt 栅格 / 主题变量 ===== */
+.page-header,
+.overview-panel,
+.analysis-panel,
+.detail-panel {
+  border: 1px solid var(--dash-panel-border-color);
+  border-radius: 8px;
+  box-shadow: var(--dash-panel-shadow);
+  overflow: hidden;
+}
+
+.analysis-toolbar,
+.main-grid,
+.detail-toolbar {
+  border-bottom: 1px solid var(--dash-panel-border-color);
+  border-image: none;
+  padding: 16px 20px;
+}
+
+.main-grid { gap: 16px; align-items: start; }
+.main-grid > .grid-cell { align-self: start; }
+.bottom-grid { gap: 16px; padding: 0 20px 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.bottom-grid .grid-cell { border: 1px solid var(--dash-panel-border-color); border-radius: 6px; padding: 16px; align-self: start; }
+.bottom-grid .acceleration-panel,
+.bottom-grid .line-panel { min-height: 0; }
+.line-chart { height: 344px; min-height: 344px; flex: none; }
+.bottom-grid .grid-cell:not(:last-child)::after,
+.grid-cell::after,
+.flip-panel::after,
+.summary-cell:not(:last-child)::after { display: none; }
+
+.page-title { font-size: 20px; font-weight: 600; }
+.page-subtitle { font-size: 12px; color: var(--dash-text-sub); }
+.data-date-flag {
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  border: 1px solid var(--dash-panel-border-color);
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: var(--card-bg-color);
+}
+.summary-cell { min-height: 112px; padding: 16px 20px; }
+.summary-label { font-size: 12px; color: var(--dash-text-sub); }
+.summary-value { font-size: 24px; font-weight: 600; line-height: 1.3; }
+.summary-note { font-size: 12px; color: var(--dash-text-sub); }
+
+.toolbar-meta { font-size: 12px; color: var(--dash-text-sub); }
+.soft-btn, .metric-switch button, .limit-soft-btn, .detail-filter button {
+  border-radius: 6px;
+  border: 1px solid var(--dash-panel-border-color);
+  font-size: 12px;
+}
+.panel-section-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-color-primary); }
+.rank-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+.rank-base { font-size: 12px; color: var(--dash-text-sub); }
+.rank-col-title { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; margin-bottom: 8px; color: var(--dash-text-sub); }
+.rank-row { grid-template-columns: minmax(76px, 96px) 1fr 84px; min-height: 32px; padding: 0 4px; border-radius: 4px; font-size: 12px; }
+.rank-row.out { grid-template-columns: 84px 1fr minmax(76px, 96px); }
+.rank-row .rank-name { font-size: 12px; }
+.rank-row .rank-amount { font-size: 12px; white-space: nowrap; overflow: visible; background: transparent; color: var(--dash-text-label); }
+.bar-track.left { justify-content: flex-start; }
+.bar-track.right { justify-content: flex-end; }
+.bar { display: block; height: 4px; border-radius: 2px; }
+.red-bar { background: var(--color-rise); }
+.green-bar { background: var(--color-fall); }
+
+.flip-summary { font-size: 12px; color: var(--dash-text-sub); margin-bottom: 12px; }
+.flow-tag-dir { flex: none; white-space: nowrap; font-weight: 600; }
+.flow-tag { padding: 6px 8px; border-radius: 4px; font-size: 12px; }
+.sub-note { margin: 0 0 12px; font-size: 12px; color: var(--dash-text-sub); }
+.mini-heading, .flip-title { font-size: 12px; font-weight: 600; }
+.mini-row, .window-name, .flow-tag-name { font-size: 12px; }
+
+.clickable { cursor: pointer; transition: background 0.15s; }
+.clickable:hover { background: var(--dash-row-hover, var(--dash-tab-bg)); }
+
+.detail-table th.num-col,
+.detail-table td.num-col,
+.rank-num,
+.rank-amount,
+.summary-value,
+.window-amount,
+.limit-net {
+  font-variant-numeric: tabular-nums;
+}
+.detail-table th.num-col,
+.detail-table td.num-col { text-align: right; }
+.detail-table th.sortable { cursor: pointer; user-select: none; }
+.detail-table th.sortable:hover { color: var(--dash-link); }
+.detail-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.detail-date { font-size: 12px; color: var(--dash-text-sub); white-space: nowrap; }
+.detail-tools-right { display: flex; flex: none; align-items: center; gap: 12px; }
+.detail-search {
+  width: 160px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  border: 1px solid var(--dash-panel-border-color);
+  border-radius: 6px;
+  background: var(--card-bg-color);
+  color: var(--text-color-primary);
+  outline: none;
+}
+.detail-search:focus { border-color: var(--dash-link); }
+.detail-search::placeholder { color: var(--dash-text-sub); }
+.detail-table .col-rank { width: 64px; }
+.detail-table th:nth-child(2),
+.detail-table td:nth-child(2) { width: 14%; }
+.detail-table th:nth-child(3),
+.detail-table td:nth-child(3) { width: 10%; }
+.detail-table th:nth-child(8),
+.detail-table td:nth-child(8) { width: 14%; }
+.detail-table .sector-cell { display: table-cell; }
+.detail-table .sector-cell strong { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.detail-table td.num-col,
+.stock-detail-table td { white-space: nowrap; }
+.detail-table td.rise,
+.stock-detail-table td.rise { color: var(--color-rise, #d91b3c); font-weight: 600; }
+.detail-table td.fall,
+.stock-detail-table td.fall { color: var(--color-fall, #008760); font-weight: 600; }
 </style>
 

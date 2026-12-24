@@ -1,44 +1,46 @@
 <template>
-  <div class="anomaly-card" @click="handleOpenDiagnosis">
-    <div class="anomaly-card-header">
-      <div class="header-left">
-        <a href="javascript:void(0)" class="stock-name stock-link" @click.prevent.stop="handleOpenDiagnosis" style="cursor: pointer;">{{ card.name }}</a>
-        <a href="javascript:void(0)" class="stock-code stock-link" @click.prevent.stop="handleOpenDiagnosis" style="cursor: pointer;">{{ card.code }}</a>
+  <article
+    class="anomaly-card"
+    tabindex="0"
+    @click="emit('click', card)"
+    @keydown.enter="emit('click', card)"
+  >
+    <div class="card-top">
+      <div class="card-identity">
+        <span class="stock-name" :title="card.name">{{ card.name }}</span>
+        <span class="stock-code num">{{ card.code }}</span>
       </div>
-      <div class="header-actions">
-        <el-tag
-          class="status-tag"
-          :class="statusClass"
-        >{{ statusText }}</el-tag>
-      </div>
+      <span class="status-tag" :class="statusClass">{{ statusText }}</span>
     </div>
 
-    <div class="card-indicators">
-      <div class="indicator-item">
+    <div class="primary-metric">
+      <span class="primary-label">区间偏离（{{ card.window || '--' }}）</span>
+      <strong class="primary-value num" :class="changeColor(card.rangeDeviation)">
+        {{ formatPercent(card.rangeDeviation) }}
+      </strong>
+    </div>
+
+    <div class="sub-metrics">
+      <div class="sub-metric">
         <span class="indicator-label">今日涨跌</span>
-        <span class="indicator-value" :class="changeColor(card.todayChange)">{{ formatPercent(card.todayChange) }}</span>
+        <span class="indicator-value num" :class="changeColor(card.todayChange)">{{ formatPercent(card.todayChange) }}</span>
       </div>
-      <div class="indicator-item">
-        <span class="indicator-label">区间偏离</span>
-        <span class="indicator-value" :class="changeColor(card.rangeDeviation)">{{ formatPercent(card.rangeDeviation) }}</span>
-      </div>
-      <div class="indicator-item">
+      <div class="sub-metric">
         <span class="indicator-label">异常窗口</span>
-        <span class="indicator-value window-text">{{ card.window }}</span>
+        <span class="indicator-value">{{ card.window || '--' }}</span>
       </div>
-      <div class="indicator-item">
+      <div class="sub-metric">
         <span class="indicator-label">异动涨幅</span>
-        <span class="indicator-value" :class="changeColor(card.abnormalGain)">{{ formatPercent(card.abnormalGain) }}</span>
+        <span class="indicator-value num" :class="changeColor(card.abnormalGain)">{{ formatPercent(card.abnormalGain) }}</span>
       </div>
     </div>
 
-    <!-- 监管红线偏离进度 -->
     <div class="redline-progress-box">
       <div class="redline-meta">
-        <span>10日红线 ({{ redlineTargetLabel }})</span>
-        <span class="redline-dist" :class="progressToneClass">
-          {{ redlineDistanceText }}
+        <span class="redline-target" title="按10日滚动相对基准指数偏离判定">
+          10日滚动红线 ({{ redlineTargetLabel }})
         </span>
+        <span class="redline-dist num" :class="progressToneClass">{{ redlineDistanceText }}</span>
       </div>
       <div class="redline-track">
         <div
@@ -46,21 +48,30 @@
           :class="progressToneClass"
           :style="{ width: `${redlineProgressPct}%` }"
         />
+        <span class="redline-tick" title="80% 预警线" />
       </div>
     </div>
 
-    <div class="card-footer" :title="card.reason || ''">
-      <span>临界阈值: {{ card.threshold }}触发</span>
-      <span v-if="benchmarkLabel" class="benchmark-chip">{{ benchmarkLabel }}</span>
+    <div class="card-footer">
+      <div class="footer-row">
+        <span class="footer-text">异动类型：{{ card.threshold || '--' }}</span>
+        <span v-if="benchmarkLabel" class="benchmark-chip">{{ benchmarkLabel }}</span>
+      </div>
+      <div class="footer-row">
+        <span class="footer-text num">公告日 {{ card.noticeDate || '--' }}</span>
+        <span class="footer-text num" title="10日滚动相对基准指数偏离，用于红线判定">
+          10日偏离 {{ formatPercent(deviation10d) }}
+        </span>
+      </div>
+      <div class="reason-line" :title="card.reason || ''">
+        {{ card.reason || '暂无监管公告说明' }}
+      </div>
     </div>
-  </div>
+  </article>
 </template>
 
 <script setup>
-import { computed, inject } from 'vue'
-import { normalizeStockCode } from '@/utils/stockUtils'
-
-const openStockDiagnosis = inject('openStockDiagnosis', null)
+import { computed } from 'vue'
 
 const props = defineProps({
   card: {
@@ -71,13 +82,10 @@ const props = defineProps({
 
 const emit = defineEmits(['click'])
 
-function handleOpenDiagnosis() {
-  emit('click', props.card)
-  const code = normalizeStockCode(props.card.code)
-  if (code && typeof openStockDiagnosis === 'function') {
-    openStockDiagnosis(code, props.card.name)
-  }
-}
+const deviation10d = computed(() => {
+  const val = props.card.deviation10d
+  return typeof val === 'number' ? val : null
+})
 
 const benchmarkLabel = computed(() => {
   if (props.card.benchmarkName) return props.card.benchmarkName
@@ -96,7 +104,7 @@ const redlineProgressPct = computed(() => {
   if (typeof props.card.redlineProgress === 'number') {
     return Math.min(100, Math.max(0, props.card.redlineProgress))
   }
-  const dev = Math.abs(Number(props.card.rangeDeviation) || 0)
+  const dev = Math.abs(deviation10d.value ?? (Number(props.card.rangeDeviation) || 0))
   const denom = isPositiveDev.value ? 100 : 50
   return Math.min(100, Number(((dev / denom) * 100).toFixed(1)))
 })
@@ -105,10 +113,9 @@ const redlineDistanceText = computed(() => {
   const dist = typeof props.card.distanceToRedline === 'number'
     ? props.card.distanceToRedline
     : (isPositiveDev.value
-        ? 100 - (Number(props.card.rangeDeviation) || 0)
-        : (Number(props.card.rangeDeviation) || 0) - (-50))
-  if (dist <= 0) return '已触及监管红线'
-  return `距红线余 ${dist.toFixed(1)}%`
+        ? 100 - (deviation10d.value ?? (Number(props.card.rangeDeviation) || 0))
+        : (deviation10d.value ?? (Number(props.card.rangeDeviation) || 0)) - (-50))
+  return dist <= 0 ? '已触及监管红线' : `距红线余 ${dist.toFixed(1)}%`
 })
 
 const progressToneClass = computed(() => {
@@ -117,22 +124,18 @@ const progressToneClass = computed(() => {
   return 'tone-safe'
 })
 
-const statusText = computed(() => {
-  return props.card.status === '已触发' ? '已触发' : '临界'
-})
-
-const statusClass = computed(() => {
-  return props.card.status === '已触发' ? 'status-triggered' : 'status-warning'
-})
+const statusText = computed(() => (props.card.status === '已触发' ? '已触发' : '临界'))
+const statusClass = computed(() => (props.card.status === '已触发' ? 'status-triggered' : 'status-warning'))
 
 function changeColor(val) {
+  if (typeof val !== 'number' || Number.isNaN(val)) return ''
   if (val > 0) return 'value-rise'
   if (val < 0) return 'value-fall'
   return ''
 }
 
 function formatPercent(val) {
-  if (val == null) return '--'
+  if (typeof val !== 'number' || Number.isNaN(val)) return '--'
   const fixed = val.toFixed(2)
   return val > 0 ? `+${fixed}%` : `${fixed}%`
 }
@@ -142,29 +145,31 @@ function formatPercent(val) {
 .anomaly-card {
   min-width: 0;
   background: var(--card-bg-color);
-  border: 2px solid var(--dash-grid-border);
+  border: 1px solid var(--dash-panel-border-color);
   border-radius: 8px;
-  padding: 14px 16px;
-  cursor: pointer;
-  transition: border-color 0.3s ease, box-shadow 0.3s ease;
-}
-
-.anomaly-card:hover {
-  border-color: var(--dash-grid-border-accent);
-  box-shadow: 0 2px 10px rgba(59, 113, 255, 0.1);
-}
-
-.anomaly-card-header {
+  padding: 24px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px dashed var(--dash-link);
+  flex-direction: column;
+  gap: 16px;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--dash-link);
+    box-shadow: var(--dash-panel-shadow);
+    outline: none;
+  }
 }
 
-.header-left {
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-identity {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -172,8 +177,8 @@ function formatPercent(val) {
 }
 
 .stock-name {
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 600;
   color: var(--text-color-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -182,159 +187,187 @@ function formatPercent(val) {
 
 .stock-code {
   flex-shrink: 0;
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  font-weight: 600;
+  font-size: 12px;
+  color: var(--dash-text-sub);
 }
 
 .status-tag {
   flex-shrink: 0;
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 0 8px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+
+  &.status-triggered {
+    color: var(--anomaly-tag-triggered-text);
+    background: var(--anomaly-tag-triggered-bg);
+    border-color: var(--anomaly-tag-triggered-text);
+  }
+
+  &.status-warning {
+    color: var(--anomaly-tag-warning-text);
+    background: var(--anomaly-tag-warning-bg);
+    border-color: var(--anomaly-tag-warning-text);
+  }
 }
 
-.status-tag.status-warning {
-  --el-tag-bg-color: rgba(59, 113, 255, 0.12);
-  --el-tag-border-color: rgba(59, 113, 255, 0.4);
-  --el-tag-text-color: var(--dash-link);
+.primary-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.status-tag.status-triggered {
-  --el-tag-bg-color: rgba(245, 108, 108, 0.12);
-  --el-tag-border-color: rgba(245, 108, 108, 0.4);
-  --el-tag-text-color: #f56c6c;
+.primary-label {
+  font-size: 12px;
+  color: var(--dash-text-sub);
 }
 
-.card-indicators {
+.primary-value {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--dash-number);
+}
+
+.sub-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  background: var(--anomaly-sub-bg);
+  border: 1px solid var(--dash-panel-border-color);
+  border-radius: 4px;
 }
 
-.indicator-item {
+.sub-metric {
   min-width: 0;
-  text-align: center;
-  padding: 4px 2px;
-  border-right: 1px dashed var(--dash-link);
-}
-
-.indicator-item:last-child {
-  border-right: none;
 }
 
 .indicator-label {
   display: block;
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  font-weight: 600;
-  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--dash-text-sub);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .indicator-value {
-  font-size: calc(var(--dash-content) + 1px);
-  font-weight: 700;
-  color: var(--text-color-primary);
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dash-number);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.window-text {
-  color: var(--text-color-primary);
-  font-weight: 600;
-}
-
 .value-rise {
-  color: #f56c6c;
+  color: var(--color-rise);
 }
 
 .value-fall {
-  color: #67c23a;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.benchmark-chip {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--dash-box-bg);
-  border: 1px solid var(--dash-grid-border);
-  color: var(--dash-text-sub);
-  white-space: nowrap;
-}
-
-.wb-jump-btn {
-  padding: 0 4px;
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--color-fall);
 }
 
 .redline-progress-box {
-  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .redline-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11.5px;
-  color: var(--dash-text-sub);
-  margin-bottom: 4px;
-}
-
-.redline-dist {
-  font-weight: 700;
-  &.tone-danger { color: #f56c6c; }
-  &.tone-warn { color: #e6a23c; }
-  &.tone-safe { color: var(--dash-link); }
-}
-
-.redline-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--dash-box-bg);
-  border: 1px solid var(--dash-grid-border-accent);
-  overflow: hidden;
-}
-
-.redline-fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.3s ease;
-  &.tone-danger { background: linear-gradient(90deg, #f56c6c, #ef4444); }
-  &.tone-warn { background: linear-gradient(90deg, #e6a23c, #f59e0b); }
-  &.tone-safe { background: linear-gradient(90deg, #3b82f6, var(--dash-link)); }
-}
-
-.card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   gap: 8px;
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  font-weight: 600;
-  padding-top: 10px;
-  border-top: 1px dashed var(--dash-link);
+  font-size: 12px;
+  color: var(--dash-text-sub);
+}
+
+.redline-target {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.notice-date {
-  font-size: 11px;
-  color: var(--dash-text-sub);
+.redline-dist {
   flex-shrink: 0;
+  font-weight: 600;
+
+  &.tone-danger { color: var(--anomaly-tag-triggered-text); }
+  &.tone-warn { color: var(--anomaly-warn); }
+  &.tone-safe { color: var(--dash-link); }
+}
+
+.redline-track {
+  position: relative;
+  height: 6px;
+  background: var(--anomaly-track);
+  border-radius: 2px;
+}
+
+.redline-fill {
+  height: 6px;
+  border-radius: 2px;
+  transition: width 200ms ease;
+
+  &.tone-danger { background: var(--color-rise); }
+  &.tone-warn { background: var(--anomaly-warn); }
+  &.tone-safe { background: var(--dash-link); }
+}
+
+.redline-tick {
+  position: absolute;
+  left: 80%;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--anomaly-tick);
+}
+
+.card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dash-panel-border-color);
+}
+
+.footer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.footer-text {
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.benchmark-chip {
+  flex-shrink: 0;
+  font-size: 12px;
+  padding: 0 8px;
+  border-radius: 2px;
+  background: var(--anomaly-tag-neutral-bg);
+  color: var(--anomaly-tag-neutral-text);
+  white-space: nowrap;
+}
+
+.reason-line {
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

@@ -1,11 +1,29 @@
 <template>
   <div class="seal-fund-page">
+    <!-- 顶部工具头 -->
     <header class="page-header">
       <div class="page-header-inner">
         <div class="header-left">
           <h1 class="page-title">封板资金</h1>
-          <span class="page-subtitle">热点封单 · 题材轮动 · 个股明细</span>
+          <span class="caliber-pill num" v-if="resolvedTradeDate">
+            交易日 {{ resolvedTradeDate }}
+          </span>
+          <span class="caliber-pill num">
+            全市场涨停 {{ totalMarketLimitCount }} 只 · 题材池覆盖 {{ dedupStocks.length }} 只
+          </span>
+          <span v-if="selectedTheme" class="linked-theme-chip">
+            <span>联动题材：{{ selectedTheme }}</span>
+            <button
+              type="button"
+              class="chip-clear"
+              aria-label="清除题材联动"
+              @click="selectedTheme = ''; selectedThemeDate = ''"
+            >
+              ✕
+            </button>
+          </span>
         </div>
+
         <div class="header-right">
           <span class="ctrl-label">查询日期</span>
           <el-date-picker
@@ -19,11 +37,12 @@
             placeholder="选择日期"
           />
           <button
+            type="button"
             class="header-refresh"
             :class="{ loading: summaryLoading }"
             :disabled="summaryLoading"
             aria-label="刷新数据"
-            @click="refreshMockData"
+            @click="refreshAllData"
           >
             <el-icon><Refresh /></el-icon>
           </button>
@@ -31,1062 +50,1604 @@
       </div>
     </header>
 
-    <div class="overview-panel">
-      <div class="summary-grid">
-        <div
-          v-for="card in summaryCards"
-          :key="card.label"
-          class="summary-cell"
-        >
-          <div class="card-decor" :class="card.decor"></div>
-          <div class="summary-content">
-            <div class="summary-label">{{ card.label }}</div>
-            <div class="summary-value">{{ card.value }}</div>
+    <!-- 顶部 4+1 浓缩 KPI（1px 精密分隔） -->
+    <section class="overview-panel">
+      <div class="seal-kpi-grid">
+        <!-- 1. 全市场封板总额 -->
+        <div class="seal-kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">全市场封板总额</span>
+            <span class="kpi-tag rise num">{{ limitBoardStats.limit_up_count ?? limitUpCount }} 家涨停</span>
+          </div>
+          <div class="kpi-value rise num">
+            {{ summaryLoading ? '--' : `${Number(sealTotal || 0).toFixed(2)}亿` }}
+          </div>
+          <div class="ladder-mini num">
+            <span>首板 {{ limitBoardStats.one_board ?? '--' }}</span>
+            <span>2板 {{ limitBoardStats.two_board ?? '--' }}</span>
+            <span>3板 {{ limitBoardStats.three_board ?? '--' }}</span>
+            <span>高位 {{ limitBoardStats.high_board ?? '--' }}</span>
+          </div>
+        </div>
+
+        <!-- 2. 全市场炸板率 -->
+        <div class="seal-kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">全市场炸板率</span>
+            <span class="kpi-tag num" :class="bombStatus.cls">{{ bombStatus.label }}</span>
+          </div>
+          <div class="kpi-value num">
+            {{ summaryLoading || bombRateDisplay === null ? '--' : `${bombRateDisplay.toFixed(2)}%` }}
+          </div>
+          <div class="kpi-sub num">
+            炸板 {{ limitBoardStats.bomb_count ?? '--' }} 家 · 来源 {{ limitBoardStats.data_source || '东方财富' }}
+          </div>
+        </div>
+
+        <!-- 3. 连板最高标 -->
+        <div class="seal-kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">市场连板最高标</span>
+            <span class="kpi-tag rise num">
+              {{ limitBoardStats.max_board_count ? `${limitBoardStats.max_board_count} 连板` : '--' }}
+            </span>
+          </div>
+          <div
+            class="kpi-value linkable"
+            :title="limitBoardStats.max_board_stock ? '点击打开个股详情' : ''"
+            @click="openMaxBoardStock"
+          >
+            {{ summaryLoading ? '--' : (limitBoardStats.max_board_stock || '--') }}
+          </div>
+          <div class="kpi-sub num">
+            {{
+              limitBoardStats.max_board_change != null
+                ? `涨幅 +${Number(limitBoardStats.max_board_change).toFixed(2)}% · 点击查看详情`
+                : '点击查看标的详情'
+            }}
+          </div>
+        </div>
+
+        <!-- 4. 涨停股主力净额（按股去重） -->
+        <div class="seal-kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">涨停主力净额(去重)</span>
+            <span class="kpi-tag accent">按股去重</span>
+          </div>
+          <div
+            class="kpi-value num"
+            :class="mainNetTotal != null ? (Number(mainNetTotal) >= 0 ? 'rise' : 'fall') : ''"
+          >
+            {{ summaryLoading ? '--' : formatYiValue(mainNetTotal) }}
+          </div>
+          <div class="kpi-sub num">
+            覆盖全市场 {{ limitUpCount || '--' }} 只（按股去重）
+          </div>
+        </div>
+
+        <!-- 5. 最强热点题材（净流入） -->
+        <div class="seal-kpi-cell">
+          <div class="kpi-top">
+            <span class="kpi-label">最强热点(净流入)</span>
+            <span class="kpi-tag accent num" v-if="topHotSector">
+              {{ topHotSector.avgChange >= 0 ? '+' : '' }}{{ Number(topHotSector.avgChange || 0).toFixed(2) }}%
+            </span>
+          </div>
+          <div
+            class="kpi-value linkable"
+            :title="topHotSector ? '点击联动过滤下方题材' : ''"
+            @click="topHotSector && selectThemeAndFocus(topHotSector.sectorName)"
+          >
+            {{ summaryLoading ? '--' : (topHotSector?.sectorName || '--') }}
+          </div>
+          <div class="kpi-sub num">
+            {{
+              topHotSector
+                ? `净流入 ${formatSealMoneyYuan(topHotSector.netMoneyFlow, true)} · 涨停 ${topHotSector.limitUpCount} 家`
+                : '点击联动过滤热点题材'
+            }}
           </div>
         </div>
       </div>
-    </div>
-
-    <section class="content-panel hot-panel">
-      <div class="panel-header">
-        <div class="panel-heading">
-          <span class="panel-title">热点题材 · 封板资金</span>
-          <span class="panel-hint">点击板块展开个股明细</span>
-          <span v-if="hotSectors.length" class="panel-counter">共 {{ hotSectors.length }} 个板块</span>
-        </div>
-      </div>
-
-      <div v-if="hotSectors.length" class="theme-list">
-        <article
-          v-for="sector in hotSectors"
-          :key="sector.id"
-          class="sector-block"
-          :class="{ expanded: expandedSector === sector.id }"
-        >
-          <div class="sector-summary" @click="toggleSector(sector.id)">
-            <div class="sector-info">
-              <div class="sector-name-line">
-                <strong>{{ sector.name }}</strong>
-                <span>{{ sector.limitCount }}支涨停</span>
-              </div>
-              <p>{{ sector.reason }}</p>
-            </div>
-
-            <div class="sector-metrics">
-              <div>
-                <span>封单</span>
-                <strong>{{ sector.sealAmount }}亿</strong>
-              </div>
-              <div>
-                <span>主力净额</span>
-                <strong>{{ sector.mainNet }}亿</strong>
-              </div>
-              <div>
-                <span>成交量</span>
-                <strong>{{ sector.volume }}亿</strong>
-              </div>
-            </div>
-
-            <span class="fold-arrow" :class="{ open: expandedSector === sector.id }"></span>
-          </div>
-
-          <div v-if="expandedSector === sector.id" class="stock-detail">
-            <div class="stock-detail-box">
-            <table>
-              <thead>
-                <tr>
-                  <th>股票</th>
-                  <th>最新价</th>
-                  <th>封单额</th>
-                  <th>首封时间</th>
-                  <th>人气</th>
-                  <th>主力净额</th>
-                  <th>涨停统计</th>
-                  <th>涨停原因</th>
-                  <th>涨停解读</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="stock in sector.stocks" :key="`${sector.id}-${stock.code}`">
-                  <td class="stock-name">
-                    <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 3px; cursor: pointer;">
-                      <span class="stock-name">{{ stock.name }}</span>
-                      <span>{{ stock.code }}</span>
-                    </a>
-                  </td>
-                  <td>{{ stock.price }}</td>
-                  <td class="rise">{{ stock.seal }}</td>
-                  <td><span class="time-badge">{{ stock.firstSealTime }}</span></td>
-                  <td>{{ stock.popularity }}</td>
-                  <td :class="valClass(stock.mainNet)">{{ stock.mainNet }}</td>
-                  <td><span class="limit-badge">{{ stock.limitStat }}</span></td>
-                  <td>{{ stock.reason }}</td>
-                  <td>{{ stock.comment }}</td>
-                </tr>
-              </tbody>
-            </table>
-            </div>
-          </div>
-        </article>
-      </div>
-      <div v-else class="empty-band">当前日期暂无封板资金数据</div>
     </section>
 
-    <section class="content-panel rotation-panel">
-      <div class="panel-header rotation-head">
+    <!-- 核心双视图工作区 -->
+    <section ref="hotPanelRef" class="content-panel hot-panel">
+      <div class="panel-header seal-panel-header">
         <div class="panel-heading">
-          <span class="panel-title">10日题材资金轮动</span>
-          <span class="panel-hint">单击高亮板块 · 双击查看个股 · 红入绿出（亿元）</span>
+          <h2 class="seal-panel-title">热点题材与全市场封单明细</h2>
+          <span class="panel-hint">
+            默认折叠，点击题材展开封单明细 · 含封成比、炸板与连板 · 点行看详情
+          </span>
         </div>
-      </div>
 
-      <div v-if="rotationDays.length" class="rotation-list">
-        <div v-for="day in rotationDays" :key="day.date" class="day-row">
-          <div class="day-meta">
-            <el-icon><Calendar /></el-icon>
-            <strong>{{ day.date }}</strong>
-            <span>{{ day.weekday }}</span>
-            <em v-if="day.latest">最新</em>
-          </div>
-
-          <div class="rotation-tags">
+        <div class="view-actions">
+          <div class="seg-group" role="tablist" aria-label="视图切换">
             <button
-              v-for="tag in day.tags"
-              :key="`${day.date}-${tag.name}`"
-              class="rotation-tag"
-              :class="[
-                tag.netYi >= 0 ? 'inflow' : 'outflow',
-                { active: selectedTheme === tag.name }
-              ]"
-              @click="selectTheme(tag.name)"
+              type="button"
+              class="seg-btn"
+              :class="{ active: viewMode === 'accordion' }"
+              @click="viewMode = 'accordion'"
             >
-              <span class="tag-name">{{ tag.name }}</span>
-              <span class="tag-money">
-                {{ tag.netYi >= 0 ? '流入' : '流出' }}{{ Math.abs(tag.netYi).toFixed(2) }}亿 · {{ tag.count }}只
-              </span>
+              题材聚合视图
+            </button>
+            <button
+              type="button"
+              class="seg-btn"
+              :class="{ active: viewMode === 'flat' }"
+              @click="viewMode = 'flat'"
+            >
+              全市场封单详表（去重）
             </button>
           </div>
-
-          <div class="day-total">共{{ day.total }}个</div>
+          <button
+            v-if="viewMode === 'accordion' && displayGroups.length"
+            type="button"
+            class="ctrl-btn"
+            @click="toggleExpandAll"
+          >
+            {{ expandAll ? '收起全部' : '展开全部' }}
+          </button>
         </div>
       </div>
-      <div v-else class="empty-band">暂无轮动数据</div>
+
+      <!-- 快捷风控过滤与搜索工具条 -->
+      <div class="filter-toolbar">
+        <div class="filter-pills">
+          <button
+            v-for="pill in quickFilterOptions"
+            :key="pill.key"
+            type="button"
+            class="pill-btn"
+            :class="{ active: quickFilter === pill.key }"
+            @click="quickFilter = pill.key"
+          >
+            {{ pill.label }}
+          </button>
+        </div>
+
+        <div class="search-controls">
+          <input
+            v-model="searchQuery"
+            type="text"
+            class="ctrl-input"
+            placeholder="搜索代码 / 名称 / 题材 / 原因"
+          />
+          <select v-model="sortBy" class="ctrl-select" aria-label="排序方式">
+            <option value="sealAmount_desc">按封板资金 ↓</option>
+            <option value="sealRatio_desc">按封成比 ↓</option>
+            <option value="boardCount_desc">按连板高度 ↓</option>
+            <option value="firstTime_asc">按首封时间 ↑</option>
+            <option value="mainNetInflow_desc">按主力净额 ↓</option>
+            <option value="openTimes_desc">按炸板次数 ↓</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 视图 A：题材聚合手风琴 -->
+      <div v-if="viewMode === 'accordion'" class="sector-list-wrap">
+        <div v-if="displayGroups.length" class="sector-list">
+          <article
+            v-for="group in displayGroups"
+            :key="group.id"
+            class="seal-sector-card"
+            :class="{
+              expanded: isGroupExpanded(group),
+              highlighted: selectedTheme && group.name === selectedTheme,
+            }"
+          >
+            <div class="sector-head" @click="toggleSector(group.id)">
+              <div class="sector-head-left">
+                <span class="rank-badge num" :class="{ top3: group.rankIndex < 3 }">
+                  {{ group.rankIndex + 1 }}
+                </span>
+                <span class="sector-name">{{ group.name }}</span>
+                <span class="sector-count num">{{ group.filteredStocks.length }} 只封板</span>
+              </div>
+
+              <div class="sector-metrics">
+                <div class="sector-metric">
+                  <span class="lbl">板块净流</span>
+                  <span
+                    class="val num"
+                    :class="group.netVal > 0 ? 'rise' : group.netVal < 0 ? 'fall' : ''"
+                  >
+                    {{ group.netDisplay }}
+                  </span>
+                </div>
+                <div class="sector-metric">
+                  <span class="lbl">组内封单</span>
+                  <span class="val num">{{ formatSealMoneyYuan(group.groupSealSum) }}</span>
+                </div>
+                <div class="sector-metric">
+                  <span class="lbl">均封成比</span>
+                  <span class="val num">
+                    {{ group.avgRatio === null ? '--' : `${group.avgRatio.toFixed(1)}%` }}
+                  </span>
+                </div>
+                <div class="sector-metric">
+                  <span class="lbl">板块涨幅</span>
+                  <span
+                    class="val num"
+                    :class="group.avgChange != null ? (group.avgChange >= 0 ? 'rise' : 'fall') : ''"
+                  >
+                    {{
+                      group.avgChange == null
+                        ? '--'
+                        : `${group.avgChange > 0 ? '+' : ''}${group.avgChange.toFixed(2)}%`
+                    }}
+                  </span>
+                </div>
+                <span class="chev">▶</span>
+              </div>
+            </div>
+
+            <SealStockTable
+              v-if="isGroupExpanded(group)"
+              :stocks="group.filteredStocks"
+              :pop-map="popMap"
+              :sort-by="sortBy"
+              :show-themes="false"
+              :row-key-prefix="group.id"
+              @open-stock="handleOpenStock"
+              @change-sort="(val) => (sortBy = val)"
+            />
+          </article>
+        </div>
+
+        <div v-else class="empty-band">
+          <p>
+            {{
+              rawGroups.length
+                ? `${resolvedTradeDate || selectedDate} 当前筛选条件或联动题材暂无匹配的独立封板分组。`
+                : '当前日期暂无封板资金数据'
+            }}
+          </p>
+          <div v-if="rawGroups.length && hasActiveFilters" class="empty-actions">
+            <button
+              v-if="selectedThemeDate && selectedThemeDate !== (resolvedTradeDate || selectedDate)"
+              type="button"
+              class="ctrl-btn primary"
+              @click="selectedDate = selectedThemeDate"
+            >
+              切换至 {{ selectedThemeDate }} 查看当日封板
+            </button>
+            <button type="button" class="ctrl-btn" @click="viewMode = 'flat'">
+              切到全市场封单详表
+            </button>
+            <button type="button" class="ctrl-btn" @click="resetFilters">
+              清除筛选条件
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 视图 B：全市场去重封单排行详表 -->
+      <div v-else>
+        <SealStockTable
+          :stocks="flatFilteredStocks"
+          :pop-map="popMap"
+          :sort-by="sortBy"
+          :show-themes="true"
+          max-height="540px"
+          row-key-prefix="flat"
+          @open-stock="handleOpenStock"
+          @change-sort="(val) => (sortBy = val)"
+        >
+          <template #empty>
+            <p style="margin: 0 0 10px;">
+              {{ resolvedTradeDate || selectedDate }} 当前筛选条件下暂无匹配的封板标的
+            </p>
+            <div v-if="hasActiveFilters" class="empty-actions">
+              <button
+                v-if="selectedThemeDate && selectedThemeDate !== (resolvedTradeDate || selectedDate)"
+                type="button"
+                class="ctrl-btn primary"
+                @click="selectedDate = selectedThemeDate"
+              >
+                切换至 {{ selectedThemeDate }} 查看当日封板
+              </button>
+              <button type="button" class="ctrl-btn" @click="resetFilters">
+                清除筛选条件
+              </button>
+            </div>
+          </template>
+        </SealStockTable>
+      </div>
+
+      <footer class="seal-summary-footer num">
+        <span v-if="viewMode === 'accordion'">
+          当前视图：题材聚合手风琴（展示 {{ displayGroups.length }} 个题材 · 含跨题材归属共 {{ accordionTotalStockRows }} 条记录）
+        </span>
+        <span v-else>
+          当前视图：全市场去重详表 · 命中 {{ flatFilteredStocks.length }} 只 · 封单合计 {{ formatSealMoneyYuan(flatSealSum) }} · 主力净额合计 {{ formatSealMoneyYuan(flatNetSum, true) }}
+        </span>
+        <span class="footer-tip">
+          单击任意行打开「个股详情」抽屉（支持 ↑ / ↓ 连续切换）
+        </span>
+      </footer>
+    </section>
+
+    <!-- 10日题材资金轮动 · 双向联动横向矩阵 -->
+    <section class="content-panel rotation-panel">
+      <div class="panel-header seal-panel-header">
+        <div class="panel-heading">
+          <h2 class="seal-panel-title">10日题材资金轮动 · 双向联动</h2>
+          <span class="panel-hint">
+            单击题材格联动筛选并定位上方封板；点击龙头股名或双击题材格查看「个股详情」
+          </span>
+        </div>
+
+        <label class="meta-filter-label">
+          <input v-model="hideMetaBoards" type="checkbox" />
+          过滤昨日连板/打板复盘指数标签
+        </label>
+      </div>
+
+      <div v-if="visibleRotationDays.length" class="rotation-scroll">
+        <div class="seal-rotation-grid">
+          <div
+            v-for="(day, dIdx) in visibleRotationDays"
+            :key="day.tradeDate"
+            class="rot-day-col"
+            :class="{ 'current-day': dIdx === 0 }"
+          >
+            <div class="rot-day-head">
+              <span class="day-title num">
+                <el-icon><Calendar /></el-icon>
+                {{ day.tradeDate }}
+              </span>
+              <span class="day-badge num">{{ dIdx === 0 ? '最新' : `T-${dIdx}` }}</span>
+            </div>
+
+            <div class="rot-items">
+              <div
+                v-for="item in day.items"
+                :key="`${day.tradeDate}-${item.sectorName}`"
+                class="seal-rot-item"
+                :class="{
+                  active: selectedTheme === item.sectorName,
+                  dimmed: selectedTheme && selectedTheme !== item.sectorName,
+                }"
+                @click="selectThemeAndFocus(item.sectorName, day.tradeDate)"
+                @dblclick="openRotationLeader(item, day.items)"
+              >
+                <div class="rot-item-top">
+                  <span class="rot-theme" :title="item.sectorName">{{ item.sectorName }}</span>
+                  <span
+                    class="rot-flow num"
+                    :class="item.netMoneyFlow >= 0 ? 'rise' : 'fall'"
+                  >
+                    {{ formatSealMoneyYuan(item.netMoneyFlow, true) }}
+                  </span>
+                </div>
+                <div class="rot-item-sub num">
+                  <span style="white-space: nowrap;">
+                    {{ item.limitUpCount }}涨停 · {{ item.avgChange >= 0 ? '+' : '' }}{{ Number(item.avgChange || 0).toFixed(2) }}%
+                  </span>
+                  <a
+                    v-if="item.leaderStock"
+                    href="javascript:void(0)"
+                    class="rot-leader"
+                    :title="`查看 ${item.leaderStock} 详情`"
+                    @click.stop.prevent="openRotationLeader(item, day.items)"
+                  >
+                    {{ item.leaderStock }}
+                  </a>
+                </div>
+              </div>
+              <div v-if="!day.items.length" class="rot-empty">无数据</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else class="empty-band">暂无10日轮动数据</div>
     </section>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch, inject } from 'vue'
-import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { computed, inject, ref, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Calendar, Refresh } from '@element-plus/icons-vue'
+import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { getLimitBoardData } from '@/api/limitBoard'
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
 import { getAllPopularityRank } from '@/api/popularity'
-import {
-  Calendar,
-  Refresh,
-} from '@element-plus/icons-vue'
-
 import { getLatestDate } from '@/utils/dateDefaults'
+import SealStockTable from '@/components/capital/SealStockTable.vue'
+import {
+  isMetaRotationBoard,
+  calcSealRatio,
+  formatSealMoneyYuan,
+  formatYiValue,
+  deduplicateLimitStocks,
+  matchesQuickFilter,
+  matchesStockSearch,
+  matchesLinkedTheme,
+  sortSealStocks,
+} from '@/utils/sealFundUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
+const hotPanelRef = ref(null)
 const selectedDate = ref(getLatestDate())
-const expandedSector = ref('pc')
-const selectedTheme = ref('')
-
+const resolvedTradeDate = ref('')
 const summaryLoading = ref(false)
-const sectorCount = ref(0)
+
+const limitBoardStats = ref({})
+const rawSectorsList = ref([])
+const rawGroups = ref([])
+const popMap = ref({})
+const rotationDays = ref([])
+
 const limitUpCount = ref(0)
 const sealTotal = ref(0)
 const mainNetTotal = ref(null)
 
-function formatMainNetTotalYi(yi) {
-  if (yi == null || yi === '' || !Number.isFinite(Number(yi))) return '--'
-  const num = Number(yi)
-  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
-  return `${sign}${Math.abs(num).toFixed(2)}亿`
-}
+// 交互状态
+const viewMode = ref('accordion')
+const quickFilter = ref('all')
+const searchQuery = ref('')
+const sortBy = ref('sealAmount_desc')
+const selectedTheme = ref('')
+const selectedThemeDate = ref('')
+const hideMetaBoards = ref(true)
+const expandAll = ref(false)
+const expandedIds = ref(new Set())
 
-const summaryCards = computed(() => [
-  { label: '板块数', value: summaryLoading.value ? '--' : String(sectorCount.value), decor: 'bg-purple' },
-  { label: '涨停股数', value: summaryLoading.value ? '--' : String(limitUpCount.value), decor: 'bg-coral' },
-  { label: '封板资金总额', value: summaryLoading.value ? '--' : `${sealTotal.value.toFixed(2)}亿`, decor: 'bg-pink' },
-  { label: '涨停股主力净额', value: summaryLoading.value ? '--' : formatMainNetTotalYi(mainNetTotal.value), decor: 'bg-blue' },
-])
+const quickFilterOptions = [
+  { key: 'all', label: '全部' },
+  { key: 'early_solid', label: '秒封(≤09:35无炸)' },
+  { key: 'clean', label: '零炸稳封' },
+  { key: 'bombed', label: '炸板回封' },
+  { key: 'multi', label: '2板及以上' },
+  { key: 'high_ratio', label: '高封成比≥30%' },
+]
 
-const hotSectors = ref([])
+let activeLoadSeq = 0
+let activeRotSeq = 0
 
-function valClass(str) {
-  if (!str || str === '--') return ''
-  if (str.startsWith('+')) return 'rise'
-  if (str.startsWith('-')) return 'fall'
-  return ''
-}
-
-function formatSealAmount(yuan) {
-  if (!yuan) return '--'
-  const yi = yuan / 1e8
-  if (yi >= 0.01) return `${yi.toFixed(2)}亿`
-  const wan = yuan / 1e4
-  return `${wan.toFixed(0)}万`
-}
-
-function formatMainNet(yuan) {
-  if (yuan == null || yuan === '' || !Number.isFinite(Number(yuan))) return '--'
-  const num = Number(yuan)
-  const sign = num > 0 ? '+' : num < 0 ? '-' : ''
-  const abs = Math.abs(num)
-  if (abs >= 1e8) {
-    return `${sign}${(abs / 1e8).toFixed(2)}亿`
+const sectorMetaMap = computed(() => {
+  const map = {}
+  for (const s of rawSectorsList.value) {
+    if (s?.sectorName) map[s.sectorName] = s
   }
-  if (abs >= 1e4) {
-    return `${sign}${(abs / 1e4).toFixed(0)}万`
-  }
-  return `${sign}${abs.toFixed(0)}元`
+  return map
+})
+
+const dedupStocks = computed(() => deduplicateLimitStocks(rawGroups.value))
+
+const totalMarketLimitCount = computed(() => {
+  return limitUpCount.value || limitBoardStats.value?.limit_up_count || 0
+})
+
+const bombRateDisplay = computed(() => {
+  const val = limitBoardStats.value?.bomb_rate
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return null
+  return Number(val)
+})
+
+const bombStatus = computed(() => {
+  const r = bombRateDisplay.value
+  if (r === null) return { label: '--', cls: 'warn' }
+  if (r < 20) return { label: '承接稳健', cls: 'fall' }
+  if (r <= 35) return { label: '分歧适中', cls: 'warn' }
+  return { label: '高位分歧', cls: 'rise' }
+})
+
+const topHotSector = computed(() => {
+  const filtered = rawSectorsList.value.filter(s => !isMetaRotationBoard(s?.sectorName))
+  if (!filtered.length) return null
+  return [...filtered].sort((a, b) => Number(b.netMoneyFlow || 0) - Number(a.netMoneyFlow || 0))[0]
+})
+
+const hasActiveFilters = computed(() => {
+  return quickFilter.value !== 'all' || Boolean(searchQuery.value.trim()) || Boolean(selectedTheme.value)
+})
+
+const displayGroups = computed(() => {
+  const result = []
+  rawGroups.value.forEach((group, idx) => {
+    const filtered = sortSealStocks(
+      (group.stocks || []).filter(
+        s =>
+          matchesQuickFilter(s, quickFilter.value) &&
+          matchesStockSearch(s, searchQuery.value, group.name) &&
+          matchesLinkedTheme(s, group.name, selectedTheme.value)
+      ),
+      sortBy.value
+    )
+
+    if (!filtered.length && hasActiveFilters.value) {
+      return
+    }
+
+    const meta = sectorMetaMap.value[group.name]
+    const groupSealSum = filtered.reduce((acc, s) => acc + Number(s.sealAmount || 0), 0)
+    const ratios = filtered.map(calcSealRatio).filter(v => v !== null)
+    const avgRatio = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : null
+    const netVal = meta ? Number(meta.netMoneyFlow || 0) : Number(group.netMoneyFlow || 0)
+    const netDisplay = meta
+      ? formatSealMoneyYuan(meta.netMoneyFlow, true)
+      : group.netMoneyFlow
+        ? formatYiValue(group.netMoneyFlow)
+        : '--'
+
+    result.push({
+      ...group,
+      rankIndex: idx,
+      filteredStocks: filtered,
+      groupSealSum,
+      avgRatio,
+      netVal,
+      netDisplay,
+      avgChange: meta?.avgChange ?? null,
+    })
+  })
+  return result
+})
+
+const accordionTotalStockRows = computed(() =>
+  displayGroups.value.reduce((sum, g) => sum + g.filteredStocks.length, 0)
+)
+
+const flatFilteredStocks = computed(() => {
+  const filtered = dedupStocks.value.filter(
+    s =>
+      matchesQuickFilter(s, quickFilter.value) &&
+      matchesStockSearch(s, searchQuery.value) &&
+      matchesLinkedTheme(s, (s.themes || []).join(' '), selectedTheme.value)
+  )
+  return sortSealStocks(filtered, sortBy.value)
+})
+
+const flatSealSum = computed(() =>
+  flatFilteredStocks.value.reduce((acc, s) => acc + Number(s.sealAmount || 0), 0)
+)
+
+const flatNetSum = computed(() =>
+  flatFilteredStocks.value.reduce(
+    (acc, s) => acc + (Number.isFinite(Number(s.mainNetInflow)) ? Number(s.mainNetInflow) : 0),
+    0
+  )
+)
+
+const visibleRotationDays = computed(() => {
+  return rotationDays.value.map(day => {
+    let list = day.sectors || []
+    if (hideMetaBoards.value) {
+      list = list.filter(s => !isMetaRotationBoard(s?.sectorName))
+    }
+    const sorted = [...list]
+      .sort((a, b) => Number(b.netMoneyFlow || 0) - Number(a.netMoneyFlow || 0))
+      .slice(0, 8)
+    return {
+      tradeDate: day.tradeDate,
+      items: sorted,
+    }
+  })
+})
+
+function isGroupExpanded(group) {
+  if (expandAll.value) return true
+  if (selectedTheme.value && group.name === selectedTheme.value) return true
+  return expandedIds.value.has(group.id)
 }
 
-async function loadAllData(date, force = false, silent = false) {
+function toggleSector(id) {
+  expandAll.value = false
+  const next = new Set(expandedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedIds.value = next
+}
+
+function toggleExpandAll() {
+  expandAll.value = !expandAll.value
+}
+
+function resetFilters() {
+  quickFilter.value = 'all'
+  searchQuery.value = ''
+  selectedTheme.value = ''
+  selectedThemeDate.value = ''
+}
+
+function selectThemeAndFocus(themeName, sourceDate = '') {
+  if (selectedTheme.value === themeName) {
+    selectedTheme.value = ''
+    selectedThemeDate.value = ''
+  } else {
+    selectedTheme.value = themeName
+    selectedThemeDate.value = sourceDate || ''
+    hotPanelRef.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
+}
+
+function handleOpenStock(stock, contextList = []) {
+  if (!stock?.code) {
+    ElMessage.info('暂无该标的股票代码')
+    return
+  }
+  openStockDiagnosis?.(
+    stock.code,
+    stock.name || '',
+    (contextList || []).map(item => ({ code: item.code, name: item.name }))
+  )
+}
+
+function openMaxBoardStock() {
+  const targetName = limitBoardStats.value?.max_board_stock
+  if (!targetName) return
+  const fromDedup = dedupStocks.value.find(s => s.name === targetName)
+  if (fromDedup) {
+    handleOpenStock(fromDedup, dedupStocks.value)
+    return
+  }
+  const fromSectors = rawSectorsList.value.find(s => s.leaderStock === targetName && s.leaderCode)
+  if (fromSectors) {
+    handleOpenStock({ code: fromSectors.leaderCode, name: targetName }, dedupStocks.value)
+    return
+  }
+  ElMessage.info(`暂未检索到 ${targetName} 的股票代码`)
+}
+
+function openRotationLeader(item, dayItems = []) {
+  const name = item?.leaderStock
+  if (!name) return
+  let code = item.leaderCode
+  if (!code) {
+    const found = dedupStocks.value.find(s => s.name === name)
+    code = found?.code || ''
+  }
+  if (!code) {
+    ElMessage.info(`暂无龙头股「${name}」代码，请先切至对应日期或搜索查看`)
+    return
+  }
+  const ctx = dayItems
+    .filter(d => d.leaderCode && d.leaderStock)
+    .map(d => ({ code: d.leaderCode, name: d.leaderStock }))
+  openStockDiagnosis?.(code, name, ctx.length ? ctx : [{ code, name }])
+}
+
+async function loadRotationData(forceRefresh = false) {
+  if (!forceRefresh && rotationDays.value.length > 0) {
+    return
+  }
+  const rotSeq = ++activeRotSeq
+  try {
+    const datesRes = await getSectorDates()
+    if (rotSeq !== activeRotSeq) return
+    const rawDates = datesRes?.data?.dates || datesRes?.data
+    const dates = Array.isArray(rawDates) ? rawDates.slice(0, 10) : []
+    if (!dates.length) {
+      rotationDays.value = []
+      return
+    }
+
+    const results = await Promise.allSettled(
+      dates.map(d => getHotSectors({ trade_date: d, limit: 600 }))
+    )
+    if (rotSeq !== activeRotSeq) return
+
+    rotationDays.value = dates.map((dateStr, i) => {
+      const res = results[i]
+      const sectors =
+        res.status === 'fulfilled' && Array.isArray(res.value?.data)
+          ? res.value.data.filter(s => (s.limitUpCount ?? 0) > 0)
+          : []
+      return {
+        tradeDate: dateStr,
+        sectors,
+      }
+    })
+  } catch {
+    // 轮动失败不影响主区展示
+  }
+}
+
+async function loadAllData(date = null, force = false, silent = false) {
+  const seq = ++activeLoadSeq
   if (!silent) summaryLoading.value = true
   const tradeDate = date || selectedDate.value
+
   try {
     const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
       getLimitBoardData({ trade_date: tradeDate, force_refresh: force }),
       getHotSectors({ trade_date: tradeDate, limit: 600, refresh: force }),
-      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 5, stock_limit: 100, refresh: force }),
+      getNewsLimitStocks({ trade_date: tradeDate, group_limit: 500, stock_limit: 100, refresh: force }),
       getAllPopularityRank(),
     ])
 
-    // ── 概览卡片 ──
+    if (seq !== activeLoadSeq) return
+
     if (limitRes?.data) {
-      sealTotal.value = limitRes.data.seal_amount ?? 0
+      limitBoardStats.value = limitRes.data
+      sealTotal.value = Number(limitRes.data.seal_amount ?? 0)
+    } else {
+      limitBoardStats.value = {}
+      sealTotal.value = 0
     }
 
-    // 从 limitStocksRes 准确统计包含涨停股的板块数与涨停股去重主力净额
+    rawSectorsList.value = Array.isArray(sectorsRes?.data) ? sectorsRes.data : []
+
     if (limitStocksRes) {
+      resolvedTradeDate.value = limitStocksRes.tradeDate || tradeDate
       limitUpCount.value = limitStocksRes.totalCount || 0
-      sectorCount.value = (sectorsRes?.data?.length) || (limitStocksRes.sectorCount || 0)
       mainNetTotal.value = limitStocksRes.mainNetTotal ?? null
+      const groups = Array.isArray(limitStocksRes.groups) ? limitStocksRes.groups : []
+      rawGroups.value = groups
+
+      // 默认全部折叠，仅保留当前日期下用户已展开的分组
+      const validIds = new Set(groups.map(g => g.id))
+      expandedIds.value = new Set([...expandedIds.value].filter(id => validIds.has(id)))
     } else {
-      sectorCount.value = 0
+      resolvedTradeDate.value = tradeDate
+      limitUpCount.value = 0
       mainNetTotal.value = null
+      rawGroups.value = []
     }
 
-    // 仅保留板块查找表（用于展示板块其它信息如换手率等，若有需要）
-    const sectorMap = {}
-    if (sectorsRes?.data && Array.isArray(sectorsRes.data)) {
-      const sectors = sectorsRes.data
-      for (const s of sectors) {
-        sectorMap[s.sectorName] = s
-      }
-    }
-
-    // 人气查找表 (按 code)
-    const popMap = {}
-    if (popularityRes?.data?.eastmoney) {
+    const nextPop = {}
+    if (Array.isArray(popularityRes?.data?.eastmoney)) {
       for (const item of popularityRes.data.eastmoney) {
-        popMap[item.code] = item
+        const code = String(item.code || '').trim().padStart(6, '0')
+        if (code) nextPop[code] = item
       }
     }
+    popMap.value = nextPop
 
-    // ── 热点题材 · 封板资金 ──
-    if (limitStocksRes?.groups) {
-      hotSectors.value = limitStocksRes.groups.map(group => {
-        const stocks = (group.stocks || [])
-        return {
-          id: group.id,
-          name: group.name,
-          limitCount: stocks.length,
-          reason: stocks[0]?.reason || '',
-          sealAmount: (stocks.reduce((sum, s) => sum + (s.sealAmount || 0), 0) / 1e8).toFixed(2),
-          mainNet: (group.netMoneyFlow || 0).toFixed(2),
-          volume: (group.turnover || 0).toFixed(2),
-          stocks: stocks.map(s => ({
-            name: s.name,
-            code: s.code,
-            price: s.latestPrice,
-            seal: formatSealAmount(s.sealAmount),
-            firstSealTime: s.firstTime,
-            popularity: popMap[s.code]?.rank ?? '--',
-            mainNet: formatMainNet(s.mainNetInflow),
-            limitStat: s.limitStat,
-            reason: s.reason,
-            comment: s.logic,
-          })),
-        }
-      })
-    } else {
-      hotSectors.value = []
-    }
-
-    // 10日轮动（不阻塞主数据渲染）
-    loadRotationData()
+    loadRotationData(force)
   } catch {
-    if (!silent) ElMessage.warning('获取数据失败')
+    if (seq === activeLoadSeq && !silent) {
+      ElMessage.warning('获取封板资金数据失败')
+    }
   } finally {
-    if (!silent) summaryLoading.value = false
+    if (seq === activeLoadSeq && !silent) {
+      summaryLoading.value = false
+    }
   }
 }
 
-async function loadRotationData() {
-  try {
-    const datesRes = await getSectorDates()
-    const dates = Array.isArray(datesRes?.data) ? datesRes.data : []
-    if (!dates.length) { rotationDays.value = []; return }
-
-    const targetDates = dates.slice(0, 10)
-
-    const results = await Promise.allSettled(
-      targetDates.map(d => getHotSectors({ trade_date: d, limit: 600 }))
-    )
-
-    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
-    rotationDays.value = targetDates.map((dateStr, i) => {
-      const res = results[i]
-      const sectors = (res.status === 'fulfilled' && res.value?.data && Array.isArray(res.value.data))
-        ? res.value.data.filter(s => (s.limitUpCount ?? 0) > 0)
-        : []
-
-      sectors.sort((a, b) => Math.abs(b.netMoneyFlow || 0) - Math.abs(a.netMoneyFlow || 0))
-
-      const d = new Date(dateStr + 'T00:00:00')
-
-      return {
-        date: `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`,
-        weekday: weekdays[d.getDay()],
-        latest: i === 0,
-        total: sectors.length,
-        tags: sectors.slice(0, 8).map(s => ({
-          name: s.sectorName,
-          netYi: Number(s.netMoneyFlow || 0) / 1e8,
-          count: s.limitUpCount || 0,
-        })),
-      }
-    })
-  } catch {
-    // 静默失败
-  }
-}
-
-watch(selectedDate, (newDate) => {
-  if (newDate) loadAllData(newDate)
-})
-
-onMounted(() => {
-  loadAllData()
-})
-
-const rotationDays = ref([])
-
-function toggleSector(id) {
-  expandedSector.value = expandedSector.value === id ? '' : id
-}
-
-function selectTheme(name) {
-  selectedTheme.value = selectedTheme.value === name ? '' : name
-}
-
-async function refreshMockData() {
+async function refreshAllData() {
   await loadAllData(null, true, false)
   ElMessage.success('已从本地数据库刷新数据')
 }
 
-// 接入全局自动刷新调度器 (受顶栏心跳纳管，切走自动注销)
+watch(selectedDate, (newDate) => {
+  if (newDate) loadAllData(newDate, false, false)
+})
+
+onMounted(() => {
+  loadAllData(selectedDate.value, false, false)
+})
+
 useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, silent))
 </script>
 
 <style scoped lang="scss">
 .seal-fund-page {
+  --seal-rise: #dc2626;
+  --seal-rise-bg: rgba(220, 38, 38, 0.09);
+  --seal-rise-border: rgba(220, 38, 38, 0.24);
+  --seal-fall: #059669;
+  --seal-fall-bg: rgba(5, 150, 105, 0.09);
+  --seal-fall-border: rgba(5, 150, 105, 0.24);
+  --seal-warn: #d97706;
+  --seal-warn-bg: rgba(217, 119, 6, 0.1);
+  --seal-warn-border: rgba(217, 119, 6, 0.28);
+  --seal-accent: #2563eb;
+  --seal-accent-bg: rgba(37, 99, 235, 0.1);
+  --seal-accent-border: rgba(37, 99, 235, 0.28);
+  --seal-track-bg: #e2e8f0;
+
   min-height: 100%;
-  padding: 24px;
+  height: auto;
+  padding: 12px 16px 28px;
   background: var(--page-bg-color);
-  color: var(--text-color-primary);
+  color: var(--dash-text-label);
+  font-family: var(--font-family-sans);
+  display: block;
+
+  > * + * {
+    margin-top: 12px;
+  }
 }
 
-/* ====== 页面头部 / 汇总 / 内容 — 最大单位蓝色外框 ====== */
+:global(html.dark[data-theme='tech']) .seal-fund-page {
+  --seal-rise: #f87171;
+  --seal-rise-bg: rgba(248, 113, 113, 0.14);
+  --seal-rise-border: rgba(248, 113, 113, 0.28);
+  --seal-fall: #34d399;
+  --seal-fall-bg: rgba(52, 211, 153, 0.14);
+  --seal-fall-border: rgba(52, 211, 153, 0.28);
+  --seal-warn: #fbbf24;
+  --seal-warn-bg: rgba(251, 191, 36, 0.14);
+  --seal-warn-border: rgba(251, 191, 36, 0.3);
+  --seal-accent: #22d3ee;
+  --seal-accent-bg: rgba(34, 211, 238, 0.14);
+  --seal-accent-border: rgba(34, 211, 238, 0.3);
+  --seal-track-bg: rgba(148, 163, 184, 0.16);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.rise {
+  color: var(--seal-rise);
+}
+
+.fall {
+  color: var(--seal-fall);
+}
+
+/* ====== 外层卡片（1px 边界，兼容全局 dashboard-theme.scss） ====== */
 .page-header,
 .overview-panel,
 .content-panel {
-  border: 3px solid var(--dash-grid-border-accent);
   border-radius: 8px;
-  overflow: hidden;
   background: var(--card-bg-color);
-  box-shadow:
-    0 0 0 1px rgba(59, 113, 255, 0.12),
-    0 2px 14px rgba(59, 113, 255, 0.1);
-}
-
-.page-header {
-  margin-bottom: 20px;
+  border: var(--dash-panel-border-width, 1px) solid var(--dash-panel-border-color, var(--dash-grid-border));
+  box-shadow: var(--dash-panel-shadow);
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .page-header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
-  flex-wrap: wrap;
   gap: 12px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .page-title {
   margin: 0;
-  font-size: var(--dash-card-title);
+  font-size: 17px;
   font-weight: 700;
-  color: var(--text-color-primary);
-  letter-spacing: 0.5px;
+  color: var(--dash-text-label);
 }
 
-.page-subtitle {
-  font-size: var(--dash-content);
+.caliber-pill {
+  font-size: 11.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--dash-grid-border);
+  background: var(--dash-tab-bg);
   color: var(--dash-text-sub);
-  padding-left: 12px;
-  border-left: 2px solid var(--dash-grid-divider);
+}
+
+.linked-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--seal-accent-bg);
+  border: 1px solid var(--seal-accent-border);
+  color: var(--seal-accent);
+}
+
+.chip-clear {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-left: auto;
+  gap: 8px;
 }
 
 .ctrl-label {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dash-text-sub);
 }
 
 .seal-date-picker {
-  width: 168px;
-}
-
-.seal-date-picker :deep(.el-input__wrapper) {
-  background-color: var(--dash-box-bg);
-  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
-}
-
-.seal-date-picker :deep(.el-input__inner),
-.seal-date-picker :deep(input) {
-  color: var(--dash-text-label) !important;
-  font-size: var(--dash-content);
-  font-weight: 600;
-}
-
-.seal-date-picker :deep(.el-input__prefix),
-.seal-date-picker :deep(.el-input__suffix) {
-  color: var(--dash-link);
+  width: 138px;
 }
 
 .header-refresh {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   border: 1px solid var(--dash-grid-border);
-  background: var(--dash-box-bg);
-  color: var(--dash-link);
+  background: var(--dash-tab-bg);
+  color: var(--dash-text-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: transform 0.3s;
+  transition: all 0.15s;
+
+  &:hover:not(:disabled) {
+    border-color: var(--dash-grid-border-accent);
+    color: var(--dash-link);
+    background: var(--dash-tab-hover);
+  }
+
+  &.loading svg {
+    animation: seal-spin 0.9s linear infinite;
+  }
 }
 
-.header-refresh:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
+@keyframes seal-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.header-refresh.loading .el-icon {
-  animation: spin-refresh 0.8s linear infinite;
-}
-
-@keyframes spin-refresh {
-  to { transform: rotate(360deg); }
-}
-
-/* ====== 顶部汇总看板 ====== */
-.overview-panel {
-  margin-bottom: 20px;
-}
-
-.summary-grid {
+/* ====== 顶部 4+1 KPI ====== */
+.seal-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.summary-cell {
-  position: relative;
-  min-height: 120px;
-  padding: 18px 22px;
-  overflow: hidden;
-}
-
-.summary-cell:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 12px;
-  right: 0;
-  bottom: 12px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.card-decor {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 120px;
-  height: 32px;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 24px 100%);
-
-  &.bg-purple { background: linear-gradient(90deg, #a78bfa 0%, #806af5 100%); }
-  &.bg-coral { background: linear-gradient(90deg, #ffc286 0%, #fb837e 100%); }
-  &.bg-pink { background: linear-gradient(90deg, #ff86a2 0%, #ef6cc0 100%); }
-  &.bg-blue { background: linear-gradient(90deg, #9ec3fb 0%, #6396e6 100%); }
-}
-
-.summary-content {
+.seal-kpi-cell {
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  height: 100%;
-  position: relative;
-  z-index: 1;
+  gap: 5px;
+  border-right: 1px solid var(--dash-grid-divider);
+  min-width: 0;
+
+  &:last-child {
+    border-right: none;
+  }
 }
 
-.summary-label {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-  margin-bottom: 10px;
-}
-
-.summary-value {
-  color: var(--dash-number);
-  font-size: var(--dash-number-stat);
-  font-weight: 800;
-  line-height: 1;
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ====== 内容面板 ====== */
-.content-panel {
-  margin-bottom: 20px;
-}
-
-.panel-header {
+.kpi-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+}
+
+.kpi-label {
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+
+  &.rise {
+    color: var(--seal-rise);
+    background: var(--seal-rise-bg);
+    border-color: var(--seal-rise-border);
+  }
+
+  &.fall {
+    color: var(--seal-fall);
+    background: var(--seal-fall-bg);
+    border-color: var(--seal-fall-border);
+  }
+
+  &.warn {
+    color: var(--seal-warn);
+    background: var(--seal-warn-bg);
+    border-color: var(--seal-warn-border);
+  }
+
+  &.accent {
+    color: var(--seal-accent);
+    background: var(--seal-accent-bg);
+    border-color: var(--seal-accent-border);
+  }
+}
+
+.kpi-value {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--dash-number);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &.rise {
+    color: var(--seal-rise);
+  }
+
+  &.fall {
+    color: var(--seal-fall);
+  }
+
+  &.linkable {
+    cursor: pointer;
+
+    &:hover {
+      color: var(--dash-link);
+      text-decoration: underline;
+    }
+  }
+}
+
+.kpi-sub {
+  font-size: 11.5px;
+  color: var(--dash-text-code);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ladder-mini {
+  display: flex;
+  gap: 5px;
   flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--dash-text-sub);
+
+  span {
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--dash-tab-bg);
+    border: 1px solid var(--dash-grid-divider);
+  }
+}
+
+/* ====== 主内容头部 & 视图切换 ====== */
+.seal-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  padding: 12px 16px;
+  flex-wrap: wrap;
 }
 
 .panel-heading {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: baseline;
   gap: 10px;
-  min-width: 0;
+  flex-wrap: wrap;
 }
 
-.panel-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-  color: var(--text-color-primary);
+.seal-panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--dash-text-label);
 }
 
 .panel-hint {
-  font-size: var(--dash-content-sm);
+  font-size: 12px;
   color: var(--dash-text-sub);
-  padding-left: 10px;
-  border-left: 2px solid var(--dash-grid-border);
 }
 
-.empty-band {
+.view-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
-  min-height: 120px;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-/* ====== 热点题材列表（板块间渐变分割线） ====== */
-.theme-list {
+.seg-group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--dash-tab-bg);
+  border: 1px solid var(--dash-grid-border);
+  gap: 2px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--dash-text-sub);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s, color 0.15s;
+
+  &:hover {
+    background: var(--dash-tab-hover);
+    color: var(--dash-text-label);
+  }
+
+  &.active {
+    background: var(--card-bg-color);
+    color: var(--seal-accent);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+}
+
+.ctrl-btn {
+  border: 1px solid var(--dash-grid-border);
+  background: var(--card-bg-color);
+  color: var(--dash-text-label);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, background-color 0.15s;
+
+  &:hover {
+    border-color: var(--dash-grid-border-accent);
+    background: var(--dash-tab-hover);
+  }
+
+  &.primary {
+    border-color: var(--seal-accent-border);
+    background: var(--seal-accent-bg);
+    color: var(--seal-accent);
+    font-weight: 600;
+  }
+}
+
+/* ====== 筛选工具条 ====== */
+.filter-toolbar {
   display: flex;
-  flex-direction: column;
-  max-height: 600px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--capital-toolbar-bg, var(--dash-tab-bg));
+  border-bottom: 1px solid var(--dash-grid-divider);
+  flex-wrap: wrap;
+}
+
+.filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill-btn {
+  border: 1px solid var(--dash-grid-border);
+  background: var(--card-bg-color);
+  color: var(--dash-text-sub);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+
+  &:hover {
+    border-color: var(--dash-grid-border-accent);
+    color: var(--dash-text-label);
+  }
+
+  &.active {
+    background: var(--seal-accent-bg);
+    border-color: var(--seal-accent-border);
+    color: var(--seal-accent);
+    font-weight: 600;
+  }
+}
+
+.search-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ctrl-input,
+.ctrl-select {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--dash-grid-border);
+  border-radius: 6px;
+  background: var(--card-bg-color);
+  color: var(--dash-text-label);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+
+  &:focus {
+    border-color: var(--dash-control-focus-border);
+    box-shadow: var(--dash-control-focus-shadow);
+  }
+}
+
+.ctrl-input {
+  width: 190px;
+}
+
+/* ====== 手风琴卡片（内置滚动条承载全市场题材） ====== */
+.sector-list-wrap {
+  max-height: 520px;
   overflow-y: auto;
-  overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: var(--dash-grid-border) transparent;
+  scrollbar-color: var(--dash-grid-border-accent) transparent;
 
   &::-webkit-scrollbar {
     width: 6px;
   }
 
+  &::-webkit-scrollbar-thumb {
+    background: var(--dash-grid-border-accent);
+    border-radius: 3px;
+  }
+
   &::-webkit-scrollbar-track {
     background: transparent;
   }
+}
 
-  &::-webkit-scrollbar-thumb {
-    background: var(--dash-grid-border);
-    border-radius: 3px;
-    &:hover {
-      background: var(--dash-text-sub);
+.sector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.seal-sector-card {
+  border: 1px solid var(--dash-grid-border);
+  border-radius: 6px;
+  background: var(--card-bg-color);
+  overflow: hidden;
+  transition: border-color 0.15s, box-shadow 0.15s;
+
+  &.expanded {
+    border-color: var(--dash-grid-border-accent);
+  }
+
+  &.highlighted {
+    border-color: var(--seal-accent);
+    box-shadow: var(--dash-control-focus-shadow);
+  }
+}
+
+.sector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--dash-tab-bg);
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+
+  &:hover {
+    background: var(--dash-tab-hover);
+  }
+}
+
+.sector-head-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.rank-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--card-bg-color);
+  border: 1px solid var(--dash-grid-border);
+  color: var(--dash-text-sub);
+  flex-shrink: 0;
+
+  &.top3 {
+    background: var(--seal-rise-bg);
+    border-color: var(--seal-rise-border);
+    color: var(--seal-rise);
+  }
+}
+
+.sector-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--dash-text-label);
+}
+
+.sector-count {
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--card-bg-color);
+  border: 1px solid var(--dash-grid-border);
+  color: var(--dash-text-sub);
+}
+
+.sector-metrics {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.sector-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 12px;
+
+  .lbl {
+    color: var(--dash-text-code);
+  }
+
+  .val {
+    font-weight: 700;
+    color: var(--dash-number);
+
+    &.rise {
+      color: var(--seal-rise);
+    }
+
+    &.fall {
+      color: var(--seal-fall);
     }
   }
 }
 
-.panel-counter {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
-  background: var(--dash-box-bg);
-  padding: 2px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--dash-grid-border);
+.chev {
+  font-size: 11px;
+  color: var(--dash-text-code);
+  transition: transform 0.15s, color 0.15s;
 }
 
-.sector-block {
-  background: transparent;
-
-  &:not(:last-child) {
-    border-bottom: 3px solid transparent;
-    border-image: var(--dash-grid-h-line) 1;
-  }
+.seal-sector-card.expanded .chev {
+  transform: rotate(90deg);
+  color: var(--seal-accent);
 }
 
-.sector-block.expanded .sector-summary {
-  background: var(--dash-box-hover);
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-grid-h-line) 1;
-}
-
-.sector-summary {
-  display: grid;
-  grid-template-columns: minmax(280px, 1fr) auto 28px;
-  gap: 16px;
-  align-items: center;
-  min-height: 64px;
-  padding: 12px 20px 12px 24px;
-  cursor: pointer;
-  transition: background 0.15s ease;
-
-  &:hover {
-    background: var(--dash-box-hover);
-  }
-}
-
-.sector-name-line {
+.seal-summary-footer {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--dash-tab-bg);
+  border-top: 1px solid var(--dash-grid-divider);
+  font-size: 12px;
+  color: var(--dash-text-sub);
   flex-wrap: wrap;
-  gap: 10px;
 }
 
-.sector-name-line strong {
-  font-size: var(--dash-content);
-  font-weight: 700;
-  color: var(--dash-text-label);
-}
-
-.sector-name-line span {
-  height: 22px;
-  padding: 0 10px;
-  border-radius: 11px;
-  background: var(--dash-box-bg);
-  border: 1px solid var(--dash-grid-border);
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
-  line-height: 20px;
-}
-
-.sector-info p {
-  margin: 6px 0 0;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
-  line-height: 1.4;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.sector-metrics {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 112px);
-  gap: 8px;
-  padding-left: 16px;
-}
-
-.sector-metrics::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.sector-metrics div {
-  height: 48px;
-  border-radius: 8px;
-  background: var(--dash-box-bg);
-  border: 1px solid var(--dash-grid-border);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-
-.sector-metrics span {
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
-}
-
-.sector-metrics strong {
-  color: var(--dash-link);
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.fold-arrow {
-  width: 0;
-  height: 0;
-  border-left: 9px solid transparent;
-  border-right: 9px solid transparent;
-  border-top: 12px solid var(--dash-text-sub);
-  transition: transform 0.2s ease;
-  justify-self: end;
-}
-
-.fold-arrow.open {
-  transform: rotate(180deg);
-}
-
-.stock-detail {
-  padding: 12px 20px 16px 24px;
-  background: var(--dash-box-bg);
-  border-top: 3px solid transparent;
-  border-image: var(--dash-grid-h-line) 1;
-}
-
-.stock-detail-box {
-  border: 1px solid var(--dash-grid-border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--card-bg-color);
-}
-
-.stock-detail table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.stock-detail th {
-  height: 42px;
-  background: var(--dash-box-bg);
-  color: var(--dash-text-label);
-  font-size: var(--dash-content);
-  font-weight: 700;
-  text-align: left;
-  border-bottom: 2px solid var(--dash-grid-border-accent);
-}
-
-.stock-detail td {
-  height: 44px;
-  border-top: 1px solid var(--dash-grid-border);
-  color: var(--dash-text-label);
-  font-size: var(--dash-content);
-}
-
-.stock-detail th,
-.stock-detail td {
-  padding: 0 12px;
-}
-
-.stock-name {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.stock-name strong {
-  font-weight: 700;
-  font-size: var(--dash-content);
-  color: var(--dash-text-label);
-}
-
-.stock-name span {
-  font-size: var(--dash-content-sm);
+.footer-tip {
   color: var(--dash-text-code);
 }
 
-.time-badge {
+.empty-band {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--dash-text-sub);
+  font-size: 13px;
+
+  p {
+    margin: 0 0 10px;
+  }
+}
+
+.empty-actions {
+  display: inline-flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ====== 10日轮动横向矩阵 ====== */
+.meta-filter-label {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 6px;
-  background: var(--dash-box-bg);
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dash-text-sub);
+  cursor: pointer;
+}
+
+.rotation-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding: 12px 16px 14px;
+}
+
+.seal-rotation-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(162px, 1fr);
+  gap: 9px;
+  min-width: 920px;
+}
+
+.rot-day-col {
   border: 1px solid var(--dash-grid-border);
-  color: var(--dash-link);
-  font-size: var(--dash-content-sm);
-}
-
-.limit-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 4px;
-  background: #ff741d;
-  color: #fff;
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-}
-
-.rise {
-  color: #f01836;
-}
-
-/* ====== 10日轮动（日行之间渐变分割线） ====== */
-.rotation-list {
+  border-radius: 6px;
+  background: var(--dash-tab-bg);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-}
 
-.day-row {
-  display: grid;
-  grid-template-columns: 168px 1fr 72px;
-  align-items: start;
-  gap: 16px;
-  min-height: 0;
-  padding: 16px 20px;
-  background: transparent;
-
-  &:not(:last-child) {
-    border-bottom: 3px solid transparent;
-    border-image: var(--dash-grid-h-line) 1;
+  &.current-day {
+    border-color: var(--seal-accent-border);
   }
 }
 
-.day-meta {
-  position: relative;
+.rot-day-head {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--dash-grid-divider);
+  background: var(--card-bg-color);
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-right: 16px;
-  color: var(--dash-link);
-}
-
-.day-meta::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.day-meta .el-icon {
-  color: var(--dash-link);
-  font-size: 18px;
-}
-
-.day-meta strong {
-  font-size: var(--dash-content);
+  justify-content: space-between;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--dash-text-label);
 }
 
-.day-meta span {
-  font-size: var(--dash-content);
-  color: var(--dash-text-sub);
-}
-
-.day-meta em {
-  flex: 0 0 auto;
-  min-width: 48px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 4px;
-  background: #e00022;
-  color: #fff;
-  font-size: var(--dash-content-sm);
-  font-style: normal;
-  line-height: 24px;
-  text-align: center;
-}
-
-.rotation-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.rotation-tag {
+.day-title {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid var(--dash-grid-border);
-  border-radius: 8px;
-  background: var(--dash-box-bg);
+  gap: 5px;
   color: var(--dash-text-label);
+}
+
+.day-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dash-text-code);
+}
+
+.rot-items {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.seal-rot-item {
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: var(--card-bg-color);
   cursor: pointer;
-  transition: all 0.16s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: all 0.12s;
+
+  &:hover {
+    border-color: var(--dash-grid-border-accent);
+    background: var(--dash-row-hover);
+  }
+
+  &.active {
+    border-color: var(--seal-accent);
+    background: var(--seal-accent-bg);
+  }
+
+  &.dimmed {
+    opacity: 0.42;
+  }
 }
 
-.rotation-tag .tag-name {
-  font-weight: 700;
-  font-size: var(--dash-content);
-  white-space: normal;
-  word-break: keep-all;
+.rot-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.rotation-tag .tag-money {
-  font-size: var(--dash-content);
-  white-space: nowrap;
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.rotation-tag.inflow .tag-money {
-  color: #e52338;
-}
-
-.rotation-tag.outflow .tag-money {
-  color: #16875f;
-}
-
-.rotation-tag.active {
-  border-color: #ff741d;
-  background: rgba(255, 116, 29, 0.12);
-  box-shadow: 0 0 0 1px rgba(255, 116, 29, 0.15);
-}
-
-.rotation-tag.active .tag-name,
-.rotation-tag.active .tag-money {
-  color: #b95500;
-}
-
-.day-total {
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content);
-  text-align: right;
-  padding-top: 4px;
+.rot-theme {
+  font-size: 12px;
   font-weight: 600;
+  color: var(--dash-text-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-@media (max-width: 1400px) {
-  .summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.rot-flow {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rot-item-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dash-text-code);
+}
+
+.rot-leader {
+  color: var(--dash-link);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.rot-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dash-text-code);
+}
+
+/* ====== 响应式断点 ====== */
+@media (max-width: 1120px) {
+  .seal-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .summary-cell:nth-child(2)::after {
-    display: none;
+  .seal-kpi-cell:nth-child(3) {
+    border-right: none;
   }
 
-  .sector-summary {
-    grid-template-columns: 1fr 28px;
-  }
-
-  .sector-metrics {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(3, minmax(100px, 1fr));
-    padding-left: 0;
-  }
-
-  .sector-metrics::before {
-    display: none;
+  .seal-kpi-cell:nth-child(1),
+  .seal-kpi-cell:nth-child(2),
+  .seal-kpi-cell:nth-child(3) {
+    border-bottom: 1px solid var(--dash-grid-divider);
   }
 }
 
 @media (max-width: 900px) {
   .seal-fund-page {
-    padding: 12px;
+    padding: 10px 10px 24px;
   }
 
-  .summary-grid {
-    grid-template-columns: 1fr;
+  .seal-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .summary-cell::after {
-    display: none;
+  .seal-kpi-cell {
+    border-bottom: 1px solid var(--dash-grid-divider);
+
+    &:nth-child(even) {
+      border-right: none;
+    }
+
+    &:nth-child(3) {
+      border-right: 1px solid var(--dash-grid-divider);
+    }
   }
 
-  .sector-summary {
-    grid-template-columns: 1fr 24px;
-    padding: 12px 16px;
-  }
-
-  .theme-list,
-  .rotation-list {
-    padding: 0;
-  }
-
-  .day-row {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
-  .day-meta::after {
-    display: none;
-  }
-
-  .day-meta {
-    padding-right: 0;
-    padding-bottom: 10px;
-    border-bottom: 3px solid transparent;
-    border-image: var(--dash-grid-h-line) 1;
-  }
-
-  .day-total {
-    text-align: left;
-  }
-
-  .panel-heading {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .panel-hint {
-    padding-left: 0;
-    border-left: none;
+  .ctrl-input {
+    width: 180px;
   }
 }
 </style>
-

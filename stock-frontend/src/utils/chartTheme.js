@@ -90,24 +90,46 @@ export function hasChartContainerSize(el) {
 export function observeChartContainer(elRef, { onEnsure, onResize } = {}) {
   let disposed = false
   let observer = null
+  let rafId = 0
+  let lastWidth = 0
+  let lastHeight = 0
 
   const syncSize = () => {
+    rafId = 0
     if (disposed) return
     const el = elRef?.value
     if (!hasChartContainerSize(el)) return
+    const width = el.clientWidth
+    const height = el.clientHeight
     const handled = onEnsure?.()
-    if (!handled) {
+    if (handled) {
+      lastWidth = width
+      lastHeight = height
+      return
+    }
+    if (width !== lastWidth || height !== lastHeight) {
+      lastWidth = width
+      lastHeight = height
       onResize?.()
     }
   }
 
+  const scheduleSync = () => {
+    if (disposed || rafId) return
+    if (typeof requestAnimationFrame !== 'undefined') {
+      rafId = requestAnimationFrame(syncSize)
+    } else {
+      syncSize()
+    }
+  }
+
   if (typeof window !== 'undefined') {
-    window.addEventListener('resize', syncSize)
+    window.addEventListener('resize', scheduleSync)
   }
 
   const el = elRef?.value
   if (el && typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(syncSize)
+    observer = new ResizeObserver(scheduleSync)
     observer.observe(el)
   }
 
@@ -115,10 +137,14 @@ export function observeChartContainer(elRef, { onEnsure, onResize } = {}) {
 
   return () => {
     disposed = true
+    if (rafId && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(rafId)
+      rafId = 0
+    }
     observer?.disconnect()
     observer = null
     if (typeof window !== 'undefined') {
-      window.removeEventListener('resize', syncSize)
+      window.removeEventListener('resize', scheduleSync)
     }
   }
 }

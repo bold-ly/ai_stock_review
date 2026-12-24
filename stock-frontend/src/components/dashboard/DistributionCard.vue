@@ -729,11 +729,12 @@ html[data-theme="minimal"] .pulse-dot {
 
 /* ================= 图表区域 ================= */
 .chart-container {
-  flex: 1;
-  min-height: 230px;
+  flex: none;
+  height: 245px;
   width: 100%;
   margin-bottom: 12px;
-  overflow: visible;
+  overflow: hidden;
+  position: relative;
 }
 
 .distribution-chart {

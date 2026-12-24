@@ -1,8 +1,8 @@
 <template>
   <div class="top-header">
-    <div class="header-left">
+    <div v-if="isMobile" class="header-left">
       <!-- 移动端汉堡菜单按钮 -->
-      <div v-if="isMobile" class="hamburger" @click="$emit('toggle-drawer')">
+      <div class="hamburger" @click="$emit('toggle-drawer')">
         <el-icon :size="22"><Expand /></el-icon>
       </div>
     </div>
@@ -335,6 +335,7 @@ const handleCommand = async (command) => {
 
 /* 顶部指数条样式 */
 .top-indices-container {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -372,7 +373,9 @@ const handleCommand = async (command) => {
   gap: 0;
   white-space: nowrap;
   align-items: center;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -465,10 +468,13 @@ const handleCommand = async (command) => {
 }
 
 .header-right {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
+  background: var(--header-bg-color);
 }
 
 .global-search-trigger {
@@ -477,6 +483,8 @@ const handleCommand = async (command) => {
   gap: 8px;
   height: 30px;
   padding: 0 10px;
+  flex-shrink: 0;
+  white-space: nowrap;
   border-radius: 8px;
   border: 1px solid var(--border-color-light);
   background: var(--surface-muted-bg);
