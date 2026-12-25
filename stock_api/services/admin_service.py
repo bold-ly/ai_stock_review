@@ -2,6 +2,7 @@
 后台管理业务逻辑服务层
 """
 import asyncio
+import json
 from typing import Dict, Any
 from core.security import hash_password
 from core.cache_utils import user_auth_cache
@@ -177,3 +178,86 @@ class AdminService:
         db = get_async_db()
         await db.reset_ai_daily_budget_circuit(shanghai_now().date())
         return await AdminService.get_ai_budget_config()
+
+    @staticmethod
+    async def get_referral_config() -> Dict[str, Any]:
+        """读取后台推荐活动与风控参数配置。"""
+        db = get_async_db()
+        return await db.get_referral_config()
+
+    @staticmethod
+    async def update_referral_config(req, updated_by: str) -> Dict[str, Any]:
+        """保存推荐活动参数并立即失效赠送配额缓存。"""
+        from services.vip_service import VipService
+
+        db = get_async_db()
+        saved = await db.save_referral_config(req.model_dump(), updated_by=updated_by)
+        VipService.invalidate_gift_quota_cache()
+        return saved
+
+    @staticmethod
+    async def get_referral_records(
+        limit: int = 20,
+        offset: int = 0,
+        status: str = "",
+        keyword: str = "",
+        reward_ip: str = "",
+    ) -> Dict[str, Any]:
+        """管理员分页检索推荐流水。"""
+        db = get_async_db()
+        result = await db.list_admin_referral_records(
+            limit=limit,
+            offset=offset,
+            status=status,
+            keyword=keyword,
+            reward_ip=reward_ip,
+        )
+        formatted = []
+        for row in result.get("list", []):
+            item = dict(row)
+            item["entitlements_tracked"] = bool(item.pop("reward_entitlements", None))
+            details = item.get("revocation_details")
+            if isinstance(details, (str, bytes)):
+                item["revocation_details"] = json.loads(details)
+            for dt_key in ("created_at", "rewarded_at", "revoked_at"):
+                if item.get(dt_key) is not None:
+                    item[dt_key] = str(item[dt_key])[:19].replace("T", " ")
+            formatted.append(item)
+        return {"total": int(result.get("total") or 0), "list": formatted}
+
+    @staticmethod
+    def _format_reward_duration(seconds: int) -> str:
+        parts = []
+        for unit, size in (("天", 86400), ("小时", 3600), ("分", 60), ("秒", 1)):
+            amount, seconds = divmod(seconds, size)
+            if amount:
+                parts.append(f"{amount} {unit}")
+        return " ".join(parts) or "0 秒"
+
+    @staticmethod
+    async def revoke_referral_record(record_id: int, reason: str, operator: str) -> Dict[str, Any]:
+        """作废单笔推荐记录并返回双方实际扣回的时长。"""
+        db = get_async_db()
+        res = await db.revoke_referral_reward_tx(int(record_id), reason=reason, operator=operator)
+        if not res.get("success"):
+            reason_code = res.get("reason")
+            msg_map = {
+                "not_found": "推荐记录不存在",
+                "invalid_status": "仅已发放状态的推荐记录可执行作废扣回",
+                "inviter_not_found": "关联推荐人账号不存在",
+            }
+            return {"success": False, "message": msg_map.get(reason_code, "作废失败，请稍后重试")}
+        user_auth_cache.clear()
+        audit = res["revocation_details"]
+        if audit["legacy_untracked"]:
+            summary = "已作废。旧流水缺少权益明细，未自动扣回"
+        else:
+            inviter = AdminService._format_reward_duration(audit["inviter"]["deducted_seconds"])
+            invitee = AdminService._format_reward_duration(audit["invitee"]["deducted_seconds"])
+            summary = f"已作废。实际扣回推荐人 {inviter}、受邀人 {invitee}"
+        return {
+            "success": True,
+            "message": summary
+            + ("（该用户违规累计已达上限，拉新资格已自动冻结）" if res.get("referral_disabled") else ""),
+            "data": res,
+        }

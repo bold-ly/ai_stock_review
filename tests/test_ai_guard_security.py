@@ -236,7 +236,16 @@ def test_consume_ai_quota_admin_unlimited_and_unauth_rejected():
 
 
 def test_consume_ai_quota_atomic_allow_and_deny():
-    vip3_user = {"id": 99, "username": "vip3_script", "is_admin": False}
+    from datetime import datetime, timedelta
+
+    paid_until = (datetime.utcnow() + timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
+    vip3_user = {
+        "id": 99,
+        "username": "vip3_script",
+        "is_admin": False,
+        "vip_level": 3,
+        "paid_vip_expire_at": paid_until,
+    }
 
     db_ok, cur_ok = _build_fake_db(rowcount=1)
     with patch("services.ai_guard.get_async_db", return_value=db_ok), \

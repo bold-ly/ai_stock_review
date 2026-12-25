@@ -113,7 +113,7 @@ async def consume_ai_quota(
             vip_quotas = runtime_cfg.get("vip_quotas") or AI_DAILY_QUOTA_BY_VIP
         except Exception:
             vip_quotas = AI_DAILY_QUOTA_BY_VIP
-        quota = int(vip_quotas.get(effective_vip, AI_DAILY_QUOTA_BY_VIP[0]))
+        quota = await VipService.resolve_ai_daily_quota(user, effective_vip, vip_quotas)
     if quota <= 0:
         return False, 0, "当前账号暂无 AI 调用配额"
 

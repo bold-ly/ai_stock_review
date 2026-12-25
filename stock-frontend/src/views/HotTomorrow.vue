@@ -57,10 +57,10 @@
                 </div>
                 
                 <div class="item-heat">
-                  <div class="heat-value">{{ item.heat }}万</div>
+                  <div class="heat-value">{{ item.heat != null ? `${item.heat}万` : '--' }}</div>
                   <div class="heat-icons">
-                    <el-icon v-for="n in item.fires" :key="n" class="fire-icon"><i-ep-hot-water /></el-icon>
-                    <svg v-for="n in item.fires" :key="'svg'+n" class="fire-svg" viewBox="0 0 1024 1024" width="14" height="14">
+                    <el-icon v-for="n in (item.fires || 0)" :key="n" class="fire-icon"><i-ep-hot-water /></el-icon>
+                    <svg v-for="n in (item.fires || 0)" :key="'svg'+n" class="fire-svg" viewBox="0 0 1024 1024" width="14" height="14">
                       <path d="M512 85.333333c-38.4 140.8-213.333333 285.866667-213.333333 512 0 125.866667 98.133333 226.133333 213.333333 226.133333s213.333333-100.266667 213.333333-226.133333c0-226.133333-174.933333-371.2-213.333333-512zM512 733.866667c-47.786667 0-85.333333-38.4-85.333333-85.333333 0-59.733333 85.333333-157.866667 85.333333-157.866667s85.333333 98.133333 85.333333 157.866667c0 46.933333-37.546667 85.333333-85.333333 85.333333z" fill="#f56c6c"></path>
                     </svg>
                   </div>

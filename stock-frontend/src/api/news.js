@@ -43,20 +43,6 @@ export function getNewsKeywords(params = {}) {
 }
 
 /**
- * 触发词云情感 AI 重判
- * @param {Object} params - 查询参数
- * @returns {Promise}
- */
-export function getAiKeywordsRefine(params = {}) {
-  return request({
-    url: '/api/v1/news/ai-keywords-refine',
-    method: 'get',
-    params,
-    timeout: 120000
-  })
-}
-
-/**
  * 获取情绪趋势
  * @param {Object} params - 查询参数
  * @returns {Promise}

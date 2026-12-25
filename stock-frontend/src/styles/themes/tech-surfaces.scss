@@ -356,46 +356,4 @@ html.dark[data-theme='tech'] {
     }
   }
 
-  // ── 欢迎页 / 登录页完全免除全局深色覆盖 ──
-  .welcome-container {
-    background: linear-gradient(135deg, #e3f0ff 0%, #ebf4ff 100%) !important;
-    
-    .feature-card {
-      background-color: #ffffff !important;
-      color: #333333 !important;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05) !important;
-    }
-    
-    .stats-container {
-      background-color: #ffffff !important;
-      color: #333333 !important;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05) !important;
-    }
-    
-    .stat-value {
-      color: #1f2d3d !important;
-    }
-    
-    .stat-label {
-      color: #8492a6 !important;
-    }
-
-    .auth-card {
-      background-color: #ffffff !important;
-      color: #333333 !important;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08) !important;
-    }
-
-    .auth-title {
-      color: #1f2d3d !important;
-    }
-
-    .auth-subtitle {
-      color: #909399 !important;
-    }
-
-    .form-label {
-      color: #606266 !important;
-    }
-  }
 }

@@ -50,7 +50,6 @@ button { cursor: pointer; }
 .kpi-label { font-size: 12px; color: var(--muted); }
 .kpi-val { font-size: 20px; font-weight: 600; margin-top: 2px; }
 .kpi-val small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 5px; }
-.kpi-foot { font-size: 11px; color: var(--sub); margin-top: 3px; }
 .status-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--sub); margin-bottom: 10px; }
 .status-bar .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--fall); }
 .status-bar .sep { color: var(--border); }
@@ -183,22 +182,18 @@ mark { background: var(--mark); color: var(--text); border-radius: 2px; padding:
     <div class="kpi">
       <div class="kpi-label">当日新闻概念</div>
       <div class="kpi-val num" id="kpiNews">--<small>条真实新闻</small></div>
-      <div class="kpi-foot">来自 /api/v1/news/list · 支持搜索、来源/情绪筛选与原文回溯</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">潜伏新闻</div>
       <div class="kpi-val num" id="kpiPotential">--<small>条 · 关联个股</small></div>
-      <div class="kpi-foot">来自 /api/v1/news/intel/potential · 红涨绿跌</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">涨停个股</div>
       <div class="kpi-val num" id="kpiLimit">--<small>只 · 题材分组</small></div>
-      <div class="kpi-foot">来自 /api/v1/news/intel/limit-stocks</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">题材资金合计</div>
       <div class="kpi-val num" id="kpiFlow">--</div>
-      <div class="kpi-foot">按独立个股去重统计的主力净流入（亿元）</div>
     </div>
   </section>
 

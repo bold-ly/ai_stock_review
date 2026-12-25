@@ -34,6 +34,32 @@ export function getMemberRedemptions() {
 }
 
 /**
+ * 获取当前登录用户的推荐码、补填资格与脱敏邀请记录
+ */
+export function getReferralInfo() {
+  return request({
+    url: '/api/v1/auth/referral/info',
+    method: 'get',
+    _silent: true,
+    timeout: 15000
+  })
+}
+
+/**
+ * 注册后 24 小时内补填推荐码（需携带一次性滑块凭证）
+ * @param {Object} data - { invite_code, slider_pass_token }
+ */
+export function bindReferralCode(data) {
+  return request({
+    url: '/api/v1/auth/referral/bind',
+    method: 'post',
+    data,
+    timeout: 15000,
+    _silent: true
+  })
+}
+
+/**
  * 创建支付订单 (暂为 Mock，后续对接支付)
  */
 export function createPaymentOrder(planId, payMethod) {

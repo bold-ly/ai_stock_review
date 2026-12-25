@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from api.dependencies import require_vip
 from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.news_engine.repository import unified_news_repo
 import logging
 from typing import Optional
 
@@ -10,12 +11,11 @@ logger = logging.getLogger(__name__)
 @router.get("/tomorrow", dependencies=[Depends(require_vip(3))])
 async def get_hot_tomorrow_news(date: Optional[str] = None):
     """
-    获取“明天炒什么”数据
+    获取“明天炒什么”数据（统一新闻主表 source='cls'，保留财联社真实热度口径）
     按日期分组并按热度倒序，默认取最近5天，可通过 date 参数查询特定日期
     """
     try:
-        db = get_async_db()
-        data = await db.get_hot_tomorrow_news_grouped(days=5, target_date=date)
+        data = await unified_news_repo.list_cls_grouped(days=5, target_date=date)
         return {
             "success": True,
             "message": "获取成功",

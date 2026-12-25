@@ -1,430 +1,483 @@
 <template>
   <div class="news-intel-page">
-    <header class="page-header">
-      <div class="page-header-inner">
-        <div class="header-left">
-          <h1 class="page-title">新闻情报站</h1>
-          <span class="page-subtitle">潜伏新闻 · 概念热点 · 涨停追踪</span>
-        </div>
-        <div class="header-right">
-          <span class="search-date-label">搜索日期</span>
-          <el-date-picker
-            v-model="searchDate"
-            type="date"
-            format="YYYY-MM-DD"
-            value-format="YYYY-MM-DD"
-            placeholder="选择日期"
-            size="small"
-            :clearable="false"
-            class="intel-date-picker"
-            @change="handleSearchDateChange"
-          />
-          <button
-            class="header-refresh"
-            :class="{ loading: isRefreshing }"
-            :disabled="isRefreshing"
-            aria-label="刷新全部数据"
-            @click="refreshAll"
-          >
-            <el-icon><Refresh /></el-icon>
-          </button>
-        </div>
+    <header class="ni-header">
+      <div class="ni-title-group">
+        <h1>新闻情报站</h1>
+        <div class="ni-subtitle">潜伏新闻 · 每日新闻概念 · 每日新闻涨停个股</div>
+      </div>
+      <div class="ni-header-right">
+        <span class="ni-date-flag num">数据日期 {{ searchDate || '--' }}</span>
+        <el-date-picker
+          v-model="searchDate"
+          type="date"
+          format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD"
+          placeholder="选择日期"
+          size="small"
+          :clearable="false"
+          class="ni-date-picker"
+          @change="handleSearchDateChange"
+        />
+        <button
+          type="button"
+          class="ni-icon-btn"
+          :class="{ loading: isRefreshing }"
+          :disabled="isRefreshing"
+          title="刷新全部数据"
+          aria-label="刷新全部数据"
+          @click="refreshAll(true)"
+        >↻</button>
       </div>
     </header>
 
-    <main class="intel-layout-panel">
-      <div class="intel-left-col">
-        <section class="stealth-section">
-          <div class="panel-header">
-            <span class="panel-title">潜伏新闻</span>
-            <div class="panel-actions">
+    <section class="ni-kpi-row">
+      <div class="ni-kpi">
+        <div class="ni-kpi-label">当日新闻概念</div>
+        <div class="ni-kpi-val num">{{ newsList.length }}<small>条真实新闻 · {{ sourceOptions.length }} 个来源</small></div>
+      </div>
+      <div class="ni-kpi">
+        <div class="ni-kpi-label">潜伏新闻</div>
+        <div class="ni-kpi-val num">{{ potentialNews.length }}<small>条 · {{ potentialStockCount }} 只关联个股</small></div>
+      </div>
+      <div class="ni-kpi">
+        <div class="ni-kpi-label">涨停个股</div>
+        <div class="ni-kpi-val num">{{ limitStockCount }}<small>只 · {{ limitGroups.length }} 个题材</small></div>
+      </div>
+      <div class="ni-kpi">
+        <div class="ni-kpi-label">题材资金合计</div>
+        <div class="ni-kpi-val num">{{ mainNetText }}<small>独立个股去重汇总</small></div>
+      </div>
+    </section>
+
+    <div class="ni-status-bar">
+      <span class="ni-status-dot" :class="{ error: hasError }"></span>
+      <span>{{ statusMessage }}</span>
+      <span class="ni-sep">|</span>
+      <span>A 股语义：红涨 / 绿跌</span>
+      <span class="ni-sep">|</span>
+      <span>仅作新闻信息归纳与功能展示，不提供任何股票推荐、配置建议或买卖依据</span>
+    </div>
+
+    <main class="ni-main-grid">
+      <div class="ni-col">
+        <section class="ni-panel">
+          <div class="ni-panel-head">
+            <div class="ni-panel-heading">
+              <span class="ni-panel-title">潜伏新闻</span>
+              <span class="ni-panel-hint">共 {{ potentialNews.length }} 条</span>
+            </div>
+            <div class="ni-panel-tools">
               <button
-                class="panel-refresh"
-                :class="{ loading: loading.potential }"
+                type="button"
+                class="ni-btn"
                 :disabled="loading.potential"
-                aria-label="刷新潜伏新闻"
                 @click="refreshPotentialData"
-              >
-                <el-icon><Refresh /></el-icon>
-              </button>
+              >{{ loading.potential ? '加载中' : '刷新' }}</button>
             </div>
           </div>
-
-          <div v-if="pageData.potentialNews.length" class="stealth-grid-inner">
-            <article v-for="item in pageData.potentialNews" :key="item.id" class="stealth-card">
-              <div class="stealth-meta">
-                <span class="meta-date">{{ item.date }}</span>
-                <strong :class="item.theme">{{ item.tag }}</strong>
+          <div v-if="potentialNews.length" class="ni-potential-grid">
+            <article v-for="item in potentialNews" :key="item.id" class="ni-potential-card">
+              <div class="ni-pc-meta">
+                <div class="ni-pc-meta-left">
+                  <span class="ni-tag link">{{ item.tag }}</span>
+                  <span class="ni-tag" :class="sentimentClass(item.sentiment)">{{ sentimentLabel(item.sentiment) }}</span>
+                  <span class="num">{{ item.date }}</span>
+                </div>
+                <span>{{ item.source || '--' }}</span>
               </div>
-              <h2 class="stealth-title">{{ item.title }}</h2>
-              <div class="lead-line">
-                <span class="dot"></span>
-                <span>龙头个股</span>
+              <h2 class="ni-pc-title" :title="item.title">{{ item.title }}</h2>
+              <div class="ni-pc-sub">
+                <span class="num">{{ item.publishTime || '--' }}</span>
+                <span class="num">情绪分值 {{ Number(item.sentimentScore || 0).toFixed(2) }}</span>
               </div>
-              <div class="stock-chip-row">
-                <a href="javascript:void(0)" v-for="stock in item.stocks" :key="stock.code" class="stock-chip stock-link" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" style="text-decoration: none; cursor: pointer;">
-                  <span>{{ stock.name }}</span>
-                  <small>{{ stock.code }}</small>
-                  <b>{{ stock.change }}</b>
-                </a>
+              <div class="ni-pc-stocks-label">关联个股（点击打开个股诊断）</div>
+              <div v-if="item.stocks.length" class="ni-stock-chips">
+                <button
+                  v-for="stock in item.stocks"
+                  :key="`${item.id}-${stock.code}`"
+                  type="button"
+                  class="ni-stock-chip"
+                  @click="openStockDiagnosis?.(stock.code, stock.name)"
+                >
+                  <span class="ni-chip-id">
+                    <span class="ni-chip-name">{{ stock.name }}</span>
+                    <small class="num">
+                      {{ stock.code }}
+                      <em v-if="stock.matchReason" class="ni-chip-reason">{{ stock.matchReason }}</em>
+                    </small>
+                  </span>
+                  <span class="ni-chip-change num" :class="stock.direction">{{ stock.change || '--' }}</span>
+                </button>
               </div>
+              <div v-else class="ni-pc-stocks-empty">该新闻未匹配到关联个股</div>
             </article>
           </div>
-          <div v-else class="empty-band">暂无潜伏新闻数据</div>
+          <div v-else class="ni-empty">{{ loading.potential ? '正在加载潜伏新闻...' : '暂无潜伏新闻数据' }}</div>
         </section>
 
-        <section class="concept-section">
-          <div class="panel-header">
-            <div class="panel-heading">
-              <span class="panel-title">每日新闻概念</span>
-              <span class="panel-hint">共 {{ pageData.conceptNews.length }} 条 · 双击内容展开大屏</span>
+        <section class="ni-panel">
+          <div class="ni-panel-head">
+            <div class="ni-panel-heading">
+              <span class="ni-panel-title">每日新闻概念</span>
+              <span class="ni-panel-hint">筛选后 {{ newsFiltered.total }} 条 · 第 {{ newsFiltered.page }}/{{ newsFiltered.totalPages }} 页 · 点击标题查看全文</span>
             </div>
-            <div class="panel-actions">
+            <div class="ni-panel-tools">
               <button
-                class="panel-refresh"
-                :class="{ loading: loading.news }"
+                type="button"
+                class="ni-btn"
                 :disabled="loading.news"
-                aria-label="刷新新闻概念"
                 @click="refreshNewsData"
-              >
-                <el-icon><Refresh /></el-icon>
-              </button>
+              >{{ loading.news ? '加载中' : '刷新' }}</button>
             </div>
           </div>
-
-          <div v-if="displayedConceptNews.length" class="news-list">
+          <div class="ni-news-toolbar">
+            <el-input
+              v-model="newsKeyword"
+              size="small"
+              clearable
+              placeholder="搜索标题 / 正文 / 来源"
+              class="ni-input"
+            />
+            <el-select v-model="newsSource" size="small" class="ni-select" placeholder="全部来源">
+              <el-option label="全部来源" value="" />
+              <el-option v-for="src in sourceOptions" :key="src" :label="src" :value="src" />
+            </el-select>
+            <el-select v-model="newsSentiment" size="small" class="ni-select" placeholder="全部情绪">
+              <el-option label="全部情绪" value="" />
+              <el-option label="积极" value="positive" />
+              <el-option label="中性" value="neutral" />
+              <el-option label="消极" value="negative" />
+            </el-select>
+            <div class="ni-segmented">
+              <button type="button" :class="{ active: newsSort === 'desc' }" @click="newsSort = 'desc'; newsPage = 1">最新优先</button>
+              <button type="button" :class="{ active: newsSort === 'asc' }" @click="newsSort = 'asc'; newsPage = 1">最早优先</button>
+            </div>
+            <span class="ni-tag link num">带原文链接 {{ newsWithUrlCount }} 条</span>
+          </div>
+          <div v-if="newsFiltered.rows.length" class="ni-news-list">
             <article
-              v-for="(news, index) in displayedConceptNews"
+              v-for="(news, idx) in newsFiltered.rows"
               :key="news.id"
-              class="news-row"
+              class="ni-news-row"
               tabindex="0"
-              @dblclick="openNews(news)"
-              @keydown.enter="openNews(news)"
+              @click="openNewsModal(news)"
+              @keydown.enter="openNewsModal(news)"
             >
-              <span class="news-index">{{ index + 1 }}</span>
-              <div class="news-main">
-                <div class="news-row-head">
-                  <strong>{{ news.title }}</strong>
-                  <time>{{ news.date }}</time>
+              <div class="ni-news-idx num">{{ (newsFiltered.page - 1) * PAGE_SIZE + idx + 1 }}</div>
+              <div class="ni-news-main">
+                <div class="ni-news-title">
+                  <template v-for="(part, pIdx) in highlightParts(news.title, newsKeyword)" :key="pIdx">
+                    <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                  </template>
                 </div>
-                <div class="tag-line">
-                  <span v-for="tag in news.tags" :key="tag">#{{ tag }}</span>
+                <div class="ni-news-meta">
+                  <span class="ni-tag" :class="sentimentClass(news.sentiment)">{{ sentimentLabel(news.sentiment) }}</span>
+                  <span class="ni-tag">{{ news.source || '未知来源' }}</span>
+                  <span v-if="news.url" class="ni-link-text">原文 ↗</span>
+                  <span v-else>无原文链接</span>
                 </div>
-                <p>{{ news.summary }}</p>
+                <p class="ni-news-summary">
+                  <template v-for="(part, pIdx) in highlightParts(news.summary, newsKeyword)" :key="pIdx">
+                    <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                  </template>
+                </p>
               </div>
+              <div class="ni-news-right"><span class="num">{{ news.publishTime || '--' }}</span></div>
             </article>
           </div>
-          <div v-else class="empty-panel compact">暂无真实新闻数据，请选择已有新闻日期后刷新</div>
+          <div v-else class="ni-empty">{{ loading.news ? '正在加载新闻数据...' : '无匹配新闻，请调整筛选条件' }}</div>
+          <div class="ni-pager">
+            <span>共 {{ newsFiltered.total }} 条，每页 {{ PAGE_SIZE }} 条</span>
+            <span>
+              <button type="button" class="ni-btn" :disabled="newsFiltered.page <= 1" @click="newsPage = newsFiltered.page - 1">上一页</button>
+              <button type="button" class="ni-btn" :disabled="newsFiltered.page >= newsFiltered.totalPages" @click="newsPage = newsFiltered.page + 1">下一页</button>
+            </span>
+          </div>
         </section>
       </div>
 
-      <section class="limit-section">
-        <div class="panel-header">
-          <div class="panel-heading">
-            <span class="panel-title">每日新闻涨停个股</span>
-            <span class="panel-hint">共 {{ limitStockCount }} 只 · {{ filteredLimitGroups.length }} 个题材板块</span>
-          </div>
-          <div class="panel-actions">
-            <el-input
-              v-model="groupSearchKeyword"
-              placeholder="搜索板块/个股..."
-              size="small"
-              clearable
-              :prefix-icon="Search"
-              class="group-search-input"
-            />
-            <button
-              class="panel-refresh"
-              :class="{ loading: loading.limit }"
-              :disabled="loading.limit"
-              aria-label="刷新涨停个股"
-              @click="refreshLimitData"
-            >
-              <el-icon><Refresh /></el-icon>
-            </button>
-          </div>
-        </div>
-
-        <div v-if="filteredLimitGroups.length" class="limit-groups">
-          <article
-            v-for="group in filteredLimitGroups"
-            :key="group.id"
-            class="limit-group"
-            :class="{ 'is-expanded': expandedGroups.includes(group.id) }"
-          >
-            <button class="group-head" @click="toggleGroup(group.id)">
-              <span>{{ group.name }}</span>
-              <small>{{ group.stocks.length }}个股</small>
-              <el-icon>
-                <ArrowUp v-if="expandedGroups.includes(group.id)" />
-                <ArrowDown v-else />
-              </el-icon>
-            </button>
-
-            <div v-if="expandedGroups.includes(group.id)" class="limit-table-wrap">
-              <table class="limit-table">
-                <thead>
-                  <tr>
-                    <th>股票</th>
-                    <th>最新价</th>
-                    <th>首板时间</th>
-                    <th>连板记录</th>
-                    <th>封单资金</th>
-                    <th>换手率</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="stock in group.stocks" :key="`${group.id}-${stock.code}`">
-                    <td>
-                      <a href="javascript:void(0)" class="stock-name-cell stock-link" @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)" style="text-decoration: none; cursor: pointer;">
-                        <strong>{{ stock.name }}</strong>
-                        <small>{{ stock.code }}</small>
-                      </a>
-                    </td>
-                    <td class="text-center font-price"><span class="price-val">{{ stock.latestPrice }}</span></td>
-                    <td class="text-center"><span class="time-pill">{{ stock.firstTime }}</span></td>
-                    <td class="text-center"><span class="record-pill">{{ formatBoardCount(stock.boardCount) }}</span></td>
-                    <td class="text-center font-seal"><span class="seal-val">{{ stock.sealAmount }}</span></td>
-                    <td class="text-center font-turnover">{{ stock.turnover }}</td>
-                  </tr>
-                </tbody>
-              </table>
+      <div class="ni-col">
+        <section class="ni-panel">
+          <div class="ni-panel-head">
+            <div class="ni-panel-heading">
+              <span class="ni-panel-title">每日新闻涨停个股</span>
+              <span class="ni-panel-hint">共 {{ limitStockCount }} 只 · {{ limitGroups.length }} 个题材板块 · 盘中开板 {{ bombCount }} 只</span>
             </div>
-          </article>
-        </div>
-        <div v-else class="empty-panel">暂无真实涨停个股数据</div>
-      </section>
+            <div class="ni-panel-tools">
+              <button
+                type="button"
+                class="ni-btn"
+                :disabled="loading.limit"
+                @click="refreshLimitData"
+              >{{ loading.limit ? '加载中' : '刷新' }}</button>
+            </div>
+          </div>
+          <div class="ni-limit-toolbar">
+            <el-input v-model="limitKeyword" size="small" clearable placeholder="搜索题材 / 个股 / 代码" class="ni-input" />
+            <el-select v-model="limitSort" size="small" class="ni-select">
+              <el-option label="按个股数" value="stocks" />
+              <el-option label="按题材资金" value="flow" />
+              <el-option label="按题材名称" value="name" />
+            </el-select>
+            <button type="button" class="ni-btn" @click="toggleExpandAll">{{ allExpanded ? '全部收起' : '全部展开' }}</button>
+            <span class="ni-tag warn num">盘中开板 {{ bombCount }} 只</span>
+          </div>
+          <div v-if="limitFiltered.length" class="ni-limit-groups">
+            <article v-for="group in limitFiltered" :key="group.id" class="ni-limit-group">
+              <button type="button" class="ni-group-head" @click="toggleGroup(group.id)">
+                <span class="ni-group-arrow">{{ expandedGroups.includes(group.id) ? '▼' : '▶' }}</span>
+                <span class="ni-group-name">
+                  <template v-for="(part, pIdx) in highlightParts(group.name, limitKeyword)" :key="pIdx">
+                    <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                  </template>
+                </span>
+                <span class="ni-group-count num">{{ group.stocks.length }}只</span>
+                <span class="ni-group-flow num" :class="flowDirection(group.netMoneyFlow)">
+                  {{ group.netMoneyFlow ? formatFlowYi(group.netMoneyFlow) : '资金 --' }}
+                </span>
+              </button>
+              <div v-if="expandedGroups.includes(group.id)" class="ni-limit-table-wrap">
+                <table class="ni-limit-table">
+                  <thead>
+                    <tr>
+                      <th>股票</th>
+                      <th>最新价</th>
+                      <th>首板时间</th>
+                      <th>连板</th>
+                      <th>封单资金</th>
+                      <th>换手率</th>
+                      <th>主力净额</th>
+                      <th>涨停逻辑</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="stock in group.stocks" :key="`${group.id}-${stock.code}`">
+                      <td>
+                        <button type="button" class="ni-stock-cell" @click="openStockDiagnosis?.(stock.code, stock.name)">
+                          <span class="ni-stock-name">
+                            <template v-for="(part, pIdx) in highlightParts(stock.name, limitKeyword)" :key="pIdx">
+                              <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
+                            </template>
+                          </span>
+                          <small class="num">{{ stock.code }}</small>
+                          <span v-if="stock.bombed" class="ni-bomb-tag" :title="`盘中开板 ${stock.openTimes} 次`">炸{{ stock.openTimes || '' }}</span>
+                        </button>
+                      </td>
+                      <td class="num cell-rise">{{ stock.latestPrice }}</td>
+                      <td class="num">{{ stock.firstTime }}</td>
+                      <td><span class="ni-tag" :class="{ rise: stock.boardCount >= 2 }">{{ stock.record }}</span></td>
+                      <td class="num">{{ stock.sealAmount }}</td>
+                      <td class="num">{{ stock.turnover }}</td>
+                      <td class="num" :class="mainNetClass(stock.mainNetInflow)">{{ stock.mainNetInflow ? formatFlowYi(stock.mainNetInflow / 1e8) : '--' }}</td>
+                      <td>
+                        <button type="button" class="ni-logic-btn" :title="stock.logic" @click="openLogicModal(group, stock)">
+                          {{ stock.logic }}
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+          <div v-else class="ni-empty">{{ loading.limit ? '正在加载涨停个股...' : '暂无真实涨停个股数据' }}</div>
+        </section>
+      </div>
     </main>
 
-    <div v-if="activeNews" class="news-modal-mask" @click="closeNews">
-      <article class="news-modal" @click.stop>
-        <header class="modal-head">
-          <h2>{{ activeNews.title }}</h2>
-          <button class="modal-close" aria-label="关闭" @click="closeNews">
-            <el-icon><Close /></el-icon>
-          </button>
-        </header>
-        <div class="modal-tools">
-          <button @click="decreaseFont">A-</button>
-          <button @click="increaseFont">A+</button>
+    <!-- 新闻全文详情 -->
+    <el-dialog
+      v-model="newsModalVisible"
+      width="680px"
+      append-to-body
+      :show-close="false"
+      class="ni-dialog"
+      @closed="activeNews = null; modalFontSize = 13"
+    >
+      <template #header>
+        <div class="ni-modal-head">
+          <span>新闻全文</span>
+          <button type="button" class="ni-icon-btn" aria-label="关闭" @click="newsModalVisible = false">×</button>
         </div>
-        <div class="modal-body" :style="{ fontSize: `${modalFontSize}px` }">
-          <p v-for="paragraph in activeNews.content" :key="paragraph">{{ paragraph }}</p>
+      </template>
+      <div v-if="activeNews" class="ni-modal-body">
+        <div class="ni-modal-title">{{ activeNews.title }}</div>
+        <div class="ni-modal-meta">
+          <span class="ni-tag" :class="sentimentClass(activeNews.sentiment)">{{ sentimentLabel(activeNews.sentiment) }}</span>
+          <span class="ni-tag">{{ activeNews.source || '未知来源' }}</span>
+          <span class="num">{{ activeNews.publishTime || '--' }}</span>
         </div>
-      </article>
-    </div>
+        <div class="ni-modal-content" :style="{ fontSize: `${modalFontSize}px` }">
+          <p v-for="(paragraph, pIdx) in activeNews.content" :key="pIdx">{{ paragraph }}</p>
+        </div>
+      </div>
+      <template #footer>
+        <div class="ni-modal-foot">
+          <span v-if="activeNews?.url" class="ni-detail-url">
+            来源原文：<a :href="activeNews.url" target="_blank" rel="noopener noreferrer">{{ activeNews.url }}</a>
+          </span>
+          <span v-else>该来源未提供原文链接，以上为系统收录的完整信息</span>
+          <span class="ni-modal-actions">
+            <button type="button" class="ni-btn" @click="modalFontSize = Math.max(12, modalFontSize - 1)">A-</button>
+            <button type="button" class="ni-btn" @click="modalFontSize = Math.min(19, modalFontSize + 1)">A+</button>
+            <a
+              v-if="activeNews?.url"
+              class="ni-btn primary"
+              :href="activeNews.url"
+              target="_blank"
+              rel="noopener noreferrer"
+            >打开原文 ↗</a>
+          </span>
+        </div>
+      </template>
+    </el-dialog>
 
-    <div v-if="activeLimitLogic" class="news-modal-mask" @click="closeLimitLogic">
-      <article class="news-modal logic-modal" @click.stop>
-        <header class="modal-head">
-          <div class="logic-modal-heading">
-            <h2>涨停逻辑</h2>
-            <p>{{ activeLimitLogic.name }} {{ activeLimitLogic.code }}<span v-if="activeLimitLogic.date"> | {{ activeLimitLogic.date }}</span></p>
-          </div>
-          <button class="modal-close" aria-label="关闭" @click="closeLimitLogic">
-            <el-icon><Close /></el-icon>
-          </button>
-        </header>
-        <div class="logic-modal-body">
-          <p>{{ activeLimitLogic.logic }}</p>
+    <!-- 涨停逻辑（接口原始事实字段） -->
+    <el-dialog
+      v-model="logicModalVisible"
+      width="560px"
+      append-to-body
+      :show-close="false"
+      class="ni-dialog"
+      @closed="activeLogic = null"
+    >
+      <template #header>
+        <div class="ni-modal-head">
+          <span>涨停逻辑</span>
+          <button type="button" class="ni-icon-btn" aria-label="关闭" @click="logicModalVisible = false">×</button>
         </div>
-      </article>
-    </div>
+      </template>
+      <div v-if="activeLogic" class="ni-modal-body">
+        <div class="ni-modal-title">{{ activeLogic.stock.name }} {{ activeLogic.stock.code }} · {{ activeLogic.group.name }}</div>
+        <div class="ni-modal-meta num">{{ activeLogic.stock.date || '--' }}</div>
+        <p class="ni-logic-text">{{ activeLogic.stock.logic }}</p>
+        <div class="ni-logic-facts num">
+          封板时间 {{ activeLogic.stock.firstTime }} · 连板 {{ activeLogic.stock.record }} · 封单 {{ activeLogic.stock.sealAmount }} · 换手率 {{ activeLogic.stock.turnover }} · 盘中开板 {{ activeLogic.stock.openTimes }} 次 · 主力净额 {{ activeLogic.stock.mainNetInflow ? formatFlowYi(activeLogic.stock.mainNetInflow / 1e8) : '--' }}
+        </div>
+      </div>
+      <template #footer>
+        <div class="ni-modal-foot">涨停逻辑为接口原始事实字段（连板、封板时间、封单资金、开板次数），不构成任何操作建议</div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, inject } from 'vue'
-
-const openStockDiagnosis = inject('openStockDiagnosis', null)
+import { computed, inject, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, ArrowUp, Close, Refresh, Search } from '@element-plus/icons-vue'
 import { getNewsIntelList, getNewsLimitStocks, getNewsPotential } from '@/api/newsIntel'
-
 import { getLatestDate } from '@/utils/dateDefaults'
+import {
+  filterAndSortLimitGroups,
+  filterAndSortNews,
+  formatFlowYi,
+  highlightParts,
+  normalizeLimitGroups,
+  normalizeNewsList,
+  normalizePotential,
+} from '@/utils/newsIntel'
+
+const PAGE_SIZE = 20
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const searchDate = ref(getLatestDate())
-const activeNews = ref(null)
-const activeLimitLogic = ref(null)
-const modalFontSize = ref(15)
+const loading = reactive({ potential: false, news: false, limit: false })
+const errors = reactive({ potential: '', news: '', limit: '' })
+const lastUpdated = ref('')
+
+const potentialNews = ref([])
+const newsList = ref([])
+const limitGroups = ref([])
+const mainNetTotal = ref(null)
+
+const newsKeyword = ref('')
+const newsSource = ref('')
+const newsSentiment = ref('')
+const newsSort = ref('desc')
+const newsPage = ref(1)
+
+const limitKeyword = ref('')
+const limitSort = ref('stocks')
 const expandedGroups = ref([])
-const loading = reactive({
-  potential: false,
-  news: false,
-  limit: false,
-})
 
-const pageData = reactive({
-  potentialNews: [],
-  conceptNews: [],
-  limitGroups: [],
-})
+const activeNews = ref(null)
+const newsModalVisible = ref(false)
+const modalFontSize = ref(13)
+const activeLogic = ref(null)
+const logicModalVisible = ref(false)
 
-const groupSearchKeyword = ref('')
-const filteredLimitGroups = computed(() => {
-  const kw = groupSearchKeyword.value.trim().toLowerCase()
-  if (!kw) return pageData.limitGroups
-  return pageData.limitGroups.filter(g =>
-    g.name.toLowerCase().includes(kw) ||
-    g.stocks.some(s => s.name.toLowerCase().includes(kw) || s.code.includes(kw))
-  )
-})
-const limitStockCount = computed(() => pageData.limitGroups.reduce((total, group) => total + group.stocks.length, 0))
-const displayedConceptNews = computed(() => pageData.conceptNews)
+const sourceOptions = computed(() => [...new Set(newsList.value.map(item => item.source).filter(Boolean))])
+const newsWithUrlCount = computed(() => newsList.value.filter(item => item.url).length)
+const potentialStockCount = computed(() => potentialNews.value.reduce((sum, item) => sum + item.stocks.length, 0))
+const limitStockCount = computed(() => limitGroups.value.reduce((sum, group) => sum + group.stocks.length, 0))
+const bombCount = computed(() => limitGroups.value.reduce(
+  (sum, group) => sum + group.stocks.filter(stock => stock.bombed).length, 0
+))
+const mainNetText = computed(() => mainNetTotal.value ? formatFlowYi(mainNetTotal.value) : '--')
 const isRefreshing = computed(() => loading.potential || loading.news || loading.limit)
+const hasError = computed(() => Boolean(errors.potential || errors.news || errors.limit))
+const statusMessage = computed(() => {
+  if (hasError.value) return [errors.potential, errors.news, errors.limit].filter(Boolean).join('；')
+  if (isRefreshing.value) return '正在同步真实数据...'
+  return lastUpdated.value ? `数据已同步 · ${lastUpdated.value}` : '数据加载中...'
+})
 
-function sentimentText(sentiment) {
-  const map = {
-    positive: '积极',
-    neutral: '中性',
-    negative: '消极',
-  }
-  return map[sentiment] || '中性'
+const newsFiltered = computed(() => filterAndSortNews(newsList.value, {
+  keyword: newsKeyword.value,
+  source: newsSource.value,
+  sentiment: newsSentiment.value,
+  sort: newsSort.value,
+  page: newsPage.value,
+  pageSize: PAGE_SIZE,
+}))
+const limitFiltered = computed(() => filterAndSortLimitGroups(limitGroups.value, {
+  keyword: limitKeyword.value,
+  sort: limitSort.value,
+}))
+const allExpanded = computed(() => {
+  const ids = limitFiltered.value.map(group => group.id)
+  return ids.length > 0 && ids.every(id => expandedGroups.value.includes(id))
+})
+
+watch([newsKeyword, newsSource, newsSentiment, newsSort], () => { newsPage.value = 1 })
+watch(newsFiltered, result => { newsPage.value = result.page })
+watch(limitKeyword, kw => {
+  if (kw.trim()) expandedGroups.value = limitFiltered.value.map(group => group.id)
+})
+
+function sentimentLabel(value) {
+  return { positive: '积极', neutral: '中性', negative: '消极' }[value] || '中性'
 }
-
-function splitNewsContent(content, title) {
-  const text = String(content || '').trim()
-  if (!text) return [title || '暂无新闻正文']
-  return text
-    .split(/\n+/)
-    .map(item => item.trim())
-    .filter(Boolean)
+function sentimentClass(value) {
+  return { positive: 'rise', neutral: '', negative: 'fall' }[value] || ''
 }
-
-function buildNewsSummary(item) {
-  const text = String(item.content || item.title || '').replace(/\s+/g, ' ').trim()
-  if (!text) return '暂无新闻摘要'
-  return text.length > 88 ? `${text.slice(0, 88)}...` : text
+function flowDirection(val) {
+  const n = Number(val || 0)
+  return n > 0 ? 'rise' : (n < 0 ? 'fall' : 'flat')
 }
-
-function buildNewsTags(item) {
-  const tags = []
-  if (item.source) tags.push(item.source)
-  if (item.sentiment) tags.push(sentimentText(item.sentiment))
-  return tags.length ? tags : ['新闻']
+function mainNetClass(val) {
+  const n = Number(val || 0)
+  return n > 0 ? 'cell-rise' : (n < 0 ? 'cell-fall' : 'cell-muted')
 }
-
-function getNewsDate(item) {
-  const publishTime = item.publishTime || item.publish_time || ''
-  if (publishTime && publishTime.length >= 10) return publishTime.slice(0, 10)
-  return searchDate.value || ''
-}
-
-function normalizeNewsListPayload(payload) {
-  const list = Array.isArray(payload) ? payload : []
-  return list
-    .filter(item => item && item.title)
-    .map((item, index) => ({
-      id: `${item.publishTime || item.publish_time || 'news'}-${index}`,
-      date: getNewsDate(item),
-      title: item.title || '未命名新闻',
-      tags: buildNewsTags(item),
-      summary: buildNewsSummary(item),
-      content: splitNewsContent(item.content, item.title),
-      source: item.source || '',
-      publishTime: item.publishTime || item.publish_time || '',
-      url: item.url || '',
-      sentiment: item.sentiment || 'neutral',
-      sentimentScore: item.sentimentScore ?? item.sentiment_score ?? 0,
-    }))
-}
-
-function normalizePotentialPayload(payload) {
-  const list = Array.isArray(payload) ? payload : []
-  return list
-    .filter(item => item && item.title)
-    .map((item, index) => ({
-      id: item.id || `potential-${index}`,
-      date: item.date || searchDate.value || '',
-      tag: item.tag || '新闻',
-      theme: item.theme || (index % 2 === 0 ? 'blue' : 'purple'),
-      title: item.title,
-      stocks: Array.isArray(item.stocks) ? item.stocks : [],
-    }))
-}
-
-function formatLimitTime(timeStr) {
-  if (!timeStr || timeStr === '--') return '--'
-  const s = String(timeStr).trim()
-  if (s.length === 6 && /^\d{6}$/.test(s)) {
-    return `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4, 6)}`
-  }
-  return s
-}
-
-function formatSealAmount(val) {
-  const num = Number(val || 0)
-  if (!num || num <= 0) return '--'
-  if (num >= 1e8) {
-    return (num / 1e8).toFixed(2) + '亿'
-  } else if (num >= 1e4) {
-    return (num / 1e4).toFixed(0) + '万'
-  }
-  return num.toLocaleString() + '元'
-}
-
-function formatStockPrice(price) {
-  const p = Number(price || 0)
-  return p > 0 ? p.toFixed(2) : '--'
-}
-
-function normalizeLimitGroupsPayload(payload) {
-  const groups = Array.isArray(payload?.groups) ? payload.groups : []
-  return groups
-    .filter(group => group && Array.isArray(group.stocks) && group.stocks.length)
-    .map((group, groupIndex) => ({
-      id: group.id || `limit-group-${groupIndex}`,
-      name: group.name || '涨停个股',
-      stocks: group.stocks
-        .filter(stock => stock && stock.name && stock.code)
-        .map(stock => {
-          const boardCount = Number(stock.boardCount ?? stock.board_count ?? 0) || 0
-          const openTimes = Number(stock.openTimes ?? stock.open_times ?? 0) || 0
-          const rawFirstTime = stock.firstTime || stock.first_limit_time || '--'
-          const rawSeal = stock.sealAmount ?? stock.seal_amount ?? 0
-          const rawPrice = stock.latestPrice ?? stock.latest_price ?? 0
-
-          return {
-            date: stock.date || payload?.tradeDate || searchDate.value || '',
-            name: stock.name,
-            code: stock.code,
-            latestPrice: formatStockPrice(rawPrice),
-            firstTime: formatLimitTime(rawFirstTime),
-            sealAmount: formatSealAmount(rawSeal),
-            bombed: openTimes > 0,
-            openTimes,
-            boardCount,
-            record: formatBoardCount(boardCount),
-            turnover: stock.turnover || '--',
-            logic: normalizeLimitLogic(stock.logic),
-          }
-        }),
-    }))
-    .filter(group => group.stocks.length)
-}
-
-function normalizeLimitLogic(logic) {
-  const text = String(logic || '').replace(/\s+/g, ' ').trim()
-  return text || '暂无涨停逻辑'
+function syncUpdated() {
+  const now = new Date()
+  lastUpdated.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
 }
 
 async function loadPotentialData() {
   if (loading.potential) return false
   loading.potential = true
+  errors.potential = ''
   try {
-    const params = {
-      limit: 2,
-      stocks_per_news: 3,
-    }
+    const params = { limit: 4, stocks_per_news: 3 }
     if (searchDate.value) params.trade_date = searchDate.value
-
     const payload = await getNewsPotential(params)
-    const potentialNews = normalizePotentialPayload(payload)
-    pageData.potentialNews = potentialNews
-    return potentialNews.length > 0
+    potentialNews.value = normalizePotential(payload, searchDate.value)
+    syncUpdated()
+    return potentialNews.value.length > 0
   } catch (error) {
-    console.debug('[news potential fallback]', error?.message || error)
-    pageData.potentialNews = []
+    errors.potential = `潜伏新闻加载失败：${error?.message || '请求异常'}`
+    potentialNews.value = []
     return false
   } finally {
     loading.potential = false
@@ -434,20 +487,18 @@ async function loadPotentialData() {
 async function loadNewsData() {
   if (loading.news) return false
   loading.news = true
+  errors.news = ''
   try {
     const params = {}
     if (searchDate.value) params.trade_date = searchDate.value
-
     const payload = await getNewsIntelList(params)
-    const newsList = normalizeNewsListPayload(payload)
-
-    pageData.conceptNews = newsList
-    if (!newsList.length) return false
-
-    if (newsList[0]?.date) searchDate.value = newsList[0].date
-    return true
+    newsList.value = normalizeNewsList(payload, searchDate.value)
+    syncUpdated()
+    if (newsList.value[0]?.date) searchDate.value = newsList.value[0].date
+    return newsList.value.length > 0
   } catch (error) {
-    console.debug('[news intel fallback]', error?.message || error)
+    errors.news = `新闻概念加载失败：${error?.message || '请求异常'}`
+    newsList.value = []
     return false
   } finally {
     loading.news = false
@@ -457,22 +508,20 @@ async function loadNewsData() {
 async function loadLimitData(forceRefresh = false) {
   if (loading.limit) return false
   loading.limit = true
+  errors.limit = ''
   try {
-    const params = {
-      group_limit: 8,
-      stock_limit: 50,
-      refresh: forceRefresh,
-    }
+    const params = { group_limit: 8, stock_limit: 50, refresh: forceRefresh }
     if (searchDate.value) params.trade_date = searchDate.value
-
     const payload = await getNewsLimitStocks(params)
-    const limitGroups = normalizeLimitGroupsPayload(payload)
-    pageData.limitGroups = limitGroups
-    expandedGroups.value = []
-    return limitGroups.length > 0
+    limitGroups.value = normalizeLimitGroups(payload, searchDate.value)
+    mainNetTotal.value = payload?.mainNetTotal ?? null
+    expandedGroups.value = limitGroups.value.length ? [limitGroups.value[0].id] : []
+    syncUpdated()
+    return limitGroups.value.length > 0
   } catch (error) {
-    console.debug('[news limit stocks fallback]', error?.message || error)
-    pageData.limitGroups = []
+    errors.limit = `涨停个股加载失败：${error?.message || '请求异常'}`
+    limitGroups.value = []
+    mainNetTotal.value = null
     expandedGroups.value = []
     return false
   } finally {
@@ -480,1036 +529,300 @@ async function loadLimitData(forceRefresh = false) {
   }
 }
 
-async function refreshAll() {
+async function refreshAll(forceLimit = false) {
+  newsPage.value = 1
   await Promise.all([
     loadPotentialData(),
     loadNewsData(),
-    loadLimitData(true),
+    loadLimitData(forceLimit),
   ])
 }
 
 function handleSearchDateChange() {
-  refreshAll()
+  refreshAll(false)
 }
 
 async function refreshNewsData() {
-  const loaded = await loadNewsData()
-  if (loaded) {
-    ElMessage.success('真实新闻数据已刷新')
-  } else {
-    ElMessage.warning('暂无真实新闻数据')
-  }
+  const ok = await loadNewsData()
+  ElMessage[ok ? 'success' : 'warning'](ok ? `真实新闻数据已刷新，共 ${newsList.value.length} 条` : (errors.news || '暂无真实新闻数据'))
 }
-
 async function refreshPotentialData() {
-  const loaded = await loadPotentialData()
-  if (loaded) {
-    ElMessage.success('潜伏新闻已刷新')
-  } else {
-    ElMessage.warning('暂无潜伏新闻数据')
-  }
+  const ok = await loadPotentialData()
+  ElMessage[ok ? 'success' : 'warning'](ok ? `潜伏新闻已刷新，共 ${potentialNews.value.length} 条` : (errors.potential || '暂无潜伏新闻数据'))
 }
-
 async function refreshLimitData() {
-  const loaded = await loadLimitData(true)
-  if (loaded) {
-    ElMessage.success('真实涨停个股数据已刷新')
-  } else {
-    ElMessage.warning('暂无真实涨停个股数据')
-  }
+  const ok = await loadLimitData(true)
+  ElMessage[ok ? 'success' : 'warning'](ok ? `真实涨停个股数据已刷新，共 ${limitStockCount.value} 只` : (errors.limit || '暂无真实涨停个股数据'))
 }
 
-function openNews(news) {
+function openNewsModal(news) {
   activeNews.value = news
-  modalFontSize.value = 15
+  modalFontSize.value = 13
+  newsModalVisible.value = true
 }
-
-function closeNews() {
-  activeNews.value = null
+function openLogicModal(group, stock) {
+  activeLogic.value = { group, stock }
+  logicModalVisible.value = true
 }
-
-function openLimitLogic(stock) {
-  activeLimitLogic.value = {
-    name: stock?.name || '未知个股',
-    code: stock?.code || '',
-    date: stock?.date || '',
-    logic: normalizeLimitLogic(stock?.logic),
-  }
-}
-
-function closeLimitLogic() {
-  activeLimitLogic.value = null
-}
-
-function increaseFont() {
-  modalFontSize.value = Math.min(19, modalFontSize.value + 1)
-}
-
-function decreaseFont() {
-  modalFontSize.value = Math.max(13, modalFontSize.value - 1)
-}
-
-function formatOpenTimes(openTimes) {
-  const times = Number(openTimes || 0)
-  return times > 0 ? `${times}次` : '0次'
-}
-
-function formatBoardCount(boardCount) {
-  const count = Number(boardCount || 0)
-  return count > 0 ? `${count}板` : '--'
-}
-
 function toggleGroup(id) {
-  if (expandedGroups.value.includes(id)) {
-    expandedGroups.value = expandedGroups.value.filter(item => item !== id)
-  } else {
-    expandedGroups.value = [...expandedGroups.value, id]
-  }
+  expandedGroups.value = expandedGroups.value.includes(id)
+    ? expandedGroups.value.filter(item => item !== id)
+    : [...expandedGroups.value, id]
+}
+function toggleExpandAll() {
+  const ids = limitFiltered.value.map(group => group.id)
+  expandedGroups.value = allExpanded.value ? [] : ids
+}
+function onNewsRefresh() {
+  refreshAll(false)
 }
 
 onMounted(() => {
-  loadPotentialData()
-  loadNewsData()
-  loadLimitData()
+  refreshAll(false)
+  window.addEventListener('news-refresh', onNewsRefresh)
+})
+onUnmounted(() => {
+  window.removeEventListener('news-refresh', onNewsRefresh)
 })
 </script>
 
 <style scoped>
 .news-intel-page {
   min-height: 100%;
-  padding: 24px;
-  background: var(--page-bg-color);
-  color: var(--text-color-primary);
-}
-
-/* ====== 页面头部 ====== */
-.page-header {
-  margin-bottom: 20px;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  background: var(--card-bg-color);
-  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
-  overflow: hidden;
-}
-
-.page-header-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.page-title {
-  margin: 0;
-  font-size: var(--dash-card-title);
-  font-weight: 700;
-  color: var(--text-color-primary);
-  letter-spacing: 0.5px;
-}
-
-.page-subtitle {
-  font-size: var(--dash-content);
-  color: var(--dash-text-sub);
-  padding-left: 12px;
-  border-left: 2px solid var(--dash-grid-divider);
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-left: auto;
-}
-
-.search-date-label {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  white-space: nowrap;
-}
-
-.header-refresh {
-  display: inline-grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--dash-grid-border);
-  background: var(--dash-box-bg);
-  color: var(--dash-link);
-  cursor: pointer;
-  transition: transform 0.3s;
-}
-
-.header-refresh:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.header-refresh.loading .el-icon {
-  animation: spin-refresh 0.8s linear infinite;
-}
-
-/* ====== 页面自适应与左右双栏独立滚动主布局 ====== */
-.news-intel-page {
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-  box-sizing: border-box;
   padding: 16px 20px 20px;
-  background: var(--page-bg-color);
-  color: var(--text-color-primary);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.page-header {
-  flex-shrink: 0;
-  margin-bottom: 14px;
-}
-
-.intel-layout-panel {
-  flex: 1;
-  min-height: 0;
-  height: 100%;
-  display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 0;
-  align-items: stretch;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--card-bg-color);
-  box-shadow: 0 2px 12px rgba(59, 113, 255, 0.08);
-}
-
-.intel-left-col {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-.intel-left-col::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.stealth-section {
-  flex-shrink: 0;
-}
-
-.concept-section {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-  border-top: 3px solid transparent;
-  border-image: var(--dash-grid-h-line) 1;
-}
-
-.news-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.limit-section {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  height: 100%;
-  overflow: hidden;
-}
-
-.limit-groups {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 4px 12px 10px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.group-search-input {
-  width: 175px;
-}
-
-.panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  gap: 12px;
-  flex-wrap: wrap;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.panel-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.panel-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-  color: var(--text-color-primary);
-}
-
-.panel-hint {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
-  padding-left: 10px;
-  border-left: 2px solid var(--dash-grid-border);
-}
-
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.intel-date-picker {
-  width: 168px;
-}
-
-.intel-date-picker.mini {
-  width: 156px;
-}
-
-.intel-date-picker :deep(.el-input__wrapper) {
-  background-color: var(--dash-box-bg);
-  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
-}
-
-.intel-date-picker :deep(.el-input__inner),
-.intel-date-picker :deep(input) {
-  color: var(--dash-text-label) !important;
-  font-size: var(--dash-content);
-  font-weight: 600;
-}
-
-.intel-date-picker :deep(.el-input__inner::placeholder),
-.intel-date-picker :deep(input::placeholder) {
-  color: var(--dash-text-sub) !important;
-  opacity: 1;
-}
-
-.intel-date-picker :deep(.el-input__prefix),
-.intel-date-picker :deep(.el-input__suffix) {
-  color: var(--dash-link);
-}
-
-.panel-refresh,
-.header-refresh,
-.modal-close {
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--dash-grid-border);
-  background: var(--dash-box-bg);
-  color: var(--dash-link);
-  cursor: pointer;
-  transition: transform 0.3s;
-}
-
-.panel-refresh {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-}
-
-.panel-refresh:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.panel-refresh.loading .el-icon {
-  animation: spin-refresh 0.8s linear infinite;
-}
-
-@keyframes spin-refresh {
-  to { transform: rotate(360deg); }
-}
-
-.stealth-grid-inner {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-}
-
-.stealth-card {
-  position: relative;
-  min-height: 158px;
-  padding: 20px;
-  background: var(--card-bg-color, var(--el-bg-color-overlay));
-  border-radius: 8px;
-  border: 1px solid var(--border-color-light, var(--el-border-color-light));
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.stealth-card:hover {
-  border-color: var(--el-color-primary-light-5);
-  box-shadow: var(--el-box-shadow-light);
-  transform: translateY(-2px);
-}
-
-.empty-band,
-.empty-panel {
-  display: grid;
-  place-items: center;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content);
-}
-
-.empty-band {
-  min-height: 140px;
-  padding: 24px;
-}
-
-.empty-panel {
-  min-height: 280px;
-  padding: 24px;
-  flex: 1;
-}
-
-.empty-panel.compact {
-  min-height: 200px;
-}
-
-.stealth-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  font-size: var(--dash-content-sm);
-}
-
-.meta-date {
-  color: var(--dash-text-code);
+  background: var(--ni-bg);
+  color: var(--ni-text);
   font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.stealth-meta strong {
-  min-width: 88px;
-  height: 28px;
-  padding: 0 14px;
-  border-radius: 4px;
-  background: var(--el-color-primary-light-9, #ecf5ff);
-  color: var(--el-color-primary, #409eff);
-  font-size: var(--dash-content-sm);
-  line-height: 28px;
-  text-align: center;
-}
-
-.stealth-meta .purple {
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning, #e6a23c);
-}
-
-.stealth-title {
-  min-height: 44px;
-  margin: 0 0 8px;
-  color: var(--text-color-primary);
-  font-size: var(--dash-label);
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.lead-line {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 6px;
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-}
-
-.lead-line .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--dash-link);
-}
-
-.stock-chip-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-direction: column;
   gap: 10px;
 }
+.num { font-variant-numeric: tabular-nums; }
+.link-text { color: var(--ni-link); }
+.cell-rise { color: var(--ni-rise) !important; font-weight: 600; }
+.cell-fall { color: var(--ni-fall) !important; font-weight: 600; }
+.cell-muted { color: var(--ni-sub); }
+mark { background: var(--ni-mark); color: var(--ni-text); border-radius: 2px; padding: 0 1px; }
 
-.stock-chip {
-  padding: 12px 8px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: var(--news-intel-chip-bg, var(--el-fill-color-light));
-  color: var(--dash-link);
-  font-size: var(--dash-content-sm);
-  border: 1px solid var(--border-color-light, var(--el-border-color-light));
+/* 页头 */
+.ni-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ni-title-group h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .3px; color: var(--ni-text); }
+.ni-subtitle { font-size: 12px; color: var(--ni-muted); margin-top: 2px; }
+.ni-header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ni-date-flag { font-size: 12px; color: var(--ni-muted); border: 1px solid var(--ni-border); border-radius: 4px; padding: 4px 9px; background: var(--ni-panel); }
+.ni-date-picker { width: 156px; }
+.ni-date-picker :deep(.el-input__wrapper) { background-color: var(--ni-panel); box-shadow: 0 0 0 1px var(--ni-border) inset; }
+.ni-date-picker :deep(.el-input__inner) { color: var(--ni-text) !important; font-size: 12px; }
+.ni-icon-btn {
+  width: 30px; height: 30px; display: inline-grid; place-items: center;
+  border: 1px solid var(--ni-border); border-radius: 4px; background: var(--ni-panel);
+  color: var(--ni-muted); font-size: 15px; cursor: pointer; flex: 0 0 auto;
+}
+.ni-icon-btn:hover { color: var(--ni-link); background: var(--ni-hover); }
+.ni-icon-btn:disabled { opacity: .65; cursor: not-allowed; }
+.ni-icon-btn.loading { color: var(--ni-link); }
+
+/* 通用控件 */
+.ni-btn {
+  height: 28px; padding: 0 10px; border: 1px solid var(--ni-border); border-radius: 4px;
+  background: var(--ni-panel); color: var(--ni-text); font-size: 12px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap;
+}
+.ni-btn:hover:not(:disabled) { background: var(--ni-hover); }
+.ni-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ni-btn.primary { background: var(--ni-link-bg); border-color: var(--ni-link); color: var(--ni-link); font-weight: 600; }
+.ni-input { width: 158px; }
+.ni-select { width: 124px; }
+.ni-input :deep(.el-input__wrapper), .ni-select :deep(.el-select__wrapper) {
+  background-color: var(--ni-panel-2); box-shadow: 0 0 0 1px var(--ni-border) inset;
+}
+.ni-segmented { display: inline-flex; border: 1px solid var(--ni-border); border-radius: 4px; overflow: hidden; }
+.ni-segmented button {
+  height: 26px; padding: 0 8px; border: none; border-right: 1px solid var(--ni-border);
+  background: var(--ni-panel-2); color: var(--ni-muted); font-size: 11px; cursor: pointer;
+}
+.ni-segmented button:last-child { border-right: none; }
+.ni-segmented button.active { background: var(--ni-link-bg); color: var(--ni-link); font-weight: 600; }
+.ni-tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px;
+  border: 1px solid var(--ni-border); border-radius: 3px; background: var(--ni-panel-2);
+  color: var(--ni-muted); font-size: 11px; white-space: nowrap;
+}
+.ni-tag.link { color: var(--ni-link); background: var(--ni-link-bg); border-color: var(--ni-link); }
+.ni-tag.rise { color: var(--ni-rise); background: var(--ni-rise-bg); border-color: var(--ni-rise); }
+.ni-tag.fall { color: var(--ni-fall); background: var(--ni-fall-bg); border-color: var(--ni-fall); }
+.ni-tag.warn { color: var(--ni-warn); background: var(--ni-warn-bg); border-color: var(--ni-warn); }
+
+/* KPI 与状态条 */
+.ni-kpi-row { display: grid; grid-template-columns: 1.25fr repeat(3, 1fr); gap: 10px; }
+.ni-kpi { border: 1px solid var(--ni-border); border-radius: 6px; background: var(--ni-panel); padding: 10px 14px; }
+.ni-kpi-label { font-size: 12px; color: var(--ni-muted); }
+.ni-kpi-val { font-size: 20px; font-weight: 600; margin-top: 2px; color: var(--ni-text); }
+.ni-kpi-val small { font-size: 12px; font-weight: 400; color: var(--ni-muted); margin-left: 6px; }
+.ni-status-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--ni-sub); }
+.ni-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ni-fall); flex: 0 0 auto; }
+.ni-status-dot.error { background: var(--ni-rise); }
+.ni-sep { color: var(--ni-border); }
+
+/* 主布局 */
+.ni-main-grid { display: grid; grid-template-columns: 1.04fr .96fr; gap: 12px; align-items: start; }
+.ni-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ni-panel { border: 1px solid var(--ni-border); border-radius: 6px; background: var(--ni-panel); overflow: hidden; }
+.ni-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-bottom: 1px solid var(--ni-border-soft); flex-wrap: wrap;
+}
+.ni-panel-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ni-panel-title { font-size: 14px; font-weight: 600; color: var(--ni-text); }
+.ni-panel-hint { font-size: 11px; color: var(--ni-muted); }
+.ni-panel-tools { display: flex; align-items: center; gap: 6px; }
+.ni-empty { padding: 28px 14px; text-align: center; color: var(--ni-muted); font-size: 12px; }
+
+/* 潜伏新闻 */
+.ni-potential-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px 14px; }
+.ni-potential-card {
+  border: 1px solid var(--ni-border); border-radius: 6px; background: var(--ni-panel-2);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+}
+.ni-pc-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--ni-sub); flex-wrap: wrap; }
+.ni-pc-meta-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ni-pc-title {
+  margin: 0; font-size: 13px; font-weight: 600; line-height: 1.5; color: var(--ni-text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ni-pc-sub { font-size: 11px; color: var(--ni-muted); display: flex; gap: 8px; flex-wrap: wrap; }
+.ni-pc-stocks-label { font-size: 11px; color: var(--ni-muted); display: flex; align-items: center; gap: 5px; margin-top: auto; }
+.ni-pc-stocks-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--ni-link); }
+.ni-stock-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ni-stock-chip {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 4px; min-width: 0;
+  padding: 7px 8px; border: 1px solid var(--ni-border); border-radius: 4px;
+  background: var(--ni-panel); color: var(--ni-text); cursor: pointer; text-align: left;
+}
+.ni-stock-chip:hover { background: var(--ni-hover); }
+.ni-chip-id { min-width: 0; display: flex; flex-direction: column; }
+.ni-chip-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ni-chip-id small { font-size: 10px; color: var(--ni-sub); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ni-chip-reason {
+  font-style: normal; font-size: 9px; line-height: 1.2; padding: 1px 4px;
+  border-radius: 3px; background: var(--ni-panel-2); color: var(--ni-link); border: 1px solid var(--ni-border-soft);
+}
+.ni-chip-change { font-size: 11px; font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
+.ni-chip-change.rise { color: var(--ni-rise); }
+.ni-chip-change.fall { color: var(--ni-fall); }
+.ni-chip-change.flat { color: var(--ni-sub); }
+.ni-pc-stocks-empty { font-size: 11px; color: var(--ni-sub); padding: 6px 0; }
+
+/* 新闻概念 */
+.ni-news-toolbar, .ni-limit-toolbar {
+  display: flex; align-items: center; gap: 6px; padding: 9px 14px;
+  border-bottom: 1px solid var(--ni-border-soft); flex-wrap: wrap;
+}
+.ni-news-list { max-height: 620px; overflow-y: auto; }
+.ni-news-row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+  padding: 10px 14px; border-bottom: 1px solid var(--ni-border-soft); cursor: pointer;
+}
+.ni-news-row:hover, .ni-news-row:focus-visible { background: var(--ni-hover); outline: none; }
+.ni-news-idx { font-size: 11px; color: var(--ni-sub); text-align: center; padding-top: 2px; }
+.ni-news-title { font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--ni-text); }
+.ni-news-meta { display: flex; align-items: center; gap: 6px; margin-top: 5px; flex-wrap: wrap; font-size: 11px; color: var(--ni-sub); }
+.ni-news-summary {
+  margin: 5px 0 0; font-size: 12px; color: var(--ni-muted); line-height: 1.55;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ni-news-right { font-size: 11px; color: var(--ni-sub); white-space: nowrap; }
+.ni-pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 14px; border-top: 1px solid var(--ni-border-soft); font-size: 11px; color: var(--ni-muted); flex-wrap: wrap;
 }
 
-.stock-chip small {
-  margin-left: 5px;
-  color: var(--dash-text-code);
-  font-size: var(--dash-content-sm);
+/* 涨停个股 */
+.ni-limit-groups { max-height: 780px; overflow-y: auto; }
+.ni-limit-group { border-bottom: 1px solid var(--ni-border-soft); }
+.ni-group-head {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 14px;
+  border: none; background: transparent; color: var(--ni-text); cursor: pointer; text-align: left;
 }
-
-.stock-chip b {
-  color: #ff2548;
-  font-weight: 600;
+.ni-group-head:hover { background: var(--ni-hover); }
+.ni-group-arrow { font-size: 10px; color: var(--ni-sub); width: 10px; flex: 0 0 auto; }
+.ni-group-name { font-size: 13px; font-weight: 600; }
+.ni-group-count { font-size: 11px; color: var(--ni-muted); }
+.ni-group-flow { margin-left: auto; font-size: 11px; font-weight: 600; }
+.ni-group-flow.rise { color: var(--ni-rise); }
+.ni-group-flow.fall { color: var(--ni-fall); }
+.ni-group-flow.flat { color: var(--ni-sub); }
+.ni-limit-table-wrap { overflow-x: auto; padding: 0 8px 6px; }
+.ni-limit-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ni-limit-table th, .ni-limit-table td {
+  padding: 7px 8px; border-top: 1px solid var(--ni-border-soft);
+  font-size: 11px; text-align: center; vertical-align: middle; line-height: 1.45; color: var(--ni-text);
 }
-
-.news-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.ni-limit-table th { background: var(--ni-panel-2); color: var(--ni-muted); font-weight: 600; }
+.ni-limit-table td:first-child, .ni-limit-table th:first-child { text-align: left; width: 20%; }
+.ni-limit-table td:nth-child(2), .ni-limit-table th:nth-child(2) { width: 9%; }
+.ni-limit-table td:nth-child(3), .ni-limit-table th:nth-child(3) { width: 11%; }
+.ni-limit-table td:nth-child(4), .ni-limit-table th:nth-child(4) { width: 8%; }
+.ni-limit-table td:nth-child(5), .ni-limit-table th:nth-child(5) { width: 11%; }
+.ni-limit-table td:nth-child(6), .ni-limit-table th:nth-child(6) { width: 8%; }
+.ni-limit-table td:nth-child(7), .ni-limit-table th:nth-child(7) { width: 10%; }
+.ni-limit-table td:nth-child(8), .ni-limit-table th:nth-child(8) { width: 23%; }
+.ni-stock-cell {
+  display: flex; align-items: center; gap: 5px; min-width: 0; width: 100%;
+  padding: 0; border: none; background: transparent; color: var(--ni-text); cursor: pointer;
 }
-
-.news-row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 28px 1fr;
-  gap: 16px;
-  min-height: 94px;
-  padding: 14px 20px;
-  cursor: pointer;
-  transition: background 0.16s ease;
+.ni-stock-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ni-stock-cell:hover .ni-stock-name { color: var(--ni-link); }
+.ni-stock-cell small { font-size: 10px; color: var(--ni-sub); flex: 0 0 auto; }
+.ni-bomb-tag {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 22px;
+  white-space: nowrap; font-size: 10px; color: var(--ni-warn); border: 1px solid var(--ni-warn);
+  border-radius: 3px; padding: 0 3px; line-height: 15px;
 }
-
-.news-row:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 0;
-  height: 3px;
-  background: var(--dash-grid-h-line);
-  border-radius: 2px;
-  pointer-events: none;
+.ni-logic-btn {
+  width: 100%; padding: 0; border: none; background: transparent; color: var(--ni-muted);
+  font-size: 11px; line-height: 1.45; text-align: left; cursor: pointer;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  word-break: break-word; overflow-wrap: anywhere;
 }
+.ni-logic-btn:hover { color: var(--ni-link); }
 
-.news-row:hover,
-.news-row:focus-visible {
-  background: var(--news-intel-row-hover);
-  outline: none;
+/* 弹窗 */
+.ni-dialog :deep(.el-dialog) {
+  background: var(--ni-panel); border: 1px solid var(--ni-border);
+  color: var(--ni-text); border-radius: 6px; box-shadow: none;
 }
-
-.news-index {
-  align-self: center;
-  color: var(--dash-link);
-  font-size: var(--dash-content);
-  font-weight: 700;
-  text-align: center;
+.ni-dialog :deep(.el-dialog__header) { padding: 0; margin-right: 0; border-bottom: 1px solid var(--ni-border-soft); }
+.ni-dialog :deep(.el-dialog__body) { padding: 14px 18px; max-height: 64vh; overflow-y: auto; }
+.ni-dialog :deep(.el-dialog__footer) { padding: 10px 18px; border-top: 1px solid var(--ni-border-soft); }
+.ni-modal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 18px; font-size: 14px; font-weight: 600; color: var(--ni-text);
 }
-
-.news-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+.ni-modal-title { font-size: 15px; font-weight: 600; line-height: 1.5; color: var(--ni-text); margin-bottom: 8px; }
+.ni-modal-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--ni-sub); margin-bottom: 12px; }
+.ni-modal-content { color: var(--ni-text); line-height: 1.8; }
+.ni-modal-content p { margin: 0 0 10px; }
+.ni-modal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 11px; color: var(--ni-muted); flex-wrap: wrap;
 }
+.ni-detail-url { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni-detail-url a { color: var(--ni-link); text-decoration: none; }
+.ni-modal-actions { display: inline-flex; align-items: center; gap: 6px; }
+.ni-logic-text { margin: 0 0 12px; line-height: 1.8; color: var(--ni-text); }
+.ni-logic-facts { border-top: 1px solid var(--ni-border-soft); padding-top: 10px; font-size: 11px; color: var(--ni-muted); line-height: 1.7; }
 
-.news-row-head strong {
-  color: var(--text-color-primary);
-  font-size: var(--dash-label);
-  font-weight: 600;
-}
-
-.news-row-head time {
-  flex: 0 0 auto;
-  color: var(--dash-text-code);
-  font-size: var(--dash-content-sm);
-}
-
-.tag-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0;
-}
-
-.tag-line span {
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 4px;
-  background: var(--dash-box-bg);
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-  line-height: 22px;
-  border: 1px solid var(--dash-grid-border);
-}
-
-.news-main p {
-  margin: 0;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content);
-  line-height: 1.6;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  white-space: normal;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.limit-groups {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 4px 12px 10px;
-  overflow-y: auto;
-  min-height: 0;
-}
-
-.limit-group {
-  position: relative;
-  background: transparent;
-}
-
-.limit-group:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 0;
-  height: 3px;
-  background: var(--dash-grid-h-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.group-head {
-  width: 100%;
-  min-height: 40px;
-  display: grid;
-  grid-template-columns: auto 1fr 20px;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: none;
-  background: transparent;
-  color: var(--text-color-primary);
-  cursor: pointer;
-  text-align: left;
-  transition: background 0.16s ease;
-}
-
-.group-head:hover {
-  background: var(--news-intel-row-hover);
-}
-
-.limit-group.is-expanded .group-head {
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.group-head span {
-  font-size: var(--dash-label);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.group-head small {
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content);
-  font-weight: 500;
-}
-
-.group-head .el-icon {
-  color: var(--dash-link);
-  font-size: 18px;
-}
-
-.limit-table-wrap {
-  overflow-x: auto;
-  padding: 2px 6px 6px;
-}
-
-.limit-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.limit-table thead {
-  background: var(--news-intel-table-head);
-}
-
-.limit-table th,
-.limit-table td {
-  padding: 8px 10px;
-  border-top: 1px solid var(--dash-grid-border);
-  color: var(--dash-text-label);
-  font-size: var(--dash-content);
-  text-align: left;
-  vertical-align: middle;
-  line-height: 1.45;
-}
-
-.limit-table th {
-  height: 36px;
-  color: var(--dash-text-label);
-  font-weight: 600;
-  font-size: var(--dash-content);
-}
-
-.limit-table th:nth-child(1),
-.limit-table td:nth-child(1) { width: 22%; text-align: left; }
-
-.limit-table th:nth-child(2),
-.limit-table td:nth-child(2) { width: 14%; text-align: center; }
-
-.limit-table th:nth-child(3),
-.limit-table td:nth-child(3) { width: 18%; text-align: center; }
-
-.limit-table th:nth-child(4),
-.limit-table td:nth-child(4) { width: 14%; text-align: center; }
-
-.limit-table th:nth-child(5),
-.limit-table td:nth-child(5) { width: 16%; text-align: center; }
-
-.limit-table th:nth-child(6),
-.limit-table td:nth-child(6) { width: 16%; text-align: center; }
-
-.limit-table .text-center {
-  text-align: center !important;
-}
-
-.limit-table .font-price .price-val {
-  font-weight: 700;
-  color: #ff3b30;
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.limit-table .font-seal .seal-val {
-  font-weight: 600;
-  color: var(--el-color-primary, #3b71ff);
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.limit-table .font-turnover {
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.limit-section .stock-name-cell strong {
-  font-size: var(--dash-content);
-}
-
-.limit-section .stock-name-cell small {
-  font-size: var(--dash-content-sm);
-}
-
-.limit-section .time-pill,
-.limit-section .record-pill {
-  height: 22px;
-  font-size: var(--dash-content-sm);
-}
-
-.limit-section .logic-cell-button {
-  font-size: var(--dash-content);
-  line-height: 1.55;
-}
-
-.stock-name-cell {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  width: 100%;
-  padding: 4px 7px;
-  border-radius: 6px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.16s ease;
-}
-
-.stock-name-cell strong {
-  color: var(--text-color-primary);
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  line-height: 1;
-}
-
-.stock-name-cell small {
-  color: var(--dash-text-code);
-  font-size: var(--dash-content-sm);
-  line-height: 1;
-}
-
-.stock-name-cell:hover strong,
-.stock-name-cell:hover small {
-  color: var(--dash-link);
-}
-
-.stock-name-cell:hover {
-  background: var(--dash-box-hover);
-}
-
-.time-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: 11px;
-  background: var(--el-color-primary-light-9, #ecf5ff);
-  color: var(--el-color-primary, #409eff);
-  font-size: var(--dash-content-sm);
-}
-
-.record-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 10px;
-  border-radius: 11px;
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning, #e6a23c);
-  font-size: var(--dash-content-sm);
-}
-
-.logic-cell {
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-
-.logic-cell-button {
-  width: 100%;
-  display: -webkit-box;
-  overflow: hidden;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
-  line-height: 1.55;
-  text-align: left;
-  white-space: normal;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-  cursor: zoom-in;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.logic-cell-button:hover,
-.logic-cell-button:focus-visible {
-  color: var(--dash-link);
-  outline: none;
-}
-
-/* ====== 弹窗 ====== */
-.news-modal-mask {
-  position: fixed;
-  z-index: 1000;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.36);
-}
-
-.news-modal {
-  width: min(760px, calc(100vw - 48px));
-  max-height: calc(100vh - 96px);
-  border-radius: 12px;
-  background: var(--card-bg-color);
-  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.25);
-  overflow: hidden;
-  border: 3px solid var(--dash-grid-border-accent);
-}
-
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 60px;
-  padding: 0 24px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.modal-head h2 {
-  margin: 0;
-  color: var(--text-color-primary);
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-}
-
-.modal-close {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--dash-text-sub);
-  font-size: 20px;
-  border: none;
-  background: transparent;
-}
-
-.modal-tools {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 12px 24px 0;
-}
-
-.modal-tools button {
-  min-width: 48px;
-  height: 26px;
-  border: 1px solid var(--dash-grid-border);
-  border-radius: 14px;
-  background: var(--dash-box-bg);
-  color: var(--dash-text-label);
-  font-weight: 600;
-  font-size: var(--dash-content-sm);
-  cursor: pointer;
-}
-
-.modal-body {
-  max-height: calc(100vh - 240px);
-  overflow-y: auto;
-  padding: 16px 28px 28px;
-  color: var(--dash-text-label);
-  line-height: 1.75;
-  font-size: var(--dash-content);
-}
-
-.modal-body p {
-  margin: 0 0 12px;
-  text-indent: 2em;
-}
-
-.logic-modal {
-  width: min(700px, calc(100vw - 48px));
-}
-
-.logic-modal-heading {
-  display: grid;
-  gap: 4px;
-}
-
-.logic-modal-heading p {
-  margin: 0;
-  color: var(--dash-text-sub);
-  font-size: var(--dash-content-sm);
-}
-
-.logic-modal-body {
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-  padding: 20px 24px 28px;
-  color: var(--dash-text-label);
-  font-size: var(--dash-content);
-}
-
-.logic-modal-body p {
-  margin: 0;
-  line-height: 1.8;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-/* ====== Responsive ====== */
 @media (max-width: 1400px) {
-  .intel-layout-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .intel-left-col::after {
-    top: auto;
-    left: 16px;
-    right: 16px;
-    bottom: 0;
-    width: auto;
-    height: 3px;
-    background: var(--dash-grid-h-line);
-  }
-
-  .stealth-grid-inner {
-    grid-template-columns: 1fr;
-  }
-
-  .stealth-card:not(:last-child) {
-    border-bottom: 1px solid var(--border-color-light, var(--el-border-color-light));
-  }
+  .ni-main-grid { grid-template-columns: 1fr; }
+  .ni-kpi-row { grid-template-columns: repeat(2, 1fr); }
 }
-
-@media (max-width: 768px) {
-  .news-intel-page {
-    padding: 16px;
-  }
-
-  .page-header-inner,
-  .header-right,
-  .panel-header,
-  .panel-heading,
-  .news-row-head {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .header-right {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .page-subtitle,
-  .panel-hint {
-    border-left: none;
-    padding-left: 0;
-  }
-
-  .stock-chip-row {
-    grid-template-columns: 1fr;
-  }
-
-  .news-row {
-    grid-template-columns: 24px 1fr;
-    padding: 14px 16px;
-  }
-
-  .news-main p {
-    white-space: normal;
-  }
-
-  .limit-table {
-    min-width: 620px;
-  }
+@media (max-width: 720px) {
+  .news-intel-page { padding: 14px; }
+  .ni-potential-grid { grid-template-columns: 1fr; }
+  .ni-stock-chips { grid-template-columns: 1fr; }
+  .ni-kpi-row { grid-template-columns: 1fr; }
+  .ni-limit-table { min-width: 680px; }
+  .ni-limit-groups { overflow-x: auto; }
 }
 </style>

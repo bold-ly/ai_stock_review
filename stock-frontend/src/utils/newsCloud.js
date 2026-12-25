@@ -9,6 +9,10 @@ export const GENERIC_WORDS = new Set([
   '亿元', '股份', '合约', '成立', '投资', '主力', '板块', '涨超', '同比', '环比',
   '以来', '一个', '没有', '已经', '目前', '今年', '当日', '其中', '之后', '之前',
   '同时', '情况', '方面', '问题', '工作', '市场', '公司', '中国', '美国', '国家',
+  '发生', '预期', '继续', '本周', '上周', '下周',
+  '周一', '周二', '周三', '周四', '周五', '周六', '周日',
+  '不会', '超过', '关注', '引发', '采取', '造成', '年内', '明年', '去年',
+  '前值', '累计', '多地', '我国', '预计', '有望', '迎来', '事件',
   '24小时', '2026', '2027'
 ])
 
@@ -34,14 +38,56 @@ export function computeSentimentIndex(positivePct = 0, neutralPct = 0, negativeP
   return Math.round(50 + (positivePct - negativePct) * 0.8 + neutralPct * 0.1)
 }
 
+/**
+ * 统计每个热词在真实新闻列表中的情绪分布（严禁伪造/随机）
+ * 返回以热词为键的普通对象：{ [name]: { positive, neutral, negative, total, posPct, neuPct, negPct, dominantTone } }
+ */
+export function computeKeywordSentimentStats(keywords = [], newsList = []) {
+  const kwList = Array.isArray(keywords) ? keywords : []
+  const articles = Array.isArray(newsList) ? newsList : []
+  const stats = {}
+
+  const prepared = articles.map(n => ({
+    text: `${n?.title || ''} ${n?.content || ''}`,
+    sentiment: n?.sentiment === 'positive' || n?.sentiment === 'negative' ? n.sentiment : 'neutral'
+  }))
+
+  for (const item of kwList) {
+    const name = item?.name
+    if (!name) continue
+    let positive = 0
+    let neutral = 0
+    let negative = 0
+    for (let i = 0; i < prepared.length; i++) {
+      if (prepared[i].text.includes(name)) {
+        if (prepared[i].sentiment === 'positive') positive++
+        else if (prepared[i].sentiment === 'negative') negative++
+        else neutral++
+      }
+    }
+    const total = positive + neutral + negative
+    const posPct = total > 0 ? (positive / total) * 100 : 0
+    const neuPct = total > 0 ? (neutral / total) * 100 : 0
+    const negPct = total > 0 ? (negative / total) * 100 : 0
+    let dominantTone = 'neutral'
+    if (total > 0) {
+      if (positive > negative && positive / total >= 0.35) dominantTone = 'positive'
+      else if (negative > positive && negative / total >= 0.35) dominantTone = 'negative'
+    }
+    stats[name] = { positive, neutral, negative, total, posPct, neuPct, negPct, dominantTone }
+  }
+  return stats
+}
+
 export function getWordCloudTerms(keywords = [], topN = 100) {
   const list = keywords.slice(0, topN)
   const vals = list.map(k => k.value)
   const max = Math.max(1, ...vals)
-  const min = Math.min(1, ...vals)
+  const min = Math.min(...vals, max)
   return list.map((item, rank) => {
     const norm = max === min ? 0.5 : Math.sqrt((item.value - min) / (max - min))
-    return { ...item, size: Math.round(14 + norm * 24), fontWeight: rank < 12 ? 700 : 500 }
+    const fontWeight = rank < 8 ? 700 : rank < 25 ? 600 : 500
+    return { ...item, size: Math.round(13 + norm * 33), fontWeight }
   })
 }
 
@@ -53,9 +99,10 @@ export function layoutWordCloud(keywords = [], options = {}) {
     topN = 100,
     keyword = '',
     width = 900,
-    height = 360,
+    height = 420,
     boundsByWord = null,
     aiMap = null,
+    realSentimentMap = null,
     colorMode = 'freq'
   } = options
 
@@ -64,12 +111,14 @@ export function layoutWordCloud(keywords = [], options = {}) {
   const placed = []
   const nodes = []
 
-  // 预生成按中心距离排序的候选点，中心优先铺满画布
+  // 预生成按中心距离排序的椭圆候选点，使词云更贴合宽屏画布减少左右留白
   const points = []
-  for (let py = 6; py < height - 6; py += 4) {
-    for (let px = 6; px < width - 6; px += 4) {
-      const dx = (px - width / 2) / width
-      const dy = (py - height / 2) / height
+  const stepX = 5
+  const stepY = 4
+  for (let py = 8; py < height - 8; py += stepY) {
+    for (let px = 8; px < width - 8; px += stepX) {
+      const dx = (px - width / 2) / (width * 0.56)
+      const dy = (py - height / 2) / (height * 0.48)
       points.push({ x: px, y: py, d: dx * dx + dy * dy })
     }
   }
@@ -81,11 +130,13 @@ export function layoutWordCloud(keywords = [], options = {}) {
     const bounds = measured || {
       x: 0,
       y: -size,
-      width: [...item.name].length * size,
-      height: size * 1.4,
+      width: [...item.name].length * size * 0.96,
+      height: size * 1.28,
     }
-    const w = bounds.width + 4
-    const h = bounds.height + 4
+    const padX = 5
+    const padY = 3
+    const w = bounds.width + padX * 2
+    const h = bounds.height + padY * 2
     let best = null
     for (let i = 0; i < points.length; i++) {
       const pt = points[i]
@@ -93,7 +144,7 @@ export function layoutWordCloud(keywords = [], options = {}) {
       const y = pt.y - h / 2
       if (x < 6 || y < 6 || x + w > width - 6 || y + h > height - 6) continue
       const collide = placed.some(p =>
-        !(x + w + 1 < p.x || x > p.x + p.w + 1 || y + h + 1 < p.y || y > p.y + p.h + 1)
+        !(x + w + 2 < p.x || x > p.x + p.w + 2 || y + h + 2 < p.y || y > p.y + p.h + 2)
       )
       if (!collide) {
         best = { x, y, w, h }
@@ -108,8 +159,11 @@ export function layoutWordCloud(keywords = [], options = {}) {
     if (colorMode === 'ai') {
       const aiSentiment = aiMap && aiMap[item.name]
       tone = aiSentiment === 'positive' ? 'positive' : aiSentiment === 'negative' ? 'negative' : 'neutral'
+    } else if (colorMode === 'real') {
+      const stat = realSentimentMap && realSentimentMap[item.name]
+      tone = stat?.dominantTone || 'neutral'
     } else {
-      tone = ratio < 0.25 ? 'high' : ratio < 0.6 ? 'mid' : 'low'
+      tone = ratio < 0.14 ? 'tier-1' : ratio < 0.36 ? 'tier-2' : ratio < 0.68 ? 'tier-3' : 'tier-4'
     }
 
     const matched = kw ? item.name.includes(kw) : false
@@ -120,8 +174,8 @@ export function layoutWordCloud(keywords = [], options = {}) {
       y: best.y,
       w: best.w,
       h: best.h,
-      textX: best.x + 2 - bounds.x,
-      textY: best.y + 2 - bounds.y,
+      textX: best.x + padX - bounds.x,
+      textY: best.y + padY - bounds.y,
       size,
       fontWeight,
       tone,

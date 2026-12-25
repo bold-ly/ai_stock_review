@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from core.cache_utils import SingleflightGroup, dashboard_cache
 from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.trading_utils import shanghai_now
 
 logger = logging.getLogger(__name__)
 
@@ -63,13 +64,13 @@ MODULE_META: List[Dict[str, Any]] = [
         "title": "明天炒什么",
         "path": "/hot-tomorrow",
         "requiredVip": 3,
-        "guide": "提前锁定次日预期热点与资金催化",
+        "guide": "追踪次日预期题材与资金催化",
         "cta": "查看明日预期",
     },
     {
         "id": "anomaly_monitor",
         "step": "05",
-        "phase": "避风险",
+        "phase": "看异动",
         "title": "严重异动监控",
         "path": "/anomaly-monitor",
         "requiredVip": 0,
@@ -167,7 +168,7 @@ class FocusGuideService:
         return await _singleflight.do(_CACHE_KEY_RAW, _load)
 
     async def _fetch_all_caches(self) -> Dict[str, Any]:
-        now = datetime.now()
+        now = shanghai_now()
         today_str = now.strftime("%Y-%m-%d")
         fetched_at = now.strftime("%Y-%m-%d %H:%M:%S")
         db = self.db_manager
@@ -294,7 +295,7 @@ class FocusGuideService:
         }
 
     async def _read_hot_tomorrow(self, db) -> Optional[Dict[str, Any]]:
-        groups = await db.get_hot_tomorrow_news_grouped(days=2)
+        groups = await db.list_unified_cls_news_grouped(days=2)
         if not groups or not isinstance(groups, list):
             return None
         latest_group = groups[0] if isinstance(groups[0], dict) else None
@@ -307,10 +308,12 @@ class FocusGuideService:
 
         top_items = []
         for it in valid_items[:2]:
+            heat_val = _safe_float(it.get("heat"), None)
+            fires_val = _safe_int(it.get("fires"), None) if it.get("fires") is not None else None
             top_items.append({
                 "title": str(it.get("title") or "").strip(),
-                "heat": round(_safe_float(it.get("heat"), 0.0) or 0.0, 1),
-                "fires": _safe_int(it.get("fires"), 0),
+                "heat": round(heat_val, 1) if heat_val is not None else None,
+                "fires": fires_val,
                 "rank": _safe_int(it.get("rank"), 0),
             })
         return {

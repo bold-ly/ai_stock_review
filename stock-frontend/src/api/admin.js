@@ -127,3 +127,46 @@ export function resetAiBudgetCircuit() {
     method: 'post'
   })
 }
+
+/**
+ * 获取后台推荐活动与风控参数配置
+ */
+export function getReferralConfig() {
+  return request({
+    url: '/api/v1/admin/referral-config',
+    method: 'get'
+  })
+}
+
+/**
+ * 保存后台推荐活动与风控参数配置
+ */
+export function updateReferralConfig(data) {
+  return request({
+    url: '/api/v1/admin/referral-config',
+    method: 'put',
+    data
+  })
+}
+
+/**
+ * 分页查询推荐拉新流水
+ */
+export function getAdminReferralRecords(params) {
+  return request({
+    url: '/api/v1/admin/referral-records',
+    method: 'get',
+    params
+  })
+}
+
+/**
+ * 作废单笔推荐记录并自动扣回天数
+ */
+export function revokeAdminReferralRecord(recordId, data) {
+  return request({
+    url: `/api/v1/admin/referral-records/${recordId}/revoke`,
+    method: 'post',
+    data
+  })
+}

@@ -20,11 +20,31 @@ from collections import defaultdict
 import asyncmy
 from core.concept_display_filter import is_displayable_theme_concept, filter_theme_echelon_concepts
 from stock_ai_system.db_manager_async import get_async_db
+from stock_ai_system.news_engine.models import SOURCE_SPECS
+from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
 
 logger = logging.getLogger(__name__)
 
 CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "cache")
 CONCEPT_MAP_FILE = os.path.join(CACHE_DIR, "stock_concept_map.json")
+_SOURCE_CODES_BY_NAME = {spec["name"]: code for code, spec in SOURCE_SPECS.items()}
+_SOURCE_CODES_BY_NAME.update({"华尔街见闻·快讯": "wscn", "华尔街见闻·资讯": "wscn"})
+
+
+def _archived_news_source(news: Dict[str, Any]) -> Optional[str]:
+    source = str(news.get("sourceCode") or news.get("source") or "").strip()
+    if source in SOURCE_SPECS or source == "legacy":
+        return source
+    return _SOURCE_CODES_BY_NAME.get(source)
+
+
+def _upgrade_archived_news_ids(archive: Dict[str, Any]) -> None:
+    for topic in archive.get("topics") or []:
+        for news in topic.get("newsList") or []:
+            old_id = str(news.get("id") or "")
+            source = _archived_news_source(news)
+            if old_id and ":" not in old_id and source:
+                news.update(id=f"{source}:{old_id}", sourceCode=source, externalId=old_id)
 
 
 class NewsCycleService:
@@ -89,15 +109,165 @@ class NewsCycleService:
                 return datetime.strptime(target_date, "%Y-%m-%d").date()
             except Exception:
                 pass
-        return datetime.now().date()
+        return shanghai_now().date()
+
+    def _group_and_score_topics_sync(
+        self,
+        *,
+        trade_date: date,
+        effective_date_str: str,
+        news_rows: List[Dict[str, Any]],
+        limit_up_rows: List[Dict[str, Any]],
+        concept_board_rows: List[Dict[str, Any]],
+        recent_concept_history: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """纯 CPU 聚合（放到工作线程执行，防止阻塞主事件循环）。"""
+        theme_date_history = defaultdict(set)
+        for row in recent_concept_history:
+            theme_date_history[row["sector_name"]].add(str(row["trade_date"]))
+
+        concept_meta_map = {row["sector_name"]: row for row in concept_board_rows}
+        limit_stock_by_code = {row["code"]: row for row in limit_up_rows}
+
+        theme_news_map: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for news in news_rows:
+            title = news.get("title") or ""
+            content = news.get("content") or ""
+            full_text = f"{title} {content}"
+            matched_concepts: Set[str] = set()
+
+            for c in self._valid_concepts:
+                if c in full_text:
+                    matched_concepts.add(c)
+                    if len(matched_concepts) >= 3:
+                        break
+
+            stock_list_raw = news.get("stock_list")
+            if stock_list_raw:
+                try:
+                    s_list = json.loads(stock_list_raw) if isinstance(stock_list_raw, str) else stock_list_raw
+                    for s_item in s_list:
+                        s_code = s_item.get("code") or s_item.get("stock_code") or ""
+                        s_code_clean = s_code.split(".")[0] if "." in s_code else s_code
+                        if s_code_clean in self._stock_to_concepts:
+                            for c in self._stock_to_concepts[s_code_clean][:2]:
+                                matched_concepts.add(c)
+                except Exception:
+                    pass
+
+            raw_source = str(news.get("source") or "").strip()
+            extra_raw = news.get("extra_json")
+            try:
+                extra = json.loads(extra_raw) if isinstance(extra_raw, str) else extra_raw
+            except ValueError:
+                extra = None
+            extra = extra if isinstance(extra, dict) else {}
+            if raw_source == "legacy":
+                source_label = str(extra.get("original_source") or raw_source)
+            else:
+                source_label = str((SOURCE_SPECS.get(raw_source) or {}).get("name") or raw_source)
+
+            publish_time = str(news.get("time") or "")
+            if extra.get("publish_time_precision") == "date":
+                publish_time = publish_time[:10]
+            raw_ext_id = str(news.get("news_id") or "")
+            composite_id = f"{raw_source}:{raw_ext_id}" if raw_source and raw_ext_id else raw_ext_id
+            formatted_news = {
+                "id": composite_id,
+                "sourceCode": raw_source,
+                "externalId": raw_ext_id,
+                "title": title,
+                "content": content,
+                "publish_time": publish_time,
+                "date": str(news.get("date")),
+                "heat": float(news["heat"]) if news.get("heat") is not None else None,
+                "fires": int(news["fires"]) if news.get("fires") is not None else None,
+                "source": source_label,
+            }
+            for c in matched_concepts:
+                theme_news_map[c].append(formatted_news)
+
+        all_candidate_themes = set(theme_news_map.keys())
+        for c_name, c_row in concept_meta_map.items():
+            if (c_row.get("limit_up_count") or 0) > 0 or (c_row.get("change_pct") or 0) >= 2.0:
+                if is_displayable_theme_concept(c_name):
+                    all_candidate_themes.add(c_name)
+
+        topics_result = []
+        topic_id_seq = 1
+        for theme in all_candidate_themes:
+            c_meta = concept_meta_map.get(theme, {})
+            c_news = theme_news_map.get(theme, [])
+            history_dates = sorted(list(theme_date_history.get(theme, set())))
+
+            duration = len(history_dates) if history_dates else 1
+            is_new = False
+            if history_dates:
+                earliest_date = datetime.strptime(history_dates[0], "%Y-%m-%d").date()
+                if (trade_date - earliest_date).days <= 5:
+                    is_new = True
+            elif len(c_news) > 0:
+                is_new = True
+
+            theme_stocks = self._concept_to_stocks.get(theme, [])
+            theme_limit_stocks = [limit_stock_by_code[sc] for sc in theme_stocks if sc in limit_stock_by_code]
+
+            intensity = len(c_news) * 1.5 + len(theme_limit_stocks) * 4.0 + float(c_meta.get("change_pct") or 0) * 1.0
+            reason = "突发利好催化"
+            if theme_limit_stocks:
+                top_limit = theme_limit_stocks[0]
+                reason = top_limit.get("reason") or f"{top_limit.get('name')} {top_limit.get('board_count')}板先锋领涨"
+            elif c_meta.get("leader_stock"):
+                reason = f"{c_meta['leader_stock']} 领涨 (+{c_meta.get('leader_change', 0)}%)"
+            elif c_news:
+                reason = c_news[0]["title"][:30] + "..."
+
+            tags = []
+            if len(c_news) > 0:
+                tags.append({"label": f"{len(c_news)}条新闻", "type": "warning"})
+            if is_new:
+                tags.append({"label": "近5日新增", "type": "success"})
+            elif duration >= 3:
+                tags.append({"label": f"持续{duration}天", "type": "danger"})
+            else:
+                tags.append({"label": "活跃题材", "type": "info"})
+
+            topics_result.append({
+                "id": str(topic_id_seq),
+                "title": theme,
+                "tags": tags,
+                "reason": reason,
+                "duration": duration,
+                "is_new": is_new,
+                "intensity": intensity,
+                "newsCount": len(c_news),
+                "newsList": c_news,
+                "limitStockCount": len(theme_limit_stocks),
+            })
+            topic_id_seq += 1
+
+        topics_result.sort(key=lambda x: (x["intensity"], x["newsCount"]), reverse=True)
+        total_monitored = len(topics_result)
+        new_in_5_days = sum(1 for t in topics_result if t["is_new"])
+        avg_dur = round(sum(t["duration"] for t in topics_result) / max(total_monitored, 1), 1)
+        return {
+            "trade_date": effective_date_str,
+            "summary": {
+                "totalMonitored": total_monitored,
+                "totalDesc": f"覆盖全市场 {total_monitored} 个核心热点题材",
+                "newIn5Days": new_in_5_days,
+                "newDesc": "较前期呈现活跃轮动" if new_in_5_days >= 5 else "市场题材相对平稳",
+                "newTrend": "up" if new_in_5_days >= 5 else "down",
+                "avgDuration": str(avg_dur),
+                "durationDesc": "平均持续天数",
+            },
+            "topics": topics_result,
+        }
 
     def _is_intraday_trading_hours(self, target_date: date) -> bool:
-        """判断是否为当前交易日且处于盘中/未收盘时段（09:00 ~ 15:30）"""
-        now = datetime.now()
-        if target_date != now.date():
-            return False
-        # 周末不开盘，算作非盘中
-        if now.weekday() >= 5:
+        """判断是否为当前交易日且处于盘中/未收盘时段（09:00 ~ 15:30，Asia/Shanghai）"""
+        now = shanghai_now()
+        if target_date != now.date() or not is_a_share_session(target_date):
             return False
         current_time = now.time()
         return dt_time(9, 0) <= current_time <= dt_time(15, 30)
@@ -107,7 +277,7 @@ class NewsCycleService:
         trade_date: date,
         *,
         force_refresh: bool = False,
-        persist: Optional[bool] = None,
+        persist: bool = False,
         return_meta: bool = False,
     ) -> Dict[str, Any]:
         """
@@ -152,6 +322,7 @@ class NewsCycleService:
             if not force_refresh and not is_intraday:
                 saved_json = await db.get_news_cycle_data(trade_date)
                 if saved_json and isinstance(saved_json, dict) and "topics" in saved_json:
+                    _upgrade_archived_news_ids(saved_json)
                     # 历史数据长缓 1 小时
                     self._daily_cache[date_str] = {
                         "data": saved_json,
@@ -162,43 +333,44 @@ class NewsCycleService:
             # 4. 从已有数据表提取聚合基石
             async with db.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    # (1) 提取当天财联社电报新闻
-                    await cursor.execute(
-                        """
-                        SELECT news_id, date, time, title, content, heat, fires, source, stock_list
-                        FROM hot_tomorrow_news
-                        WHERE date = %s
-                        ORDER BY heat DESC, time DESC
-                        LIMIT 300
-                        """,
-                        (date_str,)
-                    )
+                    # (1) 提取当天统一新闻主表全网去重正式快讯/资讯（保留真实 heat/fires/stocks_json，无则留空）
+                    news_select_sql = """
+                        SELECT external_id AS news_id, trade_date AS date, publish_time AS time,
+                               title, content, heat, fires, source, stocks_json AS stock_list, extra_json
+                        FROM (
+                            SELECT *,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY title_hash
+                                       ORDER BY (heat IS NULL) ASC,
+                                                (JSON_LENGTH(COALESCE(stocks_json, JSON_ARRAY())) = 0) ASC,
+                                                publish_time DESC,
+                                                id DESC
+                                   ) AS rn
+                            FROM unified_news_item
+                            WHERE trade_date = %s AND include_in_stats = 1
+                        ) deduped
+                        WHERE rn = 1
+                        ORDER BY COALESCE(heat, -1) DESC, publish_time DESC
+                        LIMIT 500
+                    """
+                    await cursor.execute(news_select_sql, (date_str,))
                     news_rows = await cursor.fetchall()
 
-                    # 如果当天新闻为空，向过去找最近有新闻的一个交易日
+                    # 如果当天新闻为空，向过去找最近有新闻的一个日期
                     effective_date_str = date_str
                     if not news_rows:
                         await cursor.execute(
                             """
-                            SELECT DISTINCT date FROM hot_tomorrow_news
-                            WHERE date <= %s
-                            ORDER BY date DESC LIMIT 1
+                            SELECT DISTINCT trade_date AS date FROM unified_news_item
+                            WHERE trade_date <= %s AND include_in_stats = 1
+                            ORDER BY trade_date DESC LIMIT 1
                             """,
                             (date_str,)
                         )
                         fallback_row = await cursor.fetchone()
                         if fallback_row:
                             effective_date_str = fallback_row["date"].strftime("%Y-%m-%d")
-                            await cursor.execute(
-                                """
-                                SELECT news_id, date, time, title, content, heat, fires, source, stock_list
-                                FROM hot_tomorrow_news
-                                WHERE date = %s
-                                ORDER BY heat DESC, time DESC
-                                LIMIT 300
-                                """,
-                                (effective_date_str,)
-                            )
+                            await cursor.execute(news_select_sql, (effective_date_str,))
                             news_rows = await cursor.fetchall()
 
                     # (2) 提取当天真实涨停池明细
@@ -239,169 +411,24 @@ class NewsCycleService:
                     )
                     recent_concept_history = await cursor.fetchall()
 
-            # 5. 建立题材到历史出现日期的索引
-            theme_date_history = defaultdict(set)
-            for row in recent_concept_history:
-                theme_date_history[row["sector_name"]].add(str(row["trade_date"]))
-
-            concept_meta_map = {row["sector_name"]: row for row in concept_board_rows}
-
-            # 6. 建立股票代码到涨停股明细的快速映射
-            limit_stock_by_code = {row["code"]: row for row in limit_up_rows}
-            limit_stock_by_name = {row["name"]: row for row in limit_up_rows}
-
-            # 7. 题材新闻分类与归纳
-            theme_news_map: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-            for news in news_rows:
-                title = news.get("title") or ""
-                content = news.get("content") or ""
-                full_text = f"{title} {content}"
-                matched_concepts: Set[str] = set()
-
-                # A. 正文与标题子串匹配
-                for c in self._valid_concepts:
-                    if c in full_text:
-                        matched_concepts.add(c)
-                        if len(matched_concepts) >= 3:
-                            break
-
-                # B. 新闻自带的 stock_list 股票反向匹配概念
-                stock_list_raw = news.get("stock_list")
-                if stock_list_raw:
-                    try:
-                        s_list = json.loads(stock_list_raw) if isinstance(stock_list_raw, str) else stock_list_raw
-                        for s_item in s_list:
-                            s_code = s_item.get("code") or s_item.get("stock_code") or ""
-                            s_code_clean = s_code.split(".")[0] if "." in s_code else s_code
-                            if s_code_clean in self._stock_to_concepts:
-                                for c in self._stock_to_concepts[s_code_clean][:2]:
-                                    matched_concepts.add(c)
-                    except Exception:
-                        pass
-
-                # 归类新闻
-                formatted_news = {
-                    "id": str(news.get("news_id")),
-                    "title": title,
-                    "content": content,
-                    "publish_time": str(news.get("time")),
-                    "date": str(news.get("date")),
-                    "heat": float(news.get("heat") or 0.0),
-                    "fires": int(news.get("fires") or 1),
-                    "source": news.get("source") or "财联社",
-                }
-
-                for c in matched_concepts:
-                    theme_news_map[c].append(formatted_news)
-
-            # 8. 计算每个活跃题材的生命周期指标
-            all_candidate_themes = set(theme_news_map.keys())
-            for c_name, c_row in concept_meta_map.items():
-                if (c_row.get("limit_up_count") or 0) > 0 or (c_row.get("change_pct") or 0) >= 2.0:
-                    if is_displayable_theme_concept(c_name):
-                        all_candidate_themes.add(c_name)
-
-            topics_result = []
-            topic_id_seq = 1
-
-            for theme in all_candidate_themes:
-                c_meta = concept_meta_map.get(theme, {})
-                c_news = theme_news_map.get(theme, [])
-                history_dates = sorted(list(theme_date_history.get(theme, set())))
-
-                # 计算持续天数 (近20天内出现的自然日聚合)
-                duration = len(history_dates)
-                if duration == 0:
-                    duration = 1 if c_news else 1
-
-                # 判断是否近 5 日新增
-                is_new = False
-                if history_dates:
-                    earliest_date = datetime.strptime(history_dates[0], "%Y-%m-%d").date()
-                    if (trade_date - earliest_date).days <= 5:
-                        is_new = True
-                elif len(c_news) > 0:
-                    is_new = True
-
-                # 关联涨停个股
-                theme_stocks = self._concept_to_stocks.get(theme, [])
-                theme_limit_stocks = []
-                for scode in theme_stocks:
-                    if scode in limit_stock_by_code:
-                        theme_limit_stocks.append(limit_stock_by_code[scode])
-
-                # 计算综合强度分
-                news_weight = len(c_news) * 1.5
-                limit_weight = len(theme_limit_stocks) * 4.0
-                change_weight = float(c_meta.get("change_pct") or 0) * 1.0
-                intensity = news_weight + limit_weight + change_weight
-
-                # 提炼该题材的主要原因/先锋
-                reason = "突发利好催化"
-                if theme_limit_stocks:
-                    top_limit = theme_limit_stocks[0]
-                    reason = top_limit.get("reason") or f"{top_limit.get('name')} {top_limit.get('board_count')}板先锋领涨"
-                elif c_meta.get("leader_stock"):
-                    reason = f"{c_meta['leader_stock']} 领涨 (+{c_meta.get('leader_change', 0)}%)"
-                elif c_news:
-                    reason = c_news[0]["title"][:30] + "..."
-
-                # 构造标签：新闻标签与周期标签互不覆盖
-                tags = []
-                if len(c_news) > 0:
-                    tags.append({"label": f"{len(c_news)}条新闻", "type": "warning"})
-                if is_new:
-                    tags.append({"label": "近5日新增", "type": "success"})
-                elif duration >= 3:
-                    tags.append({"label": f"持续{duration}天", "type": "danger"})
-                else:
-                    tags.append({"label": "活跃题材", "type": "info"})
-
-                topics_result.append({
-                    "id": str(topic_id_seq),
-                    "title": theme,
-                    "tags": tags,
-                    "reason": reason,
-                    "duration": duration,
-                    "is_new": is_new,
-                    "intensity": intensity,
-                    "newsCount": len(c_news),
-                    "newsList": c_news,
-                    "limitStockCount": len(theme_limit_stocks),
-                })
-                topic_id_seq += 1
-
-            # 按强度打分与新闻数量倒序排列
-            topics_result.sort(key=lambda x: (x["intensity"], x["newsCount"]), reverse=True)
-
-            # 9. 计算顶部汇总指标 (Summary)
-            total_monitored = len(topics_result)
-            new_in_5_days = sum(1 for t in topics_result if t["is_new"])
-            avg_dur = round(sum(t["duration"] for t in topics_result) / max(total_monitored, 1), 1)
-
-            summary_data = {
-                "totalMonitored": total_monitored,
-                "totalDesc": f"覆盖全市场 {total_monitored} 个核心热点题材",
-                "newIn5Days": new_in_5_days,
-                "newDesc": "较前期呈现活跃轮动" if new_in_5_days >= 5 else "市场题材相对平稳",
-                "newTrend": "up" if new_in_5_days >= 5 else "down",
-                "avgDuration": str(avg_dur),
-                "durationDesc": "平均持续天数",
-            }
-
-            final_data = {
-                "trade_date": effective_date_str,
-                "summary": summary_data,
-                "topics": topics_result,
-            }
+            # 5-9. CPU 密集概念扫描与题材聚合卸载至工作线程
+            final_data = await asyncio.to_thread(
+                self._group_and_score_topics_sync,
+                trade_date=trade_date,
+                effective_date_str=effective_date_str,
+                news_rows=news_rows,
+                limit_up_rows=limit_up_rows,
+                concept_board_rows=concept_board_rows,
+                recent_concept_history=recent_concept_history,
+            )
+            topics_result = final_data["topics"]
 
             # 10. 持久化存储与内存缓存策略
-            # 盘中前台读取只写短 TTL (30秒) 内存缓存；定时刷库(persist=True)或盘后/历史日期先成功落库再更新内存缓存
+            # 前台只更新短 TTL 内存缓存，定时任务显式开启持久化。
             # 严格校验有效数据日期与目标日期一致，避免把历史回退数据污染写入目标交易日或覆盖其有效缓存
-            should_persist = (not is_intraday) if persist is None else bool(persist)
             persisted = False
             persist_reason = "memory_only"
-            if should_persist:
+            if persist:
                 if effective_date_str != date_str:
                     persist_reason = "date_mismatch"
                     logger.warning(
@@ -546,6 +573,21 @@ class NewsCycleService:
         date_str = dt.strftime("%Y-%m-%d")
         db = get_async_db()
 
+        nid_source, separator, nid_ext = str(news_id or "").strip().partition(":")
+        if not separator:
+            nid_source, nid_ext = "", nid_source
+        archived_sources = set()
+        if nid_ext and not nid_source:
+            archive = await db.get_news_cycle_data(dt)
+            for topic in (archive or {}).get("topics") or []:
+                if board_name not in (topic.get("title"), topic.get("id")):
+                    continue
+                for news in topic.get("newsList") or []:
+                    if str(news.get("externalId") or news.get("id") or "") == nid_ext:
+                        archived_sources.add(_archived_news_source(news))
+            if len(archived_sources) == 1:
+                nid_source = next(iter(archived_sources))
+
         # 查询该题材对应的股票代码集合
         stock_codes = self._concept_to_stocks.get(board_name, [])
 
@@ -554,26 +596,45 @@ class NewsCycleService:
 
         async with db.pool.acquire() as conn:
             async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                # 1. 如果提供了具体的 news_id，优先查看财联社新闻本身是否有绑定的 stock_list
+                # 复合键走唯一索引。无法定位来源的旧链接仅接受当日唯一候选。
                 explicit_stocks = []
-                if news_id:
+                news_row = None
+                if nid_source and nid_ext:
                     await cursor.execute(
-                        "SELECT stock_list FROM hot_tomorrow_news WHERE news_id = %s",
-                        (news_id,)
+                        """
+                        SELECT stocks_json AS stock_list
+                        FROM unified_news_item
+                        WHERE source = %s AND external_id = %s AND include_in_stats = 1
+                        LIMIT 1
+                        """,
+                        (nid_source, nid_ext),
                     )
                     news_row = await cursor.fetchone()
-                    if news_row and news_row.get("stock_list"):
-                        try:
-                            raw_sl = news_row["stock_list"]
-                            s_list = json.loads(raw_sl) if isinstance(raw_sl, str) else raw_sl
-                            for item in s_list:
-                                code = item.get("code") or item.get("stock_code") or ""
-                                code_clean = code.split(".")[0] if "." in code else code
-                                name = item.get("name") or item.get("stock_name") or code_clean
-                                if code_clean:
-                                    explicit_stocks.append({"code": code_clean, "name": name})
-                        except Exception:
-                            pass
+                elif nid_ext and not archived_sources:
+                    await cursor.execute(
+                        """
+                        SELECT stocks_json AS stock_list
+                        FROM unified_news_item
+                        WHERE trade_date = %s AND include_in_stats = 1 AND external_id = %s
+                        LIMIT 2
+                        """,
+                        (dt, nid_ext),
+                    )
+                    candidates = await cursor.fetchall()
+                    if len(candidates) == 1:
+                        news_row = candidates[0]
+                if news_row and news_row.get("stock_list"):
+                    try:
+                        raw_sl = news_row["stock_list"]
+                        s_list = json.loads(raw_sl) if isinstance(raw_sl, str) else raw_sl
+                        for item in s_list:
+                            code = item.get("code") or item.get("stock_code") or ""
+                            code_clean = code.split(".")[0] if "." in code else code
+                            name = item.get("name") or item.get("stock_name") or code_clean
+                            if code_clean:
+                                explicit_stocks.append({"code": code_clean, "name": name})
+                    except (AttributeError, TypeError, ValueError):
+                        pass
 
                 explicit_codes = {s["code"] for s in explicit_stocks}
 

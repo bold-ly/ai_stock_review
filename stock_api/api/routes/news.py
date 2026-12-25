@@ -48,33 +48,6 @@ async def get_news_info():
         },
     )
 
-@router.get("/ai-keywords-refine", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
-@limiter.limit("6/minute")
-async def get_ai_keywords_refine(
-    request: Request,
-    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
-    current_user: dict = Depends(_get_current_user)
-):
-    """词云情感 AI 重判（限流 + 原子日配额 10 次/日）"""
-    trade_date = _validate_ai_trade_date(trade_date)
-    try:
-        data = await news_service.refine_keywords_sentiment_by_ai(
-            trade_date=trade_date, operator=build_safe_operator(current_user), user=current_user,
-        )
-        if not data:
-            return BaseResponse(success=False, message="AI 重判失败或暂无数据")
-            
-        return BaseResponse(
-            success=True,
-            message="AI 词云分析完成",
-            data=data
-        )
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=500, detail="AI 词云分析暂不可用") from None
-
-
 
 @router.get("/overview", response_model=BaseResponse)
 async def get_news_overview(
@@ -97,10 +70,7 @@ async def get_news_overview(
                 data=None
             )
 
-        # 今日数据返回的是缓存 → 后台异步拉取新数据更新缓存
-        if data.get("from_cache") and background_tasks and not trade_date:
-            background_tasks.add_task(news_service._do_news_refresh, retry_count)
-
+        # 阶段 3 彻底读写分离：前台 /overview 一律纯读 DB，不再触发后台外网抓取
         # 转为驼峰格式给前端
         response_data = {
             "totalCount": data["total_count"],
@@ -155,14 +125,18 @@ async def get_news_list(
     sentiment: Optional[str] = Query(None, description="情绪过滤: positive/neutral/negative"),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
     keyword: Optional[str] = Query(None, description="关键词过滤"),
+    page: Optional[int] = Query(None, description="可选页码（从 1 开始，不传则返回当天全量去重）", ge=1),
+    page_size: Optional[int] = Query(None, description="可选每页条数（最大 2000）", ge=1, le=2000),
 ):
-    """获取新闻列表"""
+    """获取新闻列表（只读统一主表跨源去重）"""
     try:
         news_list = await news_service.get_news_list(
             retry_count=retry_count,
             sentiment=sentiment,
             trade_date=trade_date,
             keyword=keyword,
+            page=page,
+            page_size=page_size,
         )
 
         if not news_list:
@@ -198,7 +172,7 @@ async def get_news_list(
 @router.get("/intel/potential", response_model=BaseResponse, dependencies=[Depends(require_vip(1))])
 async def get_potential_news(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
-    limit: int = Query(2, description="返回新闻卡片数量", ge=1, le=10),
+    limit: int = Query(4, description="返回新闻卡片数量", ge=1, le=10),
     stocks_per_news: int = Query(3, description="每条新闻关联股票数量", ge=0, le=10),
 ):
     """获取新闻情报站顶部潜伏新闻数据"""
@@ -273,13 +247,12 @@ async def get_news_keywords(
 
 
 @router.get("/trend", response_model=BaseResponse)
-async def get_news_trend():
-    """获取近7天情绪趋势"""
+async def get_news_trend(
+    days: int = Query(7, description="趋势天数（始终锚定最新日期）", ge=7, le=30),
+):
+    """获取近 N 天情绪趋势（始终锚定最新日期，不随历史日期查询漂移）"""
     try:
-        data = await news_service.get_news_overview()
-
-        if not data:
-            raise HTTPException(status_code=500, detail="获取情绪趋势失败")
+        raw_trend = await news_service.get_sentiment_trend(days=days)
 
         trend = [
             {
@@ -290,7 +263,7 @@ async def get_news_trend():
                 "totalCount": t.get("total_count", 0),
                 "avgSentimentScore": t.get("avg_sentiment_score", 0.0),
             }
-            for t in data.get("trend", [])
+            for t in (raw_trend or [])
         ]
 
         return BaseResponse(
@@ -414,4 +387,31 @@ async def get_expected_hotspots(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取预期热点失败: {str(e)}")
+
+
+@router.get("/ai-keywords-refine", response_model=BaseResponse, dependencies=[Depends(require_vip(2))])
+@limiter.limit("6/minute")
+async def get_ai_keywords_refine(
+    request: Request,
+    trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)，不指定则使用今日数据"),
+    current_user: dict = Depends(_get_current_user)
+):
+    """词云情感 AI 重判（限流 + 原子日配额，保持与 HEAD 前端兼容）"""
+    trade_date = _validate_ai_trade_date(trade_date)
+    try:
+        data = await news_service.refine_keywords_sentiment_by_ai(
+            trade_date=trade_date, operator=build_safe_operator(current_user), user=current_user,
+        )
+        if not data:
+            return BaseResponse(success=False, message="AI 重判失败或暂无数据")
+
+        return BaseResponse(
+            success=True,
+            message="AI 词云分析完成",
+            data=data,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="AI 词云分析暂不可用") from None
 

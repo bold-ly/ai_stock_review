@@ -358,7 +358,7 @@ def test_expected_hotspots_requires_catalyst_context_and_future_time(monkeypatch
     svc = _service()
     target = date(2026, 12, 24)
     db = MagicMock()
-    db.get_news_list = AsyncMock(return_value=[
+    db.list_unified_news_dedup = AsyncMock(return_value=[
         {"title": "12月24日机器人收评", "content": "机器人板块集体爆发，收盘上涨。"},
         {"title": "收到消息", "content": "12月25日消息，机器人板块曾受政策推动，未来将出货。"},
         {"title": "机器人新品12月24日15时发布", "content": "发布会已结束。"},
@@ -384,3 +384,51 @@ def test_expected_hotspots_requires_catalyst_context_and_future_time(monkeypatch
     assert result[2]["fullContent"].endswith("后续介绍保持完整。")
     assert result[2]["relatedTheme"] == "机器人"
     fetch_changes.assert_awaited_once_with(target)
+
+
+def test_analyze_daily_news_extracts_fenced_json_normalizes_and_retries(monkeypatch):
+    from services.ai_llm_service import AILLMService
+
+    llm = AILLMService()
+    llm.api_key = "fixture-only"
+    overlong_payload = {
+        "extra_debug_key": "ignored",
+        "market_characteristics": "成长题材活跃" * 20,  # > 100 chars
+        "risk_warning": "波动加大" * 16,  # > 50 chars
+        "hot_labels": {"industry": ["半导体"], "concept": ["机器人"], "style": []},
+        "core_events": [
+            {
+                "title": "芯片招标公告发布",
+                "category": "产业动态",
+                "description": "多家企业参与招标",
+                "related_assets": ["半导体"],
+                "unexpected": 1,
+            }
+        ],
+        "logical_deduction": {"macro": "政策平稳", "mid": "需求回暖", "micro": "分化加剧"},
+        "cycle_position": {"stage": "复苏分化期", "sentiment": "情绪温和"},
+        "industry_trends": [
+            {
+                "name": "人形机器人",
+                "lifecycle": "growth",
+                "lifecycleLabel": "错误标签",
+                "tags": ["机器人"],
+                "phaseFeature": "量产提速并带动核心零部件供应链全面扩产周期释放",  # > 20 chars
+                "insight": "订单持续落地",
+            }
+        ],
+    }
+    responses = [
+        "not valid json at all",
+        f"以下是结果：\n```json\n{json.dumps(overlong_payload, ensure_ascii=False)}\n```\n完毕",
+    ]
+    req_mock = AsyncMock(side_effect=responses)
+    monkeypatch.setattr(llm, "_request_text", req_mock)
+
+    result = asyncio.run(llm.analyze_daily_news("芯片招标与机器人消息"))
+    assert req_mock.await_count == 2
+    assert len(result["market_characteristics"]) == 100
+    assert len(result["risk_warning"]) == 50
+    assert len(result["industry_trends"][0]["phaseFeature"]) == 20
+    assert result["industry_trends"][0]["lifecycleLabel"] == "成长期"
+    assert "extra_debug_key" not in result

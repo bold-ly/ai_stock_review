@@ -93,6 +93,21 @@
           </div>
         </el-form-item>
 
+        <div v-if="smsInviteSource === 'auto' && smsForm.inviteCode" class="referral-auto-banner">
+          <span>已应用好友推荐码 <b class="num-text">{{ smsForm.inviteCode }}</b>（新用户注册共享 10 天体验）</span>
+          <a href="javascript:void(0)" @click="clearSmsInvite">清除</a>
+        </div>
+        <el-form-item v-else prop="inviteCode">
+          <el-input
+            v-model="smsForm.inviteCode"
+            placeholder="推荐码（选填，新号注册共得10天全功能体验）"
+            clearable
+            maxlength="20"
+            size="large"
+            @input="smsInviteSource = 'manual'"
+          />
+        </el-form-item>
+
         <div class="terms-row">
           <el-checkbox v-model="agreedTerms">
             <span class="terms-text">
@@ -294,6 +309,7 @@
         <el-form-item prop="inviteCode">
           <el-input
             v-model="regForm.inviteCode"
+            @input="regInviteSource = 'manual'"
             placeholder="邀请码（选填）"
             clearable
             size="large"
@@ -448,6 +464,7 @@ import {
 } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { useSmsCooldown } from '@/composables/useSmsCooldown'
+import { getStoredReferral, clearStoredReferral, isVirtualCarrierPhone, buildInvitePayload } from '@/utils/referral'
 import LegalAgreementModal from '@/components/LegalAgreementModal.vue'
 import SliderVerifyModal from '@/components/SliderVerifyModal.vue'
 
@@ -470,7 +487,9 @@ const sliderModalRef = ref(null)
 
 const userStore = useUserStore()
 
-const smsForm = ref({ phone: '', captchaCode: '', code: '' })
+const smsForm = ref({ phone: '', captchaCode: '', code: '', inviteCode: '' })
+const smsInviteSource = ref('manual')
+const regInviteSource = ref('manual')
 const pwdForm = ref({
   username: localStorage.getItem('remember_username') || '',
   password: '',
@@ -502,7 +521,14 @@ const isSmsPhoneValid = computed(() => /^1[3-9]\d{9}$/.test(smsForm.value.phone)
 
 const phoneRule = [
   { required: true, message: '请输入手机号', trigger: 'blur' },
-  { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' }
+  { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' },
+  {
+    validator: (_rule, val, cb) => {
+      if (isVirtualCarrierPhone(val)) cb(new Error('暂不支持虚拟运营商号段，请使用常用实名手机号'))
+      else cb()
+    },
+    trigger: 'blur'
+  }
 ]
 const passwordComplexityRules = [
   { required: true, message: '请输入密码', trigger: 'blur' },
@@ -575,23 +601,51 @@ const openAgreement = (tab) => {
   agreementModalRef.value?.open(tab)
 }
 
+const applyStoredReferral = () => {
+  const stored = getStoredReferral()
+  if (stored?.code) {
+    if (!smsForm.value.inviteCode) {
+      smsForm.value.inviteCode = stored.code
+      smsInviteSource.value = 'auto'
+    }
+    if (!regForm.value.inviteCode) {
+      regForm.value.inviteCode = stored.code
+      regInviteSource.value = 'auto'
+    }
+  }
+}
+
+const clearSmsInvite = () => {
+  smsForm.value.inviteCode = ''
+  smsInviteSource.value = 'manual'
+  if (regInviteSource.value === 'auto') {
+    regForm.value.inviteCode = ''
+    regInviteSource.value = 'manual'
+  }
+  clearStoredReferral()
+}
+
 const switchMode = (nextMode) => {
   mode.value = nextMode
+  applyStoredReferral()
   refreshCaptcha()
 }
 
 const open = (initialMode = 'sms') => {
   mode.value = initialMode
   visible.value = true
+  applyStoredReferral()
   refreshCooldown()
   refreshCaptcha()
 }
 
 const handleClosed = () => {
-  smsForm.value = { phone: '', captchaCode: '', code: '' }
+  smsForm.value = { phone: '', captchaCode: '', code: '', inviteCode: '' }
+  smsInviteSource.value = 'manual'
   pwdForm.value.password = ''
   pwdForm.value.captchaCode = ''
   regForm.value = { phone: '', captchaCode: '', smsCode: '', password: '', confirmPassword: '', inviteCode: '' }
+  regInviteSource.value = 'manual'
   resetForm.value = { phone: '', captchaCode: '', smsCode: '', newPassword: '', confirmPassword: '' }
   requirePwdCaptcha.value = false
   agreedTerms.value = false
@@ -610,6 +664,10 @@ const handleSendSms = async (purpose, phone, capCode) => {
   if (smsSending.value || smsRemaining(phone) > 0) return
   if (!/^1[3-9]\d{9}$/.test(phone)) {
     ElMessage.warning('请先输入正确的手机号')
+    return
+  }
+  if (purpose !== 'reset_password' && isVirtualCarrierPhone(phone)) {
+    ElMessage.warning('暂不支持虚拟运营商号段，请使用常用实名手机号')
     return
   }
   if (!captchaId.value || !capCode) {
@@ -665,9 +723,11 @@ const submitSmsLogin = async () => {
         phone: smsForm.value.phone,
         code: smsForm.value.code,
         slider_pass_token: sliderToken,
+        ...buildInvitePayload(smsForm.value.inviteCode, smsInviteSource.value),
         agreed_terms: true
       })
       if (res?.success) {
+        clearStoredReferral()
         ElMessage.success('登录成功')
         userStore.login(res.data)
         visible.value = false
@@ -728,6 +788,12 @@ const submitRegister = async () => {
   if (!regFormRef.value || !ensureTermsAgreed()) return
   await regFormRef.value.validate(async (valid) => {
     if (!valid) return
+    let sliderToken = ''
+    try {
+      sliderToken = await sliderModalRef.value?.open()
+    } catch {
+      return
+    }
     loading.value = true
     try {
       const res = await registerApi({
@@ -735,10 +801,12 @@ const submitRegister = async () => {
         phone: regForm.value.phone,
         sms_code: regForm.value.smsCode,
         password: regForm.value.password,
-        invite_code: regForm.value.inviteCode || undefined,
+        ...buildInvitePayload(regForm.value.inviteCode, regInviteSource.value),
+        slider_pass_token: sliderToken,
         agreed_terms: true
       })
       if (res?.success) {
+        clearStoredReferral()
         ElMessage.success('注册成功，请使用手机号或密码登录')
         pwdForm.value.username = regForm.value.phone
         switchMode('password')
@@ -881,6 +949,27 @@ defineExpose({ open })
 }
 .muted-hint {
   opacity: 0.85;
+}
+.referral-auto-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+  color: var(--dash-text-primary, var(--el-text-color-primary));
+}
+.referral-auto-banner a {
+  color: var(--el-color-primary);
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.num-text {
+  font-variant-numeric: tabular-nums;
 }
 :deep(.el-dialog__body) {
   padding-top: 8px;

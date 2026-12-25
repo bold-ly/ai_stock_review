@@ -20,7 +20,7 @@ from fastapi import HTTPException
 from core.cache_utils import SingleflightGroup
 from services.ai_guard import consume_ai_quota, has_news_investment_advice
 from services.ai_token_budget import AITokenBudgetError
-from stock_ai_system.trading_utils import shanghai_now
+from stock_ai_system.trading_utils import shanghai_now, get_recent_trading_days
 
 # 添加stock_ai_system路径
 current_dir = os.path.dirname(__file__)
@@ -78,26 +78,118 @@ def _find_catalyst_date(text: str, target_date: date, reference: datetime, days_
                 candidates.append(event_at.date())
     return min(candidates, default=None)
 
-# ============================================================
-# 情绪词典（基于关键词规则，无需额外模型依赖）
-# ============================================================
-POSITIVE_WORDS = [
-    '上涨', '大涨', '暴涨', '飙升', '涨停', '连板', '新高', '突破', '反弹',
-    '利好', '增长', '强劲', '繁荣', '乐观', '增持', '回购', '买入', '看多',
-    '超额', '盈利', '收益', '分红', '龙头', '领涨', '崛起', '复苏', '回暖',
-    '加速', '扩产', '景气', '旺盛', '走强', '拉升', '封板', '抢筹', '加仓',
-    '超预期', '业绩增', '净利增', '营收增', '翻倍', '降准', '降息', '刺激',
-    '利好', '政策支持', '扶持', '补贴', '减免', '放宽', '松绑',
-]
+import re
 
-NEGATIVE_WORDS = [
-    '下跌', '大跌', '暴跌', '重挫', '跌停', '破位', '新低', '崩盘', '暴跌',
-    '利空', '亏损', '衰退', '疲软', '悲观', '减持', '清仓', '卖出', '看空',
-    '风险', '危机', '违约', '退市', '警示', '处罚', '立案', '调查', '造假',
-    '下滑', '萎缩', '恶化', '缩量', '跳水', '杀跌', '砸盘', '抛售', '出逃',
-    '爆雷', '踩雷', '暴雷', '停牌', '退市', 'ST', '戴帽', '亏损', '商誉减值',
-    '限售', '解禁', '质押', '强平', '被套', '割肉', '恐慌', '蔓延',
-]
+# ============================================================
+# 情绪词典与规则分类统一复用 news_engine.sentiment（单一真相源）
+# ============================================================
+from stock_ai_system.news_engine.models import SOURCE_SPECS
+from stock_ai_system.news_engine.sentiment import (  # noqa: E402
+    NEGATIVE_WORDS,
+    POSITIVE_WORDS,
+    _RISK_MITIGATION_RE,
+    _ST_TOKEN_RE,
+    classify_sentiment,
+)
+
+
+def _format_news_source_name(source: str, extra: Any = None) -> str:
+    """规范 source 转为中文展示名，早期 legacy 源保留 original_source。"""
+    key = str(source or "").strip()
+    if key == "legacy" and isinstance(extra, dict) and extra.get("original_source"):
+        return str(extra["original_source"])
+    spec = SOURCE_SPECS.get(key)
+    if spec and spec.get("name"):
+        return str(spec["name"])
+    return key
+
+
+def _normalize_unified_news_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """统一转换为新闻前端与下游分析既有的字段契约（保留真实 stocks_json 供情报站直连匹配）。"""
+    out: List[Dict[str, Any]] = []
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        extra = r.get("extra_json")
+        publish_time = str(r.get("publish_time") or "")
+        if isinstance(extra, dict) and extra.get("publish_time_precision") == "date":
+            publish_time = publish_time[:10]
+        raw_stocks = r.get("stocks_json") if r.get("stocks_json") is not None else r.get("stocks")
+        out.append({
+            "title": str(r.get("title") or ""),
+            "content": str(r.get("content") or ""),
+            "source": _format_news_source_name(r.get("source") or "", extra),
+            "publish_time": publish_time,
+            "url": str(r.get("url") or ""),
+            "sentiment": str(r.get("sentiment") or "neutral"),
+            "sentiment_score": float(r.get("sentiment_score") or 0.0),
+            "stocks": raw_stocks if isinstance(raw_stocks, list) else [],
+        })
+    return out
+
+
+_A_SHARE_CODE_RE = re.compile(r"^(?:SH|SZ|BJ)?(\d{6})(?:\.(?:SH|SZ|BJ))?$", re.IGNORECASE)
+_A_SHARE_VALID_PREFIXES = ("00", "30", "60", "68", "83", "87", "43", "92")
+
+
+def _extract_a_share_code(raw_code: Any) -> str:
+    """严格提取 6 位合法 A 股代码，剔除港股/美股/ADR。"""
+    text = str(raw_code or "").strip().upper()
+    if not text:
+        return ""
+    m = _A_SHARE_CODE_RE.match(text)
+    if not m:
+        return ""
+    code = m.group(1)
+    return code if code.startswith(_A_SHARE_VALID_PREFIXES) else ""
+
+
+_BASE_IGNORED_CONCEPTS = frozenset({
+    "微利股", "百日新高", "题材股", "东方财富热股", "近期新高", "昨日二板以上表现",
+    "高市净率", "昨日高换手", "昨日首板", "破发股", "破净股", "亏损股", "低价股",
+    "中价股", "高价股", "昨日振幅", "最近多板", "昨日连板", "昨日连板_含一字",
+    "昨日涨停", "昨日涨停_含一字", "标准普尔", "富时罗素", "MSCI中国", "沪股通",
+    "深股通", "融资融券", "转融券标的", "机构重仓", "社保重仓", "基金重仓",
+    "QFII重仓", "证金持股", "券商重仓", "券商金股", "基金减仓", "预盈预增",
+    "股权激励", "送转预期", "股权转让", "2026中报预增", "2026三季报预增",
+    "2026中报首亏", "股权集中", "央视50_", "上证50_", "小盘股", "中盘股", "大盘股",
+    "趋势股", "反转股",
+})
+_IGNORED_CONCEPT_KEYWORDS = (
+    "重仓", "减仓", "增仓", "金股", "新进", "持股", "风格", "热股",
+    "题材股", "趋势股", "反转股", "中报", "三季报", "一季报", "年报",
+    "预增", "首亏", "续亏", "破发", "破净", "新高", "连板", "涨停",
+)
+
+
+def _is_ignored_concept_board(name: Any) -> bool:
+    """过滤非实质性持仓、指数权重与行情统计类宽泛标签，避免污染题材匹配。"""
+    text = str(name or "").strip()
+    if not text:
+        return True
+    if text in _BASE_IGNORED_CONCEPTS or text.startswith(("昨日", "2024", "2025", "2026")):
+        return True
+    return any(kw in text for kw in _IGNORED_CONCEPT_KEYWORDS)
+
+
+def _filter_concept_tokens(raw_text: Any) -> str:
+    """清洗空格/逗号分隔的概念串，剔除持仓/风格杂质概念。"""
+    text = str(raw_text or "").strip()
+    if not text:
+        return ""
+    tokens = [tok.strip() for tok in re.split(r"[\s,，、;；|/]+", text) if tok.strip()]
+    return " ".join(tok for tok in tokens if not _is_ignored_concept_board(tok))
+
+
+def _tag_matches_text(tag: str, text: str) -> bool:
+    """题材词匹配文本；纯英文字母标签采用边界约束，防止 AR 命中 CAR-T 等无关词。"""
+    if not tag or not text:
+        return False
+    if tag.isascii() and tag.isalpha():
+        if tag == "AI":
+            return bool(re.search(r"(?<![A-Za-z])AI(?:(?![A-Za-z])|(?=PC\b|GC\b))", text))
+        return bool(re.search(rf"(?<![A-Za-z]){re.escape(tag)}(?![A-Za-z])", text))
+    return tag in text
 
 NEWS_INTEL_CONCEPT_WORDS = [
     '人工智能', 'AI', '机器人', '人形机器人', '算力', '数据中心', 'CPO', '光通信',
@@ -116,46 +208,18 @@ NEWS_INTEL_SENSITIVE_PERSON_WORDS = [
 # 停用词
 STOPWORDS = set([
     '的', '了', '是', '在', '和', '对', '为', '有', '被', '将', '与', '及',
-    '等', '也', '都', '而', '及', '其', '或', '一个', '没有', '我们', '他们',
+    '等', '也', '都', '而', '其', '或', '一个', '没有', '我们', '他们',
     '这个', '那个', '可以', '已经', '因为', '所以', '但是', '而且', '如果',
     '就是', '只是', '不是', '这样', '那样', '什么', '怎么', '哪些', '如何',
     '关于', '通过', '进行', '可能', '需要', '应该', '目前', '今年', '昨日',
     '今日', '明天', '当日', '其中', '之后', '之前', '以来', '期间', '同时',
-    '还是', '之后', '以来', '情况', '方面', '问题', '工作', '公司', '市场',
+    '还是', '情况', '方面', '问题', '工作', '公司', '市场',
+    '发生', '预期', '继续', '本周', '上周', '下周',
+    '周一', '周二', '周三', '周四', '周五', '周六', '周日',
+    '不会', '超过', '关注', '引发', '采取', '造成', '年内', '明年', '去年',
+    '前值', '累计', '多地', '我国', '预计', '有望', '迎来', '事件',
     'A股', '股', '元', '亿', '万', '点', '只', '家', '次', '个',
 ])
-
-
-def classify_sentiment(text: str) -> Dict[str, Any]:
-    """
-    基于关键词规则进行情绪分类
-
-    参数:
-        text: 新闻标题+内容
-
-    返回:
-        dict: {"sentiment": "positive/neutral/negative", "score": float}
-    """
-    if not text or text.strip() == "":
-        return {"sentiment": "neutral", "score": 0.0}
-
-    text = text.strip()
-    p_count = sum(1 for w in POSITIVE_WORDS if w in text)
-    n_count = sum(1 for w in NEGATIVE_WORDS if w in text)
-
-    # 计算情绪得分，范围 -1 到 1
-    total = p_count + n_count
-    if total == 0:
-        return {"sentiment": "neutral", "score": 0.0}
-
-    score = (p_count - n_count) / total
-
-    if score > 0.2:
-        return {"sentiment": "positive", "score": round(score, 3)}
-    elif score < -0.2:
-        return {"sentiment": "negative", "score": round(score, 3)}
-    else:
-        return {"sentiment": "neutral", "score": round(score, 3)}
 
 
 def extract_keywords(news_list: List[Dict[str, Any]], top_n: int = 150) -> List[Dict[str, int]]:
@@ -193,7 +257,7 @@ def extract_keywords(news_list: List[Dict[str, Any]], top_n: int = 150) -> List[
         seg = jieba.lcut(title)
         for w in seg:
             w = w.strip()
-            if len(w) >= 2 and w not in STOPWORDS and re.search(r'[\w\u4e00-\u9fa5]', w):
+            if len(w) >= 2 and w not in STOPWORDS and not w.isdigit() and re.search(r'[\w\u4e00-\u9fa5]', w):
                 words.append(w)
 
     counter = Counter(words)
@@ -237,6 +301,7 @@ class NewsService:
 
     _ai_generate_lock = LoopBoundLockProxy()
     _ai_keywords_singleflight = SingleflightGroup()
+    _overview_read_singleflight = SingleflightGroup()
     _last_ai_generated_at: float = 0.0
     _COOLDOWN_SECONDS: int = 600  # 10 分钟全局业务冷却
 
@@ -245,155 +310,60 @@ class NewsService:
         return get_async_db()
 
     async def get_news_overview(self, retry_count: int = 3, trade_date: str = None) -> Optional[Dict[str, Any]]:
-        """
-        获取新闻概览数据
-
-        参数:
-            retry_count: 重试次数
-            trade_date: 指定日期 (YYYY-MM-DD)，不指定则使用今日缓存或实时拉取
-
-        返回:
-            dict: 新闻概览数据
-        """
-        # 指定日期 → 从数据库查询历史数据
-        if trade_date:
-            return await self._get_overview_by_date(trade_date)
-
-        # 不指定日期 → 优先返回缓存，后台异步刷新
-        if self.db_manager:
-            try:
-                cached = await self.db_manager.get_news_overview()
-                if cached:
-                    logger.info("返回数据库缓存，后台异步刷新中...")
-                    cached["from_cache"] = True
-                    return cached
-            except Exception as e:
-                logger.warning(f"从数据库获取新闻缓存失败: {e}")
-
-        # 无缓存时同步拉取
-        return await self._do_news_refresh(retry_count)
-
-    async def _get_overview_by_date(self, trade_date: str) -> Optional[Dict[str, Any]]:
-        """按指定日期从数据库构建概览数据"""
-        if not self.db_manager:
-            return None
-
+        """只读返回概览，历史统计优先使用统一主表。"""
         try:
-            # 解析日期
-            target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+            target_date = self._parse_optional_trade_date(trade_date)
         except ValueError:
             logger.warning(f"无效日期格式: {trade_date}")
             return None
+        return await self._get_overview_by_date(target_date)
 
-        # 1. 优先从 overview 表获取
-        overview = await self.db_manager.get_news_overview(trade_date=target_date)
-        if overview:
-            overview["from_cache"] = True
-            overview["update_time"] = overview.get("update_time", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-            return overview
-
-        # 2. 从 news_list 表实时计算
-        day_stats = await self.db_manager.get_daily_sentiment_stats(target_date)
-        if not day_stats:
-            logger.info(f"{trade_date} 无新闻数据")
+    async def _get_overview_by_date(self, target_date: date) -> Optional[Dict[str, Any]]:
+        db = self.db_manager
+        if not db:
             return None
 
-        news_list = await self.db_manager.get_news_list(trade_date=target_date)
-        keywords = extract_keywords(news_list) if news_list else []
+        try:
+            archived = await db.get_news_overview(trade_date=target_date)
+        except Exception as e:
+            logger.warning(f"从数据库获取新闻概览失败: {e}")
+            archived = None
+        if target_date == shanghai_now().date() and archived and archived.get("total_count", 0) > 0:
+            return {**archived, "from_cache": True}
 
-        # 消极TOP
-        negative_list = [n for n in news_list if n.get("sentiment") == "negative"]
-        top_negative = sorted(negative_list, key=lambda x: x.get("sentiment_score", 0))[:10]
-
-        # 趋势以选定日期为基准
-        trend = await self._get_sentiment_trend(end_date=target_date)
-
-        return {
-            "total_count": day_stats["total_count"],
-            "positive_count": day_stats["positive_count"],
-            "neutral_count": day_stats["neutral_count"],
-            "negative_count": day_stats["negative_count"],
-            "positive_pct": day_stats["positive_pct"],
-            "neutral_pct": day_stats["neutral_pct"],
-            "negative_pct": day_stats["negative_pct"],
-            "keywords": keywords,
-            "top_negative": top_negative,
-            "trend": trend,
-            "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "from_cache": False,
-        }
+        # 历史归档可能来自旧采集口径。同日并发读取共享统一主表的聚合结果。
+        overview = await self._overview_read_singleflight.do(
+            target_date.isoformat(), lambda: self._build_overview_from_db(target_date)
+        )
+        if overview is not None:
+            return {**overview, "ai_analysis_json": (archived or {}).get("ai_analysis_json") or {}}
+        return {**archived, "from_cache": True} if archived else None
 
     async def _do_news_refresh(self, retry_count: int = 3) -> Optional[Dict[str, Any]]:
-        """拉取新闻 → 情绪分类 → 增量入库 → 从数据库统计全量概览（供同步/后台调用）"""
-        logger.info("开始获取新闻数据...")
-        news_list = await fetch_all_news(retry_count)
+        """兼容手动调用：委托给统一新闻引擎同步并由后台物化入口持久化 overview。"""
+        from stock_ai_system.news_engine.pipeline import run_unified_news_sync
 
-        if not news_list:
-            logger.warning("未获取到任何新闻数据")
-            # 即使实时拉取失败，仍尝试从数据库返回已有数据
-            if self.db_manager:
-                today = date.today()
-                db_list = await self.db_manager.get_news_list(trade_date=today)
-                if db_list:
-                    return await self._build_overview_from_db(today)
-            return None
-
-        # 情绪分类
-        for item in news_list:
-            text = item.get("title", "") + " " + item.get("content", "")
-            result = classify_sentiment(text)
-            item["sentiment"] = result["sentiment"]
-            item["sentiment_score"] = result["score"]
-
-        # 增量入库
+        logger.info("通过统一新闻引擎执行刷新...")
+        await run_unified_news_sync(rebuild_overview=False)
         if self.db_manager:
-            try:
-                await self.db_manager.save_news_list(news_list)
-                logger.info(f"增量入库 {len(news_list)} 条新闻")
+            return await self._build_overview_from_db(shanghai_now().date(), persist=True)
+        return None
 
-                # 入库后从数据库读取今日全量数据来构建概览
-                today = date.today()
-                return await self._build_overview_from_db(today)
-            except Exception as e:
-                logger.warning(f"保存新闻数据到数据库失败: {e}")
-
-        # 数据库不可用时，降级用实时数据统计
-        total = len(news_list)
-        positive_count = sum(1 for n in news_list if n["sentiment"] == "positive")
-        neutral_count = sum(1 for n in news_list if n["sentiment"] == "neutral")
-        negative_count = sum(1 for n in news_list if n["sentiment"] == "negative")
-
-        keywords = extract_keywords(news_list)
-        top_negative = sorted(
-            [n for n in news_list if n["sentiment"] == "negative"],
-            key=lambda x: x["sentiment_score"]
-        )[:10]
-        trend = await self._get_sentiment_trend()
-
-        return {
-            "total_count": total,
-            "positive_count": positive_count,
-            "neutral_count": neutral_count,
-            "negative_count": negative_count,
-            "positive_pct": round(positive_count / total * 100, 1) if total > 0 else 0,
-            "neutral_pct": round(neutral_count / total * 100, 1) if total > 0 else 0,
-            "negative_pct": round(negative_count / total * 100, 1) if total > 0 else 0,
-            "keywords": keywords,
-            "top_negative": top_negative,
-            "trend": trend,
-            "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "from_cache": False,
-        }
-
-    async def _build_overview_from_db(self, target_date: date) -> Optional[Dict[str, Any]]:
-        """从数据库全量数据构建概览（入库后调用，确保统计准确）"""
+    async def _build_overview_from_db(self, target_date: date, *, persist: bool = False) -> Optional[Dict[str, Any]]:
+        """
+        从 unified_news_item 跨源去重全量数据构建概览（total/keywords/top_negative 严格同源无截断）。
+        默认 persist=False（GET 冷读零写库）；仅后台物化入口传 persist=True，且落库失败返回 None。
+        """
         try:
-            day_stats = await self.db_manager.get_daily_sentiment_stats(target_date)
-            if not day_stats or day_stats.get("total_count", 0) == 0:
+            raw_list = await self.db_manager.list_unified_news_dedup(
+                trade_date=target_date, include_in_stats=1, limit=None
+            )
+            news_list = _normalize_unified_news_rows(raw_list)
+            if not news_list:
                 return None
-
-            news_list = await self.db_manager.get_news_list(trade_date=target_date)
-            keywords = extract_keywords(news_list) if news_list else []
+            total = len(news_list)
+            counts = Counter(item["sentiment"] for item in news_list)
+            keywords = await asyncio.to_thread(extract_keywords, news_list)
 
             negative_list = [n for n in news_list if n.get("sentiment") == "negative"]
             top_negative = sorted(negative_list, key=lambda x: x.get("sentiment_score", 0))[:10]
@@ -401,113 +371,128 @@ class NewsService:
             trend = await self._get_sentiment_trend(end_date=target_date)
 
             overview = {
-                "total_count": day_stats["total_count"],
-                "positive_count": day_stats["positive_count"],
-                "neutral_count": day_stats["neutral_count"],
-                "negative_count": day_stats["negative_count"],
-                "positive_pct": day_stats["positive_pct"],
-                "neutral_pct": day_stats["neutral_pct"],
-                "negative_pct": day_stats["negative_pct"],
+                "total_count": total,
+                "positive_count": counts["positive"],
+                "neutral_count": counts["neutral"],
+                "negative_count": counts["negative"],
+                "positive_pct": round(counts["positive"] / total * 100, 1),
+                "neutral_pct": round(counts["neutral"] / total * 100, 1),
+                "negative_pct": round(counts["negative"] / total * 100, 1),
                 "keywords": keywords,
                 "top_negative": top_negative,
                 "trend": trend,
-                "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "update_time": shanghai_now().strftime("%Y-%m-%d %H:%M:%S"),
                 "from_cache": False,
             }
 
-            # 保存概览到数据库
-            await self.db_manager.save_news_overview(overview, trade_date=target_date)
-            logger.info(f"从数据库构建概览完成，今日共 {day_stats['total_count']} 条新闻")
+            if persist:
+                saved = await self.db_manager.save_news_overview(overview, trade_date=target_date)
+                if not saved:
+                    logger.warning(f"保存 news_overview 失败 ({target_date})，放弃发布未持久化结果")
+                    return None
+                logger.info(f"从 unified_news_item 构建并落库概览完成，{target_date} 共 {total} 条去重新闻")
             return overview
         except Exception as e:
             logger.warning(f"从数据库构建概览失败: {e}")
             return None
 
-    async def get_news_list(self, retry_count: int = 3, sentiment: str = None, trade_date: str = None, keyword: str = None) -> List[Dict[str, Any]]:
+    async def get_news_list(
+        self,
+        retry_count: int = 3,
+        sentiment: str = None,
+        trade_date: str = None,
+        keyword: str = None,
+        page: Optional[int] = None,
+        page_size: Optional[int] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        增量获取新闻列表（带情绪标签）
-
-        流程：实时抓取最新新闻 → 情绪分类 → 入库 → 从数据库返回今日全量去重数据
-
-        参数:
-            retry_count: 重试次数
-            sentiment: 情绪过滤 (positive/neutral/negative)
-            trade_date: 指定日期 (YYYY-MM-DD)，传入时只读取数据库历史数据
-            keyword: 关键词过滤 (模糊匹配标题或内容)
-
-        返回:
-            list: 新闻列表
+        只读查询统一新闻主表（按 title_hash 跨源去重，彻底禁止前台触发外网抓取）。
+        未传 page/page_size 时返回当天全量去重记录（无隐式 1000 条截断）。
         """
-        if trade_date:
-            if not self.db_manager:
-                return []
-            try:
-                target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
-                db_list = await self.db_manager.get_news_list(trade_date=target_date, sentiment=sentiment, keyword=keyword)
-                logger.info(f"返回 {trade_date} 数据库新闻 {len(db_list)} 条")
-                return db_list
-            except ValueError:
-                logger.warning(f"无效日期格式: {trade_date}")
-                return []
-            except Exception as e:
-                logger.warning(f"从数据库获取 {trade_date} 新闻失败: {e}")
-                return []
+        if not self.db_manager:
+            return []
+        try:
+            target_date = self._parse_optional_trade_date(trade_date)
+        except ValueError:
+            logger.warning(f"无效日期格式: {trade_date}")
+            return []
 
-        # 1. 实时抓取最新新闻
-        news_list = await fetch_all_news(retry_count)
+        limit: Optional[int] = None
+        offset = 0
+        if page is not None and page_size is not None:
+            safe_page = max(1, int(page))
+            safe_size = max(1, min(int(page_size), 2000))
+            limit = safe_size
+            offset = (safe_page - 1) * safe_size
+        elif page_size is not None:
+            limit = max(1, min(int(page_size), 2000))
 
-        # 2. 情绪分类 + 入库（增量，ON DUPLICATE KEY 自动去重）
-        if news_list and self.db_manager:
-            for item in news_list:
-                text = item.get("title", "") + " " + item.get("content", "")
-                result = classify_sentiment(text)
-                item["sentiment"] = result["sentiment"]
-                item["sentiment_score"] = result["score"]
-
-            try:
-                await self.db_manager.save_news_list(news_list)
-                logger.info(f"增量入库 {len(news_list)} 条新闻")
-            except Exception as e:
-                logger.warning(f"增量保存新闻列表失败: {e}")
-
-        # 3. 从数据库返回今日全量数据（已去重）
-        if self.db_manager:
-            try:
-                today = date.today()
-                db_list = await self.db_manager.get_news_list(trade_date=today, sentiment=sentiment, keyword=keyword)
-                if db_list:
-                    logger.info(f"返回今日数据库新闻 {len(db_list)} 条")
-                    return db_list
-            except Exception as e:
-                logger.warning(f"从数据库获取今日新闻失败: {e}")
-
-        # 4. 数据库不可用时降级返回实时数据
-        if sentiment and news_list:
-            news_list = [n for n in news_list if n.get("sentiment") == sentiment]
-        if keyword and news_list:
-            news_list = [n for n in news_list if keyword in n.get("title", "") or keyword in n.get("content", "")]
-        return news_list or []
+        try:
+            raw_list = await self.db_manager.list_unified_news_dedup(
+                trade_date=target_date,
+                include_in_stats=1,
+                sentiment=sentiment,
+                keyword=keyword,
+                limit=limit,
+                offset=offset,
+            )
+            result = _normalize_unified_news_rows(raw_list)
+            logger.info(f"只读返回 {target_date} 统一去重新闻 {len(result)} 条")
+            return result
+        except Exception as e:
+            logger.warning(f"从 unified_news_item 读取 {target_date} 新闻失败: {e}")
+            return []
 
     def _parse_optional_trade_date(self, trade_date: str = None) -> date:
         if not trade_date:
             return shanghai_now().date()
         return datetime.strptime(trade_date, "%Y-%m-%d").date()
 
+    _CONCEPT_FALSE_POSITIVE_PATTERNS = {
+        "农业": re.compile(r"农业银行|农业发展银行|中国农业银行"),
+        "证券": re.compile(
+            r"证券时报|证券日报|中国证券报|上海证券报|证券市场红周刊|证券之星"
+            r"|证券交易所|证券登记结算|证券托管结算|中央证券|证券监督|证券业协会|证券投资基金|证券法"
+            r"|[\u4e00-\u9fa5]{2,6}证券(?:研究所|研报|策略|观点|指出|认为|表示|称|预计|分析师|银行板块|行业|点评|报告)"
+        ),
+    }
+
+    _ROUNDUP_DIGEST_WORDS = (
+        "早报", "早餐", "晨报", "午报", "晚报", "新闻精选", "新闻汇总",
+        "投资日历", "大事提醒", "盘点", "收评", "一览",
+    )
+
     def _find_intel_concept_words(self, text: str, limit: int = 3) -> List[str]:
         tags = []
         for word in NEWS_INTEL_CONCEPT_WORDS:
-            if word in text and word not in tags:
+            guard_re = self._CONCEPT_FALSE_POSITIVE_PATTERNS.get(word)
+            check_text = guard_re.sub("", text) if guard_re else text
+            if _tag_matches_text(word, check_text) and word not in tags:
                 tags.append(word)
             if len(tags) >= limit:
                 return tags
         return tags
 
+    def _is_roundup_digest_title(self, title: str) -> bool:
+        """早晚报/新闻精选/投资日历/收评/一览等大汇总类标题，即使带 stocks_json 也不作潜伏新闻单卡。"""
+        return any(word in title for word in self._ROUNDUP_DIGEST_WORDS)
+
     def _is_generic_news_title(self, title: str) -> bool:
-        generic_words = [
-            "早报", "早餐", "晨报", "午报", "晚报", "要闻", "快讯", "新闻汇总",
-            "资讯", "摘要", "盘前", "盘中", "盘后", "市场消息", "一图看懂",
-        ]
+        if self._is_roundup_digest_title(title):
+            return True
+        generic_words = (
+            "要闻", "快讯", "资讯", "摘要", "盘前", "盘中", "盘后",
+            "市场消息", "一图看懂", "汇总",
+        )
         return any(word in title for word in generic_words)
+
+    def _is_overseas_digest_title(self, title: str) -> bool:
+        """纯外盘/中概/ADR 收盘汇总类新闻，无明确 A 股 stocks_json 时不作潜伏新闻卡片。"""
+        overseas_words = (
+            "中概指数", "中概股", "ADR", "纳斯达克", "道琼斯", "标普500",
+            "美股收盘", "美股三大指数", "欧股", "日经",
+        )
+        return any(word in title for word in overseas_words)
 
     def _contains_sensitive_person(self, news: Dict[str, Any]) -> bool:
         title = str(news.get("title", ""))
@@ -567,100 +552,311 @@ class NewsService:
             logger.debug(f"读取人气榜候选失败: {e}")
             return []
 
-    async def _get_stock_candidates(self, target_date: date) -> List[Dict[str, Any]]:
-        candidates = []
+    async def _get_stock_code_name_map(self) -> Dict[str, str]:
+        """从 stock_code_dict 读取全市场 A 股代码→名称映射，补齐第三层「题材核心」兜底名称。"""
+        if not self.db_manager or not getattr(self.db_manager, "pool", None):
+            return {}
+        try:
+            async with self.db_manager.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT code, name FROM stock_code_dict WHERE name IS NOT NULL AND name != ''"
+                    )
+                    rows = await cursor.fetchall() or []
+                    out: Dict[str, str] = {}
+                    for row in rows:
+                        clean_code = _extract_a_share_code(row.get("code"))
+                        clean_name = re.sub(r"\s+", "", str(row.get("name") or ""))
+                        if clean_code and clean_name:
+                            out[clean_code] = clean_name
+                    return out
+        except Exception as e:
+            logger.debug(f"读取 stock_code_dict 名称映射失败: {e}")
+            return {}
+
+    async def _build_potential_matching_context(self, target_date: date) -> Dict[str, Any]:
+        """构建三层关联匹配上下文：涨停先锋 + 板块龙头 + 核心龙头 + 人气榜 + 全量 4472 只概念映射。"""
+        candidates: List[Dict[str, Any]] = []
+        quote_by_code: Dict[str, Optional[float]] = {}
+        name_by_code: Dict[str, str] = {}
         seen = set()
 
+        def _register_candidate(
+            *,
+            code: str,
+            name: str,
+            change_pct: Optional[float],
+            rank: int,
+            concept: str,
+            reason: str,
+            match_reason: str,
+            tier_weight: float,
+        ) -> None:
+            clean_code = _extract_a_share_code(code)
+            if not clean_code:
+                return
+            clean_name = str(name or "").strip()
+            if clean_name and clean_code not in name_by_code:
+                name_by_code[clean_code] = clean_name
+            if change_pct is not None and clean_code not in quote_by_code:
+                quote_by_code[clean_code] = float(change_pct)
+            if clean_code in seen:
+                return
+            seen.add(clean_code)
+            candidates.append({
+                "code": clean_code,
+                "name": clean_name,
+                "change_pct": float(change_pct) if change_pct is not None else None,
+                "rank": int(rank or 999),
+                "concept": _filter_concept_tokens(concept),
+                "reason": reason,
+                "match_reason": match_reason,
+                "tier_weight": tier_weight,
+            })
+
         if self.db_manager:
+            # 1) 涨停池先锋（高权重，真实涨跌幅）
+            try:
+                limit_rows = await self.db_manager.get_limit_up_stocks(trade_date=target_date) or []
+                for idx, item in enumerate(limit_rows, start=1):
+                    raw_chg = item.get("change_pct")
+                    chg = float(raw_chg) if raw_chg is not None else None
+                    _register_candidate(
+                        code=item.get("code", ""),
+                        name=item.get("name", ""),
+                        change_pct=chg,
+                        rank=idx,
+                        concept=" ".join([str(item.get("industry", "")), str(item.get("reason", ""))]),
+                        reason=str(item.get("reason", "")),
+                        match_reason="涨停先锋",
+                        tier_weight=2.4,
+                    )
+            except Exception as e:
+                logger.debug(f"读取涨停池候选失败: {e}")
+
+            # 2) 概念板块日快照龙头股（过滤持仓/风格/统计类非实质题材板块）
+            try:
+                board_rows = await self.db_manager.get_concept_board_daily(trade_date=target_date, limit=200) or []
+                for idx, item in enumerate(board_rows, start=1):
+                    sector_name = str(item.get("sectorName") or item.get("sector_name") or "").strip()
+                    if _is_ignored_concept_board(sector_name):
+                        continue
+                    l_code = item.get("leaderCode") or item.get("leader_code") or ""
+                    l_name = item.get("leaderStock") or item.get("leader_stock") or ""
+                    if not l_code or not l_name:
+                        continue
+                    raw_chg = item.get("leaderChange") if item.get("leaderChange") is not None else item.get("leader_change")
+                    chg = float(raw_chg) if raw_chg is not None else None
+                    _register_candidate(
+                        code=l_code,
+                        name=l_name,
+                        change_pct=chg,
+                        rank=idx,
+                        concept=sector_name,
+                        reason=f"{sector_name}领涨",
+                        match_reason="板块龙头",
+                        tier_weight=2.2,
+                    )
+            except Exception as e:
+                logger.debug(f"读取板块龙头候选失败: {e}")
+
+            # 3) 核心龙头
             try:
                 core_data = await self.db_manager.get_core_leader(trade_date=target_date) or {}
                 for item in core_data.get("leaders", []):
-                    code = str(item.get("code", ""))
-                    if not code or code in seen:
-                        continue
-                    seen.add(code)
-                    candidates.append({
-                        "code": code,
-                        "name": str(item.get("name", "")),
-                        "change_pct": float(item.get("change_pct") or 0),
-                        "rank": int(item.get("rank") or 999),
-                        "concept": " ".join([
+                    raw_chg = item.get("change_pct")
+                    chg = float(raw_chg) if raw_chg is not None else None
+                    _register_candidate(
+                        code=item.get("code", ""),
+                        name=item.get("name", ""),
+                        change_pct=chg,
+                        rank=int(item.get("rank") or 999),
+                        concept=" ".join([
                             str(item.get("industry", "")),
                             str(item.get("theme", "")),
                             str(item.get("label", "")),
                             str(item.get("leader_type", "")),
                         ]),
-                        "reason": str(item.get("title_stats", "")),
-                        "source": "core_leader",
-                    })
+                        reason=str(item.get("title_stats", "")),
+                        match_reason="核心龙头",
+                        tier_weight=2.0,
+                    )
             except Exception as e:
                 logger.debug(f"读取核心龙头候选失败: {e}")
 
-        for item in await self._get_popularity_candidates(target_date):
-            code = str(item.get("code", ""))
-            if not code or code in seen:
-                continue
-            seen.add(code)
-            candidates.append(item)
+            # 4) 人气榜
+            for item in await self._get_popularity_candidates(target_date):
+                raw_chg = item.get("change_pct")
+                chg = float(raw_chg) if raw_chg is not None else None
+                _register_candidate(
+                    code=item.get("code", ""),
+                    name=item.get("name", ""),
+                    change_pct=chg,
+                    rank=int(item.get("rank") or 999),
+                    concept=" ".join([
+                        str(item.get("concept", "")),
+                        str(item.get("reason", "")),
+                        str(item.get("board_status", "")),
+                    ]),
+                    reason=str(item.get("reason", "")),
+                    match_reason="人气热门",
+                    tier_weight=1.5,
+                )
 
-        if candidates:
-            try:
-                from stock_ai_system.concept_map_cache import load_concept_map
-                concept_map = load_concept_map()
-                for item in candidates:
-                    concepts = concept_map.get(item["code"], [])
-                    if concepts:
-                        item["concept"] = f"{item.get('concept', '')} {' '.join(concepts[:8])}".strip()
-            except Exception as e:
-                logger.debug(f"读取股票概念映射失败: {e}")
+            # 4.5) 补全全市场 A 股代码→名称映射（活跃榜已有名称优先）
+            for dict_code, dict_name in (await self._get_stock_code_name_map()).items():
+                name_by_code.setdefault(dict_code, dict_name)
 
-        return candidates
+        # 5) 异步卸载加载全量 4472 只概念映射，过滤杂质板块后丰富候选概念并构建反向索引兜底
+        concept_map: Dict[str, List[str]] = {}
+        concept_to_codes: Dict[str, List[str]] = {}
+        try:
+            from stock_ai_system.concept_map_cache import load_concept_map
+            concept_map = await asyncio.to_thread(load_concept_map) or {}
+            for item in candidates:
+                concepts = [
+                    c for c in (concept_map.get(item["code"], []) or [])
+                    if not _is_ignored_concept_board(c)
+                ]
+                if concepts:
+                    item["concept"] = f"{item.get('concept', '')} {' '.join(concepts[:12])}".strip()
+            for raw_code, concepts in concept_map.items():
+                clean_code = _extract_a_share_code(raw_code)
+                if not clean_code or not isinstance(concepts, list):
+                    continue
+                for c in concepts:
+                    c_str = str(c or "").strip()
+                    if c_str and not _is_ignored_concept_board(c_str):
+                        concept_to_codes.setdefault(c_str, []).append(clean_code)
+        except Exception as e:
+            logger.debug(f"读取股票概念映射失败: {e}")
 
-    def _match_candidate_stocks(
+        return {
+            "candidates": candidates,
+            "quote_by_code": quote_by_code,
+            "name_by_code": name_by_code,
+            "concept_to_codes": concept_to_codes,
+        }
+
+    def _format_potential_stock_chip(
+        self,
+        code: str,
+        name: str,
+        change_pct: Optional[float],
+        match_reason: str,
+    ) -> Dict[str, Any]:
+        """格式化潜伏新闻关联股卡片；无真实涨跌幅时返回空字符串，绝不伪造 +0.00%。"""
+        return {
+            "name": name,
+            "code": code,
+            "change": f"{change_pct:+.2f}%" if change_pct is not None else "",
+            "matchReason": match_reason,
+        }
+
+    def _match_candidate_stocks_v2(
         self,
         news: Dict[str, Any],
         tags: List[str],
-        candidates: List[Dict[str, Any]],
+        context: Dict[str, Any],
         limit: int,
-    ) -> List[Dict[str, Any]]:
-        text = f"{news.get('title', '')} {news.get('content', '')}"
-        scored = []
-        for item in candidates:
-            searchable = " ".join([
-                str(item.get("name", "")),
-                str(item.get("concept", "")),
-                str(item.get("reason", "")),
-                str(item.get("board_status", "")),
-            ])
-            score = 0
-            for tag in tags:
-                if tag and tag in searchable:
-                    score += 3
-            if item.get("name") and item["name"] in text:
-                score += 5
-            if score <= 0:
-                continue
-            score += max(float(item.get("change_pct") or 0), 0) / 10
-            score += max(0, 20 - int(item.get("rank") or 999)) / 20
-            scored.append((score, item))
+    ) -> Dict[str, Any]:
+        """三层置信度匹配：① 新闻自带 stocks_json + 正文精确命中 ② 活跃题材股 ③ 全市场概念库兜底。"""
+        if limit <= 0:
+            return {"stocks": [], "has_direct": False}
 
-        scored.sort(key=lambda pair: pair[0], reverse=True)
-        return [
-            {
-                "name": item.get("name", ""),
-                "code": item.get("code", ""),
-                "change": f"{float(item.get('change_pct') or 0):+.2f}%",
-            }
-            for _, item in scored[:limit]
-        ]
+        candidates = context.get("candidates", [])
+        quote_by_code = context.get("quote_by_code", {})
+        name_by_code = context.get("name_by_code", {})
+        concept_to_codes = context.get("concept_to_codes", {})
+
+        text = f"{news.get('title', '')} {news.get('content', '')}"
+        selected: List[Dict[str, Any]] = []
+        used_codes = set()
+        has_direct = False
+
+        # 第一层（直接证据）：新闻自带真实 A 股 stocks_json
+        for stk in news.get("stocks") or []:
+            if not isinstance(stk, dict):
+                continue
+            code = _extract_a_share_code(stk.get("code") or stk.get("StockID") or "")
+            if not code or code in used_codes:
+                continue
+            name = str(stk.get("name") or "").strip() or name_by_code.get(code, "")
+            if not name:
+                continue
+            used_codes.add(code)
+            has_direct = True
+            selected.append(self._format_potential_stock_chip(code, name, quote_by_code.get(code), "新闻提及"))
+            if len(selected) >= limit:
+                return {"stocks": selected, "has_direct": has_direct}
+
+        # 第一层补充 + 第二层（正文精确命中名称 / 活跃题材先锋）
+        scored_direct = []
+        scored_theme = []
+        for item in candidates:
+            code = item["code"]
+            name = item.get("name", "")
+            if not code or not name or code in used_codes:
+                continue
+            if len(name) >= 2 and name in text:
+                has_direct = True
+                scored_direct.append((10.0 + item.get("tier_weight", 1.0), item))
+                continue
+            searchable = f"{name} {item.get('concept', '')} {_filter_concept_tokens(item.get('reason', ''))}"
+            tag_hits = sum(1 for tag in tags if _tag_matches_text(tag, searchable))
+            if tag_hits > 0:
+                chg = float(item["change_pct"]) if item.get("change_pct") is not None else 0.0
+                rank = int(item.get("rank") or 999)
+                score = tag_hits * 3.0 + item.get("tier_weight", 1.0) + max(chg, 0.0) / 10.0 + max(0, 20 - rank) / 20.0
+                scored_theme.append((score, item))
+
+        scored_direct.sort(key=lambda pair: pair[0], reverse=True)
+        for _, item in scored_direct:
+            code = item["code"]
+            if code in used_codes:
+                continue
+            used_codes.add(code)
+            selected.append(self._format_potential_stock_chip(code, item["name"], item.get("change_pct"), "新闻提及"))
+            if len(selected) >= limit:
+                return {"stocks": selected, "has_direct": has_direct}
+
+        scored_theme.sort(key=lambda pair: pair[0], reverse=True)
+        for _, item in scored_theme:
+            code = item["code"]
+            if code in used_codes:
+                continue
+            used_codes.add(code)
+            selected.append(self._format_potential_stock_chip(code, item["name"], item.get("change_pct"), item.get("match_reason") or "题材相关"))
+            if len(selected) >= limit:
+                return {"stocks": selected, "has_direct": has_direct}
+
+        # 第三层兜底：全量 4472 只概念映射（结合 stock_code_dict 补全名称，不返回裸代码）
+        for tag in tags:
+            if not tag:
+                continue
+            for c_name, codes in concept_to_codes.items():
+                if _is_ignored_concept_board(c_name) or not _tag_matches_text(tag, c_name):
+                    continue
+                for code in codes:
+                    if code in used_codes:
+                        continue
+                    name = name_by_code.get(code, "")
+                    if not name:
+                        continue
+                    used_codes.add(code)
+                    selected.append(self._format_potential_stock_chip(code, name, quote_by_code.get(code), "题材核心"))
+                    if len(selected) >= limit:
+                        return {"stocks": selected, "has_direct": has_direct}
+
+        return {"stocks": selected, "has_direct": has_direct}
 
     async def get_potential_news(
         self,
         trade_date: str = None,
-        limit: int = 2,
+        limit: int = 4,
         stocks_per_news: int = 3,
     ) -> List[Dict[str, Any]]:
-        """生成新闻情报站顶部“潜伏新闻”卡片数据。"""
+        """生成新闻情报站顶部“潜伏新闻”卡片数据（过滤泛新闻/纯外盘汇总，优先真实 A 股关联）。"""
         if not self.db_manager:
             return []
 
@@ -670,37 +866,64 @@ class NewsService:
             logger.warning(f"无效日期格式: {trade_date}")
             return []
 
-        news_list = await self.db_manager.get_news_list(trade_date=target_date)
+        raw_list = await self.db_manager.list_unified_news_dedup(
+            trade_date=target_date, include_in_stats=1, limit=None
+        )
+        news_list = _normalize_unified_news_rows(raw_list)
         if not news_list:
             return []
 
-        candidates = await self._get_stock_candidates(target_date)
-        ranked_news = sorted(
-            news_list,
-            key=lambda item: (
-                float(item.get("sentiment_score") or 0),
-                len(str(item.get("content", ""))),
-            ),
-            reverse=True,
-        )
+        context = await self._build_potential_matching_context(target_date)
+        candidates_scored = []
+        for index, news in enumerate(news_list):
+            title = str(news.get("title", "")).strip()
+            if not title or self._contains_sensitive_person(news):
+                continue
+            has_explicit_a_stocks = any(
+                isinstance(s, dict) and bool(_extract_a_share_code(s.get("code") or s.get("StockID") or ""))
+                for s in (news.get("stocks") or [])
+            )
+            if self._is_roundup_digest_title(title):
+                continue
+            if not has_explicit_a_stocks and (self._is_generic_news_title(title) or self._is_overseas_digest_title(title)):
+                continue
+
+            tags = self._extract_intel_tags(news)
+            if not tags and not has_explicit_a_stocks:
+                continue
+
+            matched = self._match_candidate_stocks_v2(news, tags, context, stocks_per_news)
+            stocks = matched["stocks"]
+            if not stocks:
+                # 宁可少出也不硬凑无关联 A 股卡片
+                continue
+
+            sent_score = float(news.get("sentiment_score") or 0)
+            pub_time = str(news.get("publish_time") or "")
+            card_score = (
+                1 if matched["has_direct"] else 0,
+                round(sent_score, 2),
+                len(stocks),
+                pub_time,
+            )
+            candidates_scored.append((card_score, index, news, tags, stocks))
+
+        candidates_scored.sort(key=lambda item: item[0], reverse=True)
 
         result = []
-        for index, news in enumerate(ranked_news):
-            if self._contains_sensitive_person(news):
+        used_tags = set()
+        for _, _, news, tags, stocks in candidates_scored:
+            tag = tags[0] if tags else "个股催化"
+            if tag != "个股催化" and tag in used_tags:
                 continue
-            tags = self._extract_intel_tags(news)
-            if not tags:
-                continue
-            stocks = self._match_candidate_stocks(news, tags, candidates, stocks_per_news)
-            title = str(news.get("title", "")).strip()
-            if not title:
-                continue
+            used_tags.add(tag)
+            rank_idx = len(result)
             result.append({
-                "id": f"potential-{target_date}-{index}",
+                "id": f"potential-{target_date}-{rank_idx}",
                 "date": str(target_date),
-                "tag": tags[0] if tags else "新闻",
-                "theme": "blue" if index % 2 == 0 else "purple",
-                "title": title,
+                "tag": tag,
+                "theme": "blue" if rank_idx % 2 == 0 else "purple",
+                "title": str(news.get("title", "")).strip(),
                 "source": str(news.get("source", "")),
                 "publishTime": str(news.get("publish_time", "")),
                 "sentiment": str(news.get("sentiment", "neutral")),
@@ -789,11 +1012,14 @@ class NewsService:
         except ValueError:
             target_date_obj = shanghai_now().date()
 
-        # 1. 读取当日新闻
+        # 1. 读取当日统一去重新闻
         news_list: List[Dict[str, Any]] = []
         if self.db_manager:
             try:
-                news_list = await self.db_manager.get_news_list(trade_date=target_date_obj) or []
+                raw_list = await self.db_manager.list_unified_news_dedup(
+                    trade_date=target_date_obj, include_in_stats=1
+                ) or []
+                news_list = _normalize_unified_news_rows(raw_list)
             except Exception as e:
                 logger.warning(f"读取新闻列表失败: {e}")
 
@@ -1257,15 +1483,9 @@ class NewsService:
             logger.debug(f"读取全市场个股快照补充资金流失败: {e}")
 
         # 过滤非实质性、行情统计类宽泛杂质标签，聚焦核心行业与实质性题材
-        IGNORED_CONCEPTS = {
-            "微利股", "百日新高", "题材股", "东方财富热股", "近期新高", "昨日二板以上表现",
-            "高市净率", "昨日高换手", "昨日首板", "破发股", "破净股", "亏损股", "低价股",
-            "中价股", "高价股", "昨日振幅", "最近多板", "昨日连板", "昨日连板_含一字",
-            "昨日涨停", "昨日涨停_含一字", "标准普尔", "富时罗素", "MSCI中国", "沪股通",
-            "深股通", "融资融券", "转融券标的", "央企国企改革", "国企改革", "地方国企改革",
-            "机构重仓", "社保重仓", "基金重仓", "QFII重仓", "证金持股", "预盈预增",
-            "股权激励", "重组概念", "送转预期", "股权转让", "互联金融", "创投",
-            "2026中报预增", "2026三季报预增", "2026中报首亏", "股权集中",
+        IGNORED_CONCEPTS = _BASE_IGNORED_CONCEPTS | {
+            "央企国企改革", "国企改革", "地方国企改革",
+            "重组概念", "互联金融", "创投",
         }
 
         grouped = {}
@@ -1381,13 +1601,17 @@ class NewsService:
             "groups": groups[:group_limit],
         }
 
+    async def get_sentiment_trend(self, days: int = 7, end_date: date = None) -> List[Dict[str, Any]]:
+        """公开接口：获取锚定最新日期（默认上海时区今日）的近 N 天情绪趋势"""
+        return await self._get_sentiment_trend(days=days, end_date=end_date)
+
     async def _get_sentiment_trend(self, days: int = 7, end_date: date = None) -> List[Dict[str, Any]]:
         """
         获取近N天的情绪趋势（始终从 news_list 表实时聚合，确保与当日数据一致）
 
         参数:
             days: 天数
-            end_date: 趋势结束日期，不指定则使用今天
+            end_date: 趋势结束日期，不指定则使用上海时区今日
 
         返回:
             list: 趋势数据
@@ -1396,10 +1620,11 @@ class NewsService:
             return []
 
         if end_date is None:
-            end_date = datetime.now().date()
+            end_date = shanghai_now().date()
 
-        dates = [end_date - timedelta(days=i) for i in range(days - 1, -1, -1)]
-        tasks = [self.db_manager.get_daily_sentiment_stats(d) for d in dates]
+        trading_day_strs = get_recent_trading_days(end_date, days)
+        dates = [date.fromisoformat(s) for s in trading_day_strs]
+        tasks = [self.db_manager.get_unified_daily_sentiment_stats(d, include_in_stats=1) for d in dates]
         stats_results = await asyncio.gather(*tasks, return_exceptions=True)
 
         trend = []
@@ -1441,7 +1666,7 @@ class NewsService:
 
         # 若请求当日数据（未传 trade_date 或传的是今天），但当前概览尚无有效的大模型 AI 分析，
         # 则自动智能回退查找历史最近一次有效的大模型研报，保证页面展示上一次最新分析内容
-        today_str = datetime.now().strftime("%Y-%m-%d")
+        today_str = shanghai_now().date().isoformat()
         is_today_query = (not trade_date) or (str(analysis_date) == today_str)
 
         ai_data = overview.get("ai_analysis_json", {}) if overview else {}
@@ -1457,7 +1682,7 @@ class NewsService:
                     ai_data = latest_valid.get("ai_analysis_json", {})
                     # 回退历史研报时整体使用历史记录做统计与证据来源，避免历史结论混用当日盘中统计
                     if is_fallback:
-                        overview = latest_valid
+                        overview = await self._get_overview_by_date(date.fromisoformat(rec_date)) or latest_valid
                     elif not overview or overview.get("total_count", 0) == 0:
                         overview = latest_valid
 
@@ -1466,7 +1691,7 @@ class NewsService:
                 "total_count": 0, "positive_count": 0, "neutral_count": 0,
                 "negative_count": 0, "positive_pct": 0, "neutral_pct": 0,
                 "negative_pct": 0, "keywords": [], "top_negative": [],
-                "trend": [], "update_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "trend": [], "update_time": shanghai_now().strftime("%Y-%m-%d %H:%M:%S"),
             }
 
         total = overview.get("total_count", 0)
@@ -1606,7 +1831,7 @@ class NewsService:
             "industryTrends": industry_trends,
             "analysisDate": analysis_date.strftime("%Y-%m-%d"),
             "dataDate": report_date,
-            "updateTime": (fallback_time if is_fallback else (overview.get("update_time") if overview else None)) or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "updateTime": (fallback_time if is_fallback else (overview.get("update_time") if overview else None)) or shanghai_now().strftime("%Y-%m-%d %H:%M:%S"),
             "isFallback": is_fallback,
             "fallbackDate": fallback_date,
             "fallbackTime": fallback_time,
@@ -1626,12 +1851,12 @@ class NewsService:
     def _resolve_analysis_date(trade_date: str = None) -> date:
         """解析 AI 分析使用的日期，未指定时默认今天。"""
         if not trade_date:
-            return date.today()
+            return shanghai_now().date()
         try:
             return datetime.strptime(str(trade_date), "%Y-%m-%d").date()
         except ValueError:
             logger.warning(f"无效日期格式: {trade_date}")
-            return date.today()
+            return shanghai_now().date()
 
     async def _calc_news_count_change(self, analysis_date: date, current_count: int, trend: list = None) -> Dict[str, Any]:
         """计算较昨日新闻数量变化。"""
@@ -1640,7 +1865,7 @@ class NewsService:
 
         if self.db_manager:
             try:
-                prev_stats = await self.db_manager.get_daily_sentiment_stats(previous_date)
+                prev_stats = await self.db_manager.get_unified_daily_sentiment_stats(previous_date, include_in_stats=1)
                 if prev_stats:
                     previous_count = int(prev_stats.get("total_count", 0))
                 else:
@@ -1916,7 +2141,10 @@ class NewsService:
         import json
         
         target_date = self._parse_optional_trade_date(trade_date)
-        news_list = await self.db_manager.get_news_list(trade_date=target_date)
+        raw_list = await self.db_manager.list_unified_news_dedup(
+            trade_date=target_date, include_in_stats=1, limit=None
+        )
+        news_list = _normalize_unified_news_rows(raw_list)
         if not news_list:
             logger.warning(f"{target_date} 没有新闻数据，跳过 AI 生成")
             return False
@@ -1965,7 +2193,7 @@ class NewsService:
             "selectionRule": "按情绪分绝对值降序取前100条，标题≤200字、正文≤50字",
             "sampleTimeStart": pub_times[0] if pub_times else "",
             "sampleTimeEnd": pub_times[-1] if pub_times else "",
-            "generatedAt": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "generatedAt": shanghai_now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 
         # 存入数据库 (使用连接池与 UPSERT 保证绝不静默丢失数据)
@@ -1975,12 +2203,12 @@ class NewsService:
                 async with conn.cursor() as cursor:
                     upsert_sql = """
                         INSERT INTO news_overview (trade_date, ai_analysis_json, update_time)
-                        VALUES (%s, %s, NOW())
+                        VALUES (%s, %s, %s) AS new
                         ON DUPLICATE KEY UPDATE
-                            ai_analysis_json = VALUES(ai_analysis_json),
-                            update_time = NOW()
+                            ai_analysis_json = new.ai_analysis_json,
+                            update_time = new.update_time
                     """
-                    await cursor.execute(upsert_sql, (target_date, ai_json_str))
+                    await cursor.execute(upsert_sql, (target_date, ai_json_str, shanghai_now()))
                     await conn.commit()
             logger.info(f"{target_date} AI 深度新闻分析报告已生成并入库")
 
@@ -2084,15 +2312,13 @@ class NewsService:
         )
 
     async def _refine_keywords_for_date(self, target_date: date, operator: str, user: Optional[dict]) -> Dict[str, Any]:
-        """拉取当天词云热词及对应真实新闻，使用大模型对有效热词做语境情绪判读"""
+        """拉取当天词云热词及对应真实新闻（统一新闻主表），使用大模型对有效热词做语境情绪判读"""
         from services.ai_llm_service import ai_llm_service
         import json
-        import re
 
         # 1. 读取当天的 AI 词云缓存（后续按当前热词集合校验是否仍有效）
         cached_result = None
         try:
-            import asyncmy
             async with self.db_manager.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute("SELECT ai_keywords_json FROM news_overview WHERE trade_date = %s", (target_date,))
@@ -2128,8 +2354,11 @@ class NewsService:
             if hit >= len(keyword_names) * 0.8:
                 return cached_result
 
-        # 3. 拉取当天真实新闻，按热词取对应证据标题（替代随机抽样）
-        news_list = await self.db_manager.get_news_list(trade_date=target_date)
+        # 3. 拉取当天全量去重真实新闻，按热词取对应证据标题
+        raw_list = await self.db_manager.list_unified_news_dedup(
+            trade_date=target_date, include_in_stats=1, limit=None
+        )
+        news_list = _normalize_unified_news_rows(raw_list)
         if not news_list:
             return {}
 
@@ -2171,12 +2400,12 @@ class NewsService:
                 async with conn.cursor() as cursor:
                     upsert_sql = """
                         INSERT INTO news_overview (trade_date, ai_keywords_json, update_time)
-                        VALUES (%s, %s, NOW())
+                        VALUES (%s, %s, %s) AS new
                         ON DUPLICATE KEY UPDATE
-                            ai_keywords_json = VALUES(ai_keywords_json),
-                            update_time = NOW()
+                            ai_keywords_json = new.ai_keywords_json,
+                            update_time = new.update_time
                     """
-                    await cursor.execute(upsert_sql, (target_date, ai_json_str))
+                    await cursor.execute(upsert_sql, (target_date, ai_json_str, shanghai_now()))
                     await conn.commit()
             logger.info(f"{target_date} AI 词云情感判读完毕，已入库")
         except Exception as e:

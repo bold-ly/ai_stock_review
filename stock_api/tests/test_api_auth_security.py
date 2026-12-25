@@ -232,9 +232,14 @@ class TestApiAuthSecurity(unittest.TestCase):
             self.assertEqual(res_admin.status_code, 200)
             mock_metrics.assert_awaited_with(force_refresh=True)
 
-    # ── 6. X-Forwarded-For 伪造防护 ──────────────────────────
+    # ── 6. X-Forwarded-For 伪造防护与真实 IP 限流 ─────────────
 
     def test_get_client_ip_only_trusts_configured_proxies(self):
+        from core.limiter import limiter
+        from core.config import settings
+
+        self.assertIs(limiter._key_func, get_client_ip)
+
         untrusted_req = MagicMock()
         untrusted_req.client.host = "203.0.113.5"
         untrusted_req.headers = {"X-Forwarded-For": "1.2.3.4"}
@@ -243,7 +248,44 @@ class TestApiAuthSecurity(unittest.TestCase):
         trusted_req = MagicMock()
         trusted_req.client.host = "127.0.0.1"
         trusted_req.headers = {"X-Forwarded-For": "198.51.100.9, 127.0.0.1"}
-        self.assertEqual(get_client_ip(trusted_req), "198.51.100.9")
+        with patch.object(settings, "TRUSTED_PROXY_IPS", []):
+            self.assertEqual(get_client_ip(trusted_req), "127.0.0.1")
+
+        # 客户端伪造左侧 X-Forwarded-For 时，右侧剥离受信任代理后仍取真实对端 IP
+        spoofed_req = MagicMock()
+        spoofed_req.client.host = "127.0.0.1"
+        spoofed_req.headers = {"X-Forwarded-For": "9.9.9.9, 198.51.100.9, 127.0.0.1"}
+
+        # 未带 XFF 时回退 X-Real-IP
+        real_ip_req = MagicMock()
+        real_ip_req.client.host = "127.0.0.1"
+        real_ip_req.headers = {"X-Real-IP": "198.51.100.12"}
+        with patch.object(settings, "TRUSTED_PROXY_IPS", ["127.0.0.1"]):
+            self.assertEqual(get_client_ip(trusted_req), "198.51.100.9")
+            self.assertEqual(get_client_ip(spoofed_req), "198.51.100.9")
+            self.assertEqual(get_client_ip(real_ip_req), "198.51.100.12")
+            trusted_req.headers = {"X-Forwarded-For": "::ffff:198.51.100.9"}
+            self.assertEqual(get_client_ip(trusted_req), "198.51.100.9")
+            trusted_req.headers = {"X-Forwarded-For": "invalid"}
+            self.assertEqual(get_client_ip(trusted_req), "unknown")
+
+    def test_referral_whitelist_boundaries(self):
+        self.assertTrue(_is_whitelisted("/api/v1/auth/referral/check", "GET"))
+        self.assertFalse(_is_whitelisted("/api/v1/auth/referral/info", "GET"))
+
+    def test_referral_http_limiter_keys_by_forwarded_client_of_configured_proxy(self):
+        from core.config import settings
+
+        client = TestClient(app, client=("127.0.0.1", 50000))
+        endpoint = "/api/v1/auth/referral/check?code=CODE2345"
+        with patch.object(settings, "TRUSTED_PROXY_IPS", ["127.0.0.1"]), patch(
+            "api.routes.auth.referral_service.check_code_available", new=AsyncMock(return_value={"valid": False}),
+        ):
+            first = {"X-Forwarded-For": "192.0.2.171"}
+            self.assertEqual([client.get(endpoint, headers=first).status_code for _ in range(10)], [200] * 10)
+            self.assertEqual(client.get(endpoint, headers=first).status_code, 429)
+            self.assertEqual(client.get(endpoint, headers={"X-Forwarded-For": "192.0.2.172"}).status_code, 200)
+        self.assertFalse(_is_whitelisted("/api/v1/auth/referral/bind", "POST"))
 
     # ── 7. WebSocket 握手鉴权与单点登录校验 ──────────────────
 

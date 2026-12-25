@@ -21,6 +21,7 @@
           </template>
           <el-menu-item index="/admin/users">用户列表</el-menu-item>
           <el-menu-item index="/admin/cdks">卡密生成</el-menu-item>
+          <el-menu-item index="/admin/referrals">推荐拉新管理</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="log">
           <template #title>

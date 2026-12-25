@@ -8,6 +8,28 @@ from pydantic import BaseModel, Field, field_validator
 
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _INVITE_CODE_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+_VIRTUAL_CARRIER_PREFIXES = ("170", "171", "162", "165", "167")
+
+
+def _validate_real_mobile_phone(v: str) -> str:
+    """校验国内常规手机号并拦截高风险虚拟运营商接码号段"""
+    cleaned = str(v or "").strip()
+    if not re.fullmatch(r"1[3-9]\d{9}", cleaned):
+        raise ValueError("手机号格式不正确")
+    if cleaned[:3] in _VIRTUAL_CARRIER_PREFIXES:
+        raise ValueError("暂不支持虚拟运营商号段，请使用常用实名手机号")
+    return cleaned
+
+
+def _clean_optional_invite_code(v: Optional[str]) -> Optional[str]:
+    if v is None:
+        return None
+    cleaned = v.strip().upper()
+    if not cleaned:
+        return None
+    if not _INVITE_CODE_RE.match(cleaned):
+        raise ValueError("邀请码格式不正确（仅支持1~20位字母、数字、下划线或短横线）")
+    return cleaned
 
 
 def _validate_password_complexity(v: str) -> str:
@@ -39,7 +61,14 @@ class UserRegisterRequest(BaseModel):
     email: Optional[str] = Field(None, description="邮箱")
     password: str = Field(..., min_length=6, max_length=20, description="密码(6~20位，需包含字母和数字)")
     invite_code: Optional[str] = Field(None, max_length=20, description="邀请码（选填）")
+    invite_source: Literal["manual", "auto"] = Field("manual", description="推荐码来源")
+    slider_pass_token: str = Field(..., min_length=1, max_length=128, description="滑块验证一次性凭证")
     agreed_terms: bool = Field(..., description="是否已阅读并同意用户协议与隐私政策")
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        return _validate_real_mobile_phone(v)
 
     @field_validator("username")
     @classmethod
@@ -62,14 +91,7 @@ class UserRegisterRequest(BaseModel):
     @field_validator("invite_code")
     @classmethod
     def validate_invite_code(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        cleaned = v.strip()
-        if not cleaned:
-            return None
-        if not _INVITE_CODE_RE.match(cleaned):
-            raise ValueError("邀请码格式不正确（仅支持1~20位字母、数字、下划线或短横线）")
-        return cleaned
+        return _clean_optional_invite_code(v)
 
 
 class UserLoginRequest(BaseModel):
@@ -103,12 +125,43 @@ class SmsSendRequest(BaseModel):
     captcha_id: str = Field(..., min_length=1, max_length=64, description="图形验证码ID")
     captcha_code: str = Field(..., min_length=1, max_length=8, description="图形验证码")
 
+    @field_validator("phone")
+    @classmethod
+    def validate_sms_phone(cls, v: str) -> str:
+        return _validate_real_mobile_phone(v)
+
 class SmsLoginRequest(BaseModel):
     """短信验证码登录请求"""
     phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="手机号")
     code: str = Field(..., min_length=6, max_length=6, description="6位验证码")
-    slider_pass_token: Optional[str] = Field(None, max_length=128, description="滑块验证一次性凭证")
+    slider_pass_token: str = Field(..., min_length=1, max_length=128, description="滑块验证一次性凭证")
+    invite_code: Optional[str] = Field(None, max_length=20, description="邀请码（选填）")
+    invite_source: Literal["manual", "auto"] = Field("manual", description="推荐码来源")
     agreed_terms: bool = Field(..., description="是否同意服务协议与隐私政策")
+
+    @field_validator("phone")
+    @classmethod
+    def validate_sms_login_phone(cls, v: str) -> str:
+        return _validate_real_mobile_phone(v)
+
+    @field_validator("invite_code")
+    @classmethod
+    def validate_sms_invite_code(cls, v: Optional[str]) -> Optional[str]:
+        return _clean_optional_invite_code(v)
+
+
+class ReferralBindRequest(BaseModel):
+    """注册后 24 小时内补填推荐码请求"""
+    invite_code: str = Field(..., min_length=1, max_length=20, description="推荐码")
+    slider_pass_token: str = Field(..., min_length=1, max_length=128, description="滑块验证一次性凭证")
+
+    @field_validator("invite_code")
+    @classmethod
+    def validate_bind_invite_code(cls, v: str) -> str:
+        cleaned = _clean_optional_invite_code(v)
+        if not cleaned:
+            raise ValueError("请输入有效的推荐码")
+        return cleaned
 
 
 class SliderVerifyRequest(BaseModel):
@@ -133,6 +186,11 @@ class BindPhoneRequest(BaseModel):
     """换绑/绑定手机号请求"""
     phone: str = Field(..., pattern=r"^1[3-9]\d{9}$", description="新手机号")
     sms_code: str = Field(..., min_length=6, max_length=6, description="6位短信验证码")
+
+    @field_validator("phone")
+    @classmethod
+    def validate_bind_phone(cls, v: str) -> str:
+        return _validate_real_mobile_phone(v)
 
 class UserUpdateRequest(BaseModel):
     """更新用户信息"""

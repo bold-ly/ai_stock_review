@@ -208,6 +208,130 @@
       </el-table>
     </section>
 
+    <!-- 5. 邀请好友得全功能会员 -->
+    <section class="mc-card referral-card">
+      <div class="section-head referral-head">
+        <div>
+          <h2 class="section-title">邀请好友得全功能会员</h2>
+          <p v-if="referralLoadStatus === 'ready'" class="section-desc">
+            好友通过你的专属推荐码注册并首次登录后，你获得
+            <b class="num-text">+{{ referralInfo.inviter_reward_days }} 天</b>
+            VIP3 全功能会员，好友额外获得
+            <b class="num-text">+{{ referralInfo.invitee_reward_days }} 天</b>
+            （合计 {{ 7 + referralInfo.invitee_reward_days }} 天全功能体验）。
+          </p>
+        </div>
+        <div v-if="referralLoadStatus === 'ready'" class="referral-status-tags">
+          <el-tag v-if="referralInfo.referral_disabled" type="danger" effect="plain" size="small">
+            拉新资格已冻结
+          </el-tag>
+          <el-tag v-else-if="!referralInfo.inviter_ready && referralInfo.cooldown_remaining_hours > 0" type="warning" effect="plain" size="small">
+            新号冷却中 · 约 {{ referralInfo.cooldown_remaining_hours }}h 后可邀
+          </el-tag>
+          <el-tag v-else-if="!referralInfo.enabled" type="info" effect="plain" size="small">
+            活动暂未开启
+          </el-tag>
+          <el-tag v-else type="success" effect="plain" size="small">
+            可邀请 · 剩余 {{ referralInfo.remaining_reward_slots ?? '不限' }} 名额
+          </el-tag>
+        </div>
+      </div>
+
+      <div v-if="referralLoadStatus === 'loading'" class="referral-sub-tip" role="status">正在加载邀请信息…</div>
+      <div v-else-if="referralLoadStatus === 'error'" class="referral-sub-tip" role="alert">
+        邀请信息加载失败。<el-button link type="primary" @click="fetchReferralInfo">重试</el-button>
+      </div>
+      <div v-else class="referral-overview-grid">
+        <div class="referral-code-panel">
+          <div class="referral-code-label">我的专属推荐码</div>
+          <div class="referral-code-row">
+            <span class="referral-code-value num-text">{{ referralInfo.referral_code || '--------' }}</span>
+            <div class="referral-actions">
+              <el-button size="small" type="primary" plain @click="copyCode">复制推荐码</el-button>
+              <el-button size="small" type="primary" @click="copyInviteLink">复制邀请链接</el-button>
+            </div>
+          </div>
+          <div class="referral-sub-tip">
+            累计成功邀请 <b class="num-text">{{ referralInfo.rewarded_count }}</b> 人 · 累计获赠
+            <b class="num-text">{{ referralInfo.total_reward_days }}</b> 天 VIP3
+            <template v-if="referralInfo.max_rewards_per_user > 0">
+              （单账号上限 <span class="num-text">{{ referralInfo.max_rewards_per_user }}</span> 次）
+            </template>
+          </div>
+        </div>
+
+        <div v-if="referralInfo.can_bind_referral" class="referral-bind-panel">
+          <div class="referral-code-label">
+            注册 24 小时内补填好友推荐码
+            <span v-if="referralInfo.bind_remaining_hours > 0" class="bind-remain num-text">
+              （约剩 {{ referralInfo.bind_remaining_hours }} 小时）
+            </span>
+          </div>
+          <div class="referral-bind-row">
+            <el-input
+              v-model="manualBindCode"
+              placeholder="输入好友 8 位推荐码"
+              maxlength="20"
+              clearable
+              @keyup.enter="submitManualBind"
+            />
+            <el-button type="primary" :loading="bindingReferral" @click="submitManualBind">
+              验证并补填
+            </el-button>
+          </div>
+          <div class="referral-sub-tip">
+            每位新用户仅可绑定一次推荐人，绑定后不可更改，补填时需完成滑块安全校验。
+          </div>
+        </div>
+
+        <div v-else class="referral-bind-panel referral-bind-readonly">
+          <div class="referral-code-label">受邀状态</div>
+          <div class="referral-bind-status">
+            <template v-if="referralInfo.bind_status === 'rewarded'">
+              已绑定好友推荐关系，新人加赠已生效。
+            </template>
+            <template v-else-if="referralInfo.bind_status === 'revoked'">好友推荐奖励已作废。</template>
+            <template v-else-if="referralInfo.bind_status === 'pending'">好友推荐关系待激活。</template>
+            <template v-else-if="referralInfo.already_invited">好友推荐奖励未生效。</template>
+            <template v-else-if="referralInfo.bind_requires_verified_phone">
+              请先通过短信验证当前手机号，再补填好友推荐码。
+            </template>
+            <template v-else>
+              当前账号已超过注册后 24 小时补填窗口，可直接分享上方推荐码邀请好友赚取天数。
+            </template>
+          </div>
+        </div>
+      </div>
+
+      <el-table v-if="referralLoadStatus === 'ready'" :data="referralInfo.records" class="history-table referral-table" empty-text="暂无邀请记录，快去分享专属邀请链接吧">
+        <el-table-column prop="invitee_display" label="受邀好友（脱敏）" min-width="160">
+          <template #default="{ row }">
+            <span class="num-text">{{ row.invitee_display }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="status" label="奖励状态" width="130" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="referralStatusTag(row.status).type" effect="plain">
+              {{ referralStatusTag(row.status).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="reward_days" label="获赠时长" width="120" align="center">
+          <template #default="{ row }">
+            <span class="num-text duration-text" v-if="row.status === 'rewarded'">+{{ row.reward_days }} 天</span>
+            <span class="num-text cmp-no" v-else>--</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="时间" min-width="180" align="center">
+          <template #default="{ row }">
+            <span class="num-text">{{ row.rewarded_at || row.created_at || '--' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
+    <SliderVerifyModal ref="referralSliderRef" />
+
     <!-- 获取卡密引导弹窗（单层轻提示） -->
     <el-dialog v-model="guideDialogVisible" title="获取年度会员卡密" width="440px" class="guide-dialog">
       <div class="guide-body">
@@ -229,15 +353,21 @@
 import { ref, computed, onMounted } from 'vue'
 import { UserFilled, Trophy, Star, InfoFilled, CircleCheckFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { getUserMemberInfo, getMemberPlans, getMemberRedemptions } from '@/api/member'
+import { getUserMemberInfo, getMemberPlans, getMemberRedemptions, getReferralInfo, bindReferralCode } from '@/api/member'
 import request from '@/utils/request'
 import { useUserStore } from '@/stores/user'
+import SliderVerifyModal from '@/components/SliderVerifyModal.vue'
+import { buildReferralLink, sanitizeReferralCode } from '@/utils/referral'
+import { parseUtcTimestamp } from '@/utils/utcTime'
 
 const loading = ref(true)
 const redeeming = ref(false)
+const bindingReferral = ref(false)
 const guideDialogVisible = ref(false)
 const cdkCode = ref('')
+const manualBindCode = ref('')
 const redemptionSectionRef = ref(null)
+const referralSliderRef = ref(null)
 
 const userInfo = ref({
   phone: '',
@@ -264,6 +394,27 @@ const aiQuota = ref({
 })
 const plans = ref([])
 const redemptions = ref([])
+const referralInfo = ref({
+  enabled: true,
+  referral_code: '',
+  inviter_reward_days: 7,
+  invitee_reward_days: 3,
+  max_rewards_per_user: 12,
+  remaining_reward_slots: 12,
+  rewarded_count: 0,
+  total_reward_days: 0,
+  referral_disabled: false,
+  inviter_ready: true,
+  cooldown_remaining_hours: 0,
+  already_invited: false,
+  bind_status: null,
+  can_bind_referral: false,
+  bind_requires_verified_phone: false,
+  bind_remaining_hours: 0,
+  records: [],
+})
+const referralLoadStatus = ref('loading')
+let referralRequestId = 0
 const userStore = useUserStore()
 
 const primaryPlan = computed(() => plans.value[0] || null)
@@ -281,7 +432,7 @@ const tierPillClass = computed(() => {
 
 const trialRemainDays = computed(() => {
   if (!userInfo.value.isTrialing || !userInfo.value.trialExpireAt) return 0
-  const ts = new Date(String(userInfo.value.trialExpireAt).replace(/-/g, '/')).getTime()
+  const ts = parseUtcTimestamp(userInfo.value.trialExpireAt)
   if (!Number.isFinite(ts)) return 0
   return Math.max(1, Math.ceil((ts - Date.now()) / 86400000))
 })
@@ -405,6 +556,79 @@ const fetchRedemptions = async () => {
   }
 }
 
+const fetchReferralInfo = async () => {
+  const requestId = ++referralRequestId
+  referralLoadStatus.value = 'loading'
+  try {
+    const res = await getReferralInfo()
+    if (requestId !== referralRequestId) return
+    if (!res?.success || !res.data) throw new Error('Referral info unavailable')
+    referralInfo.value = { ...referralInfo.value, ...res.data }
+    referralLoadStatus.value = 'ready'
+  } catch {
+    if (requestId === referralRequestId) referralLoadStatus.value = 'error'
+  }
+}
+
+const copyText = async (text, successMsg) => {
+  if (!text) return ElMessage.warning('暂无可复制内容')
+  try {
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(successMsg)
+  } catch {
+    ElMessage.info(`请手动复制：${text}`)
+  }
+}
+
+const copyCode = () => copyText(referralInfo.value.referral_code, '推荐码已复制到剪贴板')
+const copyInviteLink = () => {
+  const link = buildReferralLink(referralInfo.value.referral_code)
+  copyText(link, '邀请链接已复制到剪贴板')
+}
+
+const referralStatusTag = (status) => {
+  switch (status) {
+    case 'rewarded':
+      return { label: '已发放', type: 'success' }
+    case 'pending':
+      return { label: '待首次登录', type: 'warning' }
+    case 'revoked':
+      return { label: '已作废扣回', type: 'danger' }
+    default:
+      return { label: '未生效', type: 'info' }
+  }
+}
+
+const submitManualBind = async () => {
+  const clean = sanitizeReferralCode(manualBindCode.value)
+  if (!clean) {
+    return ElMessage.warning('请输入有效的推荐码（4~20位字母数字）')
+  }
+  let sliderToken = ''
+  try {
+    sliderToken = await referralSliderRef.value?.open()
+  } catch {
+    return
+  }
+  bindingReferral.value = true
+  try {
+    const res = await bindReferralCode({
+      invite_code: clean,
+      slider_pass_token: sliderToken,
+    })
+    if (res?.success) {
+      ElMessage.success(res.message || '推荐码补填成功')
+      manualBindCode.value = ''
+      await Promise.all([fetchUserInfo(), fetchReferralInfo()])
+    }
+  } catch (err) {
+    const msg = err?.response?.data?.detail || err?.response?.data?.message || '推荐码补填失败'
+    ElMessage.error(typeof msg === 'string' ? msg : '推荐码补填失败')
+  } finally {
+    bindingReferral.value = false
+  }
+}
+
 const scrollToRedemptions = () => {
   redemptionSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
@@ -437,6 +661,7 @@ onMounted(async () => {
       getMemberPlans(),
       fetchUserInfo(),
       fetchRedemptions(),
+      fetchReferralInfo(),
     ])
     if (planRes.status === 'fulfilled' && planRes.value?.success) {
       plans.value = planRes.value.data || []
@@ -1024,7 +1249,96 @@ html.dark .cmp-text.is-vip-text {
   padding-left: 20px;
 }
 
+/* 5. 邀请好友卡片 */
+.referral-card {
+  padding: 20px 24px;
+}
+
+.referral-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.referral-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.referral-code-panel,
+.referral-bind-panel {
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--dash-surface-subtle, var(--el-fill-color-light));
+  border: 1px solid var(--border-color-lighter, var(--el-border-color-lighter));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.referral-code-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
+}
+
+.bind-remain {
+  font-weight: 500;
+  color: var(--el-color-warning, #d97706);
+}
+
+.referral-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.referral-code-value {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--el-color-primary, #3b71ff);
+}
+
+.referral-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.referral-bind-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.referral-bind-status {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-color-primary);
+}
+
+.referral-sub-tip {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-color-secondary);
+}
+
+.referral-table {
+  margin-top: 4px;
+}
+
 @media (max-width: 1024px) {
+  .referral-overview-grid {
+    grid-template-columns: 1fr;
+  }
+
   .account-metrics {
     max-width: none;
     width: 100%;

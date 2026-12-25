@@ -2,17 +2,18 @@
 用户认证服务层
 提供用户注册、登录、信息查询等业务逻辑
 """
-import logging
 import hashlib
 import hmac
+import inspect
 import json
+import logging
 import secrets
 
 import httpx
 import math
 import uuid
 import asyncio
-from datetime import datetime, date, timedelta
+from datetime import UTC, datetime, date, timedelta
 from typing import Optional, Dict, Any
 
 from core.config import settings
@@ -92,51 +93,34 @@ class AuthService:
     # ── 试用特权与通用响应封装 ──────────────────────────
 
     async def _auto_grant_trial_if_eligible(self, user: dict) -> dict:
-        """检查并自动发放 7 天 SVIP 全功能试用特权（针对 VIP0/VIP1 且未领取过试用的用户）"""
-        if user.get("trial_claimed", 0) == 0 and user.get("vip_level", 0) <= 1:
-            trial_expire = datetime.utcnow() + timedelta(days=7)
-            trial_updates = {
-                "trial_vip_level": 3,
-                "trial_expire_at": trial_expire.strftime("%Y-%m-%d %H:%M:%S"),
-                "trial_claimed": 1
-            }
-            await self._db.update_user(user["username"], trial_updates)
-            user.update(trial_updates)
-            logger.info(f"已为用户 {user['username']} 自动发放 7 天 SVIP 试用特权")
+        """登录时补发已核验手机号尚未领取的新人试用。"""
+        if not user.get("trial_claimed") and int(user.get("vip_level") or 0) <= 1:
+            user.update(await self._db.grant_new_user_trial(int(user["id"])))
         return user
 
     def _build_user_response(self, user: dict) -> dict:
         """统一封装返回前端的用户信息模型，包含试用期动态提权和降级决议"""
-        now = datetime.utcnow()
+        from core.utc_time import parse_utc_datetime
+        from services.vip_service import VipService
+        now = datetime.now(UTC).replace(tzinfo=None)
         # 1. 原始基础会员等级
         base_vip_level = user.get("vip_level", 0)
-        vip_expire_at = user.get("vip_expire_at")
-        if vip_expire_at:
-            if isinstance(vip_expire_at, str):
-                try:
-                    vip_expire_at = datetime.fromisoformat(vip_expire_at[:19])
-                except Exception:
-                    pass
-            if isinstance(vip_expire_at, datetime) and now >= vip_expire_at:
-                base_vip_level = 0
+        vip_expire_at = parse_utc_datetime(user.get("vip_expire_at"))
+        if vip_expire_at and now >= vip_expire_at:
+            base_vip_level = 0
 
         # 2. 试用权限检查与提权
         trial_vip_level = user.get("trial_vip_level", 0)
-        trial_expire_at = user.get("trial_expire_at")
+        trial_expire_at = parse_utc_datetime(user.get("trial_expire_at"))
         is_trialing = False
         effective_vip_level = base_vip_level
 
-        if trial_expire_at:
-            if isinstance(trial_expire_at, str):
-                try:
-                    trial_expire_at = datetime.fromisoformat(trial_expire_at[:19])
-                except Exception:
-                    pass
-            if isinstance(trial_expire_at, datetime) and now < trial_expire_at and trial_vip_level > base_vip_level:
-                effective_vip_level = trial_vip_level
-                is_trialing = True
+        if trial_expire_at and now < trial_expire_at and trial_vip_level > base_vip_level:
+            effective_vip_level = trial_vip_level
+            is_trialing = True
 
         vip_info = VIP_LEVEL_MAP.get(effective_vip_level, VIP_LEVEL_MAP.get(0, {}))
+        has_paid_vip = VipService.is_paid_vip_user({**user, "original_vip_level": base_vip_level})
 
         return {
             "id": user["id"],
@@ -147,8 +131,12 @@ class AuthService:
             "original_vip_level": base_vip_level,       # 保留原始等级供前端特殊展示
             "vip_name": vip_info.get("name", "VIP0"),
             "vip_expire_at": str(user.get("vip_expire_at")) if user.get("vip_expire_at") else None,
+            "paid_vip_expire_at": str(user.get("paid_vip_expire_at")) if user.get("paid_vip_expire_at") else None,
+            "has_paid_vip": has_paid_vip,
             "is_trialing": is_trialing,
-            "trial_expire_at": str(user.get("trial_expire_at")) if user.get("trial_expire_at") else None,
+            "trial_expire_at": trial_expire_at.replace(tzinfo=UTC).isoformat() if trial_expire_at else None,
+            "referral_code": user.get("referral_code", ""),
+            "invited_by_user_id": user.get("invited_by_user_id"),
             "is_active": bool(user.get("is_active", 1)),
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
             "is_admin": bool(user.get("is_admin", 0)),
@@ -322,13 +310,31 @@ class AuthService:
                        sms_code: Optional[str] = None,
                        email: Optional[str] = None,
                        invite_code: Optional[str] = None,
+                       slider_pass_token: Optional[str] = None,
                        agreed_terms: bool = False,
-                       ip_address: Optional[str] = None) -> Dict[str, Any]:
-        """用户注册（强制协议勾选与短信核验，自动发放 7 天试用）"""
+                       ip_address: Optional[str] = None,
+                       invite_source: str = "manual") -> Dict[str, Any]:
+        """用户注册（强制协议勾选与短信核验，校验推荐码并写入待激活推荐关系）"""
         if not agreed_terms:
             return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
         if not phone or not sms_code:
             return {"success": False, "message": "请填写手机号并完成短信验证码核验"}
+
+        from services.referral_service import referral_service
+        if referral_service.is_virtual_phone(phone):
+            return {"success": False, "message": "暂不支持虚拟运营商号段，请使用常用实名手机号"}
+
+        if not self.consume_slider_pass_token(slider_pass_token):
+            return {"success": False, "message": "滑块验证已失效，请重新完成拼图验证"}
+
+        prechecked_inviter = None
+        clean_invite_code = None
+        if invite_code and str(invite_code).strip():
+            precheck = await referral_service.precheck_manual_invite(invite_code, phone)
+            if not precheck.get("success") and invite_source != "auto":
+                return {"success": False, "message": precheck.get("message") or "推荐码无效或暂不可用"}
+            prechecked_inviter = precheck.get("inviter")
+            clean_invite_code = precheck.get("referral_code")
 
         error = await self._sms_error(phone, sms_code, "register")
         if error:
@@ -360,21 +366,27 @@ class AuthService:
             phone=phone or "",
             email=email or "",
             terms_version=settings.AUTH_TERMS_VERSION,
+            phone_verified=True,
         )
 
         if not user_id:
             return {"success": False, "message": "注册失败，请稍后重试"}
 
-        # 新用户自动发放 7 天试用
-        trial_expire = datetime.utcnow() + timedelta(days=7)
-        trial_updates = {
-            "trial_vip_level": 3,
-            "trial_expire_at": trial_expire.strftime("%Y-%m-%d %H:%M:%S"),
-            "trial_claimed": 1
-        }
-        await self._db.update_user(username, trial_updates)
+        # 新用户按手机号终身台账发放 7 天试用
+        await self._db.grant_new_user_trial(user_id)
 
-        activity_detail = "agreed_terms=true" + (f",invite_code={invite_code}" if invite_code else "")
+        # 若携带有效推荐码，写入待激活推荐关系（首次登录成功时发奖）
+        if prechecked_inviter and clean_invite_code and inspect.iscoroutinefunction(
+            getattr(self._db, "create_pending_referral_tx", None)
+        ):
+            await referral_service.bind_pending_on_register(
+                inviter_user_id=int(prechecked_inviter["id"]),
+                invitee_user_id=int(user_id),
+                referral_code=clean_invite_code,
+                ip_address=ip_address,
+            )
+
+        activity_detail = "agreed_terms=true" + (f",invite_code={clean_invite_code}" if clean_invite_code else "")
         await self._db.log_user_activity(
             user_id=user_id,
             username=username,
@@ -384,8 +396,8 @@ class AuthService:
             detail=activity_detail,
         )
         logger.info(
-            f"新用户注册成功并已激活 7 天试用: {username} (id={user_id})"
-            + (f", invite_code={invite_code}" if invite_code else "")
+            f"新用户注册成功: {username} (id={user_id})"
+            + (f", invite_code={clean_invite_code}" if clean_invite_code else "")
         )
 
         return {
@@ -474,7 +486,15 @@ class AuthService:
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
         refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
 
-        # 7. 自动发放试用特权（符合条件老用户）并构造统一用户信息
+        # 7. 首次登录激活推荐奖励 + 自动发放试用特权 + 构造统一用户信息
+        if inspect.iscoroutinefunction(getattr(self._db, "activate_referral_reward_tx", None)):
+            from services.referral_service import referral_service
+            act_res = await referral_service.activate_on_first_login(user, ip_address)
+            if act_res.get("success"):
+                refreshed = await self._db.get_user_by_username(user["username"])
+                if refreshed:
+                    user = refreshed
+
         user = await self._auto_grant_trial_if_eligible(user)
         user_response = self.public_user(self._build_user_response(user))
 
@@ -565,15 +585,20 @@ class AuthService:
         code: str,
         ip_address: Optional[str] = None,
         slider_pass_token: Optional[str] = None,
+        invite_code: Optional[str] = None,
+        invite_source: str = "manual",
         agreed_terms: bool = False,
     ) -> Dict[str, Any]:
-        """验证码登录/自动注册"""
+        """验证码登录/自动注册（强制滑块验证，支持新用户自动注册推荐奖励）"""
         if not agreed_terms:
             return {"success": False, "message": "请先阅读并同意《用户服务协议》与《隐私政策》"}
 
-        if slider_pass_token is not None and not self.consume_slider_pass_token(slider_pass_token):
+        if not self.consume_slider_pass_token(slider_pass_token):
             return {"success": False, "message": "滑块验证已失效，请重新完成拼图验证"}
 
+        from services.referral_service import referral_service
+        if referral_service.is_virtual_phone(phone):
+            return {"success": False, "message": "暂不支持虚拟运营商号段，请使用常用实名手机号"}
 
         # 1. 校验验证码
         error = await self._sms_error(phone, code, "login")
@@ -582,32 +607,55 @@ class AuthService:
 
         # 2. 查找用户
         user = await self._db.get_user_by_phone(phone)
-        
+        pending_created = False
+
         if not user:
+            resolved_inviter = None
+            clean_invite_code = None
+            if invite_code and str(invite_code).strip():
+                if invite_source == "manual":
+                    precheck = await referral_service.precheck_manual_invite(invite_code, phone)
+                    if not precheck.get("success"):
+                        return {"success": False, "message": precheck.get("message") or "推荐码无效或暂不可用"}
+                    resolved_inviter = precheck.get("inviter")
+                    clean_invite_code = precheck.get("referral_code")
+                else:
+                    resolved_inviter = await referral_service.resolve_auto_invite(invite_code)
+                    if resolved_inviter:
+                        clean_invite_code = str(invite_code).strip().upper()
+
             # 自动注册
             username = f"user_{phone}"
             nickname = f"用户_{phone[-4:]}"
             random_pwd = str(uuid.uuid4())
             pwd_hash = await asyncio.to_thread(hash_password, random_pwd)
-            
+
             user_id = await self._db.create_user(
-                username=username, 
-                password_hash=pwd_hash, 
+                username=username,
+                password_hash=pwd_hash,
                 phone=phone,
                 nickname=nickname,
                 terms_version=settings.AUTH_TERMS_VERSION,
+                phone_verified=True,
             )
             if not user_id:
                 return {"success": False, "message": "注册失败，请稍后重试"}
-            
-            # 新用户自动发放 7 天试用
-            trial_expire = datetime.utcnow() + timedelta(days=7)
-            trial_updates = {
-                "trial_vip_level": 3,
-                "trial_expire_at": trial_expire.strftime("%Y-%m-%d %H:%M:%S"),
-                "trial_claimed": 1
-            }
-            await self._db.update_user(username, trial_updates)
+
+            # 按手机号台账发放基础 7 天试用
+            await self._db.grant_new_user_trial(user_id)
+
+            # 先保存待激活关系。登录状态写入失败时，可在下一次成功登录后发奖。
+            if resolved_inviter and clean_invite_code and inspect.iscoroutinefunction(
+                getattr(self._db, "create_pending_referral_tx", None)
+            ):
+                pending = await referral_service.bind_pending_on_register(
+                    inviter_user_id=int(resolved_inviter["id"]),
+                    invitee_user_id=int(user_id),
+                    referral_code=clean_invite_code,
+                    ip_address=ip_address,
+                    bind_source="sms",
+                )
+                pending_created = pending.get("success", False)
 
             await self._db.log_user_activity(user_id=user_id, username=username, action_type="register", ip_address=ip_address, status="success")
             user = await self._db.get_user_by_phone(phone)
@@ -617,7 +665,7 @@ class AuthService:
         # 3. 检查账号是否激活/被锁定
         if not user.get("is_active", 1):
             return {"success": False, "message": "账号已被禁用"}
-            
+
         remaining = self._get_lock_remaining_minutes(user)
         if remaining is not None:
             return {
@@ -627,14 +675,24 @@ class AuthService:
 
         # 4. 登录成功
         session_id = uuid.uuid4().hex
-        if not await self._db.record_login(user["username"], session_id, user["password_hash"]):
+        if not await self._db.record_login(user["username"], session_id, user["password_hash"], verified_phone=phone):
             return {"success": False, "message": "登录状态保存失败，请重试", "unavailable": True}
         await self._db.log_user_activity(user_id=user["id"], username=user["username"], action_type="login", ip_address=ip_address, status="success")
 
         access_token = create_access_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
         refresh_token = create_refresh_token(data={"sub": user["username"], "user_id": user["id"], "session_id": session_id})
 
-        # 5. 老用户自动试用发放 + 统一响应
+        # 5. 仅在成功持久化会话后处理待激活奖励，新注册与登录重试均走同一事务。
+        if (pending_created or user.get("invited_by_user_id")) and inspect.iscoroutinefunction(
+            getattr(self._db, "activate_referral_reward_tx", None)
+        ):
+            act_res = await referral_service.activate_on_first_login(user, ip_address)
+            if act_res.get("success"):
+                refreshed = await self._db.get_user_by_phone(phone)
+                if refreshed:
+                    user = refreshed
+
+        # 6. 老用户自动试用发放 + 统一响应
         user = await self._auto_grant_trial_if_eligible(user)
         user_response = self.public_user(self._build_user_response(user))
 
@@ -738,7 +796,9 @@ class AuthService:
         if existing_phone and existing_phone.get("username") != username:
             return {"success": False, "message": "该手机号已被其他账号绑定"}
 
-        ok = await self._db.update_user(username, {"phone": phone})
+        ok = await self._db.update_user(
+            username, {"phone": phone, "phone_verified_at": datetime.now(UTC).replace(tzinfo=None)},
+        )
         if not ok:
             return {"success": False, "message": "绑定手机号失败，请稍后重试"}
 
@@ -818,6 +878,9 @@ class AuthService:
         effective_vip = 99 if is_admin else vip_level
         vip_quotas = {0: 5, 1: 20, 2: 50, 3: 100}
         ai_used = 0
+        ai_limit = None
+        gift_vip3_limit = 20
+        is_paid_vip = is_admin
         try:
             from services.vip_service import VipService
             from services.ai_token_budget import get_effective_ai_runtime_config
@@ -828,12 +891,17 @@ class AuthService:
             runtime_cfg = await get_effective_ai_runtime_config(fail_closed=False)
             if isinstance(runtime_cfg, dict) and isinstance(runtime_cfg.get("vip_quotas"), dict):
                 vip_quotas = {k: int(runtime_cfg["vip_quotas"].get(k, vip_quotas[k])) for k in (0, 1, 2, 3)}
+            gift_vip3_limit = await VipService.get_gift_vip3_daily_quota()
+            is_paid_vip = VipService.is_paid_vip_user(user_resp)
+            if not is_admin:
+                ai_limit = await VipService.resolve_ai_daily_quota(user_resp, effective_vip, vip_quotas)
             today_str = shanghai_now().strftime("%Y-%m-%d")
             ai_used = await self._db.get_user_ai_daily_used(int(user_resp["id"]), today_str, scope="global")
         except Exception as exc:
             logger.warning(f"获取会员 AI 配额信息失败: {type(exc).__name__}")
+            if not is_admin:
+                ai_limit = int(vip_quotas.get(effective_vip, vip_quotas[0]))
 
-        ai_limit = None if is_admin else int(vip_quotas.get(effective_vip, vip_quotas[0]))
         is_holiday_boost = (not is_admin) and (not is_trading_day) and vip_level < 3
 
         return {
@@ -843,6 +911,7 @@ class AuthService:
                 "is_admin": is_admin,
                 "vip_level": vip_level,
                 "effective_vip_level": effective_vip,
+                "is_paid_vip": is_paid_vip,
                 "is_holiday_boost": is_holiday_boost,
                 "is_trading_day": is_trading_day,
                 "original_vip_level": user_resp.get("original_vip_level", 0),
@@ -855,6 +924,8 @@ class AuthService:
                 "current_rights": rights,
                 "is_trialing": False if is_admin else is_trialing,
                 "trial_expire_at": None if is_admin else user_resp.get("trial_expire_at"),
+                "referral_code": user_resp.get("referral_code", ""),
+                "gift_vip3_limit": int(gift_vip3_limit),
                 "ai_quota": {
                     "used": ai_used,
                     "limit": ai_limit,

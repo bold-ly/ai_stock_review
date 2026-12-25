@@ -63,7 +63,7 @@ def _make_fake_db():
             ),
         }
     )
-    db.get_hot_tomorrow_news_grouped = AsyncMock(
+    db.list_unified_cls_news_grouped = AsyncMock(
         return_value=[
             {
                 "date": "2026-12-22",
@@ -176,7 +176,7 @@ def test_partial_db_failure_degrades_gracefully():
     svc = FocusGuideService()
     fake_db = _make_fake_db()
     fake_db.get_market_analysis_cache = AsyncMock(side_effect=RuntimeError("boom"))
-    fake_db.get_hot_tomorrow_news_grouped = AsyncMock(return_value=[])
+    fake_db.list_unified_cls_news_grouped = AsyncMock(return_value=[])
 
     with patch("services.focus_guide_service.get_async_db", return_value=fake_db):
         res = asyncio.run(svc.get_focus_guide(effective_vip=99))
@@ -186,3 +186,15 @@ def test_partial_db_failure_degrades_gracefully():
     assert by_id["market_analysis"]["summary"] is None
     assert by_id["hot_tomorrow"]["hasData"] is False
     assert by_id["anomaly_monitor"]["hasData"] is True
+
+
+def test_focus_guide_copy_avoids_advisory_wording():
+    svc = FocusGuideService()
+    fake_db = _make_fake_db()
+    with patch("services.focus_guide_service.get_async_db", return_value=fake_db):
+        res = asyncio.run(svc.get_focus_guide(effective_vip=3))
+    serialized = json.dumps(res["modules"], ensure_ascii=False)
+    for forbidden in ("避风险", "重点关注", "提前锁定"):
+        assert forbidden not in serialized
+    by_id = {m["id"]: m for m in res["modules"]}
+    assert by_id["anomaly_monitor"]["phase"] == "看异动"

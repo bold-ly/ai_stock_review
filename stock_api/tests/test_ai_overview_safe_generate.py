@@ -107,7 +107,7 @@ class TestAiOverviewSafeGenerate(unittest.IsolatedAsyncioTestCase):
     async def test_failed_model_attempt_applies_cooldown_to_other_trade_dates(self):
         svc = NewsService()
         mock_db = MagicMock()
-        mock_db.get_news_list = AsyncMock(return_value=[
+        mock_db.list_unified_news_dedup = AsyncMock(return_value=[
             {"title": "样本市场资讯摘要", "sentiment_score": 0, "content": "用于隔离外发的测试数据"},
         ])
         with patch("services.news_service.get_async_db", return_value=mock_db), \
@@ -127,7 +127,7 @@ class TestAiOverviewSafeGenerate(unittest.IsolatedAsyncioTestCase):
     def test_news_route_denies_exhausted_daily_allowance_before_model(self):
         svc = NewsService()
         mock_db = MagicMock()
-        mock_db.get_news_list = AsyncMock(return_value=[{"title": "样本市场资讯摘要"}])
+        mock_db.list_unified_news_dedup = AsyncMock(return_value=[{"title": "样本市场资讯摘要"}])
         with patch.dict(app.dependency_overrides, {
             _get_current_user: lambda: {"id": 11, "username": "fixture", "vip_level": 2},
         }), patch("services.news_service.get_async_db", return_value=mock_db), \

@@ -1,6 +1,7 @@
 """
 FastAPI应用配置
 """
+from ipaddress import ip_address
 from pydantic_settings import BaseSettings
 from pydantic import Field, field_validator
 from typing import List, Union
@@ -13,14 +14,21 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     # 生产/服务器环境下热重载会与日志/缓存形成无限重启死循环，严格禁用
     UVICORN_RELOAD: bool = False
-    HOST: str = "0.0.0.0"
+    HOST: str = "127.0.0.1"
     PORT: int = 8000
 
     # CORS配置
     ALLOWED_ORIGINS: List[str] = ["*"]
 
     # 受信任的反向代理 IP（仅来自这些 IP 的请求才采信 X-Forwarded-For）
-    TRUSTED_PROXY_IPS: List[str] = ["127.0.0.1", "::1"]
+    TRUSTED_PROXY_IPS: List[str] = []
+
+    @field_validator("TRUSTED_PROXY_IPS")
+    @classmethod
+    def validate_trusted_proxy_ips(cls, values: List[str]) -> List[str]:
+        if any("%" in value for value in values):
+            raise ValueError("可信代理必须是具体 IP 地址")
+        return [str(ip_address(value.strip())) for value in values]
 
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
@@ -49,6 +57,8 @@ class Settings(BaseSettings):
 
     # JWT 认证配置（必须通过 .env 设置 SECRET_KEY）
     SECRET_KEY: str = ""
+    # 已有台账首次独立配置时，沿用台账原先使用的 SECRET_KEY，之后可独立轮换 JWT 密钥。
+    REFERRAL_PHONE_LEDGER_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120  # 2 小时
     REFRESH_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 天

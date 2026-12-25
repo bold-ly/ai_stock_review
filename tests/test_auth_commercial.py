@@ -21,6 +21,7 @@ def _make_mock_db():
     db.get_user_by_email = AsyncMock(return_value=None)
     db.get_user_by_login = AsyncMock(return_value=None)
     db.create_user = AsyncMock(return_value=101)
+    db.grant_new_user_trial = AsyncMock(return_value={})
     db.update_user = AsyncMock(return_value=True)
     db.record_login = AsyncMock(return_value=True)
     db.record_password_failure = AsyncMock(return_value=True)
@@ -92,9 +93,12 @@ async def test_login_triggers_captcha_after_two_failures(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_register_requires_terms_and_sms_code(monkeypatch):
+    from core.cache_utils import slider_pass_cache
+
     svc = AuthService()
     mock_db = _make_mock_db()
     monkeypatch.setattr(AuthService, "_db", property(lambda self: mock_db))
+    slider_pass_cache.clear()
 
     r_no_terms = await svc.register(
         username="13900139000",
@@ -106,23 +110,38 @@ async def test_register_requires_terms_and_sms_code(monkeypatch):
     assert r_no_terms["success"] is False
     mock_db.create_user.assert_not_awaited()
 
+    # 缺少滑块凭证必须拦截
+    r_no_slider = await svc.register(
+        username="13900139000",
+        password="Password1",
+        phone="13900139000",
+        sms_code="654321",
+        agreed_terms=True,
+    )
+    assert r_no_slider["success"] is False
+    mock_db.create_user.assert_not_awaited()
+
+    slider_pass_cache.set("sp_reg_tok_1", True, ttl_seconds=120)
     mock_db.get_and_use_sms_code = AsyncMock(return_value="invalid")
     r_bad_sms = await svc.register(
         username="13900139000",
         password="Password1",
         phone="13900139000",
         sms_code="000000",
+        slider_pass_token="reg_tok_1",
         agreed_terms=True,
     )
     assert r_bad_sms["success"] is False
     mock_db.create_user.assert_not_awaited()
 
+    slider_pass_cache.set("sp_reg_tok_2", True, ttl_seconds=120)
     mock_db.get_and_use_sms_code = AsyncMock(return_value="ok")
     r_ok = await svc.register(
         username="13900139000",
         password="Password1",
         phone="13900139000",
         sms_code="654321",
+        slider_pass_token="reg_tok_2",
         agreed_terms=True,
     )
     assert r_ok["success"] is True
@@ -192,6 +211,7 @@ async def test_reset_password_bind_phone_and_logout(monkeypatch):
     mock_db.get_user_by_phone = AsyncMock(return_value=None)
     r_bind = await svc.bind_phone("13800138000", "13911112222", "888888")
     assert r_bind["success"] is True and r_bind["phone"] == "13911112222"
+    assert mock_db.update_user.await_args.args[1]["phone_verified_at"] is not None
 
     # 服务端主动登出吊销 session
     r_logout = await svc.logout("13800138000", session_id="sess_active_7")

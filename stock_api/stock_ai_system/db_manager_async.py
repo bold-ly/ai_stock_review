@@ -11,12 +11,35 @@
 """
 import json
 import logging
+import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, date, timedelta
+from datetime import UTC, datetime, date, timedelta
+from ipaddress import IPv6Address, ip_address
 from typing import Optional, Dict, Any, List
 
 import asyncmy
 from db_config import DB_CONFIG
+from stock_ai_system.trading_utils import shanghai_now
+
+# 统一新闻跨源去重代表行排序（列表与统计查询严格共用，确保口径 100% 一致）
+_UNIFIED_DEDUP_ORDER_BY = (
+    "(heat IS NULL) ASC, "
+    "(JSON_LENGTH(COALESCE(stocks_json, JSON_ARRAY())) = 0) ASC, "
+    "publish_time DESC, "
+    "id DESC"
+)
+
+_REFERRAL_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+DEFAULT_REFERRAL_CONFIG: Dict[str, Any] = {
+    "enabled": True,
+    "inviter_reward_days": 7,
+    "invitee_reward_days": 3,
+    "max_rewards_per_user": 12,
+    "ip_daily_limit": 2,
+    "inviter_cooldown_hours": 24,
+    "bind_grace_hours": 24,
+    "gift_vip3_daily_quota": 20,
+}
 
 logger = logging.getLogger(__name__)
 logging.getLogger("asyncmy").setLevel(logging.ERROR)
@@ -788,13 +811,21 @@ class AsyncDatabaseManager:
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 username VARCHAR(50) NOT NULL,
                 phone VARCHAR(20) DEFAULT NULL,
+                phone_verified_at DATETIME NULL COMMENT '当前手机号最近一次通过短信核验的UTC时间',
                 email VARCHAR(100) DEFAULT '',
                 password_hash VARCHAR(255) NOT NULL,
                 vip_level TINYINT DEFAULT 0 COMMENT '0=普通用户 1=VIP1 2=VIP2 3=VIP3 4=SVIP',
                 vip_expire_at DATETIME NULL COMMENT '会员到期时间',
+                paid_vip_expire_at DATETIME NULL COMMENT '付费/卡密VIP到期时间(区分赠送体验)',
+                paid_vip_verified TINYINT(1) NOT NULL DEFAULT 0,
                 trial_vip_level TINYINT DEFAULT 0 COMMENT '试用VIP等级，用于7天全功能体验',
                 trial_expire_at DATETIME NULL COMMENT '试用特权到期时间',
                 trial_claimed TINYINT(1) DEFAULT 0 COMMENT '防薅羊毛标记：0未体验，1已体验',
+                referral_code VARCHAR(16) NULL COMMENT '专属邀请码',
+                invited_by_user_id INT NULL COMMENT '推荐人用户ID',
+                invited_at DATETIME NULL COMMENT '绑定推荐时间',
+                referral_disabled TINYINT(1) NOT NULL DEFAULT 0 COMMENT '拉新资格是否冻结',
+                referral_violation_count INT NOT NULL DEFAULT 0 COMMENT '作废违规累计次数',
                 is_active TINYINT(1) DEFAULT 1 COMMENT '1=激活 0=禁用',
                 failed_attempts TINYINT DEFAULT 0 COMMENT '连续登录失败次数',
                 locked_until DATETIME NULL COMMENT '锁定截止时间',
@@ -804,7 +835,8 @@ class AsyncDatabaseManager:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 UNIQUE KEY uk_username (username),
                 UNIQUE KEY uk_phone (phone),
-                UNIQUE KEY uk_email (email)
+                UNIQUE KEY uk_email (email),
+                UNIQUE KEY uk_referral_code (referral_code)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- VIP 会员卡密表 ---
@@ -817,7 +849,8 @@ class AsyncDatabaseManager:
                 used_by INT DEFAULT NULL COMMENT '核销用户的ID',
                 used_at DATETIME NULL COMMENT '核销时间',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                INDEX idx_code (cdk_code)
+                INDEX idx_code (cdk_code),
+                INDEX idx_cdk_paid_owner (used_by, used_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- 板块涨停聚合分析表（涨幅分析页面）---
@@ -1040,6 +1073,47 @@ class AsyncDatabaseManager:
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 统一新闻引擎：单一权威主表（承接快讯/资讯/电报/UGC/热榜全量源） ---
+            """CREATE TABLE IF NOT EXISTS unified_news_item (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                source VARCHAR(32) NOT NULL COMMENT 'jin10/cls/wscn/sina/xueqiu/kr36/futu/ths/em/cx',
+                channel VARCHAR(32) NOT NULL DEFAULT 'default' COMMENT 'live/article/hot_rank/ugc/a-stock/global/default',
+                content_type VARCHAR(16) NOT NULL DEFAULT 'flash' COMMENT 'flash/article/hot_rank/ugc',
+                include_in_stats TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=纳入正式舆情/词云/AI/周期统计',
+                external_id VARCHAR(128) NOT NULL,
+                title VARCHAR(512) NOT NULL DEFAULT '',
+                title_hash CHAR(32) NOT NULL COMMENT '归一化标题指纹，供下游跨源去重',
+                content TEXT,
+                url VARCHAR(1024) DEFAULT '',
+                publish_time DATETIME NOT NULL COMMENT 'Asia/Shanghai',
+                trade_date DATE NOT NULL COMMENT 'Asia/Shanghai 日期',
+                heat DECIMAL(10, 2) DEFAULT NULL COMMENT '官方阅读热度（仅真实有值来源写入）',
+                fires INT DEFAULT NULL COMMENT '热度等级（仅真实有值来源写入）',
+                stocks_json JSON,
+                sentiment VARCHAR(16) NOT NULL DEFAULT 'neutral',
+                sentiment_score DECIMAL(5, 3) NOT NULL DEFAULT 0.000,
+                extra_json JSON,
+                fetched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_source_ext (source, external_id),
+                INDEX idx_source_time (source, publish_time),
+                INDEX idx_date_stats_time (trade_date, include_in_stats, publish_time),
+                INDEX idx_title_hash_date (title_hash, trade_date),
+                INDEX idx_date_sentiment (trade_date, sentiment)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='统一新闻数据源主表'""",
+
+            # --- 统一新闻引擎：适配器健康与防抖状态表 ---
+            """CREATE TABLE IF NOT EXISTS news_source_state (
+                adapter_key VARCHAR(32) PRIMARY KEY COMMENT '调度适配器标识（如 cls/wscn_live/wscn_article/futu）',
+                source VARCHAR(32) NOT NULL COMMENT '归属规范 source',
+                status VARCHAR(32) NOT NULL DEFAULT 'empty',
+                last_ok_at DATETIME NULL,
+                last_error VARCHAR(500) DEFAULT '',
+                last_count INT DEFAULT 0,
+                latency_ms INT DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_source (source)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='统一新闻数据源抓取状态表'""",
+
             # --- 用户每日 AI 调用配额 ---
             """CREATE TABLE IF NOT EXISTS ai_user_daily_quota (
                 user_id INT NOT NULL,
@@ -1201,6 +1275,54 @@ class AsyncDatabaseManager:
                 preferences_json JSON NOT NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+            # --- 推荐拉新关系与奖励流水表 ---
+            """CREATE TABLE IF NOT EXISTS referral_records (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                inviter_user_id INT NOT NULL,
+                invitee_user_id INT NOT NULL,
+                referral_code VARCHAR(16) NOT NULL,
+                bind_source VARCHAR(20) NOT NULL DEFAULT 'register' COMMENT 'register|sms|manual_bind',
+                status VARCHAR(20) NOT NULL DEFAULT 'pending' COMMENT 'pending|rewarded|revoked|rejected',
+                inviter_reward_days INT NOT NULL DEFAULT 0,
+                invitee_reward_days INT NOT NULL DEFAULT 0,
+                reward_ip VARCHAR(64) NOT NULL DEFAULT '',
+                revoke_reason VARCHAR(255) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL,
+                rewarded_at DATETIME NULL,
+                revoked_at DATETIME NULL,
+                reward_entitlements JSON NULL,
+                revoked_by VARCHAR(64) NULL,
+                revocation_details JSON NULL,
+                UNIQUE KEY uk_invitee (invitee_user_id),
+                INDEX idx_inviter_status (inviter_user_id, status),
+                INDEX idx_reward_ip_time (reward_ip, rewarded_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='推荐关系与奖励流水'""",
+
+            # --- 历史手机号奖励台账表（防换绑/删号重注反复白嫖） ---
+            """CREATE TABLE IF NOT EXISTS phone_reward_ledger (
+                phone_hmac VARCHAR(64) PRIMARY KEY,
+                first_user_id INT NOT NULL,
+                trial_granted_at DATETIME NULL,
+                referral_rewarded_at DATETIME NULL,
+                created_at DATETIME NOT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='手机号终身奖励防重台账'""",
+
+            # --- 后台推荐活动配置表（单行 id=1） ---
+            """CREATE TABLE IF NOT EXISTS referral_config (
+                id TINYINT PRIMARY KEY,
+                enabled TINYINT(1) NOT NULL DEFAULT 1,
+                inviter_reward_days INT NOT NULL DEFAULT 7,
+                invitee_reward_days INT NOT NULL DEFAULT 3,
+                max_rewards_per_user INT NOT NULL DEFAULT 12,
+                ip_daily_limit INT NOT NULL DEFAULT 2,
+                inviter_cooldown_hours INT NOT NULL DEFAULT 24,
+                bind_grace_hours INT NOT NULL DEFAULT 24,
+                gift_vip3_daily_quota INT NOT NULL DEFAULT 20,
+                phone_ledger_backfilled_at DATETIME NULL,
+                updated_by VARCHAR(64) NOT NULL DEFAULT '',
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='推荐活动与风控配置'""",
         ]
 
         for sql in tables_sql:
@@ -1255,6 +1377,203 @@ class AsyncDatabaseManager:
 
         await self._migrate_national_team_schema(cursor)
         await self._migrate_lhb_schema(cursor)
+        await self._migrate_referral_schema(cursor)
+
+    @staticmethod
+    def _generate_referral_code(length: int = 8) -> str:
+        """生成密码学随机 8 位推荐码（剔除 0/O/1/I 等易混淆字符）。"""
+        return "".join(secrets.choice(_REFERRAL_CODE_ALPHABET) for _ in range(length))
+
+    @staticmethod
+    def _parse_utc_dt(value: Any) -> Optional[datetime]:
+        """解析数据库 DATETIME 或 ISO 字符串为无时区 UTC datetime。"""
+        if value is None:
+            return None
+        if isinstance(value, datetime):
+            return value.replace(tzinfo=None)
+        text = str(value).strip()
+        if not text:
+            return None
+        try:
+            return datetime.fromisoformat(text[:19])
+        except ValueError:
+            return None
+
+    async def _migrate_referral_schema(self, cursor) -> None:
+        """为 users 增量补齐推荐与付费基线列，回填存量付费 VIP3 与推荐码，并初始化默认配置。"""
+        await cursor.execute("SHOW COLUMNS FROM users")
+        existing_cols = {
+            row["Field"] if isinstance(row, dict) else row[0]
+            for row in await cursor.fetchall()
+        }
+        user_alter = [
+            f"ADD COLUMN {name} {col_def}"
+            for name, col_def in (
+                ("paid_vip_expire_at", "DATETIME NULL COMMENT '付费/卡密VIP到期时间(区分赠送体验)' AFTER vip_expire_at"),
+                ("paid_vip_verified", "TINYINT(1) NOT NULL DEFAULT 0"),
+                ("phone_verified_at", "DATETIME NULL COMMENT '当前手机号最近一次通过短信核验的UTC时间' AFTER phone"),
+                ("referral_code", "VARCHAR(16) NULL COMMENT '专属邀请码' AFTER trial_claimed"),
+                ("invited_by_user_id", "INT NULL COMMENT '推荐人用户ID' AFTER referral_code"),
+                ("invited_at", "DATETIME NULL COMMENT '绑定推荐时间' AFTER invited_by_user_id"),
+                ("referral_disabled", "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '拉新资格是否冻结' AFTER invited_at"),
+                ("referral_violation_count", "INT NOT NULL DEFAULT 0 COMMENT '作废违规累计次数' AFTER referral_disabled"),
+            )
+            if name not in existing_cols
+        ]
+        if user_alter:
+            await cursor.execute("ALTER TABLE users " + ", ".join(user_alter))
+
+        await cursor.execute("SHOW INDEX FROM users")
+        user_idx_names = {
+            row["Key_name"] if isinstance(row, dict) else row[2]
+            for row in await cursor.fetchall()
+        }
+        if "uk_referral_code" not in user_idx_names:
+            await cursor.execute("ALTER TABLE users ADD UNIQUE KEY uk_referral_code (referral_code)")
+
+        await cursor.execute("SHOW INDEX FROM vip_cdks WHERE Key_name = 'idx_cdk_paid_owner'")
+        if not await cursor.fetchone():
+            await cursor.execute("ALTER TABLE vip_cdks ADD INDEX idx_cdk_paid_owner (used_by, used_at)")
+        await self._backfill_verified_paid_vip(cursor)
+        await self._backfill_referral_codes(cursor)
+
+        await cursor.execute("SHOW COLUMNS FROM referral_records")
+        referral_columns = {row["Field"] for row in await cursor.fetchall()}
+        for name, definition in (
+            ("reward_entitlements", "JSON NULL"),
+            ("revoked_by", "VARCHAR(64) NULL"),
+            ("revocation_details", "JSON NULL"),
+        ):
+            if name not in referral_columns:
+                await cursor.execute(f"ALTER TABLE referral_records ADD COLUMN {name} {definition}")
+
+        await cursor.execute(
+            """
+            INSERT IGNORE INTO referral_config (
+                id, enabled, inviter_reward_days, invitee_reward_days,
+                max_rewards_per_user, ip_daily_limit, inviter_cooldown_hours,
+                bind_grace_hours, gift_vip3_daily_quota, updated_by
+            ) VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s, 'system')
+            """,
+            (
+                1 if DEFAULT_REFERRAL_CONFIG["enabled"] else 0,
+                DEFAULT_REFERRAL_CONFIG["inviter_reward_days"],
+                DEFAULT_REFERRAL_CONFIG["invitee_reward_days"],
+                DEFAULT_REFERRAL_CONFIG["max_rewards_per_user"],
+                DEFAULT_REFERRAL_CONFIG["ip_daily_limit"],
+                DEFAULT_REFERRAL_CONFIG["inviter_cooldown_hours"],
+                DEFAULT_REFERRAL_CONFIG["bind_grace_hours"],
+                DEFAULT_REFERRAL_CONFIG["gift_vip3_daily_quota"],
+            ),
+        )
+
+        await cursor.execute("SHOW COLUMNS FROM referral_config LIKE 'phone_ledger_backfilled_at'")
+        if not await cursor.fetchone():
+            await cursor.execute("ALTER TABLE referral_config ADD COLUMN phone_ledger_backfilled_at DATETIME NULL")
+        await self._backfill_phone_reward_ledger(cursor)
+
+    async def _backfill_referral_codes(self, cursor) -> None:
+        last_id = 0
+        while True:
+            await cursor.execute("""SELECT id FROM users WHERE id > %s
+                                   AND (referral_code IS NULL OR referral_code = '') ORDER BY id LIMIT 500""", (last_id,))
+            rows = await cursor.fetchall()
+            if not rows:
+                return
+            for row in rows:
+                for attempt in range(5):
+                    try:
+                        await cursor.execute(
+                            "UPDATE users SET referral_code = %s WHERE id = %s AND (referral_code IS NULL OR referral_code = '')",
+                            (self._generate_referral_code(), row["id"]),
+                        )
+                        break
+                    except asyncmy.errors.IntegrityError as exc:
+                        if exc.args[0] != 1062 or attempt == 4:
+                            raise
+            last_id = rows[-1]["id"]
+
+    async def _backfill_verified_paid_vip(self, cursor) -> None:
+        """仅用已核销卡密重建历史付费有效期。无法证明的部分继续享有原有效期和保守配额。"""
+        last_id = 0
+        while True:
+            await cursor.execute("""SELECT id, vip_level, vip_expire_at FROM users
+                                   WHERE id > %s AND paid_vip_verified = 0
+                                     AND (paid_vip_expire_at IS NOT NULL OR vip_expire_at IS NOT NULL)
+                                   ORDER BY id LIMIT 500""", (last_id,))
+            users = {row["id"]: row for row in await cursor.fetchall()}
+            if not users:
+                return
+            placeholders = ", ".join(["%s"] * len(users))
+            await cursor.execute(
+                f"""SELECT used_by, vip_level, duration_days, used_at FROM vip_cdks
+                    WHERE used_by IN ({placeholders}) AND is_used = 1 AND used_at IS NOT NULL AND duration_days > 0
+                    ORDER BY used_by, used_at, id""", tuple(users),
+            )
+            expiry_by_user = {}
+            for cdk in await cursor.fetchall():
+                uid = cdk["used_by"]
+                if cdk["vip_level"] == users[uid]["vip_level"]:
+                    used_at = cdk["used_at"]
+                    expiry_by_user[uid] = max(used_at, expiry_by_user.get(uid, used_at)) + timedelta(days=cdk["duration_days"])
+            updates = []
+            for uid, row in users.items():
+                verified_expiry = expiry_by_user.get(uid)
+                existing_expiry = row["vip_expire_at"]
+                baseline = min(verified_expiry, existing_expiry) if verified_expiry and existing_expiry else None
+                updates.append((baseline, uid))
+            await cursor.executemany(
+                "UPDATE users SET paid_vip_expire_at = %s, paid_vip_verified = 1 WHERE id = %s AND paid_vip_verified = 0",
+                updates,
+            )
+            last_id = next(reversed(users))
+
+    @staticmethod
+    async def _backfill_phone_reward_ledger(cursor) -> None:
+        """幂等地回填仍有可识别手机号的历史奖励，保留原台账记录。"""
+        from core.referral_phone import phone_ledger_hmac
+
+        await cursor.execute("SELECT phone_ledger_backfilled_at FROM referral_config WHERE id = 1")
+        if (await cursor.fetchone())["phone_ledger_backfilled_at"] is not None:
+            return
+
+        last_id = 0
+        while True:
+            await cursor.execute(
+                """
+                SELECT u.id, u.phone, u.trial_claimed, r.rewarded_at
+                FROM users u LEFT JOIN referral_records r ON r.invitee_user_id = u.id
+                WHERE u.id > %s AND u.phone IS NOT NULL AND u.phone <> ''
+                  AND (u.trial_claimed = 1 OR r.rewarded_at IS NOT NULL)
+                ORDER BY u.id LIMIT 500
+                """,
+                (last_id,),
+            )
+            rows = await cursor.fetchall()
+            if not rows:
+                break
+            last_id = rows[-1]["id"]
+            ledger_rows = []
+            for row in rows:
+                phone_hmac = phone_ledger_hmac(row["phone"])
+                if phone_hmac:
+                    ledger_rows.append((phone_hmac, row["id"], row["trial_claimed"] == 1, row["rewarded_at"]))
+            if ledger_rows:
+                await cursor.executemany(
+                    """
+                    INSERT INTO phone_reward_ledger
+                        (phone_hmac, first_user_id, trial_granted_at, referral_rewarded_at, created_at)
+                    VALUES (%s, %s, IF(%s, UTC_TIMESTAMP(), NULL), %s, UTC_TIMESTAMP()) AS incoming
+                    ON DUPLICATE KEY UPDATE
+                        trial_granted_at = COALESCE(phone_reward_ledger.trial_granted_at, incoming.trial_granted_at),
+                        referral_rewarded_at = COALESCE(phone_reward_ledger.referral_rewarded_at, incoming.referral_rewarded_at)
+                    """,
+                    ledger_rows,
+                )
+        await cursor.execute(
+            "UPDATE referral_config SET phone_ledger_backfilled_at = UTC_TIMESTAMP() "
+            "WHERE id = 1 AND phone_ledger_backfilled_at IS NULL"
+        )
 
     @staticmethod
     async def _migrate_lhb_schema(cursor) -> None:
@@ -2458,7 +2777,7 @@ class AsyncDatabaseManager:
         import json as _json
         try:
             if trade_date is None:
-                trade_date = datetime.now().date()
+                trade_date = shanghai_now().date()
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                     await cursor.execute(
@@ -2481,7 +2800,7 @@ class AsyncDatabaseManager:
                          _json.dumps(overview.get('keywords', []), ensure_ascii=False),
                          _json.dumps(overview.get('top_negative', []), ensure_ascii=False),
                          _json.dumps(overview.get('trend', []), ensure_ascii=False),
-                         datetime.now()),
+                         shanghai_now()),
                     )
                 await conn.commit()
             return True
@@ -2492,7 +2811,7 @@ class AsyncDatabaseManager:
     async def get_news_overview(self, trade_date: date = None) -> Optional[Dict[str, Any]]:
         import json as _json
         if trade_date is None:
-            trade_date = datetime.now().date()
+            trade_date = shanghai_now().date()
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
@@ -3691,23 +4010,32 @@ class AsyncDatabaseManager:
     async def create_user(self, username: str, password_hash: str,
                           phone: str = "", email: str = "",
                           nickname: str = "", avatar: str = "", role: str = "user",
-                          terms_version: Optional[str] = None) -> Optional[int]:
-        """创建用户，返回新用户 ID"""
-        try:
-            async with self.pool.acquire() as conn:
-                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-                    normalized_email = email.strip().lower() if email and email.strip() else None
-                    await cursor.execute(
-                        """INSERT INTO users (username, phone, email, password_hash, nickname, avatar, role, terms_version, terms_accepted_at)
-                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, IF(%s IS NULL, NULL, UTC_TIMESTAMP()))""",
-                        (username, phone if phone else None, normalized_email, password_hash, nickname, avatar, role, terms_version, terms_version),
-                    )
-                    user_id = cursor.lastrowid
-                await conn.commit()
-            return user_id
-        except Exception as e:
-            logger.error("创建用户失败 type=%s", type(e).__name__)
-            return None
+                          terms_version: Optional[str] = None, *, phone_verified: bool = False) -> Optional[int]:
+        """创建用户，返回新用户 ID（自动分配随机 8 位推荐码）"""
+        normalized_email = email.strip().lower() if email and email.strip() else None
+        for attempt in range(5):
+            referral_code = self._generate_referral_code()
+            try:
+                async with self.pool.acquire() as conn:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        await cursor.execute(
+                            """INSERT INTO users (username, phone, phone_verified_at, email, password_hash, nickname,
+                                                  avatar, role, referral_code, terms_version, terms_accepted_at)
+                               VALUES (%s, %s, IF(%s, UTC_TIMESTAMP(), NULL), %s, %s, %s, %s, %s, %s, %s,
+                                       IF(%s IS NULL, NULL, UTC_TIMESTAMP()))""",
+                            (username, phone or None, bool(phone and phone_verified), normalized_email,
+                             password_hash, nickname, avatar, role, referral_code, terms_version, terms_version),
+                        )
+                        user_id = cursor.lastrowid
+                    await conn.commit()
+                return user_id
+            except Exception as e:
+                err_msg = str(e)
+                if "uk_referral_code" in err_msg and attempt < 4:
+                    continue
+                logger.error("创建用户失败 type=%s", type(e).__name__)
+                return None
+        return None
 
     # ── 验证码相关 ──────────────────────────────────────────
 
@@ -3882,6 +4210,8 @@ class AsyncDatabaseManager:
         """更新用户信息"""
         if not updates:
             return False
+        if "phone" in updates and "phone_verified_at" not in updates:
+            updates = {**updates, "phone_verified_at": None}
         try:
             set_clause = ", ".join(f"{k} = %s" for k in updates)
             values = list(updates.values()) + [username]
@@ -4016,7 +4346,7 @@ class AsyncDatabaseManager:
                     async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
                         # 1. 锁定用户行，防止并发覆盖与误降级
                         await cursor.execute(
-                            "SELECT vip_level, vip_expire_at FROM users WHERE id = %s FOR UPDATE",
+                            "SELECT vip_level, vip_expire_at, paid_vip_expire_at FROM users WHERE id = %s FOR UPDATE",
                             (user_id,),
                         )
                         user_row = await cursor.fetchone()
@@ -4024,15 +4354,10 @@ class AsyncDatabaseManager:
                             await conn.rollback()
                             return {"success": False, "reason": "user_not_found"}
 
-                        now = datetime.now()
+                        now = datetime.utcnow()
                         curr_level = int(user_row.get("vip_level") or 0)
-                        db_expire = user_row.get("vip_expire_at")
-                        curr_expire = None
-                        if db_expire:
-                            try:
-                                curr_expire = datetime.fromisoformat(str(db_expire)[:19])
-                            except ValueError:
-                                curr_expire = None
+                        curr_expire = self._parse_utc_dt(user_row.get("vip_expire_at"))
+                        paid_expire = self._parse_utc_dt(user_row.get("paid_vip_expire_at"))
 
                         cdk_level = int(cdk["vip_level"])
                         cdk_days = int(cdk["duration_days"])
@@ -4050,14 +4375,14 @@ class AsyncDatabaseManager:
 
                         # 2. 尝试原子锁定并更新 CDK 状态
                         await cursor.execute(
-                            "UPDATE vip_cdks SET is_used = 1, used_by = %s, used_at = NOW() WHERE id = %s AND is_used = 0",
+                            "UPDATE vip_cdks SET is_used = 1, used_by = %s, used_at = UTC_TIMESTAMP() WHERE id = %s AND is_used = 0",
                             (user_id, cdk["id"])
                         )
                         if cursor.rowcount == 0:
                             await conn.rollback()
                             return {"success": False, "reason": "used"}
 
-                        # 3. 计算新过期时间：同级且未过期则顺延叠加；升级或已过期则从当前起算
+                        # 3. 计算新过期时间（统一 UTC）：同级且未过期则顺延叠加；升级或已过期则从当前起算
                         if curr_level == cdk_level and curr_expire is not None and curr_expire > now:
                             new_expire = curr_expire + timedelta(days=cdk_days)
                         elif curr_level == cdk_level and curr_level > 0 and curr_expire is None:
@@ -4065,11 +4390,22 @@ class AsyncDatabaseManager:
                         else:
                             new_expire = now + timedelta(days=cdk_days)
 
-                        # 4. 更新用户表
+                        if new_expire is None:
+                            new_paid_expire = None
+                        else:
+                            base_paid = (
+                                paid_expire
+                                if (curr_level == cdk_level and paid_expire is not None and paid_expire > now)
+                                else now
+                            )
+                            new_paid_expire = base_paid + timedelta(days=cdk_days)
+
+                        # 4. 更新用户表（同时写入付费基线到期时间）
                         expire_param = new_expire.strftime("%Y-%m-%d %H:%M:%S") if new_expire is not None else None
+                        paid_param = new_paid_expire.strftime("%Y-%m-%d %H:%M:%S") if new_paid_expire is not None else None
                         await cursor.execute(
-                            "UPDATE users SET vip_level = %s, vip_expire_at = %s WHERE id = %s",
-                            (cdk_level, expire_param, user_id),
+                            "UPDATE users SET vip_level = %s, vip_expire_at = %s, paid_vip_expire_at = %s, paid_vip_verified = 1 WHERE id = %s",
+                            (cdk_level, expire_param, paid_param, user_id),
                         )
                     await conn.commit()
                     return {
@@ -4086,17 +4422,21 @@ class AsyncDatabaseManager:
             return {"success": False, "reason": "error"}
 
 
-    async def record_login(self, username: str, session_id: str, password_hash: str) -> bool:
+    async def record_login(
+        self, username: str, session_id: str, password_hash: str, *, verified_phone: str | None = None,
+    ) -> bool:
         """仅在凭据未变更且账号可用时签发会话。"""
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor() as cursor:
                     await cursor.execute(
                         """UPDATE users SET last_login_at = NOW(), session_id = %s,
-                            failed_attempts = 0, locked_until = NULL
+                            failed_attempts = 0, locked_until = NULL,
+                            phone_verified_at = IF(%s IS NULL, phone_verified_at, UTC_TIMESTAMP())
                            WHERE username = %s AND BINARY password_hash = %s AND is_active = 1
-                           AND (locked_until IS NULL OR locked_until <= UTC_TIMESTAMP())""",
-                        (session_id, username, password_hash),
+                           AND (locked_until IS NULL OR locked_until <= UTC_TIMESTAMP())
+                           AND (%s IS NULL OR phone = %s)""",
+                        (session_id, verified_phone, username, password_hash, verified_phone, verified_phone),
                     )
                     return cursor.rowcount == 1
         except Exception as exc:
@@ -5344,6 +5684,402 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"写入快讯源状态失败 source={source}: {e}")
             return False
+
+    # -------------------------------------------------------------------------
+    # 统一新闻数据源引擎（unified_news_item / news_source_state）
+    # -------------------------------------------------------------------------
+
+    async def upsert_unified_news_items(self, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """串行批量 upsert 统一新闻条目，按 (source, external_id) 去重并保留既有非空富字段。"""
+        if not items:
+            return {"saved": True, "affected": 0}
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    sql = """
+                        INSERT INTO unified_news_item
+                        (source, channel, content_type, include_in_stats, external_id,
+                         title, title_hash, content, url, publish_time, trade_date,
+                         heat, fires, stocks_json, sentiment, sentiment_score, extra_json)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        AS new
+                        ON DUPLICATE KEY UPDATE
+                            channel = new.channel,
+                            content_type = new.content_type,
+                            include_in_stats = new.include_in_stats,
+                            title = new.title,
+                            title_hash = new.title_hash,
+                            content = IF(CHAR_LENGTH(new.content) >= CHAR_LENGTH(COALESCE(unified_news_item.content, '')), new.content, unified_news_item.content),
+                            url = IF(new.url <> '', new.url, unified_news_item.url),
+                            publish_time = new.publish_time,
+                            trade_date = new.trade_date,
+                            heat = COALESCE(new.heat, unified_news_item.heat),
+                            fires = COALESCE(new.fires, unified_news_item.fires),
+                            stocks_json = IF(JSON_LENGTH(new.stocks_json) > 0, new.stocks_json, unified_news_item.stocks_json),
+                            sentiment = new.sentiment,
+                            sentiment_score = new.sentiment_score,
+                            extra_json = new.extra_json,
+                            fetched_at = CURRENT_TIMESTAMP
+                    """
+                    values = []
+                    for item in items:
+                        values.append((
+                            str(item.get("source") or "")[:32],
+                            str(item.get("channel") or "default")[:32],
+                            str(item.get("content_type") or "flash")[:16],
+                            1 if item.get("include_in_stats", True) else 0,
+                            str(item.get("external_id") or "")[:128],
+                            str(item.get("title") or "")[:512],
+                            str(item.get("title_hash") or "")[:32],
+                            str(item.get("content") or ""),
+                            str(item.get("url") or "")[:1024],
+                            item.get("publish_time"),
+                            item.get("trade_date"),
+                            item.get("heat"),
+                            item.get("fires"),
+                            json.dumps(item.get("stocks") or [], ensure_ascii=False),
+                            str(item.get("sentiment") or "neutral")[:16],
+                            float(item.get("sentiment_score") or 0.0),
+                            json.dumps(item.get("extra") or {}, ensure_ascii=False),
+                        ))
+                    await cursor.execute("SELECT GET_LOCK('unified_news_writer', 30)")
+                    locked = (await cursor.fetchone() or (0,))[0]
+                    if locked != 1:
+                        return {"saved": False, "affected": 0, "error": "未能获取 unified_news_writer 写锁"}
+                    try:
+                        await cursor.executemany(sql, values)
+                        affected = int(cursor.rowcount or 0)
+                        await conn.commit()
+                    finally:
+                        await cursor.execute("SELECT RELEASE_LOCK('unified_news_writer')")
+            return {"saved": True, "affected": affected}
+        except Exception as e:
+            logger.error(f"写入统一新闻表失败: {e}")
+            return {"saved": False, "affected": 0, "error": str(e)}
+
+    async def list_news_source_states(self) -> Dict[str, Dict[str, Any]]:
+        """返回 adapter_key -> 状态行"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT adapter_key, source, status, last_ok_at, last_error,
+                               last_count, latency_ms, updated_at
+                        FROM news_source_state
+                        """
+                    )
+                    rows = await cursor.fetchall() or []
+            states: Dict[str, Dict[str, Any]] = {}
+            for row in rows:
+                if row.get("last_ok_at"):
+                    row["last_ok_at"] = str(row["last_ok_at"])
+                if row.get("updated_at"):
+                    row["updated_at"] = str(row["updated_at"])
+                states[row["adapter_key"]] = row
+            return states
+        except Exception as e:
+            logger.error(f"读取统一新闻源状态失败: {e}")
+            return {}
+
+    async def upsert_news_source_state(
+        self,
+        adapter_key: str,
+        source: str,
+        status: str,
+        last_error: str = "",
+        last_count: int = 0,
+        latency_ms: int = 0,
+    ) -> bool:
+        """更新统一新闻适配器健康状态"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    await cursor.execute(
+                        """
+                        INSERT INTO news_source_state
+                        (adapter_key, source, status, last_ok_at, last_error, last_count, latency_ms)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s) AS new
+                        ON DUPLICATE KEY UPDATE
+                            source = new.source,
+                            status = new.status,
+                            last_ok_at = COALESCE(new.last_ok_at, news_source_state.last_ok_at),
+                            last_error = new.last_error,
+                            last_count = new.last_count,
+                            latency_ms = new.latency_ms
+                        """,
+                        (
+                            str(adapter_key)[:32],
+                            str(source)[:32],
+                            str(status)[:32],
+                            shanghai_now() if status == "ok" else None,
+                            str(last_error or "")[:500],
+                            int(last_count or 0),
+                            max(0, int(latency_ms or 0)),
+                        ),
+                    )
+                    await conn.commit()
+            return True
+        except Exception as e:
+            logger.error(f"写入统一新闻源状态失败 adapter={adapter_key}: {e}")
+            return False
+
+    @staticmethod
+    def _decode_unified_news_row(row: Dict[str, Any]) -> Dict[str, Any]:
+        for key, fallback in (("stocks_json", []), ("extra_json", {})):
+            raw = row.get(key)
+            if isinstance(raw, str):
+                try:
+                    row[key] = json.loads(raw)
+                except Exception:
+                    row[key] = fallback
+            elif raw is None:
+                row[key] = fallback
+        if row.get("publish_time") is not None:
+            row["publish_time"] = str(row["publish_time"])
+        if row.get("trade_date") is not None:
+            row["trade_date"] = str(row["trade_date"])
+        if row.get("fetched_at") is not None:
+            row["fetched_at"] = str(row["fetched_at"])
+        if row.get("heat") is not None:
+            row["heat"] = float(row["heat"])
+        if row.get("fires") is not None:
+            row["fires"] = int(row["fires"])
+        if row.get("sentiment_score") is not None:
+            row["sentiment_score"] = float(row["sentiment_score"])
+        return row
+
+    async def list_unified_news_by_source(
+        self,
+        source: str,
+        limit: int = 40,
+        content_type: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """按来源直读最近条目（快讯要闻分桶用，可选 content_type 与健康状态口径严格对齐）"""
+        try:
+            clauses = ["source = %s"]
+            params: List[Any] = [source]
+            if content_type:
+                clauses.append("content_type = %s")
+                params.append(content_type)
+            params.append(int(limit))
+            where_sql = " AND ".join(clauses)
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"""
+                        SELECT source, channel, content_type, include_in_stats, external_id,
+                               title, title_hash, content, url, publish_time, trade_date,
+                               heat, fires, stocks_json, sentiment, sentiment_score, extra_json, fetched_at
+                        FROM unified_news_item
+                        WHERE {where_sql}
+                        ORDER BY publish_time DESC, id DESC
+                        LIMIT %s
+                        """,
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [self._decode_unified_news_row(row) for row in rows]
+        except Exception as e:
+            logger.error(f"按源读取统一新闻失败 source={source}: {e}")
+            return []
+
+    async def list_unified_news_dedup(
+        self,
+        trade_date: date,
+        include_in_stats: Optional[int] = 1,
+        sentiment: Optional[str] = None,
+        keyword: Optional[str] = None,
+        source: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """
+        按交易日查询并按 title_hash 跨源去重。
+        重要：sentiment / keyword 过滤置于去重之后（外层 WHERE），代表行排序与统计 SQL 严格一致。
+        limit=None 时返回当天全量去重记录（无隐式截断）。
+        """
+        try:
+            inner_clauses = ["trade_date = %s"]
+            params: List[Any] = [trade_date]
+            if include_in_stats is not None:
+                inner_clauses.append("include_in_stats = %s")
+                params.append(int(include_in_stats))
+            if source:
+                inner_clauses.append("source = %s")
+                params.append(source)
+            inner_where_sql = " AND ".join(inner_clauses)
+
+            outer_clauses = ["rn = 1"]
+            if sentiment:
+                outer_clauses.append("sentiment = %s")
+                params.append(sentiment)
+            if keyword:
+                outer_clauses.append("(title LIKE %s OR content LIKE %s)")
+                like = f"%{keyword}%"
+                params.extend([like, like])
+            outer_where_sql = " AND ".join(outer_clauses)
+
+            limit_sql = ""
+            if limit is not None:
+                limit_sql = "LIMIT %s OFFSET %s"
+                params.extend([max(1, int(limit)), max(0, int(offset))])
+
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"""
+                        SELECT source, channel, content_type, include_in_stats, external_id,
+                               title, title_hash, content, url, publish_time, trade_date,
+                               heat, fires, stocks_json, sentiment, sentiment_score, extra_json, fetched_at
+                        FROM (
+                            SELECT *,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY title_hash
+                                       ORDER BY {_UNIFIED_DEDUP_ORDER_BY}
+                                   ) AS rn
+                            FROM unified_news_item
+                            WHERE {inner_where_sql}
+                        ) deduped
+                        WHERE {outer_where_sql}
+                        ORDER BY publish_time DESC, external_id DESC
+                        {limit_sql}
+                        """,
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [self._decode_unified_news_row(row) for row in rows]
+        except Exception as e:
+            logger.error(f"跨源去重读取统一新闻失败 date={trade_date}: {e}")
+            return []
+
+    async def get_unified_daily_sentiment_stats(
+        self,
+        target_date: date,
+        include_in_stats: int = 1,
+    ) -> Optional[Dict[str, Any]]:
+        """按 title_hash 跨源去重统计指定日期情绪分布（代表行排序与列表 SQL 严格一致）。"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"""
+                        SELECT COUNT(*) AS total_count,
+                               SUM(CASE WHEN sentiment = 'positive' THEN 1 ELSE 0 END) AS positive_count,
+                               SUM(CASE WHEN sentiment = 'neutral' THEN 1 ELSE 0 END) AS neutral_count,
+                               SUM(CASE WHEN sentiment = 'negative' THEN 1 ELSE 0 END) AS negative_count
+                        FROM (
+                            SELECT sentiment,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY title_hash
+                                       ORDER BY {_UNIFIED_DEDUP_ORDER_BY}
+                                   ) AS rn
+                            FROM unified_news_item
+                            WHERE trade_date = %s AND include_in_stats = %s
+                        ) deduped
+                        WHERE rn = 1
+                        """,
+                        (target_date, int(include_in_stats)),
+                    )
+                    row = await cursor.fetchone()
+            if not row or int(row.get("total_count") or 0) == 0:
+                return None
+            total = int(row["total_count"])
+            pos = int(row["positive_count"] or 0)
+            neu = int(row["neutral_count"] or 0)
+            neg = int(row["negative_count"] or 0)
+            return {
+                "total_count": total,
+                "positive_count": pos,
+                "neutral_count": neu,
+                "negative_count": neg,
+                "positive_pct": round(pos / total * 100, 1) if total else 0.0,
+                "neutral_pct": round(neu / total * 100, 1) if total else 0.0,
+                "negative_pct": round(neg / total * 100, 1) if total else 0.0,
+                "avg_sentiment_score": round((pos - neg) / total, 3) if total else 0.0,
+            }
+        except Exception as e:
+            logger.error(f"获取统一新闻 {target_date} 情绪统计失败: {e}")
+            return None
+
+    async def list_unified_cls_news_grouped(
+        self,
+        days: int = 5,
+        target_date: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """按日期分组读取财联社统一新闻（供明天炒什么 / focus_guide 阶段3切读）。"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    if target_date:
+                        await cursor.execute(
+                            """
+                            SELECT external_id AS news_id, trade_date AS date, publish_time AS time,
+                                   title, content, heat, fires, '财联社' AS source, stocks_json AS stock_list
+                            FROM unified_news_item
+                            WHERE source = 'cls' AND trade_date = %s
+                            ORDER BY COALESCE(heat, -1) DESC, publish_time DESC
+                            """,
+                            (target_date,),
+                        )
+                    else:
+                        await cursor.execute(
+                            """
+                            SELECT DISTINCT trade_date FROM unified_news_item
+                            WHERE source = 'cls'
+                            ORDER BY trade_date DESC
+                            LIMIT %s
+                            """,
+                            (int(days),),
+                        )
+                        date_rows = await cursor.fetchall() or []
+                        dates = [r["trade_date"] for r in date_rows if r.get("trade_date")]
+                        if not dates:
+                            return []
+                        placeholders = ",".join(["%s"] * len(dates))
+                        await cursor.execute(
+                            f"""
+                            SELECT external_id AS news_id, trade_date AS date, publish_time AS time,
+                                   title, content, heat, fires, '财联社' AS source, stocks_json AS stock_list
+                            FROM unified_news_item
+                            WHERE source = 'cls' AND trade_date IN ({placeholders})
+                            ORDER BY trade_date DESC, COALESCE(heat, -1) DESC, publish_time DESC
+                            """,
+                            tuple(dates),
+                        )
+                    rows = await cursor.fetchall() or []
+            grouped: Dict[str, List[Dict[str, Any]]] = {}
+            for row in rows:
+                d_str = str(row.get("date") or "")
+                raw_stocks = row.get("stock_list")
+                if isinstance(raw_stocks, str):
+                    try:
+                        stocks = json.loads(raw_stocks)
+                    except Exception:
+                        stocks = []
+                else:
+                    stocks = raw_stocks or []
+                grouped.setdefault(d_str, []).append({
+                    "news_id": str(row.get("news_id") or ""),
+                    "date": d_str,
+                    "time": str(row.get("time") or ""),
+                    "title": str(row.get("title") or ""),
+                    "content": str(row.get("content") or ""),
+                    "heat": float(row["heat"]) if row.get("heat") is not None else None,
+                    "fires": int(row["fires"]) if row.get("fires") is not None else None,
+                    "source": "财联社",
+                    "stock_list": stocks,
+                })
+            result = []
+            for d_str in sorted(grouped.keys(), reverse=True):
+                items = grouped[d_str]
+                for idx, item in enumerate(items, start=1):
+                    item["rank"] = idx
+                result.append({"date": d_str, "items": items})
+            return result
+        except Exception as e:
+            logger.error(f"分组读取财联社统一新闻失败: {e}")
+            return []
 
     # ── 大模型 Token 用量统计与日志 ─────────────────────────────────
 
@@ -6655,3 +7391,863 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"写入行业全景缓存失败({cache_key}): {e}")
             return False
+
+    # ══════════════════════════════════════════════════════════
+    #  推荐拉新与手机号奖励台账
+    # ══════════════════════════════════════════════════════════
+
+    @staticmethod
+    def _normalize_referral_config_row(row: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        if not isinstance(row, dict):
+            return {**DEFAULT_REFERRAL_CONFIG, "updated_by": "", "updated_at": ""}
+        return {
+            "enabled": bool(row.get("enabled", 1)),
+            "inviter_reward_days": int(row.get("inviter_reward_days", DEFAULT_REFERRAL_CONFIG["inviter_reward_days"])),
+            "invitee_reward_days": int(row.get("invitee_reward_days", DEFAULT_REFERRAL_CONFIG["invitee_reward_days"])),
+            "max_rewards_per_user": int(row.get("max_rewards_per_user", DEFAULT_REFERRAL_CONFIG["max_rewards_per_user"])),
+            "ip_daily_limit": int(row.get("ip_daily_limit", DEFAULT_REFERRAL_CONFIG["ip_daily_limit"])),
+            "inviter_cooldown_hours": int(row.get("inviter_cooldown_hours", DEFAULT_REFERRAL_CONFIG["inviter_cooldown_hours"])),
+            "bind_grace_hours": int(row.get("bind_grace_hours", DEFAULT_REFERRAL_CONFIG["bind_grace_hours"])),
+            "gift_vip3_daily_quota": int(row.get("gift_vip3_daily_quota", DEFAULT_REFERRAL_CONFIG["gift_vip3_daily_quota"])),
+            "updated_by": str(row.get("updated_by") or ""),
+            "updated_at": str(row.get("updated_at") or "")[:19],
+        }
+
+    async def get_referral_config(self, *, required: bool = False) -> Dict[str, Any]:
+        """读取推荐活动配置（单行 id=1）。"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("SELECT * FROM referral_config WHERE id = 1 LIMIT 1")
+                    row = await cursor.fetchone()
+            if required and not row:
+                raise RuntimeError("推荐活动配置未初始化")
+            return self._normalize_referral_config_row(row)
+        except Exception as exc:
+            logger.warning("读取推荐配置失败 type=%s", type(exc).__name__)
+            if required:
+                raise
+            return self._normalize_referral_config_row(None)
+
+    async def save_referral_config(self, cfg: Dict[str, Any], updated_by: str) -> Dict[str, Any]:
+        """保存推荐活动配置（单行 id=1）。"""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO referral_config (
+                        id, enabled, inviter_reward_days, invitee_reward_days,
+                        max_rewards_per_user, ip_daily_limit, inviter_cooldown_hours,
+                        bind_grace_hours, gift_vip3_daily_quota, updated_by
+                    ) VALUES (1, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        enabled = VALUES(enabled),
+                        inviter_reward_days = VALUES(inviter_reward_days),
+                        invitee_reward_days = VALUES(invitee_reward_days),
+                        max_rewards_per_user = VALUES(max_rewards_per_user),
+                        ip_daily_limit = VALUES(ip_daily_limit),
+                        inviter_cooldown_hours = VALUES(inviter_cooldown_hours),
+                        bind_grace_hours = VALUES(bind_grace_hours),
+                        gift_vip3_daily_quota = VALUES(gift_vip3_daily_quota),
+                        updated_by = VALUES(updated_by)
+                    """,
+                    (
+                        1 if cfg.get("enabled", True) else 0,
+                        int(cfg["inviter_reward_days"]),
+                        int(cfg["invitee_reward_days"]),
+                        int(cfg["max_rewards_per_user"]),
+                        int(cfg["ip_daily_limit"]),
+                        int(cfg["inviter_cooldown_hours"]),
+                        int(cfg["bind_grace_hours"]),
+                        int(cfg["gift_vip3_daily_quota"]),
+                        str(updated_by or "admin")[:64],
+                    ),
+                )
+                await cursor.execute("SELECT * FROM referral_config WHERE id = 1 LIMIT 1")
+                row = await cursor.fetchone()
+            await conn.commit()
+        return self._normalize_referral_config_row(row)
+
+    async def get_user_by_id(self, user_id: int) -> Optional[Dict[str, Any]]:
+        """按用户 ID 查询用户及距今注册秒数。"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT u.*, TIMESTAMPDIFF(SECOND, u.created_at, NOW()) AS age_seconds,
+                                  r.status AS referral_bind_status FROM users u
+                           LEFT JOIN referral_records r ON r.invitee_user_id = u.id WHERE u.id = %s LIMIT 1""",
+                        (int(user_id),),
+                    )
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as exc:
+            logger.error("按ID查询用户失败 type=%s", type(exc).__name__)
+            return None
+
+    async def get_user_by_referral_code(self, code: str) -> Optional[Dict[str, Any]]:
+        """按专属推荐码精确查询用户。"""
+        clean = str(code or "").strip().upper()
+        if not clean:
+            return None
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT *, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds FROM users WHERE referral_code = %s LIMIT 1",
+                        (clean,),
+                    )
+                    row = await cursor.fetchone()
+            return dict(row) if row else None
+        except Exception as exc:
+            logger.error("按推荐码查询用户失败 type=%s", type(exc).__name__)
+            return None
+
+    async def ensure_user_referral_code(self, user_id: int) -> Optional[str]:
+        """确保指定用户拥有唯一 8 位推荐码（老用户懒加载兜底）。"""
+        uid = int(user_id)
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute("SELECT referral_code FROM users WHERE id = %s LIMIT 1", (uid,))
+                    row = await cursor.fetchone()
+                    if not row:
+                        return None
+                    existing = str(row.get("referral_code") or "").strip()
+                    if existing:
+                        return existing
+                    for _ in range(5):
+                        code = self._generate_referral_code()
+                        try:
+                            await cursor.execute(
+                                "UPDATE users SET referral_code = %s WHERE id = %s AND (referral_code IS NULL OR referral_code = '')",
+                                (code, uid),
+                            )
+                            await conn.commit()
+                            return code
+                        except Exception:
+                            await conn.rollback()
+                            continue
+            return None
+        except Exception as exc:
+            logger.error("补全推荐码失败 type=%s", type(exc).__name__)
+            return None
+
+    async def has_phone_claimed_trial(self, phone_hmac: str) -> bool:
+        """检查该手机号哈希是否已领取过新人试用特权（防换绑/删号重注白嫖）。"""
+        if not phone_hmac:
+            return False
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT trial_granted_at FROM phone_reward_ledger WHERE phone_hmac = %s LIMIT 1",
+                        (phone_hmac,),
+                    )
+                    row = await cursor.fetchone()
+            return bool(row and row.get("trial_granted_at") is not None)
+        except Exception as exc:
+            logger.warning("查询手机号台账失败 type=%s", type(exc).__name__)
+            raise
+
+    async def grant_new_user_trial(self, user_id: int) -> Dict[str, Any]:
+        """锁定当前手机号，将新人试用与手机号台账一起提交。"""
+        from core.referral_phone import verified_phone_ledger_hmac
+
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                try:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        await cursor.execute(
+                            """SELECT id, phone, phone_verified_at, vip_level, is_active, trial_claimed,
+                                      trial_vip_level, trial_expire_at FROM users WHERE id = %s FOR UPDATE""",
+                            (int(user_id),),
+                        )
+                        user = await cursor.fetchone()
+                        if not user:
+                            await conn.rollback()
+                            return {}
+                        phone_hmac = verified_phone_ledger_hmac(user)
+                        now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+                        await self._grant_locked_user_trial(cursor, user, phone_hmac, now)
+                    await conn.commit()
+                    return {key: user[key] for key in ("trial_claimed", "trial_vip_level", "trial_expire_at")}
+                except BaseException:
+                    await conn.rollback()
+                    raise
+        except Exception as exc:
+            logger.warning("发放手机号试用事务失败 type=%s", type(exc).__name__)
+            return {}
+
+    @staticmethod
+    async def _grant_locked_user_trial(cursor, user: dict, phone_hmac: str, now: datetime) -> None:
+        if not phone_hmac or not user.get("is_active") or user.get("trial_claimed") or int(user.get("vip_level") or 0) > 1:
+            return
+
+        # 先写入或锁定唯一键，避免对不存在的台账行做 gap lock 后再争抢插入。
+        await cursor.execute(
+            """INSERT INTO phone_reward_ledger (phone_hmac, first_user_id, created_at)
+               VALUES (%s, %s, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE phone_hmac = phone_hmac""",
+            (phone_hmac, user["id"]),
+        )
+        await cursor.execute(
+            "SELECT trial_granted_at FROM phone_reward_ledger WHERE phone_hmac = %s FOR UPDATE",
+            (phone_hmac,),
+        )
+        if (await cursor.fetchone())["trial_granted_at"] is None:
+            await cursor.execute(
+                "UPDATE phone_reward_ledger SET trial_granted_at = %s WHERE phone_hmac = %s",
+                (now, phone_hmac),
+            )
+            trial_expiry = max(now, AsyncDatabaseManager._parse_utc_dt(user.get("trial_expire_at")) or now)
+            await cursor.execute(
+                """UPDATE users SET trial_claimed = 1, trial_vip_level = GREATEST(COALESCE(trial_vip_level, 0), 3),
+                                    trial_expire_at = %s WHERE id = %s""",
+                (trial_expiry + timedelta(days=7), user["id"]),
+            )
+            user["trial_expire_at"] = trial_expiry + timedelta(days=7)
+            user["trial_vip_level"] = max(3, int(user.get("trial_vip_level") or 0))
+        else:
+            await cursor.execute("UPDATE users SET trial_claimed = 1 WHERE id = %s", (user["id"],))
+        user["trial_claimed"] = 1
+
+    async def _lock_referral_pair(
+        self, cursor, user_a: int, user_b: int, *, require_both: bool = True,
+    ) -> Optional[Dict[int, Dict[str, Any]]]:
+        """按 user_id 升序加行锁，防止并发互相邀请或死锁。"""
+        first_id, second_id = sorted((int(user_a), int(user_b)))
+        await cursor.execute(
+            """
+            SELECT id, username, role, is_active, phone, phone_verified_at, vip_level, vip_expire_at,
+                   paid_vip_expire_at, trial_vip_level, trial_expire_at, trial_claimed,
+                   invited_by_user_id, referral_disabled, referral_violation_count,
+                   TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds
+            FROM users
+            WHERE id IN (%s, %s)
+            ORDER BY id ASC
+            FOR UPDATE
+            """,
+            (first_id, second_id),
+        )
+        rows = await cursor.fetchall()
+        mapped = {int(r["id"]): dict(r) for r in rows}
+        if require_both and (int(user_a) not in mapped or int(user_b) not in mapped):
+            return None
+        return mapped
+
+    async def _lock_referral_config(self, cursor) -> Dict[str, Any]:
+        # 所有推荐写事务先锁同一行。锁定读不建立 RR 快照，后续计数可看到前一笔提交。
+        await cursor.execute("SELECT * FROM referral_config WHERE id = 1 FOR UPDATE")
+        row = await cursor.fetchone()
+        if not row:
+            raise RuntimeError("推荐配置未初始化")
+        return self._normalize_referral_config_row(row)
+
+    @staticmethod
+    def _normalize_referral_ip(reward_ip: str) -> str:
+        try:
+            address = ip_address(str(reward_ip or "").strip())
+        except ValueError:
+            return ""
+        if isinstance(address, IPv6Address):
+            address = address.ipv4_mapped or IPv6Address(int(address))
+        return str(address)
+
+    async def _validate_referral_eligibility(
+        self,
+        cursor,
+        cfg: Dict[str, Any],
+        inviter: Dict[str, Any],
+        invitee: Dict[str, Any],
+        phone_hmac: str,
+        reward_ip: str,
+        *,
+        enforce_grace_window: bool,
+    ) -> Optional[str]:
+        """统一校验推荐奖励发放条件，返回拒绝 reason 或 None。"""
+        inviter_id = int(inviter["id"])
+        invitee_id = int(invitee["id"])
+        if inviter_id == invitee_id:
+            return "self_invite"
+        if not int(inviter.get("is_active") or 0) or not int(invitee.get("is_active") or 0):
+            return "inactive_user"
+        if int(inviter.get("referral_disabled") or 0):
+            return "inviter_disabled"
+        if inviter.get("invited_by_user_id") is not None and int(inviter["invited_by_user_id"]) == invitee_id:
+            return "mutual_invite"
+
+        cooldown_sec = max(0, int(cfg.get("inviter_cooldown_hours") or 0)) * 3600
+        if cooldown_sec > 0 and int(inviter.get("age_seconds") or 0) < cooldown_sec:
+            return "inviter_cooldown"
+
+        if enforce_grace_window:
+            grace_sec = max(0, int(cfg.get("bind_grace_hours") or 0)) * 3600
+            if int(invitee.get("age_seconds") or 0) > grace_sec:
+                return "grace_expired"
+
+        if not phone_hmac:
+            return "phone_verification_required"
+        await cursor.execute(
+            "SELECT referral_rewarded_at FROM phone_reward_ledger WHERE phone_hmac = %s",
+            (phone_hmac,),
+        )
+        ledger_row = await cursor.fetchone()
+        if ledger_row and ledger_row.get("referral_rewarded_at") is not None:
+            return "phone_already_rewarded"
+
+        max_rewards = int(cfg.get("max_rewards_per_user") or 0)
+        if max_rewards > 0:
+            await cursor.execute(
+                "SELECT COUNT(*) AS cnt FROM referral_records "
+                "WHERE inviter_user_id = %s AND status IN ('rewarded', 'revoked')",
+                (inviter_id,),
+            )
+            cnt_row = await cursor.fetchone()
+            if int((cnt_row or {}).get("cnt") or 0) >= max_rewards:
+                return "inviter_limit_reached"
+
+        ip_limit = int(cfg.get("ip_daily_limit") or 0)
+        if ip_limit > 0:
+            if not reward_ip:
+                return "invalid_reward_ip"
+            await cursor.execute(
+                """
+                SELECT COUNT(*) AS cnt
+                FROM referral_records
+                WHERE reward_ip = %s AND status IN ('rewarded', 'revoked')
+                  AND rewarded_at >= UTC_TIMESTAMP() - INTERVAL 24 HOUR
+                """,
+                (reward_ip,),
+            )
+            ip_row = await cursor.fetchone()
+            if int((ip_row or {}).get("cnt") or 0) >= ip_limit:
+                return "ip_limit_reached"
+
+        return None
+
+    def _compute_inviter_reward_update(self, inviter: Dict[str, Any], days: int, now: datetime) -> Dict[str, Any]:
+        """计算推荐人 +N 天 VIP3 后的更新字段（试用不重叠，不降级 VIP1/2，不改付费基线）。"""
+        if days <= 0 or str(inviter.get("role") or "") == "admin":
+            return {}
+        curr_lv = int(inviter.get("vip_level") or 0)
+        curr_vip_exp = self._parse_utc_dt(inviter.get("vip_expire_at"))
+        curr_trial_exp = self._parse_utc_dt(inviter.get("trial_expire_at"))
+        curr_trial_lv = int(inviter.get("trial_vip_level") or 0)
+
+        # SVIP4 或永久 VIP3 不调整有效期
+        if curr_lv >= 4 and (curr_vip_exp is None or curr_vip_exp > now):
+            return {}
+        if curr_lv == 3 and curr_vip_exp is None:
+            return {}
+
+        # 在期 VIP1/VIP2：不覆写原等级与到期时间，改为叠加到试用 VIP3 有效期上
+        if curr_lv in (1, 2) and (curr_vip_exp is None or curr_vip_exp > now):
+            base_trial = curr_trial_exp if (curr_trial_exp is not None and curr_trial_exp > now and curr_trial_lv >= 3) else now
+            new_trial_exp = (base_trial + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+            return {"trial_vip_level": 3, "trial_expire_at": new_trial_exp}
+
+        # VIP0 / VIP3（含已过期）：顺延至正式 vip_expire_at，且与在期试用顺延不重叠
+        candidates = [now]
+        if curr_lv == 3 and curr_vip_exp is not None and curr_vip_exp > now:
+            candidates.append(curr_vip_exp)
+        if curr_trial_exp is not None and curr_trial_exp > now and curr_trial_lv >= 3:
+            candidates.append(curr_trial_exp)
+        base_end = max(candidates)
+        new_vip_exp = (base_end + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        return {"vip_level": 3, "vip_expire_at": new_vip_exp}
+
+    async def create_pending_referral_tx(
+        self,
+        inviter_user_id: int,
+        invitee_user_id: int,
+        referral_code: str,
+        bind_source: str,
+        reward_ip: str,
+    ) -> Dict[str, Any]:
+        """密码注册阶段：校验并写入 pending 状态推荐关系，待首次登录成功时激活发奖。"""
+        from core.referral_phone import verified_phone_ledger_hmac
+
+        if int(inviter_user_id) == int(invitee_user_id):
+            return {"success": False, "reason": "self_invite"}
+        clean_ip = self._normalize_referral_ip(reward_ip)
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                try:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        cfg = await self._lock_referral_config(cursor)
+                        if not cfg["enabled"]:
+                            await conn.rollback()
+                            return {"success": False, "reason": "disabled"}
+
+                        users_map = await self._lock_referral_pair(cursor, inviter_user_id, invitee_user_id)
+                        if not users_map:
+                            await conn.rollback()
+                            return {"success": False, "reason": "user_not_found"}
+
+                        inviter = users_map[int(inviter_user_id)]
+                        invitee = users_map[int(invitee_user_id)]
+                        if invitee.get("invited_by_user_id") is not None:
+                            await conn.rollback()
+                            return {"success": False, "reason": "already_bound"}
+
+                        reason = await self._validate_referral_eligibility(
+                            cursor,
+                            cfg,
+                            inviter,
+                            invitee,
+                            verified_phone_ledger_hmac(invitee),
+                            clean_ip,
+                            enforce_grace_window=False,
+                        )
+                        if reason:
+                            await conn.rollback()
+                            return {"success": False, "reason": reason}
+
+                        await cursor.execute(
+                            """
+                            INSERT INTO referral_records (
+                                inviter_user_id, invitee_user_id, referral_code,
+                                bind_source, status, reward_ip, created_at
+                            ) VALUES (%s, %s, %s, %s, 'pending', %s, UTC_TIMESTAMP())
+                            """,
+                            (
+                                int(inviter_user_id),
+                                int(invitee_user_id),
+                                str(referral_code).strip().upper(),
+                                bind_source,
+                                clean_ip,
+                            ),
+                        )
+                        await cursor.execute(
+                            "UPDATE users SET invited_by_user_id = %s, invited_at = UTC_TIMESTAMP() WHERE id = %s",
+                            (int(inviter_user_id), int(invitee_user_id)),
+                        )
+                    await conn.commit()
+                    return {"success": True, "status": "pending"}
+                except Exception as exc:
+                    await conn.rollback()
+                    logger.error("创建待激活推荐关系失败 type=%s", type(exc).__name__)
+                    return {"success": False, "reason": "error"}
+        except Exception as exc:
+            logger.error("连接数据库失败(create_pending_referral_tx) type=%s", type(exc).__name__)
+            return {"success": False, "reason": "error"}
+
+    async def activate_referral_reward_tx(
+        self,
+        invitee_user_id: int,
+        reward_ip: str,
+        inviter_user_id: Optional[int] = None,
+        referral_code: Optional[str] = None,
+        bind_source: str = "login",
+        enforce_grace_window: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        事务激活推荐奖励：
+        - 传 inviter_user_id=None：用于密码注册后首次登录激活既有 pending 记录；
+        - 传 inviter_user_id!=None：用于短信自动注册或 24h 补填一步绑定并激活。
+        """
+        from core.referral_phone import verified_phone_ledger_hmac
+
+        clean_ip = self._normalize_referral_ip(reward_ip)
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                try:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        cfg = await self._lock_referral_config(cursor)
+
+                        await cursor.execute(
+                            "SELECT * FROM referral_records WHERE invitee_user_id = %s FOR UPDATE",
+                            (int(invitee_user_id),),
+                        )
+                        existing_rec = await cursor.fetchone()
+
+                        existing_rec_id: Optional[int] = None
+                        if existing_rec:
+                            rec_status = str(existing_rec.get("status") or "")
+                            if rec_status == "rewarded":
+                                await conn.rollback()
+                                return {
+                                    "success": False,
+                                    "reason": "already_bound" if inviter_user_id is not None else "already_rewarded",
+                                }
+                            if rec_status in ("revoked", "rejected"):
+                                await conn.rollback()
+                                return {
+                                    "success": False,
+                                    "reason": "already_bound" if inviter_user_id is not None else "no_pending",
+                                }
+                            if rec_status == "pending":
+                                if inviter_user_id is not None and bind_source == "manual_bind":
+                                    await conn.rollback()
+                                    return {"success": False, "reason": "already_bound"}
+                                target_inviter_id = int(existing_rec["inviter_user_id"])
+                                target_code = str(existing_rec["referral_code"])
+                                existing_rec_id = int(existing_rec["id"])
+                            else:
+                                await conn.rollback()
+                                return {"success": False, "reason": "no_pending"}
+                        else:
+                            if inviter_user_id is None:
+                                await conn.rollback()
+                                return {"success": False, "reason": "no_pending"}
+                            target_inviter_id = int(inviter_user_id)
+                            target_code = str(referral_code or "").strip().upper()
+
+                        if not cfg["enabled"]:
+                            if existing_rec_id is not None:
+                                await cursor.execute(
+                                    "UPDATE referral_records SET status = 'rejected', revoke_reason = 'disabled' WHERE id = %s",
+                                    (existing_rec_id,),
+                                )
+                                await conn.commit()
+                            else:
+                                await conn.rollback()
+                            return {"success": False, "reason": "disabled"}
+
+                        if target_inviter_id == int(invitee_user_id):
+                            await conn.rollback()
+                            return {"success": False, "reason": "self_invite"}
+
+                        users_map = await self._lock_referral_pair(cursor, target_inviter_id, invitee_user_id)
+                        if not users_map:
+                            await conn.rollback()
+                            return {"success": False, "reason": "user_not_found"}
+
+                        inviter = users_map[target_inviter_id]
+                        invitee = users_map[int(invitee_user_id)]
+                        phone_hmac = verified_phone_ledger_hmac(invitee)
+
+                        if existing_rec_id is None and invitee.get("invited_by_user_id") is not None:
+                            await conn.rollback()
+                            return {"success": False, "reason": "already_bound"}
+
+                        reason = await self._validate_referral_eligibility(
+                            cursor,
+                            cfg,
+                            inviter,
+                            invitee,
+                            phone_hmac,
+                            clean_ip,
+                            enforce_grace_window=enforce_grace_window,
+                        )
+                        if reason:
+                            # 存量 pending 可能来自启用核验字段之前，保留给后续短信核验后的登录。
+                            if existing_rec_id is not None and reason != "phone_verification_required":
+                                await cursor.execute(
+                                    "UPDATE referral_records SET status = 'rejected', revoke_reason = %s WHERE id = %s",
+                                    (reason[:255], existing_rec_id),
+                                )
+                                await conn.commit()
+                            else:
+                                await conn.rollback()
+                            return {"success": False, "reason": reason}
+
+                        now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+                        inviter_days = int(cfg["inviter_reward_days"])
+                        invitee_days = int(cfg["invitee_reward_days"])
+                        await self._grant_locked_user_trial(cursor, invitee, phone_hmac, now)
+
+                        # 1. 更新推荐人会员有效期
+                        inviter_updates = self._compute_inviter_reward_update(inviter, inviter_days, now)
+                        if inviter_updates:
+                            set_sql = ", ".join(f"{k} = %s" for k in inviter_updates)
+                            await cursor.execute(
+                                f"UPDATE users SET {set_sql} WHERE id = %s",
+                                (*inviter_updates.values(), target_inviter_id),
+                            )
+
+                        # 2. 更新被推荐人试用天数 + 推荐绑定关系
+                        inv_trial_exp = self._parse_utc_dt(invitee.get("trial_expire_at"))
+                        base_trial = inv_trial_exp if (inv_trial_exp is not None and inv_trial_exp > now) else now
+                        new_invitee_trial_exp = (base_trial + timedelta(days=invitee_days)).strftime("%Y-%m-%d %H:%M:%S")
+                        entitlements = {
+                            "invitee": {"kind": "trial", "expires_at": new_invitee_trial_exp},
+                            "inviter": None,
+                        }
+                        if inviter_updates:
+                            vip_expiry = inviter_updates.get("vip_expire_at")
+                            entitlements["inviter"] = {
+                                "kind": "vip" if vip_expiry else "trial",
+                                "expires_at": vip_expiry or inviter_updates["trial_expire_at"],
+                            }
+                        entitlement_json = json.dumps(entitlements)
+                        await cursor.execute(
+                            """
+                            UPDATE users
+                            SET trial_vip_level = GREATEST(COALESCE(trial_vip_level, 0), 3),
+                                trial_expire_at = %s,
+                                trial_claimed = 1,
+                                invited_by_user_id = %s,
+                                invited_at = COALESCE(invited_at, UTC_TIMESTAMP())
+                            WHERE id = %s
+                            """,
+                            (new_invitee_trial_exp, target_inviter_id, int(invitee_user_id)),
+                        )
+
+                        # 3. 写入或更新手机号终身台账
+                        await cursor.execute(
+                            """
+                            INSERT INTO phone_reward_ledger (
+                                phone_hmac, first_user_id, referral_rewarded_at, created_at
+                            ) VALUES (%s, %s, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                            ON DUPLICATE KEY UPDATE referral_rewarded_at = UTC_TIMESTAMP()
+                            """,
+                            (phone_hmac, int(invitee_user_id)),
+                        )
+
+                        # 4. 落库 rewarded 流水
+                        if existing_rec_id is not None:
+                            await cursor.execute(
+                                """
+                                UPDATE referral_records
+                                SET status = 'rewarded',
+                                    inviter_reward_days = %s,
+                                    invitee_reward_days = %s,
+                                    reward_ip = %s,
+                                    reward_entitlements = %s,
+                                    rewarded_at = UTC_TIMESTAMP()
+                                WHERE id = %s
+                                """,
+                                (inviter_days, invitee_days, clean_ip, entitlement_json, existing_rec_id),
+                            )
+                            record_id = existing_rec_id
+                        else:
+                            await cursor.execute(
+                                """
+                                INSERT INTO referral_records (
+                                    inviter_user_id, invitee_user_id, referral_code,
+                                    bind_source, status, inviter_reward_days, invitee_reward_days,
+                                    reward_ip, reward_entitlements, created_at, rewarded_at
+                                ) VALUES (%s, %s, %s, %s, 'rewarded', %s, %s, %s, %s, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                                """,
+                                (
+                                    target_inviter_id,
+                                    int(invitee_user_id),
+                                    target_code,
+                                    bind_source,
+                                    inviter_days,
+                                    invitee_days,
+                                    clean_ip,
+                                    entitlement_json,
+                                ),
+                            )
+                            record_id = cursor.lastrowid
+                    await conn.commit()
+                    return {
+                        "success": True,
+                        "record_id": record_id,
+                        "inviter_user_id": target_inviter_id,
+                        "inviter_reward_days": inviter_days,
+                        "invitee_reward_days": invitee_days,
+                    }
+                except Exception as exc:
+                    await conn.rollback()
+                    logger.error("激活推荐奖励事务失败 type=%s", type(exc).__name__)
+                    return {"success": False, "reason": "error"}
+        except Exception as exc:
+            logger.error("连接数据库失败(activate_referral_reward_tx) type=%s", type(exc).__name__)
+            return {"success": False, "reason": "error"}
+
+    async def _deduct_referral_entitlement(self, cursor, user, grant, days: int, now: datetime) -> dict:
+        details = {"deducted_seconds": 0, "before": None, "after": None}
+        if not user or not grant or days <= 0 or user.get("role") == "admin":
+            return details
+        kind = grant.get("kind")
+        if kind == "vip" and int(user.get("vip_level") or 0) == 3:
+            expiry_column, level_column = "vip_expire_at", "vip_level"
+            floor = max(now, self._parse_utc_dt(user.get("paid_vip_expire_at")) or now)
+        elif kind == "trial" and int(user.get("trial_vip_level") or 0) == 3:
+            expiry_column, level_column = "trial_expire_at", "trial_vip_level"
+            floor = now
+        else:
+            return details
+
+        current = self._parse_utc_dt(user.get(expiry_column))
+        grant_end = self._parse_utc_dt(grant.get("expires_at"))
+        details.update(kind=kind, before=str(current) if current else None, after=str(current) if current else None)
+        if not current or not grant_end or current <= floor or grant_end <= now:
+            return details
+
+        remaining = min(timedelta(days=days), grant_end - now)
+        new_expiry = max(floor, current - remaining)
+        stored_expiry = new_expiry if new_expiry > now else None
+        await cursor.execute(
+            f"UPDATE users SET {expiry_column} = %s, {level_column} = %s WHERE id = %s",
+            (stored_expiry, 3 if stored_expiry else 0, user["id"]),
+        )
+        details.update(deducted_seconds=int((current - new_expiry).total_seconds()),
+                       after=str(stored_expiry) if stored_expiry else None)
+        return details
+
+    async def revoke_referral_reward_tx(
+        self, record_id: int, reason: str = "风控作废", *, operator: str = "system",
+    ) -> Dict[str, Any]:
+        """作废单笔流水，扣回双方可追溯的未用赠送权益，并保留完整审计。"""
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                try:
+                    async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                        await self._lock_referral_config(cursor)
+                        await cursor.execute("SELECT * FROM referral_records WHERE id = %s FOR UPDATE", (int(record_id),))
+                        rec = await cursor.fetchone()
+                        if not rec or rec.get("status") != "rewarded":
+                            await conn.rollback()
+                            return {"success": False, "reason": "invalid_status" if rec else "not_found"}
+
+                        inviter_id = int(rec["inviter_user_id"])
+                        invitee_id = int(rec["invitee_user_id"])
+                        users = await self._lock_referral_pair(cursor, inviter_id, invitee_id, require_both=False)
+                        inviter = users.get(inviter_id)
+                        if not inviter:
+                            await conn.rollback()
+                            return {"success": False, "reason": "inviter_not_found"}
+
+                        entitlements = rec.get("reward_entitlements")
+                        if isinstance(entitlements, (str, bytes)):
+                            entitlements = json.loads(entitlements)
+                        grants = entitlements or {}
+                        now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+                        inviter_details = await self._deduct_referral_entitlement(
+                            cursor, inviter, grants.get("inviter"), int(rec.get("inviter_reward_days") or 0), now,
+                        )
+                        invitee_details = await self._deduct_referral_entitlement(
+                            cursor, users.get(invitee_id), grants.get("invitee"), int(rec.get("invitee_reward_days") or 0), now,
+                        )
+                        audit = {
+                            "legacy_untracked": not entitlements,
+                            "inviter": inviter_details,
+                            "invitee": invitee_details,
+                        }
+                        new_violations = int(inviter.get("referral_violation_count") or 0) + 1
+                        freeze_flag = new_violations >= 3
+                        await cursor.execute(
+                            """UPDATE users SET referral_violation_count = %s,
+                               referral_disabled = CASE WHEN %s THEN 1 ELSE referral_disabled END WHERE id = %s""",
+                            (new_violations, freeze_flag, inviter_id),
+                        )
+                        await cursor.execute(
+                            """UPDATE referral_records SET status = 'revoked', revoke_reason = %s, revoked_at = %s,
+                               revoked_by = %s, revocation_details = %s WHERE id = %s""",
+                            (str(reason or "风控作废")[:255], now, str(operator or "system")[:64],
+                             json.dumps(audit), int(record_id)),
+                        )
+                    await conn.commit()
+                    return {
+                        "success": True,
+                        "inviter_user_id": inviter_id,
+                        "deducted_days": inviter_details["deducted_seconds"] / 86400,
+                        "revocation_details": audit,
+                        "violation_count": new_violations,
+                        "referral_disabled": freeze_flag,
+                    }
+                except BaseException:
+                    await conn.rollback()
+                    raise
+        except Exception as exc:
+            logger.error("作废推荐记录失败 type=%s", type(exc).__name__)
+            return {"success": False, "reason": "error"}
+
+    async def list_user_referral_records(self, inviter_user_id: int, limit: int = 30) -> Dict[str, Any]:
+        """按当前用户隔离查询邀请统计与流水明细。"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT
+                            COUNT(CASE WHEN status = 'rewarded' THEN 1 END) AS rewarded_count,
+                            COUNT(CASE WHEN status IN ('rewarded', 'revoked') THEN 1 END) AS issued_count,
+                            COALESCE(SUM(CASE WHEN status = 'rewarded' THEN inviter_reward_days ELSE 0 END), 0) AS total_reward_days
+                        FROM referral_records
+                        WHERE inviter_user_id = %s
+                        """,
+                        (int(inviter_user_id),),
+                    )
+                    stats = await cursor.fetchone() or {}
+                    await cursor.execute(
+                        """
+                        SELECT r.id, r.status, r.inviter_reward_days, r.created_at, r.rewarded_at,
+                               u.phone AS invitee_phone, u.username AS invitee_username
+                        FROM referral_records r
+                        LEFT JOIN users u ON u.id = r.invitee_user_id
+                        WHERE r.inviter_user_id = %s
+                        ORDER BY r.id DESC
+                        LIMIT %s
+                        """,
+                        (int(inviter_user_id), int(limit)),
+                    )
+                    rows = await cursor.fetchall()
+            return {
+                "rewarded_count": int(stats.get("rewarded_count") or 0),
+                "issued_count": int(stats.get("issued_count") or 0),
+                "total_reward_days": int(stats.get("total_reward_days") or 0),
+                "records": [dict(r) for r in rows],
+            }
+        except Exception as exc:
+            logger.error("查询用户邀请记录失败 type=%s", type(exc).__name__)
+            raise
+
+    async def list_admin_referral_records(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        status: str = "",
+        keyword: str = "",
+        reward_ip: str = "",
+    ) -> Dict[str, Any]:
+        """管理员分页检索推荐流水。"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    where = []
+                    params: List[Any] = []
+                    if status:
+                        where.append("r.status = %s")
+                        params.append(status)
+                    if reward_ip:
+                        where.append("r.reward_ip = %s")
+                        params.append(reward_ip.strip())
+                    if keyword:
+                        kw = f"%{keyword.strip()}%"
+                        where.append(
+                            "(r.referral_code LIKE %s OR inv.username LIKE %s OR inv.phone LIKE %s OR ee.username LIKE %s OR ee.phone LIKE %s)"
+                        )
+                        params.extend([kw, kw, kw, kw, kw])
+                    where_sql = f"WHERE {' AND '.join(where)}" if where else ""
+
+                    await cursor.execute(
+                        f"""
+                        SELECT COUNT(*) AS total
+                        FROM referral_records r
+                        LEFT JOIN users inv ON inv.id = r.inviter_user_id
+                        LEFT JOIN users ee ON ee.id = r.invitee_user_id
+                        {where_sql}
+                        """,
+                        params,
+                    )
+                    total = int(((await cursor.fetchone()) or {}).get("total") or 0)
+
+                    await cursor.execute(
+                        f"""
+                        SELECT r.*,
+                               inv.username AS inviter_username, inv.phone AS inviter_phone,
+                               inv.referral_disabled AS inviter_referral_disabled,
+                               ee.username AS invitee_username, ee.phone AS invitee_phone, ee.is_active AS invitee_is_active
+                        FROM referral_records r
+                        LEFT JOIN users inv ON inv.id = r.inviter_user_id
+                        LEFT JOIN users ee ON ee.id = r.invitee_user_id
+                        {where_sql}
+                        ORDER BY r.id DESC
+                        LIMIT %s OFFSET %s
+                        """,
+                        [*params, int(limit), int(offset)],
+                    )
+                    rows = await cursor.fetchall()
+            return {"total": total, "list": [dict(r) for r in rows]}
+        except Exception as exc:
+            logger.error("管理员查询推荐流水失败 type=%s", type(exc).__name__)
+            return {"total": 0, "list": []}

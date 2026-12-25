@@ -2,12 +2,18 @@
 后台管理 API 路由
 提供数据概览、用户日志查询等功能
 """
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from models.common import BaseResponse
 from api.dependencies import get_current_admin_user
 
 # 导入抽离出的业务服务与模型
-from models.admin import CreateAdminUserReq, UpdateAdminUserReq, UpdateAiBudgetConfigReq
+from models.admin import (
+    CreateAdminUserReq,
+    UpdateAdminUserReq,
+    UpdateAiBudgetConfigReq,
+    UpdateReferralConfigReq,
+    RevokeReferralReq,
+)
 from services.admin_service import AdminService
 
 router = APIRouter()
@@ -153,3 +159,57 @@ async def reset_admin_ai_budget_circuit(
     """解除今日全站 Token 熔断状态（保留已预留额度，不清零当日用量）"""
     data = await AdminService.reset_ai_budget_circuit()
     return BaseResponse(success=True, message="已解除今日 AI 熔断状态", data=data)
+
+
+@router.get("/referral-config", response_model=BaseResponse)
+async def get_admin_referral_config(
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """获取后台推荐活动与风控参数配置"""
+    data = await AdminService.get_referral_config()
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.put("/referral-config", response_model=BaseResponse)
+async def update_admin_referral_config(
+    req: UpdateReferralConfigReq,
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """保存推荐活动与风控参数配置（立即生效）"""
+    operator = str(admin_user.get("username") or admin_user.get("id") or "admin")
+    data = await AdminService.update_referral_config(req, updated_by=operator)
+    return BaseResponse(success=True, message="推荐活动配置已保存并生效", data=data)
+
+
+@router.get("/referral-records", response_model=BaseResponse)
+async def get_admin_referral_records(
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    status: str = Query("", description="状态筛选 rewarded/pending/revoked/rejected"),
+    keyword: str = Query("", description="搜索推荐码/用户名/手机号"),
+    reward_ip: str = Query("", description="按奖励触发IP精确筛选"),
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """管理员分页检索推荐流水与风控审计"""
+    data = await AdminService.get_referral_records(
+        limit=limit,
+        offset=offset,
+        status=status,
+        keyword=keyword,
+        reward_ip=reward_ip,
+    )
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.post("/referral-records/{record_id}/revoke", response_model=BaseResponse)
+async def revoke_admin_referral_record(
+    record_id: int,
+    req: RevokeReferralReq,
+    admin_user: dict = Depends(get_current_admin_user)
+):
+    """作废单笔异常推荐记录并审计双方可扣回的权益。"""
+    operator = str(admin_user.get("username") or admin_user.get("id") or "admin")
+    result = await AdminService.revoke_referral_record(record_id, reason=req.reason, operator=operator)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"], data=result.get("data"))

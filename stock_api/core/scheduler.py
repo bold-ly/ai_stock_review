@@ -37,10 +37,10 @@ def _is_trading_time() -> bool:
     return (565 <= minutes <= 690) or (780 <= minutes <= 905)
 
 
-def _is_extended_hours() -> bool:
+def _is_extended_hours(now: Optional[datetime] = None) -> bool:
     """判断当前是否在市场相关时段 (周一至周五 9:00-21:00)
     覆盖盘前准备、交易时段、盘后数据处理，排除周末凌晨空跑"""
-    now = datetime.now()
+    now = now if now is not None else datetime.now()
     if now.weekday() >= 5:  # 周六/日
         return False
     minutes = now.hour * 60 + now.minute
@@ -148,22 +148,8 @@ async def _job_ths_hot_crawler():
         logger.error(f"[定时] 同花顺热点数据抓取失败: {e}")
 
 # ══════════════════════════════════════════════════════════════
-#  P2: 新闻抓取 — 每 5 分钟
+#  P2: 新闻抓取已收敛至统一新闻引擎 job_unified_news_sync
 # ══════════════════════════════════════════════════════════════
-
-async def _job_news_fetch():
-    """预抓取新闻 → 情绪分类 → 增量入库"""
-    if not _is_extended_hours():
-        return
-    try:
-        logger.info("[定时] 开始预抓取新闻...")
-        from services.news_service import NewsService
-        svc = NewsService()
-        result = await svc._do_news_refresh(retry_count=2)
-        count = result.get("total_count", 0) if result else 0
-        logger.info(f"[定时] 新闻抓取完成: {count} 条")
-    except Exception as e:
-        logger.error(f"[定时] 新闻抓取失败: {e}")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -174,8 +160,9 @@ async def _job_news_cycle_classify():
     """按目标交易日强制重算新闻周期分类（持久化由 NewsCycleService 单次完成）"""
     from stock_ai_system.trading_utils import shanghai_now
 
-    trade_date = shanghai_now().date()
-    if not is_a_share_session(trade_date) or not _is_extended_hours():
+    now = shanghai_now()
+    trade_date = now.date()
+    if not is_a_share_session(trade_date) or not _is_extended_hours(now):
         return
     try:
         logger.info(f"[定时] 开始新闻周期分类计算 ({trade_date})...")
@@ -1455,6 +1442,36 @@ async def _job_ai_news_analysis():
         logger.error(f"[定时] AI 新闻深度分析执行异常: {e}", exc_info=True)
 
 
+async def _job_ai_news_startup_catchup():
+    """启动补漏：若当前为交易日且已过 09:30，而当日尚无有效 AI 研报，则自动补跑一次。"""
+    from stock_ai_system.db_manager_async import get_async_db
+
+    now = shanghai_now()
+    trade_date = now.date()
+    if (now.hour, now.minute) < (9, 30):
+        return
+    try:
+        if not is_a_share_session(trade_date):
+            return
+    except Exception:
+        logger.warning("[启动补漏] A 股交易日历检查失败，跳过 AI 新闻研报补跑: %s", trade_date)
+        return
+
+    try:
+        db = get_async_db()
+        overview = await db.get_news_overview(trade_date=trade_date) if db else None
+        ai_json = overview.get("ai_analysis_json") if isinstance(overview, dict) else None
+        if isinstance(ai_json, dict) and ai_json.get("market_characteristics"):
+            logger.info("[启动补漏] %s AI 新闻研报已就绪，无需补跑", trade_date)
+            return
+    except Exception as exc:
+        logger.warning("[启动补漏] 检查当日 AI 新闻研报失败: %s", type(exc).__name__)
+        return
+
+    logger.info("[启动补漏] 检测到 %s 缺少 AI 新闻研报，开始自动补跑...", trade_date)
+    await _job_ai_news_analysis()
+
+
 async def _job_dashboard_ai_brief(session_window: str = "pre"):
     """[定时] 交易日按窗口生成首页 30 秒 AI 盘面总结（仅使用公共盘面客观数据）。"""
     from services.ai_token_budget import AITokenBudgetError
@@ -1565,13 +1582,7 @@ def _register_all_jobs():
         name="题材板块实时行情",
         replace_existing=True,
     )
-    scheduler.add_job(
-        _job_news_fetch,
-        IntervalTrigger(minutes=5),
-        id="news_fetch",
-        name="新闻预抓取",
-        replace_existing=True,
-    )
+    # 旧 news_fetch 任务已由 job_unified_news_sync 替代（旧表 news_list 归档保留）
     # P2.1, P2.3: 依赖当日基础数据的分析聚合
     scheduler.add_job(_job_hot_sector_growth, 'cron', day_of_week='0-6', hour='9-15', minute='*/5', id='job_hot_sector_growth')
     scheduler.add_job(_job_news_limit_stocks_aggregate, 'cron', day_of_week='0-6', hour='9-15', minute='2-59/5', id='job_news_limit_stocks_aggregate')
@@ -1839,6 +1850,15 @@ def _register_all_jobs():
     )
 
     scheduler.add_job(
+        _job_ai_news_startup_catchup,
+        trigger="date",
+        run_date=datetime.now() + timedelta(seconds=25),
+        id="ai_news_startup_catchup",
+        name="AI新闻研报启动自动补漏",
+        replace_existing=True,
+        misfire_grace_time=3600,
+    )
+    scheduler.add_job(
         _job_national_team_etf_sync,
         trigger="date",
         run_date=datetime.now() + timedelta(seconds=15),
@@ -1870,29 +1890,8 @@ def _register_all_jobs():
 
 
 # ==========================================
-# 财联社电报爬虫 (明天炒什么)
+# 旧财联社/快讯抓取任务已下线，保留纯调度选择函数以兼容既有单测
 # ==========================================
-async def _job_fetch_telegraph_news():
-    """抓取财联社电报数据并存入数据库"""
-    try:
-        from stock_ai_system.cailianpress_api import fetch_telegraph_news
-        from stock_ai_system.db_manager_async import get_async_db
-        
-        # 即使在非交易时间也建议抓取，因为新闻可以随时发生
-        # 如果只想在有市时抓取，可以加上 _is_extended_hours() 判断
-        
-        news_list = await fetch_telegraph_news()
-        if news_list:
-            db = get_async_db()
-            success = await db.save_hot_tomorrow_news(news_list)
-            if success:
-                logger.info(f"成功保存 {len(news_list)} 条明天炒什么新闻")
-            else:
-                logger.error("保存明天炒什么新闻失败")
-    except Exception as e:
-        logger.error(f"财联社电报任务执行失败: {e}")
-
-
 _FLASH_NEWS_FAST_SOURCES = ("jin10", "cls", "wscn", "sina")
 _FLASH_NEWS_SLOW_INTERVALS = {"xueqiu": 90, "kr36": 180}
 _flash_news_last_run = {source: None for source in _FLASH_NEWS_SLOW_INTERVALS}
@@ -1909,14 +1908,51 @@ def _select_flash_news_sources(now: datetime):
     return sources
 
 
-async def _job_flash_news_sync():
-    """快讯要闻分级抓取：实时源 30 秒、雪球 90 秒、36氪 3 分钟。"""
+# ==========================================
+# 统一新闻引擎分级同步（阶段1并行写入 unified_news_item）
+# ==========================================
+_UNIFIED_NEWS_FAST_ADAPTERS = ("jin10", "cls", "wscn_live", "sina")
+_UNIFIED_NEWS_MEDIUM_INTERVALS = {"xueqiu": 90, "kr36": 180, "wscn_article": 180}
+_UNIFIED_NEWS_SLOW_ADAPTERS = ("futu", "ths", "em", "cx")
+_UNIFIED_NEWS_SLOW_INTERVAL_EXTENDED = 300
+_UNIFIED_NEWS_SLOW_INTERVAL_OFF_HOURS = 900
+_unified_news_last_run: Dict[str, Optional[datetime]] = {
+    k: None for k in (*_UNIFIED_NEWS_MEDIUM_INTERVALS.keys(), *_UNIFIED_NEWS_SLOW_ADAPTERS)
+}
+
+
+def _select_unified_news_adapters(now: datetime, *, extended_hours: bool) -> List[str]:
+    """24 小时分级调度：快源 30s，中频 90s/180s，akshare 补充源盘中扩展 5min / 非交易时段 15min。"""
+    selected = list(_UNIFIED_NEWS_FAST_ADAPTERS)
+    for adapter_key, interval_sec in _UNIFIED_NEWS_MEDIUM_INTERVALS.items():
+        last = _unified_news_last_run[adapter_key]
+        if last is None or (now - last).total_seconds() >= interval_sec:
+            _unified_news_last_run[adapter_key] = now
+            selected.append(adapter_key)
+    slow_interval = (
+        _UNIFIED_NEWS_SLOW_INTERVAL_EXTENDED if extended_hours else _UNIFIED_NEWS_SLOW_INTERVAL_OFF_HOURS
+    )
+    for adapter_key in _UNIFIED_NEWS_SLOW_ADAPTERS:
+        last = _unified_news_last_run[adapter_key]
+        if last is None or (now - last).total_seconds() >= slow_interval:
+            _unified_news_last_run[adapter_key] = now
+            selected.append(adapter_key)
+    return selected
+
+
+async def _job_unified_news_sync():
+    """统一新闻引擎分级同步：并发拉取 + 串行富化入库 unified_news_item。"""
+    import os
+    if os.getenv("UNIFIED_NEWS_SYNC_ENABLED", "1").strip().lower() not in ("1", "true", "yes"):
+        return
     try:
-        from stock_ai_system.flash_news.sync import run_flash_news_sync
-        sources = _select_flash_news_sources(datetime.now())
-        await run_flash_news_sync(only=sources)
+        from stock_ai_system.news_engine.pipeline import run_unified_news_sync
+        now = shanghai_now()
+        extended_hours = is_a_share_session(now.date()) and _is_extended_hours(now)
+        adapters = _select_unified_news_adapters(now, extended_hours=extended_hours)
+        await run_unified_news_sync(only=adapters)
     except Exception as e:
-        logger.error(f"快讯要闻同步失败: {e}")
+        logger.error(f"统一新闻引擎同步失败: {e}")
 
 
 # ==========================================
@@ -1933,23 +1969,12 @@ def start_scheduler():
         replace_existing=True
     )
 
+    # 旧 job_fetch_telegraph_news / job_flash_news_sync 已下线（旧表归档保留），统一由下方引擎调度
     scheduler.add_job(
-        _job_fetch_telegraph_news,
-        trigger=IntervalTrigger(minutes=10),
-        id='job_fetch_telegraph_news',
-        name='财联社电报数据抓取',
-        next_run_time=datetime.now(),
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-        misfire_grace_time=300,
-    )
-
-    scheduler.add_job(
-        _job_flash_news_sync,
+        _job_unified_news_sync,
         trigger=IntervalTrigger(seconds=30),
-        id='job_flash_news_sync',
-        name='快讯要闻分级同步(30秒/90秒/3分钟)',
+        id='job_unified_news_sync',
+        name='统一新闻引擎分级同步(30秒/90秒/3分钟/5-15分钟)',
         next_run_time=datetime.now(),
         replace_existing=True,
         max_instances=1,

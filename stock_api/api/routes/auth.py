@@ -2,7 +2,7 @@
 用户认证 API 路由
 提供注册、登录、用户信息查询（含限流保护）
 """
-from fastapi import APIRouter, HTTPException, Depends, Request, status, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, status, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import os
 import uuid
@@ -14,21 +14,14 @@ from models.user import (
     UserRegisterRequest, UserLoginRequest, UserUpdateRequest, UserPasswordUpdateRequest,
     UserResponse, LoginResponse, MemberInfoResponse, MemberPlanItem,
     SmsSendRequest, SmsLoginRequest, PasswordResetRequest, BindPhoneRequest,
-    SliderVerifyRequest, UserPreferencesUpdateRequest,
+    SliderVerifyRequest, UserPreferencesUpdateRequest, ReferralBindRequest,
 )
 from services.auth_service import AuthService
+from services.referral_service import referral_service
 from core.config import settings
+from core.network import get_client_ip
 from core.security import decode_access_token, matches_active_session
 from core.limiter import limiter
-
-def get_client_ip(request: Request) -> str:
-    """仅当请求来自受信任的反向代理时，才采信 X-Forwarded-For，防止伪造 IP 绕过限流"""
-    direct_ip = request.client.host if request.client else "127.0.0.1"
-    if direct_ip in settings.TRUSTED_PROXY_IPS:
-        x_forwarded_for = request.headers.get("X-Forwarded-For")
-        if x_forwarded_for:
-            return x_forwarded_for.split(",")[0].strip()
-    return direct_ip
 
 router = APIRouter()
 auth_service = AuthService()
@@ -85,6 +78,8 @@ async def register(request: Request, req: UserRegisterRequest):
         sms_code=req.sms_code,
         email=req.email,
         invite_code=req.invite_code,
+        invite_source=req.invite_source,
+        slider_pass_token=req.slider_pass_token,
         agreed_terms=req.agreed_terms,
         ip_address=get_client_ip(request)
     )
@@ -158,6 +153,8 @@ async def login_sms(request: Request, req: SmsLoginRequest):
         code=req.code,
         ip_address=get_client_ip(request),
         slider_pass_token=req.slider_pass_token,
+        invite_code=req.invite_code,
+        invite_source=req.invite_source,
         agreed_terms=req.agreed_terms,
     )
     if not result["success"]:
@@ -413,3 +410,46 @@ async def admin_generate_cdk(
     """管理员批量生成卡密"""
     result = await auth_service.generate_cdks(req.count, req.vip_level, req.duration_days)
     return BaseResponse(success=True, message="生成成功", data=result["data"])
+
+
+# ── 推荐拉新端点 ──────────────────────────────────────────
+
+@router.get("/referral/check", response_model=BaseResponse)
+@limiter.limit("10/minute")
+async def check_referral_code(
+    request: Request,
+    code: str = Query(..., min_length=1, max_length=20, description="推荐码"),
+):
+    """公开预校验推荐码是否有效（最小披露，仅返回 valid 布尔状态）"""
+    data = await referral_service.check_code_available(code)
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.get("/referral/info", response_model=BaseResponse)
+async def get_referral_info(current_user: dict = Depends(_get_current_user)):
+    """获取当前登录用户的专属推荐码、补填资格与脱敏邀请明细"""
+    try:
+        data = await referral_service.get_user_referral_summary(current_user)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="邀请信息暂不可用，请稍后重试") from exc
+    return BaseResponse(success=True, message="ok", data=data)
+
+
+@router.post("/referral/bind", response_model=BaseResponse)
+@limiter.limit("5/minute")
+async def bind_referral_code(
+    request: Request,
+    req: ReferralBindRequest,
+    current_user: dict = Depends(_get_current_user),
+):
+    """注册后 24 小时内补填一次推荐码（强制滑块验证）"""
+    if not auth_service.consume_slider_pass_token(req.slider_pass_token):
+        raise HTTPException(status_code=400, detail="滑块验证已失效，请重新完成拼图验证")
+    result = await referral_service.bind_manual_referral(
+        current_user=current_user,
+        invite_code=req.invite_code,
+        ip_address=get_client_ip(request),
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return BaseResponse(success=True, message=result["message"], data=result.get("data"))

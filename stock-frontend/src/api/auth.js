@@ -213,3 +213,17 @@ export function updateUserPreferences(data) {
     _silent: true
   })
 }
+
+/**
+ * 预校验推荐码是否可用（最小披露，仅返回 valid）
+ * @param {string} code
+ */
+export function checkReferralCode(code) {
+  return request({
+    url: '/api/v1/auth/referral/check',
+    method: 'get',
+    params: { code },
+    timeout: 8000,
+    _silent: true
+  })
+}

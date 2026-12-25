@@ -26,6 +26,7 @@ PUBLIC_EXACT_PATHS = {
     "/api/v1/auth/reset-password",
     "/api/v1/auth/refresh",
     "/api/v1/auth/member/plans",
+    "/api/v1/auth/referral/check",
 }
 
 # 仅开发模式公开。DEBUG=False 时由中间件直接拒绝，避免接口文档匿名可访问。

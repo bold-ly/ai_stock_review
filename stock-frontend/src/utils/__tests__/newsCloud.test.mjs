@@ -4,6 +4,7 @@ import {
   isNoiseKeyword,
   filterValidKeywords,
   computeSentimentIndex,
+  computeKeywordSentimentStats,
   layoutWordCloud,
   buildTrendGeometry,
   highlightParts
@@ -15,6 +16,9 @@ test('isNoiseKeyword filters pure numbers, percentages, generic words and short 
   assert.equal(isNoiseKeyword('24小时'), true)
   assert.equal(isNoiseKeyword('发布'), true)
   assert.equal(isNoiseKeyword('市场'), true)
+  assert.equal(isNoiseKeyword('发生'), true)
+  assert.equal(isNoiseKeyword('周四'), true)
+  assert.equal(isNoiseKeyword('预期'), true)
   assert.equal(isNoiseKeyword('A'), true)
   assert.equal(isNoiseKeyword(''), true)
   assert.equal(isNoiseKeyword('AI'), false)
@@ -52,7 +56,8 @@ test('layoutWordCloud places 100 keywords without overlap or out-of-bound', () =
   nodes.forEach(n => {
     assert.ok(n.x >= 6 && n.y >= 6, `out of upper bound: ${n.name}`)
     assert.ok(n.x + n.w <= 894 && n.y + n.h <= 354, `out of lower bound: ${n.name}`)
-    assert.ok(n.size >= 14 && n.size <= 38)
+    assert.ok(n.size >= 13 && n.size <= 46)
+    assert.ok(['tier-1', 'tier-2', 'tier-3', 'tier-4'].includes(n.tone))
   })
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
@@ -85,11 +90,32 @@ test('measured SVG ascent, descent and text width are placed inside the nonoverl
   for (const node of nodes) {
     const bounds = boundsByWord.get(node.name)
     assert.ok(node.w >= bounds.width && node.h >= bounds.height)
-    assert.equal(node.textX + bounds.x, node.x + 2)
-    assert.equal(node.textY + bounds.y, node.y + 2)
+    assert.equal(node.textX + bounds.x, node.x + 5)
+    assert.equal(node.textY + bounds.y, node.y + 3)
   }
   const [a, b] = nodes
   assert.ok(a.x + a.w + 1 < b.x || b.x + b.w + 1 < a.x || a.y + a.h + 1 < b.y || b.y + b.h + 1 < a.y)
+})
+
+test('computeKeywordSentimentStats and real colorMode reflect real news distribution', () => {
+  const keywords = [{ name: 'AI', value: 10 }, { name: '减产', value: 6 }, { name: '美元', value: 4 }]
+  const news = [
+    { title: 'AI 算力大涨', content: '', sentiment: 'positive' },
+    { title: 'AI 芯片突破', content: '', sentiment: 'positive' },
+    { title: '减产引发下跌', content: '', sentiment: 'negative' },
+    { title: '美元汇率平盘', content: '', sentiment: 'neutral' }
+  ]
+  const stats = computeKeywordSentimentStats(keywords, news)
+  assert.equal(stats.AI.positive, 2)
+  assert.equal(stats.AI.dominantTone, 'positive')
+  assert.equal(stats.减产.negative, 1)
+  assert.equal(stats.减产.dominantTone, 'negative')
+  assert.equal(stats.美元.dominantTone, 'neutral')
+
+  const { nodes } = layoutWordCloud(keywords, { realSentimentMap: stats, colorMode: 'real' })
+  assert.equal(nodes.find(n => n.name === 'AI').tone, 'positive')
+  assert.equal(nodes.find(n => n.name === '减产').tone, 'negative')
+  assert.equal(nodes.find(n => n.name === '美元').tone, 'neutral')
 })
 
 test('buildTrendGeometry builds grid, bars, lines and low-volume note', () => {

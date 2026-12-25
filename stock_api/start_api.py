@@ -76,6 +76,8 @@ if __name__ == "__main__":
         host=settings.HOST,
         port=settings.PORT,
         reload=settings.UVICORN_RELOAD,
+        proxy_headers=False,
+        workers=1,
         log_level="info",
         **reload_kwargs,
     )

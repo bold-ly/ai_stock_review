@@ -15,7 +15,7 @@
           <span class="flow-arrow">→</span>
           <span class="flow-step">看明天</span>
           <span class="flow-arrow">→</span>
-          <span class="flow-step">避风险</span>
+          <span class="flow-step">看异动</span>
         </div>
       </div>
 
@@ -166,7 +166,7 @@
               >
                 <span class="hot-rank tabular" :class="{ 'is-top': item.rank <= 3 }">{{ item.rank || '·' }}</span>
                 <span class="hot-title" :title="item.title">{{ item.title }}</span>
-                <span class="hot-heat tabular">{{ item.heat }}万</span>
+                <span class="hot-heat tabular">{{ item.heat != null ? `${item.heat}万` : '--' }}</span>
               </div>
             </div>
           </template>
@@ -190,7 +190,7 @@
               </div>
             </div>
             <div v-if="mod.summary.stocks?.length" class="inline-stock-row">
-              <span class="row-prefix">重点关注</span>
+              <span class="row-prefix">异动样本</span>
               <div class="stock-chip-group">
                 <button
                   v-for="st in mod.summary.stocks.slice(0, 2)"
@@ -327,7 +327,7 @@ const DEFAULT_MODULES = [
     title: '明天炒什么',
     path: '/hot-tomorrow',
     requiredVip: 3,
-    guide: '提前锁定次日预期热点与资金催化',
+    guide: '追踪次日预期题材与资金催化',
     cta: '查看明日预期',
     unlocked: true,
     hasData: false,
@@ -339,7 +339,7 @@ const DEFAULT_MODULES = [
   {
     id: 'anomaly_monitor',
     step: '05',
-    phase: '避风险',
+    phase: '看异动',
     title: '严重异动监控',
     path: '/anomaly-monitor',
     requiredVip: 0,

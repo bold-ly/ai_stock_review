@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getUserInfo } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
+import { captureReferralFromUrl } from '@/utils/referral'
 
 
 const routes = [
@@ -369,6 +370,12 @@ const routes = [
         meta: { title: '卡密管理', admin: true }
       },
       {
+        path: 'referrals',
+        name: 'AdminReferrals',
+        component: () => import('@/views/admin/Referrals.vue'),
+        meta: { title: '推荐拉新管理', admin: true }
+      },
+      {
         path: 'token-usage',
         name: 'AdminTokenUsage',
         component: () => import('@/views/admin/TokenUsage.vue'),
@@ -391,6 +398,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to, from, next) => {
+  captureReferralFromUrl(to.query)
   if (to.meta.title) {
     document.title = `${to.meta.title} - 开宝乐`
   }

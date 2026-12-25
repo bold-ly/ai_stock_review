@@ -22,6 +22,9 @@
         </nav>
 
         <div class="header-actions">
+          <el-button round class="action-btn welcome-theme-toggle" @click="setTheme(currentTheme === 'tech' ? 'minimal' : 'tech')">
+            {{ currentTheme === 'tech' ? '简约风' : '科技风' }}
+          </el-button>
           <el-button round class="action-btn" @click="showLoginPanel('login')">登录</el-button>
           <el-button type="primary" round class="action-btn-primary" @click="showLoginPanel('register')">免费注册</el-button>
         </div>
@@ -214,6 +217,27 @@
                   </div>
                 </el-form-item>
 
+                <div v-if="welcomeReferralBanner && smsInviteSource === 'auto'" class="referral-invite-banner">
+                  <div class="referral-banner-main">
+                    <span class="referral-badge">受邀专享</span>
+                    <span>已自动应用推荐码 <b class="num-text">{{ smsLoginForm.inviteCode }}</b>，新用户注册即得 <b>10 天</b>全功能体验</span>
+                  </div>
+                  <a href="javascript:void(0)" class="referral-clear-link" @click="clearWelcomeSmsInvite()">清除</a>
+                </div>
+                <template v-else>
+                  <div class="form-label">推荐码（选填，新号共得 10 天体验）</div>
+                  <el-form-item>
+                    <el-input
+                      v-model="smsLoginForm.inviteCode"
+                      placeholder="如有好友推荐码可填写"
+                      maxlength="20"
+                      clearable
+                      size="large"
+                      @input="smsInviteSource = 'manual'"
+                    />
+                  </el-form-item>
+                </template>
+
                 <div class="terms-check-row">
                   <el-checkbox v-model="agreedTerms">
                     <span class="terms-inline">
@@ -300,7 +324,7 @@
 
                 <div class="form-label">推荐码（选填）</div>
                 <el-form-item>
-                  <el-input v-model="registerForm.inviteCode" placeholder="请输入邀请码" size="large" />
+                  <el-input v-model="registerForm.inviteCode" placeholder="请输入邀请码" size="large" maxlength="20" clearable @input="registerInviteSource = 'manual'" />
                 </el-form-item>
 
                 <div class="terms-check-row">
@@ -609,7 +633,7 @@
 
 <script setup>
 import { ref, reactive, defineAsyncComponent, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   TrendCharts, Close, Reading, Wallet, DataAnalysis,
   Opportunity, Odometer, Compass, Trophy, Sunny, Aim
@@ -621,16 +645,24 @@ import {
   loginBySms,
   login as loginApi,
   register as registerApi,
-  resetPassword as resetPasswordApi
+  resetPassword as resetPasswordApi,
+  checkReferralCode
 } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
-import { initTheme } from '@/composables/useTheme'
+import { useTheme } from '@/composables/useTheme'
 import KeppleLogo from '@/components/KeppleLogo.vue'
 import { useSmsCooldown } from '@/composables/useSmsCooldown'
+import {
+  captureReferralFromUrl,
+  clearStoredReferral,
+  getStoredReferral,
+  isVirtualCarrierPhone,
+  buildInvitePayload
+} from '@/utils/referral'
 import LegalAgreementModal from '@/components/LegalAgreementModal.vue'
 import SliderVerifyModal from '@/components/SliderVerifyModal.vue'
 
-let prevHadDark = false
+const { currentTheme, setTheme } = useTheme()
 let revealObserver = null
 
 const vReveal = {
@@ -661,10 +693,23 @@ const vReveal = {
   },
 }
 
-onMounted(() => {
-  prevHadDark = document.documentElement.classList.contains('dark')
-  if (prevHadDark) {
-    document.documentElement.classList.remove('dark')
+onMounted(async () => {
+  captureReferralFromUrl(route.query)
+  const stored = getStoredReferral()
+  if (stored?.code) {
+    applyWelcomeStoredReferral()
+    try {
+      const res = await checkReferralCode(stored.code)
+      if (res?.success && res?.data?.valid && getStoredReferral()?.code === stored.code) {
+        welcomeReferralBanner.value = stored.code
+        loginMode.value = 'sms'
+        showLoginPanel('login')
+      } else if (res?.success && getStoredReferral()?.code === stored.code) {
+        clearWelcomeSmsInvite(stored.code)
+      }
+    } catch {
+      // 静默忽略校验失败，不阻塞欢迎页展示
+    }
   }
 })
 
@@ -673,9 +718,6 @@ onUnmounted(() => {
   if (revealObserver) {
     revealObserver.disconnect()
     revealObserver = null
-  }
-  if (prevHadDark) {
-    initTheme()
   }
 })
 
@@ -702,6 +744,7 @@ const componentMap = {
   '当日热点': HotDayExpectation,
 }
 
+const route = useRoute()
 const router = useRouter()
 
 // Feature Cards Data (9 大核心功能)
@@ -814,6 +857,10 @@ const handleSendWelcomeSms = async (purpose, phone, capCode) => {
     ElMessage.warning('请输入正确的11位手机号')
     return
   }
+  if (purpose !== 'reset_password' && isVirtualCarrierPhone(phone)) {
+    ElMessage.warning('暂不支持虚拟运营商号段，请使用常用实名手机号')
+    return
+  }
   if (!welcomeCaptchaId.value || !capCode) {
     ElMessage.warning('请先输入图形验证码')
     return
@@ -844,8 +891,40 @@ const handleSendWelcomeSms = async (purpose, phone, capCode) => {
   }
 }
 
+const welcomeReferralBanner = ref('')
+const smsInviteSource = ref('manual')
+const registerInviteSource = ref('manual')
+
+const applyWelcomeStoredReferral = () => {
+  const stored = getStoredReferral()
+  if (stored?.code) {
+    if (!smsLoginForm.inviteCode) {
+      smsLoginForm.inviteCode = stored.code
+      smsInviteSource.value = 'auto'
+    }
+    if (!registerForm.inviteCode) {
+      registerForm.inviteCode = stored.code
+      registerInviteSource.value = 'auto'
+    }
+  }
+}
+
+const clearWelcomeSmsInvite = (code = getStoredReferral()?.code) => {
+  if (smsInviteSource.value === 'auto' && smsLoginForm.inviteCode === code) {
+    smsLoginForm.inviteCode = ''
+    smsInviteSource.value = 'manual'
+  }
+  if (registerInviteSource.value === 'auto' && registerForm.inviteCode === code) {
+    registerForm.inviteCode = ''
+    registerInviteSource.value = 'manual'
+  }
+  welcomeReferralBanner.value = ''
+  clearStoredReferral()
+}
+
 const showLoginPanel = (type) => {
   activePanel.value = type
+  applyWelcomeStoredReferral()
   refreshCooldown()
   refreshWelcomeCaptcha()
   if (window.scrollY > 180) {
@@ -868,7 +947,8 @@ const loginForm = reactive({
 const smsLoginForm = reactive({
   phone: '',
   captchaCode: '',
-  code: ''
+  code: '',
+  inviteCode: ''
 })
 
 const loginLoading = ref(false)
@@ -945,6 +1025,10 @@ const handleSmsLogin = async () => {
     ElMessage.warning('请输入正确的手机号和6位短信验证码')
     return
   }
+  if (isVirtualCarrierPhone(smsLoginForm.phone)) {
+    ElMessage.warning('暂不支持虚拟运营商号段，请使用常用实名手机号')
+    return
+  }
   let sliderToken = ''
   try {
     sliderToken = await sliderModalRef.value?.open()
@@ -957,9 +1041,11 @@ const handleSmsLogin = async () => {
       phone: smsLoginForm.phone,
       code: smsLoginForm.code,
       slider_pass_token: sliderToken,
+      ...buildInvitePayload(smsLoginForm.inviteCode, smsInviteSource.value),
       agreed_terms: true
     })
     if (res.success) {
+      clearStoredReferral()
       const userStore = useUserStore()
       userStore.login(res.data)
       ElMessage.success('登录成功！')
@@ -987,7 +1073,17 @@ const registerForm = reactive({
 const registerRules = reactive({
   phone: [
     { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' }
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的11位手机号', trigger: 'blur' },
+    {
+      validator: (_rule, value, callback) => {
+        if (isVirtualCarrierPhone(value)) {
+          callback(new Error('暂不支持虚拟运营商号段，请使用常用实名手机号'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
   ],
   smsCode: [
     { required: true, message: '请输入6位短信验证码', trigger: 'blur' },
@@ -1088,30 +1184,38 @@ const handleRegister = async () => {
   
   await registerFormRef.value.validate(async (valid) => {
     if (valid) {
+      let sliderToken = ''
+      try {
+        sliderToken = await sliderModalRef.value?.open()
+      } catch {
+        return
+      }
       registerLoading.value = true
-  try {
-    const res = await registerApi({
-      username: registerForm.phone,
-      phone: registerForm.phone,
-      sms_code: registerForm.smsCode,
-      password: registerForm.password,
-      invite_code: registerForm.inviteCode || undefined,
-      agreed_terms: true
-    })
-    if (res.success) {
-      ElMessage.success('注册成功，请登录！')
-      loginForm.username = registerForm.phone
-      showLoginPanel('login')
-    } else {
-      ElMessage.warning(res.message || '注册失败')
-    }
-  } catch (err) {
-    const backendData = err.response?.data
-    const msg = backendData?.detail || backendData?.message || err.message || '注册失败，请检查网络连接'
-    ElMessage.warning(msg)
-  } finally {
-    registerLoading.value = false
-  }
+      try {
+        const res = await registerApi({
+          username: registerForm.phone,
+          phone: registerForm.phone,
+          sms_code: registerForm.smsCode,
+          password: registerForm.password,
+          ...buildInvitePayload(registerForm.inviteCode, registerInviteSource.value),
+          slider_pass_token: sliderToken,
+          agreed_terms: true
+        })
+        if (res.success) {
+          clearStoredReferral()
+          ElMessage.success('注册成功，请登录！')
+          loginForm.username = registerForm.phone
+          showLoginPanel('login')
+        } else {
+          ElMessage.warning(res.message || '注册失败')
+        }
+      } catch (err) {
+        const backendData = err.response?.data
+        const msg = backendData?.detail || backendData?.message || err.message || '注册失败，请检查网络连接'
+        ElMessage.warning(msg)
+      } finally {
+        registerLoading.value = false
+      }
     }
   })
 }
@@ -1150,7 +1254,7 @@ const handlePreviewRegister = () => {
 <style scoped lang="scss">
 .welcome-container {
   min-height: 100vh;
-  background: linear-gradient(160deg, #e5f0ff 0%, #f1f6ff 38%, #f8fbff 100%);
+  background: linear-gradient(160deg, var(--el-color-primary-light-9), var(--el-bg-color-page) 55%);
   display: flex;
   flex-direction: column;
   font-family: var(--font-family-sans);
@@ -1187,7 +1291,7 @@ const handlePreviewRegister = () => {
   top: 0;
   z-index: 50;
   height: 68px;
-  background: rgba(244, 248, 255, 0.82);
+  background: var(--el-bg-color);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(59, 113, 255, 0.08);
   display: flex;
@@ -1229,15 +1333,15 @@ const handlePreviewRegister = () => {
     .logo-text {
       font-size: 19px;
       font-weight: 700;
-      color: #1e293b;
+      color: var(--el-text-color-primary);
       letter-spacing: 0.5px;
     }
 
     .logo-sub {
       font-size: 12px;
       font-weight: 600;
-      color: #3b71ff;
-      background: #e6efff;
+      color: var(--dash-link);
+      background: var(--el-color-primary-light-9);
       padding: 2px 8px;
       border-radius: 999px;
     }
@@ -1251,12 +1355,12 @@ const handlePreviewRegister = () => {
     .nav-link {
       font-size: 14px;
       font-weight: 500;
-      color: #475569;
+      color: var(--el-text-color-regular);
       text-decoration: none;
       transition: color 0.2s;
 
       &:hover {
-        color: #3b71ff;
+        color: var(--dash-link);
       }
     }
   }
@@ -1268,9 +1372,9 @@ const handlePreviewRegister = () => {
 
     .action-btn {
       min-width: 78px;
-      border-color: #b3d2ff;
-      color: #3b71ff;
-      background: rgba(255, 255, 255, 0.8);
+      border-color: var(--el-border-color);
+      color: var(--dash-link);
+      background: var(--el-bg-color);
       font-weight: 600;
       &:hover {
         background-color: #ecf5ff;
@@ -1313,7 +1417,7 @@ const handlePreviewRegister = () => {
     padding: 6px 14px;
     background-color: rgba(217, 236, 255, 0.85);
     border: 1px solid rgba(59, 113, 255, 0.16);
-    color: #2563eb;
+    color: var(--dash-link);
     border-radius: 999px;
     font-size: 13px;
     font-weight: 600;
@@ -1332,7 +1436,7 @@ const handlePreviewRegister = () => {
     font-size: 46px;
     font-weight: 800;
     line-height: 1.24;
-    color: #0f172a;
+    color: var(--el-text-color-primary);
     margin: 0 0 16px 0;
     letter-spacing: -0.5px;
 
@@ -1345,12 +1449,12 @@ const handlePreviewRegister = () => {
 
   .subtitle {
     font-size: 16px;
-    color: #475569;
+    color: var(--el-text-color-regular);
     line-height: 1.65;
     margin: 0 0 24px 0;
 
     .subtitle-strong {
-      color: #1e293b;
+      color: var(--el-text-color-primary);
       font-weight: 600;
     }
   }
@@ -1376,13 +1480,13 @@ const handlePreviewRegister = () => {
       padding: 0 22px;
       font-size: 15px;
       font-weight: 600;
-      color: #334155;
-      border-color: #cbd5e1;
-      background: rgba(255, 255, 255, 0.85);
+      color: var(--el-text-color-regular);
+      border-color: var(--el-border-color);
+      background: var(--el-bg-color);
       &:hover {
-        color: #3b71ff;
+        color: var(--dash-link);
         border-color: #93c5fd;
-        background: #ffffff;
+        background: var(--el-bg-color);
       }
     }
   }
@@ -1395,7 +1499,7 @@ const handlePreviewRegister = () => {
 
     .feature-card {
       position: relative;
-      background: rgba(255, 255, 255, 0.88);
+      background: var(--el-bg-color);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(59, 113, 255, 0.1);
       border-radius: 14px;
@@ -1409,7 +1513,7 @@ const handlePreviewRegister = () => {
 
       &:hover {
         transform: translateY(-4px);
-        background: #ffffff;
+        background: var(--el-bg-color);
         border-color: rgba(59, 113, 255, 0.35);
         box-shadow: 0 12px 26px rgba(59, 113, 255, 0.14);
 
@@ -1425,8 +1529,8 @@ const handlePreviewRegister = () => {
         right: 12px;
         font-size: 11px;
         font-weight: 600;
-        color: #3b71ff;
-        background: #eef4ff;
+        color: var(--dash-link);
+        background: var(--el-color-primary-light-9);
         padding: 2px 8px;
         border-radius: 999px;
         transition: all 0.2s;
@@ -1443,14 +1547,14 @@ const handlePreviewRegister = () => {
 
       .card-title {
         font-size: 15px;
-        color: #1e293b;
+        color: var(--el-text-color-primary);
         font-weight: 700;
         margin-bottom: 4px;
       }
 
       .card-desc {
         font-size: 12px;
-        color: #64748b;
+        color: var(--el-text-color-secondary);
         line-height: 1.45;
       }
     }
@@ -1471,13 +1575,13 @@ const handlePreviewRegister = () => {
       .stat-value {
         font-size: 26px;
         font-weight: 700;
-        color: #3b71ff;
+        color: var(--dash-link);
         line-height: 1.1;
         margin-bottom: 4px;
       }
       .stat-label {
         font-size: 13px;
-        color: #64748b;
+        color: var(--el-text-color-secondary);
       }
     }
   }
@@ -1491,7 +1595,7 @@ const handlePreviewRegister = () => {
 
 /* ===== 默认：今日复盘速览微缩看板 ===== */
 .mini-dashboard-card {
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--el-bg-color);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(59, 113, 255, 0.16);
   border-radius: 22px;
@@ -1522,22 +1626,22 @@ const handlePreviewRegister = () => {
       .mini-title {
         font-size: 17px;
         font-weight: 700;
-        color: #0f172a;
+        color: var(--el-text-color-primary);
       }
     }
 
     .mini-tag {
       font-size: 11px;
       font-weight: 600;
-      color: #3b71ff;
-      background: #eef4ff;
+      color: var(--dash-link);
+      background: var(--el-color-primary-light-9);
       padding: 3px 10px;
       border-radius: 999px;
     }
   }
 
   .sentiment-gauge-box {
-    background: linear-gradient(180deg, #f8fbff 0%, #f1f6ff 100%);
+    background: linear-gradient(180deg, var(--el-bg-color), var(--el-color-primary-light-9));
     border: 1px solid rgba(59, 113, 255, 0.1);
     border-radius: 16px;
     padding: 14px 16px 16px;
@@ -1556,13 +1660,13 @@ const handlePreviewRegister = () => {
       .gauge-score {
         font-size: 28px;
         font-weight: 800;
-        color: #0f172a;
+        color: var(--el-text-color-primary);
         line-height: 1.1;
 
         .gauge-unit {
           font-size: 13px;
           font-weight: 600;
-          color: #64748b;
+          color: var(--el-text-color-secondary);
           margin-left: 2px;
         }
       }
@@ -1570,11 +1674,11 @@ const handlePreviewRegister = () => {
       .gauge-label {
         margin-top: 4px;
         font-size: 13px;
-        color: #475569;
+        color: var(--el-text-color-regular);
         font-weight: 500;
 
         .hot-text {
-          color: #ea580c;
+          color: var(--el-color-warning);
           font-weight: 700;
         }
       }
@@ -1582,8 +1686,8 @@ const handlePreviewRegister = () => {
   }
 
   .ai-summary-box {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color);
     border-radius: 14px;
     padding: 14px 16px;
 
@@ -1593,7 +1697,7 @@ const handlePreviewRegister = () => {
       gap: 6px;
       font-size: 13px;
       font-weight: 700;
-      color: #1e293b;
+      color: var(--el-text-color-primary);
       margin-bottom: 8px;
     }
 
@@ -1601,7 +1705,7 @@ const handlePreviewRegister = () => {
       margin: 0;
       padding-left: 16px;
       font-size: 12.5px;
-      color: #475569;
+      color: var(--el-text-color-regular);
       line-height: 1.65;
 
       li + li {
@@ -1617,13 +1721,13 @@ const handlePreviewRegister = () => {
       align-items: center;
       font-size: 13px;
       font-weight: 700;
-      color: #1e293b;
+      color: var(--el-text-color-primary);
       margin-bottom: 10px;
 
       .sectors-unit {
         font-size: 11px;
         font-weight: 500;
-        color: #94a3b8;
+        color: var(--el-text-color-secondary);
       }
     }
 
@@ -1641,7 +1745,7 @@ const handlePreviewRegister = () => {
         width: 72px;
         font-size: 12.5px;
         font-weight: 600;
-        color: #334155;
+        color: var(--el-text-color-regular);
         white-space: nowrap;
       }
 
@@ -1649,7 +1753,7 @@ const handlePreviewRegister = () => {
         flex: 1;
         height: 8px;
         border-radius: 999px;
-        background: #edf2f7;
+        background: var(--el-fill-color);
         overflow: hidden;
 
         .sector-bar-fill {
@@ -1664,7 +1768,7 @@ const handlePreviewRegister = () => {
         text-align: right;
         font-size: 12.5px;
         font-weight: 700;
-        color: #dc2626;
+        color: var(--el-color-danger);
       }
     }
   }
@@ -1690,7 +1794,7 @@ const handlePreviewRegister = () => {
   padding: 68px 32px;
 
   &.alt-bg {
-    background: rgba(255, 255, 255, 0.58);
+    background: var(--el-bg-color);
     border-top: 1px solid rgba(59, 113, 255, 0.08);
     border-bottom: 1px solid rgba(59, 113, 255, 0.08);
   }
@@ -1708,8 +1812,8 @@ const handlePreviewRegister = () => {
       display: inline-block;
       font-size: 12px;
       font-weight: 700;
-      color: #3b71ff;
-      background: #e6efff;
+      color: var(--dash-link);
+      background: var(--el-color-primary-light-9);
       padding: 4px 12px;
       border-radius: 999px;
       margin-bottom: 10px;
@@ -1718,13 +1822,13 @@ const handlePreviewRegister = () => {
     .section-title {
       font-size: 30px;
       font-weight: 800;
-      color: #0f172a;
+      color: var(--el-text-color-primary);
       margin: 0 0 10px 0;
     }
 
     .section-desc {
       font-size: 15px;
-      color: #64748b;
+      color: var(--el-text-color-secondary);
       margin: 0;
     }
   }
@@ -1738,11 +1842,11 @@ const handlePreviewRegister = () => {
   .compare-card {
     border-radius: 18px;
     padding: 28px 30px;
-    background: #ffffff;
+    background: var(--el-bg-color);
 
     &.is-muted {
-      border: 1px solid #e2e8f0;
-      background: rgba(248, 250, 252, 0.9);
+      border: 1px solid var(--el-border-color);
+      background: var(--el-bg-color);
     }
 
     &.is-highlight {
@@ -1759,20 +1863,20 @@ const handlePreviewRegister = () => {
       margin-bottom: 12px;
 
       &.muted {
-        background: #e2e8f0;
-        color: #475569;
+        background: var(--el-fill-color);
+        color: var(--el-text-color-regular);
       }
 
       &.primary {
-        background: #e6efff;
-        color: #3b71ff;
+        background: var(--el-color-primary-light-9);
+        color: var(--dash-link);
       }
     }
 
     .compare-heading {
       font-size: 20px;
       font-weight: 700;
-      color: #0f172a;
+      color: var(--el-text-color-primary);
       margin: 0 0 18px 0;
     }
 
@@ -1784,7 +1888,7 @@ const handlePreviewRegister = () => {
       flex-direction: column;
       gap: 12px;
       font-size: 14.5px;
-      color: #334155;
+      color: var(--el-text-color-regular);
 
       li {
         display: flex;
@@ -1796,8 +1900,8 @@ const handlePreviewRegister = () => {
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        background: #fee2e2;
-        color: #dc2626;
+        background: var(--el-color-danger-light-9);
+        color: var(--el-color-danger);
         display: grid;
         place-items: center;
         font-size: 12px;
@@ -1809,8 +1913,8 @@ const handlePreviewRegister = () => {
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        background: #dcfce7;
-        color: #16a34a;
+        background: var(--el-color-success-light-9);
+        color: var(--el-color-success);
         display: grid;
         place-items: center;
         font-size: 12px;
@@ -1827,7 +1931,7 @@ const handlePreviewRegister = () => {
   gap: 22px;
 
   .workflow-card {
-    background: #ffffff;
+    background: var(--el-bg-color);
     border: 1px solid rgba(59, 113, 255, 0.12);
     border-radius: 18px;
     padding: 26px;
@@ -1838,7 +1942,7 @@ const handlePreviewRegister = () => {
     .workflow-step-num {
       font-size: 28px;
       font-weight: 800;
-      color: #3b71ff;
+      color: var(--dash-link);
       opacity: 0.85;
       margin-bottom: 8px;
     }
@@ -1846,13 +1950,13 @@ const handlePreviewRegister = () => {
     .workflow-title {
       font-size: 19px;
       font-weight: 700;
-      color: #0f172a;
+      color: var(--el-text-color-primary);
       margin: 0 0 10px 0;
     }
 
     .workflow-desc {
       font-size: 14px;
-      color: #475569;
+      color: var(--el-text-color-regular);
       line-height: 1.6;
       margin: 0 0 18px 0;
       flex: 1;
@@ -1864,9 +1968,9 @@ const handlePreviewRegister = () => {
       gap: 8px;
 
       .workflow-pill {
-        border: 1px solid #bfdbfe;
-        background: #eff6ff;
-        color: #2563eb;
+        border: 1px solid var(--el-border-color);
+        background: var(--el-color-primary-light-9);
+        color: var(--dash-link);
         font-size: 12.5px;
         font-weight: 600;
         padding: 5px 12px;
@@ -1891,7 +1995,7 @@ const handlePreviewRegister = () => {
   margin-bottom: 44px;
 
   .faq-card {
-    background: rgba(255, 255, 255, 0.9);
+    background: var(--el-bg-color);
     border: 1px solid rgba(59, 113, 255, 0.1);
     border-radius: 14px;
     padding: 20px 24px;
@@ -1899,13 +2003,13 @@ const handlePreviewRegister = () => {
     .faq-q {
       font-size: 15.5px;
       font-weight: 700;
-      color: #0f172a;
+      color: var(--el-text-color-primary);
       margin: 0 0 8px 0;
     }
 
     .faq-a {
       font-size: 13.5px;
-      color: #475569;
+      color: var(--el-text-color-regular);
       line-height: 1.65;
       margin: 0;
     }
@@ -1953,7 +2057,7 @@ const handlePreviewRegister = () => {
   padding: 22px 32px;
   text-align: center;
   font-size: 13px;
-  color: #64748b;
+  color: var(--el-text-color-secondary);
   display: flex;
   justify-content: center;
   gap: 18px;
@@ -1962,7 +2066,7 @@ const handlePreviewRegister = () => {
 }
 
 .auth-card {
-  background: #ffffff;
+  background: var(--el-bg-color);
   border-radius: 20px;
   padding: 40px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.05);
@@ -1974,32 +2078,32 @@ const handlePreviewRegister = () => {
     top: 24px;
     right: 24px;
     font-size: 20px;
-    color: #909399;
+    color: var(--el-text-color-secondary);
     cursor: pointer;
     transition: color 0.3s;
     &:hover {
-      color: #303133;
+      color: var(--el-text-color-primary);
     }
   }
 
   .auth-title {
     font-size: 24px;
     font-weight: 600;
-    color: #303133;
+    color: var(--el-text-color-primary);
     margin: 0 0 8px 0;
     text-align: center;
   }
 
   .auth-subtitle {
     font-size: 14px;
-    color: #909399;
+    color: var(--el-text-color-secondary);
     text-align: center;
     margin: 0 0 32px 0;
   }
 
   .auth-tabs {
     display: flex;
-    background: #f0f2f5;
+    background: var(--el-fill-color);
     border-radius: 8px;
     padding: 4px;
     margin-bottom: 32px;
@@ -2009,14 +2113,14 @@ const handlePreviewRegister = () => {
       text-align: center;
       padding: 10px 0;
       font-size: 15px;
-      color: #606266;
+      color: var(--el-text-color-regular);
       cursor: pointer;
       border-radius: 6px;
       transition: all 0.3s;
 
       &.active {
-        background: #ffffff;
-        color: #409eff;
+        background: var(--el-bg-color);
+        color: var(--dash-link);
         font-weight: 500;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
       }
@@ -2027,7 +2131,7 @@ const handlePreviewRegister = () => {
     display: flex;
     gap: 20px;
     margin: -10px 0 18px;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--el-border-color);
 
     .mode-pill {
       position: relative;
@@ -2036,16 +2140,16 @@ const handlePreviewRegister = () => {
       padding: 6px 2px 10px;
       font-size: 13px;
       font-weight: 500;
-      color: #909399;
+      color: var(--el-text-color-secondary);
       cursor: pointer;
       transition: color 0.2s;
 
       &:hover {
-        color: #409eff;
+        color: var(--dash-link);
       }
 
       &.active {
-        color: #409eff;
+        color: var(--dash-link);
         font-weight: 600;
 
         &::after {
@@ -2065,7 +2169,7 @@ const handlePreviewRegister = () => {
   .auth-form {
     .form-label {
       font-size: 13px;
-      color: #606266;
+      color: var(--el-text-color-regular);
       margin-bottom: 8px;
     }
     
@@ -2073,7 +2177,7 @@ const handlePreviewRegister = () => {
       box-shadow: 0 0 0 1px #dcdfe6 inset;
       border-radius: 8px;
       padding: 0 16px;
-      background-color: #ffffff;
+      background-color: var(--el-bg-color);
       
       &.is-focus {
         box-shadow: 0 0 0 1px #409eff inset;
@@ -2089,7 +2193,7 @@ const handlePreviewRegister = () => {
 
       .forgot-pwd {
         font-size: 13px;
-        color: #409eff;
+        color: var(--dash-link);
         text-decoration: none;
       }
     }
@@ -2106,9 +2210,9 @@ const handlePreviewRegister = () => {
       height: 40px;
       padding: 0;
       border-radius: 6px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--el-border-color);
       background: #0f172a;
-      color: #94a3b8;
+      color: var(--el-text-color-secondary);
       cursor: pointer;
       overflow: hidden;
       flex-shrink: 0;
@@ -2137,10 +2241,10 @@ const handlePreviewRegister = () => {
         font-size: 12px;
         line-height: 1.5;
         white-space: normal;
-        color: #64748b;
+        color: var(--el-text-color-secondary);
 
         a {
-          color: #2563eb;
+          color: var(--dash-link);
           text-decoration: none;
         }
       }
@@ -2159,7 +2263,7 @@ const handlePreviewRegister = () => {
   .auth-agreement {
     text-align: center;
     font-size: 12px;
-    color: #909399;
+    color: var(--el-text-color-secondary);
 
     .el-button {
       font-size: 12px;
@@ -2190,13 +2294,13 @@ const handlePreviewRegister = () => {
 .preview-dialog-title {
   font-size: 16px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--el-text-color-primary);
 }
 .preview-content-actual {
   display: flex;
   flex-direction: column;
   height: 82vh;
-  background: #f4f6fa;
+  background: var(--el-bg-color-page);
   border-radius: 0 0 12px 12px;
   overflow: hidden;
 
@@ -2229,8 +2333,8 @@ const handlePreviewRegister = () => {
     justify-content: flex-end;
     gap: 12px;
     padding: 12px 20px;
-    background: #ffffff;
-    border-top: 1px solid #ebeef5;
+    background: var(--el-bg-color);
+    border-top: 1px solid var(--el-border-color);
     flex-shrink: 0;
   }
 }
@@ -2241,7 +2345,7 @@ const handlePreviewRegister = () => {
   .el-dialog__header {
     margin-right: 0;
     padding: 14px 20px;
-    border-bottom: 1px solid #ebeef5;
+    border-bottom: 1px solid var(--el-border-color);
   }
   .el-dialog__body {
     padding: 0;
@@ -2324,5 +2428,44 @@ const handlePreviewRegister = () => {
     transform: none;
     transition: none;
   }
+}
+
+.referral-invite-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(59, 113, 255, 0.08);
+  border: 1px solid rgba(59, 113, 255, 0.24);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+}
+.referral-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.referral-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #3b71ff;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.referral-clear-link {
+  color: var(--dash-link);
+  text-decoration: none;
+  flex-shrink: 0;
+  font-weight: 500;
+}
+.num-text {
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -64,6 +64,7 @@ import { useMobile } from '@/composables/useMobile'
 import { useRecentStocks } from '@/composables/useRecentStocks'
 import { useUserStore } from '@/stores/user'
 import { normalizeStockCode } from '@/utils/stockUtils'
+import { parseUtcTimestamp } from '@/utils/utcTime'
 import { ElNotification, ElMessage } from 'element-plus'
 
 
@@ -100,7 +101,7 @@ const checkTrialNotification = () => {
   } else if (!is_trialing && trial_expire_at) {
     const hasSeenEnd = localStorage.getItem(`trial_end_${uid}`);
     if (!hasSeenEnd) {
-      const expiredDate = new Date(trial_expire_at.replace(/-/g, '/'));
+      const expiredDate = new Date(parseUtcTimestamp(trial_expire_at));
       const now = new Date();
       if ((now - expiredDate) < 7 * 24 * 60 * 60 * 1000) {
         ElNotification({
