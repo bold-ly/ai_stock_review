@@ -1,209 +1,227 @@
 <template>
   <div class="hot-day-expectation-page" :class="{ 'is-preview': isPreview }">
-    <!-- 顶部控制栏 -->
-    <header v-if="!isPreview" class="page-header control-bar">
-      <div class="control-left">
-        <div class="control-pill date-pill">
-          <el-icon class="field-icon"><Filter /></el-icon>
-          <span class="field-label">选择日期</span>
-          <el-date-picker
-            v-model="query.date"
-            type="date"
-            value-format="YYYY-MM-DD"
-            format="YYYY-MM-DD"
-            :clearable="false"
-            :editable="false"
-            class="base-date-picker"
-            placeholder="选择日期"
-            @change="handleRefresh"
-          />
+    <header v-if="!isPreview" class="page-header">
+      <div>
+        <h1 class="page-title">当日 & 预期热点股</h1>
+        <p class="page-sub">未来催化事件 · 当日新闻涨停题材</p>
+      </div>
+      <div class="header-right">
+        <span class="date-flag num">查询日 {{ query.date }}</span>
+        <el-date-picker
+          v-model="query.date"
+          type="date"
+          value-format="YYYY-MM-DD"
+          format="YYYY-MM-DD"
+          :clearable="false"
+          :editable="false"
+          size="small"
+          @change="handleRefresh"
+        />
+        <div class="segmented" role="group" aria-label="未来事件时间窗">
+          <button
+            v-for="opt in daysOptions"
+            :key="opt.value"
+            type="button"
+            :class="{ active: daysAhead === opt.value }"
+            :title="`查看查询日起${opt.label}内的预期事件`"
+            @click="changeDays(opt.value)"
+          >{{ opt.label }}</button>
         </div>
-        <el-button type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
-          <el-icon><Refresh /></el-icon> 刷新
-        </el-button>
+        <button type="button" class="icon-btn" :disabled="loading" @click="handleRefresh">↻</button>
       </div>
     </header>
 
-    <!-- 预期热点 卡片 -->
-    <section class="table-panel">
-      <div class="panel-header">
-        <h3 class="table-title">
-          <el-icon class="title-icon text-orange"><MagicStick /></el-icon>
-          预期热点
-        </h3>
-        <span class="total-count">共 {{ expectedTotal }} 条</span>
+    <section v-if="!isPreview" class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label">预期事件</div>
+        <div class="kpi-value num">{{ expectedRaw.length }}</div>
       </div>
-      
-      <div class="table-wrap">
-        <el-table
-          :data="paginatedExpectedList"
-          style="width: 100%"
-          v-loading="loadingExpected"
-          class="custom-table"
-        >
-          <el-table-column prop="summary" label="摘要" min-width="500">
-            <template #default="scope">
-              <el-tooltip
-                effect="dark"
-                placement="top"
-                :show-after="200"
-                trigger="hover"
-              >
-                <template #content>
-                  <div style="max-width: 600px; max-height: 400px; overflow-y: auto; white-space: normal; line-height: 1.5;">
-                    {{ scope.row.fullContent || scope.row.summary }}
-                  </div>
-                </template>
-                <div class="summary-cell-content" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                  {{ scope.row.summary }}
-                </div>
-              </el-tooltip>
-            </template>
-          </el-table-column>
-          <el-table-column prop="eventDate" label="事件时间" width="200" align="center" />
-          <el-table-column prop="relatedTheme" label="关联题材" width="200" align="center" />
-        </el-table>
+      <div class="kpi-card">
+        <div class="kpi-label">最近事件日</div>
+        <div class="kpi-value num">{{ nearestEventDate }}</div>
       </div>
+      <div class="kpi-card">
+        <div class="kpi-label">当日热点个股</div>
+        <div class="kpi-value num">{{ dailyStockCount }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">覆盖题材</div>
+        <div class="kpi-value num">{{ dailyGroups.length }}</div>
+      </div>
+    </section>
 
-      <!-- 分页区 -->
-      <div class="table-pagination">
+    <section v-if="!isPreview" class="toolbar">
+      <input v-model.trim="keyword" type="text" placeholder="搜索事件 / 题材 / 股票" />
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h3>预期热点</h3>
+        <span>共 {{ filteredExpected.length }} 条</span>
+      </div>
+      <div v-if="expectedError" class="state-box">
+        {{ expectedError }}
+        <button type="button" class="retry-btn" @click="fetchExpectedData">重试</button>
+      </div>
+      <div v-else-if="loadingExpected" class="state-box">加载中...</div>
+      <div v-else-if="!filteredExpected.length" class="state-box">暂无预期热点</div>
+      <div v-else class="event-list">
+        <article v-for="item in pagedExpected" :key="`${item.eventDate}-${item.summary}`" class="event-card">
+          <div class="event-date num">{{ item.eventDate }}</div>
+          <div class="event-body">
+            <div class="event-theme">{{ item.relatedTheme }}</div>
+            <button type="button" class="event-title" @click="toggleEvent(item)">{{ item.summary }}</button>
+            <p v-if="expandedKey === eventKey(item)" class="event-full">{{ item.fullContent || item.summary }}</p>
+          </div>
+        </article>
+      </div>
+      <div v-if="filteredExpected.length && !isPreview" class="pager">
         <el-pagination
           v-model:current-page="expectedCurrentPage"
           v-model:page-size="expectedPageSize"
-          :page-sizes="[10, 20, 50]"
-          :total="expectedTotal"
-          layout="prev, pager, next, jumper, sizes"
+          :page-sizes="[8, 12, 20]"
+          :total="filteredExpected.length"
+          layout="prev, pager, next, sizes"
           background
-          @size-change="handleExpectedSizeChange"
-          @current-change="handleExpectedCurrentChange"
         />
       </div>
     </section>
 
-    <!-- 每日新闻热点个股 卡片 -->
-    <section class="table-panel">
+    <section class="panel">
       <div class="panel-header">
-        <h3 class="table-title">
-          <el-icon class="title-icon text-blue"><Document /></el-icon>
-          每日新闻热点个股
-        </h3>
-        <span class="total-count">共 {{ totalCount }} 条数据</span>
+        <h3>每日新闻热点个股</h3>
+        <span>共 {{ dailyStockCount }} 只 · {{ filteredGroups.length }} 个题材</span>
       </div>
-      
-      <div class="table-wrap">
-        <el-table
-          :data="dailyList"
-          style="width: 100%"
-          v-loading="loadingDaily"
-          class="custom-table"
-        >
-          <el-table-column prop="date" label="日期" width="120" align="center">
-            <template #default="scope">
-              <span class="text-blue font-semibold">{{ scope.row.date }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="sectorName" label="板块名称" min-width="120" align="center">
-            <template #default="scope">
-              <span class="font-semibold">{{ scope.row.sectorName }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="stockCode" label="股票代码" width="100" align="center">
-            <template #default="scope">
-              <a href="javascript:void(0)" class="stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; cursor: pointer;">{{ scope.row.stockCode }}</a>
-            </template>
-          </el-table-column>
-          <el-table-column prop="stockName" label="股票名称" min-width="150" align="center">
-            <template #default="scope">
-              <a href="javascript:void(0)" class="text-blue stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="text-decoration: none; cursor: pointer;">{{ scope.row.stockName }}</a>
-            </template>
-          </el-table-column>
-          <el-table-column prop="increasePct" label="涨幅" width="120" align="center">
-            <template #default="scope">
-              <span :class="getPriceColorClass(scope.row.increasePct)">{{ formatIncrease(scope.row.increasePct) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="turnover" label="换手率" width="120" align="center" />
-          <el-table-column prop="volume" label="成交额" width="120" align="center" />
-          <el-table-column prop="rank" label="排序" width="120" align="center">
-            <template #default="scope">
-              <div v-if="scope.row.rank === 1" class="rank-badge rank-first">热度第一</div>
-              <div v-else class="rank-badge">{{ scope.row.rank }}</div>
-            </template>
-          </el-table-column>
-        </el-table>
+      <div v-if="dailyError" class="state-box">
+        {{ dailyError }}
+        <button type="button" class="retry-btn" @click="fetchDailyData">重试</button>
       </div>
-
-      <!-- 分页区 -->
-      <div class="table-pagination">
-        <el-pagination
-          v-model:current-page="currentPage"
-          v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="totalCount"
-          layout="prev, pager, next, jumper, sizes"
-          background
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
+      <div v-else-if="loadingDaily" class="state-box">加载中...</div>
+      <div v-else-if="!filteredGroups.length" class="state-box">暂无当日热点个股</div>
+      <div v-else class="group-list">
+        <article v-for="group in filteredGroups" :key="group.name" class="group-card">
+          <div class="group-head">
+            <strong>{{ group.name }}</strong>
+            <span class="group-meta">
+              <span class="group-flow num" :class="flowClass(group.netMoneyFlow)">题材资金 {{ group.flowText || '--' }}</span>
+              <span>{{ group.stocks.length }} 只</span>
+            </span>
+          </div>
+          <div class="stock-grid">
+            <button
+              v-for="stock in group.stocks"
+              :key="`${group.name}-${stock.code}`"
+              type="button"
+              class="stock-chip"
+              @click="openStockDiagnosis?.(stock.code, stock.name)"
+            >
+              <div class="stock-chip-top">
+                <b>{{ stock.name }}</b>
+                <span v-if="stock.rank === 1" class="hot">热度第一</span>
+              </div>
+              <div class="stock-chip-meta num">
+                <span>{{ stock.code }}</span>
+                <span>¥{{ stock.latestPrice }}</span>
+                <span :class="pctClass(stock.changePct)">{{ formatIncrease(stock.changePct) }}</span>
+              </div>
+              <div class="stock-chip-extra num">
+                <span :class="{ rise: stock.boardCount >= 2 }">{{ stock.boardText || '--' }}</span>
+                <span>首封 {{ stock.firstTime || '--' }}</span>
+                <span>换手 {{ stock.turnover }}</span>
+                <span>{{ stock.amountText }}</span>
+              </div>
+            </button>
+          </div>
+        </article>
       </div>
     </section>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, inject } from 'vue'
+import { ref, computed, onMounted, inject, watch } from 'vue'
+import { getExpectedHotSpots, getDailyNewsHotStocks } from '@/api/hotDayExpectation'
+import { getLatestDate } from '@/utils/dateDefaults'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
-import { Filter, Refresh, MagicStick, Document } from '@element-plus/icons-vue'
-import { getExpectedHotSpots, getDailyNewsHotStocks } from '@/api/hotDayExpectation'
-import { ElMessage } from 'element-plus'
 
 const props = defineProps({
   isPreview: {
     type: Boolean,
-    default: false
-  }
+    default: false,
+  },
 })
 
-import { getLatestDate } from '@/utils/dateDefaults'
+const daysOptions = [
+  { value: 7, label: '未来7天' },
+  { value: 30, label: '未来30天' },
+  { value: 60, label: '未来60天' },
+]
 
-const query = ref({
-  date: getLatestDate()
-})
-
+const query = ref({ date: getLatestDate() })
+const daysAhead = ref(60)
+const keyword = ref('')
 const loadingExpected = ref(false)
 const loadingDaily = ref(false)
-const loading = ref(false)
-
-const expectedList = ref([])
-const dailyList = ref([])
-
-// ── 预期热点分页 ──
+const expectedError = ref('')
+const dailyError = ref('')
 const expectedRaw = ref([])
+const dailyGroups = ref([])
 const expectedCurrentPage = ref(1)
-const expectedPageSize = ref(10)
-const expectedTotal = computed(() => expectedRaw.value.length)
-const paginatedExpectedList = computed(() => {
-  const start = (expectedCurrentPage.value - 1) * expectedPageSize.value
-  return expectedRaw.value.slice(start, start + expectedPageSize.value)
+const expectedPageSize = ref(8)
+const expandedKey = ref('')
+
+const loading = computed(() => loadingExpected.value || loadingDaily.value)
+
+const eventKey = (item) => `${item.eventDate}-${item.summary}`
+
+const filteredExpected = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  const list = [...expectedRaw.value].sort((a, b) => String(a.eventDate).localeCompare(String(b.eventDate)))
+  if (!q) return list
+  return list.filter((item) => [item.summary, item.fullContent, item.relatedTheme, item.eventDate]
+    .some((v) => String(v || '').toLowerCase().includes(q)))
 })
 
-// ── 每日新闻热点个股分页 ──
-const currentPage = ref(1)
-const pageSize = ref(10)
-const totalCount = ref(0)
+const pagedExpected = computed(() => {
+  const start = (expectedCurrentPage.value - 1) * expectedPageSize.value
+  return filteredExpected.value.slice(start, start + expectedPageSize.value)
+})
+
+const nearestEventDate = computed(() => filteredExpected.value[0]?.eventDate || expectedRaw.value[0]?.eventDate || '--')
+
+const dailyStockCount = computed(() => dailyGroups.value.reduce((sum, g) => sum + (g.stocks?.length || 0), 0))
+
+const filteredGroups = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  if (!q) return dailyGroups.value
+  return dailyGroups.value
+    .map((group) => {
+      const nameHit = String(group.name || '').toLowerCase().includes(q)
+      const stocks = nameHit
+        ? group.stocks
+        : (group.stocks || []).filter((s) => [s.name, s.code].some((v) => String(v || '').toLowerCase().includes(q)))
+      return { ...group, stocks }
+    })
+    .filter((group) => group.stocks.length)
+})
 
 const fetchExpectedData = async () => {
   loadingExpected.value = true
+  expectedError.value = ''
   try {
-    const res = await getExpectedHotSpots({ date: query.value.date })
+    const res = await getExpectedHotSpots({ date: query.value.date, daysAhead: daysAhead.value })
     if (res && res.success) {
       expectedRaw.value = res.data || []
       expectedCurrentPage.value = 1
+    } else {
+      expectedRaw.value = []
+      expectedError.value = res?.message || '获取预期热点失败'
     }
   } catch (error) {
+    expectedRaw.value = []
+    expectedError.value = '获取预期热点失败'
     console.error('获取预期热点失败:', error)
-    ElMessage.warning('获取预期热点失败')
   } finally {
     loadingExpected.value = false
   }
@@ -211,69 +229,55 @@ const fetchExpectedData = async () => {
 
 const fetchDailyData = async () => {
   loadingDaily.value = true
+  dailyError.value = ''
   try {
     const res = await getDailyNewsHotStocks({
       date: query.value.date,
-      page: currentPage.value,
-      pageSize: pageSize.value
+      page: 1,
+      pageSize: 100,
     })
     if (res && res.success) {
-      dailyList.value = res.data.list || []
-      totalCount.value = res.data.total || 0
+      dailyGroups.value = res.data.groups || []
+    } else {
+      dailyGroups.value = []
+      dailyError.value = res?.message || '获取每日新闻热点个股失败'
     }
   } catch (error) {
+    dailyGroups.value = []
+    dailyError.value = '获取每日新闻热点个股失败'
     console.error('获取每日新闻热点个股失败:', error)
-    ElMessage.warning('获取每日新闻热点个股失败')
   } finally {
     loadingDaily.value = false
   }
 }
 
 const handleRefresh = async () => {
-  loading.value = true
   await Promise.all([fetchExpectedData(), fetchDailyData()])
-  loading.value = false
 }
 
-let lastPageSize = pageSize.value
-const handleSizeChange = (val) => {
-  if (val === lastPageSize) return
-  lastPageSize = val
-  pageSize.value = val
-  currentPage.value = 1
-  fetchDailyData()
+const changeDays = (value) => {
+  if (daysAhead.value === value) return
+  daysAhead.value = value
+  fetchExpectedData()
 }
 
-const handleCurrentChange = (val) => {
-  currentPage.value = val
-  fetchDailyData()
+const toggleEvent = (item) => {
+  const key = eventKey(item)
+  expandedKey.value = expandedKey.value === key ? '' : key
 }
 
-// ── 预期热点分页处理器 ──
-let expectedLastPageSize = expectedPageSize.value
-const handleExpectedSizeChange = (val) => {
-  if (val === expectedLastPageSize) return
-  expectedLastPageSize = val
-  expectedPageSize.value = val
-  expectedCurrentPage.value = 1
-}
-
-const handleExpectedCurrentChange = (val) => {
-  expectedCurrentPage.value = val
-}
-
-// ── 摘要列 cell 样式：Element Plus 默认 .cell 会截断，通过 class 覆盖 ──
-const summaryCellClassName = ({ column }) => {
-  if (column.property === 'summary') return 'col-summary'
+const pctClass = (val) => {
+  const num = Number(val)
+  if (num > 0) return 'rise'
+  if (num < 0) return 'fall'
   return ''
 }
 
-const getPriceColorClass = (val) => {
-  if (val == null) return 'text-gray'
+const flowClass = (val) => {
   const num = Number(val)
-  if (num > 0) return 'text-red'
-  if (num < 0) return 'text-green'
-  return 'text-gray'
+  if (num > 0) return 'rise'
+  if (num < 0) return 'fall'
+  return ''
 }
 
 const formatIncrease = (val) => {
@@ -282,6 +286,10 @@ const formatIncrease = (val) => {
   return `${num > 0 ? '+' : ''}${num.toFixed(2)}%`
 }
 
+watch(keyword, () => {
+  expectedCurrentPage.value = 1
+})
+
 onMounted(() => {
   handleRefresh()
 })
@@ -289,275 +297,100 @@ onMounted(() => {
 
 <style scoped>
 .hot-day-expectation-page {
-  flex-shrink: 0;
-  min-height: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 24px;
-  box-sizing: border-box;
+  padding: 20px 24px 32px;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
-  font-family: var(--font-family-sans);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.page-header,
-.table-panel {
+.hot-day-expectation-page > * {
   flex-shrink: 0;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  overflow: hidden;
+}
+.page-header, .kpi-card, .toolbar, .panel {
   background: var(--card-bg-color);
-  box-shadow:
-    0 0 0 1px rgba(59, 113, 255, 0.12),
-    0 2px 14px rgba(59, 113, 255, 0.1);
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  border-radius: 12px;
 }
-
-.control-bar {
+.page-header, .toolbar, .panel-header, .pager {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 18px 22px;
-}
-
-.control-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-
-.control-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: 20px;
-  background: var(--dash-box-bg);
-  border: 1px solid var(--dash-grid-border);
-}
-
-.field-icon {
-  color: var(--dash-link);
-}
-
-.field-label {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.base-date-picker {
-  width: 140px;
-}
-
-.base-date-picker :deep(.el-input__wrapper) {
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.base-date-picker :deep(.el-input__inner) {
-  color: var(--text-color-primary);
-  font-weight: 700;
-  font-size: var(--dash-content);
-}
-
-.action-btn {
-  height: 42px;
-  border-radius: 20px;
-  font-weight: 600;
-  font-size: var(--dash-content-sm);
-  padding: 0 22px;
-}
-
-.table-panel {
-  padding: 0;
-}
-
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 12px;
-  min-height: 60px;
-  padding: 16px 22px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  padding: 14px 16px;
+  flex-wrap: wrap;
 }
-
-.table-title {
-  margin: 0;
-  font-size: var(--dash-card-title);
-  font-weight: 700;
-  color: var(--text-color-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.page-title { margin: 0; font-size: 22px; }
+.page-sub, .date-flag, .panel-header span { margin: 4px 0 0; color: var(--dash-text-label, #64748b); font-size: 12px; }
+.header-right, .segmented { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.icon-btn, .retry-btn, .segmented button, .event-title, .stock-chip {
+  cursor: pointer;
 }
-
-.title-icon {
-  font-size: calc(var(--dash-card-title) - 2px);
+.icon-btn {
+  width: 32px; height: 32px; border-radius: 8px;
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  background: transparent; color: inherit;
 }
-
-.text-orange {
-  color: #e6a23c;
+.kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.kpi-card { padding: 12px 14px; }
+.kpi-label { font-size: 12px; color: var(--dash-text-label, #64748b); }
+.kpi-value { margin-top: 6px; font-size: 22px; font-weight: 800; }
+.toolbar input {
+  width: 280px; height: 32px; border-radius: 8px; padding: 0 10px;
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  background: var(--dash-box-bg, #f8fafc); color: inherit;
 }
-
-.text-blue {
-  color: var(--dash-link);
+.segmented { padding: 3px; border-radius: 8px; background: var(--dash-box-bg, #f8fafc); }
+.segmented button {
+  border: 0; background: transparent; color: inherit;
+  height: 28px; padding: 0 10px; border-radius: 6px; font-size: 12px;
 }
-
-.text-red {
-  color: #f56c6c;
+.segmented button.active { background: var(--dash-link, #3b71ff); color: #fff; }
+.panel-header h3 { margin: 0; font-size: 16px; }
+.event-list, .group-list { padding: 0 16px 8px; display: flex; flex-direction: column; gap: 10px; }
+.event-card {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--dash-box-bg, #f8fafc);
 }
-
-.text-green {
-  color: #67c23a;
+.event-date { font-weight: 700; }
+.event-theme { font-size: 12px; color: var(--dash-link, #3b71ff); }
+.event-title {
+  margin-top: 4px; border: 0; background: transparent; color: inherit;
+  text-align: left; font-weight: 700; padding: 0;
 }
-
-.text-gray {
-  color: var(--text-color-primary);
+.event-full { margin: 8px 0 0; line-height: 1.6; color: var(--dash-text-label, #64748b); }
+.group-card { padding: 12px; border-radius: 10px; background: var(--dash-box-bg, #f8fafc); }
+.group-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.group-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.group-flow { font-weight: 700; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.stock-chip {
+  text-align: left; border: 1px solid var(--dash-grid-border, #e5e9f2);
+  border-radius: 8px; padding: 10px; background: var(--card-bg-color); color: inherit;
 }
-
-.font-semibold {
-  font-weight: 700;
-  color: var(--text-color-primary);
-  font-size: calc(var(--dash-content) + 2px);
+.stock-chip-top { display: flex; justify-content: space-between; gap: 8px; }
+.hot { font-size: 11px; color: #e6a23c; }
+.stock-chip-meta, .stock-chip-extra { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.stock-chip-extra { margin-top: 4px; }
+.state-box { padding: 36px 16px; text-align: center; color: var(--dash-text-label, #64748b); }
+.retry-btn { margin-left: 8px; border: 0; border-radius: 6px; padding: 4px 10px; background: var(--dash-link, #3b71ff); color: #fff; }
+.num { font-variant-numeric: tabular-nums; }
+.rise { color: var(--color-rise, #d93025); }
+.fall { color: var(--color-fall, #0f9960); }
+.hot-day-expectation-page.is-preview { padding: 8px 12px; gap: 10px; }
+.hot-day-expectation-page.is-preview .panel-header,
+.hot-day-expectation-page.is-preview .event-list,
+.hot-day-expectation-page.is-preview .group-list { padding-left: 10px; padding-right: 10px; }
+.hot-day-expectation-page.is-preview .event-card,
+.hot-day-expectation-page.is-preview .group-card { padding: 8px; }
+.hot-day-expectation-page.is-preview .stock-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+@media (max-width: 900px) {
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .event-card { grid-template-columns: 1fr; }
 }
-
-.total-count {
-  font-weight: 600;
-  color: var(--dash-text-label);
-  font-size: var(--dash-content);
-}
-
-.table-wrap {
-  overflow-x: auto;
-  padding: 0 22px;
-}
-
-.custom-table :deep(.el-table) {
-  --el-table-bg-color: var(--card-bg-color);
-  --el-table-tr-bg-color: var(--card-bg-color);
-  --el-table-header-bg-color: var(--dash-box-bg);
-  --el-table-row-hover-bg-color: var(--dash-box-hover);
-  --el-table-border-color: transparent;
-  --el-table-text-color: var(--text-color-primary);
-  --el-table-header-text-color: var(--text-color-primary);
-}
-
-.custom-table :deep(.el-table__header th) {
-  background-color: var(--dash-box-bg) !important;
-  color: var(--text-color-primary) !important;
-  font-weight: 700;
-  font-size: calc(var(--dash-content) + 2px);
-  height: 60px;
-  border-bottom: 3px solid transparent !important;
-  border-image: var(--dash-section-header-line) 1 !important;
-}
-
-.custom-table :deep(.el-table__body td) {
-  background-color: var(--card-bg-color);
-  border-bottom: 1px dashed var(--dash-link) !important;
-}
-
-.custom-table :deep(.el-table__body tr:last-child td) {
-  border-bottom: none !important;
-}
-
-.custom-table :deep(.el-table__body tr:hover > td) {
-  background-color: var(--dash-box-hover) !important;
-  border-bottom-color: var(--dash-grid-border-accent) !important;
-}
-
-.custom-table :deep(.el-table__cell) {
-  padding: 16px 0;
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 600;
-  color: var(--text-color-primary) !important;
-}
-
-.summary-cell {
-  color: var(--text-color-primary);
-  line-height: 1.8;
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 600;
-}
-
-.rank-badge {
-  display: inline-block;
-  min-width: 52px;
-  padding: 6px 16px;
-  background-color: var(--dash-tab-bg);
-  border: 1px solid var(--dash-grid-border);
-  border-radius: 4px;
-  color: var(--text-color-primary);
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  text-align: center;
-}
-
-.rank-first {
-  background-color: rgba(230, 162, 60, 0.15);
-  border: 1px solid rgba(230, 162, 60, 0.45);
-  color: #e6a23c;
-}
-
-.table-pagination {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  margin-top: 0;
-  padding: 14px 22px 18px;
-  border-top: 1px dashed var(--dash-link);
-}
-
-.table-pagination :deep(.el-pagination) {
-  --el-pagination-bg-color: transparent;
-  --el-pagination-button-bg-color: var(--dash-tab-bg);
-  --el-pagination-hover-color: var(--dash-link);
-  --el-pagination-text-color: var(--text-color-primary);
-}
-
-.table-pagination :deep(.el-pagination.is-background .el-pager li:not(.is-disabled).is-active) {
-  background-color: var(--dash-link);
-  color: #fff;
-  border: 1px solid var(--dash-link);
-}
-
-.table-pagination :deep(.el-pagination.is-background .el-pager li) {
-  background-color: transparent;
-  border: 1px solid var(--dash-grid-border);
-  color: var(--text-color-primary);
-  font-weight: 600;
-}
-
-.table-pagination :deep(.el-pagination__total),
-.table-pagination :deep(.el-pagination__jump),
-.table-pagination :deep(.el-select .el-input__inner) {
-  color: var(--text-color-primary);
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-}
-
-.hot-day-expectation-page.is-preview {
-  padding: 8px 12px;
-  gap: 14px;
-}
-
-.hot-day-expectation-page.is-preview .panel-header {
-  padding: 12px 16px;
-}
-
-.hot-day-expectation-page.is-preview .table-wrap {
-  padding: 0 12px;
-}
-</style>
-
-<style>
-/* 摘要列：不再覆盖 Element Plus .cell 的截断，依赖 show-overflow-tooltip */
 </style>

@@ -1,174 +1,144 @@
 <template>
   <div class="theme-echelon-page">
-    <!-- 主内容区：统计 + 梯队列表 -->
-    <section class="main-panel">
-      <!-- 统计卡片区 -->
-      <div class="stats-panel">
-        <div class="stats-row" v-loading="statsLoading">
-      <div class="stat-card stat-card-0">
-        <div class="stat-icon-wrapper red">
-          <i class="el-icon">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M4 19V5C4 4.44772 4.44772 4 5 4H19" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M7 15L12 10L16 14L21 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </i>
-        </div>
-        <div class="stat-content">
-          <div class="stat-line">
-            <span class="stat-title">今日涨停总数</span>
-            <span class="stat-value text-red">{{ statsData.limitUpCount }}</span>
-          </div>
-        </div>
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">题材梯队</h1>
+        <p class="page-sub">按题材归并今日涨停，并对照昨日梯队 · 点击个股打开诊断</p>
       </div>
-
-      <div class="stat-card stat-card-1">
-        <div class="stat-icon-wrapper blue">
-          <i class="el-icon">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M21 9L15 3M21 9H15M21 9L11 19L6 14L3 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </i>
-        </div>
-        <div class="stat-content">
-          <div class="stat-line">
-            <span class="stat-title">上涨概念</span>
-            <span class="stat-value text-blue">{{ statsData.upSectorCount }}</span>
-          </div>
-        </div>
+      <div class="header-right">
+        <span class="date-flag num">查询日 {{ currentDate }}</span>
+        <el-date-picker
+          v-model="currentDate"
+          type="date"
+          placeholder="选择日期"
+          format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD"
+          :clearable="false"
+          size="small"
+          @change="onDateChange"
+        />
+        <button type="button" class="icon-btn" :disabled="statsLoading || listLoading" @click="refreshData">↻</button>
       </div>
+    </header>
 
-      <div class="stat-card stat-card-2">
-        <div class="stat-icon-wrapper yellow">
-          <i class="el-icon">
-            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M3 12H6L9 3L15 21L18 12H21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </i>
-        </div>
-        <div class="stat-content">
-          <div class="stat-line">
-            <span class="stat-title">活跃题材</span>
-            <span class="stat-value text-yellow">{{ statsData.activeThemeCount }}</span>
-          </div>
-        </div>
+    <section class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label">今日涨停总数</div>
+        <div class="kpi-value rise num">{{ kpiStatsText('limitUpCount') }}</div>
       </div>
-        </div>
+      <div class="kpi-card">
+        <div class="kpi-label">上涨概念</div>
+        <div class="kpi-value num">{{ kpiStatsText('upSectorCount') }}</div>
       </div>
-
-      <!-- 梯队列表主体区 -->
-      <div class="echelon-panel">
-        <div class="echelon-container" v-loading="listLoading">
-          <div class="echelon-header">
-            <div class="header-col-left">题材名称</div>
-            <div class="header-col-right">
-              <span class="header-detail-title">涨停股票明细</span>
-              <div class="header-toolbar">
-                <el-date-picker
-                  v-model="currentDate"
-                  type="date"
-                  placeholder="选择日期"
-                  format="YYYY-MM-DD"
-                  value-format="YYYY-MM-DD"
-                  :clearable="false"
-                  class="date-picker"
-                  @change="fetchData"
-                />
-                <el-button @click="refreshData" :loading="statsLoading || listLoading" class="refresh-btn">
-                  <el-icon><Refresh /></el-icon> 刷新
-                </el-button>
-              </div>
-            </div>
-          </div>
-
-          <div class="echelon-body">
-            <div class="echelon-row" v-for="(sector, index) in listData" :key="sector.id">
-              <div class="sector-info">
-                <div class="sector-rank">{{ index + 1 }}</div>
-                <div class="sector-details">
-                  <div class="sector-name">{{ sector.name }}</div>
-                  <div class="sector-counts">
-                    <span class="count-today">今日 <span class="text-red">{{ sector.todayCount }}</span> 个</span>
-                    <span class="count-yesterday">昨日 {{ sector.yesterdayCount }}个</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="stocks-scroll-wrapper">
-                <div class="stock-col" v-for="(pair, idx) in sector.stockPairs" :key="idx">
-                  <template v-if="pair.today">
-                    <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(pair.today.code, pair.today.name)" class="stock-card stock-link" :class="getStockTypeClass(pair.today.type)" style="text-decoration: none; color: inherit; display: block; cursor: pointer;">
-                      <div class="stock-card-body">
-                        <div class="stock-card-top">
-                          <div class="stock-name">{{ pair.today.name }}</div>
-                          <span class="stock-badge">{{ pair.today.desc }}</span>
-                        </div>
-                        <div class="stock-info-row">
-                          <span class="stock-code">{{ pair.today.code }}</span>
-                          <span v-if="pair.today.time" class="stock-divider">|</span>
-                          <span v-if="pair.today.time" class="stock-time">首封 {{ pair.today.time }}</span>
-                        </div>
-                      </div>
-                    </a>
-                  </template>
-                  <template v-else>
-                    <div class="stock-card-empty"></div>
-                  </template>
-
-                  <template v-if="pair.today && pair.yesterday">
-                    <a href="javascript:void(0)" @click.prevent.stop="openStockDiagnosis?.(pair.yesterday.code, pair.yesterday.name)" class="stock-card stock-link" :class="getStockTypeClass(pair.yesterday.type)" style="text-decoration: none; color: inherit; display: block; cursor: pointer;">
-                      <div class="stock-card-body">
-                        <div class="stock-card-top">
-                          <div class="stock-name">{{ pair.yesterday.name }}</div>
-                          <span class="stock-badge">{{ pair.yesterday.desc }}</span>
-                        </div>
-                        <div class="stock-info-row">
-                          <span class="stock-code">{{ pair.yesterday.code }}</span>
-                          <span v-if="pair.yesterday.time" class="stock-divider">|</span>
-                          <span v-if="pair.yesterday.time" class="stock-time">首封 {{ pair.yesterday.time }}</span>
-                        </div>
-                      </div>
-                    </a>
-                  </template>
-                </div>
-              </div>
-            </div>
-            <el-empty v-if="listData.length === 0" description="暂无数据" />
-          </div>
-
-          <div class="footer-pagination">
-            <div class="sort-rule">
-              排序规则：同一题材内按首封时间升序，首封相同时按连板数降序排列
-            </div>
-            <el-pagination
-              v-model:current-page="currentPage"
-              v-model:page-size="pageSize"
-              :page-sizes="[10, 20, 50, 100]"
-              layout="total, sizes, prev, pager, next, jumper"
-              :total="totalCount"
-              @size-change="handleSizeChange"
-              @current-change="handleCurrentChange"
-            />
-          </div>
-        </div>
+      <div class="kpi-card">
+        <div class="kpi-label">活跃题材</div>
+        <div class="kpi-value num">{{ kpiStatsText('activeThemeCount') }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">当前列表题材</div>
+        <div class="kpi-value num">{{ listKpiText }}</div>
       </div>
     </section>
+    <div v-if="statsError" class="stats-error">{{ statsError }}，列表仍可继续查看</div>
+
+    <section class="toolbar">
+      <div class="search-box">
+        <input v-model.trim="keyword" type="text" placeholder="搜索题材 / 股票 / 代码" />
+        <button v-if="keyword" type="button" class="clear-btn" @click="keyword = ''">×</button>
+      </div>
+      <div class="legend">
+        <span><i class="dot lianban"></i>连板对照</span>
+        <span><i class="dot new"></i>今日晋级</span>
+        <span><i class="dot yesterday"></i>昨日对照</span>
+      </div>
+      <span class="hint">{{ searchHint }}</span>
+    </section>
+
+    <section class="list-panel" v-loading="listLoading">
+      <div v-if="listError" class="state-box">
+        <p>{{ listError }}</p>
+        <button type="button" class="retry-btn" @click="refreshData">重试</button>
+      </div>
+      <div v-else-if="!filteredList.length && !listLoading" class="state-box">
+        {{ emptyListText }}
+      </div>
+      <article v-for="sector in filteredList" :key="`${sector.name}-${sectorRank(sector)}`" class="echelon-row">
+        <div class="sector-info">
+          <div class="sector-rank">{{ sectorRank(sector) }}</div>
+          <div>
+            <div class="sector-name">{{ sector.name }}</div>
+            <div class="sector-counts">
+              今日 <b class="rise">{{ sector.todayCount }}</b>
+              · 昨日 {{ sector.yesterdayCount }}
+              <span class="heat" :class="heatClass(sector)">{{ heatText(sector) }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="stocks-scroll-wrapper">
+          <div v-for="(pair, idx) in sector.stockPairs" :key="idx" class="stock-col">
+            <button
+              v-if="pair.today"
+              type="button"
+              class="stock-card"
+              :class="getStockTypeClass(pair.today.type)"
+              @click="openStockDiagnosis?.(pair.today.code, pair.today.name)"
+            >
+              <div class="stock-card-top">
+                <strong>{{ pair.today.name }}</strong>
+                <span class="stock-badge">{{ pair.today.desc }}</span>
+              </div>
+              <div class="stock-meta">{{ pair.today.code }}<template v-if="pair.today.time"> · 首封 {{ pair.today.time }}</template></div>
+            </button>
+            <div v-else class="stock-card-empty">今日无对照</div>
+            <button
+              v-if="pair.yesterday"
+              type="button"
+              class="stock-card"
+              :class="getStockTypeClass(pair.yesterday.type)"
+              @click="openStockDiagnosis?.(pair.yesterday.code, pair.yesterday.name)"
+            >
+              <div class="stock-card-top">
+                <strong>{{ pair.yesterday.name }}</strong>
+                <span class="stock-badge">{{ pair.yesterday.desc }}</span>
+              </div>
+              <div class="stock-meta">{{ pair.yesterday.code }}<template v-if="pair.yesterday.time"> · 首封 {{ pair.yesterday.time }}</template></div>
+            </button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer-pagination">
+      <div class="sort-rule">排序规则：同一题材内按首封时间升序，首封相同时按连板数降序排列</div>
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        :total="totalCount"
+        @size-change="handleSizeChange"
+        @current-change="handleCurrentChange"
+      />
+    </footer>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'
+import { getLatestDate } from '@/utils/dateDefaults'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
-import { Refresh } from '@element-plus/icons-vue'
-import { getThemeEchelonStats, getThemeEchelonList } from '@/api/themeEchelon'
-
-import { getLatestDate } from '@/utils/dateDefaults'
 
 const currentDate = ref(getLatestDate())
 const statsLoading = ref(false)
 const listLoading = ref(false)
+const statsReady = ref(false)
+const listReady = ref(false)
+const statsError = ref('')
+const listError = ref('')
+const keyword = ref('')
 
 const currentPage = ref(1)
 const pageSize = ref(50)
@@ -177,28 +147,96 @@ const totalCount = ref(0)
 const statsData = ref({
   limitUpCount: 0,
   upSectorCount: 0,
-  activeThemeCount: 0
+  activeThemeCount: 0,
 })
 
 const listData = ref([])
 
 const getStockTypeClass = (type) => {
   const classMap = {
-    'lianban': 'is-lianban',
-    'new': 'is-new',
-    'yesterday': 'is-yesterday'
+    lianban: 'is-lianban',
+    new: 'is-new',
+    yesterday: 'is-yesterday',
   }
   return classMap[type] || ''
 }
 
+const heatText = (sector) => {
+  const delta = Number(sector.todayCount || 0) - Number(sector.yesterdayCount || 0)
+  if (delta > 0) return '升温'
+  if (delta < 0) return '降温'
+  return '持平'
+}
+
+const heatClass = (sector) => {
+  const delta = Number(sector.todayCount || 0) - Number(sector.yesterdayCount || 0)
+  if (delta > 0) return 'up'
+  if (delta < 0) return 'down'
+  return ''
+}
+
+const matchStock = (stock, q) => {
+  if (!stock) return false
+  return [stock.name, stock.code, stock.desc].some((v) => String(v || '').toLowerCase().includes(q))
+}
+
+const filteredList = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  if (!q) return listData.value
+  return listData.value.filter((sector) => {
+    if (String(sector.name || '').toLowerCase().includes(q)) return true
+    return (sector.stockPairs || []).some((pair) => matchStock(pair.today, q) || matchStock(pair.yesterday, q))
+  })
+})
+
+const kpiStatsText = (key) => {
+  if (statsError.value || !statsReady.value) return '--'
+  return statsData.value[key]
+}
+
+const listKpiText = computed(() => {
+  if (listError.value || !listReady.value) return '--'
+  return totalCount.value
+})
+
+const searchHint = computed(() => {
+  const q = keyword.value.trim()
+  if (!q) return '搜索只过滤当前页，排名保持本页原始位次'
+  return `本页 ${listData.value.length} 个题材，搜索命中 ${filteredList.value.length} 个`
+})
+
+const emptyListText = computed(() => {
+  const q = keyword.value.trim()
+  if (q && listData.value.length) return `当前页没有匹配「${q}」的题材或股票，可清空搜索或翻页再试`
+  return '当日暂无题材梯队数据'
+})
+
+const sectorRank = (sector) => {
+  const index = listData.value.indexOf(sector)
+  return (currentPage.value - 1) * pageSize.value + (index >= 0 ? index : 0) + 1
+}
+
 const fetchStats = async (forceRefresh = false, silent = false) => {
-  if (!silent) statsLoading.value = true
+  if (!silent) {
+    statsLoading.value = true
+    statsReady.value = false
+  }
+  statsError.value = ''
   try {
     const res = await getThemeEchelonStats(currentDate.value, forceRefresh)
-    if (res && res.success) {
+    if (res && res.success && res.data && !Array.isArray(res.data)) {
       statsData.value = res.data
+      statsReady.value = true
+    } else if (res && res.success) {
+      statsData.value = { limitUpCount: 0, upSectorCount: 0, activeThemeCount: 0 }
+      statsReady.value = true
+    } else {
+      statsError.value = res?.message || '统计获取失败'
+      statsReady.value = false
     }
   } catch (error) {
+    statsError.value = '统计获取失败'
+    statsReady.value = false
     console.error('获取题材梯队统计失败:', error)
   } finally {
     if (!silent) statsLoading.value = false
@@ -206,19 +244,32 @@ const fetchStats = async (forceRefresh = false, silent = false) => {
 }
 
 const fetchList = async (forceRefresh = false, silent = false) => {
-  if (!silent) listLoading.value = true
+  if (!silent) {
+    listLoading.value = true
+    listReady.value = false
+  }
+  listError.value = ''
   try {
     const res = await getThemeEchelonList({
       date: currentDate.value,
       page: currentPage.value,
       pageSize: pageSize.value,
-      forceRefresh
+      forceRefresh,
     })
     if (res && res.success) {
       listData.value = res.data.list || []
       totalCount.value = res.data.total || 0
+      listReady.value = true
+    } else {
+      listData.value = []
+      totalCount.value = 0
+      listError.value = res?.message || '列表获取失败'
+      listReady.value = false
     }
   } catch (error) {
+    listData.value = []
+    listError.value = '列表获取失败'
+    listReady.value = false
     console.error('获取题材梯队列表失败:', error)
   } finally {
     if (!silent) listLoading.value = false
@@ -226,20 +277,20 @@ const fetchList = async (forceRefresh = false, silent = false) => {
 }
 
 const fetchData = async (forceRefresh = false, silent = false) => {
-  if (!currentDate.value) {
-    currentDate.value = getLatestDate()
-  }
+  if (!currentDate.value) currentDate.value = getLatestDate()
   await Promise.allSettled([
     fetchStats(forceRefresh, silent),
-    fetchList(forceRefresh, silent)
+    fetchList(forceRefresh, silent),
   ])
 }
 
-// 接入全局自动刷新调度器 (受顶栏心跳纳管，离开页面自动解绑)
 useAutoRefresh('ThemeEchelon', (silent = true) => fetchData(false, silent))
 
-const refreshData = () => {
-  fetchData(true, false)
+const refreshData = () => fetchData(true, false)
+
+const onDateChange = () => {
+  currentPage.value = 1
+  fetchData()
 }
 
 let lastPageSize = pageSize.value
@@ -247,6 +298,7 @@ const handleSizeChange = (val) => {
   if (val === lastPageSize) return
   lastPageSize = val
   pageSize.value = val
+  currentPage.value = 1
   fetchList()
 }
 
@@ -262,474 +314,195 @@ onMounted(() => {
 
 <style scoped>
 .theme-echelon-page {
-  flex-shrink: 0;
-  min-height: auto;
-  padding: 24px;
-  padding-bottom: 32px;
-  background-color: var(--page-bg-color);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  box-sizing: border-box;
-}
-
-.main-panel {
-  flex-shrink: 0;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--card-bg-color);
-  box-shadow:
-    0 0 0 1px rgba(59, 113, 255, 0.25),
-    0 2px 16px rgba(59, 113, 255, 0.18);
-  display: flex;
-  flex-direction: column;
-}
-
-.stats-panel,
-.echelon-panel {
-  flex-shrink: 0;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-  overflow: visible;
-}
-
-.stats-panel {
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.date-picker {
-  width: 190px;
-}
-
-.date-picker :deep(.el-input__wrapper) {
-  font-size: calc(var(--dash-content) + 2px);
-}
-
-.date-picker :deep(.el-input__inner) {
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 600;
+  padding: 20px 24px 32px;
+  background: var(--page-bg-color);
   color: var(--text-color-primary);
-}
-
-.refresh-btn {
-  color: #fff;
-  background-color: var(--dash-link);
-  border-color: var(--dash-link);
-  font-size: var(--dash-content);
-  font-weight: 600;
-  padding: 10px 18px;
-}
-
-.stats-row {
   display: flex;
-  gap: 0;
+  flex-direction: column;
+  gap: 14px;
 }
 
-.stat-card {
-  flex: 1;
+.theme-echelon-page > * {
+  flex-shrink: 0;
+}
+
+.page-header,
+.kpi-card,
+.toolbar,
+.list-panel,
+.footer-pagination {
+  background: var(--card-bg-color);
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  border-radius: 12px;
+}
+
+.page-header,
+.toolbar,
+.footer-pagination {
   display: flex;
-  position: relative;
+  justify-content: space-between;
   align-items: center;
-  padding: 32px 40px;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  overflow: hidden;
-}
-
-.stat-card:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 16px;
-  right: 0;
-  bottom: 16px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.stat-icon-wrapper {
-  position: absolute;
-  right: -20px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0.15;
-}
-
-.stat-icon-wrapper i {
-  font-size: 60px;
-}
-
-.stat-icon-wrapper.red { background-color: #F56C6C; color: #F56C6C; }
-.stat-icon-wrapper.blue { background-color: var(--dash-link); color: var(--dash-link); }
-.stat-icon-wrapper.yellow { background-color: #E6A23C; color: #E6A23C; }
-
-.stat-content {
-  position: relative;
-  z-index: 1;
-}
-
-.stat-line {
-  display: flex;
-  align-items: baseline;
-  gap: 18px;
+  gap: 12px;
+  padding: 14px 16px;
   flex-wrap: wrap;
 }
 
-.stat-title {
-  font-size: calc(var(--dash-content) + 8px);
-  color: var(--dash-text-label);
-  font-weight: 700;
+.page-title { margin: 0; font-size: 22px; }
+.page-sub, .date-flag, .hint, .sort-rule {
+  color: var(--dash-text-label, #64748b);
+  font-size: 12px;
+}
+.page-sub { margin: 4px 0 0; }
+
+.header-right, .legend, .search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.stat-value {
-  font-size: calc(var(--dash-number-stat) + 12px);
-  font-weight: 800;
-  line-height: 1;
-}
-
-.text-red { color: #F56C6C !important; }
-.text-blue { color: var(--dash-link) !important; }
-.text-yellow { color: #E6A23C !important; }
-
-.echelon-panel {
-  padding: 0;
-}
-
-/* 列表区 */
-.echelon-container {
+.icon-btn, .retry-btn, .clear-btn {
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
   background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
+  color: inherit;
+  cursor: pointer;
 }
 
-.echelon-header {
-  display: flex;
-  align-items: stretch;
-  background-color: var(--dash-box-bg);
-  color: var(--text-color-primary);
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 700;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
 }
 
-.header-col-left {
-  width: 260px;
-  padding: 20px 0 20px 30px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  position: relative;
-  box-sizing: border-box;
-}
-
-.header-col-left::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.header-col-right {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 24px;
-  box-sizing: border-box;
-}
-
-.header-detail-title {
-  flex-shrink: 0;
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 700;
-}
-
-.header-toolbar {
-  display: flex;
-  align-items: center;
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
-.echelon-body {
-  padding-bottom: 0;
+.stats-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #d93025;
+  background: rgba(239, 68, 68, 0.08);
+  font-size: 13px;
 }
 
+.kpi-card { padding: 12px 14px; }
+.kpi-label { font-size: 12px; color: var(--dash-text-label, #64748b); }
+.kpi-value { margin-top: 6px; font-size: 24px; font-weight: 800; }
+
+.search-box input {
+  width: 240px;
+  height: 32px;
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--dash-box-bg, #f8fafc);
+  color: inherit;
+}
+
+.legend span { font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.lianban { background: #f56c6c; }
+.dot.new { background: var(--dash-link, #3b71ff); }
+.dot.yesterday { background: #e6a23c; }
+
+.list-panel { overflow: hidden; }
 .echelon-row {
   display: flex;
-  border-bottom: 1px solid var(--dash-grid-border);
-  padding: 0;
+  border-bottom: 1px solid var(--dash-grid-border, #e5e9f2);
 }
-
-.echelon-row:last-child {
-  border-bottom: none;
-}
-
 .sector-info {
-  display: flex;
-  width: 260px;
+  width: 240px;
   flex-shrink: 0;
-  padding: 20px 20px 20px 20px;
+  display: flex;
+  gap: 10px;
+  padding: 16px;
   align-items: center;
-  position: relative;
-  box-sizing: border-box;
 }
-
-.sector-info::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
 .sector-rank {
-  width: 38px;
-  height: 38px;
-  background-color: var(--dash-link);
-  color: #fff;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
+  background: var(--dash-link, #3b71ff);
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--dash-content);
   font-weight: 700;
-  margin-right: 14px;
-  flex-shrink: 0;
 }
-
-.sector-name {
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 700;
-  color: var(--text-color-primary);
-  margin-bottom: 6px;
-  line-height: 1.4;
-}
-
-.sector-counts {
-  font-size: var(--dash-content);
-  color: var(--dash-text-label);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.count-today {
-  margin-right: 10px;
-}
+.sector-name { font-weight: 700; }
+.sector-counts { margin-top: 4px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.heat { margin-left: 6px; }
+.heat.up { color: var(--color-rise, #d93025); }
+.heat.down { color: var(--color-fall, #0f9960); }
 
 .stocks-scroll-wrapper {
   flex: 1;
   display: flex;
   overflow-x: auto;
-  gap: 0;
-  padding-right: 20px;
 }
-
-.stocks-scroll-wrapper::-webkit-scrollbar {
-  height: 6px;
-}
-.stocks-scroll-wrapper::-webkit-scrollbar-thumb {
-  background-color: var(--dash-grid-border);
-  border-radius: 3px;
-}
-.stocks-scroll-wrapper::-webkit-scrollbar-track {
-  background-color: var(--dash-box-bg);
-}
-
 .stock-col {
+  width: 240px;
+  flex-shrink: 0;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  flex-shrink: 0;
-  width: 320px;
-  padding: 20px 24px;
-  border-right: 1px solid var(--dash-grid-border);
-  justify-content: center;
-  box-sizing: border-box;
+  gap: 8px;
+  border-left: 1px solid var(--dash-grid-border, #e5e9f2);
 }
-
-.stock-card-empty {
-  min-height: 96px;
-  width: 100%;
-  box-sizing: border-box;
-  pointer-events: none;
-}
-
 .stock-card {
   width: 100%;
-  box-sizing: border-box;
-  padding: 14px 16px;
+  text-align: left;
+  border: 0;
+  border-left: 4px solid transparent;
   border-radius: 8px;
-  border-left: 4px solid;
-  flex-shrink: 0;
-  min-height: 96px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  background-color: var(--dash-box-bg);
-  transition: all 0.2s ease-in-out;
+  padding: 10px 12px;
+  background: var(--dash-box-bg, #f8fafc);
+  color: inherit;
+  cursor: pointer;
 }
-
-.stock-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
-}
-
-.stock-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-.stock-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-}
-
-.stock-name {
-  flex: 1;
-  min-width: 0;
-  font-size: calc(var(--dash-content) + 2px);
-  font-weight: 700;
-  color: var(--text-color-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.stock-info-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: var(--dash-content);
-  color: var(--dash-text-label);
-  font-weight: 600;
-  line-height: 1.45;
-  width: 100%;
-}
-
-.stock-code,
-.stock-time {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.stock-divider {
-  color: var(--dash-grid-border);
-}
-
-.stock-time {
-  color: var(--dash-text-label);
-  font-variant-numeric: tabular-nums;
-}
-
+.stock-card-top { display: flex; justify-content: space-between; gap: 8px; }
 .stock-badge {
-  flex-shrink: 0;
-  font-size: var(--dash-content-sm);
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 12px;
-  background-color: #feecef;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(245, 108, 108, 0.12);
   color: #f56c6c;
-  white-space: nowrap;
-  border: 1px solid rgba(245, 108, 108, 0.15);
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-
-.footer-pagination {
+.stock-meta { margin-top: 6px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.stock-card-empty {
+  min-height: 58px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 18px 24px;
-  border-top: 1px solid var(--dash-grid-border);
-  background-color: transparent;
-  border-radius: 0;
-  flex-wrap: wrap;
-  gap: 12px;
+  color: var(--dash-text-label, #64748b);
+  font-size: 12px;
+}
+.is-lianban { border-left-color: #f56c6c; background: rgba(245, 108, 108, 0.1); }
+.is-new { border-left-color: var(--dash-link, #3b71ff); background: rgba(59, 113, 255, 0.1); }
+.is-yesterday { border-left-color: #e6a23c; background: rgba(230, 162, 60, 0.1); }
+
+.state-box {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--dash-text-label, #64748b);
+}
+.retry-btn {
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--dash-link, #3b71ff);
+  color: #fff;
+  border: 0;
 }
 
-.sort-rule {
-  font-size: var(--dash-content);
-  color: var(--dash-link);
-  font-weight: 600;
-}
+.num { font-variant-numeric: tabular-nums; }
+.rise { color: var(--color-rise, #d93025); }
 
-:deep(.el-pagination) {
-  font-size: var(--dash-content);
-}
-
-:deep(.el-pagination .el-select .el-input__inner) {
-  font-size: var(--dash-content);
-}
-
-:deep(.el-pagination.is-background .el-pager li.is-active) {
-  background: var(--dash-link);
-}
-
-.is-lianban {
-  border-left-color: #F56C6C;
-  background-color: rgba(245, 108, 108, 0.12);
-}
-
-.is-new {
-  border-left-color: var(--dash-link);
-  background-color: rgba(59, 113, 255, 0.12);
-}
-
-.is-yesterday {
-  border-left-color: #E6A23C;
-  background-color: rgba(230, 162, 60, 0.12);
-}
-
-@media (max-width: 768px) {
-  .stats-row {
-    flex-direction: column;
-  }
-
-  .stat-card::after {
-    display: none;
-  }
-
-  .header-col-right {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .header-toolbar {
-    margin-left: 0;
-    width: 100%;
-    flex-wrap: wrap;
-  }
+@media (max-width: 900px) {
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .echelon-row { flex-direction: column; }
+  .sector-info { width: auto; }
 }
 </style>

@@ -12,6 +12,54 @@ function formatAmount(val) {
   return num.toFixed(2)
 }
 
+function formatLimitTime(timeStr) {
+  if (!timeStr || timeStr === '--') return '--'
+  const s = String(timeStr).trim()
+  if (/^\d{6}$/.test(s)) return `${s.slice(0, 2)}:${s.slice(2, 4)}:${s.slice(4, 6)}`
+  return s
+}
+
+function formatPrice(val) {
+  const num = Number(val)
+  return Number.isFinite(num) && num > 0 ? num.toFixed(2) : '--'
+}
+
+function formatBoard(stock = {}) {
+  if (stock.record && stock.record !== '--') return stock.record
+  const count = Number(stock.boardCount)
+  return Number.isFinite(count) && count > 0 ? `${count}板` : '--'
+}
+
+function toYi(val) {
+  const num = Number(val)
+  if (!Number.isFinite(num) || num === 0) return 0
+  if (Math.abs(num) >= 1e6) return num / 1e8
+  return num
+}
+
+function formatThemeFlow(val) {
+  const yi = toYi(val)
+  if (!yi) return '--'
+  return `${yi > 0 ? '+' : ''}${yi.toFixed(2)}亿`
+}
+
+function mapStock(stock = {}, index = 0) {
+  const boardCount = Number(stock.boardCount ?? stock.board_count ?? 0) || 0
+  return {
+    date: stock.date || '',
+    code: stock.code || '',
+    name: stock.name || '',
+    changePct: stock.changePct ?? 0,
+    turnover: stock.turnover || '--',
+    amountText: formatAmount(stock.amount),
+    latestPrice: formatPrice(stock.latestPrice ?? stock.latest_price),
+    firstTime: formatLimitTime(stock.firstTime || stock.first_limit_time || '--'),
+    boardCount,
+    boardText: formatBoard({ ...stock, boardCount }),
+    rank: index + 1,
+  }
+}
+
 /**
  * 获取预期热点事件列表（从当日新闻中提取含未来日期的事件）
  * @param {Object} params
@@ -24,6 +72,7 @@ export function getExpectedHotSpots(params = {}, signal) {
     method: 'get',
     params: {
       trade_date: params.date || undefined,
+      days_ahead: params.daysAhead || undefined,
     },
     signal,
     timeout: 60000,
@@ -54,7 +103,7 @@ export async function getDailyNewsHotStocks(params = {}) {
   })
 
   if (!res || !res.success) {
-    return { success: false, data: { list: [], total: 0 } }
+    return { success: false, data: { list: [], total: 0, groups: [] } }
   }
 
   // 展开分组：groups[] -> 扁平列表，每行注入板块名和组内排名
@@ -64,26 +113,44 @@ export async function getDailyNewsHotStocks(params = {}) {
   groups.forEach((group) => {
     const stocks = group.stocks || []
     stocks.forEach((stock, index) => {
+      const mapped = mapStock(stock, index)
       flatList.push({
-        date:        stock.date || '',
+        date:        mapped.date,
         sectorName:  group.name || '',
-        stockCode:   stock.code || '',
-        stockName:   stock.name || '',
-        increasePct: stock.changePct ?? 0,
-        turnover:    stock.turnover || '--',
-        volume:      formatAmount(stock.amount),
-        rank:        index + 1,
+        stockCode:   mapped.code,
+        stockName:   mapped.name,
+        increasePct: mapped.changePct,
+        turnover:    mapped.turnover,
+        volume:      mapped.amountText,
+        latestPrice: mapped.latestPrice,
+        firstTime:   mapped.firstTime,
+        boardCount:  mapped.boardCount,
+        boardText:   mapped.boardText,
+        rank:        mapped.rank,
       })
     })
   })
 
-  // 前端分页
+  // 前端分页（兼容旧调用）；页面优先使用 groups 做题材分组展示
   const total = flatList.length
   const start = (page - 1) * pageSize
   const list  = flatList.slice(start, start + pageSize)
 
   return {
     success: true,
-    data: { list, total },
+    data: {
+      list,
+      total,
+      groups: groups.map((group) => {
+        const flowYi = toYi(group.netMoneyFlow)
+        return {
+          name: group.name || '',
+          netMoneyFlow: flowYi,
+          flowText: formatThemeFlow(group.netMoneyFlow),
+          turnover: group.turnover,
+          stocks: (group.stocks || []).map((stock, index) => mapStock(stock, index)),
+        }
+      }),
+    },
   }
 }
