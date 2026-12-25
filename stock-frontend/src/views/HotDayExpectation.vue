@@ -17,12 +17,13 @@
           size="small"
           @change="handleRefresh"
         />
-        <div class="segmented">
+        <div class="segmented" role="group" aria-label="未来事件时间窗">
           <button
             v-for="opt in daysOptions"
             :key="opt.value"
             type="button"
             :class="{ active: daysAhead === opt.value }"
+            :title="`查看查询日起${opt.label}内的预期事件`"
             @click="changeDays(opt.value)"
           >{{ opt.label }}</button>
         </div>
@@ -101,7 +102,10 @@
         <article v-for="group in filteredGroups" :key="group.name" class="group-card">
           <div class="group-head">
             <strong>{{ group.name }}</strong>
-            <span>{{ group.stocks.length }} 只</span>
+            <span class="group-meta">
+              <span class="group-flow num" :class="flowClass(group.netMoneyFlow)">题材资金 {{ group.flowText || '--' }}</span>
+              <span>{{ group.stocks.length }} 只</span>
+            </span>
           </div>
           <div class="stock-grid">
             <button
@@ -117,7 +121,12 @@
               </div>
               <div class="stock-chip-meta num">
                 <span>{{ stock.code }}</span>
+                <span>¥{{ stock.latestPrice }}</span>
                 <span :class="pctClass(stock.changePct)">{{ formatIncrease(stock.changePct) }}</span>
+              </div>
+              <div class="stock-chip-extra num">
+                <span :class="{ rise: stock.boardCount >= 2 }">{{ stock.boardText || '--' }}</span>
+                <span>首封 {{ stock.firstTime || '--' }}</span>
                 <span>换手 {{ stock.turnover }}</span>
                 <span>{{ stock.amountText }}</span>
               </div>
@@ -144,9 +153,9 @@ const props = defineProps({
 })
 
 const daysOptions = [
-  { value: 7, label: '近7日' },
-  { value: 30, label: '近30日' },
-  { value: 60, label: '近60日' },
+  { value: 7, label: '未来7天' },
+  { value: 30, label: '未来30天' },
+  { value: 60, label: '未来60天' },
 ]
 
 const query = ref({ date: getLatestDate() })
@@ -264,6 +273,13 @@ const pctClass = (val) => {
   return ''
 }
 
+const flowClass = (val) => {
+  const num = Number(val)
+  if (num > 0) return 'rise'
+  if (num < 0) return 'fall'
+  return ''
+}
+
 const formatIncrease = (val) => {
   if (val == null) return '--'
   const num = Number(val)
@@ -349,15 +365,18 @@ onMounted(() => {
 }
 .event-full { margin: 8px 0 0; line-height: 1.6; color: var(--dash-text-label, #64748b); }
 .group-card { padding: 12px; border-radius: 10px; background: var(--dash-box-bg, #f8fafc); }
-.group-head { display: flex; justify-content: space-between; margin-bottom: 10px; }
-.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.group-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.group-meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.group-flow { font-weight: 700; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
 .stock-chip {
   text-align: left; border: 1px solid var(--dash-grid-border, #e5e9f2);
   border-radius: 8px; padding: 10px; background: var(--card-bg-color); color: inherit;
 }
 .stock-chip-top { display: flex; justify-content: space-between; gap: 8px; }
 .hot { font-size: 11px; color: #e6a23c; }
-.stock-chip-meta { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.stock-chip-meta, .stock-chip-extra { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--dash-text-label, #64748b); }
+.stock-chip-extra { margin-top: 4px; }
 .state-box { padding: 36px 16px; text-align: center; color: var(--dash-text-label, #64748b); }
 .retry-btn { margin-left: 8px; border: 0; border-radius: 6px; padding: 4px 10px; background: var(--dash-link, #3b71ff); color: #fff; }
 .num { font-variant-numeric: tabular-nums; }
@@ -369,7 +388,7 @@ onMounted(() => {
 .hot-day-expectation-page.is-preview .group-list { padding-left: 10px; padding-right: 10px; }
 .hot-day-expectation-page.is-preview .event-card,
 .hot-day-expectation-page.is-preview .group-card { padding: 8px; }
-.hot-day-expectation-page.is-preview .stock-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.hot-day-expectation-page.is-preview .stock-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 @media (max-width: 900px) {
   .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .event-card { grid-template-columns: 1fr; }

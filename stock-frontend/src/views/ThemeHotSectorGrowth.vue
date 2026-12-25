@@ -128,12 +128,12 @@
                 <span v-else>--</span>
               </td>
               <td class="cell-price num">¥{{ Number(row.limitPrice || 0).toFixed(2) }}</td>
-              <td class="cell-change rise num">{{ Number(row.changePct || 0).toFixed(2) }}</td>
+              <td class="cell-change rise num">{{ formatPct(row.changePct) }}</td>
               <td class="cell-days">{{ row.daysBoards }}</td>
               <td class="cell-consecutive">{{ row.consecutiveBoards }}</td>
               <td class="cell-marketcap num">{{ Number(row.circulatingMarketCap || 0).toFixed(2) }}</td>
               <td class="cell-firstseal num">{{ row.firstSealTime }}</td>
-              <td class="cell-turnover num">{{ Number(row.turnoverRate || 0).toFixed(2) }}</td>
+              <td class="cell-turnover num">{{ formatPct(row.turnoverRate) }}</td>
             </tr>
           </tbody>
         </table>
@@ -211,6 +211,12 @@ const parseConsecutive = (val) => {
   return m ? Number(m[1]) : 0
 }
 
+const formatPct = (val) => {
+  if (val == null || val === '' || val === '--') return '--'
+  const num = Number(String(val).replace('%', ''))
+  return Number.isFinite(num) ? `${num.toFixed(2)}%` : '--'
+}
+
 const parseSealTime = (val) => {
   if (!val || val === '--') return 0
   const parts = String(val).split(':').map(Number)
@@ -259,7 +265,7 @@ const filteredAll = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   return allData.value.filter((row) => {
     if (boardFilter.value === 'lianban' && parseConsecutive(row.consecutiveBoards) < 2) return false
-    if (boardFilter.value === 'first' && parseConsecutive(row.consecutiveBoards) > 1) return false
+    if (boardFilter.value === 'first' && parseConsecutive(row.consecutiveBoards) !== 1) return false
     if (selectedSector.value && !getSectorTags(row).includes(selectedSector.value)) return false
     if (!q) return true
     const hay = [row.stockName, row.stockCode, row.explanation, row.sector, ...getSectorTags(row)]

@@ -24,19 +24,19 @@
     <section class="kpi-row">
       <div class="kpi-card">
         <div class="kpi-label">今日涨停总数</div>
-        <div class="kpi-value rise num">{{ statsError ? '--' : statsData.limitUpCount }}</div>
+        <div class="kpi-value rise num">{{ kpiStatsText('limitUpCount') }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">上涨概念</div>
-        <div class="kpi-value num">{{ statsError ? '--' : statsData.upSectorCount }}</div>
+        <div class="kpi-value num">{{ kpiStatsText('upSectorCount') }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">活跃题材</div>
-        <div class="kpi-value num">{{ statsError ? '--' : statsData.activeThemeCount }}</div>
+        <div class="kpi-value num">{{ kpiStatsText('activeThemeCount') }}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">当前列表题材</div>
-        <div class="kpi-value num">{{ totalCount }}</div>
+        <div class="kpi-value num">{{ listKpiText }}</div>
       </div>
     </section>
     <div v-if="statsError" class="stats-error">{{ statsError }}，列表仍可继续查看</div>
@@ -51,7 +51,7 @@
         <span><i class="dot new"></i>今日晋级</span>
         <span><i class="dot yesterday"></i>昨日对照</span>
       </div>
-      <span class="hint">当前页筛选，不改变后端分页口径</span>
+      <span class="hint">{{ searchHint }}</span>
     </section>
 
     <section class="list-panel" v-loading="listLoading">
@@ -60,11 +60,11 @@
         <button type="button" class="retry-btn" @click="refreshData">重试</button>
       </div>
       <div v-else-if="!filteredList.length && !listLoading" class="state-box">
-        {{ keyword ? '当前页没有匹配的题材或股票' : '当日暂无题材梯队数据' }}
+        {{ emptyListText }}
       </div>
-      <article v-for="(sector, index) in filteredList" :key="`${sector.name}-${index}`" class="echelon-row">
+      <article v-for="sector in filteredList" :key="`${sector.name}-${sectorRank(sector)}`" class="echelon-row">
         <div class="sector-info">
-          <div class="sector-rank">{{ (currentPage - 1) * pageSize + index + 1 }}</div>
+          <div class="sector-rank">{{ sectorRank(sector) }}</div>
           <div>
             <div class="sector-name">{{ sector.name }}</div>
             <div class="sector-counts">
@@ -134,6 +134,8 @@ const openStockDiagnosis = inject('openStockDiagnosis', null)
 const currentDate = ref(getLatestDate())
 const statsLoading = ref(false)
 const listLoading = ref(false)
+const statsReady = ref(false)
+const listReady = ref(false)
 const statsError = ref('')
 const listError = ref('')
 const keyword = ref('')
@@ -187,20 +189,54 @@ const filteredList = computed(() => {
   })
 })
 
+const kpiStatsText = (key) => {
+  if (statsError.value || !statsReady.value) return '--'
+  return statsData.value[key]
+}
+
+const listKpiText = computed(() => {
+  if (listError.value || !listReady.value) return '--'
+  return totalCount.value
+})
+
+const searchHint = computed(() => {
+  const q = keyword.value.trim()
+  if (!q) return '搜索只过滤当前页，排名保持本页原始位次'
+  return `本页 ${listData.value.length} 个题材，搜索命中 ${filteredList.value.length} 个`
+})
+
+const emptyListText = computed(() => {
+  const q = keyword.value.trim()
+  if (q && listData.value.length) return `当前页没有匹配「${q}」的题材或股票，可清空搜索或翻页再试`
+  return '当日暂无题材梯队数据'
+})
+
+const sectorRank = (sector) => {
+  const index = listData.value.indexOf(sector)
+  return (currentPage.value - 1) * pageSize.value + (index >= 0 ? index : 0) + 1
+}
+
 const fetchStats = async (forceRefresh = false, silent = false) => {
-  if (!silent) statsLoading.value = true
+  if (!silent) {
+    statsLoading.value = true
+    statsReady.value = false
+  }
   statsError.value = ''
   try {
     const res = await getThemeEchelonStats(currentDate.value, forceRefresh)
     if (res && res.success && res.data && !Array.isArray(res.data)) {
       statsData.value = res.data
+      statsReady.value = true
     } else if (res && res.success) {
       statsData.value = { limitUpCount: 0, upSectorCount: 0, activeThemeCount: 0 }
+      statsReady.value = true
     } else {
       statsError.value = res?.message || '统计获取失败'
+      statsReady.value = false
     }
   } catch (error) {
     statsError.value = '统计获取失败'
+    statsReady.value = false
     console.error('获取题材梯队统计失败:', error)
   } finally {
     if (!silent) statsLoading.value = false
@@ -208,7 +244,10 @@ const fetchStats = async (forceRefresh = false, silent = false) => {
 }
 
 const fetchList = async (forceRefresh = false, silent = false) => {
-  if (!silent) listLoading.value = true
+  if (!silent) {
+    listLoading.value = true
+    listReady.value = false
+  }
   listError.value = ''
   try {
     const res = await getThemeEchelonList({
@@ -220,14 +259,17 @@ const fetchList = async (forceRefresh = false, silent = false) => {
     if (res && res.success) {
       listData.value = res.data.list || []
       totalCount.value = res.data.total || 0
+      listReady.value = true
     } else {
       listData.value = []
       totalCount.value = 0
       listError.value = res?.message || '列表获取失败'
+      listReady.value = false
     }
   } catch (error) {
     listData.value = []
     listError.value = '列表获取失败'
+    listReady.value = false
     console.error('获取题材梯队列表失败:', error)
   } finally {
     if (!silent) listLoading.value = false

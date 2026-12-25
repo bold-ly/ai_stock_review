@@ -6,7 +6,11 @@
         <p class="page-sub">全市场均价与核心指数阶段对照 · 日K来自既有指数接口</p>
       </div>
       <div class="header-right">
-        <span class="date-flag num">数据截至 {{ latestDate || '--' }}</span>
+        <span v-if="!dateMismatch" class="date-flag num">数据截至 {{ alignedDate || '--' }}</span>
+        <div v-else class="date-flag date-split num">
+          <span>各指数日期</span>
+          <span v-for="item in indexDateFlags" :key="item.key">{{ item.name }} {{ item.date || '--' }}</span>
+        </div>
         <div class="segmented" role="group" aria-label="K线周期">
           <button
             v-for="opt in monthOptions"
@@ -27,6 +31,10 @@
         >↻</button>
       </div>
     </header>
+
+    <div v-if="dateMismatch" class="date-mismatch">
+      各指数最新交易日不一致，对照时请以各卡片和图表上的日期为准。
+    </div>
 
     <section class="kpi-row">
       <button
@@ -78,7 +86,10 @@
       >
         <div class="grid-card-head">
           <h3 class="grid-card-title">{{ item.name }}</h3>
-          <span class="grid-card-chg num" :class="snapshotTone(item.key)">{{ snapshotText(item.key) }}</span>
+          <span class="grid-card-chg num" :class="snapshotTone(item.key)">
+            {{ snapshotText(item.key) }}
+            <small>{{ snapshotDate(item.key) }}</small>
+          </span>
         </div>
         <component
           :is="item.comp"
@@ -174,7 +185,16 @@ const snapshotOf = (rows) => {
 }
 
 const latestAvg = computed(() => snapshotOf(data_a_avg.value))
-const latestDate = computed(() => latestAvg.value?.date || snapshotOf(data_sh000001.value)?.date || '')
+
+const indexDateFlags = computed(() => INDEX_META.map((meta) => ({
+  key: meta.key,
+  name: meta.name,
+  date: snapshotOf(seriesMap[meta.key].value)?.date || '',
+})))
+
+const knownDates = computed(() => [...new Set(indexDateFlags.value.map((item) => item.date).filter(Boolean))])
+const alignedDate = computed(() => (knownDates.value.length === 1 ? knownDates.value[0] : ''))
+const dateMismatch = computed(() => knownDates.value.length > 1)
 
 const toneOf = (chg) => (chg > 0 ? 'rise' : chg < 0 ? 'fall' : '')
 
@@ -207,6 +227,8 @@ const snapshotText = (key) => {
   if (!snap) return errors.value[key] ? '失败' : '--'
   return `${snap.close}  ${snap.chgPct > 0 ? '+' : ''}${snap.chgPct.toFixed(2)}%`
 }
+
+const snapshotDate = (key) => snapshotOf(seriesMap[key].value)?.date || '--'
 
 const snapshotTone = (key) => {
   const snap = snapshotOf(seriesMap[key].value)
@@ -345,6 +367,23 @@ onActivated(() => {
   font-size: 12px;
 }
 
+.date-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 520px;
+  justify-content: flex-end;
+}
+
+.date-mismatch {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(230, 162, 60, 0.4);
+  background: rgba(230, 162, 60, 0.1);
+  color: #b88230;
+  font-size: 13px;
+}
+
 .segmented {
   display: inline-flex;
   padding: 3px;
@@ -449,6 +488,15 @@ onActivated(() => {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
+}
+
+.grid-card-chg small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--dash-text-label, #64748b);
+  text-align: right;
 }
 
 .header-stats {
