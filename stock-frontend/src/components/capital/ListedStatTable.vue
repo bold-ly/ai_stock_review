@@ -38,8 +38,8 @@
             <th>名称</th>
             <th>板块</th>
             <th class="num">上榜次数</th>
-            <th class="num">机构 买/卖</th>
-            <th class="num">游资 买/卖</th>
+            <th class="num">机构 买/卖<small>（次）</small></th>
+            <th class="num">游资 买/卖<small>（次）</small></th>
             <th class="num">龙虎榜净买额<small>（万元）</small></th>
             <th class="num">机构净买入<small>（万元）</small></th>
             <th class="num">游资净买入<small>（万元）</small></th>
@@ -47,7 +47,14 @@
         </thead>
         <tbody>
           <tr v-for="row in filtered.rows" :key="row.id ?? row.stockCode">
-            <td class="num ls-code">{{ row.stockCode }}</td>
+            <td class="num">
+              <button
+                type="button"
+                class="ls-code ls-code-btn"
+                :title="`查看 ${row.stockName} 个股诊断`"
+                @click="openRowDiagnosis(row)"
+              >{{ row.stockCode }}</button>
+            </td>
             <td>
               <button
                 type="button"
@@ -76,17 +83,33 @@
     </div>
 
     <div class="ls-pager">
-      <span>共 {{ filtered.total }} 条 · 金额单位：万元 · 第 {{ filtered.page }} / {{ filtered.pages }} 页</span>
-      <div class="ls-pager-btns">
-        <button type="button" :disabled="filtered.page <= 1" @click="goPage(filtered.page - 1)">‹</button>
-        <button
-          v-for="p in pagerPages"
-          :key="p"
-          type="button"
-          :class="{ active: p === filtered.page }"
-          @click="goPage(p)"
-        >{{ p }}</button>
-        <button type="button" :disabled="filtered.page >= filtered.pages" @click="goPage(filtered.page + 1)">›</button>
+      <span>共 {{ filtered.total }} 条 · 金额单位：万元</span>
+      <div class="ls-pager-right">
+        <div class="ls-pager-btns">
+          <button type="button" :disabled="filtered.page <= 1" @click="goPage(filtered.page - 1)">‹</button>
+          <button
+            v-for="p in pagerPages"
+            :key="p"
+            type="button"
+            :class="{ active: p === filtered.page }"
+            @click="goPage(p)"
+          >{{ p }}</button>
+          <button type="button" :disabled="filtered.page >= filtered.pages" @click="goPage(filtered.page + 1)">›</button>
+        </div>
+        <label class="ls-jump">
+          跳至
+          <input
+            class="ls-jump-input num"
+            type="number"
+            min="1"
+            :max="filtered.pages"
+            :value="filtered.page"
+            aria-label="跳转页码"
+            @change="onJumpChange"
+            @keyup.enter="$event.target.blur()"
+          />
+          / {{ filtered.pages }} 页
+        </label>
       </div>
     </div>
   </div>
@@ -105,11 +128,9 @@ const props = defineProps({
   data: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   periodText: { type: String, default: '近5日' },
-  currentDate: { type: String, default: '' },
-  periodMode: { type: String, default: '5' },
   selectedSector: { type: String, default: '' },
 })
-const emit = defineEmits(['update:selectedSector', 'refresh'])
+const emit = defineEmits(['update:selectedSector'])
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const keyword = ref('')
@@ -137,6 +158,13 @@ watch(() => filtered.value.page, val => { page.value = val })
 
 function goPage(val) {
   page.value = Math.min(Math.max(1, val), filtered.value.pages)
+}
+function onJumpChange(event) {
+  const val = Number(event.target.value)
+  if (Number.isFinite(val) && val >= 1) {
+    goPage(Math.floor(val))
+  }
+  event.target.value = filtered.value.page
 }
 function onSectorChange(event) {
   emit('update:selectedSector', event.target.value)
@@ -177,6 +205,11 @@ function openRowDiagnosis(row) {
 .ls-table tbody tr:hover { background: var(--nc-hover); }
 .ls-table .num { text-align: right; }
 .ls-code { color: var(--nc-muted); font-variant-numeric: tabular-nums; }
+.ls-code-btn {
+  border: none; padding: 0; background: transparent; color: var(--nc-muted);
+  font-family: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.ls-code-btn:hover { color: var(--nc-link); text-decoration: underline; }
 .ls-stock-name {
   border: none; padding: 0; background: transparent; color: var(--nc-link);
   font-size: 12px; font-weight: 600; cursor: pointer;
@@ -192,6 +225,16 @@ function openRowDiagnosis(row) {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   padding: 8px 14px; border-top: 1px solid var(--nc-border-soft); font-size: 11px; color: var(--nc-muted);
 }
+.ls-pager-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ls-jump { display: inline-flex; align-items: center; gap: 4px; }
+.ls-jump-input {
+  width: 44px; height: 26px; padding: 0 4px; border: 1px solid var(--nc-border); border-radius: 4px;
+  background: var(--nc-panel-2); color: var(--nc-text); font-size: 11px; text-align: center;
+  font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield;
+}
+.ls-jump-input::-webkit-outer-spin-button,
+.ls-jump-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ls-jump-input:focus { outline: none; border-color: var(--nc-link); }
 .ls-pager-btns { display: flex; align-items: center; gap: 6px; }
 .ls-pager-btns button {
   height: 26px; min-width: 26px; padding: 0 7px; border: 1px solid var(--nc-border); border-radius: 4px;

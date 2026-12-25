@@ -78,28 +78,28 @@ const props = defineProps({
 const emit = defineEmits(['select-sector'])
 
 const chart = computed(() => normalizeChartData(props.data))
-const groups = computed(() => [
-  {
-    key: 'inst',
-    title: '机构净买入 · 板块分布',
-    items: topBarItems(chart.value.instData, 8),
-    netTotal: calcNetTotal(chart.value.instData),
-    totalCount: chart.value.instData.length,
-    maxAbs: Math.max(...topBarItems(chart.value.instData, 8).map(item => Math.abs(item.value)), 0.01),
-  },
-  {
-    key: 'hot',
-    title: '游资净买入 · 板块分布',
-    items: topBarItems(chart.value.hotData, 8),
-    netTotal: calcNetTotal(chart.value.hotData),
-    totalCount: chart.value.hotData.length,
-    maxAbs: Math.max(...topBarItems(chart.value.hotData, 8).map(item => Math.abs(item.value)), 0.01),
-  },
-])
+const groups = computed(() => {
+  const build = (key, title, source) => {
+    const items = topBarItems(source, 8)
+    return {
+      key,
+      title,
+      items,
+      netTotal: calcNetTotal(source),
+      totalCount: source.length,
+      maxAbs: Math.max(...items.map(item => Math.abs(item.value)), 0.01),
+    }
+  }
+  return [
+    build('inst', '机构净买入 · 板块分布', chart.value.instData),
+    build('hot', '游资净买入 · 板块分布', chart.value.hotData),
+  ]
+})
 
 function barStyle(value, maxAbs) {
+  if (!value) return { display: 'none' }
   const width = Math.max(2, Math.round(Math.abs(value) / maxAbs * 50))
-  return { left: `${value >= 0 ? 50 : 50 - width}%`, width: `${width}%` }
+  return { left: `${value > 0 ? 50 : 50 - width}%`, width: `${width}%` }
 }
 </script>
 

@@ -6,7 +6,6 @@
         <div class="ls-subtitle">龙虎榜机构与游资资金统计 · 板块净买入分布与个股上榜频次</div>
       </div>
       <div class="ls-header-right">
-        <span class="ls-date-flag num">基准日 {{ currentDate || '--' }}</span>
         <el-date-picker
           v-model="currentDate"
           type="date"
@@ -16,7 +15,7 @@
           size="small"
           :clearable="false"
           class="ls-date-picker"
-          @change="fetchData"
+          @change="onDateChange"
         />
         <div class="ls-segmented">
           <button
@@ -32,9 +31,9 @@
           class="ls-icon-btn"
           :class="{ loading: loadingData }"
           :disabled="loadingData"
-          title="刷新全部数据"
-          aria-label="刷新全部数据"
-          @click="fetchData"
+          title="刷新并重新统计"
+          aria-label="刷新并重新统计"
+          @click="fetchData(true)"
         >↻</button>
       </div>
     </header>
@@ -60,7 +59,7 @@
 
     <div class="ls-status-bar">
       <span class="ls-status-dot" :class="{ error: hasError }"></span>
-      <span>{{ statusMessage }}</span>
+      <span>{{ hasError ? `同步异常：${statusMessage}` : statusMessage }}</span>
       <span class="ls-sep">|</span>
       <span>A 股语义：红净买入 / 绿净卖出</span>
       <span class="ls-sep">|</span>
@@ -79,16 +78,13 @@
         :data="listData"
         :loading="loadingData"
         :period-text="periodDisplay"
-        :current-date="currentDate"
-        :period-mode="periodMode"
         :selected-sector="selectedSector"
         @update:selected-sector="setSector"
-        @refresh="fetchData"
       />
     </main>
 
     <div class="ls-foot-note">
-      口径说明：图表金额为亿元，按板块汇总机构 / 游资净买入，正负双向展示；「活跃规模」为板块金额绝对值合计（非净买入合计），与环形图原口径一致但不再将负值当作饼图扇区。明细金额为万元，按个股统计上榜次数与买卖次数；点击个股代码或名称可查看个股诊断。点击板块条可联动筛选明细表，再次点击取消。
+      口径说明：图表金额为亿元，按板块汇总机构 / 游资净买入，正负双向展示；「活跃规模」为板块金额绝对值合计（非净买入合计），与面板「板块净额」口径不同。明细金额为万元，按个股统计上榜次数与买卖次数；点击个股代码或名称可查看个股诊断。点击板块条可联动筛选明细表，再次点击取消。
     </div>
   </div>
 </template>
@@ -128,25 +124,30 @@ const statusMessage = computed(() => {
   return '数据已同步 · 龙虎榜公开统计'
 })
 
-const fetchData = async () => {
+const fetchData = async (force = false) => {
   loadingData.value = true
   errorMessage.value = ''
   try {
     const params = { date: currentDate.value, days: Number(periodMode.value) }
+    if (force) params.force_refresh = true
     const [chartRes, listRes] = await Promise.all([
       request.get('/api/v1/capital/listed-stat-charts', { params, _silent: true }).catch(() => null),
       request.get('/api/v1/capital/listed-stat-list', { params, _silent: true }).catch(() => null),
     ])
+    const errors = []
     if (chartRes && chartRes.success) {
       chartData.value = chartRes.data
     } else {
-      errorMessage.value = '板块分布加载失败'
+      chartData.value = { instTotal: 0, hotTotal: 0, instData: [], hotData: [] }
+      errors.push((chartRes && chartRes.message) || '板块分布加载失败')
     }
     if (listRes && listRes.success) {
       listData.value = listRes.data
     } else {
-      errorMessage.value = [errorMessage.value, '上榜明细加载失败'].filter(Boolean).join('；')
+      listData.value = []
+      errors.push((listRes && listRes.message) || '上榜明细加载失败')
     }
+    errorMessage.value = [...new Set(errors)].join('；')
   } catch (error) {
     errorMessage.value = '上榜统计数据加载失败'
   } finally {
@@ -154,6 +155,10 @@ const fetchData = async () => {
   }
 }
 
+function onDateChange() {
+  selectedSector.value = ''
+  fetchData()
+}
 function setPeriod(val) {
   if (periodMode.value === val) return
   periodMode.value = val
@@ -185,10 +190,6 @@ onMounted(() => {
 .ls-title-group h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--nc-text); }
 .ls-subtitle { font-size: 12px; color: var(--nc-muted); margin-top: 2px; }
 .ls-header-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ls-date-flag {
-  font-size: 12px; color: var(--nc-muted); border: 1px solid var(--nc-border);
-  border-radius: 4px; padding: 4px 9px; background: var(--nc-panel);
-}
 .ls-date-picker { width: 148px; }
 .ls-date-picker :deep(.el-input__wrapper) {
   background-color: var(--nc-panel); box-shadow: 0 0 0 1px var(--nc-border) inset;
@@ -215,14 +216,16 @@ onMounted(() => {
 .ls-kpi-val { font-size: 20px; font-weight: 600; margin-top: 2px; color: var(--nc-text); }
 .ls-kpi-val small { font-size: 12px; font-weight: 400; color: var(--nc-muted); margin-left: 4px; }
 .ls-status-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--nc-sub); }
-.ls-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nc-fall); flex: 0 0 auto; }
+.ls-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nc-link); flex: 0 0 auto; }
 .ls-status-dot.error { background: var(--nc-rise); }
 .ls-sep { color: var(--nc-border); }
 
-.ls-main-grid { display: grid; grid-template-columns: .86fr 1.14fr; gap: 12px; align-items: start; }
+.ls-main-grid { display: grid; grid-template-columns: minmax(380px, .76fr) minmax(0, 1.24fr); gap: 12px; align-items: start; }
 .ls-foot-note { font-size: 11px; color: var(--nc-sub); line-height: 1.7; }
-@media (max-width: 1200px) {
+@media (max-width: 1400px) {
   .ls-main-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 1200px) {
   .ls-kpi-row { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 720px) {

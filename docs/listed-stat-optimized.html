@@ -102,7 +102,10 @@ button { cursor: pointer; }
 .stock-table tr:last-child td { border-bottom: none; }
 .stock-table tbody tr:hover { background: var(--hover); }
 .stock-table th.num, .stock-table td.num { text-align: right; }
-.stock-code { color: var(--muted); }
+.stock-code { color: var(--muted); cursor: pointer; }
+.stock-code:hover { color: var(--link); text-decoration: underline; }
+.jump-input { width: 44px; height: 26px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel-2); color: var(--text); font-size: 11px; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+.jump-input::-webkit-outer-spin-button, .jump-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .stock-name { font-weight: 600; color: var(--link); cursor: pointer; }
 .stock-name:hover { text-decoration: underline; }
 .sector-cell { max-width: 124px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
@@ -113,7 +116,9 @@ button { cursor: pointer; }
 .pager button:hover:not(:disabled) { background: var(--hover); }
 .pager button:disabled { opacity: .4; cursor: default; }
 .pager button.active { border-color: var(--link); background: var(--link-bg); color: var(--link); font-weight: 600; }
-.pager-right { display: flex; align-items: center; gap: 6px; }
+.pager-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pager-btns { display: flex; align-items: center; gap: 6px; }
+.pager-right label { display: inline-flex; align-items: center; gap: 4px; }
 
 .foot-note { margin-top: 12px; font-size: 11px; color: var(--sub); line-height: 1.7; }
 
@@ -203,7 +208,7 @@ button { cursor: pointer; }
   </main>
 
   <div class="foot-note">
-    口径说明：图表金额为亿元，按板块汇总机构 / 游资净买入，正负双向展示；「活跃规模」为板块金额绝对值合计（非净买入合计），与环形图原口径一致但不再将负值当作饼图扇区。明细金额为万元，按个股统计上榜次数与买卖次数；点击个股代码或名称可查看原始字段（Vue 落地复用全局个股诊断抽屉）。点击板块条可联动筛选明细表，再次点击取消。
+    口径说明：图表金额为亿元，按板块汇总机构 / 游资净买入，正负双向展示；「活跃规模」为板块金额绝对值合计（非净买入合计），与面板「板块净额」口径不同。明细金额为万元，按个股统计上榜次数与买卖次数；点击个股代码或名称可查看原始字段（Vue 落地复用全局个股诊断抽屉）。点击板块条可联动筛选明细表，再次点击取消。
   </div>
 </div>
 
@@ -287,11 +292,11 @@ function renderTable() {
   $('tableHint').textContent = `${periodLabel()} · ${list.length} 条`;
   $('tableWrap').innerHTML = `<table class="stock-table"><thead><tr>
     <th>代码</th><th>名称</th><th>板块</th><th class="num">上榜次数</th>
-    <th class="num">机构 买/卖</th><th class="num">游资 买/卖</th>
+    <th class="num">机构 买/卖<small>（次）</small></th><th class="num">游资 买/卖<small>（次）</small></th>
     <th class="num">龙虎榜净买额<small>（万元）</small></th><th class="num">机构净买入<small>（万元）</small></th><th class="num">游资净买入<small>（万元）</small></th>
   </tr></thead><tbody>${rows.map(r => `
     <tr>
-      <td class="num stock-code">${esc(r.stockCode)}</td>
+      <td class="num"><span class="stock-code" data-id="${esc(r.id)}">${esc(r.stockCode)}</span></td>
       <td><span class="stock-name" data-id="${esc(r.id)}">${esc(r.stockName)}</span></td>
       <td><span class="sector-cell" title="${esc(r.sector)}">${esc(r.sector)}</span></td>
       <td class="num num">${esc(r.listCount)}</td>
@@ -301,15 +306,16 @@ function renderTable() {
       <td class="num amount ${cls(r.instNetAmount)}">${fmtWan(r.instNetAmount)}</td>
       <td class="num amount ${cls(r.hotNetAmount)}">${fmtWan(r.hotNetAmount)}</td>
     </tr>`).join('') || '<tr><td colspan="9" class="empty">暂无符合条件的记录</td></tr>'}</tbody></table>`;
-  $('tableWrap').querySelectorAll('.stock-name').forEach(el => el.onclick = () => openModal(Number(el.dataset.id)));
+  $('tableWrap').querySelectorAll('.stock-name, .stock-code').forEach(el => el.onclick = () => openModal(Number(el.dataset.id)));
   const btns = [];
   const add = (label, target, disabled = false, active = false) => btns.push(`<button type="button" data-page="${target}" ${disabled ? 'disabled' : ''} ${active ? 'class="active"' : ''}>${label}</button>`);
   add('‹', page - 1, page <= 1);
   const start = Math.max(1, page - 2), end = Math.min(pages, start + 4);
   for (let p = start; p <= end; p++) add(String(p), p, false, p === page);
   add('›', page + 1, page >= pages);
-  $('pager').innerHTML = `<span>共 ${list.length} 条 · 金额单位：万元 · 第 ${page} / ${pages} 页</span><div class="pager-right">${btns.join('')}</div>`;
+  $('pager').innerHTML = `<span>共 ${list.length} 条 · 金额单位：万元</span><div class="pager-right"><div class="pager-btns">${btns.join('')}</div><label>跳至 <input id="jumpInput" class="jump-input num" type="number" min="1" max="${pages}" value="${page}"> / ${pages} 页</label></div>`;
   $('pager').querySelectorAll('button[data-page]').forEach(b => b.onclick = () => { page = Number(b.dataset.page); renderTable(); });
+  $('jumpInput').onchange = e => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 1) { page = Math.min(Math.floor(v), pages); renderTable(); } };
 }
 function openModal(id) {
   const r = currentPeriod().list.find(x => x.id === id);

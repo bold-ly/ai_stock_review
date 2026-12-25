@@ -35,6 +35,12 @@ async def listed_stat_charts(
             )
 
         data = await get_listed_stat_charts(date, days, force_refresh)
+        if data is None:
+            return BaseResponse(
+                success=False,
+                message="上榜统计板块分布暂不可用，请稍后重试",
+                data=None,
+            )
         return BaseResponse(
             success=True,
             message="获取上榜统计图表数据成功",
@@ -62,6 +68,12 @@ async def listed_stat_list(
             )
 
         data = await get_listed_stat_list(date, days, force_refresh)
+        if data is None:
+            return BaseResponse(
+                success=False,
+                message="上榜统计明细暂不可用，请稍后重试",
+                data=None,
+            )
         return BaseResponse(
             success=True,
             message=f"获取上榜统计列表数据成功, 共 {len(data)} 条",
