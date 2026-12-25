@@ -1,274 +1,143 @@
 <template>
-  <div class="charts-container" v-loading="loading">
-    <div class="panel-header">
-      <div class="panel-title">
-        <el-icon><Histogram /></el-icon>
-        <span>板块资金流向统计</span>
-      </div>
-      <span class="panel-hint">{{ periodText }}机构/游资净买入分布</span>
-    </div>
-    <div class="charts-body">
-      <div class="chart-section">
-        <h3 class="chart-section-title">机构净买入</h3>
-        <div class="chart-wrapper">
-          <div class="chart-center-overlay">
-            <div class="overlay-text">{{ periodText }} · 总计 {{ data.instTotal || '0.00' }} 亿</div>
-          </div>
-          <div ref="instChartRef" class="echart-div"></div>
+  <div class="ls-charts-container">
+    <div
+      v-for="group in groups"
+      :key="group.key"
+      class="ls-panel"
+    >
+      <div class="ls-panel-head">
+        <div class="ls-panel-title-wrap">
+          <span class="ls-panel-title">{{ group.title }}</span>
+          <span class="ls-panel-hint num">{{ periodText }} · {{ group.totalCount }} 个板块</span>
         </div>
+        <span class="ls-panel-net num" :class="directionClass(group.netTotal)">
+          板块净额 {{ formatAmountYi(group.netTotal) }} 亿
+        </span>
       </div>
-
-      <div class="chart-section chart-section-divider">
-        <h3 class="chart-section-title">游资净买入</h3>
-        <div class="chart-wrapper">
-          <div class="chart-center-overlay">
-            <div class="overlay-text">{{ periodText }} · 总计 {{ data.hotTotal || '0.00' }} 亿</div>
-          </div>
-          <div ref="hotChartRef" class="echart-div"></div>
+      <div class="ls-panel-body">
+        <div class="ls-summary">
+          <span>按绝对值取 TOP {{ group.items.length }} · 红净买入 / 绿净卖出</span>
+          <span>单位：亿元</span>
         </div>
+        <div class="ls-axis-head"><span>净卖出 ←</span><span>0</span><span>→ 净买入</span></div>
+        <div v-if="group.items.length" class="ls-bars">
+          <button
+            v-for="item in group.items"
+            :key="item.name"
+            type="button"
+            class="ls-bar-row"
+            :class="{ selected: selectedSector === item.name }"
+            :title="`${item.name}：${formatAmountYi(item.value)} 亿`"
+            @click="emit('select-sector', selectedSector === item.name ? '' : item.name)"
+          >
+            <span class="ls-bar-name">{{ item.name }}</span>
+            <span class="ls-bar-track">
+              <span
+                class="ls-bar-fill"
+                :class="item.value >= 0 ? 'rise' : 'fall'"
+                :style="barStyle(item.value, group.maxAbs)"
+              ></span>
+            </span>
+            <span class="ls-bar-val num" :class="directionClass(item.value)">{{ formatAmountYi(item.value) }}亿</span>
+          </button>
+        </div>
+        <div v-else class="ls-empty">{{ loading ? '正在同步板块数据...' : '暂无板块分布数据' }}</div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch, nextTick, shallowRef } from 'vue'
-import { Histogram } from '@element-plus/icons-vue'
-import * as echarts from 'echarts'
-import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
+import { computed } from 'vue'
+import {
+  calcNetTotal,
+  directionClass,
+  formatAmountYi,
+  normalizeChartData,
+  topBarItems,
+} from '@/utils/listedStat'
 
 const props = defineProps({
   data: {
     type: Object,
-    default: () => ({
-      instTotal: '0.00',
-      hotTotal: '0.00',
-      instData: [],
-      hotData: []
-    })
+    default: () => ({ instTotal: 0, hotTotal: 0, instData: [], hotData: [] }),
   },
   loading: {
     type: Boolean,
-    default: false
+    default: false,
   },
   periodText: {
     type: String,
-    default: '近5天'
-  }
+    default: '近5日',
+  },
+  selectedSector: {
+    type: String,
+    default: '',
+  },
 })
+const emit = defineEmits(['select-sector'])
 
-const instChartRef = ref(null)
-const hotChartRef = ref(null)
+const chart = computed(() => normalizeChartData(props.data))
+const groups = computed(() => [
+  {
+    key: 'inst',
+    title: '机构净买入 · 板块分布',
+    items: topBarItems(chart.value.instData, 8),
+    netTotal: calcNetTotal(chart.value.instData),
+    totalCount: chart.value.instData.length,
+    maxAbs: Math.max(...topBarItems(chart.value.instData, 8).map(item => Math.abs(item.value)), 0.01),
+  },
+  {
+    key: 'hot',
+    title: '游资净买入 · 板块分布',
+    items: topBarItems(chart.value.hotData, 8),
+    netTotal: calcNetTotal(chart.value.hotData),
+    totalCount: chart.value.hotData.length,
+    maxAbs: Math.max(...topBarItems(chart.value.hotData, 8).map(item => Math.abs(item.value)), 0.01),
+  },
+])
 
-const instChart = shallowRef(null)
-const hotChart = shallowRef(null)
-
-let resizeObserver = null
-let removeThemeListener = null
-
-const initCharts = () => {
-  if (instChartRef.value && !instChart.value) {
-    instChart.value = echarts.init(instChartRef.value)
-  }
-  if (hotChartRef.value && !hotChart.value) {
-    hotChart.value = echarts.init(hotChartRef.value)
-  }
+function barStyle(value, maxAbs) {
+  const width = Math.max(2, Math.round(Math.abs(value) / maxAbs * 50))
+  return { left: `${value >= 0 ? 50 : 50 - width}%`, width: `${width}%` }
 }
-
-const buildPieOption = (data) => {
-  const t = getChartTheme()
-  return {
-    tooltip: {
-      trigger: 'item',
-      formatter: '{b}: {d}%',
-      backgroundColor: t.backgroundColor,
-      borderColor: t.axisLineColor,
-      textStyle: { color: t.textColor },
-    },
-    series: [
-      {
-        type: 'pie',
-        radius: ['0%', '68%'],
-        center: ['50%', '58%'],
-        label: {
-          show: true,
-          position: 'outside',
-          formatter: '{b}: {d}%',
-          color: t.textColor,
-          fontSize: 12
-        },
-        labelLine: {
-          show: true,
-          length: 12,
-          length2: 16,
-          lineStyle: { color: t.axisLineColor }
-        },
-        data: data || []
-      }
-    ],
-    color: ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C', '#909399', '#ff9800', '#00bcd4', '#9c27b0', '#e91e63']
-  }
-}
-
-const resizeCharts = () => {
-  instChart.value?.resize()
-  hotChart.value?.resize()
-}
-
-const renderCharts = async () => {
-  await nextTick()
-  initCharts()
-  if (!instChart.value || !hotChart.value) return
-
-  instChart.value.setOption(buildPieOption(props.data.instData), true)
-  hotChart.value.setOption(buildPieOption(props.data.hotData), true)
-
-  await nextTick()
-  requestAnimationFrame(resizeCharts)
-}
-
-watch(() => props.data, renderCharts, { deep: true })
-
-watch(() => props.loading, (loading) => {
-  if (!loading) renderCharts()
-})
-
-const handleResize = () => {
-  resizeCharts()
-}
-
-onMounted(() => {
-  renderCharts()
-  window.addEventListener('resize', handleResize)
-  removeThemeListener = onChartThemeChange(renderCharts)
-
-  resizeObserver = new ResizeObserver(() => {
-    resizeCharts()
-  })
-  if (instChartRef.value) resizeObserver.observe(instChartRef.value)
-  if (hotChartRef.value) resizeObserver.observe(hotChartRef.value)
-})
-
-onUnmounted(() => {
-  removeThemeListener?.()
-  resizeObserver?.disconnect()
-  resizeObserver = null
-  if (instChart.value) {
-    instChart.value.dispose()
-    instChart.value = null
-  }
-  if (hotChart.value) {
-    hotChart.value.dispose()
-    hotChart.value = null
-  }
-  window.removeEventListener('resize', handleResize)
-})
 </script>
 
 <style scoped lang="scss">
-.charts-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 100%;
-  background: transparent;
-  overflow: hidden;
+.ls-charts-container { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ls-panel { border: 1px solid var(--nc-border); border-radius: 6px; background: var(--nc-panel); overflow: hidden; }
+.ls-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--nc-border-soft);
 }
-
-.panel-header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  flex-shrink: 0;
-  min-height: 56px;
-  padding: 14px 20px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+.ls-panel-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ls-panel-title { font-size: 14px; font-weight: 600; color: var(--nc-text); }
+.ls-panel-hint { font-size: 11px; color: var(--nc-muted); }
+.ls-panel-net { font-size: 11px; color: var(--nc-muted); }
+.ls-panel-net.rise { color: var(--nc-rise); }
+.ls-panel-net.fall { color: var(--nc-fall); }
+.ls-panel-body { padding: 10px 14px 12px; }
+.ls-summary { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--nc-sub); margin-bottom: 8px; }
+.ls-axis-head { display: flex; justify-content: space-between; font-size: 10px; color: var(--nc-sub); padding: 0 4px 4px; }
+.ls-bars { display: flex; flex-direction: column; gap: 2px; }
+.ls-bar-row {
+  display: grid; grid-template-columns: 92px minmax(0, 1fr) 70px; gap: 8px; align-items: center;
+  padding: 4px; border: none; border-radius: 4px; background: transparent; text-align: left;
 }
-
-.panel-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-  color: var(--text-color-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.panel-title .el-icon {
-  color: var(--dash-link);
-}
-
-.panel-hint {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
-  padding-left: 10px;
-  border-left: 2px solid var(--dash-grid-border);
-}
-
-.charts-body {
-  flex: 1;
-  padding: 16px 20px 20px;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  min-height: 0;
-}
-
-.chart-section {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 280px;
-}
-
-.chart-section-divider {
-  margin-top: 8px;
-  padding-top: 16px;
-  border-top: 3px solid transparent;
-  border-image: var(--dash-grid-h-line) 1;
-}
-
-.chart-section-title {
-  font-size: var(--dash-content);
-  font-weight: 700;
-  color: var(--dash-text-label);
-  margin: 0 0 8px;
-}
-
-.chart-wrapper {
-  position: relative;
-  flex: 1;
-  min-height: 260px;
-  height: 260px;
-}
-
-.echart-div {
-  width: 100%;
-  height: 260px;
-  min-height: 260px;
-}
-
-.chart-center-overlay {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  pointer-events: none;
-}
-
-.overlay-text {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
-  white-space: nowrap;
-}
-
-@media (max-width: 768px) {
-  .panel-hint {
-    padding-left: 0;
-    border-left: none;
-  }
+.ls-bar-row:hover { background: var(--nc-hover); }
+.ls-bar-row.selected { background: var(--nc-link-bg); }
+.ls-bar-name { font-size: 11px; color: var(--nc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-bar-track { position: relative; height: 14px; border-left: 1px solid var(--nc-border); }
+.ls-bar-track::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--nc-border); }
+.ls-bar-fill { position: absolute; top: 2px; height: 10px; border-radius: 2px; }
+.ls-bar-fill.rise { background: var(--nc-rise); }
+.ls-bar-fill.fall { background: var(--nc-fall); }
+.ls-bar-val { font-size: 11px; text-align: right; white-space: nowrap; }
+.ls-bar-val.rise { color: var(--nc-rise); }
+.ls-bar-val.fall { color: var(--nc-fall); }
+.ls-bar-val.flat { color: var(--nc-muted); }
+.ls-empty { padding: 24px 12px; text-align: center; font-size: 12px; color: var(--nc-sub); }
+@media (max-width: 720px) {
+  .ls-bar-row { grid-template-columns: 76px minmax(0, 1fr) 62px; }
 }
 </style>

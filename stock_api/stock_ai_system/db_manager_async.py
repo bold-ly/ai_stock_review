@@ -853,6 +853,16 @@ class AsyncDatabaseManager:
                 INDEX idx_cdk_paid_owner (used_by, used_at)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
+            # --- 用户头像二进制存储表 ---
+            """CREATE TABLE IF NOT EXISTS user_avatars (
+                user_id INT PRIMARY KEY,
+                avatar_key VARCHAR(64) NOT NULL,
+                content_type VARCHAR(32) NOT NULL,
+                image_data MEDIUMBLOB NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_avatar_key (avatar_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
             # --- 板块涨停聚合分析表（涨幅分析页面）---
             """CREATE TABLE IF NOT EXISTS sector_limit_up_analysis (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -4227,6 +4237,65 @@ class AsyncDatabaseManager:
             logger.error("更新用户失败  type=%s", type(e).__name__)
             return False
 
+    async def save_user_avatar(
+        self,
+        user_id: int,
+        username: str,
+        avatar_key: str,
+        content_type: str,
+        image_data: bytes,
+        avatar_url: str,
+    ) -> bool:
+        """在单事务内原子持久化头像二进制至 user_avatars 并同步更新 users.avatar"""
+        try:
+            async with self.pool.acquire() as conn:
+                await conn.begin()
+                try:
+                    async with conn.cursor() as cursor:
+                        await cursor.execute(
+                            """
+                            INSERT INTO user_avatars (user_id, avatar_key, content_type, image_data)
+                            VALUES (%s, %s, %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                avatar_key = VALUES(avatar_key),
+                                content_type = VALUES(content_type),
+                                image_data = VALUES(image_data)
+                            """,
+                            (int(user_id), avatar_key, content_type, image_data),
+                        )
+                        await cursor.execute(
+                            "UPDATE users SET avatar = %s WHERE id = %s AND username = %s",
+                            (avatar_url, int(user_id), username),
+                        )
+                    await conn.commit()
+                    return True
+                except Exception:
+                    await conn.rollback()
+                    raise
+        except Exception as e:
+            logger.error("持久化用户头像失败 type=%s", type(e).__name__)
+            return False
+
+    async def get_user_avatar_by_key(self, avatar_key: str) -> Optional[Dict[str, Any]]:
+        """按 avatar_key 从数据库读取头像二进制与 MIME 类型"""
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        "SELECT content_type, image_data FROM user_avatars WHERE avatar_key = %s LIMIT 1",
+                        (avatar_key,),
+                    )
+                    row = await cursor.fetchone()
+            if not row or not row.get("image_data"):
+                return None
+            return {
+                "content_type": str(row.get("content_type") or "image/png"),
+                "image_data": bytes(row["image_data"]),
+            }
+        except Exception as e:
+            logger.error("读取用户头像失败 type=%s", type(e).__name__)
+            return None
+
     async def get_user_preferences(self, user_id: int) -> Optional[Dict[str, Any]]:
         """获取指定用户的持久化偏好配置（无记录返回 None）"""
         try:
@@ -5415,6 +5484,38 @@ class AsyncDatabaseManager:
                     return result
         except Exception as e:
             logger.error(f"获取活动日志失败: {e}")
+            return []
+
+    async def get_user_security_logs(self, user_id: int, limit: int = 12) -> List[Dict[str, Any]]:
+        """获取指定登录用户自己的近期安全/登录日志（严格按 user_id 隔离）"""
+        safe_limit = min(max(1, int(limit or 12)), 30)
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """
+                        SELECT id, action_type, ip_address, status, detail, created_at
+                        FROM user_activity_logs
+                        WHERE user_id = %s
+                        ORDER BY created_at DESC, id DESC
+                        LIMIT %s
+                        """,
+                        (int(user_id), safe_limit),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [
+                {
+                    "id": r.get("id"),
+                    "action_type": str(r.get("action_type") or ""),
+                    "ip_address": str(r.get("ip_address") or ""),
+                    "status": str(r.get("status") or ""),
+                    "detail": str(r.get("detail") or ""),
+                    "created_at": str(r.get("created_at") or ""),
+                }
+                for r in rows
+            ]
+        except Exception as e:
+            logger.error("获取个人安全日志失败 type=%s", type(e).__name__)
             return []
 
     async def get_admin_cdk_list(self, limit: int = 20, offset: int = 0, is_used: str = "", keyword: str = "") -> Dict[str, Any]:

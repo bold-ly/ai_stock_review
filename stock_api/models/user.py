@@ -196,13 +196,23 @@ class UserUpdateRequest(BaseModel):
     """更新用户信息"""
     phone: Optional[str] = Field(None, pattern=r"^1[3-9]\d{9}$")
     email: Optional[str] = None
-    nickname: Optional[str] = None
+    nickname: Optional[str] = Field(None, max_length=20)
     avatar: Optional[str] = None
 
     @field_validator("email")
     @classmethod
     def validate_update_email(cls, v: Optional[str]) -> Optional[str]:
         return _validate_optional_email(v)
+
+    @field_validator("nickname")
+    @classmethod
+    def validate_update_nickname(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if len(cleaned) > 20:
+            raise ValueError("昵称长度不能超过20个字符")
+        return cleaned
 
 class UserPasswordUpdateRequest(BaseModel):
     """修改密码请求"""
@@ -308,6 +318,7 @@ class UserResponse(BaseModel):
     vip_expire_at: Optional[str] = None
     is_active: bool = True
     created_at: Optional[str] = None
+    last_login_at: Optional[str] = None
     is_admin: bool = False
     role: str = "user"
     nickname: Optional[str] = None

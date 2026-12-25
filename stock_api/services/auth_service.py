@@ -14,7 +14,7 @@ import math
 import uuid
 import asyncio
 from datetime import UTC, datetime, date, timedelta
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 
 from core.config import settings
 from core.security import hash_password, verify_password, create_access_token, create_refresh_token
@@ -139,6 +139,7 @@ class AuthService:
             "invited_by_user_id": user.get("invited_by_user_id"),
             "is_active": bool(user.get("is_active", 1)),
             "created_at": str(user.get("created_at")) if user.get("created_at") else None,
+            "last_login_at": str(user.get("last_login_at")) if user.get("last_login_at") else None,
             "is_admin": bool(user.get("is_admin", 0)),
             "role": user.get("role", "user"),
             "nickname": user.get("nickname", ""),
@@ -719,7 +720,34 @@ class AuthService:
     async def update_user(self, username: str, updates: Dict[str, Any]) -> bool:
         return await self._db.update_user(username, updates)
 
-    async def update_password(self, username: str, old_password: str, new_password: str) -> Dict[str, Any]:
+    async def save_user_avatar(
+        self,
+        user_id: int,
+        username: str,
+        avatar_key: str,
+        content_type: str,
+        image_data: bytes,
+        avatar_url: str,
+    ) -> bool:
+        return await self._db.save_user_avatar(
+            user_id=int(user_id),
+            username=username,
+            avatar_key=avatar_key,
+            content_type=content_type,
+            image_data=image_data,
+            avatar_url=avatar_url,
+        )
+
+    async def get_user_avatar_by_key(self, avatar_key: str) -> Optional[Dict[str, Any]]:
+        return await self._db.get_user_avatar_by_key(avatar_key)
+
+    async def update_password(
+        self,
+        username: str,
+        old_password: str,
+        new_password: str,
+        ip_address: Optional[str] = None,
+    ) -> Dict[str, Any]:
         """修改密码"""
         user = await self._db.get_user_by_username(username)
         if not user:
@@ -740,7 +768,52 @@ class AuthService:
         if not success:
             return {"success": False, "message": "修改密码失败，请重试"}
 
+        await self._db.log_user_activity(
+            user_id=user["id"],
+            username=username,
+            action_type="password_update",
+            ip_address=ip_address,
+            status="success",
+        )
         return {"success": True, "message": "修改密码成功"}
+
+    @staticmethod
+    def _mask_ip(raw_ip: str) -> str:
+        ip = str(raw_ip or "").strip()
+        if not ip:
+            return "--"
+        if "." in ip:
+            parts = ip.split(".")
+            if len(parts) == 4:
+                return f"{parts[0]}.{parts[1]}.*.*"
+        if ":" in ip:
+            parts = [p for p in ip.split(":") if p]
+            if len(parts) >= 2:
+                return f"{parts[0]}:{parts[1]}:*"
+        return ip
+
+    async def get_user_security_logs(self, user_id: int, limit: int = 12) -> List[Dict[str, Any]]:
+        """获取当前登录用户的近期安全操作日志（脱敏 IP，严格用户隔离）"""
+        rows = await self._db.get_user_security_logs(int(user_id), limit=limit)
+        action_labels = {
+            "login": "账号登录",
+            "logout": "退出登录",
+            "register": "账号注册",
+            "bind_phone": "换绑手机号",
+            "password_reset": "短信重置密码",
+            "password_update": "修改登录密码",
+        }
+        return [
+            {
+                "id": row.get("id"),
+                "action_type": row.get("action_type", ""),
+                "action_label": action_labels.get(row.get("action_type", ""), row.get("action_type") or "安全操作"),
+                "ip_masked": self._mask_ip(row.get("ip_address", "")),
+                "status": row.get("status", ""),
+                "created_at": row.get("created_at", ""),
+            }
+            for row in rows
+        ]
 
     async def reset_password(
         self,

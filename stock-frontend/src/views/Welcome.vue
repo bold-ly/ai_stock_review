@@ -649,6 +649,7 @@ import {
   checkReferralCode
 } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
+import { usePreferencesStore } from '@/stores/preferences'
 import { useTheme } from '@/composables/useTheme'
 import KeppleLogo from '@/components/KeppleLogo.vue'
 import { useSmsCooldown } from '@/composables/useSmsCooldown'
@@ -991,7 +992,7 @@ const handleLogin = async () => {
       const userStore = useUserStore()
       userStore.login(res.data)
       ElMessage.success('登录成功！')
-      router.push('/dashboard')
+      router.push(await usePreferencesStore().getResolvedLandingPath())
     } else {
       ElMessage.warning(res.message || '登录失败')
     }
@@ -1049,7 +1050,7 @@ const handleSmsLogin = async () => {
       const userStore = useUserStore()
       userStore.login(res.data)
       ElMessage.success('登录成功！')
-      router.push('/dashboard')
+      router.push(await usePreferencesStore().getResolvedLandingPath())
     }
   } catch (err) {
     const detail = err?.response?.data?.detail

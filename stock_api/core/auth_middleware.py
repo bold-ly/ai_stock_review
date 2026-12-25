@@ -36,9 +36,10 @@ DEBUG_DOC_PATHS = {
     "/openapi.json",
 }
 
-# 永久公开静态前缀（路径规范化后匹配）
+# 永久公开静态前缀（路径规范化后匹配，仅限 GET/HEAD）
 PUBLIC_PREFIXES = (
     "/api/v1/uploads/avatars",
+    "/api/v1/auth/avatars",
 )
 
 
@@ -63,7 +64,7 @@ def _is_whitelisted(raw_path: str, method: str) -> bool:
     if normalized in PUBLIC_EXACT_PATHS:
         return True
 
-    if _matches_prefix(normalized, PUBLIC_PREFIXES):
+    if (method or "").upper() in ("GET", "HEAD") and _matches_prefix(normalized, PUBLIC_PREFIXES):
         return True
 
     return False

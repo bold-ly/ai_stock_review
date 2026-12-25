@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { getUserPreferences, updateUserPreferences } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import { normalizeStockCode } from '@/utils/stockUtils'
+import { resolveLandingPath } from '@/utils/profileCenter'
 
 const MAX_FAVORITE_MENUS = 8
 const MAX_RECENT_STOCKS = 6
@@ -257,6 +258,38 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
   }
 
+  async function removeRecentStock(code) {
+    const clean = normalizeStockCode(code)
+    if (!clean) return
+    const uid = String(currentUserId.value)
+    recentStocks.value = recentStocks.value.filter((item) => item.code !== clean)
+    recentMutatedDuringFetch = true
+    writeLocalList(getRecentStorageKey(uid), recentStocks.value)
+
+    if (uid !== 'guest' && localStorage.getItem('auth_token')) {
+      if (recentSaveTimer) {
+        clearTimeout(recentSaveTimer)
+        recentSaveTimer = null
+      }
+      await updateUserPreferences({ recent_stocks: [...recentStocks.value] }).catch(() => {})
+    }
+  }
+
+  async function clearRecentStocks() {
+    const uid = String(currentUserId.value)
+    recentStocks.value = []
+    recentMutatedDuringFetch = true
+    writeLocalList(getRecentStorageKey(uid), [])
+
+    if (uid !== 'guest' && localStorage.getItem('auth_token')) {
+      if (recentSaveTimer) {
+        clearTimeout(recentSaveTimer)
+        recentSaveTimer = null
+      }
+      await updateUserPreferences({ recent_stocks: [] }).catch(() => {})
+    }
+  }
+
   async function updateExtra(patch) {
     if (!patch || typeof patch !== 'object') return
     const uid = String(currentUserId.value)
@@ -299,15 +332,36 @@ export const usePreferencesStore = defineStore('preferences', () => {
     extra.value = {}
   }
 
+  const landingPath = computed(() => resolveLandingPath(extra.value))
+
+  async function getResolvedLandingPath(timeoutMs = 1500) {
+    const token = localStorage.getItem('auth_token')
+    if (token && currentUserId.value !== 'guest') {
+      try {
+        await Promise.race([
+          ensureLoaded(),
+          new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+        ])
+      } catch {
+        // 回退本地已加载偏好
+      }
+    }
+    return resolveLandingPath(extra.value)
+  }
+
   return {
     favoriteMenus,
     recentStocks,
     extra,
+    landingPath,
     syncing,
     ensureLoaded,
+    getResolvedLandingPath,
     isFavoriteMenu,
     toggleFavoriteMenu,
     recordRecentStock,
+    removeRecentStock,
+    clearRecentStocks,
     updateExtra,
     resetOnLogout,
   }

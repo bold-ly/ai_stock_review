@@ -227,3 +227,16 @@ export function checkReferralCode(code) {
     _silent: true
   })
 }
+
+/**
+ * 获取当前登录用户的近期安全活动记录（脱敏 IP）
+ */
+export function getSecurityLogs(limit = 12) {
+  return request({
+    url: '/api/v1/auth/security/logs',
+    method: 'get',
+    params: { limit },
+    timeout: 10000,
+    _silent: true
+  })
+}

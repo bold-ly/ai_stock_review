@@ -2,12 +2,11 @@
 用户认证 API 路由
 提供注册、登录、用户信息查询（含限流保护）
 """
-from fastapi import APIRouter, HTTPException, Depends, Query, Request, status, UploadFile, File
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, Response, status, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-import os
+import re
 import uuid
-import shutil
-import asyncio
+from typing import Optional
 
 from models.common import BaseResponse
 from models.user import (
@@ -249,7 +248,8 @@ async def update_me(
     current_user: dict = Depends(_get_current_user),
 ):
     """更新当前用户信息（手机号需通过 /bind-phone 短信验证换绑）"""
-    updates = {k: v for k, v in req.model_dump(exclude_unset=True).items() if v is not None}
+    raw_updates = req.model_dump(exclude_unset=True)
+    updates = {k: v for k, v in raw_updates.items() if v is not None or k == "email"}
     if "phone" in updates:
         raise HTTPException(status_code=400, detail="修改绑定手机号请使用短信验证换绑接口")
     if not updates:
@@ -286,6 +286,7 @@ async def bind_phone(
 
 @router.put("/password", response_model=BaseResponse)
 async def update_password(
+    request: Request,
     req: UserPasswordUpdateRequest,
     current_user: dict = Depends(_get_current_user),
 ):
@@ -293,46 +294,118 @@ async def update_password(
     result = await auth_service.update_password(
         username=current_user["username"],
         old_password=req.old_password,
-        new_password=req.new_password
+        new_password=req.new_password,
+        ip_address=get_client_ip(request),
     )
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
     return BaseResponse(success=True, message=result["message"])
+
+
+_MAX_AVATAR_BYTES = 2 * 1024 * 1024
+_ALLOWED_AVATAR_TYPES = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+}
+_EXT_TO_MIME = {
+    "jpg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+}
+_AVATAR_KEY_RE = re.compile(r"^[a-f0-9]{32}\.(?:jpg|png|webp|gif)$")
+
+
+def _detect_image_ext(content: bytes) -> Optional[str]:
+    if content.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return "gif"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "webp"
+    return None
+
 
 @router.post("/avatar", response_model=BaseResponse)
 async def upload_avatar(
     file: UploadFile = File(...),
     current_user: dict = Depends(_get_current_user),
 ):
-    """上传头像"""
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="必须上传图片类型")
+    """上传头像并持久化到 MySQL user_avatars 表（≤2MB、白名单与魔数校验）"""
+    content_type = str(file.content_type or "").lower()
+    if content_type not in _ALLOWED_AVATAR_TYPES:
+        raise HTTPException(status_code=400, detail="仅支持 JPG、PNG、WEBP 或 GIF 格式图片")
 
-    upload_dir = "uploads/avatars"
-    os.makedirs(upload_dir, exist_ok=True)
-    
-    # 生成唯一文件名
-    ext = file.filename.split(".")[-1] if "." in file.filename else "jpg"
-    filename = f"{uuid.uuid4().hex}.{ext}"
-    file_path = os.path.join(upload_dir, filename)
-    
-    try:
-        def _save_file():
-            with open(file_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
-        await asyncio.to_thread(_save_file)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"保存文件失败: {str(e)}")
+    content = await file.read(_MAX_AVATAR_BYTES + 1)
+    if not content:
+        raise HTTPException(status_code=400, detail="上传文件不能为空")
+    if len(content) > _MAX_AVATAR_BYTES:
+        raise HTTPException(status_code=400, detail="头像文件大小不能超过 2MB")
 
-    # 完整 URL 需要考虑 Nginx 代理，通过增加 /api/v1/ 前缀，Nginx 会自动将其代理到后端
-    avatar_url = f"/api/v1/uploads/avatars/{filename}"
-    
-    # 更新数据库并失效鉴权缓存
-    ok = await auth_service.update_user(current_user["username"], {"avatar": avatar_url})
+    ext = _detect_image_ext(content)
+    if not ext or ext not in _EXT_TO_MIME:
+        raise HTTPException(status_code=400, detail="图片内容校验失败，请上传有效的图片文件")
+
+    avatar_key = f"{uuid.uuid4().hex}.{ext}"
+    avatar_url = f"/api/v1/auth/avatars/{avatar_key}"
+    canonical_mime = _EXT_TO_MIME[ext]
+
+    ok = await auth_service.save_user_avatar(
+        user_id=int(current_user["id"]),
+        username=current_user["username"],
+        avatar_key=avatar_key,
+        content_type=canonical_mime,
+        image_data=content,
+        avatar_url=avatar_url,
+    )
     if not ok:
-        raise HTTPException(status_code=500, detail="更新用户头像失败")
+        raise HTTPException(status_code=500, detail="保存用户头像失败")
 
     return BaseResponse(success=True, message="上传成功", data={"url": avatar_url})
+
+
+@router.get("/avatars/{avatar_key}")
+async def get_avatar_image(avatar_key: str):
+    """从数据库读取并输出用户头像二进制图片（配合不可变随机 key 长期缓存）"""
+    if not _AVATAR_KEY_RE.fullmatch(avatar_key or ""):
+        raise HTTPException(status_code=404, detail="头像不存在")
+
+    record = await auth_service.get_user_avatar_by_key(avatar_key)
+    if not record:
+        raise HTTPException(status_code=404, detail="头像不存在")
+
+    return Response(
+        content=record["image_data"],
+        media_type=record["content_type"],
+        headers={
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/security/logs", response_model=BaseResponse)
+@limiter.limit("30/minute")
+async def get_security_logs(
+    request: Request,
+    limit: int = Query(12, ge=1, le=30, description="返回记录条数"),
+    current_user: dict = Depends(_get_current_user),
+):
+    """获取当前登录用户的近期安全活动记录（严格按当前用户隔离并脱敏 IP）"""
+    logs = await auth_service.get_user_security_logs(int(current_user["id"]), limit=limit)
+    return BaseResponse(
+        success=True,
+        message="ok",
+        data={
+            "logs": logs,
+            "last_login_at": current_user.get("last_login_at"),
+        },
+    )
 
 
 # ── 用户个性化偏好端点 ────────────────────────────────────

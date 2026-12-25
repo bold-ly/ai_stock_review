@@ -1,445 +1,206 @@
 <template>
-  <div class="table-container-panel">
-    <div class="panel-header">
-      <span class="panel-title">{{ periodText }}统计</span>
-      <div class="panel-toolbar">
-        <span class="ctrl-label">基准日</span>
-        <el-date-picker
-          :model-value="currentDate"
-          type="date"
-          placeholder="选择日期"
-          format="YYYY-MM-DD"
-          value-format="YYYY-MM-DD"
-          :clearable="false"
-          class="listed-date-picker"
-          @update:model-value="handleDateChange"
+  <div class="ls-table-panel">
+    <div class="ls-panel-head">
+      <div class="ls-title-wrap">
+        <span class="ls-panel-title">上榜频次明细</span>
+        <span class="ls-panel-hint num">{{ periodText }} · {{ filtered.total }} 条</span>
+      </div>
+      <div class="ls-tools">
+        <input
+          v-model="keyword"
+          class="ls-input"
+          type="text"
+          placeholder="搜索代码 / 名称 / 板块"
         />
-        <el-select
-          :model-value="periodMode"
-          class="period-select"
-          @update:model-value="handlePeriodChange"
+        <select
+          class="ls-select"
+          :value="selectedSector"
+          aria-label="板块筛选"
+          @change="onSectorChange"
         >
-          <el-option label="近5日" value="5" />
-          <el-option label="近10日" value="10" />
-          <el-option label="近一月" value="30" />
-        </el-select>
-        <button
-          class="header-action-btn danger"
-          :disabled="loading"
-          @click="emitRefresh"
-        >
-          <el-icon v-if="!loading"><Refresh /></el-icon>
-          刷新数据
-        </button>
+          <option value="">全部板块</option>
+          <option v-for="item in sectors" :key="item" :value="item">{{ item }}</option>
+        </select>
+        <select v-model="sortKey" class="ls-select" aria-label="排序字段">
+          <option value="listCount">按上榜次数</option>
+          <option value="lhbNetAmount">按龙虎榜净买额</option>
+          <option value="instNetAmount">按机构净买入</option>
+          <option value="hotNetAmount">按游资净买入</option>
+        </select>
       </div>
     </div>
 
-    <div class="table-content" v-loading="loading">
-      <el-table
-        :data="paginatedData"
-        class="listed-stat-table"
-        style="width: 100%"
-      >
-        <el-table-column prop="stockCode" label="股票代码" width="92" align="center">
-          <template #default="scope">
-            <a href="javascript:void(0)" class="stock-code stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="cursor: pointer;">{{ scope.row.stockCode }}</a>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="stockName" label="股票名称" width="100" show-overflow-tooltip>
-          <template #default="scope">
-            <a href="javascript:void(0)" class="stock-name ellipsis-text stock-link" @click.prevent.stop="openStockDiagnosis?.(scope.row.stockCode, scope.row.stockName)" style="cursor: pointer;">{{ scope.row.stockName }}</a>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="sector" label="板块" min-width="130" show-overflow-tooltip>
-          <template #default="scope">
-            <span class="sector-text ellipsis-text">{{ scope.row.sector }}</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="listCount" label="上榜次数" width="96" align="center" />
-
-        <el-table-column label="机构买/卖次数" width="118" align="center">
-          <template #default="scope">
-            <div class="count-pair">
-              <span class="text-red">{{ scope.row.instBuyCount }}</span>
-              <span class="pair-sep">/</span>
-              <span class="text-green">{{ scope.row.instSellCount }}</span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="游资买/卖次数" width="118" align="center">
-          <template #default="scope">
-            <div class="count-pair">
-              <span class="text-red">{{ scope.row.hotBuyCount }}</span>
-              <span class="pair-sep">/</span>
-              <span class="text-green">{{ scope.row.hotSellCount }}</span>
-            </div>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="lhbNetAmount" label="龙虎榜净买额" min-width="132" align="right">
-          <template #default="scope">
-            <span
-              class="amount-val"
-              :class="scope.row.lhbNetAmount > 0 ? 'text-red' : (scope.row.lhbNetAmount < 0 ? 'text-green' : '')"
-            >
-              {{ formatAmount(scope.row.lhbNetAmount) }}
-            </span>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="instNetAmount" label="机构净买入" min-width="120" align="right">
-          <template #default="scope">
-            <span
-              class="amount-val"
-              :class="scope.row.instNetAmount > 0 ? 'text-red' : (scope.row.instNetAmount < 0 ? 'text-green' : '')"
-            >
-              {{ formatAmount(scope.row.instNetAmount) }}
-            </span>
-          </template>
-        </el-table-column>
-
-        <el-table-column prop="hotNetAmount" label="游资净买入" min-width="120" align="right">
-          <template #default="scope">
-            <span
-              class="amount-val"
-              :class="scope.row.hotNetAmount > 0 ? 'text-red' : (scope.row.hotNetAmount < 0 ? 'text-green' : '')"
-            >
-              {{ formatAmount(scope.row.hotNetAmount) }}
-            </span>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div class="table-unit-hint">金额单位：万元</div>
+    <div class="ls-table-wrap">
+      <table class="ls-table">
+        <thead>
+          <tr>
+            <th>代码</th>
+            <th>名称</th>
+            <th>板块</th>
+            <th class="num">上榜次数</th>
+            <th class="num">机构 买/卖</th>
+            <th class="num">游资 买/卖</th>
+            <th class="num">龙虎榜净买额<small>（万元）</small></th>
+            <th class="num">机构净买入<small>（万元）</small></th>
+            <th class="num">游资净买入<small>（万元）</small></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in filtered.rows" :key="row.id ?? row.stockCode">
+            <td class="num ls-code">{{ row.stockCode }}</td>
+            <td>
+              <button
+                type="button"
+                class="ls-stock-name"
+                :title="`查看 ${row.stockName} 个股诊断`"
+                @click="openRowDiagnosis(row)"
+              >{{ row.stockName }}</button>
+            </td>
+            <td><span class="ls-sector" :title="row.sector">{{ row.sector || '--' }}</span></td>
+            <td class="num num">{{ row.listCount }}</td>
+            <td class="num">
+              <span class="rise">{{ row.instBuyCount }}</span><span class="muted"> / </span><span class="fall">{{ row.instSellCount }}</span>
+            </td>
+            <td class="num">
+              <span class="rise">{{ row.hotBuyCount }}</span><span class="muted"> / </span><span class="fall">{{ row.hotSellCount }}</span>
+            </td>
+            <td class="num amount" :class="directionClass(row.lhbNetAmount)">{{ formatAmountWan(row.lhbNetAmount) }}</td>
+            <td class="num amount" :class="directionClass(row.instNetAmount)">{{ formatAmountWan(row.instNetAmount) }}</td>
+            <td class="num amount" :class="directionClass(row.hotNetAmount)">{{ formatAmountWan(row.hotNetAmount) }}</td>
+          </tr>
+          <tr v-if="!filtered.rows.length">
+            <td colspan="9" class="ls-empty">{{ loading ? '正在同步上榜明细...' : '暂无符合条件的记录' }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
-    <div class="pagination-wrapper">
-      <span class="total-text">共{{ total }}条</span>
-      <el-pagination
-        v-model:current-page="currentPage"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        layout="sizes, prev, pager, next, jumper"
-        :total="total"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
-      />
+    <div class="ls-pager">
+      <span>共 {{ filtered.total }} 条 · 金额单位：万元 · 第 {{ filtered.page }} / {{ filtered.pages }} 页</span>
+      <div class="ls-pager-btns">
+        <button type="button" :disabled="filtered.page <= 1" @click="goPage(filtered.page - 1)">‹</button>
+        <button
+          v-for="p in pagerPages"
+          :key="p"
+          type="button"
+          :class="{ active: p === filtered.page }"
+          @click="goPage(p)"
+        >{{ p }}</button>
+        <button type="button" :disabled="filtered.page >= filtered.pages" @click="goPage(filtered.page + 1)">›</button>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, inject } from 'vue'
-import { Refresh } from '@element-plus/icons-vue'
-
-const openStockDiagnosis = inject('openStockDiagnosis', null)
+import { computed, inject, ref, watch } from 'vue'
+import {
+  directionClass,
+  filterAndSortList,
+  formatAmountWan,
+  sectorOptions,
+} from '@/utils/listedStat'
 
 const props = defineProps({
-  data: {
-    type: Array,
-    default: () => []
-  },
-  loading: {
-    type: Boolean,
-    default: false
-  },
-  periodText: {
-    type: String,
-    default: '近5日'
-  },
-  currentDate: {
-    type: String,
-    default: ''
-  },
-  periodMode: {
-    type: String,
-    default: '5'
-  }
+  data: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
+  periodText: { type: String, default: '近5日' },
+  currentDate: { type: String, default: '' },
+  periodMode: { type: String, default: '5' },
+  selectedSector: { type: String, default: '' },
+})
+const emit = defineEmits(['update:selectedSector', 'refresh'])
+const openStockDiagnosis = inject('openStockDiagnosis', null)
+
+const keyword = ref('')
+const sortKey = ref('listCount')
+const page = ref(1)
+const PAGE_SIZE = 20
+
+const sectors = computed(() => sectorOptions(props.data))
+const filtered = computed(() => filterAndSortList(props.data, {
+  keyword: keyword.value,
+  sector: props.selectedSector,
+  sortKey: sortKey.value,
+  page: page.value,
+  pageSize: PAGE_SIZE,
+}))
+const pagerPages = computed(() => {
+  const { page: current, pages } = filtered.value
+  const start = Math.max(1, current - 2)
+  const end = Math.min(pages, start + 4)
+  return Array.from({ length: Math.max(0, end - start + 1) }, (_, i) => start + i)
 })
 
-const emit = defineEmits(['update:currentDate', 'update:periodMode', 'refresh'])
+watch([keyword, sortKey, () => props.selectedSector, () => props.data], () => { page.value = 1 })
+watch(() => filtered.value.page, val => { page.value = val })
 
-const currentPage = ref(1)
-const pageSize = ref(15)
-
-watch(
-  () => props.data,
-  () => {
-    currentPage.value = 1
-  }
-)
-
-const total = computed(() => props.data.length || 0)
-
-const paginatedData = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  const end = start + pageSize.value
-  return props.data.slice(start, end)
-})
-
-const handleDateChange = (val) => {
-  emit('update:currentDate', val)
-  emit('refresh')
+function goPage(val) {
+  page.value = Math.min(Math.max(1, val), filtered.value.pages)
 }
-
-const handlePeriodChange = (val) => {
-  emit('update:periodMode', val)
-  emit('refresh')
+function onSectorChange(event) {
+  emit('update:selectedSector', event.target.value)
 }
-
-const emitRefresh = () => {
-  emit('refresh')
-}
-
-let lastPageSize = pageSize.value
-const handleSizeChange = (val) => {
-  if (val === lastPageSize) return
-  lastPageSize = val
-  pageSize.value = val
-  currentPage.value = 1
-}
-
-const handleCurrentChange = (val) => {
-  currentPage.value = val
-}
-
-const formatAmount = (val) => {
-  if (val === 0 || val === '0') return '0'
-  if (val == null || val === '') return '-'
-  const num = Number(val)
-  if (Number.isNaN(num)) return String(val)
-  if (Math.abs(num) >= 1000) return num.toFixed(0)
-  if (Math.abs(num) >= 100) return num.toFixed(1)
-  return num.toFixed(2)
+function openRowDiagnosis(row) {
+  openStockDiagnosis?.(row.stockCode, row.stockName)
 }
 </script>
 
 <style scoped lang="scss">
-.table-container-panel {
-  display: flex;
-  flex-direction: column;
-  background: transparent;
+.ls-table-panel { border: 1px solid var(--nc-border); border-radius: 6px; background: var(--nc-panel); overflow: hidden; }
+.ls-panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; border-bottom: 1px solid var(--nc-border-soft);
 }
-
-.panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  flex-shrink: 0;
-  min-height: 56px;
-  padding: 14px 20px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+.ls-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ls-panel-title { font-size: 14px; font-weight: 600; color: var(--nc-text); }
+.ls-panel-hint { font-size: 11px; color: var(--nc-muted); }
+.ls-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ls-input {
+  height: 28px; width: 150px; padding: 0 9px; border: 1px solid var(--nc-border); border-radius: 4px;
+  background: var(--nc-panel-2); color: var(--nc-text); font-size: 12px;
 }
-
-.panel-title {
-  font-size: var(--dash-card-title);
-  font-weight: 600;
-  color: var(--text-color-primary);
-  white-space: nowrap;
+.ls-select {
+  height: 28px; max-width: 140px; padding: 0 6px; border: 1px solid var(--nc-border); border-radius: 4px;
+  background: var(--nc-panel-2); color: var(--nc-text); font-size: 12px;
 }
-
-.panel-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-left: auto;
+.ls-input:focus, .ls-select:focus { outline: none; border-color: var(--nc-link); }
+.ls-table-wrap { overflow-x: auto; width: 100%; }
+.ls-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ls-table th {
+  text-align: left; font-size: 11px; font-weight: 400; color: var(--nc-sub);
+  background: var(--nc-panel-2); padding: 7px 8px; border-bottom: 1px solid var(--nc-border-soft); white-space: nowrap;
 }
-
-.ctrl-label {
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-label);
-  white-space: nowrap;
+.ls-table th small { display: block; margin-top: 1px; font-size: 10px; color: var(--nc-muted); }
+.ls-table td { padding: 7px 8px; border-bottom: 1px solid var(--nc-border-soft); white-space: nowrap; }
+.ls-table tbody tr:last-child td { border-bottom: none; }
+.ls-table tbody tr:hover { background: var(--nc-hover); }
+.ls-table .num { text-align: right; }
+.ls-code { color: var(--nc-muted); font-variant-numeric: tabular-nums; }
+.ls-stock-name {
+  border: none; padding: 0; background: transparent; color: var(--nc-link);
+  font-size: 12px; font-weight: 600; cursor: pointer;
 }
-
-.listed-date-picker {
-  width: 148px;
+.ls-stock-name:hover { text-decoration: underline; }
+.ls-sector { display: block; max-width: 124px; overflow: hidden; text-overflow: ellipsis; color: var(--nc-muted); }
+.muted { color: var(--nc-sub); }
+.rise { color: var(--nc-rise); }
+.fall { color: var(--nc-fall); }
+.amount { font-weight: 600; }
+.ls-empty { padding: 24px 12px; text-align: center; color: var(--nc-sub); font-size: 12px; }
+.ls-pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 8px 14px; border-top: 1px solid var(--nc-border-soft); font-size: 11px; color: var(--nc-muted);
 }
-
-.period-select {
-  width: 108px;
+.ls-pager-btns { display: flex; align-items: center; gap: 6px; }
+.ls-pager-btns button {
+  height: 26px; min-width: 26px; padding: 0 7px; border: 1px solid var(--nc-border); border-radius: 4px;
+  background: var(--nc-panel); color: var(--nc-text); font-size: 11px;
 }
-
-.listed-date-picker :deep(.el-input__wrapper),
-.period-select :deep(.el-input__wrapper) {
-  background-color: var(--dash-box-bg);
-  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
-}
-
-.listed-date-picker :deep(.el-input__inner),
-.listed-date-picker :deep(input),
-.period-select :deep(.el-input__inner) {
-  color: var(--dash-text-label) !important;
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-}
-
-.header-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid #f56c6c;
-  background: #f56c6c;
-  color: #fff;
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.header-action-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.65;
-}
-
-.table-content {
-  flex-shrink: 0;
-  width: 100%;
-  padding: 12px 16px 0;
-  overflow: visible;
-  box-sizing: border-box;
-}
-
-.table-unit-hint {
-  margin-top: 6px;
-  font-size: var(--dash-content-sm);
-  color: var(--dash-text-sub);
-  text-align: right;
-}
-
-.listed-stat-table {
-  width: 100%;
-}
-
-:deep(.listed-stat-table table) {
-  width: 100% !important;
-  table-layout: auto;
-}
-
-:deep(.listed-stat-table .el-table__body-wrapper),
-:deep(.listed-stat-table .el-table__header-wrapper) {
-  overflow-x: hidden !important;
-  overflow-y: hidden !important;
-}
-
-:deep(.listed-stat-table .el-table__inner-wrapper::before) {
-  display: none;
-}
-
-:deep(.listed-stat-table th.el-table__cell .cell) {
-  padding: 0 6px;
-  line-height: 1.35;
-  font-size: var(--dash-content-sm);
-  white-space: normal;
-  word-break: keep-all;
-}
-
-:deep(.listed-stat-table td.el-table__cell .cell) {
-  padding: 0 6px;
-  line-height: 1.35;
-  font-size: var(--dash-content-sm);
-}
-
-:deep(.listed-stat-table th.el-table__cell) {
-  background-color: var(--dash-box-bg);
-  color: var(--dash-text-label);
-  font-weight: 700;
-  font-size: var(--dash-content-sm);
-}
-
-:deep(.listed-stat-table td.el-table__cell) {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-}
-
-:deep(.listed-stat-table .el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell) {
-  background-color: var(--dash-box-hover);
-}
-
-.stock-code {
-  color: var(--dash-text-code);
-  font-weight: 600;
-}
-
-.stock-name {
-  color: var(--dash-link);
-  font-weight: 600;
-}
-
-.sector-text {
-  color: var(--dash-text-label);
-}
-
-.ellipsis-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.count-pair {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  white-space: nowrap;
-}
-
-.pair-sep {
-  color: var(--dash-text-sub);
-}
-
-.amount-val {
-  font-weight: 700;
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.text-red {
-  color: #f56c6c;
-}
-
-.text-green {
-  color: #67c23a;
-}
-
-.pagination-wrapper {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 12px 16px 16px;
-  border-top: 1px solid var(--dash-grid-border);
-  flex-shrink: 0;
-}
-
-.total-text {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-  margin-right: 14px;
-}
-
-:deep(.el-pagination.is-background .el-pager li.is-active) {
-  background: var(--dash-link);
-}
-
-@media (max-width: 768px) {
-  .panel-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .panel-toolbar {
-    margin-left: 0;
-    width: 100%;
-  }
+.ls-pager-btns button:hover:not(:disabled) { background: var(--nc-hover); }
+.ls-pager-btns button:disabled { opacity: .4; cursor: default; }
+.ls-pager-btns button.active { border-color: var(--nc-link); background: var(--nc-link-bg); color: var(--nc-link); font-weight: 600; }
+@media (max-width: 1200px) {
+  .ls-panel-head { flex-direction: column; align-items: flex-start; }
 }
 </style>

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getUserInfo } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
+import { usePreferencesStore } from '@/stores/preferences'
 import { captureReferralFromUrl } from '@/utils/referral'
 
 
@@ -14,7 +15,6 @@ const routes = [
   {
     path: '/',
     component: () => import('@/layout/AppLayout.vue'),
-    redirect: '/dashboard',
     children: [
       // ===== 首页 =====
       {
@@ -405,10 +405,10 @@ router.beforeEach(async (to, from, next) => {
 
   // public 路由（登录页、404页）无需鉴权
   if (to.meta.public) {
-    // 已登录用户访问登录页时跳转到 dashboard
+    // 已登录用户访问登录页时跳转到默认优先工作台
     const token = localStorage.getItem('auth_token')
     if (to.path === '/login' && token) {
-      next('/dashboard')
+      next(await usePreferencesStore().getResolvedLandingPath())
     } else {
       next()
     }
@@ -418,6 +418,11 @@ router.beforeEach(async (to, from, next) => {
   const token = localStorage.getItem('auth_token')
   if (!token) {
     next('/login')
+    return
+  }
+
+  if (to.path === '/') {
+    next(await usePreferencesStore().getResolvedLandingPath())
     return
   }
 
