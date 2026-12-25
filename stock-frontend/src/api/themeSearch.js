@@ -5,31 +5,34 @@ import request from '@/utils/request'
  */
 
 // KPL题材库详情查询 (用于弹窗)
-export function getKplThemeDetail(keyword) {
+export function getKplThemeDetail(keyword, options = {}) {
   return request({
     url: '/api/v1/theme/kpl-detail',
     method: 'get',
     params: { keyword },
-    timeout: 120000
+    signal: options.signal,
+    timeout: 30000
   })
 }
 
 // 概念板块自动补全
-export function getConceptSuggest(keyword, limit = 10) {
+export function getConceptSuggest(keyword, limit = 10, options = {}) {
   return request({
     url: '/api/v1/theme/concept-suggest',
     method: 'get',
     params: { keyword, limit },
+    signal: options.signal,
     timeout: 15000
   })
 }
 
-// 题材搜索查询 (底部表格)
-export function searchThemeStocks(params) {
+// 题材搜索查询 (主表格)
+export function searchThemeStocks(params, options = {}) {
   return request({
     url: '/api/v1/theme/search',
     method: 'get',
     params,
-    timeout: 120000
+    signal: options.signal,
+    timeout: 60000
   })
 }

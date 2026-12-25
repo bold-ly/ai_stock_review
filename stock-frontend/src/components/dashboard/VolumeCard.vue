@@ -631,7 +631,7 @@ defineExpose({
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 20px;
+  margin-bottom: 12px;
   flex-shrink: 0;
 }
 
@@ -761,14 +761,16 @@ html.dark .volume-tab-item.active {
 
 /* 图表区 */
 .chart-container {
-  flex: none;
-  height: 256px;
+  flex: 1;
+  min-height: 256px;
   width: 100%;
   overflow: hidden;
   position: relative;
 }
 
 .volume-chart {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }

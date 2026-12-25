@@ -5,12 +5,23 @@
 import asyncio
 import sys
 import os
+import re
+import math
 import time
 import logging
 from hashlib import sha256
-from datetime import date, timedelta
-from typing import Dict, List, Any, Optional
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from typing import Dict, List, Any, Optional, Tuple
 from collections import OrderedDict, defaultdict
+
+_SH_TZ = ZoneInfo("Asia/Shanghai")
+_NUMERIC_SORT_FIELDS = {
+    "latestPrice", "changePct", "turnoverRate",
+    "floatMarketCap", "totalMarketCap", "matchedBoardCount",
+}
+_TEXT_SORT_FIELDS = {"stockCode", "stockName", "industry", "theme", "limitInfo", "lastLimitTime"}
+_ST_PATTERN = re.compile(r"^(?:S\*ST|\*ST|SST|ST)", re.IGNORECASE)
 
 current_dir = os.path.dirname(__file__)
 stock_ai_system_path = os.path.join(current_dir, '../stock_ai_system')
@@ -94,20 +105,105 @@ class ThemeSearchService:
                 contains.append(b)
         return exact or contains
 
+    @staticmethod
+    def _opt_float(value: Any, *, scale: float = 1.0, ndigits: int = 2, allow_negative: bool = True) -> Optional[float]:
+        """严格区分真实零值与缺失值：仅合法有限数值才转换，否则返回 None。"""
+        if value is None or isinstance(value, bool):
+            return None
+        if isinstance(value, str):
+            text = value.strip()
+            if not text or text in ("-", "--", "N/A", "nan", "NaN"):
+                return None
+            value = text
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(num):
+            return None
+        if not allow_negative and num < 0:
+            return None
+        return round(num / scale, ndigits)
+
+    @staticmethod
+    def _is_st_stock(name: str) -> bool:
+        return bool(_ST_PATTERN.match(str(name or "").strip()))
+
     def _match_multi_keywords(self, keyword_str: str, boards: List[Dict]) -> List[Dict]:
         """支持逗号分隔多关键词，取并集去重"""
-        keywords = [k.strip() for k in keyword_str.split(",") if k.strip()]
+        matched, _ = self._match_boards_with_groups(keyword_str, boards)
+        return matched
+
+    def _match_boards_with_groups(
+        self, keyword_str: str, boards: List[Dict]
+    ) -> Tuple[List[Dict], List[List[str]]]:
+        """返回 (去重后的概念板列表, 每个关键词各自命中的 sectorName 集合列表)。"""
+        keywords = [k.strip() for k in keyword_str.replace("，", ",").split(",") if k.strip()]
         if not keywords:
-            return []
+            return [], []
         seen = set()
-        result = []
+        result: List[Dict] = []
+        groups: List[List[str]] = []
         for kw in keywords:
+            group_names: List[str] = []
             for b in self._match_boards(kw, boards):
                 code = b.get("sectorCode", "")
-                if code not in seen:
+                name = str(b.get("sectorName", "") or "").strip()
+                if name and name not in group_names:
+                    group_names.append(name)
+                if code and code not in seen:
                     seen.add(code)
                     result.append(b)
-        return result
+            groups.append(group_names)
+        return result, groups
+
+    @staticmethod
+    def _build_summary(items: List[Dict]) -> Dict[str, int]:
+        up_count = 0
+        down_count = 0
+        flat_or_missing = 0
+        limit_up_count = 0
+        for it in items:
+            pct = it.get("changePct")
+            if isinstance(pct, (int, float)) and math.isfinite(pct):
+                if pct > 0:
+                    up_count += 1
+                elif pct < 0:
+                    down_count += 1
+                else:
+                    flat_or_missing += 1
+            else:
+                flat_or_missing += 1
+            if it.get("lastLimitDate"):
+                limit_up_count += 1
+        return {
+            "total": len(items),
+            "upCount": up_count,
+            "downCount": down_count,
+            "flatOrMissingCount": flat_or_missing,
+            "limitUpCount": limit_up_count,
+        }
+
+    @staticmethod
+    def _sort_items(items: List[Dict], sort_by: str = "", sort_order: str = "desc") -> List[Dict]:
+        field = (sort_by or "").strip()
+        if not field or (field not in _NUMERIC_SORT_FIELDS and field not in _TEXT_SORT_FIELDS):
+            return list(items)
+        reverse = (sort_order or "desc").lower() != "asc"
+        if field in _NUMERIC_SORT_FIELDS:
+            present = [it for it in items if isinstance(it.get(field), (int, float)) and math.isfinite(it.get(field))]
+            missing = [it for it in items if not (isinstance(it.get(field), (int, float)) and math.isfinite(it.get(field)))]
+            present.sort(key=lambda x: x[field], reverse=reverse)
+            return present + missing
+        if field == "lastLimitTime":
+            present = [it for it in items if it.get("lastLimitDate")]
+            missing = [it for it in items if not it.get("lastLimitDate")]
+            present.sort(key=lambda x: str(x.get("lastLimitTime") or ""), reverse=reverse)
+            return present + missing
+        present = [it for it in items if str(it.get(field) or "").strip() not in ("", "-", "—")]
+        missing = [it for it in items if str(it.get(field) or "").strip() in ("", "-", "—")]
+        present.sort(key=lambda x: str(x.get(field) or ""), reverse=reverse)
+        return present + missing
 
     # ── 核心搜索 ──────────────────────────────────────────────
 
@@ -116,30 +212,32 @@ class ThemeSearchService:
         keyword: str,
         page: int = 1,
         page_size: int = 50,
+        match_mode: str = "union",
+        sort_by: str = "",
+        sort_order: str = "desc",
+        only_limit_up: bool = False,
+        exclude_st: bool = False,
     ) -> Dict[str, Any]:
         """
-        根据关键词搜索题材相关股票
-
-        参数:
-            keyword: 搜索关键词，支持逗号分隔多关键词
-            page: 页码
-            page_size: 每页条数
-
-        返回:
-            {items: [...], total: int, keyword: str, cachedAt: str}
+        根据关键词搜索题材相关股票（支持交/并集、全量排序与基础筛选，向后兼容旧契约）。
         """
         today = date.today()
-        normalized = ",".join(sorted({
+        normalized_parts = sorted({
             part.strip().casefold() for part in keyword.replace("，", ",").split(",")
             if part.strip()
-        }))
+        })
+        normalized = ",".join(normalized_parts)
         if not normalized:
             return {
-                "items": [], "total": 0, "keyword": keyword, "cachedAt": "",
-                "source": "东方财富", "fromCache": False, "partial": False,
+                "items": [], "total": 0, "totalBeforeFilter": 0,
+                "keyword": keyword, "source": "东方财富",
+                "cachedAt": "", "fromCache": False, "partial": False,
+                "matchMode": match_mode, "matchedBoards": [],
+                "keywordGroupCount": 0,
+                "summary": self._build_summary([]),
             }
-        # 隔离旧缓存（v3 含基础行情指标，不再拉取公司简介）。
-        cache_key = "theme:v3:" + sha256(normalized.encode("utf-8")).hexdigest()
+        # 隔离旧缓存（v4 区分真实零值与缺失 None，并持久化 matchedBoards 与 cachedAt）。
+        cache_key = "theme:v4:" + sha256(normalized.encode("utf-8")).hexdigest()
         task_key = (today, cache_key)
         task = self._search_tasks.get(task_key)
         shared = task is not None
@@ -148,12 +246,54 @@ class ThemeSearchService:
             self._search_tasks[task_key] = task
             task.add_done_callback(lambda _: self._search_tasks.pop(task_key, None))
 
-        items, from_cache, partial = await asyncio.shield(task)
-        paged = self._paginate(items, page, page_size)
+        payload, from_cache, partial = await asyncio.shield(task)
+        if isinstance(payload, dict):
+            all_items = list(payload.get("items") or [])
+            matched_boards = list(payload.get("matchedBoards") or [])
+            keyword_groups = list(payload.get("keywordGroups") or [])
+            cached_at = str(payload.get("cachedAt") or "")
+        else:
+            all_items = list(payload or [])
+            matched_boards = []
+            keyword_groups = []
+            cached_at = ""
+
+        total_before_filter = len(all_items)
+        filtered = all_items
+        if match_mode == "intersect" and len(normalized_parts) >= 2:
+            if len(keyword_groups) >= 2:
+                group_sets = [set(g) for g in keyword_groups]
+                if any(not gs for gs in group_sets):
+                    filtered = []
+                else:
+                    filtered = [
+                        it for it in filtered
+                        if all(set(it.get("matchedBoards") or str(it.get("theme") or "").split("、")) & gs for gs in group_sets)
+                    ]
+            else:
+                filtered = [
+                    it for it in filtered
+                    if len(it.get("matchedBoards") or [t for t in str(it.get("theme") or "").split("、") if t]) >= len(normalized_parts)
+                ]
+        if only_limit_up:
+            filtered = [it for it in filtered if it.get("lastLimitDate")]
+        if exclude_st:
+            filtered = [it for it in filtered if not self._is_st_stock(it.get("stockName", ""))]
+
+        summary = self._build_summary(filtered)
+        ordered = self._sort_items(filtered, sort_by=sort_by, sort_order=sort_order)
+        paged = self._paginate(ordered, page, page_size)
         return {
-            "items": paged, "total": len(items), "keyword": keyword,
-            "source": "东方财富", "cachedAt": "", "fromCache": from_cache,
+            "items": paged, "total": len(ordered),
+            "totalBeforeFilter": total_before_filter,
+            "keyword": keyword,
+            "source": "东方财富", "cachedAt": cached_at,
+            "fromCache": from_cache,
             "sharedRequest": shared, "partial": partial,
+            "matchMode": match_mode,
+            "matchedBoards": matched_boards,
+            "keywordGroupCount": len(normalized_parts),
+            "summary": summary,
         }
 
     async def _with_company_profiles(self, rows: List[Dict]) -> List[Dict]:
@@ -198,15 +338,20 @@ class ThemeSearchService:
             except Exception:
                 logger.warning("读取题材搜索缓存失败", exc_info=True)
 
-        # 1. 匹配概念板块
+        # 1. 匹配概念板块（保留每个关键词命中的板块分组，供交集筛选复用）
         boards = await self._get_concept_boards()
-        matched_boards = self._match_multi_keywords(keyword, boards)
+        matched_boards, keyword_groups = self._match_boards_with_groups(keyword, boards)
         if not matched_boards:
-            return [], False, not boards
+            return {"items": [], "matchedBoards": [], "keywordGroups": keyword_groups, "cachedAt": ""}, False, not boards
 
         logger.info(f"关键词'{keyword}'匹配到 {len(matched_boards)} 个概念板块")
+        matched_boards_meta = [
+            {"sectorCode": b.get("sectorCode", ""), "sectorName": b.get("sectorName", "")}
+            for b in matched_boards
+            if b.get("sectorCode") and b.get("sectorName")
+        ]
 
-        # 2. 并发获取成分股并合并去重
+        # 2. 并发获取成分股并合并去重（保留 None 缺失语义）
         from stock_ai_system.eastmoney_api import fetch_board_constituent_stocks
 
         board_codes = [b["sectorCode"] for b in matched_boards]
@@ -219,7 +364,7 @@ class ThemeSearchService:
             async with sem:
                 try:
                     data = await asyncio.wait_for(
-                        fetch_board_constituent_stocks(bc), timeout=10.0
+                        fetch_board_constituent_stocks(bc, preserve_none=True), timeout=10.0
                     )
                     return bc, data
                 except asyncio.TimeoutError:
@@ -245,32 +390,36 @@ class ThemeSearchService:
             if not data or not data.get("items"):
                 complete = False
                 continue
-            complete &= len(data["items"]) >= data.get("total", 0)
+            total_val = data.get("total")
+            if isinstance(total_val, int):
+                complete &= len(data["items"]) >= total_val
             board_name = board_name_map[bc]
             for s in data.get("items", []):
                 code = s.get("code", "")
                 if not code:
                     continue
                 if code not in stock_map:
-                    float_mv = float(s.get("circulatingMarketCap") or 0)
-                    total_mv = float(s.get("totalMarketCap") or 0)
                     stock_map[code] = {
                         "stockCode": code,
                         "stockName": s.get("name", ""),
-                        "latestPrice": round(float(s.get("latestPrice") or 0), 2),
-                        "changePct": round(float(s.get("changePct") or 0), 2),
-                        "turnoverRate": round(float(s.get("turnoverRate") or 0), 2),
-                        "floatMarketCap": round(float_mv / 1e8, 2) if float_mv > 0 else 0,
-                        "totalMarketCap": round(total_mv / 1e8, 2) if total_mv > 0 else 0,
+                        "latestPrice": self._opt_float(s.get("latestPrice")),
+                        "changePct": self._opt_float(s.get("changePct")),
+                        "turnoverRate": self._opt_float(s.get("turnoverRate"), allow_negative=False),
+                        "floatMarketCap": self._opt_float(s.get("circulatingMarketCap"), scale=1e8, allow_negative=False),
+                        "totalMarketCap": self._opt_float(s.get("totalMarketCap"), scale=1e8, allow_negative=False),
                         "industry": (s.get("industry") or "").strip() or "—",
                     }
-                stock_board_map[code].append(board_name)
+                if board_name not in stock_board_map[code]:
+                    stock_board_map[code].append(board_name)
 
         stock_codes = list(stock_map.keys())
         logger.info(f"合并去重后 {len(stock_codes)} 只股票")
 
         if not stock_codes:
-            return [], False, not complete
+            return {
+                "items": [], "matchedBoards": matched_boards_meta,
+                "keywordGroups": keyword_groups, "cachedAt": "",
+            }, False, not complete
 
         # 3. 批量查询涨停记录 (近365天，匹配“近一年未涨停”语义)
         limit_info_map = None
@@ -289,6 +438,7 @@ class ThemeSearchService:
             formatted_time = self._format_limit_time(raw_time)
             raw_date = str(lim.get("last_limit_date", "") or "").strip()
             last_limit_display = " ".join(filter(None, (raw_date, formatted_time)))
+            boards_for_stock = stock_board_map[code]
             items.append({
                 "lastLimitTime": last_limit_display or ("暂无记录" if limit_info_map is not None else ""),
                 "lastLimitDate": raw_date,
@@ -301,7 +451,9 @@ class ThemeSearchService:
                 "floatMarketCap": stock_map[code]["floatMarketCap"],
                 "totalMarketCap": stock_map[code]["totalMarketCap"],
                 "industry": stock_map[code]["industry"],
-                "theme": "、".join(stock_board_map[code]),
+                "theme": "、".join(boards_for_stock),
+                "matchedBoards": boards_for_stock,
+                "matchedBoardCount": len(boards_for_stock),
                 "limitInfo": limit_info,
             })
 
@@ -314,12 +466,19 @@ class ThemeSearchService:
         for it in items:
             it.pop("_sortTime", None)
 
+        cached_at = datetime.now(_SH_TZ).strftime("%Y-%m-%d %H:%M:%S")
+        payload = {
+            "items": items,
+            "matchedBoards": matched_boards_meta,
+            "keywordGroups": keyword_groups,
+            "cachedAt": cached_at,
+        }
         if complete and limit_info_map is not None and self.db_manager:
             try:
-                await self.db_manager.save_theme_search_cache(cache_key, today, items, len(items))
+                await self.db_manager.save_theme_search_cache(cache_key, today, payload, len(items))
             except Exception:
                 logger.warning("写入题材搜索缓存失败", exc_info=True)
-        return items, False, not complete or limit_info_map is None
+        return payload, False, not complete or limit_info_map is None
 
     # ── 批量查询涨停记录 ──────────────────────────────────────
 
@@ -451,11 +610,11 @@ class ThemeSearchService:
         sector_name = board.get("sectorName", keyword)
         logger.info(f"KPL详情: '{keyword}' → {sector_name} ({sector_code})")
 
-        # 2. 获取成分股（带硬超时）
+        # 2. 获取成分股（带硬超时，保留真实 None 语义及行情字段）
         from stock_ai_system.eastmoney_api import fetch_board_constituent_stocks
         try:
             stocks_result = await asyncio.wait_for(
-                fetch_board_constituent_stocks(sector_code),
+                fetch_board_constituent_stocks(sector_code, preserve_none=True),
                 timeout=10.0,
             )
         except asyncio.TimeoutError:
@@ -467,24 +626,38 @@ class ThemeSearchService:
 
         stocks = (stocks_result or {}).get("items", [])
         groups = defaultdict(list)
+        all_stocks = []
         for stock in stocks:
             code = stock.get("code")
             if not code:
                 continue
             industry = (stock.get("industry") or "").strip()
-            groups[industry if industry and industry != "-" else "行业未提供"].append({
+            group_name = industry if industry and industry != "-" else "行业未提供"
+            row = {
                 "stockCode": code,
                 "stockName": stock.get("name", ""),
-            })
+                "industry": group_name,
+                "latestPrice": self._opt_float(stock.get("latestPrice")),
+                "changePct": self._opt_float(stock.get("changePct")),
+                "turnoverRate": self._opt_float(stock.get("turnoverRate"), allow_negative=False),
+                "floatMarketCap": self._opt_float(stock.get("circulatingMarketCap"), scale=1e8, allow_negative=False),
+                "totalMarketCap": self._opt_float(stock.get("totalMarketCap"), scale=1e8, allow_negative=False),
+            }
+            groups[group_name].append(row)
+            all_stocks.append(row)
 
+        total_expected = (stocks_result or {}).get("total")
+        is_partial = not stocks or (isinstance(total_expected, int) and len(stocks) < total_expected)
         detail_result = {
             "title": sector_name,
             "source": "东方财富",
             "sectorCode": sector_code,
-            "partial": not stocks or len(stocks) < (stocks_result or {}).get("total", 0),
+            "partial": is_partial,
+            "total": len(all_stocks),
+            "cachedAt": datetime.now(_SH_TZ).strftime("%Y-%m-%d %H:%M:%S"),
             "stockGroups": [
                 {"groupName": name, "count": len(items), "stocks": items}
-                for name, items in groups.items()
+                for name, items in sorted(groups.items(), key=lambda kv: len(kv[1]), reverse=True)
             ],
         }
         if groups and not detail_result["partial"]:

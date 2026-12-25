@@ -34,7 +34,7 @@
         <div>
           <div class="panel-title">
             <span>🇨🇳 A股全量行业热力矩阵（{{ sortedASectors.length }} 个）</span>
-            <span class="match-badge">当前选中：{{ selectedId }}</span>
+            <span class="match-badge">当前选中：{{ selectedId || '—' }}</span>
             <span class="num-rise" style="font-size: 12px;">涨 {{ upCount }}</span>
             <span class="num-fall" style="font-size: 12px;">跌 {{ downCount }}</span>
           </div>
@@ -351,7 +351,7 @@ const matrixSort = ref('pct')
 const showAllMatrix = ref(false)
 const matrixCollapsed = ref(false)
 
-const selectedId = ref('半导体')
+const selectedId = ref('')
 const sectorDetail = ref(null)
 const activeSubSector = ref('全部')
 
@@ -634,10 +634,13 @@ async function loadOverview(force = false, silent = false) {
     isMockData.value = Boolean(data.isMock)
     updatedAt.value = data.updatedAt || ''
     aSectors.value = data.aSectors || []
-    if (aSectors.value.length && !aSectors.value.some(s => s.id === selectedId.value)) {
-      selectedId.value = aSectors.value[0].id
+    if (aSectors.value.length && (!selectedId.value || !aSectors.value.some(s => s.id === selectedId.value))) {
+      // 默认选中当前排序下的第一个行业板块（与左侧行业导航及热力矩阵首位一致）
+      selectedId.value = sortedASectors.value[0]?.id || aSectors.value[0].id
     }
-    await loadDetail(selectedId.value, force, silent)
+    if (selectedId.value) {
+      await loadDetail(selectedId.value, force, silent)
+    }
   } catch (err) {
     if (!silent) ElMessage.error(err?.message || '加载行业全景概览失败')
   } finally {

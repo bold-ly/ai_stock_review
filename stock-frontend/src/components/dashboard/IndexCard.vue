@@ -844,6 +844,7 @@ defineExpose({
 
 <style scoped>
 .index-card {
+  container-type: inline-size;
   height: 100%;
   min-height: 0;
   border-radius: 8px;
@@ -874,13 +875,15 @@ html.dark .index-card:hover {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .icon-halo {
@@ -942,21 +945,23 @@ html[data-theme="minimal"] .pulse-dot {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
 }
 
 /* 指数切换 Capsule 风格 Tabs */
 .index-tabs {
   display: flex;
-  gap: 4px;
+  gap: 2px;
   background-color: var(--dash-box-bg, rgba(255, 255, 255, 0.05));
-  padding: 3px;
+  padding: 2px;
   border-radius: 6px;
   border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.08));
 }
 
 .index-tab-item {
-  padding: 3px 10px;
+  padding: 2px 7px;
   line-height: 1.4;
   border-radius: 4px;
   font-size: 12px;
@@ -1012,22 +1017,24 @@ html.dark .index-tab-item.active {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
-  padding: 6px 0;
+  margin-bottom: 10px;
+  padding: 4px 0;
   flex-shrink: 0;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 6px 8px;
 }
 
 /* 左侧主数字 */
 .index-hero-box {
   display: flex;
   align-items: baseline;
-  gap: 14px;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 0;
 }
 
 .index-value {
-  font-size: 28px;
+  font-size: clamp(22px, 1.75vw, 28px);
   font-weight: 800;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
@@ -1052,13 +1059,14 @@ html.dark .index-tab-item.active {
 .index-change-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
+  gap: 4px;
+  padding: 3px 8px;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 700;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .index-change-pill.positive {
@@ -1087,11 +1095,16 @@ html.dark .index-tab-item.active {
 .index-sub-stats {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   background: var(--dash-box-bg, rgba(255, 255, 255, 0.03));
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: 6px;
   border: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.06));
+  flex-shrink: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  white-space: nowrap;
 }
 
 .sub-stat-item {
@@ -1134,17 +1147,59 @@ html.dark .index-tab-item.active {
 
 /* 图表区 */
 .chart-container {
-  flex: none;
-  height: 256px;
+  flex: 1;
+  min-height: 256px;
   width: 100%;
   overflow: hidden;
   position: relative;
 }
 
 .intraday-chart {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  margin: 0 auto;
+}
+
+/* 容器自适应紧凑断点：随侧边栏展开/缩放与双列卡片实宽自动维持单行不折行 */
+@container (max-width: 650px) {
+  .card-header {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .header-right {
+    gap: 6px;
+  }
+  .live-tag,
+  .dash-refresh-status {
+    display: none;
+  }
+  .index-tab-item {
+    padding: 2px 6px;
+  }
+}
+
+@container (max-width: 720px) {
+  .index-hero-box {
+    gap: 8px;
+  }
+  .index-value {
+    font-size: 22px;
+  }
+  .index-change-pill {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+  .index-sub-stats {
+    gap: 8px;
+    padding: 4px 8px;
+  }
+}
+
+@container (max-width: 480px) {
+  .card-header {
+    flex-wrap: wrap;
+  }
 }
 
 /* 响应式适配 */

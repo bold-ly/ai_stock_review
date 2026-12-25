@@ -2161,9 +2161,23 @@ async def _job_industry_panorama_refresh(force: bool = False):
         from services.industry_panorama_service import industry_panorama_service, CORE_SEED_MAP
         ov = await industry_panorama_service.get_overview(force_refresh=True)
         if force:
-            await asyncio.gather(
-                *[industry_panorama_service.get_detail(name, force_refresh=True) for name in CORE_SEED_MAP.keys()],
-                return_exceptions=True,
+            ok_count = 0
+            fail_names = []
+            for name in CORE_SEED_MAP.keys():
+                try:
+                    detail = await industry_panorama_service.get_detail(name, force_refresh=True)
+                    day_len = len(((detail or {}).get("kline") or {}).get("day") or [])
+                    if day_len > 0:
+                        ok_count += 1
+                    else:
+                        fail_names.append(name)
+                except Exception as inner_e:
+                    fail_names.append(f"{name}({inner_e})")
+                # 间隔节流，避免并发/高频冲击同花顺 4 年分片接口触发 403 限流 (Length mismatch)
+                await asyncio.sleep(3.0)
+            logger.info(
+                f"[定时] 行业全景核心行业刷新完成: ok={ok_count}/{len(CORE_SEED_MAP)}"
+                + (f", empty_or_failed={fail_names}" if fail_names else "")
             )
         logger.info(f"[定时] 行业全景刷新完成: force={force}, aSectors={len(ov.get('aSectors', []))}")
     except Exception as e:

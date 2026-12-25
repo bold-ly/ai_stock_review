@@ -103,7 +103,15 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import * as echarts from 'echarts'
-import { getChartTheme, chartTooltip, chartXAxis, chartYAxis, onChartThemeChange } from '@/utils/chartTheme'
+import {
+  getChartTheme,
+  chartTooltip,
+  chartXAxis,
+  chartYAxis,
+  onChartThemeChange,
+  hasChartContainerSize,
+  observeChartContainer
+} from '@/utils/chartTheme'
 import request from '@/utils/request'
 import SectorStockDialog from '@/components/SectorStockDialog.vue'
 import { VideoPlay, VideoPause, Refresh } from '@element-plus/icons-vue'
@@ -328,15 +336,51 @@ const bindChartEvents = (instance) => {
   }
 }
 
-// ECharts 初始化与更新
-const initChart = () => {
-  if (!chartRef.value) return
+let cleanupChartObserver = null
+let observedChartEl = null
+
+const mountChart = () => {
+  if (!chartRef.value || !hasChartContainerSize(chartRef.value)) return false
+  if (chartInstance && chartInstance.getDom() !== chartRef.value) {
+    chartInstance.dispose()
+    chartInstance = null
+  }
   if (!chartInstance) {
     chartInstance = echarts.init(chartRef.value, getChartTheme())
     bindChartEvents(chartInstance)
   }
-  
   renderFullChart()
+  return true
+}
+
+const ensureChartObserver = () => {
+  const el = chartRef.value
+  if (!el) return
+  if (cleanupChartObserver && observedChartEl === el) return
+  cleanupChartObserver?.()
+  observedChartEl = el
+  cleanupChartObserver = observeChartContainer(chartRef, {
+    onEnsure: () => {
+      if (!chartData.times.length || !hasChartContainerSize(chartRef.value)) return false
+      if (!chartInstance || chartInstance.getDom() !== chartRef.value) {
+        return mountChart()
+      }
+      return false
+    },
+    onResize: handleResize
+  })
+}
+
+// ECharts 初始化与更新
+const initChart = () => {
+  if (!chartRef.value) return
+  const hadInstance = Boolean(chartInstance && chartInstance.getDom() === chartRef.value)
+  ensureChartObserver()
+  if (hadInstance) {
+    renderFullChart()
+  } else if (!chartInstance || chartInstance.getDom() !== chartRef.value) {
+    mountChart()
+  }
 }
 
 const renderFullChart = () => {
@@ -514,7 +558,10 @@ const computeSeriesStyles = (maxIndex) => {
 
 // 末端标签仅展示 Top 5 / Bottom 3，并做垂直避让，避免重叠
 const renderEndLabels = (maxIndex) => {
-  if (!chartInstance) return
+  if (!chartInstance || !chartData.times.length || !hasChartContainerSize(chartRef.value)) return
+  const chartWidth = chartInstance.getWidth() || 0
+  if (chartWidth <= 200) return
+
   const riseColor = cssVar('--color-rise', '#f2556a')
   const fallColor = cssVar('--color-fall', '#1eb980')
   const snap = chartData.series.map(s => {
@@ -527,7 +574,11 @@ const renderEndLabels = (maxIndex) => {
     .sort((a, b) => a.py - b.py)
 
   const height = chartInstance.getHeight() || 340
-  const x = chartInstance.convertToPixel({ xAxisIndex: 0 }, chartData.times.length - 1) + 10
+  const endPixelX = chartInstance.convertToPixel({ xAxisIndex: 0 }, chartData.times.length - 1)
+  if (typeof endPixelX !== 'number' || !isFinite(endPixelX)) return
+  // 当仅有单点（如 09:30 开盘首点）时跟随端点；多点时确保锚点稳定在右侧绘图边界外
+  const anchorX = chartData.times.length > 1 ? Math.max(endPixelX, chartWidth - 132) : endPixelX
+  const x = anchorX + 10
   let prevY = -999
   const elements = labelRows.map(row => {
     const y = Math.max(16, Math.min(height - 20, Math.max(row.py, prevY + 17)))
@@ -631,18 +682,20 @@ defineExpose({
   fetchData
 })
 
-onChartThemeChange(() => {
+const stopThemeListener = onChartThemeChange(() => {
   if (chartInstance) {
     chartInstance.dispose()
-    chartInstance = echarts.init(chartRef.value, getChartTheme())
-    bindChartEvents(chartInstance)
-    renderFullChart()
+    chartInstance = null
+    initChart()
   }
 })
 
 const handleResize = () => {
-  if (chartInstance) {
-    chartInstance.resize()
+  if (!chartInstance || !hasChartContainerSize(chartRef.value)) return
+  chartInstance.resize()
+  if (chartData.times.length > 0) {
+    const maxIndex = Math.min(currentTimeIndex.value, chartData.times.length - 1)
+    renderEndLabels(maxIndex)
   }
 }
 
@@ -659,9 +712,9 @@ onMounted(() => {
   window.__openSectorFromFlow = (name) => {
     openSectorDialog(name)
   }
+  ensureChartObserver()
   fetchData()
-  window.addEventListener('resize', handleResize)
-  
+
   pollTimer = setInterval(() => {
     fetchData()
   }, 60000)
@@ -675,9 +728,13 @@ onUnmounted(() => {
   if (pollTimer) {
     clearInterval(pollTimer)
   }
-  window.removeEventListener('resize', handleResize)
+  cleanupChartObserver?.()
+  cleanupChartObserver = null
+  observedChartEl = null
+  stopThemeListener?.()
   if (chartInstance) {
     chartInstance.dispose()
+    chartInstance = null
   }
 })
 </script>

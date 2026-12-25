@@ -310,8 +310,8 @@ onUnmounted(() => {
 }
 
 .main-grid-panel .grid-cell :deep(.chart-container) {
-  flex: none;
-  height: 256px;
+  flex: 1;
+  min-height: 256px;
   min-width: 0;
   position: relative;
   overflow: hidden;

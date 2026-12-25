@@ -759,8 +759,11 @@ async def fetch_board_multi_day() -> dict:
     return {"items": items, "total": len(items), "source_total": snapshot.get("total")}
 
 
-async def fetch_board_constituent_stocks(board_code: str, *, sector_monitor: bool = False) -> dict:
+async def fetch_board_constituent_stocks(
+    board_code: str, *, sector_monitor: bool = False, preserve_none: bool = False
+) -> dict:
     """获取概念板块成分股列表"""
+    use_optional = sector_monitor or preserve_none
     params = {
         "pn": "1", "pz": "500", "po": "1", "np": "1",
         "fltt": "2", "invt": "2",
@@ -792,11 +795,11 @@ async def fetch_board_constituent_stocks(board_code: str, *, sector_monitor: boo
             continue
         items.append({
             "code": code, "name": name,
-            "latestPrice": _optional_number(s.get("f2")) if sector_monitor else _safe_float(s.get("f2")),
-            "changePct": _optional_number(s.get("f3")) if sector_monitor else _safe_float(s.get("f3")),
-            "turnoverRate": _optional_number(s.get("f8")) if sector_monitor else _safe_float(s.get("f8")),
-            "circulatingMarketCap": _optional_number(s.get("f21")) if sector_monitor else _safe_float(s.get("f21")),
-            "totalMarketCap": _optional_number(s.get("f20")) if sector_monitor else _safe_float(s.get("f20")),
+            "latestPrice": _optional_number(s.get("f2")) if use_optional else _safe_float(s.get("f2")),
+            "changePct": _optional_number(s.get("f3")) if use_optional else _safe_float(s.get("f3")),
+            "turnoverRate": _optional_number(s.get("f8")) if use_optional else _safe_float(s.get("f8")),
+            "circulatingMarketCap": _optional_number(s.get("f21")) if use_optional else _safe_float(s.get("f21")),
+            "totalMarketCap": _optional_number(s.get("f20")) if use_optional else _safe_float(s.get("f20")),
             "industry": str(s.get("f100", "")).strip(),
             "region": str(s.get("f102", "")).strip(),
         })

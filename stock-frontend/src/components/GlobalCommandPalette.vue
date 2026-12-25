@@ -311,7 +311,7 @@ function executeFlatItem(entry) {
   }
   if (entry.type === 'concept') {
     close()
-    addTab({ path: '/theme-search', meta: { title: '题材搜索' } })
+    // 勿在此处前置 addTab：避免 useTabs 的 watch(activeTab) 并发 push 无 query 路径覆盖 keyword
     router.push({ path: '/theme-search', query: { keyword: entry.payload } })
     return
   }

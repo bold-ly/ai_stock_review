@@ -69,6 +69,17 @@ def _is_db_cache_fresh(data: Dict[str, Any], max_age_seconds: int) -> bool:
     return _remaining_cache_ttl(data, max_age_seconds) is not None
 
 
+def _has_valid_kline(data: Optional[Dict[str, Any]]) -> bool:
+    """校验详情缓存是否包含非空日线 K 线数据，防止 {"day": []} 空字典误判为有效缓存。"""
+    if not isinstance(data, dict):
+        return False
+    kline = data.get("kline")
+    if not isinstance(kline, dict):
+        return False
+    day_bars = kline.get("day")
+    return isinstance(day_bars, list) and len(day_bars) > 0
+
+
 def _qt_symbol(code: str) -> str:
     c = str(code).strip()
     if c.startswith(("4", "8", "92")):
@@ -239,6 +250,13 @@ class IndustryPanoramaService:
 
     def __init__(self) -> None:
         self._inflight: Dict[str, asyncio.Task] = {}
+        # 同花顺 akshare 内部依赖 PyMiniRacer V8 与反爬频控，必须串行请求防 Length mismatch / 空表
+        self._ths_fetch_lock: Optional[asyncio.Lock] = None
+
+    def _get_ths_lock(self) -> asyncio.Lock:
+        if self._ths_fetch_lock is None:
+            self._ths_fetch_lock = asyncio.Lock()
+        return self._ths_fetch_lock
 
     @property
     def db_manager(self):
@@ -278,34 +296,38 @@ class IndustryPanoramaService:
         sector_name = LEGACY_ID_ALIAS.get(sector_id, sector_id).strip() or "半导体"
         cache_key = f"industry_panorama:detail_v4:{sector_name}"
         stale_db_data = None
+        mem = dashboard_cache.get(cache_key)
+        db_data = await self.db_manager.get_industry_panorama_cache(f"detail_v4:{sector_name}")
+        if _has_valid_kline(db_data):
+            stale_db_data = db_data
+        elif _has_valid_kline(mem):
+            stale_db_data = mem
+
         if not force_refresh:
-            mem = dashboard_cache.get(cache_key)
-            if mem is not None and _remaining_cache_ttl(mem, 60) is not None:
+            if _has_valid_kline(mem) and _remaining_cache_ttl(mem, 60) is not None:
                 return mem
-            db_data = await self.db_manager.get_industry_panorama_cache(f"detail_v4:{sector_name}")
             if (
-                db_data
-                and (db_data.get("stocks") or db_data.get("kline"))
+                _has_valid_kline(db_data)
                 and (db_data.get("summary") or {}).get("upCount") is not None
             ):
                 ttl = _remaining_cache_ttl(db_data, max_age_seconds=60)
                 if ttl is not None:
                     dashboard_cache.set(cache_key, db_data, ttl_seconds=ttl)
                     return db_data
-                stale_db_data = db_data
-            elif mem is not None:
-                stale_db_data = mem
 
         try:
             fresh = await self._run_singleflight(f"detail_v4:{sector_name}", lambda: self._compute_detail(sector_name))
         except Exception as e:
             if stale_db_data is not None:
-                logger.warning(f"行业纵深详情回源异常({sector_name})，降级返回旧快照: {e}")
+                logger.warning(f"行业纵深详情回源异常({sector_name})，降级返回旧有效快照: {e}")
                 return stale_db_data
             raise
-        if fresh and (fresh.get("stocks") or fresh.get("kline")):
+        if _has_valid_kline(fresh):
             return fresh
-        return stale_db_data or fresh
+        if stale_db_data is not None:
+            logger.warning(f"行业纵深详情({sector_name})回源 K 线为空，保留上次有效快照")
+            return stale_db_data
+        return fresh
 
     async def _run_singleflight(self, key: str, coro_fn) -> Dict[str, Any]:
         task = self._inflight.get(key)
@@ -437,13 +459,36 @@ class IndustryPanoramaService:
             "history": history,
             "stocks": stocks,
         }
-        saved = await self.db_manager.save_industry_panorama_cache(f"detail_v4:{sector_name}", payload)
-        if saved:
-            dashboard_cache.delete_prefix(f"industry_panorama:detail_v4:{sector_name}")
-            ttl = 60 if _is_trading_session() else 1800
-            dashboard_cache.set(f"industry_panorama:detail_v4:{sector_name}", payload, ttl_seconds=ttl)
+        if day_bars:
+            existing_db = None
+            try:
+                existing_db = await self.db_manager.get_industry_panorama_cache(f"detail_v4:{sector_name}")
+            except Exception:
+                existing_db = None
+            new_last_date = str(day_bars[-1].get("date") or "")
+            old_bars = ((existing_db or {}).get("kline") or {}).get("day") or []
+            old_last_date = str(old_bars[-1].get("date") or "") if old_bars else ""
+            # 防止同花顺分年分片部分 403 导致 2023/2025 截断旧片覆写更新或更完整的快照
+            if old_last_date and new_last_date < old_last_date:
+                logger.warning(
+                    f"行业纵深详情({sector_name}) 新 K 线最新日 {new_last_date} 早于库内 {old_last_date}，疑似分片限流截断，拒绝覆写"
+                )
+                return existing_db or payload
+            if len(old_bars) >= 100 and len(day_bars) < 100:
+                logger.warning(
+                    f"行业纵深详情({sector_name}) 新 K 线仅 {len(day_bars)} 根（库内 {len(old_bars)} 根），疑似截断，拒绝覆写"
+                )
+                return existing_db or payload
+
+            saved = await self.db_manager.save_industry_panorama_cache(f"detail_v4:{sector_name}", payload)
+            if saved:
+                dashboard_cache.delete_prefix(f"industry_panorama:detail_v4:{sector_name}")
+                ttl = 60 if _is_trading_session() else 1800
+                dashboard_cache.set(f"industry_panorama:detail_v4:{sector_name}", payload, ttl_seconds=ttl)
+            else:
+                logger.warning(f"行业纵深详情写库失败({sector_name})，跳过内存缓存刷新以保留最近成功快照")
         else:
-            logger.warning(f"行业纵深详情写库失败({sector_name})，跳过内存缓存刷新以保留最近成功快照")
+            logger.warning(f"行业纵深详情({sector_name}) K 线为空，拒绝覆写数据库与内存缓存（红线3/4）")
         return payload
 
     async def _resolve_sector_stocks(self, sector_name: str) -> List[Dict[str, str]]:
@@ -605,12 +650,14 @@ class IndustryPanoramaService:
         try:
             code = _THS_CODE_MAP.get(sector_name)
             if not code:
-                df_codes = await asyncio.wait_for(asyncio.to_thread(ak.stock_board_industry_name_ths), timeout=3.0)
-                if df_codes is not None and not df_codes.empty:
-                    for _, r in df_codes.iterrows():
-                        n, c = str(r.get("name") or "").strip(), str(r.get("code") or "").strip()
-                        if n and c:
-                            _THS_CODE_MAP[n] = c
+                async with self._get_ths_lock():
+                    if sector_name not in _THS_CODE_MAP:
+                        df_codes = await asyncio.wait_for(asyncio.to_thread(ak.stock_board_industry_name_ths), timeout=3.0)
+                        if df_codes is not None and not df_codes.empty:
+                            for _, r in df_codes.iterrows():
+                                n, c = str(r.get("name") or "").strip(), str(r.get("code") or "").strip()
+                                if n and c:
+                                    _THS_CODE_MAP[n] = c
                 code = _THS_CODE_MAP.get(sector_name)
             if not code:
                 return {}
@@ -756,8 +803,11 @@ class IndustryPanoramaService:
             }
 
         try:
-            day_bars = await asyncio.wait_for(asyncio.to_thread(_sync_fetch_and_parse), timeout=8.0)
+            async with self._get_ths_lock():
+                day_bars = await asyncio.wait_for(asyncio.to_thread(_sync_fetch_and_parse), timeout=10.0)
             today_bar = await self._fetch_ths_today_bar(sector_name)
+            if not day_bars:
+                logger.warning(f"同花顺行业K线返回空表({sector_name}), today_bar={'ok' if today_bar else 'empty'}")
             if not day_bars and not today_bar:
                 return {"day": [], "week": [], "month": []}
 

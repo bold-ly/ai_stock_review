@@ -300,7 +300,6 @@ import {
 import { buildIntradayChartOption } from '@/utils/intradayChartOption'
 import { useTheme } from '@/composables/useTheme'
 import { useMobile } from '@/composables/useMobile'
-import { useTabs } from '@/composables/useTabs'
 import { useRecentStocks } from '@/composables/useRecentStocks'
 import { useWatchlistStore } from '@/stores/watchlist'
 import {
@@ -323,7 +322,6 @@ const emit = defineEmits(['update:modelValue', 'watchlist-changed', 'select-stoc
 const router = useRouter()
 const { currentTheme } = useTheme()
 const { isMobile } = useMobile()
-const { addTab } = useTabs()
 const { recentStocks, recordStock } = useRecentStocks()
 const watchlistStore = useWatchlistStore()
 
@@ -360,7 +358,7 @@ function navigateToConcept(concept) {
   const kw = String(concept || '').trim()
   if (!kw) return
   drawerVisible.value = false
-  addTab({ path: '/theme-search', meta: { title: '题材搜索' } })
+  // 勿在此处前置 addTab：会触发 useTabs 的 watch(activeTab) 并发 push 无 query 路径，覆盖 keyword 参数
   router.push({ path: '/theme-search', query: { keyword: kw } })
 }
 

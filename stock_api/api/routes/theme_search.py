@@ -21,6 +21,11 @@ async def search_theme_stocks(
     keyword: str = Query(..., description="搜索关键词，支持逗号分隔多关键词"),
     page: int = Query(1, ge=1, description="页码"),
     pageSize: int = Query(50, ge=1, le=200, description="每页条数"),
+    matchMode: str = Query("union", pattern="^(union|intersect)$", description="多词匹配模式：union(并集)/intersect(交集)"),
+    sortBy: str = Query("", description="全量排序字段"),
+    sortOrder: str = Query("desc", pattern="^(asc|desc)$", description="排序方向：asc/desc"),
+    onlyLimitUp: bool = Query(False, description="仅看近一年涨停"),
+    excludeSt: bool = Query(False, description="剔除ST股票"),
     current_user: dict = Depends(get_current_user),
 ):
     """
@@ -29,12 +34,21 @@ async def search_theme_stocks(
     - **keyword**: 搜索关键词，如"机器人"，支持逗号分隔如"机器人,AI"
     - **page**: 页码，从1开始
     - **pageSize**: 每页条数，1-200，默认50
+    - **matchMode**: union(并集，默认) / intersect(交集)
+    - **sortBy/sortOrder**: 全量排序字段与方向
+    - **onlyLimitUp**: 仅看近一年有涨停记录的标的
+    - **excludeSt**: 剔除 ST/*ST 标的
     """
     try:
         result = await service.search_theme_stocks(
             keyword=keyword,
             page=page,
             page_size=pageSize,
+            match_mode=matchMode,
+            sort_by=sortBy,
+            sort_order=sortOrder,
+            only_limit_up=onlyLimitUp,
+            exclude_st=excludeSt,
         )
 
         source_tag = "缓存" if result.get("fromCache") else "实时"
