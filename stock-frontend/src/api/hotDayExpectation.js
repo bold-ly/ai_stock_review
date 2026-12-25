@@ -24,6 +24,7 @@ export function getExpectedHotSpots(params = {}, signal) {
     method: 'get',
     params: {
       trade_date: params.date || undefined,
+      days_ahead: params.daysAhead || undefined,
     },
     signal,
     timeout: 60000,
@@ -54,7 +55,7 @@ export async function getDailyNewsHotStocks(params = {}) {
   })
 
   if (!res || !res.success) {
-    return { success: false, data: { list: [], total: 0 } }
+    return { success: false, data: { list: [], total: 0, groups: [] } }
   }
 
   // 展开分组：groups[] -> 扁平列表，每行注入板块名和组内排名
@@ -77,13 +78,28 @@ export async function getDailyNewsHotStocks(params = {}) {
     })
   })
 
-  // 前端分页
+  // 前端分页（兼容旧调用）；页面优先使用 groups 做题材分组展示
   const total = flatList.length
   const start = (page - 1) * pageSize
   const list  = flatList.slice(start, start + pageSize)
 
   return {
     success: true,
-    data: { list, total },
+    data: {
+      list,
+      total,
+      groups: groups.map((group) => ({
+        name: group.name || '',
+        stocks: (group.stocks || []).map((stock, index) => ({
+          date: stock.date || '',
+          code: stock.code || '',
+          name: stock.name || '',
+          changePct: stock.changePct ?? 0,
+          turnover: stock.turnover || '--',
+          amountText: formatAmount(stock.amount),
+          rank: index + 1,
+        })),
+      })),
+    },
   }
 }

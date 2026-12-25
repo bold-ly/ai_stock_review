@@ -1,76 +1,102 @@
 <template>
-  <div class="index-sh-stocks-page">
-    <!-- Top Chart: A Share Avg Price -->
-    <div class="overview-panel dashboard-mode">
+  <div class="cycle-index-page">
+    <header class="page-header">
+      <div class="title-group">
+        <h1 class="page-title">指数周期</h1>
+        <p class="page-sub">全市场均价与核心指数阶段对照 · 日K来自既有指数接口</p>
+      </div>
+      <div class="header-right">
+        <span class="date-flag num">数据截至 {{ latestDate || '--' }}</span>
+        <div class="segmented" role="group" aria-label="K线周期">
+          <button
+            v-for="opt in monthOptions"
+            :key="opt.value"
+            type="button"
+            :class="{ active: months === opt.value }"
+            @click="changeMonths(opt.value)"
+          >{{ opt.label }}</button>
+        </div>
+        <button
+          type="button"
+          class="icon-btn"
+          :class="{ loading }"
+          :disabled="loading"
+          title="刷新"
+          aria-label="刷新指数周期"
+          @click="fetchCoreIndices"
+        >↻</button>
+      </div>
+    </header>
+
+    <section class="kpi-row">
+      <button
+        v-for="card in kpiCards"
+        :key="card.key"
+        type="button"
+        class="kpi-card"
+        :class="{ active: activeKey === card.key, failed: card.failed }"
+        @click="focusChart(card.key)"
+      >
+        <div class="kpi-label">{{ card.name }}</div>
+        <div class="kpi-value num" :class="card.tone">{{ card.closeText }}</div>
+        <div class="kpi-meta num">
+          <span :class="card.tone">{{ card.chgText }}</span>
+          <span>{{ card.date || '--' }}</span>
+        </div>
+      </button>
+    </section>
+
+    <section :id="'chart-a_avg'" class="overview-panel" :class="{ focused: activeKey === 'a_avg' }">
       <div class="overview-header">
-        <div class="header-left">
-          <h1 class="page-title">
-            <el-icon><TrendCharts /></el-icon>
-            A股平均价格
-          </h1>
-          <span class="sub-label">全市场高开低收均价与量能全景</span>
+        <div>
+          <h2 class="panel-title">A股平均价格</h2>
+          <p class="panel-sub">全市场高开低收均价与量能</p>
         </div>
         <div v-if="latestAvg" class="header-stats">
-          <div class="stat-pill main-price">
-            <span class="label">A股均价:</span>
-            <span class="val font-din" :class="latestAvg.chgPct >= 0 ? 'text-red' : 'text-green'">{{ latestAvg.close }} 元</span>
-            <span class="pct font-din" :class="latestAvg.chgPct >= 0 ? 'text-red' : 'text-green'">
-              ({{ latestAvg.chgPct >= 0 ? '+' : '' }}{{ latestAvg.chgPct }}%)
-            </span>
-          </div>
-          <div class="stat-pill">
-            <span class="label">开盘:</span>
-            <span class="val font-din">{{ latestAvg.open }}</span>
-          </div>
-          <div class="stat-pill">
-            <span class="label">最高:</span>
-            <span class="val font-din text-red">{{ latestAvg.high }}</span>
-          </div>
-          <div class="stat-pill">
-            <span class="label">最低:</span>
-            <span class="val font-din text-green">{{ latestAvg.low }}</span>
-          </div>
-          <div class="stat-pill">
-            <span class="label">全市场成交:</span>
-            <span class="val font-din text-cyan">{{ formatVol(latestAvg.vol) }}</span>
-          </div>
+          <span class="stat-pill">开 {{ latestAvg.open }}</span>
+          <span class="stat-pill rise">高 {{ latestAvg.high }}</span>
+          <span class="stat-pill fall">低 {{ latestAvg.low }}</span>
+          <span class="stat-pill">量 {{ formatVol(latestAvg.vol) }}</span>
         </div>
       </div>
       <div class="main-chart-body">
-        <AShareAvgPrice v-if="data_a_avg.length > 0" :data="data_a_avg" class="main-chart-wrap" />
-        <div v-else class="empty-band">加载中...</div>
+        <AShareAvgPrice v-if="data_a_avg.length" :data="data_a_avg" class="main-chart-wrap" />
+        <div v-else class="empty-band">
+          <span>{{ chartState.a_avg }}</span>
+          <button v-if="errors.a_avg" type="button" class="retry-btn" @click="fetchOne('a_avg')">重试</button>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <!-- 4 Core Indices Grid -->
-    <div class="indices-grid mt-24">
-      <div class="grid-card">
-        <h3 class="grid-card-title">上证指数</h3>
-        <ShanghaiIndex v-if="data_sh000001.length > 0" :data="data_sh000001" class="mini-chart-wrap" />
-        <div v-else class="mini-empty">加载中...</div>
-      </div>
-      <div class="grid-card">
-        <h3 class="grid-card-title">深成指数</h3>
-        <ShenzhenIndex v-if="data_sz399001.length > 0" :data="data_sz399001" class="mini-chart-wrap" />
-        <div v-else class="mini-empty">加载中...</div>
-      </div>
-      <div class="grid-card">
-        <h3 class="grid-card-title">科创指数</h3>
-        <StarMarketIndex v-if="data_kc_index.length > 0" :data="data_kc_index" class="mini-chart-wrap" />
-        <div v-else class="mini-empty">加载中...</div>
-      </div>
-      <div class="grid-card">
-        <h3 class="grid-card-title">科创50指数</h3>
-        <Star50Index v-if="data_sh000688.length > 0" :data="data_sh000688" class="mini-chart-wrap" />
-        <div v-else class="mini-empty">加载中...</div>
-      </div>
+    <div class="indices-grid">
+      <section
+        v-for="item in miniCharts"
+        :id="`chart-${item.key}`"
+        :key="item.key"
+        class="grid-card"
+        :class="{ focused: activeKey === item.key }"
+      >
+        <div class="grid-card-head">
+          <h3 class="grid-card-title">{{ item.name }}</h3>
+          <span class="grid-card-chg num" :class="snapshotTone(item.key)">{{ snapshotText(item.key) }}</span>
+        </div>
+        <component
+          :is="item.comp"
+          v-if="chartData[item.key].length"
+          :data="chartData[item.key]"
+          class="mini-chart-wrap"
+        />
+        <div v-else class="mini-empty">
+          <span>{{ chartState[item.key] }}</span>
+          <button v-if="errors[item.key]" type="button" class="retry-btn" @click="fetchOne(item.key)">重试</button>
+        </div>
+      </section>
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onActivated, onBeforeUnmount, nextTick } from 'vue'
-import { TrendCharts } from '@element-plus/icons-vue'
 import { getIndexKline } from '@/api/cycleIndex'
 
 import AShareAvgPrice from './cycle-tabs/AShareAvgPrice.vue'
@@ -79,90 +105,163 @@ import ShenzhenIndex from './cycle-tabs/ShenzhenIndex.vue'
 import StarMarketIndex from './cycle-tabs/StarMarketIndex.vue'
 import Star50Index from './cycle-tabs/Star50Index.vue'
 
-// Core Indices States
+const monthOptions = [
+  { value: 1, label: '近1月' },
+  { value: 3, label: '近3月' },
+  { value: 6, label: '近6月' },
+  { value: 12, label: '近1年' },
+]
+
+const INDEX_META = [
+  { key: 'a_avg', name: 'A股均价', code: '800005' },
+  { key: 'sh', name: '上证指数', code: 'sh000001' },
+  { key: 'sz', name: '深成指数', code: 'sz399001' },
+  { key: 'kc', name: '科创综指', code: 'sh000046' },
+  { key: 'kc50', name: '科创50', code: 'sh000688' },
+]
+
+const months = ref(3)
+const loading = ref(false)
+const activeKey = ref('a_avg')
+
 const data_a_avg = ref([])
 const data_sh000001 = ref([])
 const data_sz399001 = ref([])
 const data_kc_index = ref([])
 const data_sh000688 = ref([])
 
-// 最新 A 股平均价格行情统计计算 (Open, High, Low, Close, Volume, ChangePct)
-const latestAvg = computed(() => {
-  if (!data_a_avg.value || data_a_avg.value.length === 0) return null
-  const last = data_a_avg.value[data_a_avg.value.length - 1]
-  const prev = data_a_avg.value.length > 1 ? data_a_avg.value[data_a_avg.value.length - 2] : null
-  const c = Number(last.close) || 0
-  const o = Number(last.open) || 0
-  const h = Number(last.high) || 0
-  const l = Number(last.low) || 0
-  const prevC = prev ? (Number(prev.close) || c) : o
-  const chgVal = prevC > 0 ? (c - prevC).toFixed(2) : '0.00'
-  const chgPct = prevC > 0 ? ((c - prevC) / prevC * 100).toFixed(2) : '0.00'
+const errors = ref({ a_avg: '', sh: '', sz: '', kc: '', kc50: '' })
+const loaded = ref({ a_avg: false, sh: false, sz: false, kc: false, kc50: false })
+
+const chartData = computed(() => ({
+  sh: data_sh000001.value,
+  sz: data_sz399001.value,
+  kc: data_kc_index.value,
+  kc50: data_sh000688.value,
+}))
+
+const miniCharts = [
+  { key: 'sh', name: '上证指数', comp: ShanghaiIndex },
+  { key: 'sz', name: '深成指数', comp: ShenzhenIndex },
+  { key: 'kc', name: '科创综指', comp: StarMarketIndex },
+  { key: 'kc50', name: '科创50', comp: Star50Index },
+]
+
+const seriesMap = {
+  a_avg: data_a_avg,
+  sh: data_sh000001,
+  sz: data_sz399001,
+  kc: data_kc_index,
+  kc50: data_sh000688,
+}
+
+const snapshotOf = (rows) => {
+  if (!rows || !rows.length) return null
+  const last = rows[rows.length - 1]
+  const prev = rows.length > 1 ? rows[rows.length - 2] : null
+  const close = Number(last.close) || 0
+  const prevClose = prev ? (Number(prev.close) || close) : (Number(last.open) || close)
+  const chgPct = prevClose > 0 ? ((close - prevClose) / prevClose) * 100 : 0
   return {
-    date: last.date,
-    open: o.toFixed(2),
-    close: c.toFixed(2),
-    high: h.toFixed(2),
-    low: l.toFixed(2),
+    date: last.date || '',
+    open: (Number(last.open) || 0).toFixed(2),
+    close: close.toFixed(2),
+    high: (Number(last.high) || 0).toFixed(2),
+    low: (Number(last.low) || 0).toFixed(2),
     vol: last.vol || last.volume || 0,
-    chgVal: Number(chgVal),
-    chgPct: Number(chgPct),
+    chgPct,
   }
+}
+
+const latestAvg = computed(() => snapshotOf(data_a_avg.value))
+const latestDate = computed(() => latestAvg.value?.date || snapshotOf(data_sh000001.value)?.date || '')
+
+const toneOf = (chg) => (chg > 0 ? 'rise' : chg < 0 ? 'fall' : '')
+
+const kpiCards = computed(() => INDEX_META.map((meta) => {
+  const snap = snapshotOf(seriesMap[meta.key].value)
+  const failed = !!errors.value[meta.key]
+  return {
+    key: meta.key,
+    name: meta.name,
+    failed,
+    date: snap?.date || '',
+    closeText: snap ? snap.close : (failed ? '失败' : '--'),
+    chgText: snap ? `${snap.chgPct > 0 ? '+' : ''}${snap.chgPct.toFixed(2)}%` : (failed ? '点击重试' : '暂无'),
+    tone: snap ? toneOf(snap.chgPct) : '',
+  }
+}))
+
+const chartState = computed(() => {
+  const state = {}
+  INDEX_META.forEach((meta) => {
+    if (errors.value[meta.key]) state[meta.key] = `${meta.name}获取失败`
+    else if (!loaded.value[meta.key] || loading.value) state[meta.key] = '加载中...'
+    else state[meta.key] = '该指数暂无K线'
+  })
+  return state
 })
+
+const snapshotText = (key) => {
+  const snap = snapshotOf(seriesMap[key].value)
+  if (!snap) return errors.value[key] ? '失败' : '--'
+  return `${snap.close}  ${snap.chgPct > 0 ? '+' : ''}${snap.chgPct.toFixed(2)}%`
+}
+
+const snapshotTone = (key) => {
+  const snap = snapshotOf(seriesMap[key].value)
+  return snap ? toneOf(snap.chgPct) : ''
+}
 
 const formatVol = (val) => {
   if (!val) return '0 股'
-  if (val >= 1e8) return (val / 1e8).toFixed(2) + ' 亿股'
-  if (val >= 1e4) return (val / 1e4).toFixed(2) + ' 万股'
-  return val + ' 股'
+  if (val >= 1e8) return `${(val / 1e8).toFixed(2)} 亿股`
+  if (val >= 1e4) return `${(val / 1e4).toFixed(2)} 万股`
+  return `${val} 股`
 }
 
-// Fetch 5 core indices in parallel
-const fetchCoreIndices = async () => {
-  const fetchMockIfFailed = async (code, days = 150) => {
-    try {
-      const res = await getIndexKline(code, 3) // backend params
-      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
-        return res.data
-      }
-    } catch (e) {
-      console.warn(`获取${code}失败:`, e)
+const assignSeries = (key, rows) => {
+  seriesMap[key].value = Array.isArray(rows) ? rows : []
+}
+
+const fetchOne = async (key) => {
+  const meta = INDEX_META.find((item) => item.key === key)
+  if (!meta) return
+  errors.value[key] = ''
+  try {
+    const res = await getIndexKline(meta.code, months.value)
+    if (res?.success && Array.isArray(res.data)) {
+      assignSeries(key, res.data)
+    } else {
+      assignSeries(key, [])
+      errors.value[key] = res?.message || '获取失败'
     }
-    // Mock fallback
-    const mockData = []
-    let currentPrice = 1000
-    let date = new Date('2023-01-01')
-    for (let i = 0; i < days; i++) {
-      date.setDate(date.getDate() + 1)
-      if (date.getDay() === 0 || date.getDay() === 6) continue
-      const open = currentPrice + (Math.random() - 0.5) * (1000 * 0.02)
-      const close = open + (Math.random() - 0.5) * (1000 * 0.03)
-      const high = Math.max(open, close) + Math.random() * 10
-      const low = Math.min(open, close) - Math.random() * 10
-      mockData.push({
-        date: date.toISOString().split('T')[0],
-        open: open.toFixed(2), close: close.toFixed(2),
-        high: high.toFixed(2), low: low.toFixed(2),
-        vol: 1000000, amt: 100000000,
-      })
-      currentPrice = close
-    }
-    return mockData
+  } catch (e) {
+    assignSeries(key, [])
+    errors.value[key] = e?.message || '获取失败'
+  } finally {
+    loaded.value[key] = true
   }
+}
 
-  const [a_avg, sh, sz, kc, kc50] = await Promise.all([
-    fetchMockIfFailed('800005'),
-    fetchMockIfFailed('sh000001'),
-    fetchMockIfFailed('sz399001'),
-    fetchMockIfFailed('sh000046'),
-    fetchMockIfFailed('sh000688')
-  ])
+const fetchCoreIndices = async () => {
+  loading.value = true
+  await Promise.all(INDEX_META.map((meta) => fetchOne(meta.key)))
+  loading.value = false
+  nextTick(() => window.dispatchEvent(new Event('resize-echarts')))
+}
 
-  data_a_avg.value = a_avg
-  data_sh000001.value = sh
-  data_sz399001.value = sz
-  data_kc_index.value = kc
-  data_sh000688.value = kc50
+const changeMonths = (value) => {
+  if (months.value === value) return
+  months.value = value
+  fetchCoreIndices()
+}
+
+const focusChart = (key) => {
+  activeKey.value = key
+  if (errors.value[key]) fetchOne(key)
+  const el = document.getElementById(`chart-${key}`)
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 let resizeTimeout
@@ -183,203 +282,242 @@ onBeforeUnmount(() => {
 })
 
 onActivated(() => {
-  nextTick(() => {
-    window.dispatchEvent(new Event('resize'))
-  })
+  nextTick(() => window.dispatchEvent(new Event('resize')))
 })
 </script>
 
 <style scoped>
-.index-sh-stocks-page {
-  padding: 24px;
-  min-height: 100vh;
+.cycle-index-page {
+  padding: 20px 24px 32px;
+  min-height: 100%;
+  height: auto;
   background: var(--page-bg-color);
-}
-
-.overview-panel.dashboard-mode {
-  background: var(--card-bg-color);
-  border-radius: 16px;
-  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  color: var(--text-color-primary);
   display: flex;
   flex-direction: column;
-  height: 480px;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
-  overflow: hidden;
+  gap: 16px;
 }
 
-:global(html[data-theme="tech"]) .overview-panel.dashboard-mode {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+.cycle-index-page > * {
+  flex-shrink: 0;
 }
 
-.overview-header {
-  padding: 14px 24px;
-  border-bottom: 1px solid var(--dash-grid-border, #e5e9f2);
-  background: var(--surface-muted-bg, #f8fafc);
+.page-header,
+.overview-panel,
+.grid-card,
+.kpi-card {
+  background: var(--card-bg-color);
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  border-radius: 12px;
+}
+
+.page-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 16px 18px;
   flex-wrap: wrap;
-  gap: 12px;
-}
-
-:global(html[data-theme="tech"]) .overview-header {
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-  background: rgba(15, 23, 42, 0.5);
-}
-
-.header-left {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  color: var(--text-color-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
-.sub-label {
+.page-sub,
+.panel-sub {
+  margin: 4px 0 0;
+  color: var(--dash-text-label, #64748b);
+  font-size: 12px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.date-flag {
+  color: var(--dash-text-label, #64748b);
+  font-size: 12px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--dash-box-bg, #f8fafc);
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+}
+
+.segmented button,
+.icon-btn,
+.retry-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-color-primary);
+  cursor: pointer;
+}
+
+.segmented button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.segmented button.active {
+  background: var(--dash-link, #3b71ff);
+  color: #fff;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--dash-grid-border, #e5e9f2);
+  font-size: 16px;
+}
+
+.icon-btn.loading {
+  opacity: 0.6;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kpi-card {
+  text-align: left;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.kpi-card.active,
+.overview-panel.focused,
+.grid-card.focused {
+  border-color: var(--dash-link, #3b71ff);
+}
+
+.kpi-card.failed {
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.kpi-label {
   font-size: 12px;
   color: var(--dash-text-label, #64748b);
+}
+
+.kpi-value {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.kpi-meta {
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dash-text-label, #64748b);
+}
+
+.overview-panel {
+  overflow: hidden;
+  min-height: 480px;
+}
+
+.overview-header,
+.grid-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--dash-grid-border, #e5e9f2);
+}
+
+.panel-title,
+.grid-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .header-stats {
   display: flex;
-  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
-  gap: 10px;
 }
 
 .stat-pill {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  background: var(--card-bg-color, #ffffff);
-  border: 1px solid var(--dash-grid-border, #e2e8f0);
-  padding: 4px 10px;
-  border-radius: 6px;
   font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--dash-box-bg, #f8fafc);
 }
-
-.stat-pill.main-price {
-  background: rgba(59, 113, 255, 0.06);
-  border-color: rgba(59, 113, 255, 0.25);
-}
-
-:global(html[data-theme="tech"]) .stat-pill {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-:global(html[data-theme="tech"]) .stat-pill.main-price {
-  background: rgba(0, 240, 255, 0.08);
-  border-color: rgba(0, 240, 255, 0.25);
-}
-
-.stat-pill .label {
-  color: var(--dash-text-label, #64748b);
-}
-
-.stat-pill .val {
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--text-color-primary);
-}
-
-.font-din {
-  font-family: var(--font-family-sans);
-  font-variant-numeric: tabular-nums;
-}
-
-.text-red { color: var(--color-rise, #d93025) !important; }
-.text-green { color: var(--color-fall, #0f9960) !important; }
-.text-cyan { color: var(--dash-link, #1f6fd0) !important; }
-
-:global(html[data-theme="tech"]) .text-red { color: #ff4d4f !important; }
-:global(html[data-theme="tech"]) .text-green { color: #00e599 !important; }
-:global(html[data-theme="tech"]) .text-cyan { color: #00f0ff !important; }
 
 .main-chart-body {
-  flex: 1;
-  min-height: 0;
-  padding: 16px 24px;
-  display: flex;
-  flex-direction: column;
+  height: 420px;
+  padding: 12px 16px 16px;
 }
 
-.main-chart-wrap {
-  flex: 1;
+.main-chart-wrap,
+.mini-chart-wrap {
   width: 100%;
   height: 100%;
-  min-height: 0;
 }
 
-.empty-band {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-color-secondary);
-  font-size: 16px;
-}
-
-.mt-24 {
-  margin-top: 24px;
-}
-
-/* Indices Grid Bottom */
 .indices-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .grid-card {
-  background: var(--card-bg-color);
-  border-radius: 16px;
-  border: 1px solid var(--dash-grid-border, #e5e9f2);
-  padding: 16px 20px;
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
-  height: 400px;
+  height: 380px;
   display: flex;
   flex-direction: column;
-}
-
-:global(html[data-theme="tech"]) .grid-card {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-}
-
-.grid-card-title {
-  margin: 0 0 12px 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-color-primary);
 }
 
 .mini-chart-wrap {
   flex: 1;
-  width: 100%;
-  height: 100%;
   min-height: 0;
+  padding: 8px 12px 12px;
 }
 
+.empty-band,
 .mini-empty {
   flex: 1;
+  min-height: 180px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: var(--text-color-secondary);
-  font-size: 14px;
+  gap: 10px;
+  color: var(--dash-text-label, #64748b);
+}
+
+.retry-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--dash-link, #3b71ff);
+  color: #fff;
+}
+
+.num { font-variant-numeric: tabular-nums; }
+.rise { color: var(--color-rise, #d93025); }
+.fall { color: var(--color-fall, #0f9960); }
+
+@media (max-width: 1100px) {
+  .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .indices-grid { grid-template-columns: 1fr; }
 }
 </style>
