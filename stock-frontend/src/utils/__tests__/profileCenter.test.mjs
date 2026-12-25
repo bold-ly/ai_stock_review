@@ -9,6 +9,10 @@ import {
   computeSecurityProfile,
   resolveLandingPath,
   DEFAULT_LANDING_PATH,
+  LANDING_OPTIONS,
+  LANDING_OPTION_GROUPS,
+  normalizeProfileAiQuota,
+  summarizeWatchlistStats,
 } from '../profileCenter.js'
 
 test('maskPhone 与 maskEmail 正确脱敏手机号与邮箱', () => {
@@ -52,6 +56,40 @@ test('resolveLandingPath 仅放行白名单工作台路径并回退默认首页'
   assert.equal(resolveLandingPath(null), DEFAULT_LANDING_PATH)
   assert.equal(resolveLandingPath({ defaultLandingPath: '/news-intel' }), '/news-intel')
   assert.equal(resolveLandingPath({ defaultLandingPath: '/watchlist' }), '/watchlist')
+  assert.equal(resolveLandingPath({ defaultLandingPath: '/anomaly-workbench' }), '/anomaly-workbench')
+  assert.equal(resolveLandingPath({ defaultLandingPath: '/capital-listed-stat' }), '/capital-listed-stat')
   assert.equal(resolveLandingPath({ defaultLandingPath: '/login' }), DEFAULT_LANDING_PATH)
   assert.equal(resolveLandingPath({ defaultLandingPath: 'https://evil.test' }), DEFAULT_LANDING_PATH)
+  assert.ok(LANDING_OPTION_GROUPS.length >= 10)
+  assert.equal(new Set(LANDING_OPTIONS.map((o) => o.path)).size, LANDING_OPTIONS.length)
+  assert.ok(LANDING_OPTIONS.every((o) => o.path.startsWith('/')))
+})
+
+test('normalizeProfileAiQuota 正确读取嵌套 ai_quota 字段', () => {
+  assert.deepEqual(
+    normalizeProfileAiQuota({ ai_quota: { used: 1, limit: 100, unlimited: false } }, { is_admin: false }),
+    { unlimited: false, used: 1, limit: 100 }
+  )
+  assert.deepEqual(
+    normalizeProfileAiQuota({ ai_quota: { used: 3, limit: null, unlimited: true } }, { is_admin: true }),
+    { unlimited: true, used: 3, limit: null }
+  )
+  assert.deepEqual(
+    normalizeProfileAiQuota(null, { is_admin: false, ai_quota_used: 2 }),
+    { unlimited: false, used: 2, limit: null }
+  )
+})
+
+test('summarizeWatchlistStats 从 items 统计真实股票数与去重分组数', () => {
+  assert.deepEqual(
+    summarizeWatchlistStats({
+      items: [
+        { code: '600519', groupName: 'hold' },
+        { code: '000001', groupName: 'hold' },
+        { code: '300750', groupName: 'chance' },
+      ],
+    }),
+    { totalCount: 3, groupCount: 2 }
+  )
+  assert.deepEqual(summarizeWatchlistStats(null), { totalCount: 0, groupCount: 0 })
 })

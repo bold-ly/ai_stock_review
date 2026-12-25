@@ -25,14 +25,15 @@
           <template v-else>{{ aiQuota.used }} / {{ aiQuota.limit ?? '--' }} <small>次</small></template>
         </div>
         <div class="pc-kpi-foot">
+          <span v-if="aiQuota.unlimited">全功能免限次调用</span>
           <el-progress
-            v-if="!aiQuota.unlimited && aiQuota.limit > 0"
+            v-else-if="aiQuota.limit > 0"
             :percentage="aiQuotaPercent"
             :stroke-width="5"
             :show-text="false"
             class="pc-quota-bar"
           />
-          <span v-else>全功能免限次调用</span>
+          <span v-else class="pc-muted">正在同步今日配额</span>
           <span class="pc-link">配额说明 →</span>
         </div>
       </div>
@@ -416,19 +417,27 @@
               <div class="pc-pref-item">
                 <div>
                   <div class="pc-pref-title">默认优先工作台</div>
-                  <div class="pc-pref-desc">登录系统或访问根入口 `/` 时将自动进入所选工作台（保存至云端偏好）。</div>
+                  <div class="pc-pref-desc">登录系统或访问首页根入口时将自动进入所选工作台（支持输入关键词搜索，保存至云端偏好）。</div>
                 </div>
                 <el-select
                   :model-value="defaultLandingPath"
-                  style="width: 200px"
+                  filterable
+                  placeholder="搜索或选择默认工作台"
+                  style="width: 240px"
                   @change="handleDefaultLandingChange"
                 >
-                  <el-option
-                    v-for="opt in landingOptions"
-                    :key="opt.path"
-                    :label="opt.label"
-                    :value="opt.path"
-                  />
+                  <el-option-group
+                    v-for="group in landingOptionGroups"
+                    :key="group.label"
+                    :label="group.label"
+                  >
+                    <el-option
+                      v-for="opt in group.options"
+                      :key="opt.path"
+                      :label="opt.label"
+                      :value="opt.path"
+                    />
+                  </el-option-group>
                 </el-select>
               </div>
             </div>
@@ -576,12 +585,14 @@ import { getReferralInfo, getUserMemberInfo } from '@/api/member'
 import { getWatchlist } from '@/api/watchlist'
 import { buildReferralLink } from '@/utils/referral'
 import {
-  LANDING_OPTIONS,
+  LANDING_OPTION_GROUPS,
   computeSecurityProfile,
   formatProfileTime,
   maskEmail,
   maskPhone,
+  normalizeProfileAiQuota,
   resolveLandingPath,
+  summarizeWatchlistStats,
   validateAvatarFile,
   validatePasswordComplexity,
 } from '@/utils/profileCenter'
@@ -655,15 +666,7 @@ const memberValidityText = computed(() => {
   return '免费基础版'
 })
 
-const aiQuota = computed(() => {
-  const info = memberInfo.value
-  const unlimited = Boolean(localUserInfo.value.is_admin || info?.ai_quota_unlimited)
-  return {
-    unlimited,
-    used: Number(info?.ai_quota_used ?? localUserInfo.value.ai_quota_used ?? 0),
-    limit: info?.ai_quota_limit ?? null,
-  }
-})
+const aiQuota = computed(() => normalizeProfileAiQuota(memberInfo.value, localUserInfo.value))
 
 const aiQuotaPercent = computed(() => {
   if (!aiQuota.value.limit) return 0
@@ -678,7 +681,7 @@ const aiQuotaStateText = computed(() => {
 
 const referralSummary = computed(() => ({
   code: referralInfo.value?.referral_code || localUserInfo.value.referral_code || '',
-  invitedCount: Number(referralInfo.value?.invited_count ?? referralInfo.value?.records?.length ?? 0),
+  invitedCount: Number(referralInfo.value?.rewarded_count ?? referralInfo.value?.invited_count ?? referralInfo.value?.records?.length ?? 0),
 }))
 
 const lastLoginAt = computed(() => {
@@ -691,12 +694,12 @@ const securityProfile = computed(() => computeSecurityProfile({
 }))
 
 // === 偏好工作台 ===
-const landingOptions = LANDING_OPTIONS
+const landingOptionGroups = LANDING_OPTION_GROUPS
 
 const defaultLandingPath = computed(() => resolveLandingPath(preferencesStore.extra))
 
 const quickCandidateMenus = computed(() => {
-  const preferredPaths = ['/dashboard', '/watchlist', '/news-intel', '/market-analysis', '/capital-sector-flow', '/sector-anomaly-monitor']
+  const preferredPaths = ['/dashboard', '/watchlist', '/news-intel', '/market-analysis', '/capital-sector-flow', '/anomaly-workbench']
   const map = new Map(allMenuItems.value.map((m) => [m.path, m]))
   return preferredPaths.map((p) => map.get(p)).filter(Boolean)
 })
@@ -1089,9 +1092,7 @@ onMounted(async () => {
     referralInfo.value = refRes.value.data
   }
   if (wlRes.status === 'fulfilled' && wlRes.value?.success && wlRes.value.data) {
-    const items = Array.isArray(wlRes.value.data.items) ? wlRes.value.data.items : []
-    const groups = Array.isArray(wlRes.value.data.groups) ? wlRes.value.data.groups : []
-    watchlistStats.value = { totalCount: items.length, groupCount: groups.length }
+    watchlistStats.value = summarizeWatchlistStats(wlRes.value.data)
   }
 })
 </script>

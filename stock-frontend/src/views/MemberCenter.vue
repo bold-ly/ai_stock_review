@@ -81,7 +81,21 @@
 
         <div class="channel-tip">
           <el-icon class="tip-icon"><InfoFilled /></el-icon>
-          <span>购买渠道：前往淘宝店铺搜索 <b>「开宝乐」</b> 获取 16 位年度会员卡密，购买后在右侧直接核销生效。</span>
+          <div class="channel-tip-body">
+            <span>
+              购买渠道：前往淘宝店铺 <b>「开宝乐」</b> 下单
+              <b>「{{ TAOBAO_PRODUCT_NAME }}」</b> 获取 16 位年度会员卡密，购买后在右侧直接核销生效。
+            </span>
+            <div class="channel-actions">
+              <a
+                :href="TAOBAO_PRODUCT_URL"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="channel-link"
+              >前往淘宝购买 ↗</a>
+              <button type="button" class="channel-copy-btn" @click="copyTaobaoToken">复制淘口令</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -333,17 +347,32 @@
     <SliderVerifyModal ref="referralSliderRef" />
 
     <!-- 获取卡密引导弹窗（单层轻提示） -->
-    <el-dialog v-model="guideDialogVisible" title="获取年度会员卡密" width="440px" class="guide-dialog">
+    <el-dialog v-model="guideDialogVisible" title="获取年度会员卡密" width="min(500px, calc(100vw - 24px))" class="guide-dialog">
       <div class="guide-body">
         <p class="guide-lead">当前仅提供唯一套餐：<b>年度会员 · ¥99 / 年</b>（VIP3 全功能解锁 365 天）。</p>
         <ol class="guide-steps">
-          <li>打开淘宝，搜索店铺 <b>「开宝乐」</b></li>
-          <li>下单「AI 量化投研 · 年度会员（365天）」获取 16 位兑换码</li>
+          <li>点击下方「立即前往淘宝购买」，或打开淘宝搜索店铺 <b>「开宝乐」</b></li>
+          <li>下单 <b>「{{ TAOBAO_PRODUCT_NAME }}」</b> 获取 16 位兑换码</li>
           <li>返回本页，在右侧「已有卡密？直接兑换」输入框粘贴并点击「立即兑换」</li>
         </ol>
+        <div class="guide-token-box">
+          <div class="guide-token-head">
+            <span>淘宝分享口令（复制后打开淘宝 App 自动跳转）</span>
+            <button type="button" class="channel-copy-btn" @click="copyTaobaoToken">一键复制</button>
+          </div>
+          <div class="guide-token-text num-text">{{ TAOBAO_SHARE_TOKEN }}</div>
+        </div>
       </div>
       <template #footer>
-        <el-button @click="guideDialogVisible = false">我知道了</el-button>
+        <div class="guide-footer">
+          <el-button @click="guideDialogVisible = false">关闭</el-button>
+          <a
+            :href="TAOBAO_PRODUCT_URL"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="guide-buy-link"
+          >立即前往淘宝购买 ↗</a>
+        </div>
       </template>
     </el-dialog>
   </div>
@@ -585,6 +614,11 @@ const copyInviteLink = () => {
   const link = buildReferralLink(referralInfo.value.referral_code)
   copyText(link, '邀请链接已复制到剪贴板')
 }
+
+const TAOBAO_PRODUCT_URL = 'https://e.tb.cn/h.jyCzFZlPlSoJ8WW?tk=LEAN6Jeh7JG'
+const TAOBAO_PRODUCT_NAME = '开宝乐A股数据查询与复盘工具 全功能年度使用权'
+const TAOBAO_SHARE_TOKEN = `【淘宝】${TAOBAO_PRODUCT_URL} CZ057 「${TAOBAO_PRODUCT_NAME}」`
+const copyTaobaoToken = () => copyText(TAOBAO_SHARE_TOKEN, '淘口令已复制，打开淘宝 App 即可自动跳转')
 
 const referralStatusTag = (status) => {
   switch (status) {
@@ -984,6 +1018,50 @@ html.dark .admin-preview-tag {
   gap: 8px;
 }
 
+.channel-tip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.channel-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.channel-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: var(--el-color-primary, #3b71ff);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.channel-link:hover {
+  opacity: 0.9;
+}
+
+.channel-copy-btn {
+  padding: 2px 9px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color-lighter, var(--el-border-color));
+  background: var(--dash-metric-bg, var(--el-bg-color));
+  color: var(--text-color-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.channel-copy-btn:hover {
+  border-color: var(--el-color-primary, #3b71ff);
+  color: var(--el-color-primary, #3b71ff);
+}
+
 .tip-icon {
   color: var(--el-color-primary, #3b71ff);
   margin-top: 3px;
@@ -1247,6 +1325,58 @@ html.dark .cmp-text.is-vip-text {
 .guide-steps {
   margin: 0;
   padding-left: 20px;
+}
+
+.guide-token-box {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--dash-box-bg, var(--el-fill-color-lighter));
+  border: 1px solid var(--border-color-lighter, var(--el-border-color-lighter));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-token-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-color-secondary);
+}
+
+.guide-token-text {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-color-primary);
+  word-break: break-all;
+}
+
+.guide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.guide-buy-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 4px;
+  background: var(--el-color-primary, #3b71ff);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.guide-buy-link:hover {
+  opacity: 0.9;
 }
 
 /* 5. 邀请好友卡片 */

@@ -2,13 +2,115 @@ import { parseUtcTimestamp } from './utcTime.js'
 
 export const DEFAULT_LANDING_PATH = '/dashboard'
 
-export const LANDING_OPTIONS = [
-  { label: '首页工作台', path: '/dashboard' },
-  { label: '自选股', path: '/watchlist' },
-  { label: '新闻情报站', path: '/news-intel' },
-  { label: '市场分析', path: '/market-analysis' },
-  { label: '实时异动追踪', path: '/sector-anomaly-monitor' },
+export const LANDING_OPTION_GROUPS = [
+  {
+    label: '常用基础',
+    options: [
+      { label: '首页工作台', path: '/dashboard' },
+      { label: '自选股', path: '/watchlist' },
+      { label: '宏观数据看板', path: '/macro-data' },
+    ],
+  },
+  {
+    label: '市场',
+    options: [
+      { label: '市场分析', path: '/market-analysis' },
+      { label: '行业全景', path: '/industry-panorama' },
+      { label: '领涨股分析', path: '/leader-analysis' },
+    ],
+  },
+  {
+    label: '新闻',
+    options: [
+      { label: '快讯要闻', path: '/capital-flash-news' },
+      { label: '新闻词云图', path: '/news' },
+      { label: 'AI新闻分析', path: '/news-analysis' },
+      { label: '新闻情报站', path: '/news-intel' },
+      { label: '新闻周期', path: '/news-cycle' },
+    ],
+  },
+  {
+    label: '资金',
+    options: [
+      { label: '板块资金流向', path: '/capital-sector-flow' },
+      { label: '个股资金流向', path: '/capital-stock-flow' },
+      { label: '封板资金', path: '/capital-seal-fund' },
+      { label: '涨跌停资金', path: '/capital-daily' },
+      { label: '龙虎榜数据', path: '/capital-lhb' },
+      { label: '游资龙虎榜', path: '/capital-hot-money-lhb' },
+      { label: '游资方向', path: '/capital-hot-money-direction' },
+      { label: '上榜统计', path: '/capital-listed-stat' },
+      { label: '游资统计', path: '/capital-hot-money-stat' },
+      { label: '国家队持仓', path: '/capital-national-team' },
+      { label: '国家队动向', path: '/capital-national-team-research' },
+    ],
+  },
+  {
+    label: '周期',
+    options: [
+      { label: '指数周期', path: '/cycle-index' },
+      { label: '上证(个股)指数', path: '/index-sh-stocks' },
+      { label: '情绪周期', path: '/cycle-sentiment' },
+    ],
+  },
+  {
+    label: '投研',
+    options: [
+      { label: '产业链图谱', path: '/industry-chain' },
+    ],
+  },
+  {
+    label: '题材',
+    options: [
+      { label: '概念题材', path: '/theme-concept' },
+      { label: '题材搜索', path: '/theme-search' },
+      { label: '题材趋势', path: '/theme-trend' },
+      { label: '题材梯队', path: '/theme-echelon' },
+      { label: '精选板块轮动', path: '/theme-rotation' },
+      { label: '多题材连板晋级看板', path: '/theme-promotion-board' },
+      { label: '热点板块涨幅数据', path: '/theme-hot-sector-growth' },
+    ],
+  },
+  {
+    label: '情绪',
+    options: [
+      { label: '涨停情绪与切换', path: '/sentiment-limit-switch' },
+      { label: '短线交易情绪', path: '/sentiment-short-term' },
+    ],
+  },
+  {
+    label: '热点',
+    options: [
+      { label: 'A股排行榜', path: '/popularity-rank' },
+      { label: '当日 & 预期热点股', path: '/hot-day-expectation' },
+      { label: '明天炒什么', path: '/hot-tomorrow' },
+    ],
+  },
+  {
+    label: '龙头',
+    options: [
+      { label: '连板龙头股票', path: '/leader-consecutive' },
+      { label: '涨停龙头', path: '/leader-limit-up' },
+      { label: '涨停梯队', path: '/leader-echelon' },
+    ],
+  },
+  {
+    label: '趋势',
+    options: [
+      { label: '涨幅分析', path: '/trend-increase-analysis' },
+    ],
+  },
+  {
+    label: '异动',
+    options: [
+      { label: '严重异动监控', path: '/anomaly-monitor' },
+      { label: '实时异动追踪', path: '/anomaly-workbench' },
+      { label: '板块异动监控', path: '/sector-anomaly' },
+    ],
+  },
 ]
+
+export const LANDING_OPTIONS = LANDING_OPTION_GROUPS.flatMap((group) => group.options)
 
 const ALLOWED_LANDING_PATHS = new Set(LANDING_OPTIONS.map((item) => item.path))
 
@@ -105,5 +207,29 @@ export function computeSecurityProfile({ phone, email } = {}) {
     score,
     levelLabel,
     checks,
+  }
+}
+
+export function normalizeProfileAiQuota(memberInfo = null, userInfo = null) {
+  const quota = memberInfo?.ai_quota
+  const unlimited = Boolean(userInfo?.is_admin || memberInfo?.is_admin || quota?.unlimited)
+  const used = Number(quota?.used ?? userInfo?.ai_quota_used ?? 0)
+  const rawLimit = quota?.limit
+  const limit = rawLimit === null || rawLimit === undefined ? null : Number(rawLimit)
+  return {
+    unlimited,
+    used: Number.isFinite(used) ? used : 0,
+    limit: Number.isFinite(limit) ? limit : null,
+  }
+}
+
+export function summarizeWatchlistStats(payload = null) {
+  const items = Array.isArray(payload?.items) ? payload.items : []
+  const groupSet = new Set(
+    items.map((item) => String(item?.groupName || item?.pool || '').trim()).filter(Boolean)
+  )
+  return {
+    totalCount: items.length,
+    groupCount: groupSet.size,
   }
 }
