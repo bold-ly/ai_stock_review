@@ -144,6 +144,9 @@
             </el-button>
           </div>
           <div class="redeem-footnote">核销后即时生效，同等级有效期内自动顺延</div>
+          <button type="button" class="referral-jump-link" @click="scrollToReferral">
+            分享好友，获得{{ referralInfo.inviter_reward_days || 7 }}天免费会员 ↓
+          </button>
         </div>
       </div>
     </section>
@@ -187,43 +190,8 @@
       </div>
     </section>
 
-    <!-- 4. 我的卡密兑换记录 -->
-    <section ref="redemptionSectionRef" class="mc-card history-card">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">我的卡密兑换记录</h2>
-          <p class="section-desc">仅展示当前登录账号已核销的卡密（卡密已脱敏保护）。</p>
-        </div>
-      </div>
-
-      <el-table :data="redemptions" class="history-table" empty-text="暂无卡密兑换记录">
-        <el-table-column prop="masked_code" label="卡密（脱敏）" min-width="180">
-          <template #default="{ row }">
-            <span class="num-text code-mask">{{ row.masked_code }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="vip_name" label="对应等级" width="120" align="center">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.vip_level >= 3 ? 'warning' : 'info'" effect="plain">
-              {{ row.vip_name }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="duration_days" label="增加时长" width="120" align="center">
-          <template #default="{ row }">
-            <span class="num-text duration-text">+{{ row.duration_days }} 天</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="used_at" label="兑换时间" min-width="180" align="center">
-          <template #default="{ row }">
-            <span class="num-text">{{ row.used_at || '--' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
-    </section>
-
-    <!-- 5. 邀请好友得全功能会员 -->
-    <section class="mc-card referral-card">
+    <!-- 4. 邀请好友得全功能会员 -->
+    <section ref="referralSectionRef" class="mc-card referral-card">
       <div class="section-head referral-head">
         <div>
           <h2 class="section-title">邀请好友得全功能会员</h2>
@@ -344,6 +312,41 @@
       </el-table>
     </section>
 
+    <!-- 5. 我的卡密兑换记录 -->
+    <section ref="redemptionSectionRef" class="mc-card history-card">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">我的卡密兑换记录</h2>
+          <p class="section-desc">仅展示当前登录账号已核销的卡密（卡密已脱敏保护）。</p>
+        </div>
+      </div>
+
+      <el-table :data="redemptions" class="history-table" empty-text="暂无卡密兑换记录">
+        <el-table-column prop="masked_code" label="卡密（脱敏）" min-width="180">
+          <template #default="{ row }">
+            <span class="num-text code-mask">{{ row.masked_code }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="vip_name" label="对应等级" width="120" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.vip_level >= 3 ? 'warning' : 'info'" effect="plain">
+              {{ row.vip_name }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="duration_days" label="增加时长" width="120" align="center">
+          <template #default="{ row }">
+            <span class="num-text duration-text">+{{ row.duration_days }} 天</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="used_at" label="兑换时间" min-width="180" align="center">
+          <template #default="{ row }">
+            <span class="num-text">{{ row.used_at || '--' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </section>
+
     <SliderVerifyModal ref="referralSliderRef" />
 
     <!-- 获取卡密引导弹窗（单层轻提示） -->
@@ -396,6 +399,7 @@ const guideDialogVisible = ref(false)
 const cdkCode = ref('')
 const manualBindCode = ref('')
 const redemptionSectionRef = ref(null)
+const referralSectionRef = ref(null)
 const referralSliderRef = ref(null)
 
 const userInfo = ref({
@@ -665,6 +669,10 @@ const submitManualBind = async () => {
 
 const scrollToRedemptions = () => {
   redemptionSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const scrollToReferral = () => {
+  referralSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 const submitCdk = async () => {
@@ -1191,6 +1199,25 @@ html.dark .tier-pill.is-annual {
 .redeem-footnote {
   font-size: 11px;
   color: var(--text-color-secondary);
+}
+
+.referral-jump-link {
+  margin-top: 6px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--dash-link, var(--el-color-primary)) 45%, transparent);
+  background: color-mix(in srgb, var(--dash-link, var(--el-color-primary)) 8%, transparent);
+  color: var(--dash-link, var(--el-color-primary));
+  font-family: var(--font-family-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.referral-jump-link:hover {
+  background: color-mix(in srgb, var(--dash-link, var(--el-color-primary)) 15%, transparent);
+  border-color: var(--dash-link, var(--el-color-primary));
 }
 
 /* 3. 权益对比表 */
