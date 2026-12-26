@@ -83,7 +83,7 @@
           </el-menu-item>
 
           <!-- 分组菜单 -->
-          <el-sub-menu v-else :index="item.id">
+          <el-sub-menu v-else :index="item.id" popper-class="sidebar-menu-popup">
             <template #title>
               <el-icon :size="18">
                 <component :is="getIcon(item.icon)" />
@@ -183,7 +183,7 @@ const isMenuLocked = (path) => {
 
 <style scoped>
 .sidebar-menu {
-  width: 220px;
+  width: 264px;
   height: 100vh;
   background: var(--sidebar-bg-color);
   display: flex;
@@ -288,13 +288,13 @@ const isMenuLocked = (path) => {
   align-items: center;
   justify-content: space-between;
   padding: 2px 6px 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary);
 }
 
 .fav-count {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 
@@ -303,9 +303,9 @@ const isMenuLocked = (path) => {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--sidebar-text-color);
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s;
@@ -352,7 +352,7 @@ const isMenuLocked = (path) => {
 .sidebar-el-menu :deep(.el-sub-menu__title) {
   height: 46px;
   line-height: 46px;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--sidebar-text-color);
   font-weight: 600;
 }
@@ -360,11 +360,11 @@ const isMenuLocked = (path) => {
 .sidebar-el-menu :deep(.el-sub-menu .el-menu-item) {
   height: 46px;
   line-height: 46px;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--sidebar-text-sub-color);
   font-weight: 500;
-  padding-left: 40px !important;
-  padding-right: 10px !important;
+  padding-left: 30px !important;
+  padding-right: 8px !important;
 }
 
 .sidebar-el-menu :deep(.el-menu-item .el-icon),
@@ -406,7 +406,7 @@ const isMenuLocked = (path) => {
 }
 
 .menu-vip-pill {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.3;
   font-weight: 700;
   padding: 1px 4px;
@@ -482,5 +482,11 @@ const isMenuLocked = (path) => {
 
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+:global(.sidebar-menu-popup .el-menu-item) {
+  height: 46px;
+  line-height: 46px;
+  font-size: 16px;
 }
 </style>

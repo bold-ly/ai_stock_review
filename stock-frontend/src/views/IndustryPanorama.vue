@@ -522,7 +522,7 @@ function renderChart() {
       legend: {
         top: 0,
         data: ['K线', 'MA5', 'MA10', 'MA20'],
-        textStyle: { color: textSub, fontSize: 11 }
+        textStyle: { color: textSub, fontSize: 12 }
       },
       grid: [
         { left: 54, right: 16, top: 32, height: '54%' },
@@ -544,7 +544,7 @@ function renderChart() {
           data: dates,
           boundaryGap: true,
           axisLine: { lineStyle: { color: gridLine } },
-          axisLabel: { color: textSub, fontSize: 10 },
+          axisLabel: { color: textSub, fontSize: 12 },
           min: 'dataMin',
           max: 'dataMax'
         }
@@ -552,14 +552,14 @@ function renderChart() {
       yAxis: [
         {
           scale: true,
-          axisLabel: { color: textSub, fontSize: 11 },
+          axisLabel: { color: textSub, fontSize: 12 },
           splitLine: { lineStyle: { color: gridLine, type: 'dashed' } }
         },
         {
           scale: true,
           gridIndex: 1,
           splitNumber: 2,
-          axisLabel: { color: textSub, fontSize: 10, formatter: v => `${v}亿` },
+          axisLabel: { color: textSub, fontSize: 12, formatter: v => `${v}亿` },
           splitLine: { show: false }
         }
       ],
@@ -574,7 +574,7 @@ function renderChart() {
           start: startPct,
           end: 100,
           borderColor: gridLine,
-          textStyle: { color: textSub, fontSize: 10 }
+          textStyle: { color: textSub, fontSize: 12 }
         }
       ],
       series: [
@@ -699,7 +699,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 4px 2px 20px;
+  padding: 4px 24px 20px;
   color: var(--dash-text-label);
 }
 
@@ -794,7 +794,7 @@ onBeforeUnmount(() => {
 }
 
 .match-badge {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(56, 189, 248, 0.14);
@@ -802,7 +802,7 @@ onBeforeUnmount(() => {
 }
 
 .commodity-badge {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(245, 158, 11, 0.14);
@@ -887,7 +887,7 @@ onBeforeUnmount(() => {
 .tile-bot {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -937,7 +937,7 @@ onBeforeUnmount(() => {
 }
 
 .tree-group-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--dash-text-sub);
   margin-bottom: 4px;
@@ -1156,7 +1156,7 @@ onBeforeUnmount(() => {
 }
 
 .m-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -1235,7 +1235,7 @@ onBeforeUnmount(() => {
 }
 
 .stk-code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   font-weight: 500;
 }

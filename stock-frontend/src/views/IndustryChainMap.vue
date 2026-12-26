@@ -869,6 +869,8 @@ function getValClass(val) {
   display: flex;
   flex-direction: column;
   height: calc(100vh - 64px);
+  padding: 0 24px;
+  box-sizing: border-box;
   background-color: transparent;
   color: var(--dash-text-label);
   overflow: hidden;
@@ -1016,7 +1018,7 @@ function getValClass(val) {
             }
 
             .hot-badge {
-              font-size: 10px;
+              font-size: 12px;
               color: #f43f5e;
               background: rgba(244, 63, 94, 0.14);
               padding: 1px 6px;
@@ -1030,7 +1032,7 @@ function getValClass(val) {
             margin-top: 4px;
 
             .tag-item {
-              font-size: 10px;
+              font-size: 12px;
               color: var(--dash-text-sub);
               background: var(--dash-tab-bg);
               padding: 1px 4px;
@@ -1042,7 +1044,7 @@ function getValClass(val) {
       }
 
       .chain-desc {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--dash-text-sub);
         margin-top: 6px;
         line-height: 1.4;
@@ -1116,7 +1118,7 @@ function getValClass(val) {
       }
 
       .ai-time-tag {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--dash-text-sub);
       }
     }
@@ -1143,7 +1145,7 @@ function getValClass(val) {
       padding: 8px 12px;
 
       .item-label {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         color: var(--dash-text-sub);
         margin-bottom: 4px;
@@ -1223,7 +1225,7 @@ function getValClass(val) {
       border: 1px solid rgba(245, 158, 11, 0.35);
       padding: 3px 8px;
       border-radius: 12px;
-      font-size: 11px;
+      font-size: 12px;
       cursor: pointer;
       transition: all 0.2s;
 
@@ -1293,7 +1295,7 @@ function getValClass(val) {
           margin-bottom: 6px;
 
           .lane-badge {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 700;
             padding: 2px 6px;
             border-radius: 4px;
@@ -1313,7 +1315,7 @@ function getValClass(val) {
           display: flex;
           align-items: center;
           gap: 12px;
-          font-size: 11px;
+          font-size: 12px;
 
           .sub-stat {
             display: flex;
@@ -1368,7 +1370,7 @@ function getValClass(val) {
             }
 
             .sub-desc {
-              font-size: 10px;
+              font-size: 12px;
               color: var(--dash-text-sub);
               display: block;
               margin-top: 2px;
@@ -1416,7 +1418,7 @@ function getValClass(val) {
                 }
 
                 .stk-code {
-                  font-size: 10px;
+                  font-size: 12px;
                   color: var(--dash-text-sub);
                 }
               }
@@ -1428,13 +1430,13 @@ function getValClass(val) {
                 margin-top: 4px;
 
                 .stk-price {
-                  font-size: 11px;
+                  font-size: 12px;
                   font-weight: 700;
                   color: var(--dash-number);
                 }
 
                 .stk-pct {
-                  font-size: 11px;
+                  font-size: 12px;
                   font-weight: 700;
                 }
               }
@@ -1446,12 +1448,12 @@ function getValClass(val) {
                 margin-top: 4px;
 
                 .stk-flow {
-                  font-size: 10px;
+                  font-size: 12px;
                   font-weight: 600;
                 }
 
                 .limit-tag {
-                  font-size: 9px;
+                  font-size: 12px;
                   height: 16px;
                   padding: 0 4px;
                   line-height: 16px;
@@ -1490,7 +1492,7 @@ function getValClass(val) {
         font-size: 12px;
 
         .flow-text {
-          font-size: 9px;
+          font-size: 12px;
           writing-mode: vertical-rl;
           margin-top: 4px;
           letter-spacing: 2px;
@@ -1571,7 +1573,7 @@ function getValClass(val) {
         }
 
         .stk-code-badge {
-          font-size: 11px;
+          font-size: 12px;
           color: var(--dash-text-code);
           background: var(--dash-tab-bg);
           padding: 2px 6px;
@@ -1600,7 +1602,7 @@ function getValClass(val) {
         text-align: center;
 
         .lbl {
-          font-size: 10px;
+          font-size: 12px;
           color: var(--dash-text-sub);
           margin-bottom: 2px;
         }
@@ -1630,7 +1632,7 @@ function getValClass(val) {
         }
 
         .ai-source-badge {
-          font-size: 10px;
+          font-size: 12px;
           color: #a78bfa;
           background: rgba(139, 92, 246, 0.14);
           border: 1px solid rgba(139, 92, 246, 0.35);
@@ -1697,7 +1699,7 @@ function getValClass(val) {
           &:last-child { margin-bottom: 0; }
 
           .l-tag {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 700;
             padding: 2px 6px;
             border-radius: 3px;

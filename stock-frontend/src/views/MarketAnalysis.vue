@@ -758,14 +758,14 @@ function renderChart() {
     },
     legend: {
       top: 0,
-      textStyle: { color: textSub, fontSize: 11 },
+      textStyle: { color: textSub, fontSize: 12 },
       data: ['涨停家数', '进攻态(4态)', '撤退态(4态)']
     },
     grid: { left: 46, right: 50, top: 38, bottom: 26 },
     xAxis: {
       type: 'category',
       data: dates,
-      axisLabel: { color: textSub, fontSize: 11, formatter: v => v.slice(5) },
+      axisLabel: { color: textSub, fontSize: 12, formatter: v => v.slice(5) },
       axisLine: { onZero: true, lineStyle: { color: gridLine } }
     },
     yAxis: [
@@ -775,10 +775,10 @@ function renderChart() {
         min: -leftBound,
         max: leftBound,
         splitNumber: 6,
-        nameTextStyle: { color: textSub, fontSize: 11 },
+        nameTextStyle: { color: textSub, fontSize: 12 },
         axisLabel: {
           color: textSub,
-          fontSize: 11,
+          fontSize: 12,
           formatter: v => (v >= 0 ? v : '')
         },
         splitLine: { lineStyle: { color: gridLine, type: 'dashed' } }
@@ -789,8 +789,8 @@ function renderChart() {
         min: -fundBound,
         max: fundBound,
         splitNumber: 6,
-        nameTextStyle: { color: textSub, fontSize: 11 },
-        axisLabel: { color: textSub, fontSize: 11 },
+        nameTextStyle: { color: textSub, fontSize: 12 },
+        axisLabel: { color: textSub, fontSize: 12 },
         splitLine: { show: false }
       }
     ],
@@ -876,7 +876,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 4px 2px 20px;
+  padding: 4px 24px 20px;
   color: var(--dash-text-label);
 }
 
@@ -1012,7 +1012,7 @@ onBeforeUnmount(() => {
 }
 
 .kpi-tag {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: 4px;
   background: var(--dash-tab-bg);
@@ -1246,7 +1246,7 @@ onBeforeUnmount(() => {
 }
 
 .leader-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
@@ -1256,7 +1256,7 @@ onBeforeUnmount(() => {
 }
 
 .leader-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   margin-top: 4px;
 }
@@ -1424,7 +1424,7 @@ onBeforeUnmount(() => {
 
 .dc-item span {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -1461,7 +1461,7 @@ onBeforeUnmount(() => {
 
 .drawer-kv-box label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 

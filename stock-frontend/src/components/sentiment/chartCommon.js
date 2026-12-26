@@ -1,4 +1,5 @@
 import { nextTick, onMounted, onUnmounted } from 'vue'
+import { useTheme } from '@/composables/useTheme'
 import {
   getChartTheme,
   chartXAxis,
@@ -23,19 +24,22 @@ const SENTIMENT_AXIS_BY_THEME = {
     pointerColor: '#262626',
     nameColor: '#141414',
   },
-  tech: {
-    axisLineColor: '#484f58',
-    axisTickColor: '#484f58',
-    splitLineColor: 'rgba(72, 79, 88, 0.38)',
-    pointerColor: '#6e7681',
-    nameColor: '#8b949e',
-  },
 }
 
-/** 情绪图表坐标轴：简约风深黑加粗；科技风深灰加粗（暗底可见，非浅色/白色） */
+/** 情绪图表坐标轴：简约风深黑加粗；科技风复用全局 chartTheme 配色 */
 export function getSentimentAxisStyle() {
-  const isTech = getChartTheme().backgroundColor === '#161b22'
-  return isTech ? SENTIMENT_AXIS_BY_THEME.tech : SENTIMENT_AXIS_BY_THEME.minimal
+  const { currentTheme } = useTheme()
+  if (currentTheme.value === 'tech') {
+    const t = getChartTheme()
+    return {
+      axisLineColor: t.axisLineColor,
+      axisTickColor: t.axisLineColor,
+      splitLineColor: t.splitLineColor,
+      pointerColor: '#64748b',
+      nameColor: t.textColor,
+    }
+  }
+  return SENTIMENT_AXIS_BY_THEME.minimal
 }
 
 /** 图表背景跟随主题，不强制浅色底 */

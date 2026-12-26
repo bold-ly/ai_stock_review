@@ -95,11 +95,10 @@ const gradId = `kepple-grad-${useId()}`
   font-family: var(--font-family-sans);
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: #0f172a;
+  color: var(--logo-title-color, #0f172a);
 }
 
-.variant-dark .kepple-wordmark,
-:global(html.dark) .kepple-wordmark {
+.variant-dark .kepple-wordmark {
   color: #f8fafc;
 }
 

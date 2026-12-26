@@ -358,6 +358,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding: 0 24px;
+  box-sizing: border-box;
 }
 .header-bar {
   display: flex;
@@ -387,7 +389,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 2px 9px;
   border-radius: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #d97706;
   background: rgba(245, 158, 11, 0.14);

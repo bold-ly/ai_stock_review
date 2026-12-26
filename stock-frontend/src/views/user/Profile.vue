@@ -348,38 +348,6 @@
               </el-form-item>
             </el-form>
 
-            <div class="pc-divider"></div>
-
-            <!-- 近期安全动态（真实 user_activity_logs） -->
-            <div class="pc-section-row">
-              <div>
-                <h4 class="pc-sub-title">近期登录与安全动态</h4>
-                <p class="pc-sub-desc">仅展示当前登录账号的操作记录（IP 已脱敏保护）。</p>
-              </div>
-              <el-button size="small" :loading="logsLoading" @click="loadSecurityLogs">刷新记录</el-button>
-            </div>
-
-            <el-table :data="securityLogs" size="small" class="pc-log-table" empty-text="暂无近期安全记录">
-              <el-table-column prop="action_label" label="操作类型" min-width="130" />
-              <el-table-column prop="ip_masked" label="来源 IP" width="140">
-                <template #default="{ row }">
-                  <span class="num-text">{{ row.ip_masked || '--' }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column prop="status" label="状态" width="90" align="center">
-                <template #default="{ row }">
-                  <el-tag size="small" :type="row.status === 'success' ? 'success' : 'danger'" effect="plain">
-                    {{ row.status === 'success' ? '成功' : '异常' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="created_at" label="时间" min-width="155" align="right">
-                <template #default="{ row }">
-                  <span class="num-text">{{ formatProfileTime(row.created_at) }}</span>
-                </template>
-              </el-table-column>
-            </el-table>
-
             <div class="pc-legal-bar">
               <span>协议与隐私查阅：</span>
               <el-button link type="primary" @click="openAgreement('terms')">《用户服务协议》</el-button>
@@ -573,7 +541,6 @@ import { useSmsCooldown } from '@/composables/useSmsCooldown'
 import {
   bindPhone,
   getCaptcha,
-  getSecurityLogs,
   getUserInfo,
   resetPassword,
   sendSms,
@@ -616,8 +583,6 @@ const localUserInfo = ref({ ...(userStore.userInfo || {}) })
 const memberInfo = ref(null)
 const referralInfo = ref(null)
 const watchlistStats = ref({ totalCount: 0, groupCount: 0 })
-const securityLogs = ref([])
-const logsLoading = ref(false)
 const agreementModalRef = ref(null)
 
 // === 计算属性（身份/隐私脱敏/资产） ===
@@ -685,7 +650,7 @@ const referralSummary = computed(() => ({
 }))
 
 const lastLoginAt = computed(() => {
-  return localUserInfo.value.last_login_at || securityLogs.value.find((l) => l.action_type === 'login')?.created_at || ''
+  return localUserInfo.value.last_login_at || ''
 })
 
 const securityProfile = computed(() => computeSecurityProfile({
@@ -863,7 +828,6 @@ async function submitPhone() {
     userStore.setUserInfo(result.data)
     phoneDialog.value = false
     ElMessage.success('手机号已更新')
-    loadSecurityLogs()
   } catch (error) {
     if (!error?._handled) ElMessage.error(error?.response?.data?.message || '手机号绑定失败')
   } finally {
@@ -1017,22 +981,7 @@ async function submitSmsResetPassword() {
   })
 }
 
-// === 安全日志 / 协议 / 推荐码 / 退出 ===
-async function loadSecurityLogs() {
-  logsLoading.value = true
-  try {
-    const res = await getSecurityLogs(12)
-    if (res?.success && res.data) {
-      securityLogs.value = Array.isArray(res.data.logs) ? res.data.logs : []
-      if (res.data.last_login_at) {
-        localUserInfo.value.last_login_at = res.data.last_login_at
-      }
-    }
-  } finally {
-    logsLoading.value = false
-  }
-}
-
+// === 协议 / 推荐码 / 退出 ===
 function openAgreement(tab) {
   agreementModalRef.value?.open(tab)
 }
@@ -1078,7 +1027,6 @@ onMounted(async () => {
     getUserMemberInfo(),
     getReferralInfo(),
     getWatchlist(),
-    loadSecurityLogs(),
   ])
 
   if (meRes.status === 'fulfilled' && meRes.value?.success && meRes.value.data) {
@@ -1159,7 +1107,7 @@ onMounted(async () => {
 }
 
 .pc-kpi-sub-badge {
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--nc-panel-2, var(--dash-box-bg, #f8fafc));
@@ -1222,7 +1170,7 @@ onMounted(async () => {
   border-radius: 4px;
   background: var(--nc-panel-2, #f8fafc);
   color: var(--nc-text, #0f172a);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1237,7 +1185,7 @@ onMounted(async () => {
   gap: 4px;
   padding: 2px 9px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1305,7 +1253,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0;
   transition: opacity 0.2s;
 }
@@ -1316,7 +1264,7 @@ onMounted(async () => {
 
 .pc-avatar-hint {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--nc-sub, #94a3b8);
 }
 
@@ -1343,7 +1291,7 @@ onMounted(async () => {
   border: 1px solid var(--nc-border, #e2e8f0);
   background: var(--nc-panel-2, #f8fafc);
   color: var(--nc-muted, #64748b);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1440,7 +1388,7 @@ onMounted(async () => {
 }
 
 .pc-sec-tip {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--nc-muted, #64748b);
 }
 
@@ -1570,10 +1518,6 @@ onMounted(async () => {
   color: var(--nc-muted, #64748b);
 }
 
-.pc-log-table {
-  width: 100%;
-}
-
 .pc-legal-bar {
   margin-top: 14px;
   padding-top: 10px;
@@ -1675,7 +1619,7 @@ onMounted(async () => {
 }
 
 .pc-chip-main small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--nc-muted, #64748b);
 }
 
@@ -1714,7 +1658,7 @@ onMounted(async () => {
   border: 1px dashed var(--nc-border, #cbd5e1);
   background: transparent;
   color: var(--nc-muted, #64748b);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 

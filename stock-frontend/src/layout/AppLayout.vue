@@ -9,7 +9,7 @@
       v-model="drawerVisible"
       direction="ltr"
       :with-header="false"
-      size="220px"
+      size="264px"
       class="mobile-sidebar-drawer"
       append-to-body
     >
@@ -199,7 +199,7 @@ watch(
 }
 
 .layout-right {
-  margin-left: 220px;
+  margin-left: 264px;
   flex: 1;
   display: flex;
   flex-direction: column;
