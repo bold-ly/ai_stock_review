@@ -73,6 +73,23 @@
       <circle class="duotone-accent" cx="7.5" cy="14" r="1.2" />
     </template>
 
+    <!-- 龙虎榜：榜单席位奖杯 -->
+    <template v-else-if="name === 'lhb'">
+      <path class="duotone-fill" d="M7 4.5h10v5a5 5 0 0 1-10 0v-5z" />
+      <path class="duotone-stroke" d="M7 4.5h10v5a5 5 0 0 1-10 0v-5z" />
+      <path class="duotone-stroke" d="M7 6.5H4.5a2 2 0 0 0 2 2.5H7M17 6.5h2.5a2 2 0 0 1-2 2.5H17" />
+      <path class="duotone-stroke" d="M12 14.5v3.5M8.5 19.5h7" />
+      <circle class="duotone-accent" cx="12" cy="9.2" r="1.3" />
+    </template>
+
+    <!-- 国家队：稳健盾牌准星 -->
+    <template v-else-if="name === 'national'">
+      <path class="duotone-fill" d="M12 3.5L5 6.3v5.4c0 4.4 3 7.6 7 8.8 4-1.2 7-4.4 7-8.8V6.3L12 3.5z" />
+      <path class="duotone-stroke" d="M12 3.5L5 6.3v5.4c0 4.4 3 7.6 7 8.8 4-1.2 7-4.4 7-8.8V6.3L12 3.5z" />
+      <path class="duotone-stroke" d="M9 12l2 2 4-4.2" />
+      <circle class="duotone-accent" cx="12" cy="7.5" r="1.1" />
+    </template>
+
     <!-- 周期：时空周期波动环 -->
     <template v-else-if="name === 'cycle'">
       <circle class="duotone-fill" cx="12" cy="12" r="7.5" />

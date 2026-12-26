@@ -3,7 +3,7 @@
     <header class="page-header">
       <div class="page-header-inner">
         <div class="header-left">
-          <h1 class="page-title">每日资金</h1>
+          <h1 class="page-title">涨跌停资金</h1>
           <span class="page-subtitle">涨停 · 炸板 · 跌停板块追踪</span>
         </div>
         <div class="header-right">

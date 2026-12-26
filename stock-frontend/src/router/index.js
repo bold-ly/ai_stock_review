@@ -165,7 +165,7 @@ const routes = [
         path: 'capital-daily',
         name: 'CapitalDaily',
         component: () => import('@/views/CapitalDaily.vue'),
-        meta: { title: '每日数据', icon: 'DataBoard', category: '资金', requiredVip: 1 },
+        meta: { title: '涨跌停资金', icon: 'DataBoard', category: '资金', requiredVip: 1 },
       },
       // ===== 周期 =====
       {

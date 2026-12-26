@@ -36,11 +36,29 @@ export const LANDING_OPTION_GROUPS = [
       { label: '个股资金流向', path: '/capital-stock-flow' },
       { label: '封板资金', path: '/capital-seal-fund' },
       { label: '涨跌停资金', path: '/capital-daily' },
+    ],
+  },
+  {
+    label: '龙虎榜',
+    options: [
       { label: '龙虎榜数据', path: '/capital-lhb' },
       { label: '游资龙虎榜', path: '/capital-hot-money-lhb' },
       { label: '游资方向', path: '/capital-hot-money-direction' },
       { label: '上榜统计', path: '/capital-listed-stat' },
       { label: '游资统计', path: '/capital-hot-money-stat' },
+    ],
+  },
+  {
+    label: '龙头',
+    options: [
+      { label: '连板龙头股票', path: '/leader-consecutive' },
+      { label: '涨停龙头', path: '/leader-limit-up' },
+      { label: '涨停梯队', path: '/leader-echelon' },
+    ],
+  },
+  {
+    label: '国家队',
+    options: [
       { label: '国家队持仓', path: '/capital-national-team' },
       { label: '国家队动向', path: '/capital-national-team-research' },
     ],
@@ -67,8 +85,6 @@ export const LANDING_OPTION_GROUPS = [
       { label: '题材趋势', path: '/theme-trend' },
       { label: '题材梯队', path: '/theme-echelon' },
       { label: '精选板块轮动', path: '/theme-rotation' },
-      { label: '多题材连板晋级看板', path: '/theme-promotion-board' },
-      { label: '热点板块涨幅数据', path: '/theme-hot-sector-growth' },
     ],
   },
   {
@@ -87,17 +103,11 @@ export const LANDING_OPTION_GROUPS = [
     ],
   },
   {
-    label: '龙头',
-    options: [
-      { label: '连板龙头股票', path: '/leader-consecutive' },
-      { label: '涨停龙头', path: '/leader-limit-up' },
-      { label: '涨停梯队', path: '/leader-echelon' },
-    ],
-  },
-  {
     label: '趋势',
     options: [
       { label: '涨幅分析', path: '/trend-increase-analysis' },
+      { label: '多题材连板晋级看板', path: '/theme-promotion-board' },
+      { label: '热点板块涨幅数据', path: '/theme-hot-sector-growth' },
     ],
   },
   {

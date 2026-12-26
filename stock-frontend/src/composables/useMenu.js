@@ -22,6 +22,8 @@ const iconMap = {
   NavMarket: makeNavIcon('market'),
   NavNews: makeNavIcon('news'),
   NavCapital: makeNavIcon('capital'),
+  NavLhb: makeNavIcon('lhb'),
+  NavNational: makeNavIcon('national'),
   NavCycle: makeNavIcon('cycle'),
   NavResearch: makeNavIcon('research'),
   NavTheme: makeNavIcon('theme'),
@@ -63,15 +65,30 @@ const menuConfig = [
       { id: 'capital-sector-flow', label: '板块资金流向', path: '/capital-sector-flow', icon: 'TrendCharts' },
       { id: 'capital-stock-flow', label: '个股资金流向', path: '/capital-stock-flow', icon: 'DataLine' },
       { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'TopRight' },
-      ...(window.location.search.includes('debug=true') 
-        ? [{ id: 'capital-dark-pool', label: '暗盘资金 (Debug)', path: '/capital-dark-pool', icon: 'Coin' }] 
-        : []),
       { id: 'capital-daily', label: '涨跌停资金', path: '/capital-daily', icon: 'Sort' },
+      ...(window.location.search.includes('debug=true')
+        ? [{ id: 'capital-dark-pool', label: '暗盘资金 (Debug)', path: '/capital-dark-pool', icon: 'Coin' }]
+        : []),
+    ],
+  },
+  {
+    id: 'lhb', label: '龙虎榜', icon: 'NavLhb', children: [
       { id: 'capital-lhb', label: '龙虎榜数据', path: '/capital-lhb', icon: 'Trophy' },
       { id: 'capital-hot-money-lhb', label: '游资龙虎榜', path: '/capital-hot-money-lhb', icon: 'Medal' },
       { id: 'capital-hot-money-direction', label: '游资方向', path: '/capital-hot-money-direction', icon: 'Opportunity' },
       { id: 'capital-listed-stat', label: '上榜统计', path: '/capital-listed-stat', icon: 'Histogram' },
       { id: 'capital-hot-money-stat', label: '游资统计', path: '/capital-hot-money-stat', icon: 'PieChart' },
+    ],
+  },
+  {
+    id: 'leader', label: '龙头', icon: 'NavLeader', children: [
+      { id: 'leader-consecutive', label: '连板龙头股票', path: '/leader-consecutive', icon: 'Link' },
+      { id: 'leader-limit-up', label: '涨停龙头', path: '/leader-limit-up', icon: 'Top' },
+      { id: 'leader-echelon', label: '涨停梯队', path: '/leader-echelon', icon: 'Histogram' },
+    ],
+  },
+  {
+    id: 'national-team', label: '国家队', icon: 'NavNational', children: [
       { id: 'capital-national-team', label: '国家队持仓', path: '/capital-national-team', icon: 'Aim' },
       { id: 'capital-national-team-research', label: '国家队动向', path: '/capital-national-team-research', icon: 'DataAnalysis' },
     ],
@@ -94,8 +111,6 @@ const menuConfig = [
       { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
       { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
       { id: 'theme-echelon', label: '题材梯队', path: '/theme-echelon', icon: 'Sort' },
-      { id: 'theme-promotion-board', label: '多题材连板晋级看板', path: '/theme-promotion-board', icon: 'Rank' },
-      { id: 'theme-hot-sector-growth', label: '热点板块涨幅数据', path: '/theme-hot-sector-growth', icon: 'DataLine' },
     ],
   },
   {
@@ -112,15 +127,10 @@ const menuConfig = [
     ],
   },
   {
-    id: 'leader', label: '龙头', icon: 'NavLeader', children: [
-      { id: 'leader-consecutive', label: '连板龙头股票', path: '/leader-consecutive', icon: 'Link' },
-      { id: 'leader-limit-up', label: '涨停龙头', path: '/leader-limit-up', icon: 'Top' },
-      { id: 'leader-echelon', label: '涨停梯队', path: '/leader-echelon', icon: 'Histogram' },
-    ],
-  },
-  {
     id: 'trend', label: '趋势', icon: 'NavTrend', children: [
       { id: 'trend-increase-analysis', label: '涨幅分析', path: '/trend-increase-analysis', icon: 'DataAnalysis' },
+      { id: 'theme-promotion-board', label: '多题材连板晋级看板', path: '/theme-promotion-board', icon: 'Rank' },
+      { id: 'theme-hot-sector-growth', label: '热点板块涨幅数据', path: '/theme-hot-sector-growth', icon: 'DataLine' },
     ],
   },
   {
