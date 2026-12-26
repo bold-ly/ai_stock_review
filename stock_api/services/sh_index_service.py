@@ -1606,6 +1606,24 @@ class ShIndexService:
 
         return []
 
+    @staticmethod
+    def _normalize_index_kline_volumes(rows: List[Dict[str, Any]]) -> None:
+        """统一归一化指数 K 线成交量（手）并修复两类历史混写异常：
+        1. 腾讯 stock_zh_index_daily_tx 曾将成交量(手)写入 amount 列、volume=0。
+        2. 东财历史降级批次曾将百手/万股写入 volume 列（导致隐含均价 amt/(vol*100) > 500 元/股）。
+        """
+        for r in rows:
+            vol = _safe_float(r.get("volume"))
+            amt = _safe_float(r.get("amount"))
+            if vol <= 0 and amt > 0:
+                r["volume"] = int(round(amt))
+                r["amount"] = 0.0
+                continue
+            if vol > 0 and amt > 0:
+                implied_price = amt / (vol * 100.0)
+                if implied_price > 500.0:
+                    r["volume"] = int(round(vol * 100.0))
+
     async def get_index_kline(self, code: str, months: int = 3) -> list:
         """获取指定指数日K线（通用），用于指数周期页面"""
         if code in ("800005", "gn0100007"):
@@ -1619,15 +1637,16 @@ class ShIndexService:
         if not db:
             return []
         rows = await db.get_stock_kline_daily(code, start, end)
+        self._normalize_index_kline_volumes(rows)
         return [{
             "date": r.get("date", ""),
             "open": str(r.get("open", 0)),
             "close": str(r.get("close", 0)),
             "high": str(r.get("high", 0)),
             "low": str(r.get("low", 0)),
-            "vol": int(r.get("volume") or r.get("amount") or 0),
-            "volume": int(r.get("volume") or r.get("amount") or 0),
-            "amt": int(r.get("amount", 0) or 0),
+            "vol": int(r.get("volume") or 0),
+            "volume": int(r.get("volume") or 0),
+            "amt": float(r.get("amount", 0) or 0),
         } for r in rows]
 
 

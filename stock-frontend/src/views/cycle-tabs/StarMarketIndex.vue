@@ -1,5 +1,5 @@
 <template>
-  <div class="premium-chart-container star-theme" v-loading="loading">
+  <div class="premium-chart-container">
     <div ref="chartRef" class="echarts-canvas"></div>
   </div>
 </template>
@@ -7,6 +7,8 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useTheme } from '@/composables/useTheme'
+import { getCycleChartPalette, formatCycleVolume } from './cycleChartTheme'
 
 const props = defineProps({
   data: {
@@ -16,15 +18,9 @@ const props = defineProps({
   }
 })
 
+const { currentTheme } = useTheme()
 const chartRef = ref(null)
 let chartInstance = null
-const loading = ref(false)
-
-// 科创板专属配色：硬核科技风，亮橙/亮金 与 电光蓝
-const upColor = '#ff6b00' 
-const upBorderColor = '#ff8833'
-const downColor = '#00aaff' 
-const downBorderColor = '#33bbff'
 
 const calculateMA = (dayCount, data) => {
   const result = []
@@ -48,28 +44,28 @@ const renderChart = () => {
     chartInstance = echarts.init(chartRef.value)
   }
 
+  const p = getCycleChartPalette(currentTheme.value)
   const categoryData = []
   const values = []
   const volumes = []
 
-  // 模拟科创指数数值范围 (约 800-1100)
-  // 原 Mock 数据（如上证3000点），做一下换算 0.3 左右
-  const multiplier = 0.3 
-
   props.data.forEach((item, index) => {
     categoryData.push(item.date)
-    const open = (parseFloat(item.open) * multiplier).toFixed(2)
-    const close = (parseFloat(item.close) * multiplier).toFixed(2)
-    const low = (parseFloat(item.low) * multiplier).toFixed(2)
-    const high = (parseFloat(item.high) * multiplier).toFixed(2)
-    
+    const o = parseFloat(item.open)
+    const c = parseFloat(item.close)
+    const l = parseFloat(item.low)
+    const h = parseFloat(item.high)
+    const open = Number.isNaN(o) ? 0 : o
+    const close = Number.isNaN(c) ? 0 : c
+    const low = Number.isNaN(l) ? close : l
+    const high = Number.isNaN(h) ? close : h
     values.push([open, close, low, high])
-    volumes.push([index, (item.vol || item.volume || 0), parseFloat(close) > parseFloat(open) ? 1 : -1])
+    volumes.push([index, item.vol || item.volume || 0, close >= open ? 1 : -1])
   })
 
-  const ma5Data = calculateMA(5, props.data).map(v => v !== '-' ? (v * multiplier).toFixed(2) : '-')
-  const ma10Data = calculateMA(10, props.data).map(v => v !== '-' ? (v * multiplier).toFixed(2) : '-')
-  const ma20Data = calculateMA(20, props.data).map(v => v !== '-' ? (v * multiplier).toFixed(2) : '-')
+  const ma5Data = calculateMA(5, props.data)
+  const ma10Data = calculateMA(10, props.data)
+  const ma20Data = calculateMA(20, props.data)
 
   const option = {
     backgroundColor: 'transparent',
@@ -78,41 +74,50 @@ const renderChart = () => {
       axisPointer: {
         type: 'cross',
         crossStyle: {
-          color: 'rgba(255,255,255,0.4)'
+          color: p.crossColor
+        },
+        label: {
+          backgroundColor: p.pointerLabelBg,
+          color: p.pointerLabelText
         }
       },
-      backgroundColor: 'rgba(15, 25, 45, 0.85)',
-      borderColor: 'rgba(0, 170, 255, 0.3)',
-      textStyle: { color: '#fff' },
-      padding: 16,
-      borderRadius: 12,
-      backdropFilter: 'blur(10px)',
+      backgroundColor: p.tooltipBg,
+      borderColor: p.tooltipBorder,
+      borderWidth: 1,
+      textStyle: { color: p.tooltipText, fontSize: 12 },
+      padding: 14,
+      borderRadius: 10,
+      extraCssText: `box-shadow: ${p.tooltipShadow};`,
       formatter: function (params) {
-        let res = `<div style="font-weight:bold;margin-bottom:8px;font-size:14px;color:#00aaff;">科创指数: ${params[0].name}</div>`
-        params.forEach(param => {
-          if (param.seriesName === '科创指数') {
+        if (!params || !params.length) return ''
+        let res = `<div style="font-weight:700;margin-bottom:8px;font-size:13px;color:${p.tooltipTitle};">科创综指: ${params[0].name}</div>`
+        params.forEach((param) => {
+          if (param.seriesName === '科创综指') {
             const data = param.data
-            const isUp = data[2] >= data[1]
-            const color = isUp ? upColor : downColor
-            res += `<div style="display:flex;justify-content:space-between;min-width:140px;">
-                      <span style="color:#aaa">开盘:</span><span style="color:${color}">${data[1]}</span>
+            const openNum = Number(data[1])
+            const closeNum = Number(data[2])
+            const lowNum = Number(data[3])
+            const highNum = Number(data[4])
+            const color = closeNum >= openNum ? p.upColor : p.downColor
+            res += `<div style="display:flex;justify-content:space-between;min-width:150px;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">开盘:</span><span style="color:${color}">${openNum.toFixed(2)}</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">收盘:</span><span style="color:${color}">${data[2]}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">收盘:</span><span style="color:${color};font-weight:700;">${closeNum.toFixed(2)}</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">最低:</span><span style="color:${color}">${data[3]}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">最低:</span><span style="color:${color}">${lowNum.toFixed(2)}</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">最高:</span><span style="color:${color}">${data[4]}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">最高:</span><span style="color:${color}">${highNum.toFixed(2)}</span>
                     </div>`
           } else if (param.seriesName.includes('MA')) {
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:${param.color}">${param.seriesName}:</span><span style="color:#fff">${param.value}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${param.color}">${param.seriesName}:</span><span style="color:${p.tooltipText}">${param.value}</span>
                     </div>`
           } else if (param.seriesName === '成交量') {
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">成交量:</span><span style="color:#fff">${param.data[1]}</span>
+            res += `<div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px dashed ${p.tooltipDivider};padding-top:4px;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">成交量:</span><span style="color:${p.tooltipText}">${formatCycleVolume(param.data[1])}</span>
                     </div>`
           }
         })
@@ -121,7 +126,7 @@ const renderChart = () => {
     },
     axisPointer: {
       link: { xAxisIndex: 'all' },
-      label: { backgroundColor: '#112233' }
+      label: { backgroundColor: p.pointerLabelBg, color: p.pointerLabelText }
     },
     grid: [
       {
@@ -144,7 +149,7 @@ const renderChart = () => {
         type: 'category',
         data: categoryData,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLine: { lineStyle: { color: p.axisLineColor } },
         axisLabel: { show: false },
         axisTick: { show: false },
         splitLine: { show: false }
@@ -154,9 +159,9 @@ const renderChart = () => {
         gridIndex: 1,
         data: categoryData,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLine: { lineStyle: { color: p.axisLineColor } },
         axisTick: { show: false },
-        axisLabel: { color: 'rgba(255,255,255,0.5)', margin: 8 },
+        axisLabel: { color: p.axisLabelColor, margin: 8 },
         splitLine: { show: false }
       }
     ],
@@ -166,8 +171,8 @@ const renderChart = () => {
         splitArea: { show: false },
         axisLine: { show: false },
         axisTick: { show: false },
-        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)', type: 'dashed' } },
-        axisLabel: { color: 'rgba(255,255,255,0.6)' }
+        splitLine: { lineStyle: { color: p.splitLineColor, type: 'dashed' } },
+        axisLabel: { color: p.axisLabelColor }
       },
       {
         scale: true,
@@ -193,12 +198,12 @@ const renderChart = () => {
         bottom: 8,
         height: 16,
         borderColor: 'transparent',
-        backgroundColor: 'rgba(255,255,255,0.02)',
-        fillerColor: 'rgba(0, 170, 255, 0.2)',
+        backgroundColor: p.sliderBg,
+        fillerColor: p.sliderFiller,
         handleStyle: {
-          color: '#00aaff',
+          color: p.sliderHandle,
           shadowBlur: 3,
-          shadowColor: 'rgba(0, 0, 0, 0.6)'
+          shadowColor: p.sliderHandleShadow
         },
         textStyle: { color: 'transparent' }
       }
@@ -208,23 +213,21 @@ const renderChart = () => {
       seriesIndex: 4,
       dimension: 2,
       pieces: [
-        { value: 1, color: 'rgba(255, 107, 0, 0.6)' },
-        { value: -1, color: 'rgba(0, 170, 255, 0.6)' }
+        { value: 1, color: p.upVolColor },
+        { value: -1, color: p.downVolColor }
       ]
     },
     series: [
       {
-        name: '科创指数',
+        name: '科创综指',
         type: 'candlestick',
         data: values,
         itemStyle: {
-          color: upColor,
-          color0: downColor,
-          borderColor: upBorderColor,
-          borderColor0: downBorderColor,
-          borderWidth: 2,
-          shadowBlur: 6,
-          shadowColor: 'rgba(255, 255, 255, 0.2)'
+          color: p.upColor,
+          color0: p.downColor,
+          borderColor: p.upBorderColor,
+          borderColor0: p.downBorderColor,
+          borderWidth: 1.5
         }
       },
       {
@@ -233,8 +236,8 @@ const renderChart = () => {
         data: ma5Data,
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, color: '#e6a23c', shadowBlur: 8, shadowColor: 'rgba(230,162,60,0.5)' },
-        itemStyle: { color: '#e6a23c' }
+        lineStyle: { width: 1.6, color: p.ma5Color },
+        itemStyle: { color: p.ma5Color }
       },
       {
         name: 'MA10',
@@ -242,8 +245,8 @@ const renderChart = () => {
         data: ma10Data,
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, color: '#409eff', shadowBlur: 8, shadowColor: 'rgba(64,158,255,0.5)' },
-        itemStyle: { color: '#409eff' }
+        lineStyle: { width: 1.6, color: p.ma10Color },
+        itemStyle: { color: p.ma10Color }
       },
       {
         name: 'MA20',
@@ -251,8 +254,8 @@ const renderChart = () => {
         data: ma20Data,
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, color: '#00fa9a', shadowBlur: 8, shadowColor: 'rgba(0,250,154,0.5)' },
-        itemStyle: { color: '#00fa9a' }
+        lineStyle: { width: 1.6, color: p.ma20Color },
+        itemStyle: { color: p.ma20Color }
       },
       {
         name: '成交量',
@@ -267,7 +270,7 @@ const renderChart = () => {
     ]
   }
 
-  chartInstance.setOption(option)
+  chartInstance.setOption(option, true)
 }
 
 const resizeChart = () => {
@@ -278,30 +281,35 @@ watch(() => props.data, () => {
   renderChart()
 }, { deep: true })
 
+watch(currentTheme, () => {
+  renderChart()
+})
+
 onMounted(() => {
   if (props.data && props.data.length > 0) {
     renderChart()
   }
   window.addEventListener('resize', resizeChart)
+  window.addEventListener('resize-echarts', resizeChart)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeChart)
+  window.removeEventListener('resize-echarts', resizeChart)
   chartInstance?.dispose()
 })
 </script>
 
 <style scoped>
-.premium-chart-container.star-theme {
+.premium-chart-container {
   width: 100%;
   height: 100%;
-  /* 专属科创板背景：代表硬科技的深邃冷灰蓝色 */
-  background: radial-gradient(circle at top right, rgba(15, 35, 60, 0.8) 0%, rgba(5, 10, 15, 0.95) 100%);
-  border-radius: 12px;
-  border: 1px solid rgba(0, 170, 255, 0.2);
-  box-shadow: inset 0 0 50px rgba(0, 170, 255, 0.05);
+  background: var(--dash-box-bg, #f7f9fc);
+  border-radius: 10px;
+  border: 1px solid var(--dash-grid-border, #e2e8f0);
   position: relative;
   overflow: hidden;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .echarts-canvas {

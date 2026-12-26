@@ -1,5 +1,5 @@
 <template>
-  <div class="premium-chart-container sh-theme" v-loading="loading">
+  <div class="premium-chart-container">
     <div ref="chartRef" class="echarts-canvas"></div>
   </div>
 </template>
@@ -7,6 +7,8 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useTheme } from '@/composables/useTheme'
+import { getCycleChartPalette, formatCycleVolume } from './cycleChartTheme'
 
 const props = defineProps({
   data: {
@@ -16,15 +18,9 @@ const props = defineProps({
   }
 })
 
+const { currentTheme } = useTheme()
 const chartRef = ref(null)
 let chartInstance = null
-const loading = ref(false)
-
-// 上证指数专属配色：稳重金融蓝金系，红涨绿跌
-const upColor = '#ff4d4f' 
-const upBorderColor = '#ff7875'
-const downColor = '#52c41a' 
-const downBorderColor = '#73d13d'
 
 const calculateMA = (dayCount, data) => {
   const result = []
@@ -48,23 +44,23 @@ const renderChart = () => {
     chartInstance = echarts.init(chartRef.value)
   }
 
+  const p = getCycleChartPalette(currentTheme.value)
   const categoryData = []
   const values = []
   const volumes = []
 
-  // 模拟上证指数范围 (2800 - 3200)
-  // 当前 mock 数据基础是 15 (A股) 或根据 tab 设定的，我们在 fetchMockData 里已经针对 sh000001 设了 3000
-  // 所以这里不需要 multiplier，直接用
-  
   props.data.forEach((item, index) => {
     categoryData.push(item.date)
-    values.push([
-      parseFloat(item.open).toFixed(2), 
-      parseFloat(item.close).toFixed(2), 
-      parseFloat(item.low).toFixed(2), 
-      parseFloat(item.high).toFixed(2)
-    ])
-    volumes.push([index, (item.vol || item.volume || 0), parseFloat(item.close) > parseFloat(item.open) ? 1 : -1])
+    const o = parseFloat(item.open)
+    const c = parseFloat(item.close)
+    const l = parseFloat(item.low)
+    const h = parseFloat(item.high)
+    const open = Number.isNaN(o) ? 0 : o
+    const close = Number.isNaN(c) ? 0 : c
+    const low = Number.isNaN(l) ? close : l
+    const high = Number.isNaN(h) ? close : h
+    values.push([open, close, low, high])
+    volumes.push([index, item.vol || item.volume || 0, close >= open ? 1 : -1])
   })
 
   const ma5Data = calculateMA(5, props.data)
@@ -78,41 +74,50 @@ const renderChart = () => {
       axisPointer: {
         type: 'cross',
         crossStyle: {
-          color: 'rgba(255,255,255,0.4)'
+          color: p.crossColor
+        },
+        label: {
+          backgroundColor: p.pointerLabelBg,
+          color: p.pointerLabelText
         }
       },
-      backgroundColor: 'rgba(10, 15, 30, 0.85)',
-      borderColor: 'rgba(255, 215, 0, 0.3)',
-      textStyle: { color: '#fff' },
-      padding: 16,
-      borderRadius: 12,
-      backdropFilter: 'blur(10px)',
+      backgroundColor: p.tooltipBg,
+      borderColor: p.tooltipBorder,
+      borderWidth: 1,
+      textStyle: { color: p.tooltipText, fontSize: 12 },
+      padding: 14,
+      borderRadius: 10,
+      extraCssText: `box-shadow: ${p.tooltipShadow};`,
       formatter: function (params) {
-        let res = `<div style="font-weight:bold;margin-bottom:8px;font-size:14px;color:#ffd700;">上证指数: ${params[0].name}</div>`
-        params.forEach(param => {
+        if (!params || !params.length) return ''
+        let res = `<div style="font-weight:700;margin-bottom:8px;font-size:13px;color:${p.tooltipTitle};">上证指数: ${params[0].name}</div>`
+        params.forEach((param) => {
           if (param.seriesName === '上证指数') {
             const data = param.data
-            const isUp = data[2] >= data[1]
-            const color = isUp ? upColor : downColor
-            res += `<div style="display:flex;justify-content:space-between;min-width:140px;">
-                      <span style="color:#aaa">开盘:</span><span style="color:${color}">${data[1]}</span>
+            const openNum = Number(data[1])
+            const closeNum = Number(data[2])
+            const lowNum = Number(data[3])
+            const highNum = Number(data[4])
+            const color = closeNum >= openNum ? p.upColor : p.downColor
+            res += `<div style="display:flex;justify-content:space-between;min-width:150px;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">开盘:</span><span style="color:${color}">${openNum.toFixed(2)}</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">收盘:</span><span style="color:${color}">${data[2]}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">收盘:</span><span style="color:${color};font-weight:700;">${closeNum.toFixed(2)}</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">最低:</span><span style="color:${color}">${data[3]}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">最低:</span><span style="color:${color}">${lowNum.toFixed(2)}</span>
                     </div>`
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">最高:</span><span style="color:${color}">${data[4]}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">最高:</span><span style="color:${color}">${highNum.toFixed(2)}</span>
                     </div>`
           } else if (param.seriesName.includes('MA')) {
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:${param.color}">${param.seriesName}:</span><span style="color:#fff">${param.value}</span>
+            res += `<div style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;">
+                      <span style="color:${param.color}">${param.seriesName}:</span><span style="color:${p.tooltipText}">${param.value}</span>
                     </div>`
           } else if (param.seriesName === '成交量') {
-            res += `<div style="display:flex;justify-content:space-between;">
-                      <span style="color:#aaa">成交量:</span><span style="color:#fff">${param.data[1]}</span>
+            res += `<div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px dashed ${p.tooltipDivider};padding-top:4px;font-variant-numeric:tabular-nums;">
+                      <span style="color:${p.tooltipMuted}">成交量:</span><span style="color:${p.tooltipText}">${formatCycleVolume(param.data[1])}</span>
                     </div>`
           }
         })
@@ -121,7 +126,7 @@ const renderChart = () => {
     },
     axisPointer: {
       link: { xAxisIndex: 'all' },
-      label: { backgroundColor: '#222' }
+      label: { backgroundColor: p.pointerLabelBg, color: p.pointerLabelText }
     },
     grid: [
       {
@@ -144,7 +149,7 @@ const renderChart = () => {
         type: 'category',
         data: categoryData,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLine: { lineStyle: { color: p.axisLineColor } },
         axisLabel: { show: false },
         axisTick: { show: false },
         splitLine: { show: false }
@@ -154,9 +159,9 @@ const renderChart = () => {
         gridIndex: 1,
         data: categoryData,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+        axisLine: { lineStyle: { color: p.axisLineColor } },
         axisTick: { show: false },
-        axisLabel: { color: 'rgba(255,255,255,0.5)', margin: 8 },
+        axisLabel: { color: p.axisLabelColor, margin: 8 },
         splitLine: { show: false }
       }
     ],
@@ -166,8 +171,8 @@ const renderChart = () => {
         splitArea: { show: false },
         axisLine: { show: false },
         axisTick: { show: false },
-        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)', type: 'dashed' } },
-        axisLabel: { color: 'rgba(255,255,255,0.6)' }
+        splitLine: { lineStyle: { color: p.splitLineColor, type: 'dashed' } },
+        axisLabel: { color: p.axisLabelColor }
       },
       {
         scale: true,
@@ -193,12 +198,12 @@ const renderChart = () => {
         bottom: 8,
         height: 16,
         borderColor: 'transparent',
-        backgroundColor: 'rgba(255,255,255,0.02)',
-        fillerColor: 'rgba(255, 215, 0, 0.15)',
+        backgroundColor: p.sliderBg,
+        fillerColor: p.sliderFiller,
         handleStyle: {
-          color: '#ffd700',
+          color: p.sliderHandle,
           shadowBlur: 3,
-          shadowColor: 'rgba(0, 0, 0, 0.6)'
+          shadowColor: p.sliderHandleShadow
         },
         textStyle: { color: 'transparent' }
       }
@@ -208,8 +213,8 @@ const renderChart = () => {
       seriesIndex: 4,
       dimension: 2,
       pieces: [
-        { value: 1, color: 'rgba(255, 77, 79, 0.6)' },
-        { value: -1, color: 'rgba(82, 196, 26, 0.6)' }
+        { value: 1, color: p.upVolColor },
+        { value: -1, color: p.downVolColor }
       ]
     },
     series: [
@@ -218,13 +223,11 @@ const renderChart = () => {
         type: 'candlestick',
         data: values,
         itemStyle: {
-          color: upColor,
-          color0: downColor,
-          borderColor: upBorderColor,
-          borderColor0: downBorderColor,
-          borderWidth: 2,
-          shadowBlur: 4,
-          shadowColor: 'rgba(255, 255, 255, 0.1)'
+          color: p.upColor,
+          color0: p.downColor,
+          borderColor: p.upBorderColor,
+          borderColor0: p.downBorderColor,
+          borderWidth: 1.5
         }
       },
       {
@@ -233,8 +236,8 @@ const renderChart = () => {
         data: ma5Data,
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, color: '#e6a23c' },
-        itemStyle: { color: '#e6a23c' }
+        lineStyle: { width: 1.6, color: p.ma5Color },
+        itemStyle: { color: p.ma5Color }
       },
       {
         name: 'MA10',
@@ -242,8 +245,8 @@ const renderChart = () => {
         data: ma10Data,
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, color: '#409eff' },
-        itemStyle: { color: '#409eff' }
+        lineStyle: { width: 1.6, color: p.ma10Color },
+        itemStyle: { color: p.ma10Color }
       },
       {
         name: 'MA20',
@@ -251,8 +254,8 @@ const renderChart = () => {
         data: ma20Data,
         smooth: true,
         showSymbol: false,
-        lineStyle: { width: 2, color: '#ff7875' },
-        itemStyle: { color: '#ff7875' }
+        lineStyle: { width: 1.6, color: p.ma20Color },
+        itemStyle: { color: p.ma20Color }
       },
       {
         name: '成交量',
@@ -267,7 +270,7 @@ const renderChart = () => {
     ]
   }
 
-  chartInstance.setOption(option)
+  chartInstance.setOption(option, true)
 }
 
 const resizeChart = () => {
@@ -278,30 +281,35 @@ watch(() => props.data, () => {
   renderChart()
 }, { deep: true })
 
+watch(currentTheme, () => {
+  renderChart()
+})
+
 onMounted(() => {
   if (props.data && props.data.length > 0) {
     renderChart()
   }
   window.addEventListener('resize', resizeChart)
+  window.addEventListener('resize-echarts', resizeChart)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeChart)
+  window.removeEventListener('resize-echarts', resizeChart)
   chartInstance?.dispose()
 })
 </script>
 
 <style scoped>
-.premium-chart-container.sh-theme {
+.premium-chart-container {
   width: 100%;
   height: 100%;
-  /* 专属上证背景：经典深蓝灰底色，凸显庄重金/红色调 */
-  background: radial-gradient(circle at bottom left, rgba(20, 25, 45, 0.9) 0%, rgba(5, 10, 20, 0.98) 100%);
-  border-radius: 12px;
-  border: 1px solid rgba(255, 215, 0, 0.1);
-  box-shadow: inset 0 0 30px rgba(255, 215, 0, 0.03);
+  background: var(--dash-box-bg, #f7f9fc);
+  border-radius: 10px;
+  border: 1px solid var(--dash-grid-border, #e2e8f0);
   position: relative;
   overflow: hidden;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .echarts-canvas {

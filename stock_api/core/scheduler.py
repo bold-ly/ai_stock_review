@@ -1072,11 +1072,14 @@ async def _job_unified_indices_kline():
     for ak_code, db_code in UNIFIED_INDEX_LIST:
         try:
             df = None
+            data_source = None
             # 1. 针对 A股平均股价(800005) 优先调用新浪接口 gn0100007；其他指数使用腾讯接口
             if ak_code == "800005":
                 try:
                     logger.info("[定时] A股平均股价优先尝试 ak.stock_zh_index_daily(symbol='gn0100007')...")
                     df = await asyncio.to_thread(ak.stock_zh_index_daily, symbol="gn0100007")
+                    if df is not None and not df.empty:
+                        data_source = "sina"
                 except Exception as e:
                     logger.warning(f"[定时] 新浪 gn0100007 接口拉取失败: {e}")
             else:
@@ -1085,6 +1088,8 @@ async def _job_unified_indices_kline():
                     df = await asyncio.to_thread(
                         ak.stock_zh_index_daily_tx, symbol=ak_code, start_date=start, end_date=end
                     )
+                    if df is not None and not df.empty:
+                        data_source = "tx"
                 except Exception as e:
                     logger.warning(f"[定时] 腾讯接口拉取 {ak_code} 失败，将重试: {e}")
 
@@ -1097,6 +1102,8 @@ async def _job_unified_indices_kline():
                     df = await asyncio.to_thread(
                         ak.index_zh_a_hist, symbol=em_code, period="daily", start_date=start, end_date=end
                     )
+                    if df is not None and not df.empty:
+                        data_source = "em"
                 except Exception as e:
                     logger.error(f"[定时] 东财接口拉取 {em_code} 依然失败: {e}")
                     continue
@@ -1105,11 +1112,11 @@ async def _job_unified_indices_kline():
                 logger.warning(f"[定时] 指数 {db_code} 拉取全部失败或无数据")
                 continue
 
-            # 3. 数据标准化处理
+            # 3. 数据标准化处理（指数成交量统一按「手」入库）
             rows = []
             prev_close = None
             for _, row in df.iterrows():
-                # 腾讯返回 'date', 东财返回 '日期'
+                # 腾讯/新浪返回 'date', 东财返回 '日期'
                 raw_date = row.get("date") if "date" in row else row.get("日期")
                 date_str = pd.to_datetime(raw_date).strftime("%Y-%m-%d")
 
@@ -1118,8 +1125,16 @@ async def _job_unified_indices_kline():
                 l = float(row.get("low", 0) if "low" in row else row.get("最低", 0))
                 c = float(row.get("close", 0) if "close" in row else row.get("收盘", 0))
 
-                vol = int(row.get("volume", 0) if "volume" in row else row.get("成交量", 0))
-                amt = float(row.get("amount", 0) if "amount" in row else row.get("成交额", 0))
+                if data_source == "tx":
+                    # 腾讯指数接口无 volume 列，amount 实为成交量（手），无成交额（元）
+                    vol = int(round(float(row.get("amount", 0) or 0)))
+                    amt = 0.0
+                else:
+                    vol = int(round(float(row.get("volume", 0) if "volume" in row else row.get("成交量", 0) or 0)))
+                    amt = float(row.get("amount", 0) if "amount" in row else row.get("成交额", 0) or 0)
+                    # 防护东财指数成交量偶发以百手/万股返回导致百倍断层
+                    if data_source == "em" and vol > 0 and amt > 0 and (amt / (vol * 100.0)) > 500.0:
+                        vol = int(round(vol * 100.0))
 
                 chg_val = round(c - prev_close, 4) if prev_close else 0
                 chg_pct = round((c - prev_close) / prev_close * 100, 4) if prev_close and prev_close > 0 else 0
