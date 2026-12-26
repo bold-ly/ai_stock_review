@@ -323,7 +323,7 @@ const handleOpenStock = (stock) => {
   width: 22px;
   height: 20px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   background: var(--dash-surface-subtle, var(--el-fill-color));
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
@@ -353,7 +353,7 @@ const handleOpenStock = (stock) => {
   text-decoration: underline;
 }
 .sp-broad-badge {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--dash-surface-subtle, var(--el-fill-color));
@@ -366,7 +366,7 @@ const handleOpenStock = (stock) => {
   line-height: 1.3;
 }
 .sp-stock-type {
-  font-size: 11px;
+  font-size: 12px;
 }
 .sp-types-cell {
   display: flex;
@@ -380,7 +380,7 @@ const handleOpenStock = (stock) => {
   align-items: center;
 }
 .sp-type-chip {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.35;
   padding: 1px 6px;
   border-radius: 4px;
@@ -403,7 +403,7 @@ const handleOpenStock = (stock) => {
   background: transparent;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 0 6px;
   cursor: pointer;
 }
@@ -433,7 +433,7 @@ const handleOpenStock = (stock) => {
   height: 100%;
 }
 .sp-dir-text {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 .sp-popover-title {

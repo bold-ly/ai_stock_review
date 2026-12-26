@@ -433,7 +433,7 @@ onBeforeUnmount(() => {
 .sort-arrows {
   display: inline-block;
   margin-left: 3px;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: -1px;
   opacity: 0.35;
 }

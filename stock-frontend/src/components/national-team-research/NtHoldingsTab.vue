@@ -465,7 +465,7 @@ const changeTagType = (c) => {
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 .nt-kpi-foot {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-card-head {
@@ -483,7 +483,7 @@ const changeTagType = (c) => {
 }
 .nt-card-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 
@@ -562,7 +562,7 @@ const changeTagType = (c) => {
 }
 .nt-common-row p {
   margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 
@@ -592,7 +592,7 @@ const changeTagType = (c) => {
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 .nt-sub-code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-ratio-wrap {

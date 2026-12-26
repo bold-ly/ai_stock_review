@@ -134,7 +134,7 @@ defineExpose({ refresh: refreshActive })
 }
 
 .vip3-badge {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;

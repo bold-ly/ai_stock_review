@@ -159,7 +159,7 @@ function formatPubTime(raw) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-code);
 }
 
@@ -170,7 +170,7 @@ function formatPubTime(raw) {
 }
 
 .sent-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -209,7 +209,7 @@ function formatPubTime(raw) {
 }
 
 .card-link {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-link);
   text-decoration: none;
   align-self: flex-start;

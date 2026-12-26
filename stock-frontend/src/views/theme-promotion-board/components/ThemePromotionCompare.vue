@@ -73,7 +73,7 @@ function initChart() {
         interval: 0,
         rotate: 28,
         color: '#909399',
-        fontSize: 10
+        fontSize: 12
       },
       axisTick: { show: false },
       axisLine: { lineStyle: { color: '#ebeef5' } }
@@ -97,7 +97,7 @@ function initChart() {
         show: true,
         position: 'top',
         color: '#303133',
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 'bold'
       },
       labelLayout: { hideOverlap: true }

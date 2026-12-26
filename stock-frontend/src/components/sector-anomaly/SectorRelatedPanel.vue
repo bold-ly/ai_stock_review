@@ -210,7 +210,7 @@ const leaderText = (leader) => {
 }
 
 .sa-rel-score {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--el-color-primary);
   background: rgba(59, 130, 246, 0.12);
   padding: 2px 6px;
@@ -249,7 +249,7 @@ const leaderText = (leader) => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 

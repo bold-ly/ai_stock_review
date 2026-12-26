@@ -743,7 +743,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   gap: 12px;
 }
 .nt-drawer-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-drawer-title {
@@ -758,7 +758,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   flex-wrap: wrap;
 }
 .nt-drawer-idx {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
   font-variant-numeric: tabular-nums;
 }
@@ -808,7 +808,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   flex-wrap: wrap;
 }
 .nt-mini-lbl {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-mini-val {
@@ -821,7 +821,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   font-size: 15px;
 }
 .nt-mini-sub {
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 2px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
@@ -837,7 +837,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
   line-height: 1.3;
 }
 .nt-table-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-bold {

@@ -89,7 +89,7 @@ function initChart() {
         formatter: '{b}',
         position: 'top',
         color: '#303133',
-        fontSize: 11,
+        fontSize: 12,
       },
     }
   })

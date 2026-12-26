@@ -518,7 +518,7 @@ defineExpose({
 }
 
 .vip3-tag {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(230, 162, 60, 0.2);

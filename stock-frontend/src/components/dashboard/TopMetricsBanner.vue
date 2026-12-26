@@ -456,7 +456,7 @@ defineExpose({
 }
 
 .card-main-val .unit {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   margin-left: 2px;
 }
@@ -498,7 +498,7 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
@@ -509,7 +509,7 @@ defineExpose({
 
 /* 底部辅助行 */
 .card-footer-row {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   opacity: 0.88;
   margin-top: 2px;
@@ -560,7 +560,7 @@ defineExpose({
 
 /* 高标标签 */
 .high-tag {
-  font-size: 10px;
+  font-size: 12px;
   color: #d97706;
   background: rgba(245, 158, 11, 0.14);
   border: 1px solid rgba(245, 158, 11, 0.35);

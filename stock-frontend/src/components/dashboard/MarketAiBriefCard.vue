@@ -193,7 +193,7 @@ defineExpose({
 .date-pill {
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -263,7 +263,7 @@ defineExpose({
 .pillar-label {
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
@@ -315,7 +315,7 @@ defineExpose({
 
 .ai-disclaimer,
 .snapshot-note {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--dash-text-sub);
   opacity: 0.88;

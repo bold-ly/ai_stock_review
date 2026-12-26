@@ -215,13 +215,13 @@ onMounted(() => {
 .ls-kpi-label { font-size: 12px; color: var(--nc-muted); }
 .ls-kpi-val { font-size: 20px; font-weight: 600; margin-top: 2px; color: var(--nc-text); }
 .ls-kpi-val small { font-size: 12px; font-weight: 400; color: var(--nc-muted); margin-left: 4px; }
-.ls-status-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--nc-sub); }
+.ls-status-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--nc-sub); }
 .ls-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nc-link); flex: 0 0 auto; }
 .ls-status-dot.error { background: var(--nc-rise); }
 .ls-sep { color: var(--nc-border); }
 
 .ls-main-grid { display: grid; grid-template-columns: minmax(380px, .76fr) minmax(0, 1.24fr); gap: 12px; align-items: start; }
-.ls-foot-note { font-size: 11px; color: var(--nc-sub); line-height: 1.7; }
+.ls-foot-note { font-size: 12px; color: var(--nc-sub); line-height: 1.7; }
 @media (max-width: 1400px) {
   .ls-main-grid { grid-template-columns: 1fr; }
 }

@@ -503,7 +503,7 @@ onUnmounted(() => {
   justify-content: center;
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   background: var(--surface-bg-color);
   border: 1px solid var(--border-color-base);
@@ -528,7 +528,7 @@ onUnmounted(() => {
 
 .cmd-group-title {
   padding: 4px 10px 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary);
   letter-spacing: 0.3px;
@@ -557,7 +557,7 @@ onUnmounted(() => {
 }
 
 .cmd-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -634,7 +634,7 @@ onUnmounted(() => {
 }
 
 .cmd-vip-pill {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 4px;
@@ -643,7 +643,7 @@ onUnmounted(() => {
 }
 
 .cmd-enter-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-placeholder);
 }
 
@@ -665,7 +665,7 @@ onUnmounted(() => {
   padding: 8px 14px;
   border-top: 1px solid var(--border-color-light);
   background: var(--surface-muted-bg);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 

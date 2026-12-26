@@ -831,7 +831,7 @@ defineExpose({
   height: 14px;
   border-radius: 50%;
   border: 1px solid var(--dash-grid-border);
-  font-size: 10px;
+  font-size: 12px;
   cursor: help;
 }
 

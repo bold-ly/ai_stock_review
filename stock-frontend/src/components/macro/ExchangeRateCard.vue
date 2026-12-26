@@ -6,7 +6,7 @@
           <el-icon class="header-icon">
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
               <circle cx="9" cy="9" r="8" fill="#E6F0FA"/>
-              <text x="9" y="13" font-size="10" font-weight="bold" fill="#409eff" text-anchor="middle">¥</text>
+              <text x="9" y="13" font-size="12" font-weight="bold" fill="#409eff" text-anchor="middle">¥</text>
             </svg>
           </el-icon>
           <span class="header-title">人民币汇率</span>

@@ -659,7 +659,7 @@ function renderKlineChart(bars, indicators, payload = lastChartData.value) {
       left: 8,
       itemWidth: 12,
       itemHeight: 8,
-      textStyle: { fontSize: 11, color: t.textColor },
+      textStyle: { fontSize: 12, color: t.textColor },
       data: ['K线', 'MA5', 'MA10', 'MA20'],
     },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
@@ -669,10 +669,10 @@ function renderKlineChart(bars, indicators, payload = lastChartData.value) {
     ],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: true, axisLine: { lineStyle: { color: t.axisLineColor } }, axisLabel: { show: false } },
-      { type: 'category', gridIndex: 1, data: dates, boundaryGap: true, axisLine: { lineStyle: { color: t.axisLineColor } }, axisLabel: { fontSize: 10, color: t.textColor } },
+      { type: 'category', gridIndex: 1, data: dates, boundaryGap: true, axisLine: { lineStyle: { color: t.axisLineColor } }, axisLabel: { fontSize: 12, color: t.textColor } },
     ],
     yAxis: [
-      { scale: true, splitArea: { show: false }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } }, axisLabel: { fontSize: 10, color: t.textColor } },
+      { scale: true, splitArea: { show: false }, splitLine: { lineStyle: { color: t.splitLineColor, type: 'dashed' } }, axisLabel: { fontSize: 12, color: t.textColor } },
       { scale: true, gridIndex: 1, splitNumber: 2, axisLabel: { show: false }, axisLine: { show: false }, splitLine: { show: false } },
     ],
     dataZoom: [
@@ -859,7 +859,7 @@ watch(
   cursor: not-allowed;
 }
 .step-pos {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
   padding: 0 3px;
 }
@@ -874,7 +874,7 @@ watch(
   border: 1px solid var(--border-color-lighter, var(--el-border-color-lighter));
 }
 .recent-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary);
   margin-right: 2px;
@@ -888,7 +888,7 @@ watch(
   border: 1px solid var(--border-color-light);
   background: var(--surface-bg-color);
   color: var(--text-color-regular);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
@@ -898,7 +898,7 @@ watch(
 }
 .recent-code {
   color: var(--text-color-secondary);
-  font-size: 10px;
+  font-size: 12px;
 }
 .concept-tag-btn {
   display: inline-flex;
@@ -919,7 +919,7 @@ watch(
   background: var(--el-color-primary-light-9);
 }
 .concept-arrow {
-  font-size: 10px;
+  font-size: 12px;
   opacity: 0.7;
 }
 .tabular {
@@ -989,7 +989,7 @@ watch(
   gap: 4px;
 }
 .m-fallback-badge {
-  font-size: 10px;
+  font-size: 12px;
   padding: 0 4px;
   border-radius: 3px;
   background: var(--el-color-warning-light-9);
@@ -1008,7 +1008,7 @@ watch(
   gap: 10px;
 }
 .kline-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1115,7 +1115,7 @@ watch(
   gap: 6px;
 }
 .anomaly-level-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 4px;
@@ -1158,7 +1158,7 @@ watch(
   border-radius: 6px;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
-  font-size: 11px;
+  font-size: 12px;
 }
 .pill-k {
   color: var(--el-text-color-secondary);
@@ -1177,7 +1177,7 @@ watch(
   border-top: 1px dashed var(--el-border-color-lighter);
 }
 .intraday-label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--el-text-color-secondary);
 }
@@ -1188,7 +1188,7 @@ watch(
   gap: 6px;
 }
 .intraday-chip {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 4px;
   font-variant-numeric: tabular-nums;
@@ -1205,7 +1205,7 @@ watch(
 }
 .intraday-count,
 .intraday-muted {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 .ai-box {

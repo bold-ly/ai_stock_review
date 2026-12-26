@@ -259,7 +259,7 @@ const initChart = () => {
       itemHeight: 8,
       textStyle: {
         color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
-        fontSize: 11
+        fontSize: 12
       },
       data: ['成交额', '5日均量']
     },
@@ -299,7 +299,7 @@ const initChart = () => {
       position: 'left',
       nameTextStyle: {
         color: isDark ? 'rgba(255, 255, 255, 0.55)' : '#6B7280',
-        fontSize: 11,
+        fontSize: 12,
         align: 'left',
         padding: [0, 0, 8, -28]
       },

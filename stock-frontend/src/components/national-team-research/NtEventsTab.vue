@@ -366,7 +366,7 @@ const signVal = (n, d = 2) => {
 .nt-hint,
 .nt-muted {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 
@@ -400,7 +400,7 @@ const signVal = (n, d = 2) => {
 }
 .nt-tl-item p {
   margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 
@@ -453,7 +453,7 @@ const signVal = (n, d = 2) => {
   margin-top: 12px;
   padding-top: 8px;
   border-top: 1px solid var(--dash-metric-border, var(--el-border-color-lighter));
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .num { font-variant-numeric: tabular-nums; }

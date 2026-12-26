@@ -341,7 +341,7 @@ const formatAmount = (val) => {
 }
 
 .sa-hot-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 

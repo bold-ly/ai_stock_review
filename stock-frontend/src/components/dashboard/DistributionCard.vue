@@ -265,17 +265,17 @@ const initChart = () => {
           up: {
             color: isDark ? '#FF7A45' : '#E11B1B',
             fontWeight: 600,
-            fontSize: 11
+            fontSize: 12
           },
           flat: {
             color: isDark ? '#94A3B8' : '#6B7280',
             fontWeight: 600,
-            fontSize: 11
+            fontSize: 12
           },
           down: {
             color: isDark ? '#00E676' : '#00805A',
             fontWeight: 600,
-            fontSize: 11
+            fontSize: 12
           }
         }
       }
@@ -337,7 +337,7 @@ const initChart = () => {
         show: true,
         position: 'top',
         formatter: (params) => params.value > 0 ? params.value : '',
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 'bold',
         color: (params) => {
           const index = params.dataIndex
@@ -535,7 +535,7 @@ html.dark .distribution-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 10px;
   background: rgba(0, 240, 255, 0.08);
@@ -630,12 +630,12 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .stat-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
 }
 
 .trend-icon {
-  font-size: 10px;
+  font-size: 12px;
 }
 .stat-up .trend-icon { color: #FF4D4F; }
 .stat-flat .trend-icon { color: #94A3B8; }
@@ -665,7 +665,7 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .stat-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -745,7 +745,7 @@ html[data-theme="minimal"] .pulse-dot {
 /* ================= AI 研判舱 ================= */
 .ai-disclaimer {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--dash-text-muted, var(--el-text-color-secondary));
 }
@@ -771,7 +771,7 @@ html.dark .ai-analysis-box {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;

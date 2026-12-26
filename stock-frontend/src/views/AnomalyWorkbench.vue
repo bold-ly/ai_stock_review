@@ -1156,7 +1156,7 @@ function renderIntradayChart() {
       show: true,
       formatter: m.label,
       position: 'top',
-      fontSize: 10,
+      fontSize: 12,
       color: '#fff',
       backgroundColor: 'rgba(239, 68, 68, 0.9)',
       padding: [2, 6],
@@ -1193,7 +1193,7 @@ function renderIntradayChart() {
         axisLine: { lineStyle: { color: c.gridLine } },
         axisLabel: {
           color: c.textSub,
-          fontSize: 10,
+          fontSize: 12,
           interval: Math.max(1, Math.floor(times.length / 4)),
         },
       },
@@ -1203,7 +1203,7 @@ function renderIntradayChart() {
         type: 'value',
         scale: true,
         splitNumber: 4,
-        axisLabel: { color: c.textSub, fontSize: 10 },
+        axisLabel: { color: c.textSub, fontSize: 12 },
         splitLine: { lineStyle: { color: c.gridLine, type: 'dashed' } },
       },
       {
@@ -1281,18 +1281,18 @@ function renderHistoryChart() {
       right: 6,
       itemWidth: 14,
       itemHeight: 8,
-      textStyle: { color: c.textSub, fontSize: 11 },
+      textStyle: { color: c.textSub, fontSize: 12 },
     },
     grid: { left: 42, right: 16, top: 28, bottom: 24 },
     xAxis: {
       type: 'category',
       data: xLabels,
       axisLine: { lineStyle: { color: c.gridLine } },
-      axisLabel: { color: c.textSub, fontSize: 10 },
+      axisLabel: { color: c.textSub, fontSize: 12 },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: c.textSub, fontSize: 10, formatter: '{value}%' },
+      axisLabel: { color: c.textSub, fontSize: 12, formatter: '{value}%' },
       splitLine: { lineStyle: { color: c.gridLine, type: 'dashed' } },
     },
     series: [
@@ -1647,7 +1647,7 @@ onBeforeUnmount(() => {
 }
 
 .wb-step-desc {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   white-space: nowrap;
   overflow: hidden;
@@ -1732,7 +1732,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   color: #ef4444;
   font-weight: 600;
 
@@ -1805,7 +1805,7 @@ onBeforeUnmount(() => {
 }
 
 .wb-pane-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -1835,7 +1835,7 @@ onBeforeUnmount(() => {
 .wb-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: 12px;
 
   th {
     position: sticky;
@@ -1877,7 +1877,7 @@ onBeforeUnmount(() => {
 }
 
 .col-rule {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   white-space: pre-line;
 }
@@ -1892,7 +1892,7 @@ onBeforeUnmount(() => {
   display: inline-block;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   background: rgba(59, 130, 246, 0.14);
@@ -1959,7 +1959,7 @@ onBeforeUnmount(() => {
   background: rgba(245, 158, 11, 0.15);
   color: #d97706;
   font-weight: 600;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .wb-classify-grid {
@@ -2013,7 +2013,7 @@ onBeforeUnmount(() => {
   }
 
   .tile-desc {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--dash-text-sub);
   }
 }
@@ -2068,7 +2068,7 @@ onBeforeUnmount(() => {
 }
 
 .wb-news-kind {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   padding: 0 5px;
   border-radius: 4px;
@@ -2095,7 +2095,7 @@ onBeforeUnmount(() => {
 }
 
 .wb-news-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -2112,7 +2112,7 @@ onBeforeUnmount(() => {
 }
 
 .cred-detail-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -2176,7 +2176,7 @@ onBeforeUnmount(() => {
   }
 
   .sec-pct {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 600;
   }
 }
@@ -2200,7 +2200,7 @@ onBeforeUnmount(() => {
 
 .linkage-empty {
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   padding: 12px 0;
 }
@@ -2214,7 +2214,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--dash-box-bg);
   border: 1px solid var(--dash-grid-border-accent);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 
   strong {
@@ -2229,7 +2229,7 @@ onBeforeUnmount(() => {
 }
 
 .linkage-col-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--dash-text-sub);
   text-align: center;
@@ -2244,7 +2244,7 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   border: 1px solid var(--dash-grid-border);
   background: var(--dash-metric-bg);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-label);
 
   .node-title-wrap {
@@ -2267,7 +2267,7 @@ onBeforeUnmount(() => {
   }
 
   .node-score {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--dash-link);
     white-space: nowrap;
   }
@@ -2317,7 +2317,7 @@ onBeforeUnmount(() => {
     font-weight: 700;
   }
   .center-code {
-    font-size: 11.5px;
+    font-size: 12px;
     opacity: 0.9;
   }
   .center-pct {
@@ -2360,7 +2360,7 @@ onBeforeUnmount(() => {
 }
 
 .wb-history-chart-title {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--dash-text-sub);
   margin-bottom: 4px;
@@ -2382,7 +2382,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
 
   .stats-title {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--dash-text-sub);
     font-weight: 600;
   }
@@ -2415,7 +2415,7 @@ onBeforeUnmount(() => {
   font-size: 12.5px;
 
   span {
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--dash-text-sub);
   }
 }
@@ -2437,7 +2437,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   margin-bottom: 4px;
 
@@ -2470,12 +2470,12 @@ onBeforeUnmount(() => {
 }
 
 .wb-report-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
 .wb-ai-disclaimer {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   padding-top: 6px;
   border-top: 1px dashed var(--dash-grid-border-accent);

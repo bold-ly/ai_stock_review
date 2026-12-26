@@ -22,7 +22,7 @@ export const CHAIN_COLORS = {
 
 /** 节点尺寸映射 */
 export const NODE_SIZES = {
-  small: { width: 90, height: 50, fontSize: 11 },
+  small: { width: 90, height: 50, fontSize: 12 },
   medium: { width: 120, height: 65, fontSize: 12 },
   large: { width: 150, height: 80, fontSize: 13 }
 }
@@ -244,7 +244,7 @@ export function buildChainGraphOption(data, config = {}) {
       label: {
         show: true,
         formatter: link.relation,
-        fontSize: 10,
+        fontSize: 12,
         color: palette.textSub,
         backgroundColor: palette.edgeLabelBg,
         padding: [2, 5],
@@ -435,7 +435,7 @@ function formatNodeTooltip(node, palette) {
     <div style="min-width:180px;">
       <div style="font-weight:600;font-size:14px;margin-bottom:6px;color:${palette.textPrimary};">
         ${node.name}
-        <span style="font-size:11px;color:${palette.textSub};margin-left:6px;">(${levelText})</span>
+        <span style="font-size:12px;color:${palette.textSub};margin-left:6px;">(${levelText})</span>
       </div>
       <div style="color:${palette.textSub};font-size:12px;margin-bottom:4px;">
         关联个股: ${node.stocks || '—'}

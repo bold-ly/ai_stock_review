@@ -944,7 +944,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .caliber-pill {
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid var(--dash-grid-border);
@@ -1056,7 +1056,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .kpi-tag {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -1116,7 +1116,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .kpi-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-code);
   white-space: nowrap;
   overflow: hidden;
@@ -1127,7 +1127,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
   display: flex;
   gap: 5px;
   flex-wrap: wrap;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 
   span {
@@ -1383,7 +1383,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   background: var(--card-bg-color);
   border: 1px solid var(--dash-grid-border);
@@ -1404,7 +1404,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .sector-count {
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--card-bg-color);
@@ -1444,7 +1444,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .chev {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-code);
   transition: transform 0.15s, color 0.15s;
 }
@@ -1544,7 +1544,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .day-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--dash-text-code);
 }
@@ -1599,7 +1599,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
 }
 
 .rot-flow {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1609,7 +1609,7 @@ useAutoRefresh('CapitalSealFund', (silent = true) => loadAllData(null, false, si
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-code);
 }
 

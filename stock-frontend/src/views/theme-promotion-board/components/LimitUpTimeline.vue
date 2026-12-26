@@ -107,7 +107,7 @@ function initChart() {
       data: yAxisData,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#303133', fontWeight: 'bold', fontSize: 11 }
+      axisLabel: { color: '#303133', fontWeight: 'bold', fontSize: 12 }
     },
     series: [{
       type: 'bar',
@@ -119,7 +119,7 @@ function initChart() {
         position: 'right',
         formatter: (params) => params.data.timeStr,
         color: '#606266',
-        fontSize: 11
+        fontSize: 12
       },
       // 午盘线标记 (120分钟)
       markLine: {

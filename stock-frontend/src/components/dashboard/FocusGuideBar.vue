@@ -549,7 +549,7 @@ defineExpose({
 
 .flow-arrow {
   opacity: 0.45;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .header-right {
@@ -686,7 +686,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
 }
 
@@ -701,7 +701,7 @@ defineExpose({
   gap: 3px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
@@ -793,7 +793,7 @@ defineExpose({
 }
 
 .kpi-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   white-space: nowrap;
 }
@@ -807,7 +807,7 @@ defineExpose({
 }
 
 .kpi-value small {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   margin-left: 1px;
   opacity: 0.85;
@@ -839,7 +839,7 @@ defineExpose({
 }
 
 .row-prefix {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   white-space: nowrap;
   flex-shrink: 0;
@@ -860,7 +860,7 @@ defineExpose({
   background: var(--dash-metric-bg);
   color: var(--dash-link);
   font-family: var(--font-family-sans);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
   cursor: pointer;
@@ -903,7 +903,7 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
   background: var(--dash-tab-hover);
@@ -949,7 +949,7 @@ defineExpose({
 }
 
 .inline-sub-note {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub);
   white-space: nowrap;
   overflow: hidden;
@@ -976,7 +976,7 @@ defineExpose({
   border-radius: 4px;
   background: rgba(139, 92, 246, 0.15);
   color: #7c3aed;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -988,7 +988,7 @@ defineExpose({
 }
 
 .sentiment-ratio {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
@@ -996,7 +996,7 @@ defineExpose({
 
 .ai-headline {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--dash-ai-text);
   display: -webkit-box;
@@ -1011,7 +1011,7 @@ defineExpose({
   justify-content: space-between;
   gap: 8px;
   margin-top: 10px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .footer-meta {
@@ -1039,7 +1039,7 @@ defineExpose({
 
 .ai-disclaimer-line {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--dash-text-sub);
   opacity: 0.85;

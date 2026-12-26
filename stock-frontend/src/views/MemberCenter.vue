@@ -1197,7 +1197,7 @@ html.dark .tier-pill.is-annual {
 }
 
 .redeem-footnote {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 

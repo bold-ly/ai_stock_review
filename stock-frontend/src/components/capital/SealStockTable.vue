@@ -230,7 +230,7 @@ function handleOpenStock(stock) {
     background: var(--dash-table-bg);
     color: var(--dash-text-sub);
     font-weight: 600;
-    font-size: 11.5px;
+    font-size: 12px;
     text-align: left;
     padding: 7px 8px;
     border-bottom: 1px solid var(--dash-grid-divider);
@@ -319,12 +319,12 @@ function handleOpenStock(stock) {
 }
 
 .stock-code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-code);
 }
 
 .pop-badge {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 0 5px;
   border-radius: 3px;
@@ -336,7 +336,7 @@ function handleOpenStock(stock) {
 .board-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 4px;
@@ -358,14 +358,14 @@ function handleOpenStock(stock) {
 }
 
 .stat-sub {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-code);
   margin-left: 4px;
 }
 
 .seal-status {
   display: inline-block;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -433,7 +433,7 @@ function handleOpenStock(stock) {
 
 .theme-chip {
   display: inline-block;
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 6px;
   margin-right: 4px;
   border-radius: 4px;

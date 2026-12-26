@@ -386,7 +386,7 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, var(--el-text-color-secondary));
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
@@ -396,7 +396,7 @@ onMounted(() => {
   flex-shrink: 0;
   padding: 1px 6px;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--st-color);
@@ -409,7 +409,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -425,7 +425,7 @@ onMounted(() => {
   margin-left: auto;
   padding: 0 5px;
   border-radius: 3px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--st-color);
   background: color-mix(in srgb, var(--st-color) 12%, transparent);
 }

@@ -392,7 +392,7 @@ html.dark .core-leader-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 10px;
   background: rgba(255, 77, 79, 0.08);
@@ -595,7 +595,7 @@ html.dark .leader-item:hover {
 }
 
 .leader-role-tag {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 4px;
   font-weight: 600;
@@ -626,7 +626,7 @@ html.dark .leader-item:hover {
 }
 
 .stat-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -639,7 +639,7 @@ html.dark .leader-item:hover {
 }
 
 .new-high-badge {
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(255, 77, 79, 0.12);
@@ -653,7 +653,7 @@ html.dark .leader-item:hover {
 }
 
 .fire-icon {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 /* Metrics column */
@@ -688,7 +688,7 @@ html.dark .leader-item:hover {
 }
 
 .metric-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
   margin-top: 2px;
 }
@@ -729,7 +729,7 @@ html.dark .leader-item:hover {
 }
 
 .seal-time {
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
 }
@@ -752,13 +752,13 @@ html.dark .leader-item:hover {
 
 .bolt-icon {
   color: #FA8C16;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* ================= AI 研判舱 ================= */
 .ai-disclaimer {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--dash-text-muted, var(--el-text-color-secondary));
 }
@@ -784,7 +784,7 @@ html.dark .ai-analysis-box {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;

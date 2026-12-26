@@ -1003,7 +1003,7 @@ const renderLimitGauge = () => {
         title: {
           show: true,
           offsetCenter: [0, '16%'],
-          fontSize: 11,
+          fontSize: 12,
           color: isDark ? '#8fa2b4' : '#909399',
         },
         detail: {
@@ -1074,7 +1074,7 @@ const renderEffectHistogram = () => {
       data: xAxisData,
       axisLine: { lineStyle: { color: isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0,0,0,0.1)' } },
       axisTick: { show: false },
-      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 10 },
+      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 12 },
     },
     yAxis: {
       type: 'value',
@@ -1082,7 +1082,7 @@ const renderEffectHistogram = () => {
       splitNumber: 2,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 10 },
+      axisLabel: { color: isDark ? '#94a3b8' : '#64748b', fontSize: 12 },
       splitLine: { lineStyle: { type: 'dashed', color: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' } },
     },
     series: [
@@ -1402,7 +1402,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #00f0ff;
   background: rgba(0, 240, 255, 0.12);
@@ -1537,7 +1537,7 @@ onBeforeUnmount(() => {
 }
 
 .data-status-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary);
   background: rgba(255, 255, 255, 0.04);
@@ -1620,7 +1620,7 @@ onBeforeUnmount(() => {
 }
 
 .sub-head-text {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -1653,7 +1653,7 @@ onBeforeUnmount(() => {
 .gauge-status-tag {
   position: absolute;
   bottom: 2px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   padding: 2px 10px;
   border-radius: 10px;
@@ -1686,7 +1686,7 @@ onBeforeUnmount(() => {
 .dist-stat-row {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .dist-col {
@@ -1704,7 +1704,7 @@ onBeforeUnmount(() => {
 }
 
 .dist-col .pct {
-  font-size: 10px;
+  font-size: 12px;
   opacity: 0.8;
 }
 
@@ -1732,7 +1732,7 @@ onBeforeUnmount(() => {
 }
 
 .stat-cell .lbl {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-color-secondary);
   margin-top: 2px;
 }
@@ -1772,7 +1772,7 @@ onBeforeUnmount(() => {
 }
 
 .max-board-sub {
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   color: #fadb14;
 }
@@ -1797,7 +1797,7 @@ onBeforeUnmount(() => {
 }
 
 .high-badge {
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   color: #fadb14;
   background: rgba(250, 219, 20, 0.15);
@@ -1817,7 +1817,7 @@ onBeforeUnmount(() => {
 .tab-btn {
   background: transparent;
   border: none;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text-color-secondary);
   padding: 2px 8px;
@@ -1855,7 +1855,7 @@ onBeforeUnmount(() => {
 }
 
 .hud-label {
-  font-size: 9px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -1870,14 +1870,14 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   margin: 6px 0 2px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .effect-level-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 3px;
@@ -1897,7 +1897,7 @@ onBeforeUnmount(() => {
 .sec-metrics {
   display: flex;
   gap: 6px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -1928,7 +1928,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ladder-head {
@@ -1963,14 +1963,14 @@ onBeforeUnmount(() => {
 }
 
 .click-tag {
-  font-size: 9px;
+  font-size: 12px;
   color: #00f0ff;
   opacity: 0.85;
 }
 
 .ladder-rates {
   padding: 3px 0;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -1994,7 +1994,7 @@ onBeforeUnmount(() => {
 }
 
 .perf-lbl {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -2106,7 +2106,7 @@ onBeforeUnmount(() => {
 .legend-hint {
   display: flex;
   gap: 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 
@@ -2158,7 +2158,7 @@ onBeforeUnmount(() => {
 .panel-order-tag {
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   color: #00f0ff;
   background: rgba(0, 240, 255, 0.12);
@@ -2174,7 +2174,7 @@ onBeforeUnmount(() => {
 }
 
 .sub-panel-desc {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary);
 }
 

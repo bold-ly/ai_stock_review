@@ -299,7 +299,7 @@ const formatShortDate = (val) => {
   border: none;
   background: transparent;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
-  font-size: 11px;
+  font-size: 12px;
   padding: 4px 8px;
   border-radius: 4px;
   cursor: pointer;
@@ -316,7 +316,7 @@ const formatShortDate = (val) => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--el-color-warning);
   background: rgba(245, 158, 11, 0.1);
   padding: 6px 10px;
@@ -341,7 +341,7 @@ const formatShortDate = (val) => {
 .sa-mini-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .sa-mini-table th {
@@ -367,7 +367,7 @@ const formatShortDate = (val) => {
 .sa-mini-table :deep(.el-tag--small) {
   padding: 0 4px;
   height: 19px;
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .sa-mini-table th.is-num,
@@ -435,7 +435,7 @@ const formatShortDate = (val) => {
 }
 
 .sa-perf-foot {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 
@@ -487,7 +487,7 @@ const formatShortDate = (val) => {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 

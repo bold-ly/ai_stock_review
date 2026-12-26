@@ -431,7 +431,7 @@ const renderScatterChart = async (data) => {
         formatter: (params) => (highlightNames.has(params.data.name) ? params.data.name : ''),
         position: 'top',
         color: t.textColor,
-        fontSize: 11
+        fontSize: 12
       },
       emphasis: {
         scale: 1.5,

@@ -175,14 +175,14 @@ const renderChart = async () => {
     const yAxisMain = {
       type: 'value',
       scale: true,
-      axisLabel: { color: textColor, fontSize: 11, ...(yLabelFormatter ? { formatter: yLabelFormatter } : {}) },
+      axisLabel: { color: textColor, fontSize: 12, ...(yLabelFormatter ? { formatter: yLabelFormatter } : {}) },
       splitLine: { lineStyle: { color: gridLine, type: 'dashed' } },
     }
     if (!hasVolume) {
       return {
         tooltip: tooltipCfg,
         grid: { left: leftMargin, right: 18, top: 16, bottom: 26 },
-        xAxis: { type: 'category', data: xData, boundaryGap, axisLabel: { color: textColor, fontSize: 11 } },
+        xAxis: { type: 'category', data: xData, boundaryGap, axisLabel: { color: textColor, fontSize: 12 } },
         yAxis: yAxisMain,
         series: [mainSeries],
       }
@@ -194,7 +194,7 @@ const renderChart = async () => {
         { left: leftMargin, right: 18, top: '82%', height: '13%' },
       ],
       xAxis: [
-        { type: 'category', data: xData, boundaryGap, axisLabel: { color: textColor, fontSize: 11 } },
+        { type: 'category', data: xData, boundaryGap, axisLabel: { color: textColor, fontSize: 12 } },
         { type: 'category', gridIndex: 1, data: xData, boundaryGap, axisLabel: { show: false } },
       ],
       yAxis: [
@@ -325,12 +325,12 @@ const renderChart = async () => {
           return lines.join('<br/>')
         },
       },
-      legend: { data: ['主力净流入(万元)', '涨跌幅(%)'], textStyle: { color: textColor, fontSize: 11 }, top: 0 },
+      legend: { data: ['主力净流入(万元)', '涨跌幅(%)'], textStyle: { color: textColor, fontSize: 12 }, top: 0 },
       grid: { left: 56, right: 48, top: 30, bottom: 26 },
-      xAxis: { type: 'category', data: dates, axisLabel: { color: textColor, fontSize: 11 } },
+      xAxis: { type: 'category', data: dates, axisLabel: { color: textColor, fontSize: 12 } },
       yAxis: [
-        { type: 'value', axisLabel: { color: textColor, fontSize: 11 }, splitLine: { lineStyle: { color: gridLine, type: 'dashed' } } },
-        { type: 'value', axisLabel: { color: textColor, fontSize: 11, formatter: '{value}%' }, splitLine: { show: false } },
+        { type: 'value', axisLabel: { color: textColor, fontSize: 12 }, splitLine: { lineStyle: { color: gridLine, type: 'dashed' } } },
+        { type: 'value', axisLabel: { color: textColor, fontSize: 12, formatter: '{value}%' }, splitLine: { show: false } },
       ],
       series: [
         {
@@ -499,11 +499,11 @@ onBeforeUnmount(() => {
   gap: 6px;
 }
 .sq-tip-chip {
-  font-size: 11.5px;
+  font-size: 12px;
   opacity: 0.92;
 }
 .sq-tip-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   opacity: 0.85;
 }
 </style>

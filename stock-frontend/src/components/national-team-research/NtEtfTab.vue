@@ -571,7 +571,7 @@ const sortArrow = (key) => {
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 .nt-kpi-foot {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-card-head {
@@ -590,7 +590,7 @@ const sortArrow = (key) => {
 }
 .nt-card-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-notice {
@@ -657,7 +657,7 @@ const sortArrow = (key) => {
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
   margin-bottom: 8px;
 }
@@ -682,14 +682,14 @@ const sortArrow = (key) => {
 }
 .nt-heat-corner,
 .nt-heat-idx {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--dash-text-label, var(--el-text-color-primary));
   white-space: nowrap;
 }
 .nt-heat-day {
   text-align: center;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-heat-cell {
@@ -745,7 +745,7 @@ const sortArrow = (key) => {
   text-overflow: ellipsis;
 }
 .nt-etf-code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 :deep(.nt-click-row) {

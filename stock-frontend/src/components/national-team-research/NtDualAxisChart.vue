@@ -54,7 +54,7 @@ const renderChart = async () => {
       scale: true,
       axisLabel: {
         color: textColor,
-        fontSize: 11,
+        fontSize: 12,
         formatter: (v) => `${Number(v).toFixed(Math.abs(v) < 10 ? 1 : 0)}${props.leftUnit}`,
       },
       splitLine: isDark ? { show: false } : { show: true, lineStyle: { color: borderColor, type: 'dashed' } },
@@ -67,7 +67,7 @@ const renderChart = async () => {
       scale: true,
       axisLabel: {
         color: isDark ? '#60a5fa' : '#2563d9',
-        fontSize: 11,
+        fontSize: 12,
         formatter: (v) => `${Number(v).toFixed(Math.abs(v) < 10 ? 1 : 0)}${props.rightUnit || props.leftUnit}`,
       },
       splitLine: { show: false },
@@ -97,7 +97,7 @@ const renderChart = async () => {
     legend: {
       top: 0,
       left: 0,
-      textStyle: { color: textColor, fontSize: 11.5 },
+      textStyle: { color: textColor, fontSize: 12 },
       itemWidth: 12,
       itemHeight: 8,
     },
@@ -110,7 +110,7 @@ const renderChart = async () => {
     xAxis: {
       type: 'category',
       data: shortLabels,
-      axisLabel: { color: textColor, fontSize: 11 },
+      axisLabel: { color: textColor, fontSize: 12 },
       axisLine: { lineStyle: { color: borderColor } },
     },
     yAxis: yAxes,

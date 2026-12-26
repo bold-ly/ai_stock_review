@@ -325,6 +325,12 @@ html.dark[data-theme='tech'] {
       border-image: none !important;
     }
 
+    &.sentiment-limit-switch-page .panel-title,
+    &.sentiment-short-term-page .panel-title {
+      border-bottom: none !important;
+      border-image: none !important;
+    }
+
     .sector-block:not(:last-child),
     .sector-block.expanded .sector-summary,
     .stock-detail,
@@ -542,6 +548,12 @@ html.dark[data-theme='tech'] {
     .panel-title,
     .matrix-title-row {
       border-bottom: 1px solid var(--dash-section-header-line) !important;
+      border-image: none !important;
+    }
+
+    &.sentiment-limit-switch-page .panel-title,
+    &.sentiment-short-term-page .panel-title {
+      border-bottom: none !important;
       border-image: none !important;
     }
 

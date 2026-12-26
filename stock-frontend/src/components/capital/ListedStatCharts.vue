@@ -112,13 +112,13 @@ function barStyle(value, maxAbs) {
 }
 .ls-panel-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ls-panel-title { font-size: 14px; font-weight: 600; color: var(--nc-text); }
-.ls-panel-hint { font-size: 11px; color: var(--nc-muted); }
-.ls-panel-net { font-size: 11px; color: var(--nc-muted); }
+.ls-panel-hint { font-size: 12px; color: var(--nc-muted); }
+.ls-panel-net { font-size: 12px; color: var(--nc-muted); }
 .ls-panel-net.rise { color: var(--nc-rise); }
 .ls-panel-net.fall { color: var(--nc-fall); }
 .ls-panel-body { padding: 10px 14px 12px; }
-.ls-summary { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--nc-sub); margin-bottom: 8px; }
-.ls-axis-head { display: flex; justify-content: space-between; font-size: 10px; color: var(--nc-sub); padding: 0 4px 4px; }
+.ls-summary { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--nc-sub); margin-bottom: 8px; }
+.ls-axis-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--nc-sub); padding: 0 4px 4px; }
 .ls-bars { display: flex; flex-direction: column; gap: 2px; }
 .ls-bar-row {
   display: grid; grid-template-columns: 92px minmax(0, 1fr) 70px; gap: 8px; align-items: center;
@@ -126,13 +126,13 @@ function barStyle(value, maxAbs) {
 }
 .ls-bar-row:hover { background: var(--nc-hover); }
 .ls-bar-row.selected { background: var(--nc-link-bg); }
-.ls-bar-name { font-size: 11px; color: var(--nc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-bar-name { font-size: 12px; color: var(--nc-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-bar-track { position: relative; height: 14px; border-left: 1px solid var(--nc-border); }
 .ls-bar-track::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--nc-border); }
 .ls-bar-fill { position: absolute; top: 2px; height: 10px; border-radius: 2px; }
 .ls-bar-fill.rise { background: var(--nc-rise); }
 .ls-bar-fill.fall { background: var(--nc-fall); }
-.ls-bar-val { font-size: 11px; text-align: right; white-space: nowrap; }
+.ls-bar-val { font-size: 12px; text-align: right; white-space: nowrap; }
 .ls-bar-val.rise { color: var(--nc-rise); }
 .ls-bar-val.fall { color: var(--nc-fall); }
 .ls-bar-val.flat { color: var(--nc-muted); }

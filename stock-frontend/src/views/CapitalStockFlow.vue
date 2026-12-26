@@ -1018,7 +1018,7 @@ onUnmounted(() => {
   width: 20px;
   height: 20px;
   border-radius: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   background: var(--dash-surface-subtle, var(--el-fill-color));
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
@@ -1053,7 +1053,7 @@ onUnmounted(() => {
 }
 
 .sf-industry {
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--dash-surface-subtle, var(--el-fill-color-light));
@@ -1073,7 +1073,7 @@ onUnmounted(() => {
 }
 
 .sf-sub-ratio {
-  font-size: 11.5px;
+  font-size: 12px;
   opacity: 0.88;
 }
 

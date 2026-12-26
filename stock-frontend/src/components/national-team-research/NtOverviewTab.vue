@@ -558,11 +558,11 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .nt-intraday-metrics .lbl {
   display: block;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-intraday-metrics b {
@@ -643,7 +643,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 .nt-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-resonance-desc {
@@ -712,7 +712,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 .nt-kpi-foot {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 
@@ -732,7 +732,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
 }
 .nt-card-desc {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-head-actions {
@@ -766,7 +766,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
 }
 .nt-sig-body p {
   margin: 2px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 
@@ -787,7 +787,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
   padding: 8px 10px;
 }
 .nt-s-stat .lbl {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 .nt-s-stat .val {
@@ -799,7 +799,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .w-lbl { color: #2563eb; font-weight: 600; white-space: nowrap; }
 .l-lbl { color: #d97706; font-weight: 600; white-space: nowrap; }
@@ -877,7 +877,7 @@ const intradayObs = computed(() => props.data?.intradayObservation || null)
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 .nt-etf-code {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 :deep(.nt-click-row) {

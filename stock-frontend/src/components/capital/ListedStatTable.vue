@@ -182,7 +182,7 @@ function openRowDiagnosis(row) {
 }
 .ls-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ls-panel-title { font-size: 14px; font-weight: 600; color: var(--nc-text); }
-.ls-panel-hint { font-size: 11px; color: var(--nc-muted); }
+.ls-panel-hint { font-size: 12px; color: var(--nc-muted); }
 .ls-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ls-input {
   height: 28px; width: 150px; padding: 0 9px; border: 1px solid var(--nc-border); border-radius: 4px;
@@ -196,10 +196,10 @@ function openRowDiagnosis(row) {
 .ls-table-wrap { overflow-x: auto; width: 100%; }
 .ls-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .ls-table th {
-  text-align: left; font-size: 11px; font-weight: 400; color: var(--nc-sub);
+  text-align: left; font-size: 12px; font-weight: 400; color: var(--nc-sub);
   background: var(--nc-panel-2); padding: 7px 8px; border-bottom: 1px solid var(--nc-border-soft); white-space: nowrap;
 }
-.ls-table th small { display: block; margin-top: 1px; font-size: 10px; color: var(--nc-muted); }
+.ls-table th small { display: block; margin-top: 1px; font-size: 12px; color: var(--nc-muted); }
 .ls-table td { padding: 7px 8px; border-bottom: 1px solid var(--nc-border-soft); white-space: nowrap; }
 .ls-table tbody tr:last-child td { border-bottom: none; }
 .ls-table tbody tr:hover { background: var(--nc-hover); }
@@ -223,13 +223,13 @@ function openRowDiagnosis(row) {
 .ls-empty { padding: 24px 12px; text-align: center; color: var(--nc-sub); font-size: 12px; }
 .ls-pager {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  padding: 8px 14px; border-top: 1px solid var(--nc-border-soft); font-size: 11px; color: var(--nc-muted);
+  padding: 8px 14px; border-top: 1px solid var(--nc-border-soft); font-size: 12px; color: var(--nc-muted);
 }
 .ls-pager-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ls-jump { display: inline-flex; align-items: center; gap: 4px; }
 .ls-jump-input {
   width: 44px; height: 26px; padding: 0 4px; border: 1px solid var(--nc-border); border-radius: 4px;
-  background: var(--nc-panel-2); color: var(--nc-text); font-size: 11px; text-align: center;
+  background: var(--nc-panel-2); color: var(--nc-text); font-size: 12px; text-align: center;
   font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield;
 }
 .ls-jump-input::-webkit-outer-spin-button,
@@ -238,7 +238,7 @@ function openRowDiagnosis(row) {
 .ls-pager-btns { display: flex; align-items: center; gap: 6px; }
 .ls-pager-btns button {
   height: 26px; min-width: 26px; padding: 0 7px; border: 1px solid var(--nc-border); border-radius: 4px;
-  background: var(--nc-panel); color: var(--nc-text); font-size: 11px;
+  background: var(--nc-panel); color: var(--nc-text); font-size: 12px;
 }
 .ls-pager-btns button:hover:not(:disabled) { background: var(--nc-hover); }
 .ls-pager-btns button:disabled { opacity: .4; cursor: default; }

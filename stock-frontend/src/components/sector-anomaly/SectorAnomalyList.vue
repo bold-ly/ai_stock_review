@@ -215,7 +215,7 @@ const filterTabs = [
   border: 1px solid var(--dash-border, var(--el-border-color));
   background: var(--dash-surface-subtle, var(--el-fill-color-light));
   color: var(--dash-text-secondary, var(--el-text-color-regular));
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 4px 6px;
   border-radius: 7px;
   cursor: pointer;
@@ -293,7 +293,7 @@ const filterTabs = [
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -318,7 +318,7 @@ const filterTabs = [
   text-overflow: ellipsis;
 }
 .sector-sub {
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

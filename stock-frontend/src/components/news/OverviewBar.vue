@@ -426,7 +426,7 @@ onMounted(() => {
 }
 
 .ai-disclaimer {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.78);
   margin-top: 2px;

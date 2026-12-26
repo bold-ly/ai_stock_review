@@ -447,7 +447,7 @@ html.dark .hot-sectors-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 10px;
   background: rgba(0, 240, 255, 0.08);
@@ -489,7 +489,7 @@ html[data-theme="minimal"] .pulse-dot {
 }
 
 .update-time-badge {
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   color: var(--text-color-secondary, #94A3B8);
@@ -582,7 +582,7 @@ html.dark .hero-card {
 }
 
 .hero-rank-badge {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
@@ -610,7 +610,7 @@ html.dark .hero-card {
 }
 
 .strength-pill {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -651,7 +651,7 @@ html.dark .hero-card {
 }
 
 .limit-count-tag {
-  font-size: 10px;
+  font-size: 12px;
   color: #FA8C16;
   background: rgba(250, 140, 22, 0.12);
   border: 1px solid rgba(250, 140, 22, 0.25);
@@ -664,14 +664,14 @@ html.dark .hero-card {
 }
 
 .fire-icon {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .hero-leader-info {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
   margin-top: 2px;
   background: rgba(0, 0, 0, 0.15);
@@ -681,7 +681,7 @@ html.dark .hero-card {
 }
 
 .leader-prefix {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--dash-text-sub, #64748B);
   flex-shrink: 0;
 }
@@ -699,7 +699,7 @@ html.dark .hero-card {
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  font-size: 10px;
+  font-size: 12px;
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -724,7 +724,7 @@ html.dark .hero-card {
   padding: 8px 14px;
   background: var(--dash-header-bg, rgba(255, 255, 255, 0.04));
   border-bottom: 1px solid var(--border-color-lighter, rgba(255, 255, 255, 0.08));
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-color-secondary, #94A3B8);
   letter-spacing: 0.3px;
@@ -910,7 +910,7 @@ html[data-theme="minimal"] .sector-row:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
@@ -934,7 +934,7 @@ html[data-theme="minimal"] .sector-row:hover {
 }
 
 .up-count-sub {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--dash-text-sub, #64748B);
 }
 
@@ -966,7 +966,7 @@ html[data-theme="minimal"] .sector-row:hover {
 
 .leader-bolt {
   color: #FA8C16;
-  font-size: 11px;
+  font-size: 12px;
   flex-shrink: 0;
 }
 
@@ -980,7 +980,7 @@ html[data-theme="minimal"] .sector-row:hover {
 }
 
 .leader-code {
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   color: var(--text-color-secondary, #94A3B8);
@@ -1000,7 +1000,7 @@ html[data-theme="minimal"] .sector-row:hover {
 }
 
 .strength-tag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
@@ -1063,7 +1063,7 @@ html[data-theme="minimal"] .sector-row:hover {
 /* ================= AI 研判舱 ================= */
 .ai-disclaimer {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--dash-text-muted, var(--el-text-color-secondary));
 }
@@ -1089,7 +1089,7 @@ html.dark .ai-analysis-box {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;

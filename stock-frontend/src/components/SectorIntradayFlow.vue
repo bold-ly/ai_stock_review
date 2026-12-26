@@ -421,7 +421,7 @@ const renderFullChart = () => {
           displayParams = params.filter(p => p.seriesName === hoveredSeriesName)
         } else {
           displayParams = [...params].sort((a, b) => Math.abs(b.value || 0) - Math.abs(a.value || 0)).slice(0, 10)
-          html += `<div style="font-size: 11px; color: ${subTextColor}; margin-bottom: 8px;">按绝对净额取前 10 · 点击板块查看成分股</div>`
+          html += `<div style="font-size: 12px; color: ${subTextColor}; margin-bottom: 8px;">按绝对净额取前 10 · 点击板块查看成分股</div>`
         }
 
         displayParams.forEach(p => {
@@ -461,7 +461,7 @@ const renderFullChart = () => {
       axisTick: { show: false },
       axisLabel: {
         color: subTextColor,
-        fontSize: 11,
+        fontSize: 12,
       },
       splitLine: {
         show: true,
@@ -477,14 +477,14 @@ const renderFullChart = () => {
       scale: true,
       nameTextStyle: {
         color: subTextColor,
-        fontSize: 11,
+        fontSize: 12,
         padding: [0, 0, 4, 30]
       },
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
         color: subTextColor,
-        fontSize: 11,
+        fontSize: 12,
         formatter: '{value}'
       },
       splitLine: {
@@ -603,7 +603,7 @@ const renderEndLabels = (maxIndex) => {
             y: y - 6,
             text: label,
             fill: color,
-            font: `11px ${cssVar('--font-family-sans', 'Microsoft YaHei, PingFang SC, Arial, sans-serif')}`
+            font: `12px ${cssVar('--font-family-sans', 'Microsoft YaHei, PingFang SC, Arial, sans-serif')}`
           },
           cursor: 'pointer',
           onclick: () => openSectorDialog(row.name)
@@ -832,7 +832,7 @@ html.dark .timeline-control-bar {
 }
 
 :deep(.el-slider__marks-text) {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #909399);
   margin-top: 4px;
 }
@@ -891,7 +891,7 @@ html.dark .table-container {
 }
 
 .table-tip {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: normal;
   color: var(--text-color-secondary, #909399);
 }

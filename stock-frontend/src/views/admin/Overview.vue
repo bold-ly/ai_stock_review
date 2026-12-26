@@ -163,12 +163,12 @@ const initTrendChart = () => {
       type: 'category',
       boundaryGap: false,
       data: stats.value.trendData?.dates || [],
-      axisLabel: { color: palette.textColor, fontSize: 11 },
+      axisLabel: { color: palette.textColor, fontSize: 12 },
       axisLine: { lineStyle: { color: palette.borderColor } },
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: palette.textColor, fontSize: 11 },
+      axisLabel: { color: palette.textColor, fontSize: 12 },
       splitLine: palette.splitLine,
     },
     series: [

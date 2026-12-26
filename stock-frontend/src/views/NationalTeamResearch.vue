@@ -701,7 +701,7 @@ onMounted(initMeta)
   border-bottom-color: var(--dash-link, #2563eb);
 }
 .nt-tab-wip {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   padding: 1px 5px;
   border-radius: 4px;
@@ -742,7 +742,7 @@ onMounted(initMeta)
   border-radius: 8px;
   background: var(--dash-ai-bg, var(--el-fill-color-light));
   border: 1px solid var(--dash-metric-border, var(--el-border-color-lighter));
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.55;
   color: var(--dash-text-sub, var(--el-text-color-secondary));
 }

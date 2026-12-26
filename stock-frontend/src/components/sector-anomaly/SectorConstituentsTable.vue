@@ -229,7 +229,7 @@ const onSortChange = ({ prop, order }) => {
   line-height: 1.25;
 }
 .sc-sub-cap {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 .sa-card-head {

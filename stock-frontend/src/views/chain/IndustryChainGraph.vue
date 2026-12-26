@@ -119,7 +119,7 @@
             <span>当前选中</span>
           </div>
           <el-divider style="margin: 8px 0;" />
-          <div style="font-size: 11px; color: #909399; line-height: 1.6;">
+          <div style="font-size: 12px; color: #909399; line-height: 1.6;">
             🦴 骨架: ChainKnowledgeGraph<br>
             🩸 血液: AKShare 实时行情
           </div>
@@ -653,7 +653,7 @@ function initMiniKline() {
       data: ['08-05', '08-06', '08-07', '08-08', '08-11', '08-12', '08-13', '08-14', '08-15', '08-18'],
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { fontSize: 10, color: '#909399', interval: 0 }
+      axisLabel: { fontSize: 12, color: '#909399', interval: 0 }
     },
     yAxis: {
       type: 'value',
@@ -728,12 +728,12 @@ function buildEchartsOption(data, config) {
             padding: [0, 0, 3, 0]
           },
           stocks: {
-            fontSize: 10,
+            fontSize: 12,
             color: '#909399',
             padding: [0, 0, 3, 0]
           },
           price: {
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 'bold',
             color: changeColor,
             backgroundColor: node.changePct > 0 ? '#fef0f0' : (node.changePct < 0 ? '#f0f9eb' : '#f4f4f5'),
@@ -760,7 +760,7 @@ function buildEchartsOption(data, config) {
     label: {
       show: true,
       formatter: link.relation,
-      fontSize: 10,
+      fontSize: 12,
       color: '#909399',
       backgroundColor: 'rgba(255,255,255,0.9)',
       padding: [2, 4],
@@ -786,7 +786,7 @@ function buildEchartsOption(data, config) {
           const sign = n.changePct > 0 ? '+' : ''
           return `
             <div style="font-weight:600;margin-bottom:4px;">${n.name}</div>
-            <div style="color:#909399;font-size:11px;">关联个股: ${n.stocks}</div>
+            <div style="color:#909399;font-size:12px;">关联个股: ${n.stocks}</div>
             <div style="color:${color};font-weight:600;margin-top:4px;">板块涨跌: ${sign}${n.changePct}%</div>
           `
         }
@@ -906,7 +906,7 @@ function buildEchartsOption(data, config) {
 
 .tree-count {
   margin-left: 8px;
-  font-size: 11px;
+  font-size: 12px;
   height: 18px;
   line-height: 16px;
   padding: 0 6px;

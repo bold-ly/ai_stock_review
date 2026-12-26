@@ -597,7 +597,7 @@ const renderTrendChart = (trendList) => {
         type: 'category',
         data: dates,
         axisPointer: { type: 'shadow' },
-        axisLabel: { color: palette.textColor, fontSize: 11 },
+        axisLabel: { color: palette.textColor, fontSize: 12 },
         axisLine: { lineStyle: { color: palette.borderColor } },
       }
     ],
@@ -605,10 +605,10 @@ const renderTrendChart = (trendList) => {
       {
         type: 'value',
         name: 'Tokens',
-        nameTextStyle: { color: palette.textColor, fontSize: 11 },
+        nameTextStyle: { color: palette.textColor, fontSize: 12 },
         axisLabel: {
           color: palette.textColor,
-          fontSize: 11,
+          fontSize: 12,
           formatter: (v) => formatCompact(v)
         },
         splitLine: palette.splitLine,
@@ -616,10 +616,10 @@ const renderTrendChart = (trendList) => {
       {
         type: 'value',
         name: '费用 (元)',
-        nameTextStyle: { color: palette.textColor, fontSize: 11 },
+        nameTextStyle: { color: palette.textColor, fontSize: 12 },
         axisLabel: {
           color: palette.textColor,
-          fontSize: 11,
+          fontSize: 12,
           formatter: '¥{value}'
         },
         splitLine: { show: false }

@@ -128,7 +128,59 @@
                 <span v-else>--</span>
               </td>
               <td class="cell-price num">¥{{ Number(row.limitPrice || 0).toFixed(2) }}</td>
-              <td class="cell-change rise num">{{ formatPct(row.changePct) }}</td>
+              <td class="cell-change num" :class="changeClass(row.changePct)">
+                <span v-if="parseChangeNum(row.changePct) !== null" class="change-cell-inner">
+                  <svg
+                    v-if="changeDirection(row.changePct) > 0"
+                    class="trend-arrow-svg"
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="3 17 9 11 13 15 21 7" />
+                    <polyline points="15 7 21 7 21 13" />
+                  </svg>
+                  <svg
+                    v-else-if="changeDirection(row.changePct) < 0"
+                    class="trend-arrow-svg"
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="3 7 9 13 13 9 21 17" />
+                    <polyline points="15 17 21 17 21 11" />
+                  </svg>
+                  <svg
+                    v-else
+                    class="trend-arrow-svg"
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>{{ formatPct(row.changePct) }}</span>
+                </span>
+                <span v-else>--</span>
+              </td>
               <td class="cell-days">{{ row.daysBoards }}</td>
               <td class="cell-consecutive">{{ row.consecutiveBoards }}</td>
               <td class="cell-marketcap num">{{ Number(row.circulatingMarketCap || 0).toFixed(2) }}</td>
@@ -211,10 +263,32 @@ const parseConsecutive = (val) => {
   return m ? Number(m[1]) : 0
 }
 
+const parseChangeNum = (val) => {
+  if (val == null || val === '' || val === '--') return null
+  const num = Number(String(val).replace('%', '').trim())
+  return Number.isFinite(num) ? num : null
+}
+
+const changeDirection = (val) => {
+  const num = parseChangeNum(val)
+  if (num === null) return 0
+  const rounded = Number(num.toFixed(2))
+  if (rounded === 0) return 0
+  return rounded > 0 ? 1 : -1
+}
+
+const changeClass = (val) => {
+  const dir = changeDirection(val)
+  if (dir > 0) return 'rise'
+  if (dir < 0) return 'fall'
+  return 'flat'
+}
+
 const formatPct = (val) => {
-  if (val == null || val === '' || val === '--') return '--'
-  const num = Number(String(val).replace('%', ''))
-  return Number.isFinite(num) ? `${num.toFixed(2)}%` : '--'
+  const num = parseChangeNum(val)
+  if (num === null) return '--'
+  const rounded = Number(num.toFixed(2))
+  return `${(rounded === 0 ? 0 : rounded).toFixed(2)}%`
 }
 
 const parseSealTime = (val) => {
@@ -461,7 +535,11 @@ onMounted(() => {
 .empty-text { text-align: center; padding: 36px 0; color: var(--dash-text-label, #64748b); }
 .retry-btn { margin-left: 8px; border: 0; border-radius: 6px; padding: 4px 10px; background: var(--dash-link, #3b71ff); color: #fff; }
 .num { font-variant-numeric: tabular-nums; }
+.change-cell-inner { display: inline-flex; align-items: center; justify-content: center; gap: 4px; line-height: 1.2; font-weight: 700; }
+.trend-arrow-svg { display: inline-block; flex-shrink: 0; }
 .rise { color: var(--color-rise, #d93025); }
+.fall { color: var(--color-fall, #0f9960); }
+.flat { color: var(--dash-text-sub, #64748b); }
 @media (max-width: 1100px) {
   .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

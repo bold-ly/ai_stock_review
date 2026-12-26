@@ -1000,7 +1000,7 @@ onBeforeUnmount(() => {
 }
 
 .board-chip-arrow {
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0.8;
 }
 
@@ -1257,7 +1257,7 @@ onBeforeUnmount(() => {
 .sort-arrows {
   display: inline-block;
   margin-left: 4px;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: -1px;
   opacity: 0.35;
   color: var(--dash-text-code);

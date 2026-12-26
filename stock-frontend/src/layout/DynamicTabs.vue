@@ -292,7 +292,7 @@ onUnmounted(() => {
 }
 
 .tab-drag-hint {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
   letter-spacing: -2px;
   color: var(--tab-drag-hint-color, var(--text-color-secondary));

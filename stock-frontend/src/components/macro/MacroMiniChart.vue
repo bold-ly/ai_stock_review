@@ -179,7 +179,7 @@ const buildSeriesList = () => {
         position: 'insideEndTop',
         formatter: line.label || '',
         color: line.color || (isDark ? '#FBBF24' : '#B45309'),
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 600,
       },
     })),

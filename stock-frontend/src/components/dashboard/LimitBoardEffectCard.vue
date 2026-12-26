@@ -386,7 +386,7 @@ function initChart() {
           formatter: (p) => p.value > 0 ? p.value : '',
           color: isDark ? '#E2E8F0' : '#1F2937',
           fontWeight: 'bold',
-          fontSize: 11
+          fontSize: 12
         }
       }
     ]
@@ -576,7 +576,7 @@ html.dark .effect-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 10px;
   background: rgba(0, 240, 255, 0.08);
@@ -752,7 +752,7 @@ html.dark .metric-box {
 }
 
 .m-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
 }
 
@@ -860,7 +860,7 @@ html[data-theme="minimal"] .m-progress {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   background: rgba(255, 255, 255, 0.04);
   padding: 2px 8px;
   border-radius: 4px;
@@ -919,7 +919,7 @@ html[data-theme="minimal"] .sec-chip {
 /* ================= AI 研判舱 ================= */
 .ai-disclaimer {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--dash-text-muted, var(--el-text-color-secondary));
 }
@@ -945,7 +945,7 @@ html.dark .ai-analysis-box {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;

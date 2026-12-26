@@ -493,7 +493,7 @@ onActivated(() => {
 .grid-card-chg small {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--dash-text-label, #64748b);
   text-align: right;

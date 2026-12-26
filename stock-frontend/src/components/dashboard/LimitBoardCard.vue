@@ -662,7 +662,7 @@ defineExpose({ refreshData })
 }
 
 .high-badge {
-  font-size: 11px;
+  font-size: 12px;
   color: #ff9900;
   background: rgba(255, 153, 0, 0.12);
   border: 1px solid rgba(255, 153, 0, 0.4);
@@ -799,7 +799,7 @@ defineExpose({ refreshData })
 
 .ai-disclaimer {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--dash-text-muted, var(--el-text-color-secondary));
 }

@@ -315,7 +315,7 @@ function initChart() {
           borderColor: isDark ? 'rgba(0, 240, 255, 0.4)' : 'transparent',
           borderWidth: 1,
           color: '#E2E8F0',
-          fontSize: 11,
+          fontSize: 12,
         }
       },
       backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
@@ -366,7 +366,7 @@ function initChart() {
       itemHeight: 6,
       textStyle: {
         color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
-        fontSize: 11
+        fontSize: 12
       },
       data: [
         { name: 'A股平均股价(指数周期)', icon: 'roundRect' },
@@ -733,7 +733,7 @@ html.dark .sentiment-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 10px;
   background: rgba(0, 240, 255, 0.08);
@@ -953,7 +953,7 @@ html.dark .temp-bar-wrapper {
   width: 100%;
   display: flex;
   justify-content: space-between;
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   color: var(--text-color-secondary, #94A3B8);
@@ -996,12 +996,12 @@ html.dark .metric-card {
 }
 
 .metric-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
 }
 
 .metric-status-tag {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 8px;
   font-weight: 600;
@@ -1087,7 +1087,7 @@ html.dark .metric-card {
 /* ================= AI 研判舱 ================= */
 .ai-disclaimer {
   flex-basis: 100%;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--dash-text-muted, var(--el-text-color-secondary));
 }
@@ -1113,7 +1113,7 @@ html.dark .ai-analysis-box {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 6px;

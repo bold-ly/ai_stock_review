@@ -163,7 +163,7 @@ defineProps({
   color: var(--dash-text-primary, var(--el-text-color-primary));
 }
 .an-news-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 .score-val {
@@ -178,7 +178,7 @@ defineProps({
 .bd-row {
   display: flex;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
 .bd-basis {

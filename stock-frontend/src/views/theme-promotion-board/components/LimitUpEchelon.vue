@@ -121,7 +121,7 @@ function getRoleClass(role) {
     flex-wrap: wrap;
 
     span {
-      font-size: 11px;
+      font-size: 12px;
       padding: 1px 4px;
       border-radius: 2px;
       border: 1px solid transparent;

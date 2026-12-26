@@ -98,7 +98,7 @@ export function buildIntradayChartOption(factData, theme = {}) {
         axisLine: { lineStyle: { color: axisLineColor } },
         axisTick: { show: true },
         axisLabel: {
-          fontSize: 10,
+          fontSize: 12,
           color: labelColor,
           interval: Math.max(1, Math.floor(times.length / 5)),
         },
@@ -113,7 +113,7 @@ export function buildIntradayChartOption(factData, theme = {}) {
         splitNumber: 4,
         splitLine: { lineStyle: { type: 'dashed', color: splitLineColor } },
         axisLabel: {
-          fontSize: 10,
+          fontSize: 12,
           color: val => (Number(val) > preClose ? riseColor : Number(val) < preClose ? fallColor : labelColor),
           formatter: v => Number(v).toFixed(2),
         },
@@ -127,7 +127,7 @@ export function buildIntradayChartOption(factData, theme = {}) {
         splitNumber: 4,
         splitLine: { show: false },
         axisLabel: {
-          fontSize: 10,
+          fontSize: 12,
           color: val => (Number(val) > 0 ? riseColor : Number(val) < 0 ? fallColor : labelColor),
           formatter: v => `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%`,
         },
@@ -138,7 +138,7 @@ export function buildIntradayChartOption(factData, theme = {}) {
         splitNumber: 2,
         splitLine: { show: false },
         axisLabel: {
-          fontSize: 10,
+          fontSize: 12,
           color: labelColor,
           formatter: v => (v >= 1e4 ? `${(v / 1e4).toFixed(0)}万` : Math.round(v)),
         },

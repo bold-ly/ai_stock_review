@@ -569,7 +569,7 @@ onMounted(() => { fetchData() })
   gap: 2px;
 }
 .ds-lbl {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--el-text-color-secondary, #909399);
 }
 .ds-val {

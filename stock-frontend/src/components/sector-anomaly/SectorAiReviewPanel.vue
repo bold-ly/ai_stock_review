@@ -340,7 +340,7 @@ const printPdf = () => {
   border-radius: 6px;
   background: linear-gradient(135deg, #4f46e5, #2563eb);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -391,7 +391,7 @@ const printPdf = () => {
 }
 
 .sa-gen-time {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
 }
@@ -445,7 +445,7 @@ const printPdf = () => {
 
 .sa-disclaimer {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-secondary, var(--el-text-color-secondary));
   line-height: 1.4;
 }

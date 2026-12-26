@@ -2027,7 +2027,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   background: #ff9f0a;
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 15px;
   text-align: center;
 }
@@ -2457,7 +2457,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   color: var(--dash-text-sub);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
@@ -2485,7 +2485,7 @@ onBeforeUnmount(() => {
   font-family: var(--font-family-sans);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .leader-empty {
@@ -2941,7 +2941,7 @@ onBeforeUnmount(() => {
   height: 18px;
   padding: 0 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -2985,7 +2985,7 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: #fff0f2;
   color: #d91b3c;
-  font-size: 11px;
+  font-size: 12px;
   font-style: normal;
   line-height: 18px;
 }

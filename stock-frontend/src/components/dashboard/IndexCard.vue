@@ -226,7 +226,7 @@ const initChart = () => {
           borderColor: isDark ? 'rgba(0, 240, 255, 0.4)' : 'transparent',
           borderWidth: 1,
           color: '#E2E8F0',
-          fontSize: 11,
+          fontSize: 12,
         }
       },
       backgroundColor: isDark ? 'rgba(10, 20, 38, 0.92)' : 'rgba(255, 255, 255, 0.96)',
@@ -301,7 +301,7 @@ const initChart = () => {
       itemHeight: 6,
       textStyle: {
         color: isDark ? 'rgba(255, 255, 255, 0.65)' : '#6B7280',
-        fontSize: 11
+        fontSize: 12
       },
       data: [
         { name: '分时走势', icon: 'roundRect' },
@@ -538,7 +538,7 @@ const updateChart = (data, current, change, preCloseVal) => {
         show: true,
         position: isNearRight ? 'left' : (isNearLeft ? 'right' : 'top'),
         distance: 5,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 600,
         color: '#ffffff',
         backgroundColor: trendColors.rise,
@@ -562,7 +562,7 @@ const updateChart = (data, current, change, preCloseVal) => {
         show: true,
         position: isNearRight ? 'left' : (isNearLeft ? 'right' : 'bottom'),
         distance: 5,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 600,
         color: '#ffffff',
         backgroundColor: trendColors.fall,
@@ -619,7 +619,7 @@ const updateChart = (data, current, change, preCloseVal) => {
                 position: 'insideStartTop',
                 formatter: `昨收: ${preClose.toFixed(2)}`,
                 color: isDark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.45)',
-                fontSize: 10,
+                fontSize: 12,
                 padding: [2, 4]
               },
               lineStyle: {
@@ -908,7 +908,7 @@ html.dark .index-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 7px;
   border-radius: 10px;
   background: rgba(0, 240, 255, 0.08);
@@ -1088,7 +1088,7 @@ html.dark .index-tab-item.active {
 }
 
 .trend-icon {
-  font-size: 10px;
+  font-size: 12px;
 }
 
 /* 右侧辅助指标小胶囊 */
@@ -1114,7 +1114,7 @@ html.dark .index-tab-item.active {
 }
 
 .stat-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-color-secondary, #94A3B8);
   display: flex;
   align-items: center;

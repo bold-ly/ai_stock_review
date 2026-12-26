@@ -1528,7 +1528,7 @@ const handlePreviewRegister = () => {
         position: absolute;
         top: 12px;
         right: 12px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         color: var(--dash-link);
         background: var(--el-color-primary-light-9);
@@ -1632,7 +1632,7 @@ const handlePreviewRegister = () => {
     }
 
     .mini-tag {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--dash-link);
       background: var(--el-color-primary-light-9);
@@ -1726,7 +1726,7 @@ const handlePreviewRegister = () => {
       margin-bottom: 10px;
 
       .sectors-unit {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         color: var(--el-text-color-secondary);
       }
@@ -2457,7 +2457,7 @@ const handlePreviewRegister = () => {
   border-radius: 999px;
   background: #3b71ff;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .referral-clear-link {

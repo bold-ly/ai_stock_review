@@ -184,7 +184,7 @@ defineProps({
   background: rgba(118, 75, 162, 0.12);
 }
 .tag-arrow-up {
-  font-size: 11px;
+  font-size: 12px;
   color: #e8422d;
 }
 

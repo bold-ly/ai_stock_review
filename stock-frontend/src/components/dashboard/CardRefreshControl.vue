@@ -102,7 +102,7 @@ function handleClick() {
   gap: 5px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   font-weight: 500;
   font-family: var(--font-family-sans);

@@ -990,7 +990,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 12px;
   background: var(--dash-box-bg, #f7f9fc);
@@ -1102,7 +1102,7 @@ onBeforeUnmount(() => {
   color: var(--dash-text-label, #0f172a);
 }
 .kpi-period {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, #64748b);
 }
 .kpi-main {
@@ -1117,7 +1117,7 @@ onBeforeUnmount(() => {
   gap: 2px;
 }
 .kpi-main-label {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--dash-text-sub, #64748b);
 }
 .kpi-main-value {
@@ -1133,11 +1133,11 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 .kpi-delta {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .kpi-status-tag {
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 1px 7px;
   border-radius: 10px;
   white-space: nowrap;
@@ -1178,7 +1178,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .sub-k {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, #64748b);
 }
 .sub-v {
@@ -1191,7 +1191,7 @@ onBeforeUnmount(() => {
 }
 .sub-rank {
   font-style: normal;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--dash-link, #2563eb);
   margin-left: 3px;
@@ -1243,11 +1243,11 @@ onBeforeUnmount(() => {
   color: #22d3ee;
 }
 .dim-cnt {
-  font-size: 10.5px;
+  font-size: 12px;
   opacity: 0.78;
 }
 .dim-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--dash-text-sub, #64748b);
 }
 
@@ -1326,7 +1326,7 @@ onBeforeUnmount(() => {
 }
 .freq-tag,
 .derived-tag {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   white-space: nowrap;
@@ -1358,7 +1358,7 @@ onBeforeUnmount(() => {
   color: var(--dash-text-label, #0f172a);
 }
 .rank-badge {
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 1px 7px;
   border-radius: 10px;
   border: 1px solid var(--dash-grid-border, #e2e8f0);
@@ -1387,7 +1387,7 @@ onBeforeUnmount(() => {
   background: var(--dash-tab-bg, #f7f9fc);
   color: var(--dash-text-sub, #475569);
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 .mini-seg button.on {

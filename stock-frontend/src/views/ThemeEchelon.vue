@@ -465,7 +465,7 @@ onMounted(() => {
 }
 .stock-card-top { display: flex; justify-content: space-between; gap: 8px; }
 .stock-badge {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: 999px;
   background: rgba(245, 108, 108, 0.12);

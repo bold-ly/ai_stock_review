@@ -696,7 +696,7 @@ onUnmounted(() => {
 }
 
 .status-pill {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-muted);
   border: 1px solid var(--fn-border-soft);
   border-radius: 4px;
@@ -784,7 +784,7 @@ onUnmounted(() => {
 }
 
 .col-badge {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   background: var(--fn-link-bg);
@@ -793,7 +793,7 @@ onUnmounted(() => {
 }
 
 .col-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-sub);
   white-space: nowrap;
 }
@@ -804,7 +804,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 8px;
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-sub);
 }
 
@@ -830,7 +830,7 @@ onUnmounted(() => {
   color: var(--fn-link);
   padding: 0;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-decoration: none;
   cursor: pointer;
 }
@@ -873,7 +873,7 @@ onUnmounted(() => {
 }
 
 .item-time {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-sub);
   display: flex;
   align-items: center;
@@ -883,7 +883,7 @@ onUnmounted(() => {
 .item-time .rel { color: var(--fn-muted); }
 
 .new-tag {
-  font-size: 10px;
+  font-size: 12px;
   padding: 0 4px;
   border-radius: 3px;
   background: var(--fn-link-bg);
@@ -914,7 +914,7 @@ onUnmounted(() => {
 }
 
 .item-dedup {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--fn-sub);
   margin-top: 4px;
 }
@@ -935,7 +935,7 @@ onUnmounted(() => {
 }
 
 .stock-tag {
-  font-size: 11px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 4px;
   border: 1px solid var(--fn-border);
@@ -952,7 +952,7 @@ button.stock-tag:hover { background: var(--fn-hover); }
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* 详情弹层 */

@@ -375,7 +375,7 @@ onMounted(() => {
   border-radius: 8px; padding: 10px; background: var(--card-bg-color); color: inherit;
 }
 .stock-chip-top { display: flex; justify-content: space-between; gap: 8px; }
-.hot { font-size: 11px; color: #e6a23c; }
+.hot { font-size: 12px; color: #e6a23c; }
 .stock-chip-meta, .stock-chip-extra { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--dash-text-label, #64748b); }
 .stock-chip-extra { margin-top: 4px; }
 .state-box { padding: 36px 16px; text-align: center; color: var(--dash-text-label, #64748b); }

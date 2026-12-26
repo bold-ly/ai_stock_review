@@ -361,7 +361,7 @@ const renderChart = () => {
           borderWidth: 1,
           borderColor: '#f56c6c',
           borderRadius: 4,
-          fontSize: 11
+          fontSize: 12
         }
       },
       {
@@ -384,7 +384,7 @@ const renderChart = () => {
           borderWidth: 1,
           borderColor: '#409eff',
           borderRadius: 4,
-          fontSize: 11
+          fontSize: 12
         }
       },
       {
@@ -408,7 +408,7 @@ const renderChart = () => {
           borderWidth: 1,
           borderColor: '#67c23a',
           borderRadius: 4,
-          fontSize: 11
+          fontSize: 12
         }
       }
     ]
