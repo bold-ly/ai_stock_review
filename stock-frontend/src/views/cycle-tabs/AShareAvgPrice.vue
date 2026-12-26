@@ -142,17 +142,17 @@ const renderChart = () => {
     },
     grid: [
       {
-        left: '5%',
-        right: '3%',
-        top: '8%',
-        height: '60%',
+        left: 56,
+        right: 24,
+        top: '6%',
+        height: '54%',
         containLabel: false
       },
       {
-        left: '5%',
-        right: '3%',
-        top: '73%',
-        height: '18%',
+        left: 56,
+        right: 24,
+        top: '66%',
+        height: '16%',
         containLabel: false
       }
     ],
@@ -173,7 +173,7 @@ const renderChart = () => {
         boundaryGap: false,
         axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
         axisTick: { show: false },
-        axisLabel: { color: 'rgba(255,255,255,0.5)', margin: 16 },
+        axisLabel: { color: 'rgba(255,255,255,0.5)', margin: 8 },
         splitLine: { show: false }
       }
     ],
@@ -207,7 +207,7 @@ const renderChart = () => {
         show: true,
         xAxisIndex: [0, 1],
         type: 'slider',
-        bottom: '2%',
+        bottom: 8,
         height: 16,
         borderColor: 'transparent',
         backgroundColor: 'rgba(255,255,255,0.02)',

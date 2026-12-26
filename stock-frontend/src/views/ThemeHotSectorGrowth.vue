@@ -444,10 +444,12 @@ onMounted(() => {
 .segmented button.active, .chip.active { background: var(--dash-link, #3b71ff); color: #fff; }
 .chip { border: 1px solid var(--dash-grid-border, #e5e9f2); }
 .table-wrap { overflow-x: auto; padding: 0 12px; }
-.data-table { width: 100%; min-width: 1280px; border-collapse: collapse; }
-.data-table th, .data-table td { padding: 12px 10px; text-align: center; border-bottom: 1px solid var(--dash-grid-border, #e5e9f2); }
-.data-table th { cursor: pointer; font-size: 13px; }
-.stock-link { border: 0; background: transparent; color: var(--dash-link, #3b71ff); display: flex; flex-direction: column; align-items: center; }
+.data-table { width: 100%; min-width: 1040px; border-collapse: collapse; }
+.data-table th, .data-table td { padding: 10px 8px; text-align: center; border-bottom: 1px solid var(--dash-grid-border, #e5e9f2); }
+.data-table th { cursor: pointer; font-size: 13px; white-space: nowrap; }
+.data-table .col-name { min-width: 88px; }
+.data-table .col-price, .data-table .col-change, .data-table .col-days, .data-table .col-consecutive, .data-table .col-marketcap, .data-table .col-firstseal, .data-table .col-turnover { white-space: nowrap; }
+.stock-link { border: 0; background: transparent; color: var(--dash-link, #3b71ff); display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
 .stock-code-sub { color: var(--dash-text-label, #64748b); font-size: 12px; }
 .sector-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .sector-tag { border: 1px solid; border-radius: 6px; padding: 2px 6px; font-size: 12px; }

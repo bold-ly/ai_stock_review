@@ -90,7 +90,7 @@
     <section class="panel">
       <div class="panel-header">
         <h3>每日新闻热点个股</h3>
-        <span>共 {{ dailyStockCount }} 只 · {{ filteredGroups.length }} 个题材</span>
+        <span>共 {{ filteredStockCount }} 只 · {{ filteredGroups.length }} 个题材</span>
       </div>
       <div v-if="dailyError" class="state-box">
         {{ dailyError }}
@@ -191,6 +191,7 @@ const pagedExpected = computed(() => {
 const nearestEventDate = computed(() => filteredExpected.value[0]?.eventDate || expectedRaw.value[0]?.eventDate || '--')
 
 const dailyStockCount = computed(() => dailyGroups.value.reduce((sum, g) => sum + (g.stocks?.length || 0), 0))
+const filteredStockCount = computed(() => filteredGroups.value.reduce((sum, g) => sum + (g.stocks?.length || 0), 0))
 
 const filteredGroups = computed(() => {
   const q = keyword.value.trim().toLowerCase()
