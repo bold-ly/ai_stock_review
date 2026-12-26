@@ -3316,7 +3316,7 @@ class AsyncDatabaseManager:
             logger.error(f"保存概念板块每日快照失败: {e}")
             return False
 
-    async def get_concept_board_daily(self, trade_date: date = None, window: str = "今日", limit: int = 500) -> list:
+    async def get_concept_board_daily(self, trade_date: date = None, window: str = "今日", limit: int = 1000) -> list:
         if trade_date is None: trade_date = datetime.now().date()
         sort_field = {"今日": "change_pct", "5日": "five_day_change", "10日": "ten_day_change"}.get(window, "change_pct")
         try:

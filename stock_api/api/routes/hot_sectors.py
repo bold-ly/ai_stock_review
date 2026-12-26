@@ -99,7 +99,7 @@ async def get_hot_sectors_analysis(
 async def get_sectors_realtime(
     window: str = Query("今日", description="时间窗口: 今日/5日/10日"),
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
-    page_size: int = Query(500, ge=1, le=500, description="每页条数"),
+    page_size: int = Query(1000, ge=1, le=1000, description="每页条数"),
     from_db: bool = Query(False, description="是否强制从数据库读取"),
 ):
     """
@@ -110,9 +110,13 @@ async def get_sectors_realtime(
     - **from_db**: 强制从数据库读取（即使日期是今天）
     """
     try:
-        today = datetime.now().strftime("%Y-%m-%d")
+        from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
+
+        today_date = shanghai_now().date()
+        today = today_date.strftime("%Y-%m-%d")
         query_date = trade_date or today
         from_cache = True
+        is_fallback = False
 
         # 优先读 DB（由后台定时任务每 3 分钟刷新）
         result = await hot_sectors_service.get_concept_board_history(
@@ -122,23 +126,37 @@ async def get_sectors_realtime(
         )
         items = result.get("items", [])
 
-        # 当天 DB 无数据且未指定只读模式时，回退到实时 API
+        # 当天 DB 无数据且未指定只读模式时：非交易日直接回退最近交易日 DB，避免重复抓取 576 个板块成分股
         if not from_db and not items and query_date == today:
-            from_cache = False
-            result = await hot_sectors_service.get_concept_board_realtime(
-                page=1,
-                page_size=page_size,
-                save_to_db=True,
-            )
-            items = result.get("items", [])
+            if not is_a_share_session(today_date):
+                fallback_res = await hot_sectors_service.get_latest_concept_board_history(
+                    before_date=today,
+                    window=window,
+                    limit=page_size,
+                )
+                if fallback_res.get("items"):
+                    result = fallback_res
+                    items = fallback_res["items"]
+                    is_fallback = True
+            else:
+                from_cache = False
+                result = await hot_sectors_service.get_concept_board_realtime(
+                    page=1,
+                    page_size=page_size,
+                    save_to_db=True,
+                )
+                items = result.get("items", [])
 
+        effective_date = result.get("tradeDate", "")
         cached_at = result.get("cachedAt", "")
-        message = f"获取成功，共 {len(items)} 个概念板块 (日期: {result.get('tradeDate', '--')}, 窗口: {window})"
+        message = f"获取成功，共 {len(items)} 个概念板块 (日期: {effective_date or '--'}, 窗口: {window})"
 
         return BaseResponse(success=True, message=message, data={
             "items": items,
             "total": result.get("total", len(items)),
-            "tradeDate": result.get("tradeDate", ""),
+            "tradeDate": effective_date,
+            "requestedDate": query_date,
+            "isFallback": is_fallback,
             "window": window,
             "fromCache": from_cache,
             "cachedAt": cached_at,

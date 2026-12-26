@@ -137,7 +137,7 @@ class HotSectorsService:
     async def get_concept_board_realtime(
         self,
         page: int = 1,
-        page_size: int = 500,
+        page_size: int = 1000,
         save_to_db: bool = True,
     ) -> Dict[str, Any]:
         """
@@ -184,7 +184,7 @@ class HotSectorsService:
                 await self._enrich_limit_up_counts(items)
                 self._enrich_strength(items)
 
-                # 存入新表
+                # 存入新表（使用全量 items 保证完整性）
                 trade_date = datetime.now().date()
                 source_total = result.get("source_total")
                 if save_to_db and self.db_manager and source_total:
@@ -193,8 +193,9 @@ class HotSectorsService:
                     ):
                         await self.db_manager.save_board_leader_stocks_batch(leader_laggard_map, trade_date)
 
+            visible_items = items[:page_size] if page_size and page_size > 0 else items
             return {
-                "items": items,
+                "items": visible_items,
                 "total": result.get("total", len(items)),
                 "tradeDate": datetime.now().strftime("%Y-%m-%d"),
             }
@@ -203,7 +204,7 @@ class HotSectorsService:
             return {"items": [], "total": 0, "tradeDate": ""}
 
     async def get_concept_board_history(
-        self, trade_date: str = None, window: str = "今日", limit: int = 500
+        self, trade_date: str = None, window: str = "今日", limit: int = 1000
     ) -> Dict[str, Any]:
         """
         从 concept_board_daily 表获取概念板块历史快照
@@ -243,8 +244,8 @@ class HotSectorsService:
                     item["leaderStocks"] = stocks.get("leaderStocks", [])
                     item["laggardStocks"] = stocks.get("laggardStocks", [])
 
-                # 聚合涨停家数 + 强度标签
-                await self._enrich_limit_up_counts(items)
+                # 聚合涨停家数（按实际查询交易日）+ 强度标签
+                await self._enrich_limit_up_counts(items, trade_date=target_date)
                 self._enrich_strength(items)
 
             return {
@@ -256,6 +257,31 @@ class HotSectorsService:
             }
         except Exception as e:
             logger.warning(f"获取概念板块历史数据失败: {e}")
+            return {"items": [], "total": 0, "tradeDate": ""}
+
+    async def get_latest_concept_board_history(
+        self, before_date: str = None, window: str = "今日", limit: int = 1000
+    ) -> Dict[str, Any]:
+        """回退读取 <= before_date 的最近一个有效交易日概念板块归档（纯 DB 读）"""
+        if not self.db_manager:
+            return {"items": [], "total": 0, "tradeDate": ""}
+        try:
+            recent_dates = await self.db_manager.get_concept_board_dates(limit=10)
+            target_str = ""
+            for raw_d in recent_dates or []:
+                d_str = str(raw_d)[:10]
+                if not before_date or d_str <= before_date:
+                    target_str = d_str
+                    break
+            if not target_str:
+                return {"items": [], "total": 0, "tradeDate": ""}
+            return await self.get_concept_board_history(
+                trade_date=target_str,
+                window=window,
+                limit=limit,
+            )
+        except Exception as e:
+            logger.warning(f"读取最近交易日概念板块归档失败: {e}")
             return {"items": [], "total": 0, "tradeDate": ""}
 
     async def get_sectors_trend(
@@ -367,7 +393,7 @@ class HotSectorsService:
 
     # ── 涨停家数聚合 ──────────────────────────────────────────
 
-    async def _enrich_limit_up_counts(self, items: list) -> None:
+    async def _enrich_limit_up_counts(self, items: list, trade_date: date = None) -> None:
         """
         通过涨停池+概念映射计算每个板块的真实涨停家数，直接修改 items
 
@@ -383,16 +409,16 @@ class HotSectorsService:
             from stock_ai_system.concept_map_cache import load_concept_map, build_concept_map_via_eastmoney
             from collections import defaultdict
 
-            # 1. 获取涨停股票代码列表（DB优先）
+            # 1. 获取涨停股票代码列表（DB优先，按实际交易日查询）
             zt_codes = []
-            today = datetime.now().date()
+            target_date = trade_date or datetime.now().date()
             try:
-                db_stocks = await self.db_manager.get_limit_up_stocks(trade_date=today)
+                db_stocks = await self.db_manager.get_limit_up_stocks(trade_date=target_date)
                 if db_stocks:
                     zt_codes = [str(s.get("code", "")).strip() for s in db_stocks if s.get("code")]
-                    logger.info(f"涨停家数聚合: 从 DB 获取 {len(zt_codes)} 只涨停股")
+                    logger.info(f"涨停家数聚合: 从 DB 获取 {len(zt_codes)} 只涨停股 ({target_date})")
             except Exception as e:
-                logger.warning(f"从 DB 获取涨停股失败: {e}")
+                logger.warning(f"从 DB 获取涨停股失败 ({target_date}): {e}")
 
             # DB 为空说明涨停池尚未入库（调度器 _job_hot_sector_growth 每5分钟写入）
             if not zt_codes:

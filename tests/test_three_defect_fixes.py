@@ -164,7 +164,7 @@ def test_hot_sectors_realtime_from_db_is_strictly_read_only():
         assert body["fromCache"] is True
         mock_rt2.assert_not_awaited()
 
-    # 3. 今日 DB 未命中 + from_db=false -> 保留现有回源分支
+    # 3. 交易日今日 DB 未命中 + from_db=false -> 保留现有回源分支
     mock_rt3 = AsyncMock(return_value={
         "items": [{"sectorCode": "BK0002", "sectorName": "机器人"}],
         "total": 1,
@@ -175,6 +175,7 @@ def test_hot_sectors_realtime_from_db_is_strictly_read_only():
         stack.enter_context(patch("api.dependencies.auth_service.get_current_user", side_effect=_get_user))
         stack.enter_context(patch("api.dependencies.matches_active_session", return_value=True))
         stack.enter_context(patch("services.vip_service.VipService.is_trading_day_cached", AsyncMock(return_value=True)))
+        stack.enter_context(patch("stock_ai_system.trading_utils.is_a_share_session", return_value=True))
         stack.enter_context(patch("api.routes.hot_sectors.hot_sectors_service.get_concept_board_history", mock_hist_miss))
         stack.enter_context(patch("api.routes.hot_sectors.hot_sectors_service.get_concept_board_realtime", mock_rt3))
 
@@ -182,8 +183,38 @@ def test_hot_sectors_realtime_from_db_is_strictly_read_only():
         assert r.status_code == 200
         body = r.json()["data"]
         assert body["fromCache"] is False
+        assert body["isFallback"] is False
         assert body["total"] == 1
-        mock_rt3.assert_awaited_once_with(page=1, page_size=500, save_to_db=True)
+        mock_rt3.assert_awaited_once_with(page=1, page_size=1000, save_to_db=True)
+
+    # 4. 非交易日今日 DB 未命中 + from_db=false -> 回退最近交易日 DB，绝不触发实时全量抓 576 板块
+    prev_day = "2026-12-25"
+    mock_latest = AsyncMock(return_value={
+        "items": [{"sectorCode": "BK0003", "sectorName": "芯片"}],
+        "total": 1,
+        "tradeDate": prev_day,
+        "cachedAt": f"{prev_day} 15:00:00",
+    })
+    mock_rt4 = AsyncMock()
+    with ExitStack() as stack:
+        stack.enter_context(patch("api.dependencies.auth_service.get_current_user", side_effect=_get_user))
+        stack.enter_context(patch("api.dependencies.matches_active_session", return_value=True))
+        stack.enter_context(patch("services.vip_service.VipService.is_trading_day_cached", AsyncMock(return_value=False)))
+        stack.enter_context(patch("stock_ai_system.trading_utils.is_a_share_session", return_value=False))
+        stack.enter_context(patch("api.routes.hot_sectors.hot_sectors_service.get_concept_board_history", mock_hist_miss))
+        stack.enter_context(patch("api.routes.hot_sectors.hot_sectors_service.get_latest_concept_board_history", mock_latest))
+        stack.enter_context(patch("api.routes.hot_sectors.hot_sectors_service.get_concept_board_realtime", mock_rt4))
+
+        r = client.get(f"/api/v1/hot-sectors/realtime?trade_date={today_str}&from_db=false", headers=headers)
+        assert r.status_code == 200
+        body = r.json()["data"]
+        assert body["fromCache"] is True
+        assert body["isFallback"] is True
+        assert body["tradeDate"] == prev_day
+        assert body["requestedDate"] == today_str
+        assert body["total"] == 1
+        mock_latest.assert_awaited_once_with(before_date=today_str, window="今日", limit=1000)
+        mock_rt4.assert_not_awaited()
 
 
 @pytest.mark.asyncio

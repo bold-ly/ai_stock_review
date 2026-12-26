@@ -1,10 +1,25 @@
 <template>
   <div class="theme-concept-page" :class="{ 'is-preview': isPreview }">
-    <!-- 顶部控制栏 -->
-    <header class="page-header control-bar">
-      <div class="control-left">
-        <div v-if="!isPreview" class="control-pill date-pill">
-          <span class="field-label">数据日期</span>
+    <!-- 顶部页头 -->
+    <header class="page-top">
+      <div class="title-group">
+        <h1 class="page-title">
+          <span class="title-bar" aria-hidden="true"></span>
+          概念题材
+        </h1>
+        <div class="meta-line">
+          <span v-if="!isPreview" class="num">
+            数据日期 {{ query.date || '--' }} · 更新 {{ lastUpdateTime }}
+          </span>
+          <span v-else>支持多日周期切换、快筛排序与点击板块查看详情</span>
+          <span v-if="!isPreview && fallbackNotice" class="fallback-pill num">
+            休市回退 · {{ fallbackNotice.requestedDate }} → {{ fallbackNotice.tradeDate }}
+          </span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div v-if="!isPreview" class="date-control">
           <el-date-picker
             v-model="query.date"
             type="date"
@@ -12,138 +27,226 @@
             format="YYYY-MM-DD"
             :clearable="false"
             :editable="false"
-            class="base-date-picker"
+            class="concept-date-picker"
             placeholder="选择日期"
           />
         </div>
 
-        <div class="control-pill window-pill">
-          <span class="field-label">板块多日涨幅</span>
-          <el-segmented v-model="query.window" :options="windowOptions" class="window-switch" />
+        <div class="segmented" role="group" aria-label="板块多日周期">
+          <button
+            v-for="opt in windowOptions"
+            :key="opt"
+            type="button"
+            class="seg-btn"
+            :class="{ active: query.window === opt }"
+            @click="query.window = opt"
+          >
+            {{ opt }}
+          </button>
         </div>
 
-        <el-button v-if="!isPreview" type="primary" round :loading="loading" class="action-btn" @click="handleRefresh">
-          <el-icon><Refresh /></el-icon> 刷新
+        <div class="segmented" role="group" aria-label="视图切换">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ active: viewMode === 'table' }"
+            @click="viewMode = 'table'"
+          >
+            榜单
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ active: viewMode === 'heatmap' }"
+            @click="viewMode = 'heatmap'"
+          >
+            热力
+          </button>
+        </div>
+
+        <el-button
+          v-if="!isPreview"
+          class="action-btn"
+          :loading="loading"
+          @click="handleRefresh"
+        >
+          <el-icon v-if="!loading"><Refresh /></el-icon>
+          刷新
         </el-button>
 
-        <el-button v-if="!isPreview" round class="action-btn soft-btn" @click="goLatest">
-          返回实时数据
+        <el-button
+          v-if="!isPreview"
+          class="action-btn"
+          @click="goLatest"
+        >
+          返回最新
         </el-button>
-      </div>
-
-      <div v-if="!isPreview" class="control-right">
-        <span class="info-text">
-          追踪市场热门概念板块 · 数据日期:{{ query.date || '--' }} 最后更新:{{ lastUpdateTime }}
-        </span>
-      </div>
-      <div v-else class="control-right">
-        <span class="info-text">支持多日涨幅切换、搜索排序及点击板块查看成分股</span>
       </div>
     </header>
 
-    <!-- 统计卡片区 -->
-    <section class="stats-panel">
-      <div class="stats-grid">
-      <article class="stats-card blue">
-        <div class="stats-icon-wrap">
-          <el-icon :size="28"><Document /></el-icon>
+    <!-- 市场宽度总览 -->
+    <section class="overview-grid">
+      <article class="overview-card overview-card--wide">
+        <div class="ov-label">
+          <span>概念涨跌分布（共 <strong class="ov-strong num">{{ summary.totalCount }}</strong> 个）</span>
+          <span class="ov-muted num">上涨占比 {{ summary.upRatio }}%</span>
         </div>
-        <div class="stats-content">
-          <div class="stats-label">概念总数</div>
-          <div class="stats-value">{{ summary.totalCount }}<span class="stats-unit">个</span></div>
+        <div class="breadth-bar" role="img" :aria-label="`上涨${summary.upCount}个，下跌${summary.downCount}个`">
+          <div class="breadth-up" :style="{ width: `${summary.upBarPct}%` }"></div>
+          <div class="breadth-down" :style="{ width: `${summary.downBarPct}%` }"></div>
         </div>
-      </article>
-
-      <article class="stats-card red">
-        <div class="stats-icon-wrap">
-          <svg class="stats-trend-svg" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="3 17 9 11 13 15 21 7" />
-            <polyline points="15 7 21 7 21 13" />
-          </svg>
-        </div>
-        <div class="stats-content">
-          <div class="stats-label">上涨概念</div>
-          <div class="stats-value rise">{{ summary.upCount }}<span class="stats-unit">个</span></div>
+        <div class="breadth-legend num">
+          <span class="rise">上涨 {{ summary.upCount }} 个（{{ summary.upRatio }}%）</span>
+          <span class="fall">下跌 {{ summary.downCount }} 个（{{ summary.downRatio }}%）</span>
         </div>
       </article>
 
-      <article class="stats-card green">
-        <div class="stats-icon-wrap">
-          <svg class="stats-trend-svg" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="3 7 9 13 13 9 21 17" />
-            <polyline points="15 17 21 17 21 11" />
-          </svg>
+      <article class="overview-card">
+        <div class="ov-label">
+          <span>{{ windowChangeLabel }}均值</span>
+          <span class="ov-muted">等权统计</span>
         </div>
-        <div class="stats-content">
-          <div class="stats-label">下跌概念</div>
-          <div class="stats-value fall">{{ summary.downCount }}<span class="stats-unit">个</span></div>
+        <div class="ov-value num" :class="valueClass(summary.avgChange)">
+          {{ fmtSigned(summary.avgChange, 2) }}<span class="ov-unit">%</span>
         </div>
+        <div class="ov-sub">全部 {{ summary.totalCount }} 个概念等权均值</div>
       </article>
 
-      <article class="stats-card orange">
-        <div class="stats-icon-wrap">
-          <el-icon :size="28"><TrendCharts /></el-icon>
+      <article class="overview-card">
+        <div class="ov-label">
+          <span>{{ windowFlowLabel }} &gt; 0</span>
+          <span class="ov-muted">统计口径</span>
         </div>
-        <div class="stats-content">
-          <div class="stats-label">平均涨幅</div>
-          <div class="stats-value" :class="valueClass(summary.avgChange)">
-            {{ fmtSigned(summary.avgChange, 2) }}<span class="stats-unit">%</span>
-          </div>
+        <div class="ov-value num accent-text">
+          {{ summary.inflowCount }}<span class="ov-unit">/ {{ summary.totalCount }}</span>
         </div>
+        <div class="ov-sub num">占概念总数 {{ summary.inflowRatio }}%</div>
       </article>
-      </div>
+
+      <article class="overview-card">
+        <div class="ov-label">
+          <span>含涨停概念</span>
+          <span class="ov-muted">当日口径</span>
+        </div>
+        <div class="ov-value num rise">
+          {{ summary.ztBoardCount }}<span class="ov-unit">个</span>
+        </div>
+        <div class="ov-sub">{{ summary.topZtSummary }}</div>
+      </article>
     </section>
 
-    <!-- 数据表格 -->
-    <section class="table-panel">
-      <div class="panel-header">
-        <div class="search-box">
+    <!-- 三项极值速览 -->
+    <section v-if="spotlights.length" class="spotlight-strip">
+      <button
+        v-for="spot in spotlights"
+        :key="spot.key"
+        type="button"
+        class="spot-card"
+        :class="`spot-card--${spot.tone}`"
+        @click="openSectorDrawer(spot.item)"
+      >
+        <div class="spot-left">
+          <span class="spot-tag">{{ spot.label }}</span>
+          <span class="spot-name">{{ spot.item.name }}</span>
+          <span class="spot-meta num">{{ spot.meta }}</span>
+        </div>
+        <div class="spot-right num">
+          <div class="spot-num" :class="spot.primaryClass">{{ spot.primaryText }}</div>
+          <div class="spot-sub" :class="spot.secondaryClass">{{ spot.secondaryText }}</div>
+        </div>
+      </button>
+    </section>
+
+    <!-- 主工作台面板 -->
+    <section class="panel" v-loading="loading">
+      <div class="toolbar">
+        <div class="filter-chips" role="group" aria-label="快速筛选">
+          <button
+            v-for="chip in filterChips"
+            :key="chip.key"
+            type="button"
+            class="chip"
+            :class="{ active: activeFilter === chip.key }"
+            @click="selectFilter(chip.key)"
+          >
+            <span>{{ chip.label }}</span>
+            <span class="chip-count num">{{ chip.count }}</span>
+          </button>
+        </div>
+
+        <div class="toolbar-right">
           <el-input
             v-model="searchKeyword"
-            placeholder="输入板块名称或代码..."
+            placeholder="搜索板块名称 / 代码 / 成分股…"
             clearable
             class="search-input"
-            @keyup.enter="handleSearch"
-          />
-          <el-button type="primary" class="search-btn" @click="handleSearch">搜索</el-button>
+            @input="currentPage = 1"
+          >
+            <template #prefix>
+              <el-icon><Search /></el-icon>
+            </template>
+          </el-input>
         </div>
-        <span class="search-hint">领涨股和领跌股仅显示前2只，详细请点击板块名称</span>
       </div>
-      <div class="table-wrap">
+
+      <!-- 精密榜单视图 -->
+      <div v-show="viewMode === 'table'" class="table-wrap">
         <table class="concept-table">
           <thead>
             <tr>
+              <th class="col-rank center">#</th>
               <th class="col-name">板块名称</th>
-              <th class="col-change sortable-th" @click="handleSort('change')">
-                {{ windowChangeLabel }}
-                <el-icon class="sort-icon" :class="sortIconClass('change')"><Sort /></el-icon>
+              <th class="col-chg right sortable" :class="{ sorted: activeSortKey === 'change' }" @click="handleSort('change')">
+                <span>{{ windowChangeLabel }}</span>
+                <span class="sort-arrow">{{ sortArrow('change') }}</span>
               </th>
-              <th class="col-updown">涨跌家数</th>
-              <th class="col-limit sortable-th" @click="handleSort('limitUpCount')">
-                涨停家数
-                <el-icon class="sort-icon" :class="sortIconClass('limitUpCount')"><Sort /></el-icon>
+              <th class="col-ref right">{{ refColumns.aLabel }}</th>
+              <th class="col-ref right">{{ refColumns.bLabel }}</th>
+              <th class="col-breadth">涨跌分布</th>
+              <th class="col-limit center sortable" :class="{ sorted: activeSortKey === 'limitUpCount' }" @click="handleSort('limitUpCount')">
+                <span>涨停</span>
+                <span class="sort-arrow">{{ sortArrow('limitUpCount') }}</span>
               </th>
-              <th class="col-leader">领涨股</th>
-              <th class="col-laggard">领跌股</th>
-              <th class="col-fund sortable-th" @click="handleSort('fundFlow')">
-                资金流向
-                <el-icon class="sort-icon" :class="sortIconClass('fundFlow')"><Sort /></el-icon>
+              <th class="col-stocks">领涨 / 领跌</th>
+              <th class="col-flow right sortable" :class="{ sorted: activeSortKey === 'fundFlow' }" @click="handleSort('fundFlow')">
+                <span>{{ windowFlowLabel }}</span>
+                <span class="sort-arrow">{{ sortArrow('fundFlow') }}</span>
+              </th>
+              <th class="col-turnover right sortable" :class="{ sorted: activeSortKey === 'turnover' }" @click="handleSort('turnover')">
+                <span>成交额</span>
+                <span class="sort-arrow">{{ sortArrow('turnover') }}</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in pagedList" :key="row.code" class="data-row">
-              <td class="cell-name">
-                <span class="sector-link" @click="openSectorDialog(row)">{{ row.name }}</span>
+            <tr v-if="!loading && pagedList.length === 0">
+              <td colspan="10" class="empty-cell">无匹配概念板块</td>
+            </tr>
+            <tr
+              v-for="(row, idx) in pagedList"
+              :key="row.code"
+              class="data-row"
+              @click="openSectorDrawer(row)"
+            >
+              <td class="center">
+                <span class="rank-num num" :class="{ top: getRowRank(idx) <= 3 }">
+                  {{ getRowRank(idx) }}
+                </span>
               </td>
-              <td class="cell-change" :class="valueClass(getWindowChange(row))">
-                <span class="change-cell-inner">
+              <td>
+                <div class="board-cell">
+                  <span class="board-name">{{ row.name }}</span>
+                  <span class="board-code num">{{ row.code }}</span>
+                </div>
+              </td>
+              <td class="right">
+                <span class="chg-pill num" :class="valueClass(getWindowChange(row))">
                   <svg
                     v-if="getWindowChange(row) > 0"
                     class="trend-arrow-svg"
                     viewBox="0 0 24 24"
-                    width="15"
-                    height="15"
+                    width="14"
+                    height="14"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="2.4"
@@ -158,8 +261,8 @@
                     v-else-if="getWindowChange(row) < 0"
                     class="trend-arrow-svg"
                     viewBox="0 0 24 24"
-                    width="15"
-                    height="15"
+                    width="14"
+                    height="14"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="2.4"
@@ -170,98 +273,224 @@
                     <polyline points="3 7 9 13 13 9 21 17" />
                     <polyline points="15 17 21 17 21 11" />
                   </svg>
-                  <el-icon v-else class="arrow-icon"><Minus /></el-icon>
+                  <svg
+                    v-else
+                    class="trend-arrow-svg"
+                    viewBox="0 0 24 24"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
                   <span>{{ fmtSigned(getWindowChange(row), 2) }}%</span>
                 </span>
               </td>
-              <td class="cell-updown">
-                <span class="updown-num rise">{{ row.upCount }}</span>
-                <span class="updown-sep">/</span>
-                <span class="updown-num fall">{{ row.downCount }}</span>
+              <td class="right num ref-cell" :class="valueClass(row[refColumns.aField])">
+                {{ fmtSigned(row[refColumns.aField], 2) }}%
               </td>
-              <td class="cell-limit" :class="Number(row.limitUpCount) > 0 ? 'rise' : 'neutral'">{{ row.limitUpCount }}</td>
-              <td class="cell-leader">
-                <div class="stock-tags">
-                  <a
-                    href="javascript:void(0)"
-                    @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
-                    v-for="stock in row.leaderStocks"
-                    :key="`${row.code}-leader-${stock.name}`"
-                    class="stock-tag rise-tag stock-link"
-                    style="text-decoration: none; cursor: pointer;"
-                  >
-                    {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
-                  </a>
-                  <span v-if="row.leaderStocks.length === 0" class="stock-empty">--</span>
+              <td class="right num ref-cell" :class="valueClass(row[refColumns.bField])">
+                {{ fmtSigned(row[refColumns.bField], 2) }}%
+              </td>
+              <td>
+                <div class="mini-breadth">
+                  <div class="mini-breadth-nums num">
+                    <span class="rise">{{ row.upCount }}涨</span>
+                    <span class="fall">{{ row.downCount }}跌</span>
+                  </div>
+                  <div class="mini-track">
+                    <div class="mini-up" :style="{ width: `${getUpBarWidth(row)}%` }"></div>
+                    <div class="mini-dn"></div>
+                  </div>
                 </div>
               </td>
-              <td class="cell-laggard">
-                <div class="stock-tags">
-                  <a
-                    href="javascript:void(0)"
-                    @click.prevent.stop="openStockDiagnosis?.(stock.code, stock.name)"
-                    v-for="stock in row.laggardStocks"
-                    :key="`${row.code}-laggard-${stock.name}`"
-                    class="stock-tag fall-tag stock-link"
-                    style="text-decoration: none; cursor: pointer;"
+              <td class="center">
+                <span v-if="row.limitUpCount > 0" class="zt-badge num">{{ row.limitUpCount }}</span>
+                <span v-else class="neutral">—</span>
+              </td>
+              <td>
+                <div class="pair-stocks">
+                  <button
+                    v-if="row.leaderStocks[0]"
+                    type="button"
+                    class="stock-line"
+                    title="点击查看个股详情"
+                    @click.stop="openStockDetail(row.leaderStocks[0])"
                   >
-                    {{ stock.name }}{{ fmtSigned(stock.changePct, 2) }}%
-                  </a>
-                  <span v-if="row.laggardStocks.length === 0" class="stock-empty">--</span>
+                    <span class="dot-role lead">领</span>
+                    <span class="stk-name">{{ row.leaderStocks[0].name }}</span>
+                    <span class="stk-pct num" :class="valueClass(row.leaderStocks[0].changePct)">
+                      {{ fmtSigned(row.leaderStocks[0].changePct, 2) }}%
+                    </span>
+                  </button>
+                  <div v-else class="stock-line neutral">
+                    <span class="dot-role lead">领</span><span>--</span>
+                  </div>
+                  <button
+                    v-if="row.laggardStocks[0]"
+                    type="button"
+                    class="stock-line"
+                    title="点击查看个股详情"
+                    @click.stop="openStockDetail(row.laggardStocks[0])"
+                  >
+                    <span class="dot-role lag">跌</span>
+                    <span class="stk-name">{{ row.laggardStocks[0].name }}</span>
+                    <span class="stk-pct num" :class="valueClass(row.laggardStocks[0].changePct)">
+                      {{ fmtSigned(row.laggardStocks[0].changePct, 2) }}%
+                    </span>
+                  </button>
+                  <div v-else class="stock-line neutral">
+                    <span class="dot-role lag">跌</span><span>--</span>
+                  </div>
                 </div>
               </td>
-              <td class="cell-fund" :class="valueClass(row.fundFlow)">
-                {{ fmtFundFlow(row.fundFlow) }}
+              <td class="right">
+                <div class="flow-cell">
+                  <span class="flow-val num" :class="valueClass(row.fundFlow)">
+                    {{ fmtFlow(row.fundFlow) }}
+                  </span>
+                  <div class="flow-bar-track">
+                    <div
+                      class="flow-bar-fill"
+                      :class="row.fundFlow >= 0 ? 'rise-fill' : 'fall-fill'"
+                      :style="{ width: `${getFlowBarWidth(row.fundFlow)}%` }"
+                    ></div>
+                  </div>
+                </div>
+              </td>
+              <td class="right num neutral">
+                {{ fmtTurnover(row.turnover) }}
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <div class="table-pagination">
-        <span class="total-text">共{{ filteredList.length }}条</span>
+      <!-- 热力瓷砖视图 -->
+      <div v-show="viewMode === 'heatmap'" class="heatmap-wrap">
+        <div v-if="!loading && pagedList.length === 0" class="empty-cell heatmap-empty">
+          无匹配概念板块
+        </div>
+        <div
+          v-for="row in pagedList"
+          :key="`tile-${row.code}`"
+          class="tile"
+          :class="tileToneClass(getWindowChange(row))"
+          :style="tileBgStyle(getWindowChange(row))"
+          @click="openSectorDrawer(row)"
+        >
+          <div class="tile-top">
+            <span class="tile-name">{{ row.name }}</span>
+            <span v-if="row.limitUpCount > 0" class="zt-badge num">{{ row.limitUpCount }}涨停</span>
+          </div>
+          <div class="tile-pct num" :class="valueClass(getWindowChange(row))">
+            <svg
+              v-if="getWindowChange(row) > 0"
+              class="trend-arrow-svg"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="3 17 9 11 13 15 21 7" />
+              <polyline points="15 7 21 7 21 13" />
+            </svg>
+            <svg
+              v-else-if="getWindowChange(row) < 0"
+              class="trend-arrow-svg"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="3 7 9 13 13 9 21 17" />
+              <polyline points="15 17 21 17 21 11" />
+            </svg>
+            <svg
+              v-else
+              class="trend-arrow-svg"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>{{ fmtSigned(getWindowChange(row), 2) }}%</span>
+          </div>
+          <div class="tile-bottom num">
+            <span class="tile-lead">
+              {{ row.leaderStocks[0] ? `${row.leaderStocks[0].name} ${fmtSigned(row.leaderStocks[0].changePct, 2)}%` : `${row.upCount}涨/${row.downCount}跌` }}
+            </span>
+            <span :class="valueClass(row.fundFlow)">{{ fmtFlow(row.fundFlow) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部脚注与分页 -->
+      <div class="table-footer">
+        <span class="footer-note">数据来源：概念板块归档 · 数据仅供客观统计展示，不构成投资建议</span>
         <el-pagination
           v-model:current-page="currentPage"
           v-model:page-size="pageSize"
-          :page-sizes="[20, 50, 100]"
+          :page-sizes="[10, 20, 50, 100]"
           :total="filteredList.length"
-          layout="sizes, prev, pager, next, jumper"
+          layout="total, sizes, prev, pager, next"
           background
+          size="small"
         />
       </div>
     </section>
 
-    <!-- 成分股弹窗 -->
-    <SectorStockDialog
-      v-model:visible="dialogVisible"
-      :sector-name="selectedSector.name"
-      :sector-code="selectedSector.code"
+    <!-- 右侧详情抽屉 -->
+    <ThemeConceptDrawer
+      v-model:visible="drawerVisible"
+      :sector="selectedSector"
+      :trade-date="effectiveTradeDate"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, inject } from 'vue'
+import { ref, computed, watch, inject, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Refresh, Search } from '@element-plus/icons-vue'
+import ThemeConceptDrawer from '@/components/theme/ThemeConceptDrawer.vue'
+import { getSectorsRealtime } from '@/api/hotSectors'
+import { isRequestCanceled } from '@/utils/request'
+import { getLatestDate } from '@/utils/dateDefaults'
+import { normalizeStockCode } from '@/utils/stockUtils'
+
+defineProps({
+  isPreview: {
+    type: Boolean,
+    default: false,
+  },
+})
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
-const props = defineProps({
-  isPreview: {
-    type: Boolean,
-    default: false
-  }
-})
-import { ElMessage } from 'element-plus'
-import {
-  Refresh, Minus, TrendCharts,
-  Document, Sort,
-} from '@element-plus/icons-vue'
-import SectorStockDialog from '@/components/SectorStockDialog.vue'
-import { getSectorsRealtime, getSectorDates } from '@/api/hotSectors'
-import { isRequestCanceled } from '@/utils/request'
-import { getLatestDate, getDefaultDateRange, DEFAULT_QUERY_DAYS } from '@/utils/dateDefaults'
-
-const PAGE_SIZE = 50
+const DEFAULT_PAGE_SIZE = 20
+const LEADER_LAGGARD_DISPLAY_COUNT = 2
+const windowOptions = ['今日', '5日', '10日']
 
 const query = ref({
   date: getLatestDate(),
@@ -269,35 +498,28 @@ const query = ref({
 })
 
 const loading = ref(false)
+const viewMode = ref('table')
+const activeFilter = ref('all')
 const searchKeyword = ref('')
 const currentPage = ref(1)
-const pageSize = ref(PAGE_SIZE)
+const pageSize = ref(DEFAULT_PAGE_SIZE)
 const lastUpdateTime = ref('--')
+const effectiveTradeDate = ref('')
 
-const LEADER_LAGGARD_DISPLAY_COUNT = 2
-
-const windowChangeLabel = computed(() => {
-  const map = { '今日': '今日涨幅', '5日': '5日涨幅', '10日': '10日涨幅' }
-  return map[query.value.window] || '今日涨幅'
-})
-
-const getWindowChange = (row) => {
-  if (query.value.window === '5日') return row.fiveDayChange
-  if (query.value.window === '10日') return row.tenDayChange
-  return row.changePct
-}
-
-const windowOptions = ['今日', '5日', '10日']
-
-const dialogVisible = ref(false)
-const selectedSector = ref({ name: '', code: '' })
+const drawerVisible = ref(false)
+const selectedSector = ref(null)
 
 const apiItems = ref([])
 const sortKey = ref('')
 const sortOrder = ref('desc')
+const fallbackNotice = ref(null)
+let skipNextDateWatch = false
 
-// 切换日期 → 重新拉取
 watch(() => query.value.date, (newVal, oldVal) => {
+  if (skipNextDateWatch) {
+    skipNextDateWatch = false
+    return
+  }
   if (newVal && newVal !== oldVal) {
     currentPage.value = 1
     sortKey.value = ''
@@ -305,15 +527,23 @@ watch(() => query.value.date, (newVal, oldVal) => {
   }
 })
 
-// 切换窗口仅切换展示字段与默认排序，不重复请求（避免涨幅秒变、其余列长时间等待）
 watch(() => query.value.window, () => {
   currentPage.value = 1
   sortKey.value = ''
 })
 
-const windowSortField = computed(() => {
-  const map = { '今日': 'changePct', '5日': 'fiveDayChange', '10日': 'tenDayChange' }
-  return map[query.value.window] || 'changePct'
+watch(pageSize, () => {
+  currentPage.value = 1
+})
+
+const windowChangeLabel = computed(() => {
+  const map = { '今日': '今日涨幅', '5日': '5日涨幅', '10日': '10日涨幅' }
+  return map[query.value.window] || '今日涨幅'
+})
+
+const windowFlowLabel = computed(() => {
+  const map = { '今日': '主力净额', '5日': '5日净额', '10日': '10日净额' }
+  return map[query.value.window] || '主力净额'
 })
 
 const windowFlowField = computed(() => {
@@ -321,8 +551,26 @@ const windowFlowField = computed(() => {
   return map[query.value.window] || 'netMoneyFlow'
 })
 
+const refColumns = computed(() => {
+  if (query.value.window === '5日') {
+    return { aLabel: '今日涨幅', aField: 'changePct', bLabel: '10日涨幅', bField: 'tenDayChange' }
+  }
+  if (query.value.window === '10日') {
+    return { aLabel: '今日涨幅', aField: 'changePct', bLabel: '5日涨幅', bField: 'fiveDayChange' }
+  }
+  return { aLabel: '5日涨幅', aField: 'fiveDayChange', bLabel: '10日涨幅', bField: 'tenDayChange' }
+})
+
+const activeSortKey = computed(() => sortKey.value || 'change')
+
+function getWindowChange(row) {
+  if (query.value.window === '5日') return row.fiveDayChange
+  if (query.value.window === '10日') return row.tenDayChange
+  return row.changePct
+}
+
 function extractStockList(item, listKey, singleName, singleChange, singleCode) {
-  let stocks = (item[listKey] || []).map(s => ({
+  let stocks = (item[listKey] || []).map((s) => ({
     name: s.name,
     changePct: Number(s.changePct) || 0,
     code: s.code || '',
@@ -339,19 +587,19 @@ function extractStockList(item, listKey, singleName, singleChange, singleCode) {
 
 function pickLeaderStocks(stocks) {
   const sorted = [...stocks].sort((a, b) => b.changePct - a.changePct)
-  const ups = sorted.filter(s => s.changePct > 0)
+  const ups = sorted.filter((s) => s.changePct > 0)
   if (ups.length) {
     const limit = sorted.length > 1
       ? Math.min(LEADER_LAGGARD_DISPLAY_COUNT, ups.length, sorted.length - 1)
       : 1
-    return sorted.filter(s => s.changePct > 0).slice(0, Math.max(limit, 1))
+    return ups.slice(0, Math.max(limit, 1))
   }
   return sorted.slice(0, sorted.length ? 1 : 0)
 }
 
 function pickLaggardStocks(stocks, leaderNames) {
   return [...stocks]
-    .filter(s => s.name && !leaderNames.has(s.name))
+    .filter((s) => s.name && !leaderNames.has(s.name))
     .sort((a, b) => a.changePct - b.changePct)
     .slice(0, LEADER_LAGGARD_DISPLAY_COUNT)
 }
@@ -366,64 +614,82 @@ function mapApiItem(item) {
       changePct: Number(item.laggardChange) || 0,
       code: item.laggardCode || '',
     }
-    const existing = laggardList.find(s => s.name === single.name)
+    const existing = laggardList.find((s) => s.name === single.name)
     if (!existing) {
       laggardList = [...laggardList, single]
     } else if (!existing.changePct && single.changePct) {
       existing.changePct = single.changePct
     }
   }
-  const allStocks = [...leaderList, ...laggardList]
   const stockMap = new Map()
-  allStocks.forEach(s => {
+  ;[...leaderList, ...laggardList].forEach((s) => {
     if (s.name && !stockMap.has(s.name)) stockMap.set(s.name, s)
   })
   const mergedStocks = [...stockMap.values()]
   const leaderStocks = pickLeaderStocks(mergedStocks)
-  const leaderNames = new Set(leaderStocks.map(s => s.name))
+  const leaderNames = new Set(leaderStocks.map((s) => s.name))
   const laggardStocks = pickLaggardStocks(mergedStocks, leaderNames)
 
   return {
     name: item.sectorName || '',
     code: item.sectorCode || '',
-    changePct: item.changePct || 0,
-    fiveDayChange: item.fiveDayChange || 0,
-    tenDayChange: item.tenDayChange || 0,
-    upCount: item.upCount || 0,
-    downCount: item.downCount || 0,
-    limitUpCount: item.limitUpCount || 0,
+    changePct: Number(item.changePct) || 0,
+    fiveDayChange: Number(item.fiveDayChange) || 0,
+    tenDayChange: Number(item.tenDayChange) || 0,
+    upCount: Number(item.upCount) || 0,
+    downCount: Number(item.downCount) || 0,
+    limitUpCount: Number(item.limitUpCount) || 0,
+    netMoneyFlow: Number(item.netMoneyFlow) || 0,
+    fiveDayFlow: Number(item.fiveDayFlow) || 0,
+    tenDayFlow: Number(item.tenDayFlow) || 0,
+    turnover: Number(item.turnover) || 0,
     leaderStocks,
     laggardStocks,
-    fundFlow: item[flowField] || 0,
+    fundFlow: Number(item[flowField]) || 0,
   }
 }
+
+const mappedRows = computed(() => (apiItems.value || []).map(mapApiItem))
 
 function getSortValue(row, key) {
   if (key === 'change') return getWindowChange(row)
-  if (key === 'limitUpCount') return Number(row.limitUpCount) || 0
-  if (key === 'fundFlow') return Number(row.fundFlow) || 0
+  if (key === 'limitUpCount') return row.limitUpCount
+  if (key === 'fundFlow') return row.fundFlow
+  if (key === 'turnover') return row.turnover
   return 0
 }
 
-const displayList = computed(() => {
-  const rows = (apiItems.value || []).map(mapApiItem)
-  const activeKey = sortKey.value || 'change'
-  const list = [...rows].sort((a, b) => {
-    const cmp = getSortValue(a, activeKey) - getSortValue(b, activeKey)
-    return sortOrder.value === 'asc' ? cmp : -cmp
-  })
-  return list
+const filterChips = computed(() => {
+  const rows = mappedRows.value
+  return [
+    { key: 'all', label: '全部', count: rows.length },
+    { key: 'up', label: '上涨', count: rows.filter((r) => getWindowChange(r) > 0).length },
+    { key: 'down', label: '下跌', count: rows.filter((r) => getWindowChange(r) < 0).length },
+    { key: 'zt', label: '含涨停', count: rows.filter((r) => r.limitUpCount > 0).length },
+    { key: 'inflow', label: '净额 > 0', count: rows.filter((r) => r.fundFlow > 0).length },
+  ]
 })
 
 const filteredList = computed(() => {
-  let list = displayList.value
-  const kw = searchKeyword.value.trim()
-  if (kw) {
-    list = list.filter(item =>
-      item.name.includes(kw) || item.code.includes(kw),
-    )
-  }
-  return list
+  const kw = searchKeyword.value.trim().toLowerCase()
+  const key = activeSortKey.value
+  const dir = sortOrder.value === 'asc' ? 1 : -1
+
+  const filtered = mappedRows.value.filter((row) => {
+    const chg = getWindowChange(row)
+    if (activeFilter.value === 'up' && chg <= 0) return false
+    if (activeFilter.value === 'down' && chg >= 0) return false
+    if (activeFilter.value === 'zt' && row.limitUpCount <= 0) return false
+    if (activeFilter.value === 'inflow' && row.fundFlow <= 0) return false
+    if (kw) {
+      const stkText = [...row.leaderStocks, ...row.laggardStocks].map((s) => `${s.name} ${s.code}`).join(' ')
+      const haystack = `${row.name} ${row.code} ${stkText}`.toLowerCase()
+      if (!haystack.includes(kw)) return false
+    }
+    return true
+  })
+
+  return [...filtered].sort((a, b) => (getSortValue(a, key) - getSortValue(b, key)) * dir)
 })
 
 const pagedList = computed(() => {
@@ -431,23 +697,107 @@ const pagedList = computed(() => {
   return filteredList.value.slice(start, start + pageSize.value)
 })
 
+const maxAbsFlow = computed(() => {
+  if (!filteredList.value.length) return 1
+  return Math.max(1, ...filteredList.value.map((r) => Math.abs(r.fundFlow)))
+})
+
+const maxAbsChange = computed(() => {
+  if (!filteredList.value.length) return 1
+  return Math.max(1, ...filteredList.value.map((r) => Math.abs(getWindowChange(r))))
+})
+
 const summary = computed(() => {
-  const list = displayList.value
+  const list = mappedRows.value
   const totalCount = list.length
-  const upCount = list.filter(item => item.changePct > 0).length
-  const downCount = list.filter(item => item.changePct < 0).length
+  const upCount = list.filter((item) => getWindowChange(item) > 0).length
+  const downCount = list.filter((item) => getWindowChange(item) < 0).length
+  const inflowCount = list.filter((item) => item.fundFlow > 0).length
   const avgChange = totalCount > 0
-    ? list.reduce((sum, item) => sum + item.changePct, 0) / totalCount
+    ? list.reduce((sum, item) => sum + getWindowChange(item), 0) / totalCount
     : 0
+
+  const ztBoards = list.filter((item) => item.limitUpCount > 0).sort((a, b) => b.limitUpCount - a.limitUpCount)
+  const topZtSummary = ztBoards.length
+    ? ztBoards.slice(0, 2).map((b) => `${b.name}(${b.limitUpCount})`).join(' · ')
+    : '暂无涨停记录'
+
+  const upRatio = totalCount > 0 ? ((upCount / totalCount) * 100).toFixed(1) : '0.0'
+  const downRatio = totalCount > 0 ? ((downCount / totalCount) * 100).toFixed(1) : '0.0'
+  const inflowRatio = totalCount > 0 ? ((inflowCount / totalCount) * 100).toFixed(1) : '0.0'
+
   return {
     totalCount,
     upCount,
     downCount,
+    inflowCount,
     avgChange: +avgChange.toFixed(2),
+    upRatio,
+    downRatio,
+    inflowRatio,
+    upBarPct: totalCount > 0 ? Math.max(upCount > 0 ? 2 : 0, (upCount / totalCount) * 100) : 0,
+    downBarPct: totalCount > 0 ? (downCount / totalCount) * 100 : 0,
+    ztBoardCount: ztBoards.length,
+    topZtSummary,
   }
 })
 
-// ===================== 方法 =====================
+const spotlights = computed(() => {
+  const list = mappedRows.value
+  if (!list.length) return []
+
+  const topRise = [...list].sort((a, b) => getWindowChange(b) - getWindowChange(a))[0]
+  const topFlow = [...list].sort((a, b) => b.fundFlow - a.fundFlow)[0]
+  const topFall = [...list].sort((a, b) => getWindowChange(a) - getWindowChange(b))[0]
+
+  return [
+    {
+      key: 'rise',
+      label: '涨幅居首',
+      tone: 'rise',
+      item: topRise,
+      meta: topRise.leaderStocks[0]
+        ? `领涨 ${topRise.leaderStocks[0].name} ${fmtSigned(topRise.leaderStocks[0].changePct, 2)}% · 涨停 ${topRise.limitUpCount}`
+        : `${topRise.upCount}涨 / ${topRise.downCount}跌`,
+      primaryText: `${fmtSigned(getWindowChange(topRise), 2)}%`,
+      primaryClass: valueClass(getWindowChange(topRise)),
+      secondaryText: `净额 ${fmtFlow(topRise.fundFlow)}`,
+      secondaryClass: 'neutral',
+    },
+    {
+      key: 'flow',
+      label: `${windowFlowLabel.value}居首`,
+      tone: 'accent',
+      item: topFlow,
+      meta: topFlow.leaderStocks[0]
+        ? `领涨 ${topFlow.leaderStocks[0].name} ${fmtSigned(topFlow.leaderStocks[0].changePct, 2)}% · 涨停 ${topFlow.limitUpCount}`
+        : `${topFlow.upCount}涨 / ${topFlow.downCount}跌`,
+      primaryText: fmtFlow(topFlow.fundFlow),
+      primaryClass: valueClass(topFlow.fundFlow),
+      secondaryText: `涨幅 ${fmtSigned(getWindowChange(topFlow), 2)}%`,
+      secondaryClass: valueClass(getWindowChange(topFlow)),
+    },
+    {
+      key: 'fall',
+      label: '跌幅居首',
+      tone: 'fall',
+      item: topFall,
+      meta: topFall.laggardStocks[0]
+        ? `领跌 ${topFall.laggardStocks[0].name} ${fmtSigned(topFall.laggardStocks[0].changePct, 2)}% · ${topFall.upCount}涨/${topFall.downCount}跌`
+        : `${topFall.upCount}涨 / ${topFall.downCount}跌`,
+      primaryText: `${fmtSigned(getWindowChange(topFall), 2)}%`,
+      primaryClass: valueClass(getWindowChange(topFall)),
+      secondaryText: `净额 ${fmtFlow(topFall.fundFlow)}`,
+      secondaryClass: valueClass(topFall.fundFlow),
+    },
+  ]
+})
+
+function selectFilter(key) {
+  activeFilter.value = key
+  currentPage.value = 1
+}
+
 function handleSort(key) {
   if (sortKey.value === key) {
     sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc'
@@ -458,11 +808,55 @@ function handleSort(key) {
   currentPage.value = 1
 }
 
-const sortIconClass = (key) => ({
-  'is-active': (sortKey.value || 'change') === key,
-  'is-asc': (sortKey.value || 'change') === key && sortOrder.value === 'asc',
-  'is-desc': (sortKey.value || 'change') === key && sortOrder.value === 'desc',
-})
+function sortArrow(key) {
+  if (activeSortKey.value !== key) return '↕'
+  return sortOrder.value === 'desc' ? '↓' : '↑'
+}
+
+function getRowRank(idx) {
+  return (currentPage.value - 1) * pageSize.value + idx + 1
+}
+
+function getUpBarWidth(row) {
+  const total = row.upCount + row.downCount
+  if (total <= 0) return 0
+  return Math.round((row.upCount / total) * 100)
+}
+
+function getFlowBarWidth(val) {
+  const abs = Math.abs(Number(val) || 0)
+  if (abs <= 0) return 0
+  return Math.max(6, Math.round((abs / maxAbsFlow.value) * 100))
+}
+
+function tileToneClass(chg) {
+  if (chg > 0) return 'tile--rise'
+  if (chg < 0) return 'tile--fall'
+  return 'tile--flat'
+}
+
+function tileBgStyle(chg) {
+  const ratio = Math.min(1, Math.abs(chg) / maxAbsChange.value)
+  const pct = Math.round(7 + ratio * 16)
+  if (chg > 0) {
+    return { background: `color-mix(in srgb, var(--color-rise) ${pct}%, var(--card-bg-color))` }
+  }
+  if (chg < 0) {
+    return { background: `color-mix(in srgb, var(--color-fall) ${pct}%, var(--card-bg-color))` }
+  }
+  return { background: 'var(--surface-muted-bg)' }
+}
+
+function openSectorDrawer(row) {
+  selectedSector.value = row
+  drawerVisible.value = true
+}
+
+function openStockDetail(stock) {
+  const code = normalizeStockCode(stock?.code)
+  if (!code || typeof openStockDiagnosis !== 'function') return
+  openStockDiagnosis(code, stock?.name || '')
+}
 
 function handleRefresh() {
   const isPreview = Boolean(window.__PREVIEW_MODE__)
@@ -473,39 +867,42 @@ function handleRefresh() {
   const today = getLatestDate()
   const useDb = query.value.date && query.value.date !== today
 
-  if (!useDb && !isPreview) {
-    ElMessage.info('正在获取实时成分股数据，预计需要 30-60 秒...')
-  }
-
   getSectorsRealtime({
     window: query.value.window,
     trade_date: useDb ? query.value.date : undefined,
-    page_size: 500,
+    page_size: 1000,
     from_db: useDb,
   })
-    .then(res => {
+    .then((res) => {
       if (res && res.success && res.data) {
         const items = res.data.items || []
         apiItems.value = items
+        effectiveTradeDate.value = res.data.tradeDate || query.value.date
         lastUpdateTime.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 
-        if (!isPreview) {
-          if (useDb) {
-            if (items.length > 0) {
-              ElMessage.success(`已加载 ${query.value.date} 历史数据，共 ${items.length} 个板块`)
-            } else {
-              ElMessage.warning(`${query.value.date} 暂无历史数据，系统将在每日首次加载时自动保存`)
-            }
-          } else {
-            ElMessage.success(`数据已刷新，共 ${items.length} 个概念板块 (${query.value.window})`)
+        if (res.data.isFallback && res.data.tradeDate) {
+          fallbackNotice.value = {
+            requestedDate: res.data.requestedDate || today,
+            tradeDate: res.data.tradeDate,
           }
+          if (query.value.date !== res.data.tradeDate) {
+            skipNextDateWatch = true
+            query.value.date = res.data.tradeDate
+          }
+        } else {
+          fallbackNotice.value = null
+        }
+
+        if (!isPreview && items.length === 0 && useDb) {
+          ElMessage.warning(`${query.value.date} 暂无概念板块归档数据`)
         }
       } else {
+        fallbackNotice.value = null
         ElMessage.warning(res?.message || '暂无数据')
         apiItems.value = []
       }
     })
-    .catch(err => {
+    .catch((err) => {
       if (isRequestCanceled(err)) return
       console.error('获取概念板块数据失败:', err)
       ElMessage.warning('获取数据失败，请检查后端服务')
@@ -517,17 +914,13 @@ function handleRefresh() {
 }
 
 function goLatest() {
-  query.value.date = getLatestDate()
+  fallbackNotice.value = null
+  const today = getLatestDate()
+  if (query.value.date !== today) {
+    skipNextDateWatch = true
+    query.value.date = today
+  }
   handleRefresh()
-}
-
-function handleSearch() {
-  currentPage.value = 1
-}
-
-function openSectorDialog(row) {
-  selectedSector.value = { name: row.name, code: row.code }
-  dialogVisible.value = true
 }
 
 function fmtSigned(value, digits = 2) {
@@ -541,20 +934,27 @@ function fmtSigned(value, digits = 2) {
   return `${number > 0 ? '+' : ''}${formatted}`
 }
 
-function fmtFundFlow(value) {
+function fmtFlow(value) {
   if (value == null || value === '') return '--'
   const num = Number(value)
   if (!Number.isFinite(num)) return '--'
-  return `${(num / 1e8).toFixed(2)}亿`
+  const yi = num / 1e8
+  return `${yi > 0 ? '+' : ''}${yi.toFixed(2)}亿`
+}
+
+function fmtTurnover(value) {
+  if (value == null || value === '') return '--'
+  const num = Number(value)
+  if (!Number.isFinite(num) || num < 0) return '--'
+  return `${(num / 1e8).toFixed(1)}亿`
 }
 
 function valueClass(value) {
-  if (Number(value) > 0) return 'rise'
-  if (Number(value) < 0) return 'fall'
-  return 'neutral'
+  const n = Number(value)
+  if (!Number.isFinite(n) || n === 0) return 'neutral'
+  return n > 0 ? 'rise' : 'fall'
 }
 
-// ===================== 生命周期 =====================
 onMounted(() => {
   query.value.date = getLatestDate()
   handleRefresh()
@@ -565,622 +965,725 @@ onMounted(() => {
 .theme-concept-page {
   flex-shrink: 0;
   min-height: auto;
-  padding: 24px;
-  padding-bottom: 32px;
+  padding: 20px 24px 36px;
   background: var(--page-bg-color);
   color: var(--text-color-primary);
   font-family: var(--font-family-sans);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   box-sizing: border-box;
 }
 
-.page-header,
-.stats-panel,
-.table-panel {
-  flex-shrink: 0;
-  border: 3px solid var(--dash-grid-border-accent);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--card-bg-color);
-  box-shadow:
-    0 0 0 1px rgba(59, 113, 255, 0.12),
-    0 2px 14px rgba(59, 113, 255, 0.1);
-}
+.num { font-variant-numeric: tabular-nums; }
+.rise { color: var(--color-rise); }
+.fall { color: var(--color-fall); }
+.neutral { color: var(--text-color-secondary); }
+.accent-text { color: var(--el-color-primary); }
+.center { text-align: center; }
+.right { text-align: right; }
 
-/* ===== 控制栏 ===== */
-.control-bar {
+/* ── 页头 ── */
+.page-top {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: center;
+  gap: 16px;
   flex-wrap: wrap;
+}
+
+.title-group {
+  display: flex;
+  align-items: baseline;
   gap: 12px;
-  padding: 18px 22px;
-}
-
-.control-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   flex-wrap: wrap;
 }
 
-.control-pill {
-  display: flex;
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: 20px;
-  background: var(--dash-box-bg);
-  border: 1px solid var(--dash-grid-border);
 }
 
-.field-label {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
+.title-bar {
+  width: 6px;
+  height: 20px;
+  border-radius: 3px;
+  background: var(--el-color-primary);
+  display: inline-block;
+}
+
+.meta-line {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fallback-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
   font-weight: 600;
-  white-space: nowrap;
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-warning) 32%, transparent);
 }
 
-.base-date-picker {
-  width: 140px;
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.base-date-picker :deep(.el-input__wrapper) {
-  padding: 0;
-  background: transparent;
+.concept-date-picker {
+  width: 142px;
+}
+
+.concept-date-picker :deep(.el-input__wrapper) {
+  height: 36px;
+  background: var(--card-bg-color);
+  border: 1px solid var(--el-border-color-light);
   box-shadow: none;
+  border-radius: 8px;
 }
 
-.base-date-picker :deep(.el-input__inner) {
+.concept-date-picker :deep(.el-input__inner) {
   color: var(--text-color-primary);
-  font-weight: 700;
-  font-size: var(--dash-content);
-}
-
-.window-switch {
-  height: 34px;
-  padding: 4px 6px;
-  border-radius: 16px;
-  background: var(--dash-tab-bg);
-}
-
-.window-switch :deep(.el-segmented__item) {
-  min-width: 52px;
-  height: 26px;
-  border-radius: 12px;
-  font-size: var(--dash-content-sm);
+  font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.window-switch :deep(.el-segmented__item-selected) {
-  background: var(--dash-link);
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--card-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  gap: 2px;
 }
 
-.window-switch :deep(.el-segmented__item-selected .el-segmented__item-label) {
-  color: #ffffff;
-  font-weight: 700;
+.seg-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.seg-btn:hover { color: var(--text-color-primary); }
+
+.seg-btn.active {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  box-shadow: 0 0 0 1px var(--el-color-primary-light-7) inset;
 }
 
 .action-btn {
-  height: 42px;
-  border-radius: 20px;
-  font-weight: 600;
-  font-size: var(--dash-content-sm);
-}
-
-.soft-btn {
-  background: var(--dash-box-bg);
-  border-color: var(--dash-grid-border);
-  color: var(--text-color-primary);
-}
-
-.control-right {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-light);
+  background: var(--card-bg-color);
+  color: var(--text-color-regular);
+  font-size: 13px;
   font-weight: 600;
 }
 
-.info-text {
-  white-space: nowrap;
+.action-btn:hover {
+  border-color: var(--el-color-primary-light-5);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
-/* ===== 统计卡片 ===== */
-.stats-panel {
-  padding: 0;
-}
-
-.stats-grid {
+/* ── 市场宽度总览 ── */
+.overview-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  gap: 12px;
 }
 
-.stats-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 22px 26px;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  transition: background 0.2s;
-  position: relative;
-}
-
-.stats-card:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 16px;
-  right: 0;
-  bottom: 16px;
-  width: 3px;
-  background: var(--dash-grid-v-line);
-  border-radius: 2px;
-  pointer-events: none;
-}
-
-.stats-card.blue .stats-icon-wrap {
-  color: var(--dash-link);
-  background: rgba(59, 113, 255, 0.14);
-}
-
-.stats-card.red .stats-icon-wrap {
-  color: #f56c6c;
-  background: rgba(245, 108, 108, 0.14);
-}
-
-.stats-card.green .stats-icon-wrap {
-  color: #67c23a;
-  background: rgba(103, 194, 58, 0.14);
-}
-
-.stats-card.orange .stats-icon-wrap {
-  color: #e6a23c;
-  background: rgba(230, 162, 60, 0.14);
-}
-
-.stats-icon-wrap {
-  width: 58px;
-  height: 58px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.stats-content {
+.overview-card {
+  background: var(--card-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
-.stats-label {
-  color: var(--dash-text-label);
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-}
-
-.stats-value {
-  font-size: var(--dash-number-stat);
-  font-weight: 800;
-  line-height: 1;
-  color: var(--text-color-primary);
-}
-
-.stats-unit {
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-  margin-left: 2px;
-}
-
-/* ===== 表格面板 ===== */
-.table-panel {
-  padding: 0;
-}
-
-.panel-header {
+.ov-label {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  min-height: 60px;
-  padding: 16px 22px;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-color-secondary);
 }
 
-.search-box {
+.ov-strong { color: var(--text-color-primary); }
+.ov-muted { font-size: 12px; color: var(--text-color-secondary); font-weight: 500; }
+
+.ov-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.ov-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-color-secondary);
+  margin-left: 3px;
+}
+
+.ov-sub {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.breadth-bar {
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  background: var(--surface-muted-bg);
+  border: 1px solid var(--el-border-color-lighter);
+  overflow: hidden;
+  display: flex;
+}
+
+.breadth-up {
+  height: 100%;
+  background: var(--color-rise);
+  transition: width 0.3s ease;
+}
+
+.breadth-down {
+  height: 100%;
+  background: var(--color-fall);
+  opacity: 0.78;
+  transition: width 0.3s ease;
+}
+
+.breadth-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── 三项极值速览 ── */
+.spotlight-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.spot-card {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  background: var(--card-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+
+.spot-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+}
+
+.spot-card--rise::before { background: var(--color-rise); }
+.spot-card--accent::before { background: var(--el-color-primary); }
+.spot-card--fall::before { background: var(--color-fall); }
+
+.spot-card:hover {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--surface-muted-bg);
+  transform: translateY(-1px);
+}
+
+.spot-left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.spot-tag { font-size: 12px; color: var(--text-color-secondary); font-weight: 600; }
+
+.spot-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spot-meta {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spot-right { text-align: right; flex-shrink: 0; }
+.spot-num { font-size: 18px; font-weight: 700; line-height: 1.2; }
+.spot-sub { font-size: 12px; margin-top: 2px; }
+
+/* ── 主工作台面板 ── */
+.panel {
+  background: var(--card-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--surface-muted-bg);
+  border-bottom: 1px solid var(--el-border-color-light);
+}
+
+.filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--el-border-color-light);
+  background: var(--card-bg-color);
+  color: var(--text-color-regular);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.chip:hover {
+  border-color: var(--el-color-primary-light-5);
+  color: var(--text-color-primary);
+}
+
+.chip.active {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
+}
+
+.chip-count {
+  font-size: 12px;
+  opacity: 0.72;
 }
 
 .search-input {
-  width: 300px;
+  width: 240px;
 }
 
 .search-input :deep(.el-input__wrapper) {
+  height: 32px;
+  background: var(--card-bg-color);
+  border: 1px solid var(--el-border-color-light);
+  box-shadow: none;
   border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--dash-grid-border) inset;
 }
 
-.search-input :deep(.el-input__inner) {
-  font-size: var(--dash-content);
-  color: var(--text-color-primary);
-  font-weight: 600;
-}
-
-.search-btn {
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: var(--dash-content-sm);
-}
-
-.search-hint {
-  color: var(--dash-link);
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-}
-
+/* ── 精密表格 ── */
 .table-wrap {
+  width: 100%;
   overflow-x: auto;
-  padding: 0 22px;
 }
 
 .concept-table {
   width: 100%;
-  min-width: 1180px;
   border-collapse: collapse;
   table-layout: fixed;
+  min-width: 980px;
 }
 
-.concept-table thead {
-  background: var(--dash-box-bg);
-}
-
-.concept-table th {
-  height: 56px;
-  padding: 0 14px;
-  color: var(--text-color-primary);
-  font-size: var(--dash-content);
-  font-weight: 700;
-  text-align: center;
-  white-space: nowrap;
-  border-bottom: 3px solid transparent;
-  border-image: var(--dash-section-header-line) 1;
-}
-
-.concept-table td {
-  height: auto;
-  min-height: 58px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--dash-grid-border);
-  font-size: var(--dash-content);
+.concept-table thead th {
+  padding: 11px 10px;
+  font-size: 12px;
   font-weight: 600;
-  vertical-align: middle;
-  color: var(--text-color-primary);
-  text-align: center;
-}
-
-.data-row:hover {
-  background: var(--dash-box-hover);
-}
-
-.sortable-th {
-  cursor: pointer;
+  color: var(--text-color-secondary);
+  border-bottom: 1px solid var(--el-border-color-light);
+  background: var(--card-bg-color);
+  text-align: left;
+  white-space: nowrap;
   user-select: none;
 }
 
-.sort-icon {
-  margin-left: 2px;
-  font-size: var(--dash-content-sm);
-  color: var(--dash-link);
-  vertical-align: middle;
-  opacity: 0.55;
-}
+.concept-table thead th.right { text-align: right; }
+.concept-table thead th.center { text-align: center; }
+.concept-table thead th.sortable { cursor: pointer; }
+.concept-table thead th.sortable:hover { color: var(--text-color-primary); }
+.concept-table thead th.sorted { color: var(--el-color-primary); }
 
-.sort-icon.is-active {
-  opacity: 1;
-  color: #ff6b81;
+.sort-arrow {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 12px;
+  opacity: 0.5;
 }
+th.sorted .sort-arrow { opacity: 1; }
 
-.col-name {
-  width: 140px;
-}
-
-.col-change {
-  width: 120px;
-}
-
-.col-updown {
-  width: 100px;
-}
-
-.col-limit {
-  width: 90px;
-}
-
-.col-leader,
-.col-laggard {
-  width: 220px;
-}
-
-.col-fund {
-  width: 120px;
-}
-
-.cell-name {
-  text-align: center;
-}
-
-.sector-link {
-  color: var(--dash-link);
-  font-weight: 700;
+.data-row {
+  border-bottom: 1px solid var(--el-border-color-lighter);
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: background 0.14s ease;
 }
 
-.sector-link:hover {
-  opacity: 0.85;
-  text-decoration: underline;
+.data-row:hover { background: var(--surface-hover-bg); }
+.data-row:last-child { border-bottom: none; }
+
+.concept-table td {
+  padding: 10px 10px;
+  font-size: 13px;
+  vertical-align: middle;
 }
 
-.cell-change {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
+.col-rank { width: 44px; }
+.col-name { width: 158px; }
+.col-chg { width: 108px; }
+.col-ref { width: 78px; }
+.col-breadth { width: 104px; }
+.col-limit { width: 54px; }
+.col-stocks { width: 196px; }
+.col-flow { width: 116px; }
+.col-turnover { width: 78px; }
 
-.change-cell-inner {
+.rank-num {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  line-height: 1.2;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-color-secondary);
 }
 
-.trend-arrow-svg {
-  display: inline-block;
+.rank-num.top {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.board-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.board-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-color-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.data-row:hover .board-name { color: var(--el-color-primary); }
+.board-code { font-size: 12px; color: var(--text-color-secondary); }
+
+.chg-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chg-pill.rise { background: color-mix(in srgb, var(--color-rise) 13%, transparent); }
+.chg-pill.fall { background: color-mix(in srgb, var(--color-fall) 13%, transparent); }
+.trend-arrow-svg { flex-shrink: 0; }
+.ref-cell { font-size: 12px; font-weight: 600; }
+
+.mini-breadth {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mini-breadth-nums {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.mini-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--el-border-color-lighter);
+  overflow: hidden;
+  display: flex;
+}
+
+.mini-up { height: 100%; background: var(--color-rise); }
+.mini-dn { height: 100%; flex: 1; background: var(--color-fall); opacity: 0.72; }
+
+.zt-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-rise);
+  background: color-mix(in srgb, var(--color-rise) 13%, transparent);
+}
+
+.pair-stocks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stock-line {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-color-regular);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.stock-line:hover .stk-name {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.dot-role {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot-role.lead {
+  color: var(--color-rise);
+  background: color-mix(in srgb, var(--color-rise) 14%, transparent);
+}
+
+.dot-role.lag {
+  color: var(--color-fall);
+  background: color-mix(in srgb, var(--color-fall) 14%, transparent);
+}
+
+.stk-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stk-pct {
+  font-weight: 700;
+  margin-left: auto;
   flex-shrink: 0;
 }
 
-.stats-trend-svg {
-  display: block;
-}
-
-.arrow-icon {
-  margin-right: 0;
-  font-size: var(--dash-content-sm);
-}
-
-.cell-updown {
-  text-align: center;
-  white-space: nowrap;
-  line-height: 1.5;
-}
-
-.updown-num {
-  font-weight: 700;
-  display: inline;
-}
-
-.updown-sep {
-  color: var(--dash-text-label);
-  display: inline;
-  margin: 0 2px;
-}
-
-.stock-tags {
+.flow-cell {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.flow-val { font-size: 13px; font-weight: 700; }
+
+.flow-bar-track {
+  width: 78px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--el-border-color-lighter);
+  overflow: hidden;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.flow-bar-fill { height: 100%; border-radius: 999px; }
+.flow-bar-fill.rise-fill { background: var(--color-rise); }
+.flow-bar-fill.fall-fill { background: var(--color-fall); }
+
+/* ── 热力瓷砖视图 ── */
+.heatmap-wrap {
+  padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+.heatmap-empty {
+  grid-column: 1 / -1;
+}
+
+.tile {
+  border-radius: 10px;
+  padding: 14px;
+  border: 1px solid var(--el-border-color-light);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 112px;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease;
+}
+
+.tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--el-color-primary-light-5);
+}
+
+.tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
   gap: 6px;
 }
 
-.stock-empty {
-  color: var(--dash-text-label);
+.tile-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-color-primary);
+  line-height: 1.3;
 }
 
-.stock-tag {
+.tile-pct {
+  font-size: 18px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  max-width: 100%;
-  min-height: 28px;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-  line-height: 1.35;
-  white-space: normal;
-  word-break: break-all;
-  text-align: center;
+  gap: 5px;
 }
 
-.rise-tag {
-  background: var(--news-negative-bg);
-  color: #d91b3c;
-  border: 1px solid rgba(245, 108, 108, 0.25);
-}
-
-.fall-tag {
-  background: rgba(103, 194, 58, 0.12);
-  color: #008760;
-  border: 1px solid rgba(103, 194, 58, 0.25);
-}
-
-/* ===== 分页 ===== */
-.table-pagination {
+.tile-bottom {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin-top: 0;
-  padding: 14px 22px 18px;
-  border-top: 1px solid var(--dash-grid-border);
-}
-
-.total-text {
-  color: var(--text-color-primary);
-  font-size: var(--dash-content-sm);
-  font-weight: 600;
-}
-
-:deep(.el-pagination.is-background .el-pager li.is-active) {
-  background: var(--dash-link);
-}
-
-/* ===== 颜色 ===== */
-.concept-table td.rise,
-.rise {
-  color: var(--color-rise, #d91b3c);
-  font-weight: 700;
-}
-
-.concept-table td.fall,
-.fall {
-  color: var(--color-fall, #008760);
-  font-weight: 700;
-}
-
-.concept-table td.neutral,
-.neutral {
-  color: var(--text-color-primary);
-  opacity: 0.85;
-}
-
-/* ===== 响应式 ===== */
-@media (max-width: 1280px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stats-card:nth-child(2)::after {
-    display: none;
-  }
-}
-
-@media (max-width: 768px) {
-  .control-bar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .stats-card::after {
-    display: none;
-  }
-
-  .panel-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .concept-table {
-    min-width: 900px;
-  }
-}
-
-/* ===== 预览模式紧凑排版 ===== */
-.theme-concept-page.is-preview {
-  padding: 8px 12px 14px;
-  gap: 12px;
-}
-
-.theme-concept-page.is-preview .control-bar {
-  padding: 10px 16px;
-}
-
-.theme-concept-page.is-preview .control-pill {
-  height: 36px;
-  padding: 0 12px;
-}
-
-.theme-concept-page.is-preview .stats-card {
-  padding: 14px 16px;
-  gap: 12px;
-}
-
-.theme-concept-page.is-preview .stats-icon-wrap {
-  width: 44px;
-  height: 44px;
-}
-
-.theme-concept-page.is-preview .stats-value {
-  font-size: 22px;
-}
-
-.theme-concept-page.is-preview .panel-header {
-  min-height: 48px;
-  padding: 10px 16px;
-}
-
-.theme-concept-page.is-preview .search-input {
-  width: 220px;
-}
-
-.theme-concept-page.is-preview .table-wrap {
-  padding: 0 12px;
-}
-
-.theme-concept-page.is-preview .concept-table {
-  min-width: 0;
-  width: 100%;
-}
-
-.theme-concept-page.is-preview .concept-table th {
-  height: 44px;
-  padding: 0 8px;
-  font-size: 13px;
-}
-
-.theme-concept-page.is-preview .concept-table td {
-  min-height: 44px;
-  padding: 8px 8px;
-  font-size: 13px;
-}
-
-.theme-concept-page.is-preview .col-name {
-  width: 120px;
-}
-
-.theme-concept-page.is-preview .col-change {
-  width: 92px;
-}
-
-.theme-concept-page.is-preview .col-updown {
-  width: 82px;
-}
-
-.theme-concept-page.is-preview .col-limit {
-  width: 76px;
-}
-
-.theme-concept-page.is-preview .col-leader,
-.theme-concept-page.is-preview .col-laggard {
-  width: auto;
-}
-
-.theme-concept-page.is-preview .col-fund {
-  width: 92px;
-}
-
-.theme-concept-page.is-preview .stock-tag {
-  min-height: 24px;
-  padding: 2px 7px;
+  gap: 8px;
   font-size: 12px;
+  color: var(--text-color-regular);
 }
 
-.theme-concept-page.is-preview .table-pagination {
-  padding: 10px 16px 12px;
+.tile-lead {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 底部脚注与分页 ── */
+.table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--el-border-color-light);
+  background: var(--surface-muted-bg);
+}
+
+.footer-note {
+  font-size: 12px;
+  color: var(--text-color-secondary);
+}
+
+.empty-cell {
+  text-align: center;
+  padding: 36px 16px;
+  font-size: 13px;
+  color: var(--text-color-secondary);
+}
+
+/* ── 预览模式微调 ── */
+.theme-concept-page.is-preview {
+  padding: 10px 12px;
+  gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spotlight-strip { grid-template-columns: 1fr; }
 }
 </style>
