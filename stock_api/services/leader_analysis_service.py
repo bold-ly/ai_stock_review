@@ -6,8 +6,11 @@ from datetime import date, datetime, time
 from time import monotonic
 from zoneinfo import ZoneInfo
 
+import httpx
+
 from services.leader_analysis_store import LeaderAnalysisStore, is_generic_concept
 from services.watchlist_service import watchlist_service
+from stock_ai_system.eastmoney_api import UA, fetch_leader_board_members
 
 logger = logging.getLogger(__name__)
 MARKET_TZ = ZoneInfo("Asia/Shanghai")
@@ -99,6 +102,16 @@ class LeaderAnalysisService:
         self.inflight = {}
         self.cache = OrderedDict()
         self.version = 0
+        self._on_demand_cooldown = {}
+        self._on_demand_sems = {}
+
+    def _on_demand_sem(self):
+        loop = asyncio.get_running_loop()
+        sem = self._on_demand_sems.get(loop)
+        if sem is None:
+            sem = asyncio.Semaphore(2)
+            self._on_demand_sems[loop] = sem
+        return sem
 
     def invalidate(self):
         self.version += 1
@@ -272,6 +285,152 @@ class LeaderAnalysisService:
 
         return await self.cached(f"breadth:{day}:{category}:{window}", load, 60)
 
+    async def _board_meta(self, day, category, board_id):
+        if not board_id:
+            return None
+        try:
+            sec = await self.sectors(day, category, 1)
+            for row in (sec or {}).get("rows") or []:
+                if row.get("boardId") == board_id:
+                    return row
+        except Exception:
+            logger.warning("读取板块元数据失败 day=%s category=%s board=%s", day, category, board_id)
+        return None
+
+    @staticmethod
+    def _build_board_hint(board_meta):
+        if not board_meta:
+            return None
+        return {
+            "boardId": board_meta.get("boardId"),
+            "name": board_meta.get("name"),
+            "changePct": board_meta.get("changePct"),
+            "upCount": board_meta.get("upCount"),
+            "downCount": board_meta.get("downCount"),
+            "leaderName": board_meta.get("leaderName"),
+            "leaderCode": board_meta.get("leaderCode"),
+            "maxInflowName": board_meta.get("maxInflowName"),
+            "maxInflowCode": board_meta.get("maxInflowCode"),
+        }
+
+    @staticmethod
+    def _shape_group(group, enriched_rows=None):
+        if not group:
+            return None
+        by_code = {r["code"]: r for r in (enriched_rows or []) if r.get("code")}
+        stocks = []
+        for stock in group.get("stocks") or []:
+            row = by_code.get(stock.get("code"), {})
+            stocks.append({
+                "code": stock.get("code"),
+                "name": stock.get("name"),
+                "role": stock.get("role"),
+                "label": stock.get("label"),
+                "changePct": row.get("changePct") if row.get("changePct") is not None else stock.get("changePct"),
+                "trend": row.get("trend") or stock.get("trend"),
+            })
+        return {
+            **{k: v for k, v in group.items() if k != "stocks"},
+            "stocks": stocks,
+        }
+
+    async def _resolve_missing_board_group(self, day, category, board_id, board_meta):
+        """Resolve a clicked board not present in the top-15 leaders snapshot.
+
+        Returns (group, source_label, as_of, is_final, unarchived_history).
+        """
+        dataset = f"board_group:{category}:{board_id}"
+        saved = await store.snapshot(day, dataset)
+        if saved and (saved.get("payload") or {}).get("stocks"):
+            grp = saved["payload"]
+            src = "概念领涨样本" if grp.get("coverage") == "concept_sample" else "按需成分补全"
+            return grp, src, saved.get("as_of"), bool(saved.get("is_final")), False
+
+        if category == "concept":
+            concept_group = await store.board_concept_group(day, board_id, board_meta)
+            if concept_group and concept_group.get("stocks"):
+                return concept_group, "概念领涨样本", None, day < market_now().date(), False
+
+        days = await self._days()
+        latest_day = days[0] if days else None
+        calendar = await self._calendar()
+        if calendar:
+            valid_days = [d for d in days if d in calendar]
+            latest_day = valid_days[0] if valid_days else latest_day
+        else:
+            valid_days = [d for d in days if d.weekday() < 5]
+            latest_day = valid_days[0] if valid_days else latest_day
+
+        if not latest_day or day < latest_day:
+            return None, "历史未归档", None, True, True
+
+        cooldown_key = (day, category, board_id)
+        if monotonic() < self._on_demand_cooldown.get(cooldown_key, 0.0):
+            return None, "按需补全暂不可用", None, False, False
+
+        if not board_meta or board_meta.get("changePct") is None:
+            return None, "按需补全暂不可用", None, False, False
+
+        async with self._on_demand_sem():
+            if monotonic() < self._on_demand_cooldown.get(cooldown_key, 0.0):
+                return None, "按需补全暂不可用", None, False, False
+            try:
+                async with httpx.AsyncClient(
+                    trust_env=False,
+                    timeout=httpx.Timeout(2.5),
+                    limits=httpx.Limits(max_connections=2),
+                    headers={"User-Agent": UA, "Referer": "https://data.eastmoney.com/"},
+                ) as client:
+                    members = await asyncio.wait_for(fetch_leader_board_members(client, board_id), timeout=4.5)
+            except (httpx.HTTPError, asyncio.TimeoutError, ValueError) as exc:
+                self._on_demand_cooldown[cooldown_key] = monotonic() + 60
+                logger.warning("按需拉取板块成分股失败 day=%s board=%s err=%s", day, board_id, exc)
+                return None, "按需补全暂不可用", None, False, False
+
+        items = [
+            row for row in (members or {}).get("items") or []
+            if str(row.get("code") or "").isdigit() and len(str(row["code"])) == 6
+            and row.get("price") and row["price"] > 0 and row.get("changePct") is not None
+        ]
+        if not items:
+            self._on_demand_cooldown[cooldown_key] = monotonic() + 60
+            return None, "按需补全暂不可用", None, False, False
+
+        # Verify Eastmoney member quotes genuinely match the requested trade_date via bounded Tencent check.
+        sample_codes = [row["code"] for row in sorted(items, key=lambda r: -(r.get("amount") or 0))[:5]]
+        tx = await tencent_quotes(sample_codes, day)
+        if not tx:
+            self._on_demand_cooldown[cooldown_key] = monotonic() + 60
+            logger.warning("按需板块成分行情交易日校验未通过 day=%s board=%s", day, board_id)
+            return None, "交易日校验未通过", None, False, False
+        items_by_code = {row["code"]: row for row in items}
+        price_matched = any(
+            abs((items_by_code[c].get("price") or 0) - q["price"]) <= 0.02
+            or abs((items_by_code[c].get("changePct") or 0) - (q.get("changePct") or 0)) <= 0.15
+            for c, q in tx.items()
+            if c in items_by_code
+        )
+        if not price_matched:
+            self._on_demand_cooldown[cooldown_key] = monotonic() + 60
+            logger.warning("按需板块成分行情价格校验未匹配 day=%s board=%s", day, board_id)
+            return None, "交易日校验未通过", None, False, False
+
+        from services.leader_analysis_jobs import build_group
+
+        limit_rows = await store.limit_up_pool(day)
+        limit_by_code = {row["code"]: row for row in limit_rows}
+        group = build_group(board_meta, category, members["items"], limit_by_code, [])
+        group["coverage"] = "on_demand"
+        now = market_now()
+        is_final = day < now.date() or now.time() >= time(15, 5)
+        as_of = now.replace(tzinfo=None)
+        if is_final and group.get("stocks"):
+            try:
+                await store.publish(day, dataset, as_of, True, group)
+            except Exception:
+                logger.warning("持久化按需板块梯队失败 day=%s board=%s", day, board_id, exc_info=True)
+        return group, "按需成分补全", as_of, is_final, False
+
     async def stocks(self, requested, category, board_id):
         day = await self._day(requested)
 
@@ -279,12 +438,40 @@ class LeaderAnalysisService:
             snapshot = await store.snapshot(day, "leaders")
             groups = snapshot["payload"]["groups"] if snapshot else await store.legacy_leaders(day)
             role_priority = {"龙头": 0, "先锋": 1, "中军": 2, "跟风": 3}
+            matched_groups = [
+                group for group in groups
+                if group["category"] == category
+                and (not board_id or group["boardId"] == board_id)
+                and (board_id or not (category == "concept" and is_generic_concept(group.get("name"))))
+            ]
+            source_label = "已发布梯队" if snapshot else "历史领涨样本"
+            as_of = snapshot["as_of"] if snapshot and matched_groups else None
+            final = bool(snapshot and snapshot["is_final"])
+            selected_group = matched_groups[0] if board_id and matched_groups else None
+            board_hint = None
+
+            if board_id and not matched_groups:
+                board_meta = await self._board_meta(day, category, board_id)
+                board_hint = self._build_board_hint(board_meta)
+                fallback_group, fb_source, fb_as_of, fb_final, unarchived = await self._resolve_missing_board_group(
+                    day, category, board_id, board_meta
+                )
+                source_label = fb_source
+                as_of = fb_as_of
+                final = fb_final
+                if fallback_group:
+                    matched_groups = [fallback_group]
+                    selected_group = fallback_group
+                elif unarchived:
+                    return {
+                        **_metadata(day, None, None, source_label, True),
+                        "rows": [],
+                        "group": None,
+                        "boardHint": board_hint,
+                    }
+
             dedup = {}
-            for group in groups:
-                if group["category"] != category or (board_id and group["boardId"] != board_id):
-                    continue
-                if category == "concept" and is_generic_concept(group.get("name")):
-                    continue
+            for group in matched_groups:
                 for stock in group["stocks"]:
                     code = stock["code"]
                     existing = dedup.get(code)
@@ -315,7 +502,6 @@ class LeaderAnalysisService:
             dates = sorted((value for value in sessions if value <= day), reverse=True)[:11]
             daily_map = await store.stock_closes(sorted({row["code"] for row in rows}),
                                                   dates[-1] if dates else day, day)
-            final = bool(snapshot and snapshot["is_final"])
             is_today = day == market_now().date()
             missing_tail_codes = [
                 row["code"] for row in rows
@@ -350,9 +536,14 @@ class LeaderAnalysisService:
                         average10 = (price + sum(recent)) / 10
                         row["trend"] = ("5 日均线在 10 日均线上方" if price >= average5 >= average10 else
                                         "5 日均线在 10 日均线下方" if price <= average5 <= average10 else "均线交错")
-            return {**_metadata(day, day if rows else None, snapshot["as_of"] if snapshot and rows else None,
-                                 "已发布梯队" if snapshot else "历史领涨样本", final),
-                    "rows": rows}
+            res = {
+                **_metadata(day, day if rows else None, as_of if rows else None, source_label, final),
+                "rows": rows,
+            }
+            if board_id:
+                res["group"] = self._shape_group(selected_group, rows) if selected_group else None
+                res["boardHint"] = board_hint
+            return res
 
         return await self.cached(f"stocks:{day}:{category}:{board_id or 'all'}", load)
 

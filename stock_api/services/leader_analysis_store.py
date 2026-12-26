@@ -245,6 +245,109 @@ class LeaderAnalysisStore:
                 code_map[d] = {"close": float(row["close_price"]), "turnover": turnover, "changePct": pct}
         return grouped
 
+    async def board_concept_group(self, day, board_id, board_meta=None):
+        """Build a single concept board group from local board_leader_stocks + limit_up_stocks."""
+        if not board_id:
+            return None
+        leader_rows = await self.query("""
+            SELECT stock_code AS code, stock_name AS stockName, change_pct AS changePct, sort_order
+            FROM board_leader_stocks
+            WHERE trade_date=%s AND board_code=%s AND stock_type='leader'
+            ORDER BY sort_order, stock_code
+            LIMIT 8
+        """, (day, board_id))
+        if not leader_rows:
+            return None
+        limit_rows = await self.limit_up_pool(day)
+        limit_by_code = {row["code"]: row for row in limit_rows}
+        board_name = (board_meta or {}).get("name") or board_id
+        if board_meta is None:
+            meta_rows = await self.query("""
+                SELECT c.sector_name AS name, c.change_pct AS changePct,
+                       c.up_count AS upCount, c.down_count AS downCount,
+                       s.limit_up_count AS limitUpCount
+                FROM concept_board_daily c
+                LEFT JOIN sector_limit_up_analysis s
+                  ON s.trade_date=c.trade_date AND s.sector_code=c.sector_code
+                WHERE c.trade_date=%s AND c.sector_code=%s
+                LIMIT 1
+            """, (day, board_id))
+            if meta_rows:
+                board_meta = meta_rows[0]
+                board_name = board_meta.get("name") or board_id
+        else:
+            cnt_rows = await self.query("""
+                SELECT limit_up_count AS limitUpCount
+                FROM sector_limit_up_analysis
+                WHERE trade_date=%s AND sector_code=%s
+                LIMIT 1
+            """, (day, board_id))
+            if cnt_rows and cnt_rows[0].get("limitUpCount") is not None:
+                board_meta = {**board_meta, "limitUpCount": cnt_rows[0]["limitUpCount"]}
+
+        enriched = [(item, limit_by_code.get(item["code"])) for item in leader_rows[:6]]
+        enriched.sort(
+            key=lambda pair: (
+                -(pair[1]["board_count"] or 0) if pair[1] else 0,
+                pair[1]["first_limit_time"] if pair[1] and pair[1]["first_limit_time"] else "999999",
+                -(float(pair[0]["changePct"] or 0)),
+                pair[0]["code"],
+            )
+        )
+        stocks = []
+        assigned_roles = set()
+        for idx, (item, lim) in enumerate(enriched):
+            if lim:
+                if "龙头" not in assigned_roles:
+                    role = "龙头"
+                elif "先锋" not in assigned_roles and lim.get("first_limit_time"):
+                    role = "先锋"
+                else:
+                    role = "跟风"
+            else:
+                role = "中军" if idx == 0 and "中军" not in assigned_roles else "跟风"
+            assigned_roles.add(role)
+            stocks.append({
+                "code": item["code"],
+                "name": item["stockName"],
+                "role": role,
+                "label": _format_seal_label(lim.get("limit_stat"), lim.get("board_count")) if lim else None,
+                "changePct": float(lim["change_pct"]) if lim and lim.get("change_pct") is not None else (
+                    float(item["changePct"]) if item.get("changePct") is not None else None
+                ),
+                "turnoverRate": float(lim["turnover_rate"]) if lim and lim.get("turnover_rate") is not None else None,
+                "price": float(lim["price"]) if lim and lim.get("price") is not None else None,
+                "boardCount": lim.get("board_count") if lim else None,
+                "firstSealTime": lim.get("first_limit_time") if lim else None,
+                "topic": board_name,
+                "reason": lim.get("reason") if lim else None,
+            })
+        if not stocks:
+            return None
+        meta = board_meta or {}
+        up = meta.get("upCount")
+        down = meta.get("downCount")
+        chg = float(meta["changePct"]) if meta.get("changePct") is not None else None
+        rising_share = up / (up + down) if up is not None and down is not None and (up + down) > 0 else None
+        strength = None
+        if rising_share is not None and chg is not None:
+            strength = "强势" if chg >= 2 and rising_share >= 0.65 else ("回落" if chg < 0 and rising_share < 0.5 else "轮动")
+        limit_cnt = meta.get("limitUpCount")
+        if limit_cnt is None:
+            limit_cnt = sum(1 for _, lim in enriched if lim) or None
+        return {
+            "boardId": board_id,
+            "name": board_name,
+            "category": "concept",
+            "coverage": "concept_sample",
+            "strength": strength,
+            "limitUpCount": int(limit_cnt) if limit_cnt is not None else None,
+            "upCount": up,
+            "downCount": down,
+            "changePct": chg,
+            "stocks": stocks,
+        }
+
     async def legacy_leaders(self, day):
         """Build historical concept & industry echelon groups from local verified tables."""
         limit_rows = await self.limit_up_pool(day)

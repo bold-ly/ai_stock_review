@@ -3,17 +3,26 @@
     class="limit-up-card" 
     :class="[`status-${status}`]"
     @click="$emit('click', stock)"
+    @dblclick="$emit('open-detail', stock)"
   >
     <div class="card-header">
       <div class="title-left">
         <span class="rank-circle">{{ stock.rank }}</span>
-        <span class="stock-name">{{ stock.name }}</span>
+        <span
+          class="stock-name stock-detail-trigger"
+          title="点击查看个股详情"
+          @click.stop="$emit('open-detail', stock)"
+        >{{ stock.name }}</span>
       </div>
       <div class="board-tag">{{ stock.tag }}</div>
     </div>
     
     <div class="card-row text-muted">
-      <span class="stock-code">{{ stock.code }}</span>
+      <span
+        class="stock-code stock-detail-trigger"
+        title="点击查看个股详情"
+        @click.stop="$emit('open-detail', stock)"
+      >{{ stock.code }}</span>
       <span class="limit-time">{{ stock.limitTime }}</span>
     </div>
     
@@ -53,7 +62,7 @@ defineProps({
   }
 })
 
-defineEmits(['click'])
+defineEmits(['click', 'open-detail'])
 </script>
 
 <style scoped>
@@ -114,6 +123,15 @@ defineEmits(['click'])
   font-size: calc(var(--dash-content) + 3px);
   font-weight: 700;
   color: #b87333;
+}
+
+.stock-detail-trigger {
+  cursor: pointer;
+}
+
+.stock-detail-trigger:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .board-tag {

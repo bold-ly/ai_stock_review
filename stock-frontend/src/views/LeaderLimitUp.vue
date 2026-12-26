@@ -6,7 +6,7 @@
         <el-icon class="panel-icon"><Medal /></el-icon>
         <h2 class="panel-title">涨停龙头</h2>
         <span v-if="isPreview" class="preview-badge">示例 5 日复盘预览</span>
-        <span class="panel-subtitle">显示从选择日期开始的5个交易日涨停龙头数据，点击股票卡片可跳转K线</span>
+        <span class="panel-subtitle">显示从选择日期开始的5个交易日涨停龙头数据，单击股票卡片查看个股详情；勾选“单击高亮同板块”后单击高亮，可点击名称/代码或双击查看详情</span>
       </div>
 
       <div v-if="!isPreview" class="panel-toolbar">
@@ -70,7 +70,8 @@
                 :key="stock.code + index" 
                 :stock="stock" 
                 :status="getCardStatus(stock)"
-                @click="handleCardClick"
+                @click="(s) => handleCardClick(s, col.stocks)"
+                @open-detail="(s) => openStockDetail(s, col.stocks)"
               />
             </div>
           </div>
@@ -81,8 +82,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, onMounted, onBeforeUnmount } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { normalizeStockCode } from '@/utils/stockUtils'
 
 const props = defineProps({
   isPreview: {
@@ -110,6 +112,9 @@ let refreshTimer = null
 useAutoRefresh('LeaderLimitUp', async (silent = true) => {
   await fetchData(silent)
 })
+
+// 全局个股详情抽屉
+const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 // 高亮交互状态
 const selectedStockCode = ref('')
@@ -139,7 +144,26 @@ const fetchData = async (silent = false) => {
   }
 }
 
-const handleCardClick = (stock) => {
+const openStockDetail = (stock, colStocks = []) => {
+  if (props.isPreview) return
+  const code = normalizeStockCode(stock?.code)
+  if (!code || typeof openStockDiagnosis !== 'function') return
+  const contextList = Array.isArray(colStocks)
+    ? colStocks
+      .map((item) => ({
+        code: normalizeStockCode(item?.code),
+        name: item?.name || '',
+      }))
+      .filter((item) => item.code)
+    : []
+  openStockDiagnosis(code, stock?.name || '', contextList)
+}
+
+const handleCardClick = (stock, colStocks = []) => {
+  if (!props.isPreview && !highlightSameSector.value) {
+    openStockDetail(stock, colStocks)
+    return
+  }
   if (selectedStockCode.value === stock.code) {
     selectedStockCode.value = ''
     selectedSectors.value = []
@@ -169,8 +193,11 @@ const sortedTableData = computed(() => {
   })
 })
 
-const handleHighlightModeChange = () => {
-  // 切换模式时可以清空选中状态，或者保留当前状态重新计算高亮
+const handleHighlightModeChange = (val) => {
+  if (!val) {
+    selectedStockCode.value = ''
+    selectedSectors.value = []
+  }
 }
 
 const getCardStatus = (stock) => {
@@ -367,9 +394,8 @@ onBeforeUnmount(() => {
 
 .highlight-checkbox :deep(.el-checkbox__inner::after) {
   height: 9px;
-  left: 6px;
-  top: 2px;
   width: 4px;
+  border-width: 1.5px;
 }
 
 .scroll-container {

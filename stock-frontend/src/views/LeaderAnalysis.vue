@@ -188,9 +188,18 @@
           @sort-change="sortBoards"
         >
           <el-table-column type="index" :index="rowIndex" label="序号" width="56" align="center" fixed />
-          <el-table-column prop="name" label="板块名称" min-width="136" fixed show-overflow-tooltip>
+          <el-table-column prop="name" label="板块名称" min-width="156" fixed show-overflow-tooltip>
             <template #default="{ row }">
-              <strong>{{ row.name }}</strong>
+              <span class="la-board-name-cell">
+                <strong>{{ row.name }}</strong>
+                <span
+                  v-if="prebuiltBoardIds.has(row.boardId)"
+                  class="la-prebuilt-tag"
+                  title="已预发布涨停梯队快照"
+                >
+                  梯队
+                </span>
+              </span>
             </template>
           </el-table-column>
           <el-table-column prop="changePct" label="涨跌幅(%)" min-width="96" align="right" sortable="custom">
@@ -229,12 +238,28 @@
           </el-table-column>
           <el-table-column prop="leaderName" label="领涨股票" min-width="106" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="la-stock-text">{{ row.leaderName || '—' }}</span>
+              <button
+                v-if="row.leaderCode && row.leaderName"
+                type="button"
+                class="la-link la-stock-link"
+                @click.stop="openBoardTableStock(row.leaderCode, row.leaderName, 'leader')"
+              >
+                {{ row.leaderName }}
+              </button>
+              <span v-else class="la-stock-text">{{ row.leaderName || '—' }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="maxInflowName" label="主力净流入最大股" min-width="136" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="la-stock-text">{{ row.maxInflowName || '—' }}</span>
+              <button
+                v-if="row.maxInflowCode && row.maxInflowName"
+                type="button"
+                class="la-link la-stock-link"
+                @click.stop="openBoardTableStock(row.maxInflowCode, row.maxInflowName, 'inflow')"
+              >
+                {{ row.maxInflowName }}
+              </button>
+              <span v-else class="la-stock-text">{{ row.maxInflowName || '—' }}</span>
             </template>
           </el-table-column>
         </el-table>
@@ -283,6 +308,59 @@
           </div>
 
           <div class="la-echelon-list">
+            <div v-if="boardId && !visibleGroups.length" class="la-echelon-fallback">
+              <template v-if="stockLoading">
+                <p class="la-muted">正在按需补全「{{ activeBoardName }}」梯队与个股样本...</p>
+              </template>
+              <template v-else>
+                <div class="la-fallback-head">
+                  <strong>{{ activeBoardHint?.name || activeBoardName }}</strong>
+                  <span v-if="activeBoardHint?.changePct != null" :class="['la-mono', tone(activeBoardHint.changePct)]">
+                    {{ signedPct(activeBoardHint.changePct) }}
+                  </span>
+                  <span class="la-badge badge-warn">{{ stockData?.source || '暂无梯队' }}</span>
+                </div>
+                <p class="la-muted">
+                  {{ fallbackReasonText }}
+                </p>
+                <div v-if="activeBoardHint" class="la-fallback-meta">
+                  <span v-if="activeBoardHint.upCount != null && activeBoardHint.downCount != null" class="la-mono">
+                    <span class="rise">涨 {{ activeBoardHint.upCount }}</span>
+                    <span class="la-muted"> / </span>
+                    <span class="fall">跌 {{ activeBoardHint.downCount }}</span>
+                  </span>
+                  <span v-if="activeBoardHint.leaderName">
+                    领涨股：
+                    <button
+                      v-if="activeBoardHint.leaderCode"
+                      type="button"
+                      class="la-link"
+                      @click.stop="openBoardHintStock(activeBoardHint.leaderCode, activeBoardHint.leaderName)"
+                    >
+                      {{ activeBoardHint.leaderName }}
+                    </button>
+                    <strong v-else>{{ activeBoardHint.leaderName }}</strong>
+                  </span>
+                  <span v-if="activeBoardHint.maxInflowName">
+                    主力净流入最大：
+                    <button
+                      v-if="activeBoardHint.maxInflowCode"
+                      type="button"
+                      class="la-link"
+                      @click.stop="openBoardHintStock(activeBoardHint.maxInflowCode, activeBoardHint.maxInflowName)"
+                    >
+                      {{ activeBoardHint.maxInflowName }}
+                    </button>
+                    <strong v-else>{{ activeBoardHint.maxInflowName }}</strong>
+                  </span>
+                </div>
+                <div>
+                  <button type="button" class="la-reset-btn" @click="boardId = ''">
+                    显示全部梯队
+                  </button>
+                </div>
+              </template>
+            </div>
             <article
               v-for="group in visibleGroups"
               :key="group.boardId"
@@ -297,6 +375,12 @@
                   </span>
                 </div>
                 <div class="la-echelon-badges">
+                  <span v-if="group.coverage === 'on_demand'" class="la-badge badge-accent">
+                    按需补全
+                  </span>
+                  <span v-else-if="group.coverage === 'concept_sample'" class="la-badge badge-purple">
+                    概念样本
+                  </span>
                   <span v-if="group.limitUpCount != null" class="la-badge badge-rise">
                     涨停 {{ group.limitUpCount }} 家
                   </span>
@@ -390,7 +474,9 @@
         <div class="la-section-header la-compact-header">
           <div class="la-controls-row">
             <strong class="la-section-title">⚡ 核心个股多维数据表</strong>
+            <span v-if="stockLoading" class="la-badge badge-accent">加载中...</span>
             <span v-if="stockData?.dataTradeDate" class="la-badge badge-accent">{{ stockData.dataTradeDate }}</span>
+            <span v-if="stockSourceBadge" :class="['la-badge', stockSourceBadge.cls]">{{ stockSourceBadge.text }}</span>
           </div>
           <div class="la-controls-row">
             <div class="la-tab-group" role="tablist" aria-label="筛选个股地位">
@@ -425,7 +511,7 @@
         <div class="la-table-wrap">
           <el-table
             :data="visibleStocks"
-            :empty-text="stockError || (boardId ? '该板块暂无已发布个股样本' : '暂无已发布个股样本')"
+            :empty-text="stockEmptyText"
             max-height="540"
             stripe
             size="small"
@@ -526,6 +612,7 @@ const stockData = ref(null)
 const boardError = ref('')
 const overviewError = ref('')
 const stockError = ref('')
+const stockLoading = ref(false)
 const busy = ref(false)
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 const watchlistStore = useWatchlistStore()
@@ -673,12 +760,65 @@ const filteredBoards = computed(() => {
 const visibleBoards = computed(() => filteredBoards.value.slice((boardPage.value - 1) * pageSize, boardPage.value * pageSize))
 const chartBars = computed(() => filteredBoards.value.filter(row => row.mainNet != null).slice(0, 12))
 const groups = computed(() => (overview.value?.groups || []).filter(group => group.category === category.value))
-const visibleGroups = computed(() => (boardId.value ? groups.value.filter(group => group.boardId === boardId.value) : groups.value))
+const prebuiltBoardIds = computed(() => new Set(groups.value.map(group => group.boardId)))
+const activeOnDemandGroup = computed(() => {
+  if (!boardId.value) return null
+  const g = stockData.value?.group
+  return g && g.boardId === boardId.value ? g : null
+})
+const visibleGroups = computed(() => {
+  if (!boardId.value) return groups.value
+  const matched = groups.value.filter(group => group.boardId === boardId.value)
+  if (matched.length) return matched
+  return activeOnDemandGroup.value ? [activeOnDemandGroup.value] : []
+})
+const activeBoardHint = computed(() => {
+  if (!boardId.value) return null
+  if (stockData.value?.boardHint?.boardId === boardId.value) return stockData.value.boardHint
+  const row = (sectors.value?.rows || []).find(r => r.boardId === boardId.value)
+  if (!row) return null
+  return {
+    boardId: row.boardId,
+    name: row.name,
+    changePct: row.changePct,
+    upCount: row.upCount,
+    downCount: row.downCount,
+    leaderName: row.leaderName,
+    leaderCode: row.leaderCode,
+    maxInflowName: row.maxInflowName,
+    maxInflowCode: row.maxInflowCode
+  }
+})
 const activeBoardName = computed(() => {
   if (!boardId.value) return ''
   const hit = (sectors.value?.rows || []).find(r => r.boardId === boardId.value)
     || groups.value.find(g => g.boardId === boardId.value)
+    || activeOnDemandGroup.value
   return hit?.name || boardId.value
+})
+const stockSourceBadge = computed(() => {
+  const src = stockData.value?.source
+  if (!src || src === '已发布梯队' || src === '历史领涨样本') return null
+  if (src === '概念领涨样本') return { text: src, cls: 'badge-purple' }
+  if (src === '按需成分补全') return { text: src, cls: 'badge-accent' }
+  return { text: src, cls: 'badge-warn' }
+})
+const fallbackReasonText = computed(() => {
+  const src = stockData.value?.source
+  if (src === '历史未归档') {
+    return '该历史交易日未归档此板块梯队快照（不混用非当日实时行情），可参考下方板块领涨与资金流引用。'
+  }
+  if (src === '交易日校验未通过') {
+    return '实时成分股行情与当前交易日未通过一致性校验，暂未展示以避免跨日混用。'
+  }
+  return '该板块不在预发布 Top15 梯队快照中，且当前暂无可用成分样本。'
+})
+const stockEmptyText = computed(() => {
+  if (stockLoading.value) return '正在按需加载个股样本...'
+  if (stockError.value) return stockError.value
+  if (!boardId.value) return '暂无已发布个股样本'
+  if (stockData.value?.source === '历史未归档') return '历史日期未归档该板块梯队，可参考左侧领涨股'
+  return '该板块暂无已发布个股样本'
 })
 const visibleStocks = computed(() => {
   const query = stockSearch.value.trim().toLowerCase()
@@ -710,6 +850,26 @@ function openStock(stock, contextList = visibleStocks.value) {
   openStockDiagnosis?.(stock.code, stock.name || '', contextList)
 }
 
+function openBoardHintStock(code, name) {
+  if (!code) return
+  openStockDiagnosis?.(code, name || '', [{ code, name: name || code }])
+}
+
+function openBoardTableStock(code, name, kind) {
+  if (!code) return
+  const codeKey = kind === 'inflow' ? 'maxInflowCode' : 'leaderCode'
+  const nameKey = kind === 'inflow' ? 'maxInflowName' : 'leaderName'
+  const seen = new Set()
+  const contextList = []
+  for (const row of visibleBoards.value) {
+    const c = row[codeKey]
+    if (!c || seen.has(c)) continue
+    seen.add(c)
+    contextList.push({ code: c, name: row[nameKey] || c })
+  }
+  openStockDiagnosis?.(code, name || '', contextList.length ? contextList : [{ code, name: name || code }])
+}
+
 async function toggleStockWatchlist(stock) {
   if (!stock?.code) return
   const res = await watchlistStore.toggle(stock.code, stock.name || '')
@@ -719,6 +879,7 @@ async function toggleStockWatchlist(stock) {
 }
 
 let controller
+let stockController
 let timer
 let chart
 let resizeObserver
@@ -734,12 +895,20 @@ function canPoll() {
   return !disposed && !isInactive && !document.hidden && !windowBlurred && !pageHidden
 }
 
+function cancelStockLoad() {
+  const pending = stockController
+  stockController = undefined
+  pending?.abort()
+  stockLoading.value = false
+}
+
 function cancelLoad() {
   clearTimeout(timer)
   timer = undefined
   const pending = controller
   controller = undefined
   pending?.abort()
+  cancelStockLoad()
 }
 
 function syncPolling() {
@@ -754,20 +923,56 @@ function syncPolling() {
   busy.value = false
 }
 
+async function loadStocksOnly() {
+  if (!pollingActive || !canPoll()) return
+  cancelStockLoad()
+  const call = new AbortController()
+  stockController = call
+  stockLoading.value = true
+  stockError.value = ''
+  try {
+    const data = await readLeaderAnalysis(
+      'stocks',
+      { trade_date: selectedDate.value || undefined, category: category.value, board_id: boardId.value || undefined },
+      call.signal
+    )
+    if (stockController === call && canPoll()) {
+      stockData.value = data
+      stockError.value = ''
+    }
+  } catch (error) {
+    if (stockController === call && canPoll()) {
+      stockError.value = error.message
+    }
+  } finally {
+    if (stockController === call) {
+      stockController = undefined
+      stockLoading.value = false
+    }
+  }
+}
+
 async function load() {
   if (!pollingActive || !canPoll()) return
   cancelLoad()
   const call = new AbortController()
   controller = call
   busy.value = true
+  stockLoading.value = true
   const common = { trade_date: selectedDate.value || undefined }
+  const reqBoardId = boardId.value
   const requests = [
     ['dates', {}, data => { dates.value = data.dates }],
     ['overview', common, data => { overview.value = data; overviewError.value = '' }, overviewError],
     ['sectors', { ...common, category: category.value, period: period.value },
       data => { sectors.value = data; boardError.value = '' }, boardError],
-    ['stocks', { ...common, category: category.value, board_id: boardId.value || undefined },
-      data => { stockData.value = data; stockError.value = '' }, stockError]
+    ['stocks', { ...common, category: category.value, board_id: reqBoardId || undefined },
+      data => {
+        if (!stockController && boardId.value === reqBoardId) {
+          stockData.value = data
+          stockError.value = ''
+        }
+      }, stockError]
   ]
   if (chartMode.value === 'breadth') {
     requests.push(['breadth', { ...common, category: category.value, window: windowSize.value },
@@ -785,6 +990,7 @@ async function load() {
   if (controller !== call) return
   controller = undefined
   busy.value = false
+  if (!stockController) stockLoading.value = false
   if (!canPoll()) return
   failures = results.some(result => result.status === 'rejected') ? failures + 1 : 0
   if (!selectedDate.value) {
@@ -825,7 +1031,7 @@ function renderChart() {
       xAxis: {
         type: 'category',
         data: chartBars.value.map(row => row.name),
-        axisLabel: { rotate: 20, color: text, fontSize: 11 }
+        axisLabel: { rotate: 20, color: text, fontSize: 12 }
       },
       yAxis: {
         type: 'value',
@@ -840,7 +1046,7 @@ function renderChart() {
         label: {
           show: true,
           position: 'top',
-          fontSize: 11,
+          fontSize: 12,
           color: text,
           formatter: p => Number(p.value).toFixed(2)
         },
@@ -863,7 +1069,7 @@ function renderChart() {
     data: days.map(item => ({ value: item.leaders[index]?.[field] ?? null, board: item.leaders[index]?.name })),
     showSymbol: true,
     symbolSize: 6,
-    label: { show: showLabels.value, fontSize: 10 },
+    label: { show: showLabels.value, fontSize: 12 },
     connectNulls: false,
     lineStyle: { width: field === 'upCount' ? 2.5 : 1.6, type: field === 'upCount' ? 'solid' : 'dashed' }
   })))
@@ -885,7 +1091,7 @@ function renderChart() {
         )
       ].join('\n')
     },
-    xAxis: { type: 'category', data: days.map(item => item.tradeDate), axisLabel: { color: text, fontSize: 11 } },
+    xAxis: { type: 'category', data: days.map(item => item.tradeDate), axisLabel: { color: text, fontSize: 12 } },
     yAxis: {
       type: 'value',
       name: '家',
@@ -910,16 +1116,21 @@ function handlePageTransition(event) {
 }
 
 watch([selectedDate, category], () => {
-  boardId.value = ''
   overview.value = null
   sectors.value = null
   breadth.value = null
   stockData.value = null
+  boardId.value = ''
 }, { flush: 'sync' })
 watch(period, () => { sectors.value = null })
-watch(boardId, () => { stockData.value = null })
+watch(boardId, () => {
+  if (!overview.value) return
+  stockData.value = null
+  stockError.value = ''
+  loadStocksOnly()
+})
 watch([category, period, boardSearch, sort], () => { boardPage.value = 1 })
-watch([selectedDate, category, period, windowSize, boardId, chartMode], () => load())
+watch([selectedDate, category, period, windowSize, chartMode], () => load())
 watch([chartBars, chartMode, breadth, showLabels], renderChart, { flush: 'post' })
 
 onMounted(() => {
@@ -970,6 +1181,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding: 0 24px;
+  box-sizing: border-box;
   color: var(--dash-text-label, var(--el-text-color-primary));
 }
 
@@ -1443,6 +1656,15 @@ onBeforeUnmount(() => {
   text-decoration: underline;
 }
 
+.la-stock-link {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  text-align: left;
+}
+
 .la-leader-link {
   color: var(--el-color-danger, #f43f5e);
   font-weight: 700;
@@ -1472,5 +1694,51 @@ onBeforeUnmount(() => {
 
 :deep(.el-table__body tr) {
   cursor: pointer;
+}
+
+.la-board-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.la-prebuilt-tag {
+  flex-shrink: 0;
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--el-color-primary, #38bdf8);
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 4px;
+}
+
+.la-echelon-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--dash-metric-bg, var(--el-fill-color-light));
+  border: 1px dashed var(--dash-grid-border-accent, var(--el-border-color));
+  border-radius: 10px;
+}
+
+.la-fallback-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.la-fallback-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--dash-text-sub, var(--el-text-color-secondary));
 }
 </style>
