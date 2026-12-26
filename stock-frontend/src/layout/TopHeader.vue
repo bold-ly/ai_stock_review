@@ -262,7 +262,7 @@ const fetchIndices = async () => {
       indicesData.value = res.data.filter(item => item && item.name !== '微盘股')
     }
   } catch (error) {
-    if (call.signal.aborted) return
+    if (call.signal.aborted || error?.response?.status === 401) return
     console.error('获取顶部导航指数失败:', error)
   } finally {
     if (indicesController === call) {
@@ -427,7 +427,7 @@ const handleCommand = async (command) => {
   border-radius: 999px;
   color: #ffffff;
   background: var(--el-color-primary);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.2;
   font-weight: 600;
 }
@@ -438,7 +438,7 @@ const handleCommand = async (command) => {
 
 .index-name {
   color: var(--text-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.15;
   font-weight: 500;
 }
@@ -451,7 +451,7 @@ const handleCommand = async (command) => {
 }
 
 .index-change {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.15;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -508,7 +508,7 @@ const handleCommand = async (command) => {
 .search-trigger-kbd {
   padding: 1px 5px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 12px;
   font-family: var(--font-family-sans);
   background: var(--surface-bg-color);
   border: 1px solid var(--border-color-base);
@@ -554,7 +554,7 @@ const handleCommand = async (command) => {
   gap: 2px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   margin-left: 6px;
   background: linear-gradient(135deg, #e6d3a8, #d4b572);

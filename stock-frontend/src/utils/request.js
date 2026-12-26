@@ -132,7 +132,9 @@ service.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    console.error('Response error:', { code: error.code, status: error.response?.status })
+    if (!(error.config?._silent === true && error.response?.status === 401)) {
+      console.error('Response error:', { code: error.code, status: error.response?.status })
+    }
 
     const silent = error.config?._silent === true
     let message = '请求失败'

@@ -47,12 +47,13 @@ def _is_valid_pool_date(date_str: str) -> bool:
     return is_trading_day(d)
 
 
-def get_ztgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
+def get_ztgc_today(date: str = None, *, raise_on_error: bool = False) -> List[Dict[str, Any]]:
     """
     获取涨停股池数据
 
     参数:
         date: 交易日期，格式 YYYYMMDD，默认今日
+        raise_on_error: 当 SDK 无法解析响应或未返回数据对象时抛出异常
     返回:
         涨停股票列表，每项为 dict
     """
@@ -64,8 +65,12 @@ def get_ztgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
     try:
         df = ak.stock_zt_pool_em(date=date)
     except TypeError:
+        if raise_on_error:
+            raise
         return []
 
+    if df is None and raise_on_error:
+        raise ValueError("东财涨停池未返回数据对象")
     if df is None or df.empty:
         logger.info(f"涨停股池为空: {date}")
         return []
@@ -75,12 +80,13 @@ def get_ztgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
     return record
 
 
-def get_dtgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
+def get_dtgc_today(date: str = None, *, raise_on_error: bool = False) -> List[Dict[str, Any]]:
     """
     获取跌停股池数据
 
     参数:
         date: 交易日期，格式 YYYYMMDD，默认今日
+        raise_on_error: 当 SDK 无法解析响应或未返回数据对象时抛出异常
     """
     if date is None:
         date = shanghai_now().strftime('%Y%m%d')
@@ -90,8 +96,12 @@ def get_dtgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
     try:
         df = ak.stock_zt_pool_dtgc_em(date=date)
     except TypeError:
+        if raise_on_error:
+            raise
         return []
 
+    if df is None and raise_on_error:
+        raise ValueError("东财跌停池未返回数据对象")
     if df is None or df.empty:
         return []
 
@@ -100,12 +110,13 @@ def get_dtgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
     return record
 
 
-def get_zbgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
+def get_zbgc_today(date: str = None, *, raise_on_error: bool = False) -> List[Dict[str, Any]]:
     """
     获取炸板股池数据
 
     参数:
         date: 交易日期，格式 YYYYMMDD，默认今日
+        raise_on_error: 当 SDK 无法解析响应或未返回数据对象时抛出异常
     """
     if date is None:
         date = shanghai_now().strftime('%Y%m%d')
@@ -115,8 +126,12 @@ def get_zbgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
     try:
         df = ak.stock_zt_pool_zbgc_em(date=date)
     except TypeError:
+        if raise_on_error:
+            raise
         return []
 
+    if df is None and raise_on_error:
+        raise ValueError("东财炸板池未返回数据对象")
     if df is None or df.empty:
         return []
 
