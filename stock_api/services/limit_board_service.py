@@ -46,11 +46,27 @@ class LimitBoardService:
         import logging
         logger = logging.getLogger(__name__)
         
+        from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+        now_sh = shanghai_now()
+        today_sh = now_sh.date()
+
         # 如果指定了日期
         if trade_date:
             try:
                 date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
-                if date_obj == datetime.now().date():
+                if not is_trading_day(date_obj):
+                    ref_dt = datetime.combine(date_obj, datetime.min.time()).replace(hour=15)
+                    fallback_date = get_latest_closed_trading_day(ref_dt, cutoff_hour=9, cutoff_minute=25)
+                    historical_data = await self.db_manager.get_limit_board_statistics(trade_date=fallback_date)
+                    if historical_data:
+                        historical_data['from_database'] = True
+                        historical_data['is_historical'] = True
+                        historical_data['historical_date'] = fallback_date.strftime('%Y-%m-%d')
+                        historical_data['trade_date'] = fallback_date.strftime('%Y-%m-%d')
+                        logger.info(f"请求日期 {trade_date} 非交易日，回落返回最近交易日 {fallback_date} 涨停板统计")
+                        return historical_data
+                    return await self._get_latest_limit_board_data(days_back=14)
+                if date_obj == today_sh:
                     trade_date = None  # 视同未指定日期，走下方带缓存的实时拉取逻辑
                 else:
                     historical_data = await self.db_manager.get_limit_board_statistics(trade_date=date_obj)
@@ -63,6 +79,11 @@ class LimitBoardService:
             except Exception as e:
                 logger.error(f"获取指定日期涨停板数据失败: {e}")
                 return None
+
+        # 非交易日（周末/法定节假日）严禁穿透拉取东财或按今日日期入库，直接回退最近交易日
+        if not is_trading_day(today_sh):
+            logger.info(f"当前 {today_sh} 非交易日，跳过实时拉取，回退最近交易日涨停板统计")
+            return await self._get_latest_limit_board_data(days_back=14)
         
         cache_key = "limit_board_stats_realtime"
         
@@ -107,12 +128,13 @@ class LimitBoardService:
                 if not trade_date:
                     dashboard_cache.set(cache_key, result, ttl_seconds=20)
                 
-                # 保存到数据库
-                try:
-                    await self.db_manager.save_limit_board_statistics(result)
-                    logger.info("实时涨停板数据已保存到数据库")
-                except Exception as e:
-                    logger.warning(f"保存涨停板数据到数据库失败: {e}")
+                # 仅在真实交易日且非历史回退快照时写库，防止非交易日脏数据覆盖
+                if is_trading_day(today_sh) and not result.get('is_historical') and result.get('data_source') != '数据库':
+                    try:
+                        await self.db_manager.save_limit_board_statistics(result)
+                        logger.info("实时涨停板数据已保存到数据库")
+                    except Exception as e:
+                        logger.warning(f"保存涨停板数据到数据库失败: {e}")
                 return result
         except Exception as e:
             logger.error(f"获取实时涨停板数据失败: {e}")

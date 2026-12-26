@@ -8,6 +8,12 @@ import time
 import random
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
+try:
+    from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+    from stock_ai_system.get_zt_data import fetch_em_zt_pool_qdate
+except ImportError:
+    from trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+    from get_zt_data import fetch_em_zt_pool_qdate
 
 
 def add_anti_crawler_delay():
@@ -29,7 +35,33 @@ def get_limit_board_statistics(retry_count: int = 3):
     print("=" * 60)
     print()
     
-    today = datetime.now().strftime("%Y%m%d")
+    now = shanghai_now()
+    today = now.strftime("%Y%m%d")
+
+    # 非交易日禁止拉取东财（东财会静默回退上一交易日数据并带 qdate=昨收日）
+    if not is_trading_day(now.date()):
+        print(f"  [SKIP] 当前 {today} 非交易日，回退数据库最近交易日记录...")
+        db_manager = DatabaseManager()
+        hist = db_manager.get_limit_board_statistics(trade_date=get_latest_closed_trading_day(now, cutoff_hour=9, cutoff_minute=25))
+        if isinstance(hist, dict):
+            hist['is_historical'] = True
+            hist['from_database'] = True
+        return hist
+
+    # 校验东财实际返回日期 qdate，防止盘前或法定节假日把上一交易日数据写入今日
+    qdate = fetch_em_zt_pool_qdate(today)
+    if qdate and qdate != today:
+        print(f"  [SKIP] 东财涨停池实际日期 qdate={qdate} 与今日 {today} 不一致，拒绝按今日入库...")
+        db_manager = DatabaseManager()
+        try:
+            q_date_obj = datetime.strptime(qdate, "%Y%m%d").date()
+        except ValueError:
+            q_date_obj = get_latest_closed_trading_day(now, cutoff_hour=9, cutoff_minute=25)
+        hist = db_manager.get_limit_board_statistics(trade_date=q_date_obj)
+        if isinstance(hist, dict):
+            hist['is_historical'] = True
+            hist['from_database'] = True
+        return hist
     
     # 获取涨停池数据
     print("【1/3】获取涨停池数据")

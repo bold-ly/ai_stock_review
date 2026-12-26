@@ -72,6 +72,13 @@ async def get_limit_board_effect(retry_count: int = 3) -> Optional[Dict[str, Any
     - 保存: db_manager_async
     """
     db = get_async_db()
+    from trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+    now = shanghai_now()
+    if not is_trading_day(now.date()):
+        logger.info(f"当前 {now.date()} 非交易日，跳过实时打板效应拉取，回退最近交易日")
+        return await db.get_limit_board_effect(
+            trade_date=get_latest_closed_trading_day(now, cutoff_hour=9, cutoff_minute=25)
+        )
 
     # ── Step 1: 获取昨日非一字涨停股票代码 ──────────────────
     yesterday_codes = await _fetch_yesterday_limit_up_pool(retry_count)

@@ -48,10 +48,24 @@ class LimitBoardEffectService:
         import logging
         logger = logging.getLogger(__name__)
         
+        from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+        now_sh = shanghai_now()
+        today_sh = now_sh.date()
+
         # 如果指定了日期，从数据库获取
         if trade_date:
             try:
                 date_obj = datetime.strptime(trade_date, '%Y-%m-%d').date()
+                if not is_trading_day(date_obj):
+                    ref_dt = datetime.combine(date_obj, datetime.min.time()).replace(hour=15)
+                    fallback_date = get_latest_closed_trading_day(ref_dt, cutoff_hour=9, cutoff_minute=25)
+                    historical_data = await self.db_manager.get_limit_board_effect(trade_date=fallback_date)
+                    if historical_data:
+                        historical_data['from_database'] = True
+                        historical_data['is_historical'] = True
+                        historical_data['historical_date'] = fallback_date.strftime('%Y-%m-%d')
+                        return historical_data
+                    return await self._get_latest_effect_data(days_back=14)
                 historical_data = await self.db_manager.get_limit_board_effect(trade_date=date_obj)
                 if historical_data:
                     logger.info(f"从数据库获取到 {trade_date} 的打板效应数据")
@@ -62,6 +76,10 @@ class LimitBoardEffectService:
             except Exception as e:
                 logger.error(f"获取指定日期打板效应数据失败: {e}")
                 return None
+
+        if not is_trading_day(today_sh):
+            logger.info(f"当前 {today_sh} 非交易日，跳过实时打板效应拉取，回退最近交易日")
+            return await self._get_latest_effect_data(days_back=14)
         
         cache_key = "limit_board_effect_realtime"
         
@@ -99,12 +117,13 @@ class LimitBoardEffectService:
                 if not trade_date:
                     dashboard_cache.set(cache_key, result, ttl_seconds=20)
                 
-                # 保存到数据库
-                try:
-                    await self.db_manager.save_limit_board_effect(result)
-                    logger.info("实时打板效应数据已保存到数据库")
-                except Exception as e:
-                    logger.warning(f"保存打板效应数据到数据库失败: {e}")
+                # 仅在真实交易日且非历史回退时写库
+                if is_trading_day(today_sh) and not result.get('is_historical') and result.get('data_source') != '数据库':
+                    try:
+                        await self.db_manager.save_limit_board_effect(result)
+                        logger.info("实时打板效应数据已保存到数据库")
+                    except Exception as e:
+                        logger.warning(f"保存打板效应数据到数据库失败: {e}")
                 return result
         except ImportError as e:
             logger.error(f"无法导入原始函数: {e}")

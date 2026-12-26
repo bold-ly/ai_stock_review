@@ -6,7 +6,7 @@
         <div class="header-left">
           <h1 class="page-title">封板资金</h1>
           <span class="caliber-pill num" v-if="resolvedTradeDate">
-            交易日 {{ resolvedTradeDate }}
+            交易日 {{ resolvedTradeDate }}<template v-if="isDateFallback">（所选休市，已回落）</template>
           </span>
           <span class="caliber-pill num">
             全市场涨停 {{ totalMarketLimitCount }} 只 · 题材池覆盖 {{ dedupStocks.length }} 只
@@ -455,7 +455,7 @@ import { getLimitBoardData } from '@/api/limitBoard'
 import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
 import { getAllPopularityRank } from '@/api/popularity'
-import { getLatestDate } from '@/utils/dateDefaults'
+import { formatDateYMD } from '@/utils/dateDefaults'
 import SealStockTable from '@/components/capital/SealStockTable.vue'
 import {
   isMetaRotationBoard,
@@ -469,11 +469,20 @@ import {
   sortSealStocks,
 } from '@/utils/sealFundUtils'
 
+function getInitialTradeDate() {
+  const d = new Date()
+  // 周末默认回退至周五，避免休市日请求自然日
+  if (d.getDay() === 6) d.setDate(d.getDate() - 1)
+  else if (d.getDay() === 0) d.setDate(d.getDate() - 2)
+  return formatDateYMD(d)
+}
+
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const hotPanelRef = ref(null)
-const selectedDate = ref(getLatestDate())
+const selectedDate = ref(getInitialTradeDate())
 const resolvedTradeDate = ref('')
+const isDateFallback = ref(false)
 const summaryLoading = ref(false)
 
 const limitBoardStats = ref({})
@@ -754,7 +763,7 @@ async function loadAllData(date = null, force = false, silent = false) {
   const tradeDate = date || selectedDate.value
 
   try {
-    const [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
+    let [limitRes, sectorsRes, limitStocksRes, popularityRes] = await Promise.all([
       getLimitBoardData({ trade_date: tradeDate, force_refresh: force }),
       getHotSectors({ trade_date: tradeDate, limit: 600, refresh: force }),
       getNewsLimitStocks({ trade_date: tradeDate, group_limit: 500, stock_limit: 100, refresh: force }),
@@ -762,6 +771,21 @@ async function loadAllData(date = null, force = false, silent = false) {
     ])
 
     if (seq !== activeLoadSeq) return
+
+    const effectiveDate = limitStocksRes?.tradeDate || tradeDate
+    const fallbackFlag = Boolean(limitStocksRes?.isFallback) || (Boolean(limitStocksRes?.tradeDate) && limitStocksRes.tradeDate !== tradeDate)
+    isDateFallback.value = fallbackFlag
+
+    // 若用户所选为周末/节假日且后端自动回落至最近交易日，则补齐同日涨停统计与板块资金，确保全页同口径
+    if (fallbackFlag && effectiveDate !== tradeDate) {
+      const [alignedLimitRes, alignedSectorsRes] = await Promise.all([
+        getLimitBoardData({ trade_date: effectiveDate, force_refresh: false }),
+        getHotSectors({ trade_date: effectiveDate, limit: 600, refresh: false }),
+      ])
+      if (seq !== activeLoadSeq) return
+      limitRes = alignedLimitRes
+      sectorsRes = alignedSectorsRes
+    }
 
     if (limitRes?.data) {
       limitBoardStats.value = limitRes.data

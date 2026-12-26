@@ -1375,6 +1375,16 @@ class NewsService:
         except ValueError:
             return {"tradeDate": trade_date or "", "groups": []}
 
+        requested_date = target_date
+        fallback_reason = ""
+        # 非交易日（周末/法定节假日）自动回落至最近已收盘交易日，避免东财静默返回周五数据却贴上周六标签
+        from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day
+        if not is_trading_day(target_date):
+            ref_dt = datetime.combine(target_date, datetime.min.time()).replace(hour=15)
+            target_date = get_latest_closed_trading_day(ref_dt, cutoff_hour=9, cutoff_minute=25)
+            fallback_reason = "non_trading_day"
+            logger.info(f"封板资金/涨停个股请求日 {requested_date} 非交易日，自动回落至 {target_date}")
+
         # 尝试读缓存 (若缓存中全为 0 污染数据，自动失效重新计算)
         if not refresh:
             try:
@@ -1410,6 +1420,8 @@ class NewsService:
                             
                         return {
                             "tradeDate": str(target_date),
+                            "requestedDate": str(requested_date),
+                            "isFallback": bool(fallback_reason),
                             "dataSource": "limit_up_stocks_cache",
                             "totalCount": total_count,
                             "sectorCount": sector_count,
@@ -1425,11 +1437,60 @@ class NewsService:
         sector_funds_map = {item["name"]: item["netMoneyFlow"] for item in sector_ranks}
         sector_count = len(sector_ranks)
 
-        # 2. 获取当日涨停数据
-        from stock_ai_system.get_zt_data import get_ztgc_today
+        # 2. 获取当日涨停数据（校验东财真实返回日期 qdate，防止盘前/节假日把上一交易日数据贴上今日标签）
+        from stock_ai_system.get_zt_data import get_ztgc_today, fetch_em_zt_pool_qdate
         import pandas as pd
+        target_ymd = target_date.strftime("%Y%m%d")
+        qdate = await asyncio.to_thread(fetch_em_zt_pool_qdate, target_ymd)
+        if qdate and qdate != target_ymd:
+            logger.info(f"涨停池 qdate={qdate} 与请求日 {target_ymd} 不一致，尝试回退最近有效缓存")
+            try:
+                q_date_obj = datetime.strptime(qdate, "%Y%m%d").date()
+                fb_cache = await self.db_manager.get_news_limit_stocks_cache(q_date_obj)
+                if fb_cache is not None:
+                    fb_groups = fb_cache if isinstance(fb_cache, list) else fb_cache.get("groups", [])
+                    fb_total = (
+                        sum(len(item.get("stocks", [])) for item in fb_groups[:group_limit])
+                        if isinstance(fb_cache, list)
+                        else fb_cache.get("totalCount", 0)
+                    )
+                    fb_sector_count = len(fb_groups) if isinstance(fb_cache, list) else fb_cache.get("sectorCount", 0)
+                    fb_main_net = (
+                        self._calc_dedup_stocks_main_net_yi(
+                            s for item in fb_groups for s in (item.get("stocks") or [])
+                        )
+                        if isinstance(fb_cache, list) or fb_cache.get("mainNetScope") != "limit_stocks_dedup"
+                        else fb_cache.get("mainNetTotal")
+                    )
+                    return {
+                        "tradeDate": str(q_date_obj),
+                        "requestedDate": str(requested_date),
+                        "isFallback": True,
+                        "dataSource": "limit_up_stocks_cache",
+                        "totalCount": fb_total,
+                        "sectorCount": fb_sector_count,
+                        "mainNetTotal": fb_main_net,
+                        "mainNetScope": "limit_stocks_dedup",
+                        "groups": [
+                            {**g, "stocks": g.get("stocks", [])[:stock_limit]}
+                            for g in fb_groups[:group_limit]
+                        ],
+                    }
+            except Exception as e:
+                logger.warning(f"qdate 回退缓存读取失败: {e}")
+            return {
+                "tradeDate": str(target_date),
+                "requestedDate": str(requested_date),
+                "isFallback": True,
+                "dataSource": "empty",
+                "totalCount": 0,
+                "sectorCount": sector_count,
+                "mainNetTotal": None,
+                "mainNetScope": "limit_stocks_dedup",
+                "groups": [],
+            }
         try:
-            zt_df = await asyncio.to_thread(get_ztgc_today, date=target_date.strftime("%Y%m%d"))
+            zt_df = await asyncio.to_thread(get_ztgc_today, date=target_ymd)
         except Exception as e:
             logger.error(f"获取涨停池失败: {e}")
             zt_df = None

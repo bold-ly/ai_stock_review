@@ -2,9 +2,49 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 
 import akshare as ak
+import httpx
 import logging
 
+try:
+    from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+except ImportError:
+    from trading_utils import is_trading_day, shanghai_now
+
 logger = logging.getLogger(__name__)
+
+
+def fetch_em_zt_pool_qdate(date_str: str, timeout: float = 2.5) -> Optional[str]:
+    """探测东方财富涨停池接口实际返回的交易日 qdate（YYYYMMDD），失败返回 None。"""
+    try:
+        resp = httpx.get(
+            "https://push2ex.eastmoney.com/getTopicZTPool",
+            params={
+                "ut": "7eea3edcaed734bea9cbfc24409ed989",
+                "dpt": "wz.ztzt",
+                "Pageindex": "0",
+                "pagesize": "1",
+                "sort": "fbt:asc",
+                "date": date_str,
+            },
+            timeout=timeout,
+            trust_env=False,
+        )
+        if resp.status_code != 200:
+            return None
+        data = (resp.json() or {}).get("data") or {}
+        qdate = data.get("qdate")
+        return str(qdate).strip() if qdate else None
+    except Exception as e:
+        logger.debug(f"探测东财涨停池 qdate 跳过({date_str}): {e}")
+        return None
+
+
+def _is_valid_pool_date(date_str: str) -> bool:
+    try:
+        d = datetime.strptime(date_str, "%Y%m%d").date()
+    except ValueError:
+        return False
+    return is_trading_day(d)
 
 
 def get_ztgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
@@ -17,7 +57,10 @@ def get_ztgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
         涨停股票列表，每项为 dict
     """
     if date is None:
-        date = datetime.today().strftime('%Y%m%d')
+        date = shanghai_now().strftime('%Y%m%d')
+    if not _is_valid_pool_date(date):
+        logger.info(f"非交易日跳过涨停股池拉取: {date}")
+        return []
     try:
         df = ak.stock_zt_pool_em(date=date)
     except TypeError:
@@ -40,7 +83,10 @@ def get_dtgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
         date: 交易日期，格式 YYYYMMDD，默认今日
     """
     if date is None:
-        date = datetime.today().strftime('%Y%m%d')
+        date = shanghai_now().strftime('%Y%m%d')
+    if not _is_valid_pool_date(date):
+        logger.info(f"非交易日跳过跌停股池拉取: {date}")
+        return []
     try:
         df = ak.stock_zt_pool_dtgc_em(date=date)
     except TypeError:
@@ -62,7 +108,10 @@ def get_zbgc_today(date: str = None) -> Optional[List[Dict[str, Any]]]:
         date: 交易日期，格式 YYYYMMDD，默认今日
     """
     if date is None:
-        date = datetime.today().strftime('%Y%m%d')
+        date = shanghai_now().strftime('%Y%m%d')
+    if not _is_valid_pool_date(date):
+        logger.info(f"非交易日跳过炸板股池拉取: {date}")
+        return []
     try:
         df = ak.stock_zt_pool_zbgc_em(date=date)
     except TypeError:

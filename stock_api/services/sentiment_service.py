@@ -567,6 +567,11 @@ class SentimentService:
             import asyncio
             import random as _random
             from stock_ai_system.db_manager_async import get_async_db
+            from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+            now_sh = shanghai_now()
+            if not is_trading_day(now_sh.date()):
+                logger.debug(f"分时采样跳过非交易日: {now_sh.date()}")
+                return
 
             await asyncio.sleep(_random.uniform(0.3, 1.0))
             def fetch_up():
