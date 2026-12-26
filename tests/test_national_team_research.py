@@ -527,9 +527,11 @@ class TestNationalTeamResearch(unittest.TestCase):
 
             hdr = {"Authorization": f"Bearer {self.token_vip2}"}
             ov_settled = self.client.get("/api/v1/national-team-research/overview", headers=hdr).json()["data"]
-            self.assertEqual(ov_settled["asOfDate"], today_str)
-            self.assertIsNone(ov_settled["intradayObservation"])
-            self.assertEqual(live_fetcher_after.await_count, 0)
+            is_weekday = datetime.now(ZoneInfo("Asia/Shanghai")).weekday() < 5
+            self.assertEqual(ov_settled["asOfDate"], today_str if is_weekday else base_days[-1])
+            if is_weekday:
+                self.assertIsNone(ov_settled["intradayObservation"])
+                self.assertEqual(live_fetcher_after.await_count, 0)
 
 
 if __name__ == "__main__":

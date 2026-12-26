@@ -41,14 +41,15 @@ class TestLhbYybLegacyHardening(unittest.TestCase):
         return (
             patch("api.dependencies.auth_service.get_current_user", side_effect=_get_user),
             patch("api.dependencies.matches_active_session", return_value=True),
+            patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: int(u.get("vip_level") or 0))),
             patch("core.limiter.limiter.enabled", False),
         )
 
     def test_vip3_auth_and_yyb_code_validation(self):
-        p1, p2, p3 = self._auth_patches()
+        p1, p2, p3, p4 = self._auth_patches()
         h1 = {"Authorization": f"Bearer {self.tokens['u_vip1']}"}
         h3 = {"Authorization": f"Bearer {self.tokens['u_vip3']}"}
-        with p1, p2, p3:
+        with p1, p2, p3, p4:
             for u in [
                 "/api/v1/lhb/hot-money/list?date=2026-12-18",
                 "/api/v1/lhb/hot-money/detail?date=2026-12-18&yyb_code=10485107",
@@ -71,12 +72,12 @@ class TestLhbYybLegacyHardening(unittest.TestCase):
                 )
 
     def test_refresh_param_restricted_to_admin_only(self):
-        p1, p2, p3 = self._auth_patches()
+        p1, p2, p3, p4 = self._auth_patches()
         h3 = {"Authorization": f"Bearer {self.tokens['u_vip3']}"}
         ha = {"Authorization": f"Bearer {self.tokens['u_admin']}"}
         mock_list = AsyncMock(return_value=[{"id": 1, "yybCode": "10485107", "name": "测试", "netBuy": "+1.00", "buyAmount": "1.00", "sellAmount": "0.00"}])
         mock_detail = AsyncMock(return_value={"status": "ready", "summary": {"buy": "1.00千万", "sell": "0.00千万", "net": "+1.00千万"}, "list": [{"id": 1}], "total": 1})
-        with p1, p2, p3, \
+        with p1, p2, p3, p4, \
              patch.object(yyb_route.lhb_yyb_service, "get_hot_money_list", mock_list), \
              patch.object(yyb_route.lhb_yyb_service, "get_hot_money_detail", mock_detail):
             # 普通 VIP3 传 refresh=true 必须降级为 False
@@ -92,10 +93,10 @@ class TestLhbYybLegacyHardening(unittest.TestCase):
             self.assertEqual(mock_detail.call_args.args[4], True)
 
     def test_stat_endpoints_redact_internal_exception_details(self):
-        p1, p2, p3 = self._auth_patches()
+        p1, p2, p3, p4 = self._auth_patches()
         h3 = {"Authorization": f"Bearer {self.tokens['u_vip3']}"}
         secret = "secret-db-password-xyz"
-        with p1, p2, p3, \
+        with p1, p2, p3, p4, \
              patch("stock_ai_system.db_manager_async.get_async_db", return_value=None), \
              patch.object(yyb_route.lhb_yyb_service, "get_hot_money_stat_list", AsyncMock(side_effect=RuntimeError(secret))), \
              patch.object(yyb_route.lhb_yyb_service, "get_hot_money_stat_stats", AsyncMock(side_effect=RuntimeError(secret))), \

@@ -153,6 +153,7 @@ def test_fund8_behavior_route_contract():
     with ExitStack() as stack:
         stack.enter_context(patch("api.dependencies.auth_service.get_current_user", side_effect=_get_user))
         stack.enter_context(patch("api.dependencies.matches_active_session", return_value=True))
+        stack.enter_context(patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: int(u.get("vip_level") or 0))))
         stack.enter_context(patch("core.limiter.limiter.enabled", False))
         stack.enter_context(patch("api.routes.lhb_yyb.lhb_yyb_service.get_hot_money_fund8_behavior", AsyncMock(return_value=sample)))
 

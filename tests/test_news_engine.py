@@ -637,7 +637,8 @@ def test_p0_5_ai_keywords_refine_route_and_service_restored():
 
     app.dependency_overrides[_get_current_user] = lambda: {"id": 9, "username": "u", "vip_level": 1, "is_admin": 0}
     try:
-        assert client.get("/api/v1/news/ai-keywords-refine").status_code == 403
+        with patch("api.dependencies.VipService.calculate_effective_vip_level", AsyncMock(side_effect=lambda u: int(u.get("vip_level") or 0))):
+            assert client.get("/api/v1/news/ai-keywords-refine").status_code == 403
     finally:
         app.dependency_overrides.clear()
 
