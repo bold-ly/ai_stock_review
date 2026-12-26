@@ -684,7 +684,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                     class="stock-link"
-                    style="font-size: 11.5px;"
+                    style="font-size: 13.5px;"
                   >
                     查看原文 ↗
                   </a>
@@ -753,7 +753,7 @@
             <div v-if="(aiData?.industryTrends || []).length" class="trend-mini-grid">
               <div v-for="tr in aiData.industryTrends" :key="tr.name" class="deduct-card">
                 <div class="cal-top" style="margin-bottom: 4px;">
-                  <strong style="font-size: 12.5px;">{{ tr.name }}</strong>
+                  <strong style="font-size: 14px;">{{ tr.name }}</strong>
                   <span
                     class="na-badge"
                     :class="tr.lifecycle === 'growth' ? 'accent' : tr.lifecycle === 'sentiment' ? 'rise' : 'neutral'"
@@ -1573,13 +1573,13 @@ onUnmounted(pausePageWork)
 
 .page-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 700;
   color: var(--dash-text-label);
 }
 
 .na-pill {
-  font-size: 11.5px;
+  font-size: 13.5px;
   padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid var(--dash-grid-border);
@@ -1588,7 +1588,7 @@ onUnmounted(pausePageWork)
 }
 
 .compliance-pill {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 4px;
@@ -1612,7 +1612,7 @@ onUnmounted(pausePageWork)
   background: var(--card-bg-color);
   color: var(--dash-text-label);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   outline: none;
 
   &:focus {
@@ -1626,7 +1626,7 @@ onUnmounted(pausePageWork)
   background: var(--card-bg-color);
   color: var(--dash-text-label);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   padding: 4px 10px;
   border-radius: 6px;
@@ -1647,7 +1647,7 @@ onUnmounted(pausePageWork)
 
   &.small {
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 13px;
   }
 }
 
@@ -1665,7 +1665,7 @@ onUnmounted(pausePageWork)
   border: 1px solid var(--na-accent-border);
   background: var(--na-accent-bg);
   color: var(--na-update-text);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   cursor: help;
@@ -1735,19 +1735,19 @@ onUnmounted(pausePageWork)
 }
 
 .prov-title {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--na-accent);
 }
 
 .prov-text {
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-label);
   line-height: 1.45;
 }
 
 .prov-sub {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-code);
 }
 
@@ -1787,7 +1787,7 @@ onUnmounted(pausePageWork)
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--na-accent);
   background: var(--na-accent-bg);
@@ -1796,7 +1796,7 @@ onUnmounted(pausePageWork)
 }
 
 .cycle-sense-text {
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-sub);
 }
 
@@ -1804,7 +1804,7 @@ onUnmounted(pausePageWork)
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-sub);
   white-space: nowrap;
 
@@ -1842,7 +1842,7 @@ onUnmounted(pausePageWork)
 }
 
 .ai-sub-label {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--na-accent);
   margin-bottom: 4px;
@@ -1850,7 +1850,7 @@ onUnmounted(pausePageWork)
 
 .ai-conclusion-text {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   color: var(--dash-text-label);
   line-height: 1.55;
 }
@@ -1874,7 +1874,7 @@ onUnmounted(pausePageWork)
 }
 
 .deduct-head {
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--dash-text-label);
   margin-bottom: 4px;
@@ -1882,7 +1882,7 @@ onUnmounted(pausePageWork)
 
 .deduct-text {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--dash-text-sub);
   line-height: 1.5;
 }
@@ -1896,7 +1896,7 @@ onUnmounted(pausePageWork)
 }
 
 .style-strip-label {
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--dash-text-sub);
 }
@@ -1911,7 +1911,7 @@ onUnmounted(pausePageWork)
   background: var(--dash-tab-bg);
   color: var(--dash-text-label);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
 
@@ -1928,13 +1928,13 @@ onUnmounted(pausePageWork)
 }
 
 .risk-inline-text {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--dash-text-label);
   line-height: 1.45;
 }
 
 .compliance-foot {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-code);
   margin-left: auto;
 }
@@ -1966,7 +1966,7 @@ onUnmounted(pausePageWork)
 }
 
 .strip-title {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--dash-text-sub);
 }
@@ -1974,7 +1974,7 @@ onUnmounted(pausePageWork)
 .na-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 4px;
@@ -2019,7 +2019,7 @@ onUnmounted(pausePageWork)
 }
 
 .sent-score {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.1;
   color: var(--dash-number);
@@ -2048,19 +2048,19 @@ onUnmounted(pausePageWork)
 .sent-legend {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-code);
 }
 
 .strip-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--dash-text-label);
   line-height: 1.5;
 }
 
 .strip-foot {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-code);
 }
 
@@ -2090,13 +2090,13 @@ onUnmounted(pausePageWork)
 
 .na-panel-title {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--dash-text-label);
 }
 
 .panel-hint {
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-sub);
 }
 
@@ -2114,7 +2114,7 @@ onUnmounted(pausePageWork)
   background: transparent;
   color: var(--dash-text-sub);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   padding: 4px 10px;
   border-radius: 4px;
@@ -2145,7 +2145,7 @@ onUnmounted(pausePageWork)
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 14px;
 
   .res-theme-col { width: 24%; }
   .res-news-col { width: 9%; }
@@ -2166,7 +2166,7 @@ onUnmounted(pausePageWork)
     z-index: 2;
     background: var(--dash-table-bg);
     color: var(--dash-text-sub);
-    font-size: 11.5px;
+    font-size: 13.5px;
     font-weight: 600;
     text-align: left;
     padding: 7px 7px;
@@ -2213,7 +2213,7 @@ onUnmounted(pausePageWork)
   margin-top: 4px;
   max-width: 280px;
   white-space: normal;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-sub);
   line-height: 1.4;
   display: -webkit-box;
@@ -2227,7 +2227,7 @@ onUnmounted(pausePageWork)
   margin-right: 4px;
   padding: 0 5px;
   border-radius: 3px;
-  font-size: 10.5px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--na-accent);
   background: var(--na-accent-bg);
@@ -2235,7 +2235,7 @@ onUnmounted(pausePageWork)
 }
 
 .mini-tag {
-  font-size: 10.5px;
+  font-size: 12.5px;
   padding: 0 5px;
   border-radius: 3px;
   background: var(--dash-tab-bg);
@@ -2248,7 +2248,7 @@ onUnmounted(pausePageWork)
   background: var(--na-accent-bg);
   color: var(--na-accent);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
@@ -2268,7 +2268,7 @@ onUnmounted(pausePageWork)
   margin-left: 4px;
   padding: 0 4px;
   border-radius: 3px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--dash-text-sub);
   background: var(--dash-tab-bg);
@@ -2292,7 +2292,7 @@ onUnmounted(pausePageWork)
 }
 
 .leader-chg {
-  font-size: 11.5px;
+  font-size: 13.5px;
   margin-left: 4px;
 }
 
@@ -2321,7 +2321,7 @@ onUnmounted(pausePageWork)
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--dash-grid-border);
@@ -2337,7 +2337,7 @@ onUnmounted(pausePageWork)
   }
 
   .cnt {
-    font-size: 10.5px;
+    font-size: 12.5px;
     padding: 0 5px;
     border-radius: 999px;
     background: var(--na-muted-bg);
@@ -2356,7 +2356,7 @@ onUnmounted(pausePageWork)
     color: var(--dash-text-code);
     cursor: pointer;
     padding: 0 1px;
-    font-size: 11px;
+    font-size: 13px;
   }
 }
 
@@ -2374,7 +2374,7 @@ onUnmounted(pausePageWork)
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--dash-text-sub);
   padding: 2px 0;
@@ -2390,7 +2390,7 @@ onUnmounted(pausePageWork)
   background: var(--dash-tab-bg);
   color: var(--dash-text-sub);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 13px;
   padding: 1px 7px;
   border-radius: 4px;
   cursor: pointer;
@@ -2408,7 +2408,7 @@ onUnmounted(pausePageWork)
   border-radius: 6px;
   border: 1px dashed var(--dash-grid-border);
   background: var(--dash-tab-bg);
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-sub);
 }
 
@@ -2437,7 +2437,7 @@ onUnmounted(pausePageWork)
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-code);
 }
 
@@ -2449,14 +2449,14 @@ onUnmounted(pausePageWork)
 }
 
 .news-card-title {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--dash-text-label);
 }
 
 .news-card-snippet {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-sub);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2513,7 +2513,7 @@ onUnmounted(pausePageWork)
 }
 
 .cal-more-link {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--na-accent);
   white-space: nowrap;
@@ -2537,20 +2537,20 @@ onUnmounted(pausePageWork)
 
 .event-title,
 .cal-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--dash-text-label);
 }
 
 .event-time {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--dash-text-code);
 }
 
 .event-desc,
 .cal-snippet {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--dash-text-sub);
   line-height: 1.5;
 }
@@ -2571,7 +2571,7 @@ onUnmounted(pausePageWork)
 
 .asset-chip {
   font-family: inherit;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 4px;
@@ -2589,20 +2589,20 @@ onUnmounted(pausePageWork)
 .deduct-card {
   h4 {
     margin: 0;
-    font-size: 12.5px;
+    font-size: 14px;
     color: var(--na-accent);
   }
 
   p {
     margin: 0;
-    font-size: 12px;
+    font-size: 14px;
     color: var(--dash-text-sub);
     line-height: 1.5;
   }
 }
 
 .phase-note {
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-code);
 }
 
@@ -2615,7 +2615,7 @@ onUnmounted(pausePageWork)
 .empty-inline {
   padding: 28px 16px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--dash-text-sub);
 }
 
@@ -2682,7 +2682,7 @@ onUnmounted(pausePageWork)
   align-items: center;
   padding: 2px 9px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--dash-text-sub);
   background: var(--dash-tab-bg);
@@ -2700,7 +2700,7 @@ onUnmounted(pausePageWork)
   border: 1px solid var(--dash-grid-divider);
   background: var(--dash-tab-bg);
   color: var(--dash-text-label);
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.75;
   white-space: pre-wrap;
   max-height: 55vh;
@@ -2708,7 +2708,7 @@ onUnmounted(pausePageWork)
 }
 
 .cal-detail-foot {
-  font-size: 11.5px;
+  font-size: 13.5px;
   color: var(--dash-text-code);
 }
 </style>

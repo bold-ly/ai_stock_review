@@ -350,16 +350,16 @@ const isMenuLocked = (path) => {
 
 .sidebar-el-menu > :deep(.el-menu-item),
 .sidebar-el-menu :deep(.el-sub-menu__title) {
-  height: 40px;
-  line-height: 40px;
+  height: 46px;
+  line-height: 46px;
   font-size: 14px;
   color: var(--sidebar-text-color);
   font-weight: 600;
 }
 
 .sidebar-el-menu :deep(.el-sub-menu .el-menu-item) {
-  height: 36px;
-  line-height: 36px;
+  height: 46px;
+  line-height: 46px;
   font-size: 13px;
   color: var(--sidebar-text-sub-color);
   font-weight: 500;
