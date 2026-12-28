@@ -100,71 +100,119 @@ async def sector_intraday_flow(
     effective_vip: int = Depends(require_vip(2)),
 ):
     """获取概念板块资金分时流向及最新排行 (Top 50)"""
+    last_good = None
     try:
-        from datetime import datetime
+        import re as _re
+        from datetime import datetime, timedelta
         from stock_ai_system.db_manager_async import get_async_db
         from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
         
-        today_dt = shanghai_now().date()
+        now_sh = shanghai_now()
+        today_dt = now_sh.date()
         target_date = date if date else today_dt.strftime("%Y-%m-%d")
         now_ts = time.monotonic()
 
-        cache_entry = _sector_flow_cache.get(target_date)
-        if cache_entry and now_ts < cache_entry.get("expire_at", 0):
-            return BaseResponse(
-                success=True,
-                message="获取概念板块资金分时流向成功(缓存)",
-                data=cache_entry["data"]
+        try:
+            req_d = datetime.strptime(target_date[:10], "%Y-%m-%d").date()
+            target_date = req_d.strftime("%Y-%m-%d")
+            is_session_day = is_a_share_session(req_d)
+        except Exception:
+            req_d = None
+            is_session_day = True
+
+        is_today = req_d == today_dt
+        latest_time = min(now_sh.strftime("%H:%M"), "15:00") if is_today else "15:00"
+
+        def _cache_fits_clock(data):
+            return bool(data) and (
+                not is_today
+                or data.get("tradeDate") != target_date
+                or all(t <= latest_time for t in data.get("times", []))
             )
 
-        def _filter_session(raw_list):
+        cache_entry = _sector_flow_cache.get(target_date)
+        if cache_entry:
+            cached_data = cache_entry.get("data")
+            if now_ts < cache_entry.get("expire_at", 0) and _cache_fits_clock(cached_data):
+                return BaseResponse(
+                    success=True,
+                    message="获取概念板块资金分时流向成功(缓存)",
+                    data=cached_data,
+                )
+            cached_last_good = cache_entry.get("last_good")
+            if _cache_fits_clock(cached_last_good):
+                last_good = cached_last_good
+
+        _time_re = _re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+        def _filter_session(raw_list, end_time="15:00"):
             out = []
             for s in raw_list or []:
-                t = s.get("time", "")
-                if t < "09:30" or t > "15:00" or ("11:30" < t < "13:00"):
+                t = str(s.get("time", "") or "")
+                if not _time_re.match(t):
+                    continue
+                if t < "09:30" or t > end_time or ("11:30" < t < "13:00"):
                     continue
                 out.append(s)
             return out
 
         db = get_async_db()
-        try:
-            snapshots = await db.get_sector_fund_flow_timeseries(target_date)
-        except Exception as q_err:
-            logger.error(f"查询概念板块资金时序异常: {q_err}")
-            snapshots = []
-        
-        # 过滤掉非交易时间的数据 (只保留 09:30 - 11:30 和 13:00 - 15:00)
-        snapshots = _filter_session(snapshots)
+        snapshots = []
+        # 非交易日严禁直接返回残留脏数据，直接进入上一有效交易日回退
+        if is_session_day:
+            try:
+                raw_snapshots = await db.get_sector_fund_flow_timeseries(target_date)
+            except Exception as q_err:
+                logger.error(f"查询概念板块资金时序异常: {q_err}")
+                raw_snapshots = []
+            # 当日快照还需早于或等于当前上海时间，历史日期保留完整交易时段。
+            snapshots = _filter_session(raw_snapshots, end_time=latest_time)
+
         effective_date = target_date
         is_fallback = False
 
         if not snapshots:
-            # 容灾兜底：若 DB 瞬时空查或异常，但内存中持有该日期的有效快照，则降级返回上一次有效数据
-            if cache_entry and cache_entry.get("last_good") and cache_entry["last_good"].get("times"):
+            # 容灾兜底：仅对合法交易日，若 DB 瞬时空查或异常且内存中持有有效快照，则降级返回上一次有效数据
+            if is_session_day and last_good and last_good.get("times"):
                 logger.warning(f"[容灾兜底] 概念板块分时数据查询为空或异常，启用上一次有效快照兜底: date={target_date}")
                 cache_entry["expire_at"] = now_ts + 15.0  # 短期保护，避免高频穿透 DB
                 return BaseResponse(
                     success=True,
                     message="获取概念板块资金分时流向成功(兜底)",
-                    data=cache_entry["last_good"]
+                    data=last_good,
                 )
 
-            # 非交易日或当日尚未开盘：回退到最近一个有效交易日的分时数据
-            try:
-                req_d = datetime.strptime(target_date[:10], "%Y-%m-%d").date()
-                should_fallback = (not is_a_share_session(req_d)) or (req_d == today_dt)
-            except Exception:
-                should_fallback = False
+            # 非交易日或当日尚未开盘/无有效帧：严格向 target_date 之前回退到最近一个有效交易日的分时数据
+            should_fallback = (req_d is not None) and ((not is_session_day) or is_today)
 
             if should_fallback and hasattr(db, "get_latest_sector_fund_flow_date"):
                 try:
-                    fb_date = await db.get_latest_sector_fund_flow_date(before_date=target_date)
-                    if fb_date and fb_date != target_date:
-                        fb_snaps = _filter_session(await db.get_sector_fund_flow_timeseries(fb_date))
+                    cursor_date = target_date
+                    for _ in range(5):
+                        fb_date = await db.get_latest_sector_fund_flow_date(before_date=cursor_date)
+                        if not fb_date:
+                            break
+                        fb_date_str = str(fb_date)[:10]
+                        # 防止实现或 mock 返回 >= target_date 的日期导致跳过上一交易日归档
+                        if fb_date_str >= target_date:
+                            if cursor_date == target_date and req_d is not None:
+                                prev_cursor = (req_d - timedelta(days=1)).strftime("%Y-%m-%d")
+                                if prev_cursor < cursor_date:
+                                    cursor_date = prev_cursor
+                                    continue
+                            break
+                        fb_snaps = _filter_session(await db.get_sector_fund_flow_timeseries(fb_date_str))
                         if fb_snaps:
                             snapshots = fb_snaps
-                            effective_date = fb_date
+                            effective_date = fb_date_str
                             is_fallback = True
+                            break
+                        # 若该候选日期只有盘外脏帧，继续向前一日查找
+                        fb_d = datetime.strptime(fb_date_str, "%Y-%m-%d").date()
+                        next_cursor = (fb_d - timedelta(days=1)).strftime("%Y-%m-%d")
+                        if next_cursor >= cursor_date:
+                            break
+                        cursor_date = next_cursor
                 except Exception as fb_err:
                     logger.warning(f"回退最近交易日板块分时数据失败: {fb_err}")
 
@@ -268,12 +316,11 @@ async def sector_intraday_flow(
     except Exception as e:
         logger.error(f"获取概念板块资金分时流向失败: {e}", exc_info=True)
         # 异常兜底保护
-        cache_entry = _sector_flow_cache.get(target_date) if 'target_date' in locals() else None
-        if cache_entry and cache_entry.get("last_good") and cache_entry["last_good"].get("times"):
+        if last_good and last_good.get("times"):
             logger.warning(f"[异常降级] 概念板块分时流向接口异常，降级返回历史快照: {e}")
             return BaseResponse(
                 success=True,
                 message="获取概念板块资金分时流向成功(异常降级)",
-                data=cache_entry["last_good"]
+                data=last_good,
             )
         raise HTTPException(status_code=500, detail=str(e))

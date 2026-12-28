@@ -3533,17 +3533,32 @@ class AsyncDatabaseManager:
     # ══════════════════════════════════════════════════════════
 
     async def save_sector_fund_flow_snapshot(self, snapshot_time: str, data: list) -> bool:
-        """保存概念板块资金流向快照（仅允许 A 股交易日及盘中时间窗写入）"""
+        """保存概念板块资金流向快照（仅允许 A 股交易日、上海盘中实际时钟与严格合法 HH:MM 盘中时段写入）"""
         import json as _json
+        import re as _re
         from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
         try:
             now_dt = shanghai_now()
             if not is_a_share_session(now_dt.date()):
                 logger.info(f"[守卫] 非交易日 ({now_dt.date()}) 跳过写入板块分时资金快照")
                 return False
-            if not snapshot_time or snapshot_time < "09:30" or snapshot_time > "15:01" or ("11:30" < snapshot_time < "13:00"):
-                logger.info(f"[守卫] 非盘中时段 ({snapshot_time}) 跳过写入板块分时资金快照")
+
+            def _in_write_window(hm: str) -> bool:
+                return bool(
+                    _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hm)
+                    and (("09:30" <= hm <= "11:30") or ("13:00" <= hm <= "15:01"))
+                )
+
+            now_hm = now_dt.strftime("%H:%M")
+            if not _in_write_window(now_hm):
+                logger.info(f"[守卫] 当前上海时钟非盘中时段 ({now_hm}) 跳过写入板块分时资金快照")
                 return False
+
+            snap_hm = snapshot_time if isinstance(snapshot_time, str) else ""
+            if not _in_write_window(snap_hm):
+                logger.info(f"[守卫] 非法或非盘中快照时间 ({snapshot_time}) 跳过写入板块分时资金快照")
+                return False
+
             today_str = now_dt.strftime("%Y-%m-%d")
             data_json = _json.dumps(data, ensure_ascii=False)
             
@@ -3557,7 +3572,7 @@ class AsyncDatabaseManager:
                         ON DUPLICATE KEY UPDATE 
                         data_json = VALUES(data_json)
                         """,
-                        (today_str, snapshot_time, data_json)
+                        (today_str, snap_hm, data_json)
                     )
             return True
         except Exception as e:
@@ -3565,7 +3580,7 @@ class AsyncDatabaseManager:
             return False
 
     async def get_latest_sector_fund_flow_date(self, before_date: str = None) -> Optional[str]:
-        """获取 <= before_date 的最近有效交易日板块分时日期"""
+        """获取严格早于 before_date（或全部）的最近有效交易日且含盘中有效帧的板块分时日期"""
         from stock_ai_system.trading_utils import is_a_share_session
         try:
             async with self.pool.acquire() as conn:
@@ -3575,7 +3590,12 @@ class AsyncDatabaseManager:
                             """
                             SELECT DISTINCT trade_date
                             FROM sector_fund_flow_timeseries
-                            WHERE trade_date <= %s
+                            WHERE trade_date < %s
+                              AND snapshot_time REGEXP '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                              AND (
+                                (snapshot_time >= '09:30' AND snapshot_time <= '11:30')
+                                OR (snapshot_time >= '13:00' AND snapshot_time <= '15:00')
+                              )
                             ORDER BY trade_date DESC
                             LIMIT 15
                             """,
@@ -3586,6 +3606,11 @@ class AsyncDatabaseManager:
                             """
                             SELECT DISTINCT trade_date
                             FROM sector_fund_flow_timeseries
+                            WHERE snapshot_time REGEXP '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+                              AND (
+                                (snapshot_time >= '09:30' AND snapshot_time <= '11:30')
+                                OR (snapshot_time >= '13:00' AND snapshot_time <= '15:00')
+                              )
                             ORDER BY trade_date DESC
                             LIMIT 15
                             """

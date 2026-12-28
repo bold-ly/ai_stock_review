@@ -1238,9 +1238,26 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 22px;
+  height: 22px;
+  line-height: 22px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--text-color-regular);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.focus-banner > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.focus-banner > span:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .focus-swatch {
