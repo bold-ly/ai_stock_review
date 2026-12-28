@@ -1,8 +1,7 @@
 <template>
-  <div class="welcome-container">
-    <!-- 顶部发光装饰 -->
-    <div class="bg-glow glow-1"></div>
-    <div class="bg-glow glow-2"></div>
+  <div class="welcome-container" :class="{ 'is-tech': currentTheme === 'tech' }">
+    <!-- 双主题交互 Canvas 动态背景与轻量设置面板 -->
+    <WelcomeDynamicBg />
 
     <!-- Header -->
     <header class="welcome-header">
@@ -203,7 +202,14 @@
                 <div class="form-label">短信验证码</div>
                 <el-form-item>
                   <div class="inline-verify-row">
-                    <el-input v-model="smsLoginForm.code" placeholder="6位短信验证码" maxlength="6" size="large" />
+                    <el-input
+                      v-model="smsLoginForm.code"
+                      name="sms_login_code"
+                      autocomplete="one-time-code"
+                      placeholder="6位短信验证码"
+                      maxlength="6"
+                      size="large"
+                    />
                     <el-button
                       type="primary"
                       plain
@@ -217,26 +223,19 @@
                   </div>
                 </el-form-item>
 
-                <div v-if="welcomeReferralBanner && smsInviteSource === 'auto'" class="referral-invite-banner">
-                  <div class="referral-banner-main">
-                    <span class="referral-badge">受邀专享</span>
-                    <span>已自动应用推荐码 <b class="num-text">{{ smsLoginForm.inviteCode }}</b>，新用户注册即得 <b>10 天</b>全功能体验</span>
-                  </div>
-                  <a href="javascript:void(0)" class="referral-clear-link" @click="clearWelcomeSmsInvite()">清除</a>
-                </div>
-                <template v-else>
-                  <div class="form-label">推荐码（选填，新号共得 10 天体验）</div>
-                  <el-form-item>
-                    <el-input
-                      v-model="smsLoginForm.inviteCode"
-                      placeholder="如有好友推荐码可填写"
-                      maxlength="20"
-                      clearable
-                      size="large"
-                      @input="smsInviteSource = 'manual'"
-                    />
-                  </el-form-item>
-                </template>
+                <div class="form-label">推荐码（选填，新号共得 10 天体验）</div>
+                <el-form-item>
+                  <el-input
+                    v-model="smsLoginForm.inviteCode"
+                    name="sms_invite_code"
+                    autocomplete="off"
+                    placeholder="如有好友推荐码可填写"
+                    maxlength="20"
+                    clearable
+                    size="large"
+                    @input="smsInviteSource = 'manual'"
+                  />
+                </el-form-item>
 
                 <div class="terms-check-row">
                   <el-checkbox v-model="agreedTerms">
@@ -286,7 +285,14 @@
                 <div class="form-label">短信验证码</div>
                 <el-form-item prop="smsCode">
                   <div class="inline-verify-row">
-                    <el-input v-model="registerForm.smsCode" placeholder="请输入6位短信验证码" maxlength="6" size="large" />
+                    <el-input
+                      v-model="registerForm.smsCode"
+                      name="register_sms_code"
+                      autocomplete="one-time-code"
+                      placeholder="请输入6位短信验证码"
+                      maxlength="6"
+                      size="large"
+                    />
                     <el-button
                       type="primary"
                       plain
@@ -322,10 +328,28 @@
                   />
                 </el-form-item>
 
-                <div class="form-label">推荐码（选填）</div>
-                <el-form-item>
-                  <el-input v-model="registerForm.inviteCode" placeholder="请输入邀请码" size="large" maxlength="20" clearable @input="registerInviteSource = 'manual'" />
-                </el-form-item>
+                <div v-if="welcomeReferralBanner && registerInviteSource === 'auto'" class="referral-invite-banner">
+                  <div class="referral-banner-main">
+                    <span class="referral-badge">受邀专享</span>
+                    <span>已自动应用推荐码 <b class="num-text">{{ registerForm.inviteCode }}</b>，新用户注册即得 <b>10 天</b>全功能体验</span>
+                  </div>
+                  <a href="javascript:void(0)" class="referral-clear-link" @click="clearWelcomeSmsInvite()">清除</a>
+                </div>
+                <template v-else>
+                  <div class="form-label">推荐码（选填）</div>
+                  <el-form-item>
+                    <el-input
+                      v-model="registerForm.inviteCode"
+                      name="register_invite_code"
+                      autocomplete="off"
+                      placeholder="请输入邀请码"
+                      size="large"
+                      maxlength="20"
+                      clearable
+                      @input="registerInviteSource = 'manual'"
+                    />
+                  </el-form-item>
+                </template>
 
                 <div class="terms-check-row">
                   <el-checkbox v-model="agreedTerms">
@@ -418,6 +442,7 @@
             <div class="sentiment-gauge-box">
               <svg class="gauge-svg" viewBox="0 0 180 100" aria-hidden="true">
                 <path
+                  class="gauge-track"
                   d="M 20 88 A 70 70 0 0 1 160 88"
                   fill="none"
                   stroke="#e6eefc"
@@ -652,6 +677,7 @@ import { useUserStore } from '@/stores/user'
 import { usePreferencesStore } from '@/stores/preferences'
 import { useTheme } from '@/composables/useTheme'
 import KeppleLogo from '@/components/KeppleLogo.vue'
+import WelcomeDynamicBg from '@/components/WelcomeDynamicBg.vue'
 import { useSmsCooldown } from '@/composables/useSmsCooldown'
 import {
   captureReferralFromUrl,
@@ -1255,7 +1281,7 @@ const handlePreviewRegister = () => {
 <style scoped lang="scss">
 .welcome-container {
   min-height: 100vh;
-  background: linear-gradient(160deg, var(--el-color-primary-light-9), var(--el-bg-color-page) 55%);
+  background: transparent;
   display: flex;
   flex-direction: column;
   font-family: var(--font-family-sans);
@@ -1263,40 +1289,18 @@ const handlePreviewRegister = () => {
   position: relative;
 }
 
-.bg-glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  pointer-events: none;
-  z-index: 0;
-}
-
-.glow-1 {
-  width: 520px;
-  height: 520px;
-  top: -140px;
-  left: -120px;
-  background: rgba(59, 113, 255, 0.14);
-}
-
-.glow-2 {
-  width: 460px;
-  height: 460px;
-  top: 80px;
-  right: -100px;
-  background: rgba(64, 158, 255, 0.12);
-}
-
 .welcome-header {
   position: sticky;
   top: 0;
   z-index: 50;
   height: 68px;
-  background: var(--el-bg-color);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(59, 113, 255, 0.08);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
   display: flex;
   align-items: center;
+  transition: background-color 0.35s ease, border-color 0.35s ease;
 
   .header-inner {
     width: 100%;
@@ -1500,23 +1504,24 @@ const handlePreviewRegister = () => {
 
     .feature-card {
       position: relative;
-      background: var(--el-bg-color);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(59, 113, 255, 0.1);
-      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 16px;
       padding: 16px 14px 14px;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       cursor: pointer;
-      transition: all 0.25s ease;
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.03);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      box-shadow: 0 8px 26px -10px rgba(37, 99, 235, 0.1), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
 
       &:hover {
         transform: translateY(-4px);
-        background: var(--el-bg-color);
-        border-color: rgba(59, 113, 255, 0.35);
-        box-shadow: 0 12px 26px rgba(59, 113, 255, 0.14);
+        background: rgba(255, 255, 255, 0.92);
+        border-color: rgba(59, 130, 246, 0.38);
+        box-shadow: 0 14px 32px -10px rgba(37, 99, 235, 0.16), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
 
         .preview-pill {
           background: #3b71ff;
@@ -1596,15 +1601,17 @@ const handlePreviewRegister = () => {
 
 /* ===== 默认：今日复盘速览微缩看板 ===== */
 .mini-dashboard-card {
-  background: var(--el-bg-color);
+  background: rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(16px);
-  border: 1px solid rgba(59, 113, 255, 0.16);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.86);
   border-radius: 22px;
   padding: 26px;
-  box-shadow: 0 24px 48px rgba(30, 64, 175, 0.09);
+  box-shadow: 0 20px 44px -14px rgba(30, 64, 175, 0.12), 0 4px 14px -4px rgba(15, 23, 42, 0.05);
   display: flex;
   flex-direction: column;
   gap: 18px;
+  transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 
   .mini-card-header {
     display: flex;
@@ -1779,7 +1786,7 @@ const handlePreviewRegister = () => {
     justify-content: space-between;
     align-items: center;
     padding-top: 10px;
-    border-top: 1px solid #eef2f7;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
 
     .mini-detail-btn {
       font-weight: 600;
@@ -1795,9 +1802,9 @@ const handlePreviewRegister = () => {
   padding: 68px 32px;
 
   &.alt-bg {
-    background: var(--el-bg-color);
-    border-top: 1px solid rgba(59, 113, 255, 0.08);
-    border-bottom: 1px solid rgba(59, 113, 255, 0.08);
+    background: transparent;
+    border-top: none;
+    border-bottom: none;
   }
 
   .section-inner {
@@ -1843,16 +1850,20 @@ const handlePreviewRegister = () => {
   .compare-card {
     border-radius: 18px;
     padding: 28px 30px;
-    background: var(--el-bg-color);
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.08);
+    transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 
     &.is-muted {
-      border: 1px solid var(--el-border-color);
-      background: var(--el-bg-color);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.72);
     }
 
     &.is-highlight {
       border: 2px solid #3b71ff;
-      box-shadow: 0 16px 36px rgba(59, 113, 255, 0.12);
+      box-shadow: 0 16px 36px rgba(59, 113, 255, 0.14);
     }
 
     .compare-badge {
@@ -1932,13 +1943,16 @@ const handlePreviewRegister = () => {
   gap: 22px;
 
   .workflow-card {
-    background: var(--el-bg-color);
-    border: 1px solid rgba(59, 113, 255, 0.12);
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
     border-radius: 18px;
     padding: 26px;
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.08);
     display: flex;
     flex-direction: column;
+    transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 
     .workflow-step-num {
       font-size: 28px;
@@ -1996,10 +2010,14 @@ const handlePreviewRegister = () => {
   margin-bottom: 44px;
 
   .faq-card {
-    background: var(--el-bg-color);
-    border: 1px solid rgba(59, 113, 255, 0.1);
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
     border-radius: 14px;
     padding: 20px 24px;
+    box-shadow: 0 8px 24px -12px rgba(15, 23, 42, 0.06);
+    transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 
     .faq-q {
       font-size: 15.5px;
@@ -2055,6 +2073,8 @@ const handlePreviewRegister = () => {
 }
 
 .welcome-footer {
+  position: relative;
+  z-index: 1;
   padding: 22px 32px;
   text-align: center;
   font-size: 13px;
@@ -2063,16 +2083,23 @@ const handlePreviewRegister = () => {
   justify-content: center;
   gap: 18px;
   flex-wrap: wrap;
-  border-top: 1px solid rgba(59, 113, 255, 0.08);
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
 }
 
 .auth-card {
-  background: var(--el-bg-color);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   border-radius: 20px;
   padding: 40px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 22px 46px -14px rgba(15, 23, 42, 0.12), 0 4px 14px -4px rgba(37, 99, 235, 0.06);
   position: relative;
   min-height: 500px;
+  transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 
   .close-btn {
     position: absolute;
@@ -2468,5 +2495,224 @@ const handlePreviewRegister = () => {
 }
 .num-text {
   font-variant-numeric: tabular-nums;
+}
+
+/* ===== 科技风（深色）双主题毛玻璃适配 ===== */
+.welcome-container.is-tech {
+  .welcome-header {
+    background: rgba(7, 14, 28, 0.78);
+    border-bottom-color: rgba(56, 189, 248, 0.14);
+
+    .logo .logo-sub {
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.25);
+    }
+
+    .header-nav .nav-link {
+      color: #cbd5e1;
+
+      &:hover {
+        color: #38bdf8;
+      }
+    }
+
+    .header-actions .action-btn {
+      background: rgba(20, 32, 54, 0.82);
+      border-color: rgba(148, 163, 184, 0.24);
+      color: #e2e8f0;
+
+      &:hover {
+        background: rgba(30, 48, 78, 0.9);
+        border-color: rgba(56, 189, 248, 0.5);
+        color: #38bdf8;
+      }
+    }
+
+    .header-actions .welcome-theme-toggle {
+      background: rgba(6, 182, 212, 0.14);
+      color: #22d3ee;
+      border-color: rgba(34, 211, 238, 0.55);
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.18);
+
+      &:hover {
+        background: rgba(6, 182, 212, 0.24);
+        border-color: rgba(34, 211, 238, 0.75);
+        color: #67e8f9;
+      }
+    }
+  }
+
+  .left-content {
+    .badge {
+      background: rgba(14, 165, 233, 0.14);
+      border-color: rgba(56, 189, 248, 0.28);
+      color: #7dd3fc;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+
+      .badge-dot {
+        background: #38bdf8;
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+      }
+    }
+
+    .main-title .highlight {
+      background: linear-gradient(135deg, #38bdf8 0%, #22d3ee 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-cta-row .hero-btn-secondary {
+      background: rgba(20, 32, 54, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-color: rgba(148, 163, 184, 0.25);
+      color: #e2e8f0;
+
+      &:hover {
+        background: rgba(26, 42, 70, 0.9);
+        border-color: rgba(56, 189, 248, 0.5);
+        color: #38bdf8;
+      }
+    }
+
+    .feature-grid .feature-card {
+      background: rgba(13, 22, 40, 0.72);
+      border-color: rgba(56, 189, 248, 0.16);
+      box-shadow: 0 12px 36px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(148, 163, 184, 0.08);
+
+      &:hover {
+        background: rgba(17, 29, 52, 0.86);
+        border-color: rgba(56, 189, 248, 0.45);
+        box-shadow: 0 16px 36px -10px rgba(6, 182, 212, 0.2), 0 4px 14px -2px rgba(0, 0, 0, 0.5);
+
+        .preview-pill {
+          background: rgba(14, 165, 233, 0.85);
+          color: #ffffff;
+        }
+      }
+
+      .preview-pill {
+        background: rgba(6, 182, 212, 0.14);
+        color: #22d3ee;
+        border: 1px solid rgba(34, 211, 238, 0.24);
+      }
+    }
+
+    .stats-container {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+
+      .stat-item .stat-value {
+        color: #38bdf8 !important;
+      }
+    }
+  }
+
+  .mini-dashboard-card {
+    background: rgba(13, 22, 40, 0.72) !important;
+    border-color: rgba(56, 189, 248, 0.18);
+    box-shadow: 0 16px 44px -14px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(148, 163, 184, 0.08);
+
+    .mini-card-header .mini-tag {
+      background: rgba(6, 182, 212, 0.14);
+      color: #22d3ee;
+      border: 1px solid rgba(34, 211, 238, 0.24);
+    }
+
+    .sentiment-gauge-box {
+      background: rgba(8, 15, 30, 0.65);
+      border-color: rgba(56, 189, 248, 0.14);
+
+      .gauge-track {
+        stroke: #1e293b;
+      }
+    }
+
+    .ai-summary-box {
+      background: rgba(15, 28, 52, 0.62);
+      border-color: rgba(56, 189, 248, 0.18);
+    }
+
+    .top-sectors-box .sector-bar-row .sector-bar-track {
+      background: rgba(30, 41, 59, 0.85);
+    }
+
+    .mini-card-footer {
+      border-top-color: rgba(56, 189, 248, 0.14);
+    }
+  }
+
+  .auth-card {
+    background: rgba(13, 22, 40, 0.84);
+    border-color: rgba(56, 189, 248, 0.22);
+    box-shadow: 0 22px 54px -14px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(148, 163, 184, 0.08);
+
+    .auth-tabs {
+      background: rgba(15, 23, 42, 0.8);
+
+      .auth-tab.active {
+        background: rgba(30, 48, 78, 0.9);
+        color: #7dd3fc;
+      }
+    }
+  }
+
+  .landing-section.alt-bg {
+    background: transparent;
+    border-top: none;
+    border-bottom: none;
+  }
+
+  .compare-grid .compare-card {
+    background: rgba(13, 22, 40, 0.72) !important;
+    border-color: rgba(56, 189, 248, 0.14);
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.5);
+
+    &.is-muted {
+      background: rgba(13, 22, 40, 0.58) !important;
+      border-color: rgba(148, 163, 184, 0.18);
+    }
+
+    &.is-highlight {
+      border-color: rgba(56, 189, 248, 0.65);
+      box-shadow: 0 16px 38px -12px rgba(6, 182, 212, 0.22);
+    }
+  }
+
+  .workflow-grid .workflow-card {
+    background: rgba(13, 22, 40, 0.72) !important;
+    border-color: rgba(56, 189, 248, 0.16);
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.5);
+
+    .workflow-step-num {
+      color: #38bdf8;
+    }
+
+    .workflow-tags .workflow-pill {
+      background: rgba(6, 182, 212, 0.14);
+      border-color: rgba(34, 211, 238, 0.24);
+      color: #7dd3fc;
+
+      &:hover {
+        background: #0ea5e9;
+        border-color: #0ea5e9;
+        color: #ffffff;
+      }
+    }
+  }
+
+  .faq-grid .faq-card {
+    background: rgba(13, 22, 40, 0.72) !important;
+    border-color: rgba(56, 189, 248, 0.14);
+    box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.45);
+  }
+
+  .welcome-footer {
+    background: rgba(7, 14, 28, 0.58);
+    border-top-color: rgba(56, 189, 248, 0.12);
+  }
 }
 </style>
