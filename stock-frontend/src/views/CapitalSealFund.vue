@@ -6,7 +6,7 @@
         <div class="header-left">
           <h1 class="page-title">封板资金</h1>
           <span class="caliber-pill num" v-if="resolvedTradeDate">
-            交易日 {{ resolvedTradeDate }}<template v-if="isDateFallback">（所选休市，已回落）</template>
+            交易日 {{ resolvedTradeDate }}<template v-if="isDateFallback">（{{ fallbackPillText }}）</template>
           </span>
           <span class="caliber-pill num">
             全市场涨停 {{ totalMarketLimitCount }} 只 · 题材池覆盖 {{ dedupStocks.length }} 只
@@ -300,7 +300,7 @@
             {{
               rawGroups.length
                 ? `${resolvedTradeDate || selectedDate} 当前筛选条件或联动题材暂无匹配的独立封板分组。`
-                : '当前日期暂无封板资金数据'
+                : (fallbackReason === 'pre_market' || isPreMarketToday ? '未开盘暂无数据' : '当前日期暂无封板资金数据')
             }}
           </p>
           <div v-if="rawGroups.length && hasActiveFilters" class="empty-actions">
@@ -456,6 +456,7 @@ import { getHotSectors, getSectorDates } from '@/api/hotSectors'
 import { getNewsLimitStocks } from '@/api/newsIntel'
 import { getAllPopularityRank } from '@/api/popularity'
 import { formatDateYMD } from '@/utils/dateDefaults'
+import { getBeijingDate } from '@/utils/tradingTime'
 import SealStockTable from '@/components/capital/SealStockTable.vue'
 import {
   isMetaRotationBoard,
@@ -483,7 +484,22 @@ const hotPanelRef = ref(null)
 const selectedDate = ref(getInitialTradeDate())
 const resolvedTradeDate = ref('')
 const isDateFallback = ref(false)
+const fallbackReason = ref('')
 const summaryLoading = ref(false)
+
+const isPreMarketToday = computed(() => {
+  const bj = getBeijingDate()
+  const day = bj.getDay()
+  if (day === 0 || day === 6) return false
+  const todayStr = formatDateYMD(bj)
+  if ((selectedDate.value || '') !== todayStr) return false
+  return bj.getHours() * 60 + bj.getMinutes() < 9 * 60 + 25
+})
+
+const fallbackPillText = computed(() => {
+  if (fallbackReason.value === 'pre_market') return '未开盘，已回落至上一交易日'
+  return '所选休市，已回落'
+})
 
 const limitBoardStats = ref({})
 const rawSectorsList = ref([])
@@ -775,6 +791,7 @@ async function loadAllData(date = null, force = false, silent = false) {
     const effectiveDate = limitStocksRes?.tradeDate || tradeDate
     const fallbackFlag = Boolean(limitStocksRes?.isFallback) || (Boolean(limitStocksRes?.tradeDate) && limitStocksRes.tradeDate !== tradeDate)
     isDateFallback.value = fallbackFlag
+    fallbackReason.value = limitStocksRes?.fallbackReason || ''
 
     // 若用户所选为周末/节假日且后端自动回落至最近交易日，则补齐同日涨停统计与板块资金，确保全页同口径
     if (fallbackFlag && effectiveDate !== tradeDate) {

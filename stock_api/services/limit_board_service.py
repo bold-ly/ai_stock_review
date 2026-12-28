@@ -46,7 +46,12 @@ class LimitBoardService:
         import logging
         logger = logging.getLogger(__name__)
         
-        from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+        from stock_ai_system.trading_utils import (
+            is_trading_day,
+            is_pre_market_or_holiday,
+            get_latest_closed_trading_day,
+            shanghai_now,
+        )
         now_sh = shanghai_now()
         today_sh = now_sh.date()
 
@@ -80,9 +85,18 @@ class LimitBoardService:
                 logger.error(f"获取指定日期涨停板数据失败: {e}")
                 return None
 
-        # 非交易日（周末/法定节假日）严禁穿透拉取东财或按今日日期入库，直接回退最近交易日
-        if not is_trading_day(today_sh):
-            logger.info(f"当前 {today_sh} 非交易日，跳过实时拉取，回退最近交易日涨停板统计")
+        # 非交易日（周末/法定节假日）或盘前（09:25前）严禁穿透拉取东财或按今日日期入库，直接回退最近交易日
+        if not is_trading_day(today_sh) or is_pre_market_or_holiday(now_sh):
+            reason = "非交易日" if not is_trading_day(today_sh) else "尚未开盘"
+            fallback_date = get_latest_closed_trading_day(now_sh, cutoff_hour=9, cutoff_minute=25)
+            logger.info(f"当前 {today_sh} {reason}，跳过实时拉取，回退最近交易日 {fallback_date} 涨停板统计")
+            historical_data = await self.db_manager.get_limit_board_statistics(trade_date=fallback_date)
+            if historical_data:
+                historical_data['from_database'] = True
+                historical_data['is_historical'] = True
+                historical_data['historical_date'] = fallback_date.strftime('%Y-%m-%d')
+                historical_data['trade_date'] = fallback_date.strftime('%Y-%m-%d')
+                return historical_data
             return await self._get_latest_limit_board_data(days_back=14)
         
         cache_key = "limit_board_stats_realtime"
@@ -119,22 +133,22 @@ class LimitBoardService:
                 
             result = await self._fetch_task
             if result:
-                # 标记为实时数据
-                result['from_database'] = False
-                result['is_historical'] = False
+                is_hist = bool(result.get('is_historical'))
+                result['from_database'] = bool(result.get('from_database', False))
+                result['is_historical'] = is_hist
                 result['data_source'] = result.get('data_source', '东方财富')
-                
-                # 更新缓存
-                if not trade_date:
-                    dashboard_cache.set(cache_key, result, ttl_seconds=20)
-                
-                # 仅在真实交易日且非历史回退快照时写库，防止非交易日脏数据覆盖
-                if is_trading_day(today_sh) and not result.get('is_historical') and result.get('data_source') != '数据库':
-                    try:
-                        await self.db_manager.save_limit_board_statistics(result)
-                        logger.info("实时涨停板数据已保存到数据库")
-                    except Exception as e:
-                        logger.warning(f"保存涨停板数据到数据库失败: {e}")
+
+                # 仅非历史回退结果写入实时缓存与当日库，防止历史快照覆盖今日数据
+                if not is_hist:
+                    if not trade_date:
+                        dashboard_cache.set(cache_key, result, ttl_seconds=20)
+
+                    if is_trading_day(today_sh) and result.get('data_source') != '数据库':
+                        try:
+                            await self.db_manager.save_limit_board_statistics(result)
+                            logger.info("实时涨停板数据已保存到数据库")
+                        except Exception as e:
+                            logger.warning(f"保存涨停板数据到数据库失败: {e}")
                 return result
         except Exception as e:
             logger.error(f"获取实时涨停板数据失败: {e}")

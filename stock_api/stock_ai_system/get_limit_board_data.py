@@ -9,10 +9,10 @@ import random
 from datetime import datetime, timedelta
 from db_manager import DatabaseManager
 try:
-    from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+    from stock_ai_system.trading_utils import is_pre_market_or_holiday, get_latest_closed_trading_day, shanghai_now
     from stock_ai_system.get_zt_data import fetch_em_zt_pool_qdate
 except ImportError:
-    from trading_utils import is_trading_day, get_latest_closed_trading_day, shanghai_now
+    from trading_utils import is_pre_market_or_holiday, get_latest_closed_trading_day, shanghai_now
     from get_zt_data import fetch_em_zt_pool_qdate
 
 
@@ -38,9 +38,9 @@ def get_limit_board_statistics(retry_count: int = 3):
     now = shanghai_now()
     today = now.strftime("%Y%m%d")
 
-    # 非交易日禁止拉取东财（东财会静默回退上一交易日数据并带 qdate=昨收日）
-    if not is_trading_day(now.date()):
-        print(f"  [SKIP] 当前 {today} 非交易日，回退数据库最近交易日记录...")
+    # 非交易日或盘前（09:25前）禁止拉取东财（东财会静默回退上一交易日数据并带 qdate=昨收日）
+    if is_pre_market_or_holiday(now):
+        print(f"  [SKIP] 当前 {today} 未开盘或非交易日，回退数据库最近交易日记录...")
         db_manager = DatabaseManager()
         hist = db_manager.get_limit_board_statistics(trade_date=get_latest_closed_trading_day(now, cutoff_hour=9, cutoff_minute=25))
         if isinstance(hist, dict):

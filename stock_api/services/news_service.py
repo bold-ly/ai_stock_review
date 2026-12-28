@@ -1377,16 +1377,28 @@ class NewsService:
 
         requested_date = target_date
         fallback_reason = ""
-        # 非交易日（周末/法定节假日）自动回落至最近已收盘交易日，避免东财静默返回周五数据却贴上周六标签
-        from stock_ai_system.trading_utils import is_trading_day, get_latest_closed_trading_day
+        # 非交易日（周末/法定节假日）或盘前（09:25前）自动回落至最近已收盘交易日，
+        # 避免穿透东财接口耗时阻塞或把上一交易日数据贴上今日标签
+        from stock_ai_system.trading_utils import (
+            is_trading_day,
+            is_pre_market_or_holiday,
+            get_latest_closed_trading_day,
+            shanghai_now,
+        )
+        now_sh = shanghai_now()
         if not is_trading_day(target_date):
             ref_dt = datetime.combine(target_date, datetime.min.time()).replace(hour=15)
             target_date = get_latest_closed_trading_day(ref_dt, cutoff_hour=9, cutoff_minute=25)
             fallback_reason = "non_trading_day"
             logger.info(f"封板资金/涨停个股请求日 {requested_date} 非交易日，自动回落至 {target_date}")
+        elif target_date == now_sh.date() and is_pre_market_or_holiday(now_sh):
+            target_date = get_latest_closed_trading_day(now_sh, cutoff_hour=9, cutoff_minute=25)
+            fallback_reason = "pre_market"
+            logger.info(f"封板资金/涨停个股请求日 {requested_date} 尚未开盘，跳过外部拉取并回落至 {target_date}")
 
-        # 尝试读缓存 (若缓存中全为 0 污染数据，自动失效重新计算)
-        if not refresh:
+        # 尝试读缓存 (非交易日/盘前即使 refresh=True 也仅读归档库，严禁穿透外部接口)
+        should_read_cache = (not refresh) or bool(fallback_reason)
+        if should_read_cache:
             try:
                 cached_data = await self.db_manager.get_news_limit_stocks_cache(target_date)
                 if cached_data is not None:
@@ -1422,6 +1434,7 @@ class NewsService:
                             "tradeDate": str(target_date),
                             "requestedDate": str(requested_date),
                             "isFallback": bool(fallback_reason),
+                            "fallbackReason": fallback_reason,
                             "dataSource": "limit_up_stocks_cache",
                             "totalCount": total_count,
                             "sectorCount": sector_count,
@@ -1431,6 +1444,21 @@ class NewsService:
                         }
             except Exception as e:
                 logger.warning(f"读取封板资金缓存失败: {e}")
+
+        # 盘前/非交易日若回落归档亦为空，直接返回空响应，绝不穿透外部接口
+        if fallback_reason:
+            return {
+                "tradeDate": str(target_date),
+                "requestedDate": str(requested_date),
+                "isFallback": True,
+                "fallbackReason": fallback_reason,
+                "dataSource": "empty",
+                "totalCount": 0,
+                "sectorCount": 0,
+                "mainNetTotal": None,
+                "mainNetScope": "limit_stocks_dedup",
+                "groups": [],
+            }
 
         # 实时计算：1. 获取板块资金流排名
         sector_ranks = await self._get_sector_fund_flow_rank()

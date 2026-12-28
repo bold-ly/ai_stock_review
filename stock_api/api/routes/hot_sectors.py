@@ -41,8 +41,9 @@ async def get_hot_sectors_analysis(
     默认读取数据库缓存；指定 refresh=true 时触发全量重新分析
     """
     try:
-        # 触发重新分析（异步，约10-20秒）
-        if refresh:
+        # 触发重新分析（异步，约10-20秒；盘前/非交易日跳过外部拉取直接读归档）
+        from stock_ai_system.trading_utils import is_pre_market_or_holiday, shanghai_now
+        if refresh and not is_pre_market_or_holiday(shanghai_now()):
             success = await hot_sectors_service.trigger_analysis()
             if not success:
                 raise HTTPException(status_code=500, detail="热点板块分析失败")
