@@ -103,8 +103,10 @@ async def sector_intraday_flow(
     try:
         from datetime import datetime
         from stock_ai_system.db_manager_async import get_async_db
+        from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
         
-        target_date = date if date else datetime.now().strftime("%Y-%m-%d")
+        today_dt = shanghai_now().date()
+        target_date = date if date else today_dt.strftime("%Y-%m-%d")
         now_ts = time.monotonic()
 
         cache_entry = _sector_flow_cache.get(target_date)
@@ -115,6 +117,15 @@ async def sector_intraday_flow(
                 data=cache_entry["data"]
             )
 
+        def _filter_session(raw_list):
+            out = []
+            for s in raw_list or []:
+                t = s.get("time", "")
+                if t < "09:30" or t > "15:00" or ("11:30" < t < "13:00"):
+                    continue
+                out.append(s)
+            return out
+
         db = get_async_db()
         try:
             snapshots = await db.get_sector_fund_flow_timeseries(target_date)
@@ -123,14 +134,9 @@ async def sector_intraday_flow(
             snapshots = []
         
         # 过滤掉非交易时间的数据 (只保留 09:30 - 11:30 和 13:00 - 15:00)
-        filtered_snapshots = []
-        if snapshots:
-            for s in snapshots:
-                t = s.get("time", "")
-                if t < "09:30" or t > "15:00" or ("11:30" < t < "13:00"):
-                    continue
-                filtered_snapshots.append(s)
-        snapshots = filtered_snapshots
+        snapshots = _filter_session(snapshots)
+        effective_date = target_date
+        is_fallback = False
 
         if not snapshots:
             # 容灾兜底：若 DB 瞬时空查或异常，但内存中持有该日期的有效快照，则降级返回上一次有效数据
@@ -142,11 +148,39 @@ async def sector_intraday_flow(
                     message="获取概念板块资金分时流向成功(兜底)",
                     data=cache_entry["last_good"]
                 )
-            return BaseResponse(
-                success=True,
-                message="暂无当天资金分时数据",
-                data={"times": [], "series": [], "latest_ranking": []}
-            )
+
+            # 非交易日或当日尚未开盘：回退到最近一个有效交易日的分时数据
+            try:
+                req_d = datetime.strptime(target_date[:10], "%Y-%m-%d").date()
+                should_fallback = (not is_a_share_session(req_d)) or (req_d == today_dt)
+            except Exception:
+                should_fallback = False
+
+            if should_fallback and hasattr(db, "get_latest_sector_fund_flow_date"):
+                try:
+                    fb_date = await db.get_latest_sector_fund_flow_date(before_date=target_date)
+                    if fb_date and fb_date != target_date:
+                        fb_snaps = _filter_session(await db.get_sector_fund_flow_timeseries(fb_date))
+                        if fb_snaps:
+                            snapshots = fb_snaps
+                            effective_date = fb_date
+                            is_fallback = True
+                except Exception as fb_err:
+                    logger.warning(f"回退最近交易日板块分时数据失败: {fb_err}")
+
+            if not snapshots:
+                return BaseResponse(
+                    success=True,
+                    message="暂无当天资金分时数据",
+                    data={
+                        "times": [],
+                        "series": [],
+                        "latest_ranking": [],
+                        "tradeDate": target_date,
+                        "requestedDate": target_date,
+                        "isFallback": False,
+                    }
+                )
 
         # 提取最新一个快照
         latest_snapshot = snapshots[-1]["data"]
@@ -213,7 +247,10 @@ async def sector_intraday_flow(
         resp_data = {
             "times": times,
             "series": series,
-            "latest_ranking": latest_ranking
+            "latest_ranking": latest_ranking,
+            "tradeDate": effective_date,
+            "requestedDate": target_date,
+            "isFallback": is_fallback,
         }
 
         # 存入 30 秒滑动 TTL 内存缓存，并保存为 last_good 兜底快照

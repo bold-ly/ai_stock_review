@@ -166,7 +166,7 @@ async def lifespan(app: FastAPI):
         _asyncio.create_task(_job_qmt_intraday_refresh())
         _asyncio.create_task(_delayed_fund_game_refresh())
         _asyncio.create_task(_job_concept_board_realtime(force=True))
-        _asyncio.create_task(_job_sector_fund_flow_intraday(force=True))
+        _asyncio.create_task(_job_sector_fund_flow_intraday(force=False))
 
         async def _delayed_unified_indices_kline():
             await _asyncio.sleep(310)

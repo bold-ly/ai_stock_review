@@ -139,6 +139,30 @@ async def test_sector_intraday_flow_trading_hours_filtering():
         assert res.data["times"] == ["09:30", "14:55"]
 
 
+async def test_sector_intraday_flow_weekend_fallback():
+    """测试非交易日自动回退至最近有效交易日"""
+    _sector_flow_cache.clear()
+    sat_date = "2026-12-26"
+    fri_date = "2026-12-25"
+    fri_snaps = [
+        {"time": "09:35", "data": [{"sectorName": "稀土永磁", "sectorCode": "BK0578", "mainNetFlow": 5.0, "changePct": 1.1, "leaderStock": "盛和资源"}]},
+        {"time": "14:55", "data": [{"sectorName": "稀土永磁", "sectorCode": "BK0578", "mainNetFlow": 14.19, "changePct": 1.38, "leaderStock": "盛和资源"}]},
+    ]
+
+    mock_db = MagicMock()
+    mock_db.get_sector_fund_flow_timeseries = AsyncMock(side_effect=lambda d: fri_snaps if d == fri_date else [])
+    mock_db.get_latest_sector_fund_flow_date = AsyncMock(return_value=fri_date)
+
+    with patch("stock_ai_system.db_manager_async.get_async_db", return_value=mock_db):
+        res = await sector_intraday_flow(date=sat_date, effective_vip=2)
+        assert res.success is True
+        assert res.data["isFallback"] is True
+        assert res.data["requestedDate"] == sat_date
+        assert res.data["tradeDate"] == fri_date
+        assert res.data["times"] == ["09:35", "14:55"]
+        assert res.data["latest_ranking"][0]["sector_name"] == "稀土永磁"
+
+
 if __name__ == "__main__":
     asyncio.run(test_sector_intraday_flow_normal_and_cache_hit())
     print("[PASS] test_sector_intraday_flow_normal_and_cache_hit")
@@ -148,4 +172,6 @@ if __name__ == "__main__":
     print("[PASS] test_sector_intraday_flow_fallback_on_db_exception")
     asyncio.run(test_sector_intraday_flow_trading_hours_filtering())
     print("[PASS] test_sector_intraday_flow_trading_hours_filtering")
-    print("\nALL 4 SECTOR INTRADAY FLOW TESTS PASSED SUCCESSFULLY!")
+    asyncio.run(test_sector_intraday_flow_weekend_fallback())
+    print("[PASS] test_sector_intraday_flow_weekend_fallback")
+    print("\nALL 5 SECTOR INTRADAY FLOW TESTS PASSED SUCCESSFULLY!")

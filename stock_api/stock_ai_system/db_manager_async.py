@@ -3533,10 +3533,18 @@ class AsyncDatabaseManager:
     # ══════════════════════════════════════════════════════════
 
     async def save_sector_fund_flow_snapshot(self, snapshot_time: str, data: list) -> bool:
-        """保存概念板块资金流向快照"""
+        """保存概念板块资金流向快照（仅允许 A 股交易日及盘中时间窗写入）"""
         import json as _json
+        from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
         try:
-            today_str = datetime.now().strftime("%Y-%m-%d")
+            now_dt = shanghai_now()
+            if not is_a_share_session(now_dt.date()):
+                logger.info(f"[守卫] 非交易日 ({now_dt.date()}) 跳过写入板块分时资金快照")
+                return False
+            if not snapshot_time or snapshot_time < "09:30" or snapshot_time > "15:01" or ("11:30" < snapshot_time < "13:00"):
+                logger.info(f"[守卫] 非盘中时段 ({snapshot_time}) 跳过写入板块分时资金快照")
+                return False
+            today_str = now_dt.strftime("%Y-%m-%d")
             data_json = _json.dumps(data, ensure_ascii=False)
             
             async with self.pool.acquire() as conn:
@@ -3555,6 +3563,43 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"保存概念板块资金快照失败: {e}")
             return False
+
+    async def get_latest_sector_fund_flow_date(self, before_date: str = None) -> Optional[str]:
+        """获取 <= before_date 的最近有效交易日板块分时日期"""
+        from stock_ai_system.trading_utils import is_a_share_session
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor() as cursor:
+                    if before_date:
+                        await cursor.execute(
+                            """
+                            SELECT DISTINCT trade_date
+                            FROM sector_fund_flow_timeseries
+                            WHERE trade_date <= %s
+                            ORDER BY trade_date DESC
+                            LIMIT 15
+                            """,
+                            (before_date,),
+                        )
+                    else:
+                        await cursor.execute(
+                            """
+                            SELECT DISTINCT trade_date
+                            FROM sector_fund_flow_timeseries
+                            ORDER BY trade_date DESC
+                            LIMIT 15
+                            """
+                        )
+                    rows = await cursor.fetchall()
+            for r in rows or []:
+                d = r[0]
+                d_obj = d if isinstance(d, date) else datetime.strptime(str(d)[:10], "%Y-%m-%d").date()
+                if is_a_share_session(d_obj):
+                    return d_obj.strftime("%Y-%m-%d")
+            return None
+        except Exception as e:
+            logger.warning(f"查询最近板块分时有效交易日失败: {e}")
+            return None
 
     async def get_sector_fund_flow_timeseries(self, date_str: str) -> list:
         """获取某日的概念板块资金分时流向快照序列 (使用线程池隔离 pymysql，避免 asyncmy 大数据包 BufferError)"""
