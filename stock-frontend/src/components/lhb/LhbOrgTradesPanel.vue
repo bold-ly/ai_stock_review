@@ -106,24 +106,24 @@
         <el-table-column prop="trade_date" label="上榜日期" min-width="112" sortable="custom">
           <template #default="{ row }">{{ row.tradeDate }}</template>
         </el-table-column>
-        <el-table-column prop="buy_org_count" label="买方机构数" min-width="108" align="center" sortable="custom">
+        <el-table-column prop="buy_org_count" label="买方机构数" min-width="120" align="center" sortable="custom">
           <template #default="{ row }">{{ formatInt(row.buyOrgCount) }}</template>
         </el-table-column>
-        <el-table-column prop="sell_org_count" label="卖方机构数" min-width="108" align="center" sortable="custom">
+        <el-table-column prop="sell_org_count" label="卖方机构数" min-width="120" align="center" sortable="custom">
           <template #default="{ row }">{{ formatInt(row.sellOrgCount) }}</template>
         </el-table-column>
-        <el-table-column prop="buy_amount" label="机构买入总额" min-width="126" align="right" sortable="custom">
+        <el-table-column prop="buy_amount" label="机构买入总额" min-width="136" align="right" sortable="custom">
           <template #default="{ row }"><span class="text-rise">{{ formatYuanAmount(row.buyAmount) }}</span></template>
         </el-table-column>
-        <el-table-column prop="sell_amount" label="机构卖出总额" min-width="126" align="right" sortable="custom">
+        <el-table-column prop="sell_amount" label="机构卖出总额" min-width="136" align="right" sortable="custom">
           <template #default="{ row }"><span class="text-fall">{{ formatYuanAmount(row.sellAmount) }}</span></template>
         </el-table-column>
-        <el-table-column prop="net_buy_amount" label="机构净买额" min-width="122" align="right" sortable="custom">
+        <el-table-column prop="net_buy_amount" label="机构净买额" min-width="128" align="right" sortable="custom">
           <template #default="{ row }">
             <span :class="getDirectionColorClass(row.netBuyAmount)">{{ formatYuanAmount(row.netBuyAmount, { showPlus: true }) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="change_pct" label="涨跌幅" min-width="96" align="right" sortable="custom">
+        <el-table-column prop="change_pct" label="涨跌幅" min-width="98" align="right" sortable="custom">
           <template #default="{ row }">
             <span :class="getDirectionColorClass(row.changePct)">{{ formatPct(row.changePct) }}</span>
           </template>

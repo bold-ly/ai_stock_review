@@ -81,9 +81,9 @@
               </a>
             </template>
           </el-table-column>
-          <el-table-column prop="listedDays" label="上榜日" width="70" align="center" sortable />
-          <el-table-column prop="consecutiveDays" label="最大连榜" width="80" align="center" sortable />
-          <el-table-column label="累计净买" width="102" align="right" sortable :sort-method="(a, b) => a.cumNetBuyAmount - b.cumNetBuyAmount">
+          <el-table-column prop="listedDays" label="上榜日" width="96" align="center" sortable />
+          <el-table-column prop="consecutiveDays" label="最大连榜" width="108" align="center" sortable />
+          <el-table-column label="累计净买" width="114" align="right" sortable :sort-method="(a, b) => a.cumNetBuyAmount - b.cumNetBuyAmount">
             <template #default="{ row }">
               <span :class="getDirectionColorClass(row.cumNetBuyAmount)">
                 {{ formatYuanAmount(row.cumNetBuyAmount, { showPlus: true }) }}
@@ -170,9 +170,9 @@
         <el-table :data="overview?.sectorActivity?.ranking || []" size="small" max-height="340" empty-text="暂无板块数据">
           <el-table-column prop="rank" label="#" width="44" align="center" />
           <el-table-column prop="sector" label="板块/概念" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="distinctStockCount" label="涉及个股" width="84" align="right" sortable />
-          <el-table-column prop="stockDaysCount" label="上榜家次" width="84" align="right" sortable />
-          <el-table-column label="板块净买额" width="112" align="right" sortable :sort-method="(a, b) => a.netBuyAmount - b.netBuyAmount">
+          <el-table-column prop="distinctStockCount" label="涉及个股" width="108" align="right" sortable />
+          <el-table-column prop="stockDaysCount" label="上榜家次" width="108" align="right" sortable />
+          <el-table-column label="板块净买额" width="124" align="right" sortable :sort-method="(a, b) => a.netBuyAmount - b.netBuyAmount">
             <template #default="{ row }">
               <span :class="getDirectionColorClass(row.netBuyAmount)">
                 {{ formatYuanAmount(row.netBuyAmount, { showPlus: true }) }}
@@ -196,12 +196,12 @@
         <el-table v-else :data="yybItems" size="small" max-height="340" empty-text="暂无营业部活跃数据">
           <el-table-column prop="rank" label="#" width="44" align="center" />
           <el-table-column prop="yybName" label="营业部名称" min-width="170" show-overflow-tooltip />
-          <el-table-column prop="activeDaysCount" label="活跃日" width="70" align="center" sortable />
-          <el-table-column prop="appearCount" label="上榜次" width="70" align="center" sortable />
+          <el-table-column prop="activeDaysCount" label="活跃日" width="96" align="center" sortable />
+          <el-table-column prop="appearCount" label="上榜次" width="96" align="center" sortable />
           <el-table-column label="买/卖股次" width="90" align="center">
             <template #default="{ row }">{{ row.buyStockAppearances }} / {{ row.sellStockAppearances }}</template>
           </el-table-column>
-          <el-table-column label="累计净额" width="110" align="right" sortable :sort-method="(a, b) => a.netAmount - b.netAmount">
+          <el-table-column label="累计净额" width="116" align="right" sortable :sort-method="(a, b) => a.netAmount - b.netAmount">
             <template #default="{ row }">
               <span :class="getDirectionColorClass(row.netAmount)">
                 {{ formatYuanAmount(row.netAmount, { showPlus: true }) }}

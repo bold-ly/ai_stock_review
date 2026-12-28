@@ -63,22 +63,22 @@
           <el-table-column prop="rank" label="#" width="50" align="center" />
           <el-table-column prop="yybName" label="营业部名称" min-width="220" show-overflow-tooltip />
           <el-table-column prop="yybCode" label="营业部代码" width="98" />
-          <el-table-column prop="buyAppearances" label="买入个股数(次)" width="118" align="right" sortable="custom">
+          <el-table-column prop="buyAppearances" label="买入个股数(次)" width="148" align="right" sortable="custom">
             <template #default="{ row }">{{ formatInt(row.buyAppearances) }}</template>
           </el-table-column>
-          <el-table-column prop="sellAppearances" label="卖出个股数(次)" width="118" align="right" sortable="custom">
+          <el-table-column prop="sellAppearances" label="卖出个股数(次)" width="148" align="right" sortable="custom">
             <template #default="{ row }">{{ formatInt(row.sellAppearances) }}</template>
           </el-table-column>
-          <el-table-column prop="distinctStockCount" label="去重买入股数" width="110" align="right" sortable="custom">
+          <el-table-column prop="distinctStockCount" label="去重买入股数" width="136" align="right" sortable="custom">
             <template #default="{ row }">{{ formatInt(row.distinctStockCount) }}</template>
           </el-table-column>
-          <el-table-column prop="buyAmount" label="买入总金额" width="118" align="right" sortable="custom">
+          <el-table-column prop="buyAmount" label="买入总金额" width="128" align="right" sortable="custom">
             <template #default="{ row }"><span class="text-rise">{{ formatYuanAmount(row.buyAmount) }}</span></template>
           </el-table-column>
-          <el-table-column prop="sellAmount" label="卖出总金额" width="118" align="right" sortable="custom">
+          <el-table-column prop="sellAmount" label="卖出总金额" width="128" align="right" sortable="custom">
             <template #default="{ row }"><span class="text-fall">{{ formatYuanAmount(row.sellAmount) }}</span></template>
           </el-table-column>
-          <el-table-column prop="netAmount" label="净买卖金额" width="120" align="right" sortable="custom">
+          <el-table-column prop="netAmount" label="净买卖金额" width="128" align="right" sortable="custom">
             <template #default="{ row }">
               <span :class="getDirectionColorClass(row.netAmount)">{{ formatYuanAmount(row.netAmount, { showPlus: true }) }}</span>
             </template>

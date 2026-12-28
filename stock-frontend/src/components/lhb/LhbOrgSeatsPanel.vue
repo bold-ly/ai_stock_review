@@ -63,30 +63,30 @@
             </a>
           </template>
         </el-table-column>
-        <el-table-column prop="lhbDealAmount" label="龙虎榜成交金额" min-width="136" align="right" sortable="custom">
+        <el-table-column prop="lhbDealAmount" label="龙虎榜成交金额" min-width="148" align="right" sortable="custom">
           <template #default="{ row }">{{ formatYuanAmount(row.lhbDealAmount) }}</template>
         </el-table-column>
-        <el-table-column prop="onlistTimes" label="机构上榜次数" min-width="124" align="right" sortable="custom">
+        <el-table-column prop="onlistTimes" label="机构上榜次数" min-width="136" align="right" sortable="custom">
           <template #default="{ row }">{{ formatInt(row.onlistTimes) }}</template>
         </el-table-column>
-        <el-table-column prop="buyAmount" label="机构买入金额" min-width="128" align="right" sortable="custom">
+        <el-table-column prop="buyAmount" label="机构买入金额" min-width="136" align="right" sortable="custom">
           <template #default="{ row }"><span class="text-rise">{{ formatYuanAmount(row.buyAmount) }}</span></template>
         </el-table-column>
-        <el-table-column prop="buyTimes" label="买入次数" min-width="96" align="right" sortable="custom">
+        <el-table-column prop="buyTimes" label="买入次数" min-width="108" align="right" sortable="custom">
           <template #default="{ row }">{{ formatInt(row.buyTimes) }}</template>
         </el-table-column>
-        <el-table-column prop="sellAmount" label="机构卖出金额" min-width="128" align="right" sortable="custom">
+        <el-table-column prop="sellAmount" label="机构卖出金额" min-width="136" align="right" sortable="custom">
           <template #default="{ row }"><span class="text-fall">{{ formatYuanAmount(row.sellAmount) }}</span></template>
         </el-table-column>
-        <el-table-column prop="sellTimes" label="卖出次数" min-width="96" align="right" sortable="custom">
+        <el-table-column prop="sellTimes" label="卖出次数" min-width="108" align="right" sortable="custom">
           <template #default="{ row }">{{ formatInt(row.sellTimes) }}</template>
         </el-table-column>
-        <el-table-column prop="netBuyAmount" label="机构净买额" min-width="124" align="right" sortable="custom">
+        <el-table-column prop="netBuyAmount" label="机构净买额" min-width="128" align="right" sortable="custom">
           <template #default="{ row }">
             <span :class="getDirectionColorClass(row.netBuyAmount)">{{ formatYuanAmount(row.netBuyAmount, { showPlus: true }) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="periodChangePct" label="区间涨跌幅" min-width="112" align="right" sortable="custom">
+        <el-table-column prop="periodChangePct" label="区间涨跌幅" min-width="122" align="right" sortable="custom">
           <template #default="{ row }">
             <span :class="getDirectionColorClass(row.periodChangePct)">{{ formatPct(row.periodChangePct) }}</span>
           </template>

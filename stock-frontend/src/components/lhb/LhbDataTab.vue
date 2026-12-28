@@ -194,7 +194,7 @@
             v-if="!isPreview"
             prop="trade_date"
             label="上榜日期"
-            width="106"
+            width="112"
             sortable="custom"
           >
             <template #default="{ row }">{{ row.tradeDate || '—' }}</template>
@@ -204,7 +204,7 @@
             v-if="!isPreview"
             prop="close_price"
             label="收盘价"
-            width="84"
+            width="96"
             align="right"
             sortable="custom"
           >
@@ -215,7 +215,7 @@
             v-if="!isPreview"
             prop="change_pct"
             label="涨跌幅"
-            width="92"
+            width="98"
             align="right"
             sortable="custom"
           >
@@ -230,7 +230,7 @@
             v-if="!isPreview"
             prop="turnover_rate"
             label="换手率"
-            width="88"
+            width="98"
             align="right"
             sortable="custom"
           >
@@ -241,7 +241,7 @@
             v-if="!isPreview"
             prop="buy_amount"
             label="龙虎榜买入额"
-            width="126"
+            width="138"
             align="right"
             sortable="custom"
           >
@@ -254,7 +254,7 @@
             v-if="!isPreview"
             prop="sell_amount"
             label="龙虎榜卖出额"
-            width="126"
+            width="138"
             align="right"
             sortable="custom"
           >
@@ -266,7 +266,7 @@
           <el-table-column
             prop="net_buy_amount"
             label="龙虎榜净买额"
-            width="128"
+            width="138"
             align="right"
             sortable="custom"
           >
@@ -281,7 +281,7 @@
             v-if="!isPreview"
             prop="lhb_turnover"
             label="龙虎榜成交额"
-            width="126"
+            width="138"
             align="right"
             sortable="custom"
           >
@@ -292,7 +292,7 @@
             v-if="!isPreview"
             prop="market_turnover"
             label="市场总成交额"
-            width="126"
+            width="138"
             align="right"
             sortable="custom"
           >
@@ -303,7 +303,7 @@
             v-if="!isPreview"
             prop="net_buy_ratio"
             label="净买/总成交"
-            width="132"
+            width="136"
             align="right"
             sortable="custom"
           >
@@ -314,7 +314,7 @@
             v-if="!isPreview"
             prop="circulating_market_cap"
             label="流通市值"
-            width="110"
+            width="114"
             align="right"
             sortable="custom"
           >

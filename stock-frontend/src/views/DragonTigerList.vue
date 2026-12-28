@@ -253,6 +253,31 @@ useAutoRefresh('DragonTigerList', (silent = true) => {
   padding: 10px 14px;
 }
 
+:deep(.el-table th.el-table__cell .cell) {
+  white-space: nowrap;
+}
+
+:deep(.el-table th.el-table__cell.is-sortable .cell) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+:deep(.el-table th.el-table__cell.is-right.is-sortable .cell) {
+  justify-content: flex-end;
+}
+
+:deep(.el-table th.el-table__cell.is-center.is-sortable .cell) {
+  justify-content: center;
+}
+
+:deep(.el-table th.el-table__cell .caret-wrapper) {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
 @media (max-width: 768px) {
   .dragon-tiger-page {
     padding: 12px;

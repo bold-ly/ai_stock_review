@@ -99,14 +99,14 @@
                   class="ni-stock-chip"
                   @click="openStockDiagnosis?.(stock.code, stock.name)"
                 >
-                  <span class="ni-chip-id">
+                  <span class="ni-chip-top">
                     <span class="ni-chip-name">{{ stock.name }}</span>
-                    <small class="num">
-                      {{ stock.code }}
-                      <em v-if="stock.matchReason" class="ni-chip-reason">{{ stock.matchReason }}</em>
-                    </small>
+                    <span class="ni-chip-change num" :class="stock.direction">{{ stock.change || '--' }}</span>
                   </span>
-                  <span class="ni-chip-change num" :class="stock.direction">{{ stock.change || '--' }}</span>
+                  <span class="ni-chip-bottom">
+                    <small class="num ni-chip-code">{{ stock.code }}</small>
+                    <em v-if="stock.matchReason" class="ni-chip-reason">{{ stock.matchReason }}</em>
+                  </span>
                 </button>
               </div>
               <div v-else class="ni-pc-stocks-empty">该新闻未匹配到关联个股</div>
@@ -695,17 +695,19 @@ mark { background: var(--ni-mark); color: var(--ni-text); border-radius: 2px; pa
 .ni-pc-stocks-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--ni-link); }
 .ni-stock-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .ni-stock-chip {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 4px; min-width: 0;
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
   padding: 7px 8px; border: 1px solid var(--ni-border); border-radius: 4px;
   background: var(--ni-panel); color: var(--ni-text); cursor: pointer; text-align: left;
 }
 .ni-stock-chip:hover { background: var(--ni-hover); }
-.ni-chip-id { min-width: 0; display: flex; flex-direction: column; }
-.ni-chip-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ni-chip-id small { font-size: 12px; color: var(--ni-sub); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ni-chip-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; min-width: 0; width: 100%; }
+.ni-chip-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ni-chip-bottom { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; width: 100%; flex-wrap: nowrap; }
+.ni-chip-code { font-size: 12px; color: var(--ni-sub); white-space: nowrap; flex: 0 0 auto; }
 .ni-chip-reason {
-  font-style: normal; font-size: 12px; line-height: 1.2; padding: 1px 4px;
+  font-style: normal; font-size: 12px; line-height: 1.2; padding: 1px 5px;
   border-radius: 3px; background: var(--ni-panel-2); color: var(--ni-link); border: 1px solid var(--ni-border-soft);
+  white-space: nowrap; flex-shrink: 0;
 }
 .ni-chip-change { font-size: 12px; font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
 .ni-chip-change.rise { color: var(--ni-rise); }

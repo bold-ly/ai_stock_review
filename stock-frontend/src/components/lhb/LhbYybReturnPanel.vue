@@ -68,17 +68,17 @@
             :label="`上榜后${h}日`"
             align="center"
           >
-            <el-table-column :prop="`buyCount${h}d`" label="有效买入" width="84" align="right" sortable="custom">
+            <el-table-column :prop="`buyCount${h}d`" label="有效买入" width="108" align="right" sortable="custom">
               <template #default="{ row }">{{ formatInt(row[`buyCount${h}d`]) }}</template>
             </el-table-column>
-            <el-table-column :prop="`avgReturn${h}d`" label="平均涨幅" width="88" align="right" sortable="custom">
+            <el-table-column :prop="`avgReturn${h}d`" label="平均涨幅" width="108" align="right" sortable="custom">
               <template #default="{ row }">
                 <span :class="getDirectionColorClass(row[`avgReturn${h}d`])">
                   {{ formatPct(row[`avgReturn${h}d`]) }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column :prop="`riseProb${h}d`" label="上涨概率" width="88" align="right" sortable="custom">
+            <el-table-column :prop="`riseProb${h}d`" label="上涨概率" width="108" align="right" sortable="custom">
               <template #default="{ row }">
                 <span :class="getProbColorClass(row[`riseProb${h}d`])">
                   {{ formatPct(row[`riseProb${h}d`], { showPlus: false }) }}
