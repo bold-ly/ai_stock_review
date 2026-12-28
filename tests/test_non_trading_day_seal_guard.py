@@ -1,6 +1,10 @@
-from datetime import datetime
+import sys
+from pathlib import Path
+from datetime import date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "stock_api"))
 
 from services.news_service import NewsService
 from services.limit_board_service import LimitBoardService
@@ -149,3 +153,31 @@ def test_sync_get_limit_board_statistics_skips_pre_market():
     assert res["from_database"] is True
     mock_qdate.assert_not_called()
     mock_em.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_limit_board_pre_market_missing_prev_archive_never_labels_today_as_historical():
+    """09:24 上一交易日无归档但当天有记录时，严禁把当天记录误标为历史数据。"""
+    svc = LimitBoardService()
+    today_d = date(2026, 12, 28)
+    pre_market_now = datetime(2026, 12, 28, 9, 24, 0)
+
+    async def fake_get_stats(trade_date=None):
+        if trade_date == today_d:
+            return {"trade_date": "2026-12-28", "limit_up_count": 5}
+        return None
+
+    fake_db = MagicMock()
+    fake_db.get_limit_board_statistics = AsyncMock(side_effect=fake_get_stats)
+    fake_db.save_limit_board_statistics = AsyncMock(return_value=True)
+
+    with patch.object(type(svc), "db_manager", new=property(lambda self: fake_db)), \
+         patch("stock_ai_system.trading_utils.shanghai_now", return_value=pre_market_now), \
+         patch("services.limit_board_service.get_limit_board_statistics") as mock_fetch:
+        res = await svc.get_limit_board_statistics(trade_date="2026-12-28", force_refresh=False)
+
+    assert res["is_historical"] is False
+    assert "historical_date" not in res
+    assert res["trade_date"] != "2026-12-28" or res["from_database"] is False
+    mock_fetch.assert_not_called()
+    fake_db.save_limit_board_statistics.assert_not_awaited()

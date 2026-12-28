@@ -53,37 +53,75 @@ class HotSectorsService:
                 return cached
 
         try:
+            from stock_ai_system.trading_utils import (
+                is_a_share_session,
+                is_pre_market_or_holiday,
+                get_latest_closed_trading_day,
+                shanghai_now,
+            )
+
+            now_sh = shanghai_now()
+            today_sh = now_sh.date()
             if trade_date:
-                target_date = datetime.strptime(trade_date, "%Y-%m-%d").date()
+                target_date = datetime.strptime(trade_date[:10], "%Y-%m-%d").date()
             else:
-                target_date = datetime.now().date()
+                target_date = today_sh
 
             result = None
             effective_date = target_date
+            is_non_trading_req = not is_a_share_session(target_date)
+            is_today_pre_market = (target_date == today_sh) and is_pre_market_or_holiday(now_sh)
 
-            # 1. 优先读 concept_board_daily（调度器每3分钟写入的最新数据）
-            result = await self.db_manager.get_concept_board_daily(
-                trade_date=target_date, limit=limit
-            )
-
-            # 2. fallback: concept_board_snapshot（旧版DB缓存）
-            if not result:
-                result = await self.db_manager.get_concept_board_snapshot(
+            # 1. 仅在合法交易日（且非盘前）优先读 target_date 当日数据
+            if not is_non_trading_req and not is_today_pre_market:
+                result = await self.db_manager.get_concept_board_daily(
                     trade_date=target_date, limit=limit
                 )
+                # 2. fallback: concept_board_snapshot（旧版DB缓存）
+                if not result:
+                    result = await self.db_manager.get_concept_board_snapshot(
+                        trade_date=target_date, limit=limit
+                    )
 
-            # 3. 未指定日期且今日尚无数据时，回退最近可用交易日真实归档（盘前/盘中刚开盘防白屏）
-            if not result and not trade_date:
-                recent_dates = await self.db_manager.get_concept_board_dates(limit=1)
-                if recent_dates:
-                    latest_str = str(recent_dates[0])[:10]
-                    latest_date = datetime.strptime(latest_str, "%Y-%m-%d").date()
-                    if latest_date != target_date:
-                        result = await self.db_manager.get_concept_board_daily(
-                            trade_date=latest_date, limit=limit
+            # 3. 休市日、未指定日期或今日盘前/无数据时，回退最近可用交易日真实归档（防止白屏或返回休市脏数据）
+            if not result and (not trade_date or is_non_trading_req or target_date == today_sh):
+                fallback_candidates = []
+                ref_dt = (
+                    datetime.combine(target_date, datetime.min.time()).replace(hour=15)
+                    if is_non_trading_req
+                    else now_sh
+                )
+                closed_day = get_latest_closed_trading_day(ref_dt, cutoff_hour=9, cutoff_minute=25)
+                if closed_day and is_a_share_session(closed_day) and closed_day <= target_date:
+                    fallback_candidates.append(closed_day)
+
+                recent_dates = await self.db_manager.get_concept_board_dates(limit=15)
+                for raw_d in recent_dates or []:
+                    d_str = str(raw_d)[:10]
+                    try:
+                        d_obj = datetime.strptime(d_str, "%Y-%m-%d").date()
+                    except ValueError:
+                        continue
+                    if d_obj <= target_date and is_a_share_session(d_obj) and d_obj not in fallback_candidates:
+                        if not (is_today_pre_market and d_obj == today_sh):
+                            fallback_candidates.append(d_obj)
+
+                for cand_date in fallback_candidates:
+                    if not is_non_trading_req and not is_today_pre_market and cand_date == target_date:
+                        continue
+                    if is_today_pre_market and cand_date == today_sh:
+                        continue
+                    cand_rows = await self.db_manager.get_concept_board_daily(
+                        trade_date=cand_date, limit=limit
+                    )
+                    if not cand_rows:
+                        cand_rows = await self.db_manager.get_concept_board_snapshot(
+                            trade_date=cand_date, limit=limit
                         )
-                        if result:
-                            effective_date = latest_date
+                    if cand_rows:
+                        result = cand_rows
+                        effective_date = cand_date
+                        break
 
             # 补充领涨/领跌股 + 强度（纯DB读，不触发外部API）
             if result:

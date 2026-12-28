@@ -41,15 +41,33 @@ async def get_hot_sectors_analysis(
     默认读取数据库缓存；指定 refresh=true 时触发全量重新分析
     """
     try:
-        # 触发重新分析（异步，约10-20秒；盘前/非交易日跳过外部拉取直接读归档）
-        from stock_ai_system.trading_utils import is_pre_market_or_holiday, shanghai_now
-        if refresh and not is_pre_market_or_holiday(shanghai_now()):
+        # 触发重新分析（异步，约10-20秒；盘前/非交易日或请求日期非当日交易日时跳过外部拉取直接读归档）
+        from stock_ai_system.trading_utils import (
+            is_a_share_session,
+            is_pre_market_or_holiday,
+            shanghai_now,
+        )
+        now_sh = shanghai_now()
+        req_date = None
+        if trade_date:
+            try:
+                req_date = datetime.strptime(trade_date[:10], "%Y-%m-%d").date()
+            except ValueError:
+                raise HTTPException(status_code=400, detail="trade_date 格式错误，应为 YYYY-MM-DD")
+
+        can_refresh = (
+            refresh
+            and not is_pre_market_or_holiday(now_sh)
+            and is_a_share_session(now_sh.date())
+            and (req_date is None or (is_a_share_session(req_date) and req_date == now_sh.date()))
+        )
+        if can_refresh:
             success = await hot_sectors_service.trigger_analysis()
             if not success:
                 raise HTTPException(status_code=500, detail="热点板块分析失败")
 
         # 读取数据
-        raw = await hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit, force_refresh=refresh)
+        raw = await hot_sectors_service.get_sectors(trade_date=trade_date, limit=limit, force_refresh=can_refresh)
 
         if raw is None:
             data = []

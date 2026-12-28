@@ -70,7 +70,11 @@ class LimitBoardService:
                         historical_data['trade_date'] = fallback_date.strftime('%Y-%m-%d')
                         logger.info(f"请求日期 {trade_date} 非交易日，回落返回最近交易日 {fallback_date} 涨停板统计")
                         return historical_data
-                    return await self._get_latest_limit_board_data(days_back=14)
+                    return await self._get_latest_limit_board_data(
+                        days_back=14,
+                        before_date=fallback_date,
+                        exclude_date=today_sh,
+                    )
                 if date_obj == today_sh:
                     trade_date = None  # 视同未指定日期，走下方带缓存的实时拉取逻辑
                 else:
@@ -97,7 +101,11 @@ class LimitBoardService:
                 historical_data['historical_date'] = fallback_date.strftime('%Y-%m-%d')
                 historical_data['trade_date'] = fallback_date.strftime('%Y-%m-%d')
                 return historical_data
-            return await self._get_latest_limit_board_data(days_back=14)
+            return await self._get_latest_limit_board_data(
+                days_back=14,
+                before_date=fallback_date,
+                exclude_date=today_sh,
+            )
         
         cache_key = "limit_board_stats_realtime"
         
@@ -157,28 +165,41 @@ class LimitBoardService:
         logger.warning("今日数据不存在，尝试获取最近的历史数据")
         return await self._get_latest_limit_board_data(days_back=7)
     
-    async def _get_latest_limit_board_data(self, days_back: int = 7) -> Optional[Dict[str, Any]]:
-        """获取最近的涨停板历史数据作为回退"""
+    async def _get_latest_limit_board_data(
+        self,
+        days_back: int = 7,
+        before_date: Optional[date] = None,
+        exclude_date: Optional[date] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """获取最近的涨停板历史数据作为回退（严格避开非交易日与被排除的当日日期）"""
         import logging
         from datetime import timedelta
+        from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
         logger = logging.getLogger(__name__)
         
-        current_date = datetime.now().date()
+        today_sh = shanghai_now().date()
+        start_date = before_date or today_sh
         
         for i in range(days_back):
-            check_date = current_date - timedelta(days=i)
-            # 跳过周末
-            if check_date.weekday() >= 5:  # 5=周六, 6=周日
+            check_date = start_date - timedelta(days=i)
+            # 跳过非交易日（周末及法定节假日）以及显式排除日期（如盘前/回退场景的当日）
+            if exclude_date and check_date >= exclude_date:
+                continue
+            if not is_a_share_session(check_date):
                 continue
                 
             try:
                 historical_data = await self.db_manager.get_limit_board_statistics(trade_date=check_date)
                 if historical_data:
-                    logger.info(f"找到 {check_date} 的涨停板历史数据作为回退")
-                    # 标记为历史数据
+                    is_hist = check_date < today_sh
+                    logger.info(f"找到 {check_date} 的涨停板{'历史' if is_hist else '当日'}数据作为回退")
                     historical_data['from_database'] = True
-                    historical_data['is_historical'] = True
-                    historical_data['historical_date'] = check_date.strftime('%Y-%m-%d')
+                    historical_data['is_historical'] = is_hist
+                    if is_hist:
+                        historical_data['historical_date'] = check_date.strftime('%Y-%m-%d')
+                    else:
+                        historical_data.pop('historical_date', None)
+                    historical_data['trade_date'] = check_date.strftime('%Y-%m-%d')
                     historical_data['data_source'] = '数据库'
                     return historical_data
             except Exception as e:
@@ -188,9 +209,9 @@ class LimitBoardService:
         logger.error(f"未能找到最近 {days_back} 天内的涨停板历史数据")
         return {
             "success": False,
-            "message": f"未能获取到 最近 {days_back} 天内的分时数据，请检查网络连接或稍后重试",
+            "message": f"未能获取到最近 {days_back} 天内的涨停板历史数据，请检查网络连接或稍后重试",
             "data": [],
-            "trade_date": datetime.now().date(),
+            "trade_date": start_date.strftime('%Y-%m-%d'),
             "total_count": 0,
             "from_database": False,
             "is_historical": False
