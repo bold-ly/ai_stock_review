@@ -52,7 +52,7 @@
           <el-button type="primary" link @click="goHome">返回前台</el-button>
           <el-dropdown>
             <span class="user-dropdown">
-              <el-avatar :size="32" src="https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png" />
+              <el-avatar :size="32" :src="adminAvatarSrc" />
               <span class="username">Admin <el-icon><CaretBottom /></el-icon></span>
             </span>
             <template #dropdown>
@@ -77,11 +77,14 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Platform, DataBoard, User, Document, CaretBottom, Cpu } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
+import { resolveUserAvatar } from '@/utils/profileCenter'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+
+const adminAvatarSrc = computed(() => resolveUserAvatar(userStore.userInfo?.avatar))
 
 const currentRouteTitle = computed(() => route.meta.title || '概览')
 

@@ -89,8 +89,7 @@
               :on-change="handleAvatarChange"
               accept="image/jpeg,image/png,image/webp,image/gif"
             >
-              <el-avatar v-if="localUserInfo.avatar" :size="92" :src="localUserInfo.avatar" />
-              <el-avatar v-else :size="92" class="pc-default-avatar">{{ avatarText }}</el-avatar>
+              <el-avatar :size="92" :src="avatarSrc" class="pc-default-avatar">{{ avatarText }}</el-avatar>
               <div class="pc-avatar-mask">
                 <el-icon :size="20"><Camera /></el-icon>
                 <span>更换头像</span>
@@ -559,6 +558,7 @@ import {
   maskPhone,
   normalizeProfileAiQuota,
   resolveLandingPath,
+  resolveUserAvatar,
   summarizeWatchlistStats,
   validateAvatarFile,
   validatePasswordComplexity,
@@ -594,6 +594,7 @@ const displayName = computed(() => {
 })
 
 const avatarText = computed(() => (displayName.value || '用').charAt(0).toUpperCase())
+const avatarSrc = computed(() => resolveUserAvatar(localUserInfo.value.avatar))
 
 const displayPhone = computed(() => {
   const p = localUserInfo.value.phone

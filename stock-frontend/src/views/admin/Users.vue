@@ -50,7 +50,7 @@
         <el-table-column label="用户信息" min-width="200">
           <template #default="{ row }">
             <div class="user-info-col">
-              <el-avatar :size="32" :src="row.avatar || 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png'" />
+              <el-avatar :size="32" :src="resolveUserAvatar(row.avatar)" />
               <div class="user-details">
                 <span class="user-name">{{ row.username }}</span>
                 <span class="user-contact">{{ row.email || row.phone || '无联系方式' }}</span>
@@ -154,6 +154,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { getAdminUsers, createAdminUser, updateAdminUser, deleteAdminUser } from '@/api/admin'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Plus } from '@element-plus/icons-vue'
+import { resolveUserAvatar } from '@/utils/profileCenter'
 
 const loading = ref(false)
 const users = ref([])

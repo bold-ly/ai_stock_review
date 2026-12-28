@@ -8,10 +8,12 @@ import {
   validateAvatarFile,
   computeSecurityProfile,
   resolveLandingPath,
+  DEFAULT_AVATAR_URL,
   DEFAULT_LANDING_PATH,
   LANDING_OPTIONS,
   LANDING_OPTION_GROUPS,
   normalizeProfileAiQuota,
+  resolveUserAvatar,
   summarizeWatchlistStats,
 } from '../profileCenter.js'
 
@@ -92,4 +94,12 @@ test('summarizeWatchlistStats 从 items 统计真实股票数与去重分组数'
     { totalCount: 3, groupCount: 2 }
   )
   assert.deepEqual(summarizeWatchlistStats(null), { totalCount: 0, groupCount: 0 })
+})
+
+test('resolveUserAvatar 在未设置头像时回退到系统默认头像并保留自定义头像', () => {
+  assert.equal(resolveUserAvatar(''), DEFAULT_AVATAR_URL)
+  assert.equal(resolveUserAvatar('   '), DEFAULT_AVATAR_URL)
+  assert.equal(resolveUserAvatar(null), DEFAULT_AVATAR_URL)
+  assert.equal(resolveUserAvatar(undefined), DEFAULT_AVATAR_URL)
+  assert.equal(resolveUserAvatar('/api/v1/auth/avatars/abc.png'), '/api/v1/auth/avatars/abc.png')
 })

@@ -129,6 +129,13 @@ export function resolveLandingPath(extra = null) {
   return ALLOWED_LANDING_PATHS.has(candidate) ? candidate : DEFAULT_LANDING_PATH
 }
 
+export const DEFAULT_AVATAR_URL = '/default-avatar.jpg'
+
+export function resolveUserAvatar(avatar) {
+  const s = String(avatar || '').trim()
+  return s || DEFAULT_AVATAR_URL
+}
+
 export const ALLOWED_AVATAR_MIME_TYPES = new Set([
   'image/jpeg',
   'image/jpg',

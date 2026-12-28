@@ -80,8 +80,7 @@
             </span>
 
             <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-            <el-avatar v-if="userStore.userInfo?.avatar" :size="32" class="user-avatar" :src="userStore.userInfo.avatar" />
-            <el-avatar v-else :size="32" class="user-avatar">{{ avatarText }}</el-avatar>
+            <el-avatar :size="32" class="user-avatar" :src="avatarSrc">{{ avatarText }}</el-avatar>
           </div>
           <template #dropdown>
             <el-dropdown-menu>
@@ -111,6 +110,7 @@ import AutoRefreshControl from '@/components/AutoRefreshControl.vue'
 import LoginModal from '@/components/LoginModal.vue'
 import request from '@/utils/request'
 import { useUserStore } from '@/stores/user'
+import { resolveUserAvatar } from '@/utils/profileCenter'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -133,6 +133,8 @@ const avatarText = computed(() => {
   const name = displayName.value || '用'
   return name.charAt(0).toUpperCase()
 })
+
+const avatarSrc = computed(() => resolveUserAvatar(userStore.userInfo?.avatar))
 
 const openLoginModal = () => {
   if (loginModalRef.value) {
@@ -536,8 +538,8 @@ const handleCommand = async (command) => {
 }
 
 .user-avatar {
-  background-color: var(--el-color-primary);
-  color: #fff;
+  background-color: var(--dash-box-bg, #0d1421);
+  color: var(--dash-text-strong, #f8fafc);
   margin-left: 8px;
   font-size: 13px;
   font-weight: 600;

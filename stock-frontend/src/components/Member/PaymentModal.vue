@@ -12,7 +12,7 @@
     <div class="modal-header">
       <div class="user-info">
         <div class="avatar">
-          <el-icon :size="28"><UserFilled /></el-icon>
+          <el-avatar :size="48" :src="avatarSrc" />
         </div>
         <div class="user-details">
           <div class="phone">{{ userInfo?.phone || '132****9999' }}</div>
@@ -100,8 +100,9 @@
 
 <script setup>
 import { ref, watch, computed } from 'vue'
-import { Platform, ChatDotRound, Monitor, Promotion, Service, Trophy, UserFilled } from '@element-plus/icons-vue'
+import { Platform, ChatDotRound, Monitor, Promotion, Service, Trophy } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { resolveUserAvatar } from '@/utils/profileCenter'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -122,6 +123,8 @@ const visible = computed({
   get: () => props.modelValue,
   set: (val) => emit('update:modelValue', val),
 })
+
+const avatarSrc = computed(() => resolveUserAvatar(props.userInfo?.avatar))
 
 const activeTab = ref('')
 const activePlan = ref(null)
@@ -230,6 +233,7 @@ const handleClose = () => {
   align-items: center;
   justify-content: center;
   color: var(--dash-link);
+  overflow: hidden;
 }
 
 .phone {
