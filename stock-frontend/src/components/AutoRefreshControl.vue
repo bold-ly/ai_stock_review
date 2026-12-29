@@ -2,7 +2,7 @@
   <div class="auto-refresh-control">
     <el-popover
       placement="bottom-end"
-      :width="280"
+      :width="300"
       trigger="click"
       popper-class="refresh-control-popper"
     >
@@ -50,7 +50,7 @@
       <div class="refresh-panel">
         <div class="panel-header">
           <span class="panel-title">自动刷新调度器</span>
-          <el-tag size="small" :type="refreshStore.statusInfo.statusType" effect="dark" round>
+          <el-tag size="small" class="status-tag" :type="refreshStore.statusInfo.statusType" effect="dark" round>
             {{ refreshStore.statusInfo.text }}
           </el-tag>
         </div>
@@ -211,10 +211,11 @@ const handleManualRefresh = async () => {
 
 .panel-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   margin-bottom: 14px;
-  padding-bottom: 8px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--border-color-lighter);
 }
 
@@ -222,6 +223,13 @@ const handleManualRefresh = async () => {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-color-primary);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.status-tag {
+  max-width: 100%;
+  white-space: nowrap;
 }
 
 .panel-row {
@@ -262,9 +270,10 @@ const handleManualRefresh = async () => {
 
 .panel-tips {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-color-secondary);
-  line-height: 1.4;
+  line-height: 1.5;
   text-align: center;
+  white-space: nowrap;
 }
 </style>

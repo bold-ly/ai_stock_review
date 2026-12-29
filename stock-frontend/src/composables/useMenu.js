@@ -66,9 +66,7 @@ const menuConfig = [
       { id: 'capital-stock-flow', label: '个股资金流向', path: '/capital-stock-flow', icon: 'DataLine' },
       { id: 'capital-seal-fund', label: '封板资金', path: '/capital-seal-fund', icon: 'TopRight' },
       { id: 'capital-daily', label: '涨跌停资金', path: '/capital-daily', icon: 'Sort' },
-      ...(window.location.search.includes('debug=true')
-        ? [{ id: 'capital-dark-pool', label: '暗盘资金 (Debug)', path: '/capital-dark-pool', icon: 'Coin' }]
-        : []),
+      { id: 'capital-dark-pool', label: '暗盘资金', path: '/capital-dark-pool', icon: 'Coin' },
     ],
   },
   {

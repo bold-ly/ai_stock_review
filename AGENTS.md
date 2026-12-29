@@ -18,7 +18,7 @@
 
 修改 `stock_api/` 代码后重启对应的 8007 服务，检查 `GET /health`。另核对业务交易日、覆盖率和降级状态。
 
-## 七条项目红线
+## 八条项目红线
 
 1. **单股与小批量**（≤20 股）实时行情走腾讯 `qt.gtimg.cn` 批量接口，禁止触发东财全市场 56 页快照。确需全量的高频链路使用 20～60 秒内存 TTL。
 2. **个股资金流**从诊断主请求剥离，独立懒加载。东财 `push2` 单次探测 ≤1.8 秒，断连立即切新浪，最近成功值缓存 60 秒。禁止前台串行重试多个节点。
@@ -27,12 +27,13 @@
 5. **日线**优先批量查 `stock_kline_daily`。交易日 15:05 起结合源就绪时间核对当日缺口，只增量补缺失尾部，去重回写。停牌或未就绪时退避。
 6. **成交量**统一按手入库。展示历史量时同时查 `amount`，调用 `_normalize_stock_kline_volumes(rows)` 处理股与手混用导致的百倍断层。
 7. **真实性与双主题**。禁止用模板、估算或行业名冒充市场事实，缺失与真实零值分开。页面和弹窗用 `--dash-*` / `--el-*` 变量适配科技深色与简约浅色，避免 `v-loading` 遮挡轴标签。全局字体统一为 `'Microsoft YaHei', 'PingFang SC', 'Arial', sans-serif`（数字配合 `tabular-nums`，详见 [前端交互规范](.agents/skills/stock-dev-standards/references/frontend.md)）。
+8. **降级、熔断与容灾**。默认严禁普通 `GET` 触发上游抓取与写库；按源组共享熔断冷却（单次 `429/403` 或连续 2 次失败即冷却，限流优先归因、整轮计数、慢响应禁升频），首屏与翻页共用信号量及总超时预算；多语句事务取消时须 `shield(rollback)`，回滚失败直接丢弃连接；存量脏数据先查询隔离、严禁擅自删库；前端按查询键隔离缓存、部分取消不报成功、失活中断后续批次（详见 [降级、兜底与容灾规范](.agents/skills/stock-dev-standards/references/resilience.md)）。
 
 ## 按任务加载 Skill
 
 | 任务 | 入口 |
 | --- | --- |
-| API、鉴权、数据库、行情、缓存、调度、Vue 交互与主题 | [stock-dev-standards](.agents/skills/stock-dev-standards/SKILL.md)，只读相关专题 |
+| API、鉴权、数据库、行情、缓存、调度、降级容灾、Vue 交互与主题 | [stock-dev-standards](.agents/skills/stock-dev-standards/SKILL.md)，只读相关专题 |
 | 异步 I/O、金融 SDK、并发预算、服务假死或探针超时 | [prevent-eventloop-blocking](.agents/skills/prevent-eventloop-blocking/SKILL.md) |
 | 用户明确要求发布到 `origin/master` | [sync-master-safely](.agents/skills/sync-master-safely/SKILL.md) |
 

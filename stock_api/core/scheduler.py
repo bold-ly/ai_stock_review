@@ -569,12 +569,16 @@ async def _job_theme_promotion_board_refresh():
 
 async def _job_theme_promotion_board_after_close():
     """收盘后再次入库当日涨停池，并预热 days=1 + days=10 缓存"""
+    from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
+    now = shanghai_now()
+    if not is_a_share_session(now.date()):
+        return
     try:
         from datetime import datetime, timedelta
         from services.theme_promotion_board_service import theme_promotion_board_service
         from core.cache_utils import dashboard_cache
 
-        today = datetime.now().strftime("%Y-%m-%d")
+        today = now.strftime("%Y-%m-%d")
         logger.info("[定时] 收盘后同步涨停池(题材晋级看板)...")
         await theme_promotion_board_service.maintain_daily_data(today)
         # 预热 days=10
@@ -2128,6 +2132,69 @@ def start_scheduler():
         replace_existing=True,
     )
 
+    # 暗盘资金（行业/概念 1 分钟分时采样；个股全量 5 分钟采样；盘后 15:40 收盘归档 + 15:55 补跑校验 + 16:05 清理过期分时）
+    scheduler.add_job(
+        _job_dark_pool_boards_intraday,
+        trigger=IntervalTrigger(minutes=1, jitter=5),
+        id='job_dark_pool_boards_intraday',
+        name='暗盘行业概念盘中分时采样(1分钟)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=45,
+    )
+    scheduler.add_job(
+        _job_dark_pool_refresh,
+        kwargs={'force': False},
+        trigger=IntervalTrigger(minutes=5, jitter=8),
+        id='job_dark_pool_intraday',
+        name='暗盘资金盘中采集(5分钟)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=180,
+    )
+    scheduler.add_job(
+        _job_dark_pool_prune_intraday,
+        trigger=CronTrigger(day_of_week='mon-fri', hour=16, minute=5),
+        id='job_dark_pool_prune_intraday',
+        name='暗盘过期分时快照清理(15个交易日)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=600,
+    )
+    scheduler.add_job(
+        _job_dark_pool_refresh,
+        kwargs={'force': True},
+        trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=40),
+        id='job_dark_pool_close',
+        name='暗盘资金盘后收盘归档(15:40)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=600,
+    )
+    scheduler.add_job(
+        _job_dark_pool_refresh,
+        kwargs={'force': True},
+        trigger=CronTrigger(day_of_week='mon-fri', hour=15, minute=55),
+        id='job_dark_pool_close_verify',
+        name='暗盘资金盘后补跑校验(15:55)',
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=600,
+    )
+    scheduler.add_job(
+        _job_dark_pool_backfill_recent_5d,
+        trigger=DateTrigger(run_date=datetime.now() + _td(seconds=35)),
+        id='job_dark_pool_backfill_recent_5d',
+        name='暗盘资金近5日快照补齐',
+        max_instances=1,
+        replace_existing=True,
+    )
+
     scheduler.start()
     logger.info("后台调度器已启动")
 
@@ -2215,6 +2282,80 @@ async def _job_national_team_etf_sync():
         )
     except Exception as e:
         logger.error(f"[定时] 国家队宽基ETF同步异常: {e}", exc_info=True)
+
+
+async def _job_dark_pool_refresh(force: bool = False):
+    """暗盘资金全量采集：盘中仅在 A 股交易时段执行，盘后按交易日执行收盘归档。"""
+    from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
+    now = shanghai_now()
+    if force:
+        if not is_a_share_session(now.date()):
+            return
+    else:
+        if not is_a_share_session(now.date()):
+            return
+        minutes = now.hour * 60 + now.minute
+        # 09:30-11:32, 13:00-15:05 盘中采集（避开午休）
+        if not ((570 <= minutes <= 692) or (780 <= minutes <= 905)):
+            return
+    try:
+        from services.dark_pool_service import dark_pool_service
+        res = await dark_pool_service.sync_all_tabs(target_date=None, force=force)
+        logger.info("[定时] 暗盘资金采集完成(force=%s): %s", force, {
+            k: {
+                "date": v.get("tradeDate"),
+                "saved": v.get("totalSaved"),
+                "expected": v.get("totalExpected"),
+                "published": v.get("published"),
+                "error": v.get("error"),
+            }
+            for k, v in (res or {}).items()
+            if isinstance(v, dict)
+        })
+    except Exception as e:
+        logger.error("[定时] 暗盘资金采集失败: %s", e, exc_info=True)
+
+
+async def _job_dark_pool_boards_intraday():
+    """行业与概念板块 1 分钟分时采样（仅 3 req/min，内置熔断冷却与自适应降频）。"""
+    from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
+    now = shanghai_now()
+    if not is_a_share_session(now.date()):
+        return
+    minutes = now.hour * 60 + now.minute
+    # 09:30-11:32, 13:00-15:02 盘中采样（避开午休）
+    if not ((570 <= minutes <= 692) or (780 <= minutes <= 902)):
+        return
+    try:
+        from services.dark_pool_service import dark_pool_service
+        res = await dark_pool_service.sync_boards_intraday(force=False)
+        if res.get("skipped"):
+            logger.info("[定时] 暗盘板块1m分时跳过(%s): status=%s", res.get("reason"), res.get("status"))
+    except Exception as e:
+        logger.warning("[定时] 暗盘板块1m分时采样异常: %s", e)
+
+
+async def _job_dark_pool_prune_intraday():
+    """盘后清理超过 15 个交易日的暗盘分时快照（保留日终定稿数据）。"""
+    try:
+        from services.dark_pool_service import dark_pool_service
+        res = await dark_pool_service.prune_intraday_retention()
+        logger.info("[定时] 暗盘分时留存清理完成: %s", res)
+    except Exception as e:
+        logger.warning("[定时] 暗盘分时留存清理失败: %s", e)
+
+
+async def _job_dark_pool_backfill_recent_5d():
+    """启动后延迟回补最近 5 个 A 股交易日的暗盘快照（跳过已定稿日期）。"""
+    try:
+        from services.dark_pool_service import dark_pool_service
+        from stock_ai_system.trading_utils import is_a_share_session, shanghai_now
+        summary = await dark_pool_service.backfill_recent_days(days=5)
+        logger.info("[定时] 暗盘资金近5日补齐完成: dates=%s", list(summary.keys()))
+        seed_res = await dark_pool_service.ensure_today_intraday_seed()
+        logger.info("[定时] 暗盘今日分时补种结果: seeded=%s", seed_res.get("seeded"))
+    except Exception as e:
+        logger.error("[定时] 暗盘资金近5日补齐失败: %s", e, exc_info=True)
 
 
 def stop_scheduler():

@@ -29,7 +29,7 @@ from api.routes import (
     hot_tomorrow, admin, flash_news, watchlist, stock_diagnosis, national_team, market_analysis, industry_panorama
 )
 from api.routes import websocket as ws_route
-from api.routes import leader_analysis, anomaly_workbench, sector_anomaly, national_team_research, stock_fund_flow
+from api.routes import leader_analysis, anomaly_workbench, sector_anomaly, national_team_research, stock_fund_flow, dark_pool
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
@@ -232,8 +232,9 @@ async def lifespan(app: FastAPI):
         pass
 
     from services.stock_fund_flow_service import close_stock_flow_client
+    from services.dark_pool_service import close_dark_pool_client
     from stock_ai_system.eastmoney_lhb_client import close_lhb_client
-    for close_client in (close_stock_flow_client, close_lhb_client):
+    for close_client in (close_stock_flow_client, close_dark_pool_client, close_lhb_client):
         try:
             await close_client()
         except Exception:
@@ -344,6 +345,12 @@ app.include_router(
     prefix="/api/v1/capital/stock-flow",
     tags=["个股资金流向"],
     dependencies=[Depends(require_vip(1))],
+)
+app.include_router(
+    dark_pool.router,
+    prefix="/api/v1/dark-pool",
+    tags=["暗盘资金"],
+    dependencies=[Depends(require_vip(2))],
 )
 app.include_router(capital.router, prefix="/api/v1/capital", tags=["上榜统计"])
 app.include_router(index_hot_money.router, prefix="/api/v1/index-hot-money", tags=["游资市场总涨幅"], dependencies=[Depends(require_vip(3))])

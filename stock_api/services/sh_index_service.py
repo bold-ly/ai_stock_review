@@ -838,59 +838,101 @@ class ShIndexService:
             })
         return result
 
-    async def _save_zt_pool_to_db(self, df: pd.DataFrame, date: str):
-        """保存涨停热点原始数据到 zt_pool 表"""
+    async def _save_zt_pool_to_db(self, df: pd.DataFrame, date: str) -> bool:
+        """原子替换写入 zt_pool 当日快照（仅交易日写入，先删当日旧快照再插入，防炸板残留与取消后半提交）。"""
         if self.db_manager is None:
             logger.warning("DatabaseManager 不可用，跳过涨停热点入库")
-            return
+            return False
 
+        from stock_ai_system.trading_utils import is_trading_day
+        try:
+            target_dt = datetime.strptime(str(date), "%Y-%m-%d").date()
+        except ValueError:
+            logger.warning(f"涨停热点跳过非法日期: {date}")
+            return False
+        if not is_trading_day(target_dt):
+            logger.info(f"涨停热点跳过非交易日写入: {date}")
+            return False
+
+        deduped: Dict[str, tuple] = {}
+        for _, row in df.iterrows():
+            code = str(row.get("代码", "") or "").strip()
+            if not code:
+                continue
+            deduped[code] = (
+                date,
+                _safe_int(row.get("序号")),
+                code,
+                str(row.get("名称", "") or "").strip(),
+                _safe_float(row.get("涨跌幅")),
+                _safe_float(row.get("最新价")),
+                _safe_float(row.get("成交额")),
+                _safe_float(row.get("流通市值")),
+                _safe_float(row.get("总市值")),
+                _safe_float(row.get("换手率")),
+                _safe_float(row.get("封板资金")),
+                str(row.get("首次封板时间", "") or "").strip(),
+                str(row.get("最后封板时间", "") or "").strip(),
+                _safe_int(row.get("炸板次数")),
+                str(row.get("涨停统计", "") or "").strip(),
+                _safe_int(row.get("连板数")),
+                str(row.get("所属行业", "") or "").strip(),
+            )
+        rows = list(deduped.values())
+        if not rows:
+            logger.warning(f"涨停热点跳过空快照写入: {date}")
+            return False
+
+        sql = """
+            INSERT INTO zt_pool
+            (trade_date, `rank`, code, name, change_pct, latest_price, amount,
+             circulating_value, total_value, turnover_rate, seal_amount,
+             first_seal_time, last_seal_time, bomb_count, zt_stat, board_count, industry)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
         try:
             async with self.db_manager.pool.acquire() as conn:
-                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
-
-                    sql = """
-                        INSERT INTO zt_pool
-                        (trade_date, `rank`, code, name, change_pct, latest_price, amount,
-                         circulating_value, total_value, turnover_rate, seal_amount,
-                         first_seal_time, last_seal_time, bomb_count, zt_stat, board_count, industry)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                        ON DUPLICATE KEY UPDATE
-                        change_pct=VALUES(change_pct), latest_price=VALUES(latest_price),
-                        amount=VALUES(amount), circulating_value=VALUES(circulating_value),
-                        total_value=VALUES(total_value), turnover_rate=VALUES(turnover_rate),
-                        seal_amount=VALUES(seal_amount), first_seal_time=VALUES(first_seal_time),
-                        last_seal_time=VALUES(last_seal_time), bomb_count=VALUES(bomb_count),
-                        zt_stat=VALUES(zt_stat), board_count=VALUES(board_count),
-                        industry=VALUES(industry)
-                    """
-
-                    count = 0
-                    for _, row in df.iterrows():
-                        await cursor.execute(sql, (
-                            date,
-                            _safe_int(row.get("序号")),
-                            str(row.get("代码", "") or "").strip(),
-                            str(row.get("名称", "") or "").strip(),
-                            _safe_float(row.get("涨跌幅")),
-                            _safe_float(row.get("最新价")),
-                            _safe_float(row.get("成交额")),
-                            _safe_float(row.get("流通市值")),
-                            _safe_float(row.get("总市值")),
-                            _safe_float(row.get("换手率")),
-                            _safe_float(row.get("封板资金")),
-                            str(row.get("首次封板时间", "") or "").strip(),
-                            str(row.get("最后封板时间", "") or "").strip(),
-                            _safe_int(row.get("炸板次数")),
-                            str(row.get("涨停统计", "") or "").strip(),
-                            _safe_int(row.get("连板数")),
-                            str(row.get("所属行业", "") or "").strip(),
-                        ))
-                        count += 1
-
+                was_autocommit = conn.get_autocommit()
+                await conn.autocommit(False)
+                tx_open = True
+                conn_broken = False
+                try:
+                    async with conn.cursor() as cursor:
+                        await cursor.execute("DELETE FROM zt_pool WHERE trade_date = %s", (date,))
+                        await cursor.executemany(sql, rows)
                     await conn.commit()
-                    logger.info(f"涨停热点数据入库完成，共 {count} 条")
+                    tx_open = False
+                except BaseException:
+                    if tx_open:
+                        try:
+                            await asyncio.shield(conn.rollback())
+                            tx_open = False
+                        except BaseException:
+                            conn_broken = True
+                            try:
+                                conn.close()
+                            except BaseException:
+                                pass
+                    raise
+                finally:
+                    if not conn_broken and not tx_open:
+                        try:
+                            await conn.autocommit(was_autocommit)
+                        except BaseException:
+                            try:
+                                conn.close()
+                            except BaseException:
+                                pass
+                    elif not conn_broken and tx_open:
+                        try:
+                            conn.close()
+                        except BaseException:
+                            pass
+            logger.info(f"涨停热点原子替换入库完成 ({date})，共 {len(rows)} 条")
+            return True
         except Exception as e:
-            logger.error(f"涨停热点数据入库失败: {e}")
+            logger.error(f"涨停热点数据入库失败 ({date}): {e}")
+            return False
 
     async def _get_zt_pool_from_db(self, date: str) -> List[Dict[str, Any]]:
         """从数据库读取涨停热点数据"""

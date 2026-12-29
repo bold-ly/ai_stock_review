@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "serve": "vite",
     "lint": "eslint src --ext .vue,.js,.ts --fix",
-    "test": "node --test src/utils/__tests__/tradingTime.test.mjs"
+    "test": "node --test src/utils/__tests__/tradingTime.test.mjs src/views/__tests__/capitalDarkPoolRefresh.test.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.1.0",

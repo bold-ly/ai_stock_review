@@ -1333,6 +1333,64 @@ class AsyncDatabaseManager:
                 updated_by VARCHAR(64) NOT NULL DEFAULT '',
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='推荐活动与风控配置'""",
+
+            # --- 暗盘资金快照发布批次表 ---
+            """CREATE TABLE IF NOT EXISTS dark_pool_batches (
+                tab VARCHAR(16) NOT NULL COMMENT '榜单类型: stock/industry/concept',
+                trade_date DATE NOT NULL COMMENT '实际交易日',
+                active_version BIGINT NOT NULL COMMENT '当前已发布的快照版本号(毫秒时间戳)',
+                source_time VARCHAR(16) NOT NULL DEFAULT '' COMMENT '上游最新更新时间 HH:MM:SS',
+                fetched_at DATETIME NOT NULL COMMENT '入库时间(Asia/Shanghai)',
+                total_expected INT NOT NULL DEFAULT 0 COMMENT '上游声明总条数',
+                total_saved INT NOT NULL DEFAULT 0 COMMENT '实际入库去重条数',
+                is_final TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否为收盘定稿快照',
+                source_name VARCHAR(64) NOT NULL DEFAULT 'eastmoney_darktrade' COMMENT '数据来源标识',
+                PRIMARY KEY (tab, trade_date),
+                INDEX idx_dp_batch_date (trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='暗盘资金快照发布批次'""",
+
+            # --- 暗盘资金全量明细快照表 ---
+            """CREATE TABLE IF NOT EXISTS dark_pool_items (
+                tab VARCHAR(16) NOT NULL COMMENT '榜单类型: stock/industry/concept',
+                trade_date DATE NOT NULL COMMENT '实际交易日',
+                version BIGINT NOT NULL COMMENT '批次版本号',
+                code VARCHAR(16) NOT NULL COMMENT '证券/板块代码(保留前导零)',
+                market SMALLINT NULL COMMENT '市场标识(0=SZ/BJ,1=SH,90=板块)',
+                name VARCHAR(64) NOT NULL COMMENT '名称',
+                source_time VARCHAR(16) NULL COMMENT '上游更新时间 HH:MM:SS',
+                price DECIMAL(14,4) NULL COMMENT '最新价(元)或板块指数',
+                change_pct DECIMAL(10,4) NULL COMMENT '涨跌幅(%)',
+                dark_net DECIMAL(20,2) NULL COMMENT '暗盘净额(元)',
+                regular_net DECIMAL(20,2) NULL COMMENT '明盘净额(元)',
+                main_net DECIMAL(20,2) NULL COMMENT '主力净流入含暗盘(元)',
+                activity DECIMAL(10,4) NULL COMMENT '暗盘活跃度(%)',
+                inflow_count INT NULL COMMENT '暗盘流入家数(板块)',
+                outflow_count INT NULL COMMENT '暗盘流出家数(板块)',
+                inflow_ratio DECIMAL(10,4) NULL COMMENT '暗盘流入家数占比(%)(板块)',
+                leader_name VARCHAR(64) NULL COMMENT '领涨股名称(板块)',
+                leader_code VARCHAR(16) NULL COMMENT '领涨股代码(板块)',
+                leader_market SMALLINT NULL COMMENT '领涨股市场(板块)',
+                source_rank INT NULL COMMENT '上游原始排名',
+                quadrant VARCHAR(16) NOT NULL DEFAULT 'unknown' COMMENT '象限: pp/pn/np/nn/zero/unknown',
+                PRIMARY KEY (tab, trade_date, version, code),
+                INDEX idx_dp_items_dark (tab, trade_date, version, dark_net),
+                INDEX idx_dp_items_history (tab, code, trade_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='暗盘资金全量明细快照'""",
+
+            # --- 暗盘资金盘中分时采样表（保留最近 15 个交易日） ---
+            """CREATE TABLE IF NOT EXISTS dark_pool_intraday_points (
+                tab VARCHAR(16) NOT NULL COMMENT '榜单类型: stock/industry/concept',
+                trade_date DATE NOT NULL COMMENT '实际交易日',
+                code VARCHAR(16) NOT NULL COMMENT '证券/板块代码(保留前导零)',
+                sample_time CHAR(5) NOT NULL COMMENT '采样时间 HH:MM (Asia/Shanghai)',
+                source_time VARCHAR(16) NULL COMMENT '上游更新时间 HH:MM:SS',
+                session TINYINT NOT NULL DEFAULT 0 COMMENT '交易时段: 0=上午, 1=下午',
+                dark_net DECIMAL(20,2) NULL COMMENT '暗盘累计净额(元)',
+                regular_net DECIMAL(20,2) NULL COMMENT '明盘累计净额(元)',
+                main_net DECIMAL(20,2) NULL COMMENT '主力净流入含暗盘(元)',
+                PRIMARY KEY (tab, trade_date, code, sample_time),
+                INDEX idx_dp_intra_date_tab (trade_date, tab, sample_time)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='暗盘资金盘中分时快照'""",
         ]
 
         for sql in tables_sql:
@@ -1340,6 +1398,7 @@ class AsyncDatabaseManager:
 
         # ALTER TABLE 兼容迁移（静默忽略已存在的列）
         alter_statements = [
+            "ALTER TABLE dark_pool_intraday_points ADD COLUMN source_time VARCHAR(16) NULL COMMENT '上游更新时间 HH:MM:SS' AFTER sample_time",
             "ALTER TABLE users ADD COLUMN terms_version VARCHAR(64) DEFAULT NULL",
             "ALTER TABLE users ADD COLUMN terms_accepted_at DATETIME DEFAULT NULL",
             "ALTER TABLE users ADD COLUMN session_id VARCHAR(100) DEFAULT NULL COMMENT '当前活动的会话ID'",
