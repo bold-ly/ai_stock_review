@@ -5,7 +5,20 @@
     :size="drawerSize"
     destroy-on-close
     class="stock-diagnosis-drawer"
+    :class="{ 'is-resizing-drawer': isDiagResizing }"
   >
+    <DrawerResizeHandle
+      v-if="!isMobile"
+      side="right"
+      :active="isDiagResizing"
+      :value="diagDrawerWidth"
+      :min="diagMinWidth"
+      :max="diagMaxWidth"
+      label="拖拽调整个股详情侧栏宽度"
+      @resize-start="startDiagResize"
+      @reset="resetDiagWidth"
+      @keydown="handleDiagResizeKeydown"
+    />
     <div v-loading="loading" class="diag-container">
       <!-- ① 顶部行情头（吸顶） -->
       <div class="diag-header">
@@ -302,6 +315,8 @@ import { useTheme } from '@/composables/useTheme'
 import { useMobile } from '@/composables/useMobile'
 import { useRecentStocks } from '@/composables/useRecentStocks'
 import { useWatchlistStore } from '@/stores/watchlist'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
 import {
   getStockDiagnosis,
   getStockKlineFacts,
@@ -325,7 +340,30 @@ const { isMobile } = useMobile()
 const { recentStocks, recordStock } = useRecentStocks()
 const watchlistStore = useWatchlistStore()
 
-const drawerSize = computed(() => (isMobile.value ? '100%' : 'min(760px, 92vw)'))
+const {
+  drawerWidth: diagDrawerWidth,
+  drawerSize: diagDrawerSize,
+  isResizing: isDiagResizing,
+  minWidth: diagMinWidth,
+  maxWidth: diagMaxWidth,
+  startResize: startDiagResize,
+  resetWidth: resetDiagWidth,
+  handleResizeKeydown: handleDiagResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_stock_diagnosis',
+  defaultWidth: 760,
+  minWidth: 520,
+  maxWidth: 1240,
+  side: 'right',
+})
+
+const drawerSize = computed(() => (isMobile.value ? '100%' : diagDrawerSize.value))
+
+watch(diagDrawerWidth, () => {
+  if (drawerVisible.value && klineChart) {
+    nextTick(() => klineChart?.resize())
+  }
+})
 
 const drawerVisible = computed({
   get: () => props.modelValue,

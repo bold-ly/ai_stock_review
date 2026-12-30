@@ -66,7 +66,7 @@
         </button>
       </div>
       <div class="theme-footer">
-        <span class="footer-version">v2.0</span>
+        <span class="footer-version">{{ LATEST_CHANGELOG_VERSION }}</span>
       </div>
     </template>
   </div>
@@ -75,6 +75,7 @@
 <script setup>
 import { Sunny, Monitor, Brush } from '@element-plus/icons-vue'
 import { useTheme } from '@/composables/useTheme'
+import { LATEST_CHANGELOG_VERSION } from '@/data/changelog'
 
 defineProps({
   /** sidebar | compact | header */

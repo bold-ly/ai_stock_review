@@ -127,9 +127,21 @@
     <el-drawer
       v-model="drawerVisible"
       :title="`${review?.sector_name || sectorName || ''} AI 深度复盘报告`"
-      size="520px"
+      :size="reviewDrawerSize"
+      :class="{ 'is-resizing-drawer': isReviewResizing }"
       append-to-body
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isReviewResizing"
+        :value="reviewDrawerWidth"
+        :min="reviewMinWidth"
+        :max="reviewMaxWidth"
+        label="拖拽调整复盘报告侧栏宽度"
+        @resize-start="startReviewResize"
+        @reset="resetReviewWidth"
+        @keydown="handleReviewResizeKeydown"
+      />
       <div v-if="review" class="sa-drawer-report">
         <div class="sa-drawer-toolbar">
           <el-button size="small" type="primary" :icon="CopyDocument" @click="copyReport">
@@ -178,6 +190,25 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { CopyDocument, Download, Printer } from '@element-plus/icons-vue'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: reviewDrawerWidth,
+  drawerSize: reviewDrawerSize,
+  isResizing: isReviewResizing,
+  minWidth: reviewMinWidth,
+  maxWidth: reviewMaxWidth,
+  startResize: startReviewResize,
+  resetWidth: resetReviewWidth,
+  handleResizeKeydown: handleReviewResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_sector_ai_review',
+  defaultWidth: 520,
+  minWidth: 400,
+  maxWidth: 1040,
+  side: 'right',
+})
 
 const props = defineProps({
   review: {

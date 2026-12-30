@@ -127,9 +127,21 @@
       v-model="drawerVisible"
       :title="drawerTitle"
       direction="rtl"
-      size="520px"
+      :size="lcDrawerSize"
+      :class="{ 'is-resizing-drawer': isLcResizing }"
       destroy-on-close
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isLcResizing"
+        :value="lcDrawerWidth"
+        :min="lcMinWidth"
+        :max="lcMaxWidth"
+        label="拖拽调整连板龙头侧栏宽度"
+        @resize-start="startLcResize"
+        @reset="resetLcWidth"
+        @keydown="handleLcResizeKeydown"
+      />
       <div class="drawer-body">
         <div class="drawer-group">
           <h3 class="drawer-section-title" :style="{ color: drawerColor }">{{ drawerIcon }} {{ drawerLabel }} ({{ drawerStocks.length }}只)</h3>
@@ -148,6 +160,25 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, computed } from 'vue'
 import { Refresh, Trophy, Document } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: lcDrawerWidth,
+  drawerSize: lcDrawerSize,
+  isResizing: isLcResizing,
+  minWidth: lcMinWidth,
+  maxWidth: lcMaxWidth,
+  startResize: startLcResize,
+  resetWidth: resetLcWidth,
+  handleResizeKeydown: handleLcResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_leader_consecutive',
+  defaultWidth: 520,
+  minWidth: 400,
+  maxWidth: 1040,
+  side: 'right',
+})
 import * as echarts from 'echarts'
 import { getChartTheme, onChartThemeChange } from '@/utils/chartTheme'
 import StockCard from '@/components/LeaderConsecutive/StockCard.vue'

@@ -180,9 +180,21 @@
     <el-drawer
       v-model="drawerVisible"
       :title="drawerTitle"
-      size="800px"
+      :size="cycleDrawerSize"
       class="news-cycle-drawer"
+      :class="{ 'is-resizing-drawer': isCycleResizing }"
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isCycleResizing"
+        :value="cycleDrawerWidth"
+        :min="cycleMinWidth"
+        :max="cycleMaxWidth"
+        label="拖拽调整新闻周期侧栏宽度"
+        @resize-start="startCycleResize"
+        @reset="resetCycleWidth"
+        @keydown="handleCycleResizeKeydown"
+      />
       <template v-if="drawerMode === 'news'">
         <div class="drawer-tip">点击任意新闻查看相关个股 ↓</div>
         <el-table 
@@ -240,6 +252,25 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { CaretTop, Search, Timer, StarFilled, Collection, Calendar } from '@element-plus/icons-vue'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: cycleDrawerWidth,
+  drawerSize: cycleDrawerSize,
+  isResizing: isCycleResizing,
+  minWidth: cycleMinWidth,
+  maxWidth: cycleMaxWidth,
+  startResize: startCycleResize,
+  resetWidth: resetCycleWidth,
+  handleResizeKeydown: handleCycleResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_news_cycle',
+  defaultWidth: 800,
+  minWidth: 520,
+  maxWidth: 1280,
+  side: 'right',
+})
 import { getNewsCycleSummary, getNewsCycleList, getNewsCycleDetail, getNewsRelatedStocks, getBoardStocks } from '@/api/newsCycle'
 import { isRequestCanceled } from '@/utils/request'
 import { ElMessage } from 'element-plus'

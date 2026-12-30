@@ -772,12 +772,24 @@
     <el-drawer
       v-model="detailVisible"
       class="dp-detail-drawer"
-      :size="'min(490px, 100vw)'"
+      :class="{ 'is-resizing-drawer': isDetailResizing }"
+      :size="detailDrawerSize"
       :append-to-body="true"
       destroy-on-close
       @opened="handleDrawerOpened"
       @closed="handleDrawerClosed"
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isDetailResizing"
+        :value="detailDrawerWidth"
+        :min="detailMinWidth"
+        :max="detailMaxWidth"
+        label="拖拽调整暗盘详情侧栏宽度"
+        @resize-start="startDetailResize"
+        @reset="resetDetailWidth"
+        @keydown="handleDetailResizeKeydown"
+      />
       <template #header>
         <div class="dp-drawer-head">
           <div>
@@ -951,7 +963,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, inject, onMounted, onActivated, onDeactivated, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, computed, watch, inject, onMounted, onActivated, onDeactivated, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { Refresh, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -967,8 +979,27 @@ import {
 import { isRequestCanceled } from '@/utils/request'
 import { getChartTheme, onChartThemeChange, observeChartContainer } from '@/utils/chartTheme'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
 
 defineOptions({ name: 'CapitalDarkPool' })
+
+const {
+  drawerWidth: detailDrawerWidth,
+  drawerSize: detailDrawerSize,
+  isResizing: isDetailResizing,
+  minWidth: detailMinWidth,
+  maxWidth: detailMaxWidth,
+  startResize: startDetailResize,
+  resetWidth: resetDetailWidth,
+  handleResizeKeydown: handleDetailResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_dark_pool',
+  defaultWidth: 520,
+  minWidth: 420,
+  maxWidth: 1100,
+  side: 'right',
+})
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 const router = useRouter()
@@ -1108,6 +1139,7 @@ let hoveredQuad = null
 let scatterClickHitPoint = false
 let stopIntradayObserver = null
 let stopScatterObserver = null
+let stopHistoryObserver = null
 let stopThemeListener = null
 let listenersActive = false
 let isPageActive = false
@@ -2519,13 +2551,32 @@ async function openDetail(code) {
 }
 
 function handleDrawerOpened() {
+  stopHistoryObserver?.()
+  stopHistoryObserver = observeChartContainer(historyChartRef, {
+    onEnsure: () => {
+      if (!historyChart && detailData.value?.history?.length) {
+        renderHistoryChart()
+        return true
+      }
+      return false
+    },
+    onResize: () => historyChart?.resize(),
+  })
   if (detailData.value?.history?.length) {
     nextTick(() => renderHistoryChart())
   }
 }
 
+watch(detailDrawerWidth, () => {
+  if (!detailVisible.value || !historyChart) return
+  nextTick(() => historyChart?.resize())
+  setTimeout(() => historyChart?.resize(), 320)
+})
+
 function handleDrawerClosed() {
   detailCtrl?.abort()
+  stopHistoryObserver?.()
+  stopHistoryObserver = null
   historyChart?.dispose()
   historyChart = null
 }
@@ -2653,6 +2704,8 @@ onUnmounted(() => {
   refreshing.value = false
   cancelAllPending()
   detachListeners()
+  stopHistoryObserver?.()
+  stopHistoryObserver = null
   intradayChart?.dispose()
   intradayChart = null
   scatterChart?.dispose()

@@ -57,7 +57,23 @@
     </div>
 
     <!-- 更多成分股抽屉 -->
-    <el-drawer v-model="drawerOpen" :title="`${sectorName} · 成分股（当前显示 ${filteredRows.length} 只）`" size="680px">
+    <el-drawer
+      v-model="drawerOpen"
+      :title="`${sectorName} · 成分股（当前显示 ${filteredRows.length} 只）`"
+      :size="scDrawerSize"
+      :class="{ 'is-resizing-drawer': isScResizing }"
+    >
+      <DrawerResizeHandle
+        side="right"
+        :active="isScResizing"
+        :value="scDrawerWidth"
+        :min="scMinWidth"
+        :max="scMaxWidth"
+        label="拖拽调整成分股侧栏宽度"
+        @resize-start="startScResize"
+        @reset="resetScWidth"
+        @keydown="handleScResizeKeydown"
+      />
       <p v-if="coverageNote" class="sc-coverage">{{ coverageNote }}</p>
       <p class="sc-coverage">{{ anomalyNote }}</p>
       <el-table :data="filteredRows" size="small" stripe max-height="620">
@@ -108,6 +124,25 @@
 <script setup>
 import { ref, computed, inject, watch } from 'vue'
 import { InfoFilled } from '@element-plus/icons-vue'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: scDrawerWidth,
+  drawerSize: scDrawerSize,
+  isResizing: isScResizing,
+  minWidth: scMinWidth,
+  maxWidth: scMaxWidth,
+  startResize: startScResize,
+  resetWidth: resetScWidth,
+  handleResizeKeydown: handleScResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_sector_constituents',
+  defaultWidth: 680,
+  minWidth: 480,
+  maxWidth: 1200,
+  side: 'right',
+})
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 

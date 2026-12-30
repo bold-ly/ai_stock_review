@@ -336,6 +336,13 @@ const routes = [
         component: () => import('@/views/user/Profile.vue'),
         meta: { title: '个人中心', icon: 'User', category: '用户' },
       },
+      // ===== 更新日志 =====
+      {
+        path: 'changelog',
+        name: 'Changelog',
+        component: () => import('@/views/Changelog.vue'),
+        meta: { title: '更新日志', icon: 'Bell', category: '系统', requiredVip: 0 },
+      },
     ],
   },
   // ===== 后台管理路由 =====

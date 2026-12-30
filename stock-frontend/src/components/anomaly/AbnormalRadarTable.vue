@@ -64,10 +64,22 @@
       v-model="drawerVisible"
       :title="`密集异动雷达 · 10日频率榜全部 (${list.length})`"
       direction="rtl"
-      size="760px"
+      :size="radarDrawerSize"
       destroy-on-close
       class="pool-drawer"
+      :class="{ 'is-resizing-drawer': isRadarResizing }"
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isRadarResizing"
+        :value="radarDrawerWidth"
+        :min="radarMinWidth"
+        :max="radarMaxWidth"
+        label="拖拽调整异动雷达侧栏宽度"
+        @resize-start="startRadarResize"
+        @reset="resetRadarWidth"
+        @keydown="handleRadarResizeKeydown"
+      />
       <div class="drawer-toolbar">
         <el-input
           v-model="drawerKeyword"
@@ -128,6 +140,25 @@
 <script setup>
 import { ref, computed, inject } from 'vue'
 import { normalizeStockCode } from '@/utils/stockUtils'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: radarDrawerWidth,
+  drawerSize: radarDrawerSize,
+  isResizing: isRadarResizing,
+  minWidth: radarMinWidth,
+  maxWidth: radarMaxWidth,
+  startResize: startRadarResize,
+  resetWidth: resetRadarWidth,
+  handleResizeKeydown: handleRadarResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_abnormal_radar',
+  defaultWidth: 760,
+  minWidth: 520,
+  maxWidth: 1240,
+  side: 'right',
+})
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 

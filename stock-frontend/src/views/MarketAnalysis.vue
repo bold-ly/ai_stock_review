@@ -425,9 +425,21 @@
     <el-drawer
       v-model="dayDrawerVisible"
       :title="dayDrawerRow ? `${dayDrawerRow.date} 市场复盘下钻` : '市场复盘下钻'"
-      size="540px"
+      :size="dayDrawerSize"
+      :class="{ 'is-resizing-drawer': isDayDrawerResizing }"
       destroy-on-close
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isDayDrawerResizing"
+        :value="dayDrawerWidth"
+        :min="dayDrawerMinWidth"
+        :max="dayDrawerMaxWidth"
+        label="拖拽调整市场复盘侧栏宽度"
+        @resize-start="startDayDrawerResize"
+        @reset="resetDayDrawerWidth"
+        @keydown="handleDayDrawerResizeKeydown"
+      />
       <template v-if="dayDrawerRow">
         <div class="drawer-section-title">全量市场情绪指标</div>
         <div class="drawer-kv-grid">
@@ -499,6 +511,25 @@ import * as echarts from 'echarts'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useWatchlistStore } from '@/stores/watchlist'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: dayDrawerWidth,
+  drawerSize: dayDrawerSize,
+  isResizing: isDayDrawerResizing,
+  minWidth: dayDrawerMinWidth,
+  maxWidth: dayDrawerMaxWidth,
+  startResize: startDayDrawerResize,
+  resetWidth: resetDayDrawerWidth,
+  handleResizeKeydown: handleDayDrawerResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_market_analysis',
+  defaultWidth: 540,
+  minWidth: 420,
+  maxWidth: 1080,
+  side: 'right',
+})
 import {
   ATTACK_STATES,
   RETREAT_STATES,

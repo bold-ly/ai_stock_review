@@ -1,12 +1,24 @@
 <template>
   <el-drawer
     :model-value="visible"
-    :size="detail?.type === 'intraday' ? '860px' : '640px'"
+    :size="ntDrawerSize"
     :with-header="false"
     destroy-on-close
     class="nt-detail-drawer"
+    :class="{ 'is-resizing-drawer': isNtResizing }"
     @close="$emit('close')"
   >
+    <DrawerResizeHandle
+      side="right"
+      :active="isNtResizing"
+      :value="ntDrawerWidth"
+      :min="ntMinWidth"
+      :max="ntMaxWidth"
+      label="拖拽调整国家队详情侧栏宽度"
+      @resize-start="startNtResize"
+      @reset="resetNtWidth"
+      @keydown="handleNtResizeKeydown"
+    />
     <div v-if="detail" class="nt-drawer-shell">
       <header class="nt-drawer-head">
         <div class="nt-drawer-title-wrap">
@@ -581,6 +593,25 @@
 <script setup>
 import { ref, computed, watch, inject, onMounted, onBeforeUnmount } from 'vue'
 import NtDualAxisChart from './NtDualAxisChart.vue'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: ntDrawerWidth,
+  drawerSize: ntDrawerSize,
+  isResizing: isNtResizing,
+  minWidth: ntMinWidth,
+  maxWidth: ntMaxWidth,
+  startResize: startNtResize,
+  resetWidth: resetNtWidth,
+  handleResizeKeydown: handleNtResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_nt_detail',
+  defaultWidth: 760,
+  minWidth: 520,
+  maxWidth: 1280,
+  side: 'right',
+})
 
 const props = defineProps({
   visible: { type: Boolean, default: false },

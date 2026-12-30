@@ -56,10 +56,22 @@
       v-model="drawerVisible"
       :title="`重点监控池 · 全部 (${total})`"
       direction="rtl"
-      size="780px"
+      :size="poolDrawerSize"
       destroy-on-close
       class="pool-drawer"
+      :class="{ 'is-resizing-drawer': isPoolResizing }"
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isPoolResizing"
+        :value="poolDrawerWidth"
+        :min="poolMinWidth"
+        :max="poolMaxWidth"
+        label="拖拽调整重点监控池侧栏宽度"
+        @resize-start="startPoolResize"
+        @reset="resetPoolWidth"
+        @keydown="handlePoolResizeKeydown"
+      />
       <div class="drawer-toolbar">
         <el-input
           v-model="drawerKeyword"
@@ -117,6 +129,25 @@
 <script setup>
 import { ref, computed, inject } from 'vue'
 import { normalizeStockCode } from '@/utils/stockUtils'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: poolDrawerWidth,
+  drawerSize: poolDrawerSize,
+  isResizing: isPoolResizing,
+  minWidth: poolMinWidth,
+  maxWidth: poolMaxWidth,
+  startResize: startPoolResize,
+  resetWidth: resetPoolWidth,
+  handleResizeKeydown: handlePoolResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_monitor_pool',
+  defaultWidth: 780,
+  minWidth: 520,
+  maxWidth: 1240,
+  side: 'right',
+})
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 

@@ -1,12 +1,24 @@
 <template>
   <el-drawer
     :model-value="visible"
-    size="760px"
+    :size="lhbDrawerSize"
     :title="drawerTitle"
     class="lhb-history-drawer"
+    :class="{ 'is-resizing-drawer': isLhbResizing }"
     destroy-on-close
     @close="$emit('update:visible', false)"
   >
+    <DrawerResizeHandle
+      side="right"
+      :active="isLhbResizing"
+      :value="lhbDrawerWidth"
+      :min="lhbMinWidth"
+      :max="lhbMaxWidth"
+      label="拖拽调整龙虎榜历史侧栏宽度"
+      @resize-start="startLhbResize"
+      @reset="resetLhbWidth"
+      @keydown="handleLhbResizeKeydown"
+    />
     <div class="drawer-body" v-loading="loading">
       <div class="drawer-top-bar" v-if="stockCode">
         <div class="stock-ident">
@@ -179,6 +191,25 @@
 import { computed, inject, ref, watch } from 'vue'
 import { getLhbStockHistory } from '@/api/dragonTiger'
 import { isRequestCanceled } from '@/utils/request'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: lhbDrawerWidth,
+  drawerSize: lhbDrawerSize,
+  isResizing: isLhbResizing,
+  minWidth: lhbMinWidth,
+  maxWidth: lhbMaxWidth,
+  startResize: startLhbResize,
+  resetWidth: resetLhbWidth,
+  handleResizeKeydown: handleLhbResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_lhb_history',
+  defaultWidth: 760,
+  minWidth: 520,
+  maxWidth: 1240,
+  side: 'right',
+})
 import { formatPct, formatPrice, formatYuanAmount, getDirectionColorClass } from '@/utils/lhbFormatters'
 
 const props = defineProps({

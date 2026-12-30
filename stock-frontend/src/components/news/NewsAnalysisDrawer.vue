@@ -1,12 +1,24 @@
 <template>
   <el-drawer
     :model-value="visible"
-    size="480px"
+    :size="newsAnalysisDrawerSize"
     direction="rtl"
     append-to-body
     class="news-evidence-drawer"
+    :class="{ 'is-resizing-drawer': isNewsAnalysisResizing }"
     @update:model-value="(val) => emit('update:visible', val)"
   >
+    <DrawerResizeHandle
+      side="right"
+      :active="isNewsAnalysisResizing"
+      :value="newsAnalysisDrawerWidth"
+      :min="newsAnalysisMinWidth"
+      :max="newsAnalysisMaxWidth"
+      label="拖拽调整新闻证据侧栏宽度"
+      @resize-start="startNewsAnalysisResize"
+      @reset="resetNewsAnalysisWidth"
+      @keydown="handleNewsAnalysisResizeKeydown"
+    />
     <template #header>
       <div class="drawer-header-wrap">
         <div class="drawer-title">{{ title }}</div>
@@ -60,6 +72,25 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { getSentimentTagMeta } from '@/utils/newsAnalysisUtils'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: newsAnalysisDrawerWidth,
+  drawerSize: newsAnalysisDrawerSize,
+  isResizing: isNewsAnalysisResizing,
+  minWidth: newsAnalysisMinWidth,
+  maxWidth: newsAnalysisMaxWidth,
+  startResize: startNewsAnalysisResize,
+  resetWidth: resetNewsAnalysisWidth,
+  handleResizeKeydown: handleNewsAnalysisResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_news_analysis',
+  defaultWidth: 480,
+  minWidth: 380,
+  maxWidth: 960,
+  side: 'right',
+})
 
 const props = defineProps({
   visible: { type: Boolean, default: false },

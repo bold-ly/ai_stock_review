@@ -92,7 +92,24 @@
     </el-card>
 
     <!-- 日志详情 Drawer -->
-    <el-drawer v-model="detailsVisible" title="活动日志详情" direction="rtl" size="400px">
+    <el-drawer
+      v-model="detailsVisible"
+      title="活动日志详情"
+      direction="rtl"
+      :size="adminLogDrawerSize"
+      :class="{ 'is-resizing-drawer': isAdminLogResizing }"
+    >
+      <DrawerResizeHandle
+        side="right"
+        :active="isAdminLogResizing"
+        :value="adminLogDrawerWidth"
+        :min="adminLogMinWidth"
+        :max="adminLogMaxWidth"
+        label="拖拽调整日志详情侧栏宽度"
+        @resize-start="startAdminLogResize"
+        @reset="resetAdminLogWidth"
+        @keydown="handleAdminLogResizeKeydown"
+      />
       <el-descriptions v-if="currentLog" :column="1" border>
         <el-descriptions-item label="日志 ID">{{ currentLog.id }}</el-descriptions-item>
         <el-descriptions-item label="用户名">{{ currentLog.username }}</el-descriptions-item>
@@ -118,6 +135,25 @@
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import * as echarts from 'echarts'
 import { getAdminOverviewStats, getRecentUserLogs } from '@/api/admin'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: adminLogDrawerWidth,
+  drawerSize: adminLogDrawerSize,
+  isResizing: isAdminLogResizing,
+  minWidth: adminLogMinWidth,
+  maxWidth: adminLogMaxWidth,
+  startResize: startAdminLogResize,
+  resetWidth: resetAdminLogWidth,
+  handleResizeKeydown: handleAdminLogResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_admin_overview',
+  defaultWidth: 420,
+  minWidth: 360,
+  maxWidth: 860,
+  side: 'right',
+})
 import { isRequestCanceled } from '@/utils/request'
 import { ElMessage } from 'element-plus'
 import { useTheme } from '@/composables/useTheme'

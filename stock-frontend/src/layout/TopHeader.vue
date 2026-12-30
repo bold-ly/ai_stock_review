@@ -68,6 +68,17 @@
 
       <AutoRefreshControl />
       <ThemeSwitcher variant="header" />
+      <button
+        type="button"
+        class="changelog-trigger"
+        :class="{ active: route.path === '/changelog' }"
+        :title="hasUnreadChangelog ? `更新日志（${latestChangelogVersion} 有新更新）` : '更新日志'"
+        aria-label="更新日志"
+        @click="openChangelog"
+      >
+        <el-icon :size="16"><Bell /></el-icon>
+        <span v-if="hasUnreadChangelog" class="changelog-dot" aria-hidden="true" />
+      </button>
 
       <!-- 用户信息与下拉 -->
       <template v-if="userStore.isLoggedIn">
@@ -102,8 +113,8 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, inject } from 'vue'
-import { ArrowDown, ArrowLeft, ArrowRight, Expand, Search, Trophy } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { ArrowDown, ArrowLeft, ArrowRight, Bell, Expand, Search, Trophy } from '@element-plus/icons-vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 import AutoRefreshControl from '@/components/AutoRefreshControl.vue'
@@ -111,9 +122,16 @@ import LoginModal from '@/components/LoginModal.vue'
 import request from '@/utils/request'
 import { useUserStore } from '@/stores/user'
 import { resolveUserAvatar } from '@/utils/profileCenter'
+import { useChangelogReadState } from '@/data/changelog'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const { latestVersion: latestChangelogVersion, hasUnread: hasUnreadChangelog } = useChangelogReadState()
+
+const openChangelog = () => {
+  router.push('/changelog')
+}
 const isMobile = inject('isMobile', false)
 const indicesData = ref([])
 const indicesScrollRef = ref(null)
@@ -522,6 +540,41 @@ const handleCommand = async (command) => {
   .search-trigger-kbd {
     display: none;
   }
+}
+
+.changelog-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 9px;
+  border: 1px solid var(--header-theme-track-border, var(--border-color-light));
+  background: var(--header-theme-track-bg, var(--surface-muted-bg));
+  color: var(--text-color-secondary);
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease, background-color 0.18s ease;
+}
+
+.changelog-trigger:hover,
+.changelog-trigger.active {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--surface-hover-bg));
+}
+
+.changelog-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-rise, #ef4444);
+  box-shadow: 0 0 0 1.5px var(--header-bg-color, var(--card-bg-color));
 }
 
 .user-info {

@@ -322,12 +322,24 @@
     <el-drawer
       v-model="drawerVisible"
       direction="rtl"
-      size="560px"
+      :size="newsDrawerSize"
       append-to-body
       :show-close="false"
       class="nc-drawer"
+      :class="{ 'is-resizing-drawer': isNewsResizing }"
       @closed="selectedWord = ''"
     >
+      <DrawerResizeHandle
+        side="right"
+        :active="isNewsResizing"
+        :value="newsDrawerWidth"
+        :min="newsMinWidth"
+        :max="newsMaxWidth"
+        label="拖拽调整新闻详情侧栏宽度"
+        @resize-start="startNewsResize"
+        @reset="resetNewsWidth"
+        @keydown="handleNewsResizeKeydown"
+      />
       <template #header>
         <div class="nc-drawer-head">
           <div>
@@ -452,6 +464,25 @@
 import { ref, computed, onMounted, onUnmounted, shallowRef, watch, watchPostEffect, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { ElMessage } from 'element-plus'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth: newsDrawerWidth,
+  drawerSize: newsDrawerSize,
+  isResizing: isNewsResizing,
+  minWidth: newsMinWidth,
+  maxWidth: newsMaxWidth,
+  startResize: startNewsResize,
+  resetWidth: resetNewsWidth,
+  handleResizeKeydown: handleNewsResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_news',
+  defaultWidth: 560,
+  minWidth: 420,
+  maxWidth: 1080,
+  side: 'right',
+})
 import { Refresh } from '@element-plus/icons-vue'
 import { getNewsOverview, getNewsList, getNewsTrend } from '@/api/news'
 import { isRequestCanceled } from '@/utils/request'

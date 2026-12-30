@@ -2,13 +2,26 @@
   <el-drawer
     v-model="drawerVisible"
     direction="rtl"
-    size="min(560px, 94vw)"
+    :size="drawerSize"
     :with-header="false"
     append-to-body
     destroy-on-close
     class="theme-concept-drawer"
+    :class="{ 'is-resizing': isResizing }"
   >
-    <div v-if="sector" class="drawer-inner">
+    <div class="drawer-resizable-shell">
+      <DrawerResizeHandle
+        side="right"
+        :active="isResizing"
+        :value="drawerWidth"
+        :min="minWidth"
+        :max="maxWidth"
+        label="拖拽调整概念详情侧栏宽度"
+        @resize-start="startResize"
+        @reset="resetWidth"
+        @keydown="handleResizeKeydown"
+      />
+      <div v-if="sector" class="drawer-inner">
       <div class="drawer-head">
         <div class="drawer-title-wrap">
           <h2 class="drawer-title">{{ sector.name || '--' }}</h2>
@@ -174,6 +187,7 @@
           />
         </div>
       </section>
+      </div>
     </div>
   </el-drawer>
 </template>
@@ -183,6 +197,26 @@ import { ref, computed, watch, inject } from 'vue'
 import { Close } from '@element-plus/icons-vue'
 import { getBoardStocks } from '@/api/hotSectors'
 import { normalizeStockCode } from '@/utils/stockUtils'
+import DrawerResizeHandle from '@/components/DrawerResizeHandle.vue'
+import { useResizableDrawer } from '@/composables/useResizableDrawer'
+
+const {
+  drawerWidth,
+  drawerSize,
+  isResizing,
+  minWidth,
+  maxWidth,
+  startResize,
+  resetWidth,
+  handleResizeKeydown,
+} = useResizableDrawer({
+  storageKey: 'kepple_drawer_width_theme_concept',
+  defaultWidth: 560,
+  minWidth: 420,
+  maxWidth: 1100,
+  maxViewportRatio: 0.92,
+  side: 'right',
+})
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -339,12 +373,20 @@ function fmtCap(val) {
 </script>
 
 <style scoped>
+.drawer-resizable-shell {
+  position: relative;
+  height: 100%;
+  background: var(--card-bg-color);
+  container-type: inline-size;
+}
+
 .drawer-inner {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 20px 22px 24px;
-  min-height: 100%;
+  padding: 20px 22px 24px 24px;
+  height: 100%;
+  overflow-y: auto;
   background: var(--card-bg-color);
   color: var(--text-color-primary);
   font-family: var(--font-family-sans);
@@ -426,9 +468,15 @@ function fmtCap(val) {
 }
 
 .rep-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 8px;
+}
+
+@container (min-width: 720px) {
+  .rep-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .rep-card {
@@ -502,7 +550,8 @@ function fmtCap(val) {
 .stocks-table-wrap {
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   min-height: 140px;
 }
 
@@ -568,6 +617,11 @@ function fmtCap(val) {
 <style>
 .theme-concept-drawer .el-drawer__body {
   padding: 0;
+  overflow: hidden;
   background: var(--card-bg-color);
+}
+
+.theme-concept-drawer.is-resizing {
+  transition: none !important;
 }
 </style>
