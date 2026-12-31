@@ -71,6 +71,19 @@ export function getStockFundFlow(code, signal) {
 }
 
 /**
+ * 异步懒加载个股本地涨停历史（纯读 MySQL 近 N 个已归档交易日）
+ */
+export function getStockLimitUpHistory(code, params = { days: 120 }, signal) {
+  return request({
+    url: `/api/v1/stock/${code}/limit-up-history`,
+    method: 'get',
+    params,
+    _silent: true,
+    signal,
+  })
+}
+
+/**
  * 获取个股资料四 Tab（events/news/notice/report）
  */
 export function getStockMaterials(code, tab = 'events', signal) {

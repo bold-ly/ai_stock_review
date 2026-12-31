@@ -106,6 +106,97 @@ async def _job_concept_board_realtime(force: bool = False):
         logger.error(f"[定时] 题材板块行情刷新失败: {e}")
 
 
+async def _job_theme_constituent_snapshots():
+    """Collect unfinished boards first, using committed snapshots as the cursor."""
+    from services.theme_constituents_service import theme_constituents_service
+
+    now = shanghai_now()
+    minute = now.hour * 60 + now.minute
+    if not is_a_share_session(now.date()) or not (565 <= minute <= 690 or 780 <= minute <= 980):
+        return
+
+    if minute >= 905:
+        hour, start_minute = 15, 5
+    elif minute >= 780:
+        hour, start_minute = 13, 0
+    else:
+        hour, start_minute = 9, 25
+    window_start = now.replace(hour=hour, minute=start_minute, second=0, microsecond=0)
+    settlement = minute >= 905
+    db = get_async_db()
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 45
+    try:
+        async with asyncio.timeout_at(deadline):
+            async with db.theme_constituent_collection_lock(scheduler_batch=True) as acquired:
+                if not acquired:
+                    return
+                await _collect_theme_constituent_batch(
+                    db, theme_constituents_service, now, window_start, settlement, deadline,
+                )
+    except asyncio.TimeoutError:
+        logger.warning("[题材成分股调度] %s 到达单轮总时限，未完成板块保留待采", window_start)
+
+
+async def _collect_theme_constituent_batch(db, service, now, window_start, settlement, deadline):
+    from services.dark_pool_service import RateLimitError
+    from services.theme_constituents_service import ThemeConstituentsUnavailableError
+
+    global _theme_constituent_retry_window
+    if _theme_constituent_retry_window != window_start:
+        _theme_constituent_retry_window = window_start
+        _theme_constituent_retries.clear()
+
+    progress = await db.get_theme_constituent_progress(now.date(), window_start, now)
+    if not progress:
+        logger.warning("[题材成分股调度] %s 无可用题材目录", window_start)
+        return
+    pending = sorted(board for board, captured_at in progress.items() if captured_at is None)
+    if settlement and not pending:
+        return
+    status = service.collector_status(now)
+    if status["state"] == "cooldown":
+        logger.info(
+            "[题材成分股调度] %s 冷却至 %s，待采 %d/%d",
+            window_start, status["cooldownUntil"], len(pending), len(progress),
+        )
+        return
+
+    candidates = pending or sorted(progress, key=lambda board: (progress[board], board))
+    eligible = [board for board in candidates if _theme_constituent_retries.get(board, (0, now))[1] <= now]
+    attempted = 0
+    newly_published = 0
+    failures = []
+    for board in eligible[:12]:
+        if deadline - asyncio.get_running_loop().time() < 1:
+            break
+        attempted += 1
+        try:
+            await service.collect_board_snapshot(board, deadline=deadline)
+        except ThemeConstituentsUnavailableError as exc:
+            failures.append(f"{board}:{exc.collector_status['state']}:未发起")
+            break
+        except Exception as exc:
+            attempts = min(_theme_constituent_retries.get(board, (0, now))[0] + 1, 4)
+            retry_at = now + timedelta(minutes=min(2 ** attempts, 15))
+            _theme_constituent_retries[board] = (attempts, retry_at)
+            failures.append(f"{board}:{type(exc).__name__}")
+            if isinstance(exc, RateLimitError) or service.collector_status(shanghai_now())["state"] == "cooldown":
+                break
+        else:
+            _theme_constituent_retries.pop(board, None)
+            newly_published += progress[board] is None
+    logger.info(
+        "[题材成分股调度] 窗口=%s 尝试=%d 新增=%d 待采=%d/%d 退避=%d 失败=%s",
+        window_start, attempted, newly_published, len(pending) - newly_published, len(progress),
+        len(candidates) - len(eligible), ",".join(failures) or "-",
+    )
+
+
+_theme_constituent_retry_window: Optional[datetime] = None
+_theme_constituent_retries: Dict[str, tuple[int, datetime]] = {}
+
+
 # ══════════════════════════════════════════════════════════════
 #  P1: 市场涨幅 — 已合并到 _job_market_increase_aggregate（下方）
 # ══════════════════════════════════════════════════════════════
@@ -1200,6 +1291,18 @@ async def _job_anomaly_monitor_refresh():
     except Exception as e:
         logger.error(f"[定时] 严重异动监控数据刷新失败: {e}", exc_info=True)
 
+
+async def _job_anomaly_prediction_refresh():
+    """Refresh the Eastmoney prediction snapshots independently of the legacy monitor."""
+    from stock_ai_system.anomaly_prediction import refresh_anomaly_predictions
+    from stock_ai_system.trading_utils import is_trading_day, shanghai_now
+
+    now = shanghai_now()
+    if _is_extended_hours(now) and is_trading_day(now):
+        db = get_async_db()
+        if db is not None:
+            await refresh_anomaly_predictions(db)
+
 # ══════════════════════════════════════════════════════════════
 #  Phase 2: 首页卡片定时入库 (高频 1 分钟)
 # ══════════════════════════════════════════════════════════════
@@ -1698,6 +1801,14 @@ def _register_all_jobs():
         replace_existing=True,
     )
     scheduler.add_job(
+        _job_anomaly_prediction_refresh,
+        IntervalTrigger(minutes=15),
+        id="anomaly_prediction_refresh",
+        name="东财严重异动预测刷新",
+        next_run_time=datetime.now(scheduler.timezone) + timedelta(seconds=20),
+        replace_existing=True,
+    )
+    scheduler.add_job(
         _job_theme_trend_cache,
         CronTrigger(hour=15, minute=30),
         id="theme_trend_cache",
@@ -1980,6 +2091,16 @@ async def _job_unified_news_sync():
 def start_scheduler():
     """启动调度器"""
     _register_all_jobs()
+    scheduler.add_job(
+        _job_theme_constituent_snapshots,
+        trigger=CronTrigger(second=7, timezone="Asia/Shanghai"),
+        id="job_theme_constituent_snapshots",
+        name="题材成分快照轮转采集",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=20,
+    )
     scheduler.add_job(
         _job_market_increase_aggregate,
         trigger=IntervalTrigger(minutes=10),

@@ -106,6 +106,7 @@ const menuConfig = [
   {
     id: 'theme', label: '题材', icon: 'NavTheme', children: [
       { id: 'theme-concept', label: '概念题材', path: '/theme-concept', icon: 'Files' },
+      { id: 'theme-constituents', label: '题材成分股', path: '/theme-constituents', icon: 'DataBoard' },
       { id: 'theme-search', label: '题材搜索', path: '/theme-search', icon: 'Search' },
       { id: 'theme-trend', label: '题材趋势', path: '/theme-trend', icon: 'TrendCharts' },
       { id: 'theme-echelon', label: '题材梯队', path: '/theme-echelon', icon: 'Sort' },
@@ -121,7 +122,7 @@ const menuConfig = [
     id: 'hot', label: '热点', icon: 'NavHot', children: [
       { id: 'popularity-rank', label: 'A股排行榜', path: '/popularity-rank', icon: 'Avatar' },
       { id: 'hot-day-expectation', label: '当日 & 预期热点股', path: '/hot-day-expectation', icon: 'Sunny' },
-      { id: 'hot-tomorrow', label: '明天炒什么', path: '/hot-tomorrow', icon: 'MagicStick' },
+      { id: 'hot-tomorrow', label: '热点追踪', path: '/hot-tomorrow', icon: 'MagicStick' },
     ],
   },
   {

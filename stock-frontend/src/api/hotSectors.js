@@ -27,12 +27,14 @@ export function getHotSectors(params = {}, signal) {
  * @param {boolean} params.from_db - 是否从数据库读取历史快照
  * @returns {Promise}
  */
-export function getSectorsRealtime(params = {}) {
+export function getSectorsRealtime(params = {}, options = {}) {
   return request({
     url: '/api/v1/hot-sectors/realtime',
     method: 'get',
     params,
-    timeout: 60000,  // 5 分钟，实时拉取全量成分股耗时长
+    signal: options.signal,
+    _silent: Boolean(options.silent),
+    timeout: 60000,
   })
 }
 
@@ -40,11 +42,13 @@ export function getSectorsRealtime(params = {}) {
  * 获取有数据的日期列表
  * @returns {Promise}
  */
-export function getSectorDates(params = {}) {
+export function getSectorDates(params = {}, options = {}) {
   return request({
     url: '/api/v1/hot-sectors/dates',
     method: 'get',
-    params
+    params,
+    signal: options.signal,
+    _silent: Boolean(options.silent),
   })
 }
 

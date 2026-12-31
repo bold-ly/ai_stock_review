@@ -3,7 +3,7 @@
     <div class="page-header">
       <div class="header-left">
         <el-icon class="title-icon"><DataLine /></el-icon>
-        <h2 class="page-title">明天炒什么</h2>
+        <h2 class="page-title">热点追踪</h2>
       </div>
       <div class="header-actions">
         <el-date-picker
@@ -30,10 +30,10 @@
     <el-tabs v-model="activeTab" class="hot-tabs" @tab-click="handleTabClick">
       
       <!-- 财联社电报 Tab -->
-      <el-tab-pane label="预期热点(财联社)" name="telegraph">
+      <el-tab-pane label="热点电报(财联社)" name="telegraph">
         <div class="content-wrapper telegraph-wrapper" v-loading="loading">
           <div v-if="!groupedData || groupedData.length === 0" class="empty-state">
-            <el-empty description="暂无预期热点数据" />
+            <el-empty description="暂无热点数据" />
           </div>
 
           <div class="date-group" v-for="(group, gIndex) in groupedData" :key="gIndex">
@@ -137,7 +137,7 @@ const fetchData = async () => {
       ElMessage.warning('获取热点数据失败')
     }
   } catch (error) {
-    console.error('获取明天炒什么数据出错:', error)
+    console.error('获取热点追踪数据出错:', error)
     ElMessage.error('获取数据出错')
   } finally {
     loading.value = false

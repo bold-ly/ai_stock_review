@@ -307,7 +307,7 @@ class AsyncDatabaseManager:
                 INDEX idx_trade_date (trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
-            # --- 明天炒什么(财联社电报) ---
+            # --- 热点追踪(财联社电报) ---
             """CREATE TABLE IF NOT EXISTS hot_tomorrow_news (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 news_id VARCHAR(50) NOT NULL,
@@ -341,7 +341,8 @@ class AsyncDatabaseManager:
                 UNIQUE KEY uk_limit_stock_date_code (trade_date, code),
                 INDEX idx_limit_trade_date (trade_date),
                 INDEX idx_limit_board_count (trade_date, board_count),
-                INDEX idx_limit_industry (trade_date, industry)
+                INDEX idx_limit_industry (trade_date, industry),
+                INDEX idx_limit_code_date (code, trade_date)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- 打板效应数据表 ---
@@ -422,6 +423,16 @@ class AsyncDatabaseManager:
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
             # --- 板块分钟分时缓存（资金博弈图）---
+            """CREATE TABLE IF NOT EXISTS theme_constituent_snapshots (
+                board_code VARCHAR(10) NOT NULL,
+                is_partial TINYINT NOT NULL,
+                trade_date DATE NOT NULL,
+                captured_at DATETIME(6) NOT NULL,
+                stock_codes JSON NOT NULL,
+                payload JSON NOT NULL,
+                PRIMARY KEY (board_code, is_partial),
+                KEY idx_theme_constituent_date (trade_date, is_partial)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
             """CREATE TABLE IF NOT EXISTS board_intraday_cache (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 trade_date DATE NOT NULL,
@@ -1057,7 +1068,7 @@ class AsyncDatabaseManager:
                 INDEX idx_relation_type (relation_type)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 
-            # --- 资金快讯要闻：按来源分桶的条目（独立于词云/明天炒什么） ---
+            # --- 资金快讯要闻：按来源分桶的条目（独立于词云/热点追踪） ---
             """CREATE TABLE IF NOT EXISTS flash_news_item (
                 id BIGINT AUTO_INCREMENT PRIMARY KEY,
                 source VARCHAR(32) NOT NULL COMMENT 'jin10/cls/wscn/sina/xueqiu/kr36',
@@ -3418,6 +3429,117 @@ class AsyncDatabaseManager:
             logger.error(f"读取概念板块每日快照失败: {e}")
             return []
 
+    @asynccontextmanager
+    async def theme_constituent_collection_lock(self, *, scheduler_batch: bool = False):
+        """Coordinate scheduled batches and individual upstream collections across workers."""
+        suffix = ":theme-constituent-batch" if scheduler_batch else ":theme-constituents"
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                released = False
+                try:
+                    await cursor.execute("SELECT GET_LOCK(CONCAT(DATABASE(), %s), 0)", (suffix,))
+                    acquired = (await cursor.fetchone())[0] == 1
+                    released = not acquired
+                    yield acquired
+                finally:
+                    if not released:
+                        try:
+                            await cursor.execute("SELECT RELEASE_LOCK(CONCAT(DATABASE(), %s))", (suffix,))
+                            released = (await cursor.fetchone())[0] == 1
+                        finally:
+                            if not released:
+                                conn.close()
+
+    async def save_theme_constituent_snapshot(self, snapshot: dict, captured_at: datetime) -> None:
+        """Atomically publish the latest complete or capped sample for a board."""
+        codes = [stock["stockCode"] for stock in snapshot["stocks"]]
+        values = (
+            snapshot["boardCode"], snapshot["partial"], snapshot["snapshotTradeDate"], captured_at,
+            json.dumps(codes), json.dumps(snapshot, ensure_ascii=False, allow_nan=False),
+        )
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    INSERT INTO theme_constituent_snapshots
+                        (board_code, is_partial, trade_date, captured_at, stock_codes, payload)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                        stock_codes = IF(VALUES(captured_at) >= captured_at, VALUES(stock_codes), stock_codes),
+                        payload = IF(VALUES(captured_at) >= captured_at, VALUES(payload), payload),
+                        trade_date = IF(VALUES(captured_at) >= captured_at, VALUES(trade_date), trade_date),
+                        captured_at = GREATEST(captured_at, VALUES(captured_at))
+                    """,
+                    values,
+                )
+
+    async def get_theme_constituent_snapshot(self, board_code: str, trade_date: str) -> Optional[dict]:
+        """Prefer a complete snapshot on the requested day or the latest earlier sample."""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    SELECT payload FROM theme_constituent_snapshots
+                    WHERE board_code = %s AND trade_date BETWEEN DATE_SUB(%s, INTERVAL 14 DAY) AND %s
+                    ORDER BY trade_date DESC, is_partial ASC
+                    """,
+                    (board_code, trade_date, trade_date),
+                )
+                for (payload,) in await cursor.fetchall():
+                    try:
+                        snapshot = json.loads(payload)
+                    except (TypeError, ValueError):
+                        continue
+                    if isinstance(snapshot, dict) and snapshot.get("stocks"):
+                        return snapshot
+        return None
+
+    async def get_theme_constituent_members(self, board_codes: list, trade_date: str) -> dict:
+        if not board_codes:
+            return {}
+        placeholders = ",".join(["%s"] * len(board_codes))
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    f"""
+                    SELECT board_code, stock_codes FROM theme_constituent_snapshots
+                    WHERE trade_date = %s AND is_partial = 0 AND board_code IN ({placeholders})
+                    """,
+                    (trade_date, *board_codes),
+                )
+                rows = await cursor.fetchall()
+        result = {}
+        for board_code, raw_codes in rows:
+            try:
+                codes = json.loads(raw_codes)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(codes, list) and codes and all(isinstance(code, str) for code in codes):
+                result[board_code] = codes
+        return result
+
+    async def get_theme_constituent_progress(
+        self, trade_date: date, window_start: datetime, as_of: datetime,
+    ) -> dict:
+        """Return all archived board codes with their latest committed snapshot in the window."""
+        async with self.pool.acquire() as conn:
+            async with conn.cursor() as cursor:
+                await cursor.execute(
+                    """
+                    SELECT c.sector_code, MAX(s.captured_at)
+                    FROM concept_board_daily AS c
+                    LEFT JOIN theme_constituent_snapshots AS s
+                        ON s.board_code = c.sector_code AND s.trade_date = %s
+                        AND s.captured_at BETWEEN %s AND %s AND JSON_LENGTH(s.stock_codes) > 0
+                    WHERE c.trade_date = (
+                        SELECT MAX(trade_date) FROM concept_board_daily WHERE trade_date <= %s
+                    )
+                    GROUP BY c.sector_code
+                    """,
+                    (trade_date, window_start, as_of, trade_date),
+                )
+                return dict(await cursor.fetchall())
+
     async def get_concept_board_dates(self, limit: int = 60) -> list:
         try:
             async with self.pool.acquire() as conn:
@@ -4103,6 +4225,60 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"get_latest_anomaly_cache 失败: {e}")
             return None
+
+    async def get_anomaly_history_page(
+        self, tab_type: str, *, rise_only: bool = False, include_bse: bool = True,
+        trade_date: str | None = None, page_size: int = 0, offset: int = 0,
+    ) -> dict | None:
+        """Read metadata and one page from the same committed anomaly snapshot."""
+        import json
+
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                await cursor.execute(
+                    """WITH latest AS (
+                           SELECT CAST(data_json AS JSON) AS data_json FROM anomaly_monitor_cache
+                           WHERE tab_type = %s ORDER BY trade_date DESC LIMIT 1
+                       ), matches AS (
+                           SELECT entry.position
+                           FROM latest JOIN JSON_TABLE(latest.data_json, '$.records[*]' COLUMNS (
+                               position FOR ORDINALITY,
+                               trade_day DATE PATH '$.tradeDate',
+                               is_positive TINYINT PATH '$.isPositive',
+                               is_bse TINYINT PATH '$.isBse'
+                           )) AS entry ON TRUE
+                           WHERE (%s = FALSE OR entry.is_positive = 1)
+                             AND (%s = TRUE OR entry.is_bse = 0)
+                             AND (%s IS NULL OR entry.trade_day = %s)
+                       ), page_rows AS (
+                           SELECT position FROM matches ORDER BY position LIMIT %s OFFSET %s
+                       )
+                       SELECT latest.data_json->>'$.source' AS source,
+                              latest.data_json->>'$.tradeDate' AS tradeDate,
+                              latest.data_json->>'$.updateTime' AS updateTime,
+                              JSON_LENGTH(latest.data_json, '$.records') AS archiveTotal,
+                              CAST(latest.data_json->>'$.total' AS UNSIGNED) AS declaredTotal,
+                              (SELECT COUNT(*) FROM matches) AS total,
+                              JSON_EXTRACT(latest.data_json, CONCAT('$.records[', page_rows.position - 1, ']')) AS record_json
+                       FROM latest LEFT JOIN page_rows ON TRUE ORDER BY page_rows.position""",
+                    (tab_type, rise_only, include_bse, trade_date, trade_date, page_size, offset),
+                )
+                rows = await cursor.fetchall()
+
+        if not rows:
+            return None
+        first = rows[0]
+        if first["archiveTotal"] is None or first["archiveTotal"] != first["declaredTotal"]:
+            return None
+        records = []
+        for row in rows:
+            record = row["record_json"]
+            if record is not None:
+                records.append(json.loads(record) if isinstance(record, (str, bytes)) else record)
+        return {
+            "source": first["source"], "tradeDate": first["tradeDate"], "updateTime": first["updateTime"],
+            "archiveTotal": first["archiveTotal"], "total": first["total"], "list": records,
+        }
 
     async def save_hot_money_stat_cache(self, trade_date: str, period_days: int, yyb_code: str, data_type: str, data: dict) -> bool:
         """保存游资统计页面的缓存数据"""
@@ -4930,6 +5106,69 @@ class AsyncDatabaseManager:
             logger.error(f"读取个股K线失败 ({code}): {e}")
             return []
 
+    async def get_stock_kline_daily_batch(
+        self,
+        codes: list,
+        days: int = 15,
+        lookback_calendar_days: int = 90,
+    ) -> dict:
+        """批量读取多只股票最近 N 个交易日的 OHLC 日 K 线（纯读本地，按日期升序）。"""
+        clean_codes = []
+        seen = set()
+        for raw in codes or []:
+            code = str(raw or "").strip()
+            if len(code) == 6 and code.isdigit() and code not in seen:
+                seen.add(code)
+                clean_codes.append(code)
+        if not clean_codes:
+            return {}
+
+        limit_days = max(1, min(int(days or 15), 60))
+        start_date = (datetime.now().date() - timedelta(days=max(30, int(lookback_calendar_days)))).strftime("%Y-%m-%d")
+        placeholders = ",".join(["%s"] * len(clean_codes))
+        sql = (
+            f"SELECT code, trade_date, open_price, high_price, low_price, close_price "
+            f"FROM stock_kline_daily "
+            f"WHERE code IN ({placeholders}) AND trade_date >= %s "
+            f"ORDER BY code ASC, trade_date DESC"
+        )
+        params = clean_codes + [start_date]
+        grouped: dict = {}
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(sql, params)
+                    rows = await cursor.fetchall()
+            for row in rows:
+                code = str(row.get("code") or "").strip()
+                if not code:
+                    continue
+                bucket = grouped.setdefault(code, [])
+                if len(bucket) >= limit_days:
+                    continue
+                close_v = row.get("close_price")
+                open_v = row.get("open_price")
+                high_v = row.get("high_price")
+                low_v = row.get("low_price")
+                if close_v is None or open_v is None or high_v is None or low_v is None:
+                    continue
+                o, h, l, c = float(open_v), float(high_v), float(low_v), float(close_v)
+                if c <= 0 or h <= 0 or l <= 0:
+                    continue
+                bucket.append({
+                    "date": str(row["trade_date"])[:10],
+                    "open": round(o, 2),
+                    "high": round(h, 2),
+                    "low": round(l, 2),
+                    "close": round(c, 2),
+                })
+            for code in list(grouped.keys()):
+                grouped[code].reverse()
+            return grouped
+        except Exception as e:
+            logger.error(f"批量读取个股日K线失败 (count={len(clean_codes)}): {e}")
+            raise
+
     async def get_stock_kline_latest_date(self, code: str):
         """获取某只股票已入库的最新交易日"""
         try:
@@ -5156,7 +5395,7 @@ class AsyncDatabaseManager:
             return 0
 
     # -------------------------------------------------------------------------
-    # 明天炒什么(财联社电报)
+    # 热点追踪(财联社电报)
     # -------------------------------------------------------------------------
 
     async def save_hot_tomorrow_news(self, news_list: List[Dict[str, Any]]) -> bool:
@@ -5194,11 +5433,11 @@ class AsyncDatabaseManager:
                     await conn.commit()
             return True
         except Exception as e:
-            logger.error(f"保存明天炒什么新闻失败: {e}")
+            logger.error(f"保存热点追踪新闻失败: {e}")
             return False
 
     async def get_hot_tomorrow_news_grouped(self, days: int = 5, target_date: str = None) -> List[Dict[str, Any]]:
-        """获取最近几天的明天炒什么数据并按日期分组，同日内按热度倒序排列。可传入 target_date 查询特定日期"""
+        """获取最近几天的热点追踪数据并按日期分组，同日内按热度倒序排列。可传入 target_date 查询特定日期"""
         try:
             safe_days = max(1, int(days or 5))
             async with self.pool.acquire() as conn:
@@ -5282,7 +5521,7 @@ class AsyncDatabaseManager:
             
             return result
         except Exception as e:
-            logger.error(f"获取明天炒什么新闻分组失败: {e}")
+            logger.error(f"获取热点追踪新闻分组失败: {e}")
             return []
 
     # ══════════════════════════════════════════════════════════
@@ -6183,6 +6422,71 @@ class AsyncDatabaseManager:
             logger.error(f"跨源去重读取统一新闻失败 date={trade_date}: {e}")
             return []
 
+    async def search_unified_news_recent(
+        self,
+        keywords: List[str],
+        days: int = 14,
+        limit: int = 30,
+    ) -> List[Dict[str, Any]]:
+        """检索近 N 日统一新闻（按 title_hash 跨源去重，只读本地 unified_news_item）。"""
+        clean_keywords: List[str] = []
+        seen_kw = set()
+        for raw in keywords or []:
+            kw = str(raw or "").strip()
+            if not kw or kw.lower() in seen_kw:
+                continue
+            seen_kw.add(kw.lower())
+            clean_keywords.append(kw)
+            if len(clean_keywords) >= 12:
+                break
+
+        if not clean_keywords:
+            return []
+
+        lookback_days = max(1, min(int(days or 14), 60))
+        safe_limit = max(1, min(int(limit or 30), 100))
+        start_date = shanghai_now().date() - timedelta(days=lookback_days - 1)
+
+        kw_clauses: List[str] = []
+        params: List[Any] = [start_date]
+        for kw in clean_keywords:
+            escaped = kw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            like = f"%{escaped}%"
+            kw_clauses.append("(title LIKE %s OR content LIKE %s)")
+            params.extend([like, like])
+
+        params.append(safe_limit)
+        kw_sql = " OR ".join(kw_clauses)
+
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        f"""
+                        SELECT source, channel, content_type, include_in_stats, external_id,
+                               title, title_hash, content, url, publish_time, trade_date,
+                               heat, fires, stocks_json, sentiment, sentiment_score, extra_json, fetched_at
+                        FROM (
+                            SELECT *,
+                                   ROW_NUMBER() OVER (
+                                       PARTITION BY title_hash
+                                       ORDER BY {_UNIFIED_DEDUP_ORDER_BY}
+                                   ) AS rn
+                            FROM unified_news_item
+                            WHERE trade_date >= %s AND ({kw_sql})
+                        ) deduped
+                        WHERE rn = 1
+                        ORDER BY publish_time DESC, external_id DESC
+                        LIMIT %s
+                        """,
+                        tuple(params),
+                    )
+                    rows = await cursor.fetchall() or []
+            return [self._decode_unified_news_row(row) for row in rows]
+        except Exception as e:
+            logger.error(f"按关键词检索近期统一新闻失败: {e}")
+            raise
+
     async def get_unified_daily_sentiment_stats(
         self,
         target_date: date,
@@ -6237,7 +6541,7 @@ class AsyncDatabaseManager:
         days: int = 5,
         target_date: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """按日期分组读取财联社统一新闻（供明天炒什么 / focus_guide 阶段3切读）。"""
+        """按日期分组读取财联社统一新闻（供热点追踪 / focus_guide 阶段3切读）。"""
         try:
             async with self.pool.acquire() as conn:
                 async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
@@ -7010,6 +7314,169 @@ class AsyncDatabaseManager:
         except Exception as e:
             logger.error(f"查询个股近{days}日龙虎榜失败: {e}")
             return []
+
+    @staticmethod
+    def _extract_limit_reason_from_groups(groups_data: Any, target_code: str) -> str:
+        """从 news_limit_stocks_cache.groups_data 中按股票代码提取当日涨停归因"""
+        if not groups_data:
+            return ""
+        payload = groups_data
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except Exception:
+                return ""
+        if not isinstance(payload, dict):
+            return ""
+        for grp in payload.get("groups") or []:
+            if not isinstance(grp, dict):
+                continue
+            for st in grp.get("stocks") or []:
+                if not isinstance(st, dict):
+                    continue
+                if str(st.get("code") or "").strip() == target_code:
+                    reason = str(st.get("reason") or "").strip()
+                    if reason:
+                        return reason
+        return ""
+
+    async def get_stock_limit_up_history(self, stock_code: str, days: int = 120) -> Dict[str, Any]:
+        """查询个股在最近 N 个本地已归档交易日内的涨停历史记录"""
+        clean_code = str(stock_code or "").strip()
+        lookback_days = max(1, min(int(days or 120), 365))
+
+        def _opt_float(val: Any) -> Optional[float]:
+            if val is None or val == "":
+                return None
+            return float(val)
+
+        def _opt_int(val: Any) -> Optional[int]:
+            if val is None or val == "":
+                return None
+            return int(val)
+
+        try:
+            async with self.pool.acquire() as conn:
+                async with conn.cursor(asyncmy.cursors.DictCursor) as cursor:
+                    await cursor.execute(
+                        """SELECT MIN(trade_date) AS range_start,
+                                  MAX(trade_date) AS range_end,
+                                  COUNT(*) AS archived_days
+                           FROM (
+                               SELECT DISTINCT trade_date
+                               FROM limit_up_stocks
+                               ORDER BY trade_date DESC
+                               LIMIT %s
+                           ) AS win""",
+                        (lookback_days,),
+                    )
+                    win = await cursor.fetchone() or {}
+                    archived_days = int(win.get("archived_days") or 0)
+                    range_start = win.get("range_start")
+                    range_end = win.get("range_end")
+                    if archived_days <= 0 or range_start is None or range_end is None:
+                        return {
+                            "rangeStart": None,
+                            "rangeEnd": None,
+                            "archivedDays": 0,
+                            "items": [],
+                        }
+
+                    await cursor.execute(
+                        """SELECT trade_date, code, name, latest_price, change_pct,
+                                  first_limit_time, last_limit_time, open_times,
+                                  board_count, limit_stat, turnover_rate, amount,
+                                  seal_amount, circulation_value, industry, reason
+                           FROM limit_up_stocks
+                           WHERE code = %s AND trade_date >= %s AND trade_date <= %s
+                           ORDER BY trade_date DESC""",
+                        (clean_code, range_start, range_end),
+                    )
+                    rows = await cursor.fetchall() or []
+
+                    missing_dates = []
+                    seen_dates = set()
+                    for r in rows:
+                        if not str(r.get("reason") or "").strip():
+                            td = r.get("trade_date")
+                            if td is not None and td not in seen_dates:
+                                seen_dates.add(td)
+                                missing_dates.append(td)
+
+                    cache_reasons_by_date: Dict[str, str] = {}
+                    if missing_dates:
+                        placeholders = ", ".join(["%s"] * len(missing_dates))
+                        await cursor.execute(
+                            f"""SELECT c.trade_date, MAX(jt.reason) AS reason
+                                FROM news_limit_stocks_cache c,
+                                JSON_TABLE(
+                                    CAST(c.groups_data AS JSON),
+                                    '$.groups[*].stocks[*]' COLUMNS (
+                                        code VARCHAR(20) PATH '$.code',
+                                        reason VARCHAR(500) PATH '$.reason'
+                                    )
+                                ) AS jt
+                                WHERE c.trade_date IN ({placeholders})
+                                  AND JSON_VALID(c.groups_data)
+                                  AND jt.code = %s
+                                  AND jt.reason IS NOT NULL
+                                  AND TRIM(jt.reason) != ''
+                                GROUP BY c.trade_date""",
+                            (*missing_dates, clean_code),
+                        )
+                        cache_rows = await cursor.fetchall() or []
+                        for cr in cache_rows:
+                            td_str = str(cr.get("trade_date"))
+                            extracted = str(cr.get("reason") or "").strip() or self._extract_limit_reason_from_groups(
+                                cr.get("groups_data"), clean_code
+                            )
+                            if extracted:
+                                cache_reasons_by_date[td_str] = extracted
+
+            items: List[Dict[str, Any]] = []
+            for r in rows:
+                td_str = str(r.get("trade_date"))
+                direct_reason = str(r.get("reason") or "").strip()
+                industry = str(r.get("industry") or "").strip()
+                cache_reason = cache_reasons_by_date.get(td_str, "")
+                if direct_reason:
+                    final_reason, reason_source = direct_reason, "limit_up"
+                elif cache_reason:
+                    final_reason, reason_source = cache_reason, "news_cache"
+                elif industry:
+                    final_reason, reason_source = industry, "industry"
+                else:
+                    final_reason, reason_source = "", ""
+
+                items.append({
+                    "tradeDate": td_str,
+                    "code": str(r.get("code") or clean_code).strip(),
+                    "name": str(r.get("name") or "").strip(),
+                    "latestPrice": _opt_float(r.get("latest_price")),
+                    "changePct": _opt_float(r.get("change_pct")),
+                    "firstLimitTime": str(r.get("first_limit_time") or "").strip(),
+                    "lastLimitTime": str(r.get("last_limit_time") or "").strip(),
+                    "openTimes": _opt_int(r.get("open_times")),
+                    "boardCount": _opt_int(r.get("board_count")),
+                    "limitStat": str(r.get("limit_stat") or "").strip(),
+                    "turnoverRate": _opt_float(r.get("turnover_rate")),
+                    "amount": _opt_float(r.get("amount")),
+                    "sealAmount": _opt_float(r.get("seal_amount")),
+                    "circulationValue": _opt_float(r.get("circulation_value")),
+                    "industry": industry,
+                    "reason": final_reason,
+                    "reasonSource": reason_source,
+                })
+
+            return {
+                "rangeStart": str(range_start),
+                "rangeEnd": str(range_end),
+                "archivedDays": archived_days,
+                "items": items,
+            }
+        except Exception as e:
+            logger.error(f"查询个股近{lookback_days}个交易日涨停历史失败 ({clean_code}): {e}")
+            raise
 
     # ══════════════════════════════════════════════════════════
     #  国家队宽基 ETF 申赎净流入

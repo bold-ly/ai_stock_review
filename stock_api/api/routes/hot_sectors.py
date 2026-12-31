@@ -120,6 +120,7 @@ async def get_sectors_realtime(
     trade_date: Optional[str] = Query(None, description="查询日期 (YYYY-MM-DD)"),
     page_size: int = Query(1000, ge=1, le=1000, description="每页条数"),
     from_db: bool = Query(False, description="是否强制从数据库读取"),
+    constituent_counts: bool = Query(False, description="涨停数按已发布的完整成分快照统计"),
 ):
     """
     获取概念板块实时行情（合并今日/5日/10日涨跌幅+资金流）
@@ -142,11 +143,12 @@ async def get_sectors_realtime(
             trade_date=query_date,
             window=window,
             limit=page_size,
+            constituent_counts=constituent_counts,
         )
         items = result.get("items", [])
 
         # 当天 DB 无数据且未指定只读模式时：非交易日直接回退最近交易日 DB，避免重复抓取 576 个板块成分股
-        if not from_db and not items and query_date == today:
+        if not (from_db or constituent_counts) and not items and query_date == today:
             if not is_a_share_session(today_date):
                 fallback_res = await hot_sectors_service.get_latest_concept_board_history(
                     before_date=today,

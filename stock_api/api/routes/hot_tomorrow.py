@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 @router.get("/tomorrow", dependencies=[Depends(require_vip(3))])
 async def get_hot_tomorrow_news(date: Optional[str] = None):
     """
-    获取“明天炒什么”数据（统一新闻主表 source='cls'，保留财联社真实热度口径）
+    获取“热点追踪”数据（统一新闻主表 source='cls'，保留财联社真实热度口径）
     按日期分组并按热度倒序，默认取最近5天，可通过 date 参数查询特定日期
     """
     try:
@@ -22,7 +22,7 @@ async def get_hot_tomorrow_news(date: Optional[str] = None):
             "data": data
         }
     except Exception as e:
-        logger.error(f"获取明天炒什么数据失败: {e}")
+        logger.error(f"获取热点追踪数据失败: {e}")
         return {
             "success": False,
             "message": f"获取失败: {e}",

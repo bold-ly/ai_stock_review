@@ -2,7 +2,7 @@
 name: stock-dev-standards
 description: >-
   开发、审查或排查 ai_stock 的 API 权限与数据隔离、MySQL、行情源与股票代码、缓存归档、
-  交易日调度、Vue 个股交互、页面轮询或双主题时使用。按涉及的契约选读专题。
+  交易日调度、降级容灾、Vue 个股交互、双主题或执行 TDD 测试驱动开发与分层测试时使用。按涉及的契约选读专题。
 ---
 
 # ai_stock 工程规范
@@ -14,6 +14,7 @@ description: >-
 
 | 任务中需要决定什么 | 读取 |
 | --- | --- |
+| 何时及如何实施 TDD（Red-Green-Refactor）、前后端测试约定与验收底线 | [TDD 与分层测试](references/tdd-and-testing.md) |
 | 接口对谁可见、谁能强刷、如何约束数据归属、如何访问 MySQL | [后端接口与数据访问](references/backend.md) |
 | 代码映射、字段口径、数据源、时效、回源、归档与补跑 | [行情与快照](references/market-data.md) |
 | 熔断冷却、降频恢复、读写分离兜底、事务取消回滚、脏数据隔离与异常必测 | [降级、兜底与容灾](references/resilience.md) |

@@ -2,6 +2,7 @@
 热点题材板块服务
 提供获取同花顺全量概念板块数据的方法
 """
+import asyncio
 import sys
 import os
 import logging
@@ -242,7 +243,7 @@ class HotSectorsService:
             return {"items": [], "total": 0, "tradeDate": ""}
 
     async def get_concept_board_history(
-        self, trade_date: str = None, window: str = "今日", limit: int = 1000
+        self, trade_date: str = None, window: str = "今日", limit: int = 1000, *, constituent_counts: bool = False,
     ) -> Dict[str, Any]:
         """
         从 concept_board_daily 表获取概念板块历史快照
@@ -282,8 +283,20 @@ class HotSectorsService:
                     item["leaderStocks"] = stocks.get("leaderStocks", [])
                     item["laggardStocks"] = stocks.get("laggardStocks", [])
 
-                # 聚合涨停家数（按实际查询交易日）+ 强度标签
-                await self._enrich_limit_up_counts(items, trade_date=target_date)
+                if constituent_counts:
+                    from services.theme_constituents_service import theme_constituents_service
+
+                    try:
+                        counts = await theme_constituents_service.get_board_limit_up_counts(
+                            [item["sectorCode"] for item in items], target_date.isoformat(),
+                        )
+                    except Exception:
+                        logger.warning("读取完整成分涨停家数失败 (%s)", target_date, exc_info=True)
+                        counts = {}
+                    for item in items:
+                        item["limitUpCount"] = counts.get(item["sectorCode"])
+                else:
+                    await self._enrich_limit_up_counts(items, trade_date=target_date)
                 self._enrich_strength(items)
 
             return {
@@ -435,16 +448,13 @@ class HotSectorsService:
         """
         通过涨停池+概念映射计算每个板块的真实涨停家数，直接修改 items
 
-        数据源优先级:
-            1. limit_up_stocks 表 (DB缓存，调度器每5分钟刷新)
-            2. get_ztgc_today() (AKShare实时拉取，兜底)
+        使用 limit_up_stocks 和调度器维护的概念映射。
         """
         if not items:
             return
 
         try:
-            from stock_ai_system.get_zt_data import get_ztgc_today
-            from stock_ai_system.concept_map_cache import load_concept_map, build_concept_map_via_eastmoney
+            from stock_ai_system.concept_map_cache import load_concept_map
             from collections import defaultdict
 
             # 1. 获取涨停股票代码列表（DB优先，按实际交易日查询）
@@ -465,15 +475,9 @@ class HotSectorsService:
                 return
 
             # 3. 加载概念映射 {code: [概念名, ...]}
-            concept_map = load_concept_map()
+            concept_map = await asyncio.to_thread(load_concept_map)
             if not concept_map:
-                logger.warning("概念映射为空或已过期，触发后台重建...")
-                concept_map = await build_concept_map_via_eastmoney()
-                if not concept_map:
-                    logger.warning("重建概念映射失败，涨停家数均为 0")
-                    for item in items:
-                        item["limitUpCount"] = 0
-                    return
+                return
 
             # 4. 构建板块名→代码查找表
             name_to_code = {}

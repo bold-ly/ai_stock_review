@@ -201,6 +201,12 @@ const routes = [
         meta: { title: '概念题材', icon: 'Collection', category: '题材', requiredVip: 0 },
       },
       {
+        path: 'theme-constituents',
+        name: 'ThemeConstituents',
+        component: () => import('@/views/ThemeConstituents.vue'),
+        meta: { title: '题材成分股', icon: 'DataBoard', category: '题材', requiredVip: 0 },
+      },
+      {
         path: 'theme-search',
         name: 'ThemeSearch',
         component: () => import('@/views/ThemeSearch.vue'),
@@ -264,7 +270,7 @@ const routes = [
         path: 'hot-tomorrow',
         name: 'HotTomorrow',
         component: () => import('@/views/HotTomorrow.vue'),
-        meta: { title: '明天炒什么', icon: 'Aim', category: '热点', requiredVip: 3 },
+        meta: { title: '热点追踪', icon: 'Aim', category: '热点', requiredVip: 3 },
       },
       // ===== 龙头 =====
       {

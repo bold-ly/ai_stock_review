@@ -33,9 +33,15 @@
 
 | 任务 | 入口 |
 | --- | --- |
-| API、鉴权、数据库、行情、缓存、调度、降级容灾、Vue 交互与主题 | [stock-dev-standards](.agents/skills/stock-dev-standards/SKILL.md)，只读相关专题 |
+| API、鉴权、数据库、行情、缓存、调度、降级容灾、TDD 与测试、Vue 交互与主题 | [stock-dev-standards](.agents/skills/stock-dev-standards/SKILL.md)，只读相关专题 |
 | 异步 I/O、金融 SDK、并发预算、服务假死或探针超时 | [prevent-eventloop-blocking](.agents/skills/prevent-eventloop-blocking/SKILL.md) |
 | 用户明确要求发布到 `origin/master` | [sync-master-safely](.agents/skills/sync-master-safely/SKILL.md) |
+
+## 测试驱动开发（TDD）约束
+
+- **核心链路先测后写**：新增或修改核心业务逻辑、数据处理、API、权限、数据库、缓存、异步并发与异常处理，遵循 **Red-Green-Refactor**——开发前明确验收标准与场景，先写失败测试（修 Bug 先写复现测试），再实现最小代码转绿，最后在测试通过前提下重构（细则见 [TDD 与分层测试](.agents/skills/stock-dev-standards/references/tdd-and-testing.md)）。
+- **合理例外与实测**：纯视觉样式调整、探索性原型不强制严格 TDD，但须完成构建与页面实测；第三方数据源须独立核验真实数据准确性与可用性；存量历史代码通过渐进补测试治理，禁止无关大重构。
+- **测试诚信与验收**：优先复用现有测试框架与目录（`tests/`、`stock-frontend/src/**/__tests__/`），重高风险边界有效性而不盲追覆盖率。严禁弱化断言、删除失败用例、无依据跳过测试或硬编码凑过；必要测试未全过前不得判定验收完成，汇报须包含实际结果、未覆盖场景与遗留风险。
 
 ## 交付门禁
 
@@ -49,7 +55,7 @@ npm run build
 Pop-Location
 ```
 
-改动前端工具函数时，在 `stock-frontend/` 追加相关测试。当前两组可一起执行。
+改动前端工具函数或页面刷新/状态机逻辑时，在 `stock-frontend/` 下执行对应的 `node --test` 用例（`npm test` 与新增 `.test.mjs`）。例如：
 
 ```powershell
 node --test src/utils/__tests__/stockUtils.test.mjs src/utils/__tests__/tradingTime.test.mjs

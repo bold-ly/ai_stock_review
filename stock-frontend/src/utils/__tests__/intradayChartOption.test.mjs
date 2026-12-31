@@ -7,7 +7,7 @@ test('buildIntradayChartOption returns null on empty or missing bars', () => {
   assert.equal(buildIntradayChartOption({ preClose: 10, bars: [] }), null)
 })
 
-test('buildIntradayChartOption builds symmetric price/% dual axes with containLabel and VWAP', () => {
+test('buildIntradayChartOption aligns top/bottom grids, hides sub volume labels, and keeps symmetric axes', () => {
   const factData = {
     period: 'intraday',
     preClose: 10.0,
@@ -19,8 +19,20 @@ test('buildIntradayChartOption builds symmetric price/% dual axes with containLa
   const opt = buildIntradayChartOption(factData, { tech: false })
   assert.ok(opt)
   assert.equal(opt.grid.length, 2)
-  assert.equal(opt.grid[0].containLabel, true)
-  assert.equal(opt.grid[1].containLabel, true)
+  assert.equal(opt.grid[0].containLabel, false)
+  assert.equal(opt.grid[1].containLabel, false)
+  assert.equal(opt.grid[0].left, opt.grid[1].left)
+  assert.equal(opt.grid[0].right, opt.grid[1].right)
+  assert.ok(Number(opt.grid[0].left) >= 52)
+  assert.ok(Number(opt.grid[0].right) >= 58)
+
+  // 上下图 X 轴均留边界空白，防止首根柱子向左溢压纵坐标且确保分时点位垂直对齐
+  assert.equal(opt.xAxis[0].boundaryGap, true)
+  assert.equal(opt.xAxis[1].boundaryGap, true)
+  assert.equal(opt.xAxis[1].axisLabel.hideOverlap, true)
+
+  // 底部成交量副图隐藏纵坐标刻度，避免与价格低点或量柱重合
+  assert.equal(opt.yAxis[2].axisLabel.show, false)
 
   // 左轴（价格）与右轴（涨跌幅%）严格围绕 preClose=10.0 对称
   const priceY = opt.yAxis[0]

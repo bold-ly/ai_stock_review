@@ -77,15 +77,15 @@ export function buildIntradayChartOption(factData, theme = {}) {
     },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     grid: [
-      { left: 10, right: 10, top: '7%', height: '62%', containLabel: true },
-      { left: 10, right: 10, top: '74%', height: '18%', containLabel: true },
+      { left: 56, right: 62, top: 14, bottom: '32%', containLabel: false },
+      { left: 56, right: 62, top: '74%', bottom: 26, containLabel: false },
     ],
     xAxis: [
       {
         type: 'category',
         gridIndex: 0,
         data: times,
-        boundaryGap: false,
+        boundaryGap: true,
         axisLine: { lineStyle: { color: axisLineColor } },
         axisTick: { show: false },
         axisLabel: { show: false },
@@ -94,11 +94,13 @@ export function buildIntradayChartOption(factData, theme = {}) {
         type: 'category',
         gridIndex: 1,
         data: times,
-        boundaryGap: false,
+        boundaryGap: true,
         axisLine: { lineStyle: { color: axisLineColor } },
         axisTick: { show: true },
         axisLabel: {
           fontSize: 12,
+          margin: 8,
+          hideOverlap: true,
           color: labelColor,
           interval: Math.max(1, Math.floor(times.length / 5)),
         },
@@ -114,6 +116,7 @@ export function buildIntradayChartOption(factData, theme = {}) {
         splitLine: { lineStyle: { type: 'dashed', color: splitLineColor } },
         axisLabel: {
           fontSize: 12,
+          margin: 8,
           color: val => (Number(val) > preClose ? riseColor : Number(val) < preClose ? fallColor : labelColor),
           formatter: v => Number(v).toFixed(2),
         },
@@ -128,6 +131,7 @@ export function buildIntradayChartOption(factData, theme = {}) {
         splitLine: { show: false },
         axisLabel: {
           fontSize: 12,
+          margin: 8,
           color: val => (Number(val) > 0 ? riseColor : Number(val) < 0 ? fallColor : labelColor),
           formatter: v => `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%`,
         },
@@ -136,12 +140,10 @@ export function buildIntradayChartOption(factData, theme = {}) {
         type: 'value',
         gridIndex: 1,
         splitNumber: 2,
+        axisLine: { show: false },
+        axisTick: { show: false },
         splitLine: { show: false },
-        axisLabel: {
-          fontSize: 12,
-          color: labelColor,
-          formatter: v => (v >= 1e4 ? `${(v / 1e4).toFixed(0)}万` : Math.round(v)),
-        },
+        axisLabel: { show: false },
       },
     ],
     series: [

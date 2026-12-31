@@ -230,10 +230,117 @@
         </div>
       </div>
 
-      <!-- ③ 近 10 日龙虎榜游资明细 -->
+      <!-- ③ 涨停历史 -->
+      <div class="diag-section limit-hist-section" aria-label="涨停历史">
+        <div class="section-head">
+          <span class="section-title">③ 涨停历史</span>
+          <span class="section-sub limit-hist-summary-badge" v-if="!limitUpHistoryLoading && !limitUpHistoryError && limitUpHistoryData.archivedDays > 0">
+            已收录 {{ limitUpHistoryData.totalCount }} 次涨停
+          </span>
+        </div>
+
+        <div class="limit-hist-coverage" v-if="limitUpCoverage.rangeText || limitUpCoverage.noteText">
+          <div v-if="limitUpCoverage.rangeText" class="limit-hist-range">{{ limitUpCoverage.rangeText }}</div>
+          <div class="limit-hist-note">{{ limitUpCoverage.noteText }}</div>
+        </div>
+
+        <div v-if="limitUpHistoryLoading" class="empty-hint limit-hist-state">
+          正在加载本地涨停记录...
+        </div>
+        <div v-else-if="limitUpHistoryError" class="limit-hist-error">
+          <span>{{ limitUpHistoryError }}</span>
+          <el-button link type="primary" size="small" @click="retryLimitUpHistory">重试</el-button>
+        </div>
+        <template v-else-if="limitUpHistoryData.items.length">
+          <div class="limit-hist-list">
+            <div
+              v-for="row in visibleLimitUpState.rows"
+              :key="row.tradeDate"
+              class="limit-hist-item"
+              :class="{ 'is-expanded': limitUpExpandedDate === row.tradeDate }"
+            >
+              <button
+                type="button"
+                class="limit-hist-row"
+                :aria-expanded="limitUpExpandedDate === row.tradeDate"
+                @click="toggleLimitUpRow(row.tradeDate)"
+              >
+                <span class="limit-hist-chevron" aria-hidden="true">›</span>
+                <span class="limit-hist-date">{{ row.tradeDate }}</span>
+                <span
+                  class="limit-hist-board"
+                  :class="{ 'is-multi': isMultiBoardItem(row) }"
+                >
+                  {{ formatBoardLabel(row) }}
+                </span>
+                <span
+                  class="limit-hist-reason"
+                  :title="row.reason || '未收录涨停原因'"
+                >
+                  {{ row.reason || '未收录涨停原因' }}
+                </span>
+              </button>
+
+              <div v-if="limitUpExpandedDate === row.tradeDate" class="limit-hist-detail">
+                <div class="limit-hist-detail-grid">
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">板型状态</span>
+                    <span class="kv-v">{{ formatBoardLabel(row) }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">首封时间</span>
+                    <span class="kv-v">{{ row.firstLimitTime || '—' }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">末封时间</span>
+                    <span class="kv-v">{{ row.lastLimitTime || '—' }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">开板次数</span>
+                    <span class="kv-v">{{ formatOpenTimes(row.openTimes) }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">封板资金</span>
+                    <span class="kv-v">{{ formatSealAmount(row.sealAmount) }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">换手率</span>
+                    <span class="kv-v">{{ formatTurnoverRate(row.turnoverRate) }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">收盘价</span>
+                    <span class="kv-v">{{ formatLimitPrice(row.latestPrice) }}</span>
+                  </div>
+                  <div class="limit-hist-kv">
+                    <span class="kv-k">涨跌幅</span>
+                    <span class="kv-v val-rise">{{ formatLimitPct(row.changePct) }}</span>
+                  </div>
+                </div>
+                <div v-if="row.reason" class="limit-hist-full-reason">
+                  <span class="reason-k">
+                    {{ row.reasonSource === 'industry' ? '所属行业' : '涨停归因' }}：
+                  </span>
+                  <span class="reason-v">{{ row.reason }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="visibleLimitUpState.hasMore" class="limit-hist-footer">
+            <el-button link type="primary" size="small" @click="limitUpShowAll = !limitUpShowAll">
+              {{ limitUpShowAll ? '收起部分记录' : `展开全部 ${limitUpHistoryData.items.length} 条` }}
+            </el-button>
+          </div>
+        </template>
+        <div v-else class="empty-hint">
+          {{ limitUpHistoryData.archivedDays > 0 ? `近 ${limitUpHistoryData.archivedDays} 个已归档交易日内暂无涨停记录` : '暂无本地涨停归档记录' }}
+        </div>
+      </div>
+
+      <!-- ④ 近 10 日龙虎榜游资明细 -->
       <div class="diag-section">
         <div class="section-head">
-          <span class="section-title">③ 近 10 日龙虎榜明细</span>
+          <span class="section-title">④ 近 10 日龙虎榜明细</span>
           <span class="section-sub">
             {{ detail.lhb?.length ? `共上榜 ${detail.lhb.length} 次` : '近 10 日无上榜记录' }}
           </span>
@@ -259,11 +366,11 @@
         <div v-else class="empty-hint">近 10 个交易日未登上龙虎榜</div>
       </div>
 
-      <!-- ④ AI 一键大白话解读 -->
+      <!-- ⑤ AI 一键大白话解读 -->
       <div class="diag-section">
         <div class="section-head">
           <div>
-            <div class="section-title">④ AI 一键大白话解读</div>
+            <div class="section-title">⑤ AI 一键大白话解读</div>
             <div class="section-sub">结合主线题材、龙虎榜资金与异动规则给出通俗解读</div>
           </div>
           <el-button
@@ -302,6 +409,18 @@ import { ElMessage } from 'element-plus'
 import { renderAiMarkdown } from '@/utils/aiMarkdown'
 import * as echarts from 'echarts'
 import { getEastMoneyUrl, normalizeStockCode } from '@/utils/stockUtils'
+import {
+  formatBoardLabel,
+  isMultiBoardItem,
+  formatSealAmount,
+  formatOpenTimes,
+  formatLimitPrice,
+  formatLimitPct,
+  formatTurnoverRate,
+  formatCoverageInfo,
+  buildVisibleLimitUpRows,
+  toggleExpandedRowKey,
+} from '@/utils/limitUpHistoryUtils'
 import { isRequestCanceled } from '@/utils/request'
 import {
   getChartTheme,
@@ -321,6 +440,7 @@ import {
   getStockDiagnosis,
   getStockKlineFacts,
   getStockFundFlow,
+  getStockLimitUpHistory,
   streamStockAiDiagnosis,
   addWatchlist,
   removeWatchlist,
@@ -403,6 +523,17 @@ function navigateToConcept(concept) {
 const loading = ref(false)
 const fundFlowLoading = ref(false)
 const fundFlowData = ref({ mainNet: 0, mainNetPct: 0, source: '' })
+const limitUpHistoryLoading = ref(false)
+const limitUpHistoryError = ref('')
+const limitUpHistoryData = ref({
+  rangeStart: null,
+  rangeEnd: null,
+  archivedDays: 0,
+  totalCount: 0,
+  items: [],
+})
+const limitUpExpandedDate = ref('')
+const limitUpShowAll = ref(false)
 const klineLoading = ref(false)
 const klinePeriod = ref('day')
 const klineChartRef = ref(null)
@@ -418,6 +549,10 @@ let streamAbortController = null
 
 const effectiveMainNet = computed(() => fundFlowData.value.mainNet || detail.value?.metrics?.mainNet || 0)
 const effectiveMainNetPct = computed(() => fundFlowData.value.mainNetPct || detail.value?.metrics?.mainNetPct || 0)
+const limitUpCoverage = computed(() => formatCoverageInfo(limitUpHistoryData.value))
+const visibleLimitUpState = computed(() =>
+  buildVisibleLimitUpRows(limitUpHistoryData.value?.items, limitUpShowAll.value, 6),
+)
 
 const fmtNum = (v) => (v !== undefined && v !== null && Number(v) !== 0 ? Number(v).toFixed(2) : '--')
 const fmtPctVal = (v) => (v !== undefined && v !== null && Number(v) !== 0 ? `${Number(v).toFixed(2)}%` : '--')
@@ -608,6 +743,46 @@ async function fetchFundFlow(code, signal) {
   }
 }
 
+function toggleLimitUpRow(tradeDate) {
+  limitUpExpandedDate.value = toggleExpandedRowKey(limitUpExpandedDate.value, tradeDate)
+}
+
+async function fetchLimitUpHistory(code, signal) {
+  limitUpHistoryLoading.value = true
+  limitUpHistoryError.value = ''
+  try {
+    const res = await getStockLimitUpHistory(code, { days: 120 }, signal)
+    if (signal.aborted) return
+    if (res?.success && res.data) {
+      const responseCode = res.data.code
+      if (!responseCode || normalizeStockCode(responseCode) === normalizeStockCode(code)) {
+        limitUpHistoryData.value = {
+          rangeStart: res.data.rangeStart || null,
+          rangeEnd: res.data.rangeEnd || null,
+          archivedDays: Number(res.data.archivedDays || 0),
+          totalCount: Number(res.data.totalCount ?? res.data.items?.length ?? 0),
+          items: Array.isArray(res.data.items) ? res.data.items : [],
+        }
+      }
+      return
+    }
+    limitUpHistoryError.value = res?.message || '加载本地涨停历史失败'
+  } catch (e) {
+    if (!signal.aborted && !isRequestCanceled(e)) {
+      limitUpHistoryError.value = '加载本地涨停历史失败'
+    }
+  } finally {
+    if (!signal.aborted) limitUpHistoryLoading.value = false
+  }
+}
+
+function retryLimitUpHistory() {
+  const code = detail.value?.code || props.stockCode
+  const signal = stockRequest?.signal
+  if (!code || !signal || signal.aborted) return
+  fetchLimitUpHistory(code, signal)
+}
+
 async function fetchKline() {
   const signal = stockRequest?.signal
   if (!signal || signal.aborted) return
@@ -702,8 +877,8 @@ function renderKlineChart(bars, indicators, payload = lastChartData.value) {
     },
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
     grid: [
-      { left: 48, right: 16, top: 28, height: '56%' },
-      { left: 48, right: 16, top: '74%', height: '18%' },
+      { left: 54, right: 16, top: 28, height: '55%' },
+      { left: 54, right: 16, top: '74%', bottom: 26 },
     ],
     xAxis: [
       { type: 'category', data: dates, boundaryGap: true, axisLine: { lineStyle: { color: t.axisLineColor } }, axisLabel: { show: false } },
@@ -831,6 +1006,16 @@ watch(
 
     detail.value = {}
     fundFlowData.value = { mainNet: 0, mainNetPct: 0, source: '' }
+    limitUpHistoryData.value = {
+      rangeStart: null,
+      rangeEnd: null,
+      archivedDays: 0,
+      totalCount: 0,
+      items: [],
+    }
+    limitUpHistoryError.value = ''
+    limitUpExpandedDate.value = ''
+    limitUpShowAll.value = false
     aiResult.value = null
     lastChartData.value = null
     klineBarsCount.value = 0
@@ -842,6 +1027,7 @@ watch(
     fetchDetail(code, controller.signal)
     fetchKline()
     fetchFundFlow(code, controller.signal)
+    fetchLimitUpHistory(code, controller.signal)
   }
 )
 </script>
@@ -1310,5 +1496,152 @@ watch(
 .val-fall {
   color: var(--color-fall, #059669);
   font-weight: 600;
+}
+.limit-hist-summary-badge {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+.limit-hist-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+.limit-hist-range {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--el-text-color-regular);
+}
+.limit-hist-note {
+  color: var(--el-text-color-secondary);
+}
+.limit-hist-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #ef4444;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.08);
+}
+.limit-hist-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.limit-hist-item {
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.limit-hist-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  color: var(--el-text-color-primary);
+  font-family: inherit;
+  font-size: 13px;
+  transition: background-color 0.15s ease;
+}
+.limit-hist-row:hover {
+  background: var(--el-fill-color-light);
+}
+.limit-hist-chevron {
+  flex-shrink: 0;
+  width: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  transition: transform 0.16s ease;
+}
+.limit-hist-item.is-expanded .limit-hist-chevron {
+  transform: rotate(90deg);
+  color: var(--el-color-primary);
+}
+.limit-hist-date {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+.limit-hist-board {
+  flex-shrink: 0;
+  min-width: 44px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #d97706;
+  font-variant-numeric: tabular-nums;
+}
+.limit-hist-board.is-multi {
+  color: #ea580c;
+  font-weight: 700;
+}
+.limit-hist-reason {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.limit-hist-detail {
+  padding: 10px 12px 12px 30px;
+  background: var(--el-fill-color-light);
+  border-top: 1px dashed var(--el-border-color-lighter);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.limit-hist-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+@media (max-width: 640px) {
+  .limit-hist-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.limit-hist-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.kv-k {
+  color: var(--el-text-color-secondary);
+}
+.kv-v {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.limit-hist-full-reason {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-regular);
+  padding-top: 6px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.reason-k {
+  color: var(--el-text-color-secondary);
+  font-weight: 600;
+}
+.limit-hist-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
 }
 </style>

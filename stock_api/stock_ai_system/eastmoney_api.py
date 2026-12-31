@@ -808,6 +808,144 @@ async def fetch_board_constituent_stocks(
     return {"items": items, "total": total, "boardName": ""}
 
 
+async def fetch_board_constituent_stocks_once(
+    board_code: str,
+    *,
+    timeout: float = 6.0,
+    max_pages: int = 8,
+    sem: Optional[asyncio.Semaphore] = None,
+) -> dict:
+    """
+    单次无盲重试、受控并发翻页获取概念板块成分股（供带共享熔断冷却的服务层调用）。
+    - 首屏与后续页共用传入信号量 sem，单页上限 100，最多翻 max_pages 页
+    - 并发翻页使用 FIRST_EXCEPTION：任一页失败立即取消兄弟页并优先归因 RateLimitError
+    - 保留真实 None 语义与上游 total 字段
+    """
+    from services.dark_pool_service import RateLimitError
+
+    client = await _get_shared_client()
+
+    async def _fetch_page(pn: int):
+        params = {
+            "pn": str(pn), "pz": "100", "po": "1", "np": "1",
+            "fltt": "2", "invt": "2",
+            "fid": "f12",  # Intraday percentage changes can move rows across page boundaries.
+            "fs": f"b:{board_code}+f:!50",
+            "fields": "f2,f3,f8,f12,f14,f20,f21,f100,f102",
+            "ut": UT,
+        }
+        if sem is not None:
+            async with sem:
+                response = await client.get(BASE_SPOT, params=params, timeout=timeout)
+        else:
+            response = await client.get(BASE_SPOT, params=params, timeout=timeout)
+
+        if response.status_code in (429, 403):
+            raise RateLimitError(f"HTTP {response.status_code}")
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict) or data.get("rc") != 0:
+            rc = data.get("rc") if isinstance(data, dict) else None
+            raise RuntimeError(f"EastMoney rc={rc}")
+        payload = data.get("data")
+        if not isinstance(payload, dict):
+            return 0, []
+
+        raw_total = payload.get("total")
+        total = (
+            int(raw_total)
+            if isinstance(raw_total, (int, float)) and not isinstance(raw_total, bool)
+            else None
+        )
+        raw = payload.get("diff") or []
+        page_items = []
+        for s in raw:
+            if not isinstance(s, dict):
+                continue
+            code = str(s.get("f12", "")).strip()
+            name = str(s.get("f14", "")).strip()
+            if not code or len(code) != 6:
+                continue
+            page_items.append({
+                "code": code,
+                "name": name,
+                "latestPrice": _optional_number(s.get("f2")),
+                "changePct": _optional_number(s.get("f3")),
+                "turnoverRate": _optional_number(s.get("f8")),
+                "circulatingMarketCap": _optional_number(s.get("f21")),
+                "totalMarketCap": _optional_number(s.get("f20")),
+                "industry": str(s.get("f100", "") or "").strip(),
+                "region": str(s.get("f102", "") or "").strip(),
+            })
+        return total, page_items
+
+    total, first_items = await _fetch_page(1)
+    page_limit = max(1, int(max_pages or 1))
+    all_pages = [first_items]
+    capped = False
+    pages_fetched = 1
+
+    if total is not None and total > 100:
+        total_pages = (total + 99) // 100
+        target_pages = min(total_pages, page_limit)
+        capped = total_pages > page_limit
+        if target_pages > 1:
+            tasks = [asyncio.create_task(_fetch_page(pn)) for pn in range(2, target_pages + 1)]
+            pending = set(tasks)
+            try:
+                done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+            finally:
+                if pending:
+                    for t in pending:
+                        t.cancel()
+                    await asyncio.gather(*pending, return_exceptions=True)
+
+            # 限流错误优先归因，其次抛出最先出现的异常（整批拒绝，不返回半截结果）
+            rate_err = None
+            first_err = None
+            for t in tasks:
+                if t.cancelled() or not t.done():
+                    continue
+                exc = t.exception()
+                if exc is not None:
+                    if isinstance(exc, RateLimitError) and rate_err is None:
+                        rate_err = exc
+                    elif first_err is None:
+                        first_err = exc
+            if rate_err is not None:
+                raise rate_err
+            if first_err is not None:
+                raise first_err
+
+            for t in tasks:
+                page_total, page_items = t.result()
+                if page_total != total:
+                    raise RuntimeError("EastMoney constituent total changed between pages")
+                all_pages.append(page_items)
+            pages_fetched = target_pages
+
+    merged = []
+    seen_codes = set()
+    for page_items in all_pages:
+        for item in page_items:
+            c = item["code"]
+            if c not in seen_codes:
+                seen_codes.add(c)
+                merged.append(item)
+
+    logger.info(
+        f"板块成分股(单次): {board_code} 共 {len(merged)} 只 "
+        f"(total={total}, pages={pages_fetched}, capped={capped})"
+    )
+    return {
+        "items": merged,
+        "total": total,
+        "boardName": "",
+        "capped": capped,
+        "pagesFetched": pages_fetched,
+    }
+
+
 async def fetch_all_boards_leader_laggard(
     board_items: list, max_workers: int = 10,
 ) -> dict:

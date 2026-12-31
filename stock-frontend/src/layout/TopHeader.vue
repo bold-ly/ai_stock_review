@@ -97,6 +97,7 @@
             <el-dropdown-menu>
               <el-dropdown-item command="profile">个人中心</el-dropdown-item>
               <el-dropdown-item command="member">会员中心</el-dropdown-item>
+              <el-dropdown-item command="manual">使用手册</el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -328,6 +329,8 @@ const handleCommand = async (command) => {
     router.push('/member-center')
   } else if (command === 'profile') {
     router.push('/profile')
+  } else if (command === 'manual') {
+    window.open('/user-manual.html', '_blank', 'noopener,noreferrer')
   }
 }
 </script>

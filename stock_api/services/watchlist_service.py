@@ -28,6 +28,7 @@ from stock_ai_system.db_manager_async import get_async_db
 
 logger = logging.getLogger(__name__)
 _diagnosis_cache = MemoryTTLCache(max_entries=512)
+_limit_up_history_cache = MemoryTTLCache(max_entries=512)
 _diagnosis_singleflight = SingleflightGroup()
 SH_TZ = ZoneInfo("Asia/Shanghai")
 EM_UT = "fa5fd1943c7b386f172d6893dbfba10b"
@@ -185,6 +186,34 @@ def _parse_sina_fund_flow(payload: Any) -> Dict[str, Any]:
 
 def _is_valid_stock_code(code: str) -> bool:
     return bool(re.fullmatch(r"\d{6}", str(code or "").strip()))
+
+
+def _format_hhmmss(raw: Any) -> Optional[str]:
+    """将数据库中的封板时间（如 '100709' / '92500' / '09:25:00'）规范化为 'HH:MM:SS'"""
+    text = str(raw or "").strip()
+    if not text or text == "-":
+        return None
+    if re.fullmatch(r"\d{2}:\d{2}:\d{2}", text):
+        return text
+    if re.fullmatch(r"\d{2}:\d{2}", text):
+        return text
+    digits = re.sub(r"\D", "", text)
+    if len(digits) == 5:
+        digits = f"0{digits}"
+    if len(digits) == 6:
+        hh, mm, ss = int(digits[:2]), int(digits[2:4]), int(digits[4:6])
+        if 0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59:
+            return f"{digits[:2]}:{digits[2:4]}:{digits[4:6]}"
+    return None
+
+
+def _format_limit_stat(limit_stat: Any, board_count: Optional[int]) -> str:
+    text = str(limit_stat or "").strip()
+    if text:
+        return text
+    if board_count is None or board_count <= 1:
+        return "首板"
+    return f"{board_count}连板"
 
 
 def _normalize_pool(group_name: str) -> str:
@@ -1229,6 +1258,53 @@ class WatchlistService:
         except Exception as e:
             logger.debug(f"拉取新浪实时资金流失败({code}): {e}")
             return {}
+
+    async def get_stock_limit_up_history(self, code: str, days: int = 120) -> Dict[str, Any]:
+        """获取个股近 N 个已归档交易日的本地涨停历史（纯读 MySQL，无外部请求）"""
+        clean_code = str(code or "").strip()
+        if not _is_valid_stock_code(clean_code):
+            raise ValueError("无效的股票代码")
+        lookback_days = max(1, min(int(days or 120), 365))
+
+        cache_key = f"{clean_code}:{lookback_days}"
+        cached = _limit_up_history_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        db = get_async_db()
+        raw = await db.get_stock_limit_up_history(clean_code, days=lookback_days)
+        formatted_items: List[Dict[str, Any]] = []
+        for item in raw.get("items") or []:
+            raw_board = item.get("boardCount")
+            board_count = int(raw_board) if raw_board is not None else None
+            raw_open = item.get("openTimes")
+            open_times = int(raw_open) if raw_open is not None else None
+            formatted_items.append({
+                "tradeDate": str(item.get("tradeDate") or ""),
+                "boardCount": board_count,
+                "limitStat": _format_limit_stat(item.get("limitStat"), board_count),
+                "reason": str(item.get("reason") or "").strip(),
+                "reasonSource": str(item.get("reasonSource") or "").strip(),
+                "industry": str(item.get("industry") or "").strip(),
+                "firstLimitTime": _format_hhmmss(item.get("firstLimitTime")),
+                "lastLimitTime": _format_hhmmss(item.get("lastLimitTime")),
+                "openTimes": open_times,
+                "sealAmount": _opt_finite_float(item.get("sealAmount")),
+                "turnoverRate": _opt_finite_float(item.get("turnoverRate")),
+                "latestPrice": _opt_finite_float(item.get("latestPrice")),
+                "changePct": _opt_finite_float(item.get("changePct")),
+            })
+
+        payload = {
+            "code": clean_code,
+            "rangeStart": raw.get("rangeStart"),
+            "rangeEnd": raw.get("rangeEnd"),
+            "archivedDays": int(raw.get("archivedDays") or 0),
+            "totalCount": len(formatted_items),
+            "items": formatted_items,
+        }
+        _limit_up_history_cache.set(cache_key, payload, ttl_seconds=120)
+        return payload
 
     async def get_stock_fund_flow(self, code: str) -> Dict[str, Any]:
         """异步懒加载单只股票的主力净流入（东财 1.8s 快速探测 -> 新浪实时兜底 -> 60s 缓存兜底）"""

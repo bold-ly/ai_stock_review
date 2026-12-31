@@ -2,6 +2,7 @@
 站内个股诊断抽屉 API 路由
 """
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -12,6 +13,7 @@ from models.common import BaseResponse
 from services.stock_workbench_service import stock_workbench_service
 from services.watchlist_service import _normalize_pool, watchlist_service
 
+logger = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(get_current_user)])
 _active_diagnoses: dict[tuple, int] = {}
 
@@ -66,6 +68,22 @@ async def get_stock_fund_flow(code: str):
     """异步懒加载个股主力净流入"""
     data = await watchlist_service.get_stock_fund_flow(code)
     return BaseResponse(success=True, message="获取主力净流入成功", data=data)
+
+
+@router.get("/{code}/limit-up-history", response_model=BaseResponse)
+async def get_stock_limit_up_history(
+    code: str,
+    days: int = Query(120, ge=1, le=365, description="近 N 个本地已归档交易日"),
+):
+    """查询个股近 N 个已归档交易日的本地涨停历史（零外部网络请求）"""
+    try:
+        data = await watchlist_service.get_stock_limit_up_history(code, days=days)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("查询个股涨停历史失败 (%s)", code)
+        raise HTTPException(status_code=503, detail="涨停历史查询服务暂不可用，请稍后重试") from exc
+    return BaseResponse(success=True, message="获取涨停历史成功", data=data)
 
 
 @router.post("/{code}/ai-diagnosis", response_model=BaseResponse, dependencies=[Depends(_reserve_basic)])

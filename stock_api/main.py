@@ -29,7 +29,7 @@ from api.routes import (
     hot_tomorrow, admin, flash_news, watchlist, stock_diagnosis, national_team, market_analysis, industry_panorama
 )
 from api.routes import websocket as ws_route
-from api.routes import leader_analysis, anomaly_workbench, sector_anomaly, national_team_research, stock_fund_flow, dark_pool
+from api.routes import leader_analysis, anomaly_workbench, sector_anomaly, national_team_research, stock_fund_flow, dark_pool, theme_constituents
 from fastapi import Depends
 from api.dependencies import require_vip, get_current_user
 from core.config import settings
@@ -367,6 +367,7 @@ app.include_router(
     dependencies=[Depends(require_vip(3))]
 )
 app.include_router(theme_search.router, prefix="/api/v1/theme", tags=["题材搜索"])
+app.include_router(theme_constituents.router, prefix="/api/v1/theme", tags=["题材成分股"])
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["用户认证"])
 app.include_router(trend_increase.router, prefix="/api/v1/trend", tags=["涨幅分析"])
 app.include_router(hot_tomorrow.router, prefix="/api/v1/hot", tags=["热点"])
