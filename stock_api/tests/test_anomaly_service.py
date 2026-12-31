@@ -21,7 +21,7 @@ if stock_ai_dir not in sys.path:
 from unittest.mock import AsyncMock, patch, MagicMock
 
 from stock_ai_system.get_anomaly_data import _calc_stock_metrics_standalone_aligned
-from services.anomaly_service import _get_cache_or_build, get_severe_monitor_cards, get_radar_rank_data
+from services.anomaly_service import _read_cache, get_radar_rank_data
 
 
 class TestAnomalyService(unittest.IsolatedAsyncioTestCase):
@@ -107,7 +107,7 @@ class TestAnomalyService(unittest.IsolatedAsyncioTestCase):
         mock_db.get_latest_anomaly_cache = AsyncMock()
 
         with patch("services.anomaly_service.get_async_db", return_value=mock_db):
-            res = await _get_cache_or_build("severe_cards", {"cards": []})
+            res = await _read_cache("severe_cards", {"cards": []})
             self.assertEqual(res, {"cards": [{"code": "002021"}]})
             mock_db.get_latest_anomaly_cache.assert_not_called()
 
@@ -117,9 +117,8 @@ class TestAnomalyService(unittest.IsolatedAsyncioTestCase):
         mock_db.get_anomaly_cache = AsyncMock(return_value=None)
         mock_db.get_latest_anomaly_cache = AsyncMock(return_value={"updateTime": "2026-11-12 15:00:00", "cards": [{"code": "600228"}]})
 
-        with patch("services.anomaly_service.get_async_db", return_value=mock_db), \
-             patch("services.anomaly_service.build_anomaly_monitor_cache", new_callable=AsyncMock):
-            res = await _get_cache_or_build("severe_cards", {"cards": []})
+        with patch("services.anomaly_service.get_async_db", return_value=mock_db):
+            res = await _read_cache("severe_cards", {"cards": []})
             self.assertEqual(res["updateTime"], "2026-11-12 15:00:00")
             self.assertEqual(res["cards"][0]["code"], "600228")
             mock_db.get_latest_anomaly_cache.assert_called_once_with("severe_cards")
@@ -130,37 +129,29 @@ class TestAnomalyService(unittest.IsolatedAsyncioTestCase):
         mock_db.get_anomaly_cache = AsyncMock(return_value=None)
         mock_db.get_latest_anomaly_cache = AsyncMock(return_value={"updateTime": "2026-11-12 15:00:00", "list": [{"code": "000001"}]})
 
-        with patch("services.anomaly_service.get_async_db", return_value=mock_db), \
-             patch("services.anomaly_service.build_anomaly_monitor_cache", new_callable=AsyncMock):
+        with patch("services.anomaly_service.get_async_db", return_value=mock_db):
             res = await get_radar_rank_data()
             self.assertEqual(res["updateTime"], "2026-11-12 15:00:00")
             self.assertEqual(len(res["list"]), 1)
 
-    async def test_concurrent_build_mutex_protection(self):
-        """测试场景4 (P2)：并发多请求到达时，后台构建 Task 受到锁保护，绝不重复创建"""
+    async def test_concurrent_cache_miss_reads_fallback_without_building(self):
         import asyncio
-        import services.anomaly_service as anomaly_mod
-        anomaly_mod._build_task = None
 
         mock_db = MagicMock()
         mock_db.get_anomaly_cache = AsyncMock(return_value=None)
-        mock_db.get_latest_anomaly_cache = AsyncMock(return_value={"cards": []})
-
-        async def fake_build(db):
-            await asyncio.sleep(0.05)
+        mock_db.get_latest_anomaly_cache = AsyncMock(return_value=None)
 
         with patch("services.anomaly_service.get_async_db", return_value=mock_db), \
-             patch("services.anomaly_service.build_anomaly_monitor_cache", side_effect=fake_build) as mock_builder:
-            # 模拟前端同时发起 3 个接口请求
+             patch("stock_ai_system.get_anomaly_data.build_anomaly_monitor_cache", new_callable=AsyncMock) as mock_builder:
             tasks = [
-                _get_cache_or_build("severe_cards", {"cards": []}),
-                _get_cache_or_build("radar_rank", {"list": []}),
-                _get_cache_or_build("monitor_pool", {"pool": []}),
+                _read_cache("severe_cards", {"cards": []}),
+                _read_cache("radar_rank", {"list": []}),
+                _read_cache("monitor_pool", {"pool": []}),
             ]
             results = await asyncio.gather(*tasks)
-            self.assertEqual(len(results), 3)
-            # 验证构建任务仅被触发一次
-            mock_builder.assert_called_once()
+            self.assertEqual(results, [{"cards": []}, {"list": []}, {"pool": []}])
+            self.assertEqual(mock_db.get_latest_anomaly_cache.await_count, 3)
+            mock_builder.assert_not_called()
 
 
 if __name__ == "__main__":

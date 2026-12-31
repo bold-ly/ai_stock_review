@@ -3,11 +3,11 @@
     <header class="page-header">
       <div class="header-left-title">
         <h1 class="page-title">严重异动监控</h1>
-        <span class="header-sub">监管红线预警 · 监控池 · 10日雷达</span>
+        <span class="header-sub">东财预测 · 监控池 · 10日雷达</span>
       </div>
       <div class="header-right">
         <div class="meta-block">
-          <span class="update-time num">更新于 {{ updateTime || '--' }}</span>
+          <span v-if="currentSnapshot?.updateTime" class="update-time num">预测更新于 {{ currentSnapshot.updateTime.slice(0, 19) }}</span>
           <span v-if="radarDate" class="archive-flag num">
             雷达榜数据日 {{ radarDate }}{{ isRadarArchive ? ' · 非当日归档' : '' }}
           </span>
@@ -26,18 +26,18 @@
     <!-- 顶部态势 KPI 汇总 -->
     <section class="kpi-strip">
       <div class="kpi-card kpi-primary">
-        <span class="kpi-label"><i class="kpi-dot" />已触发红线 / 临界</span>
+        <span class="kpi-label"><i class="kpi-dot" />已触发 / 次日预警</span>
         <strong class="kpi-val num">
-          <span class="value-rise">{{ triggeredCount }}</span>
+          <span class="value-rise">{{ currentSnapshot?.available ? triggeredCount : '--' }}</span>
           <span class="kpi-sep">/</span>
-          <span>{{ warningCount }}</span>
+          <span>{{ currentSnapshot?.available ? warningCount : '--' }}</span>
         </strong>
-        <span class="kpi-sub">预警线：红线 80%（+80% / -40%）</span>
+        <span class="kpi-sub">按预测规则计数</span>
       </div>
       <div class="kpi-card">
-        <span class="kpi-label">监控预警标的</span>
-        <strong class="kpi-val num">{{ cards.length }}</strong>
-        <span class="kpi-sub">正偏离 {{ positiveCardCount }} · 负偏离 {{ negativeCardCount }}</span>
+        <span class="kpi-label">当期预测标的</span>
+        <strong class="kpi-val num">{{ currentSnapshot?.available ? securityCount : '--' }}</strong>
+        <span class="kpi-sub">{{ currentSnapshot?.available ? `${cards.length} 条规则` : '等待预测快照' }}</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">重点监控池</span>
@@ -54,17 +54,22 @@
     <section class="overview-panel">
       <div class="section-head">
         <div class="section-title-group">
-          <h2 class="section-title">监控概览</h2>
-          <span class="section-count num">显示 {{ visibleCards.length }} / {{ filteredCards.length }} 只</span>
+          <h2 class="section-title">当期预测</h2>
+          <span v-if="currentSnapshot?.tradeDate" class="section-count num">数据日 {{ currentSnapshot.tradeDate }}</span>
+          <span v-if="currentSnapshot?.available && currentSnapshot.degraded" class="archive-flag">最近可用快照</span>
+          <span v-if="currentSnapshot?.available" class="section-count num">显示 {{ visibleCards.length }} / {{ filteredCards.length }} 条</span>
         </div>
 
         <div class="section-toolbar">
+          <el-checkbox v-model="riseOnly">仅看上涨股票</el-checkbox>
+          <el-checkbox v-model="includeBse">包含北交所</el-checkbox>
           <div class="segmented" role="group" aria-label="状态筛选">
             <button
               v-for="tab in STATUS_FILTERS"
               :key="tab.key"
               type="button"
               :class="{ active: cardFilter === tab.key }"
+              :aria-pressed="cardFilter === tab.key"
               @click="cardFilter = tab.key"
             >
               {{ tab.label }}
@@ -76,9 +81,9 @@
             <el-option label="负向偏离" value="negative" />
           </el-select>
           <el-select v-model="cardSort" size="small" style="width: 132px" aria-label="排序方式">
+            <el-option label="东财顺序" value="source" />
             <el-option label="按偏离度" value="deviation" />
-            <el-option label="按今日涨跌" value="today" />
-            <el-option label="按距红线" value="redline" />
+            <el-option label="按当日涨跌" value="today" />
           </el-select>
           <el-input
             v-model="cardKeyword"
@@ -91,7 +96,8 @@
       </div>
 
       <div class="cards-body">
-        <div v-if="loading && cards.length === 0" class="cards-grid">
+        <p v-if="currentError" role="status" class="data-message">当期预测加载失败{{ currentSnapshot?.available ? '，仍显示该筛选的上次结果' : '' }}</p>
+        <div v-if="currentLoading && !currentSnapshot" class="cards-grid">
           <div v-for="i in 8" :key="i" class="card-skeleton">
             <el-skeleton animated>
               <template #template>
@@ -113,7 +119,7 @@
           <div class="cards-grid">
             <AnomalyCard
               v-for="card in visibleCards"
-              :key="card.code"
+              :key="card.id"
               :card="card"
               @click="handleCardClick(card)"
             />
@@ -125,9 +131,52 @@
           </div>
         </template>
 
-        <div v-else class="empty-state">
-          <el-empty description="暂无符合条件的监控数据" />
+        <div v-else-if="!currentError" class="empty-state">
+          <el-empty :description="currentSnapshot?.available ? '暂无符合条件的预测' : '当期预测快照尚未就绪'" />
         </div>
+      </div>
+    </section>
+
+    <section class="table-card history-panel">
+      <div class="section-head">
+        <div class="section-title-group">
+          <h2 class="section-title">历史预测</h2>
+          <span v-if="historySnapshot?.available" class="section-count num">{{ historySnapshot.total }} 条匹配 · 归档 {{ historySnapshot.archiveTotal }} 条 · 最近数据日 {{ historySnapshot.tradeDate }}</span>
+          <span v-if="historySnapshot?.available && historySnapshot.degraded" class="archive-flag">最近可用快照</span>
+        </div>
+        <div class="section-toolbar">
+          <el-date-picker v-if="historyOpen" v-model="historyDate" value-format="YYYY-MM-DD" type="date" placeholder="筛选交易日" aria-label="历史交易日" />
+          <el-button :aria-expanded="historyOpen" @click="historyOpen = !historyOpen">{{ historyOpen ? '收起历史' : '查看历史' }}</el-button>
+        </div>
+      </div>
+      <div v-if="historyOpen" class="history-body">
+        <p v-if="historyError" role="status" class="data-message">历史预测加载失败{{ historySnapshot?.available ? '，仍显示该查询的上次结果' : '' }}</p>
+        <p v-if="historyLoading && !historySnapshot" role="status" class="data-message">正在加载历史预测</p>
+        <el-table v-else-if="historySnapshot?.available" :data="historySnapshot.list" row-key="id" empty-text="暂无符合条件的预测">
+          <el-table-column prop="tradeDate" label="交易日" width="114" />
+          <el-table-column label="股票" min-width="150">
+            <template #default="{ row }"><el-button link type="primary" @click="handleCardClick(row)">{{ row.name }} {{ row.code }}</el-button></template>
+          </el-table-column>
+          <el-table-column prop="rule" label="异动规则" min-width="250" show-overflow-tooltip />
+          <el-table-column prop="predictionState" label="状态" width="104" />
+          <el-table-column label="当日涨跌" width="106" align="right">
+            <template #default="{ row }">{{ formatPercent(row.todayChange) }}</template>
+          </el-table-column>
+          <el-table-column label="区间偏离" width="106" align="right">
+            <template #default="{ row }">{{ formatPercent(row.rangeDeviation) }}</template>
+          </el-table-column>
+          <el-table-column label="触发所需涨跌幅" width="140" align="right">
+            <template #default="{ row }">{{ formatPercent(row.triggerChange) }}</template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else-if="!historyError" description="历史预测快照尚未就绪" />
+        <el-pagination
+          v-if="historyPageCount > 1"
+          v-model:current-page="historyPage"
+          :page-count="historyPageCount"
+          layout="prev, pager, next"
+          aria-label="历史预测分页"
+        />
       </div>
     </section>
 
@@ -181,27 +230,47 @@
 </template>
 
 <script setup>
-import { ref, computed, inject, onMounted } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import AnomalyCard from '@/components/anomaly/AnomalyCard.vue'
 import MonitorPoolTable from '@/components/anomaly/MonitorPoolTable.vue'
 import AbnormalRadarTable from '@/components/anomaly/AbnormalRadarTable.vue'
-import { getSevereMonitor, getMonitorPool, getRadarRank } from '@/api/anomaly'
+import { getSevereMonitor, getSevereHistory, getMonitorPool, getRadarRank } from '@/api/anomaly'
+import { createLatestRequestState } from '@/utils/lhbRequestState'
+import { isRequestCanceled } from '@/utils/request'
 import { normalizeStockCode } from '@/utils/stockUtils'
 
 const openStockDiagnosis = inject('openStockDiagnosis', null)
 
 const STATUS_FILTERS = [
   { key: 'all', label: '全部' },
-  { key: 'triggered', label: '已触发' },
-  { key: 'warning', label: '临界' },
+  { key: '已触发', label: '已触发' },
+  { key: '次日预警', label: '次日预警' },
+  { key: '未触发', label: '未触发' },
 ]
 
 const loading = ref(false)
-const updateTime = ref('')
-const cards = ref([])
+const currentLoading = ref(false)
+const currentSnapshot = ref(null)
+const currentError = ref(false)
+const historyLoading = ref(false)
+const historySnapshot = ref(null)
+const historyError = ref(false)
+const historyOpen = ref(false)
+const historyDate = ref(null)
+const historyPage = ref(1)
+const historyPageCount = ref(0)
+const historyPageSize = 20
+const riseOnly = ref(false)
+const includeBse = ref(true)
+const currentRequest = createLatestRequestState((value) => { currentLoading.value = value })
+const historyRequest = createLatestRequestState((value) => { historyLoading.value = value })
+const dashboardRequest = createLatestRequestState((value) => { loading.value = value })
+let active = false
+
+const cards = computed(() => currentSnapshot.value?.cards || [])
 const monitorPoolList = ref([])
 const monitorPoolTotal = ref(0)
 const radarRankList = ref([])
@@ -209,13 +278,12 @@ const radarRankList = ref([])
 const cardFilter = ref('all')
 const devFilter = ref('all')
 const cardKeyword = ref('')
-const cardSort = ref('deviation')
+const cardSort = ref('source')
 const showAllCards = ref(false)
 
-const positiveCardCount = computed(() => cards.value.filter((c) => (c.rangeDeviation ?? 0) >= 0).length)
-const negativeCardCount = computed(() => cards.value.filter((c) => (c.rangeDeviation ?? 0) < 0).length)
-const triggeredCount = computed(() => cards.value.filter((c) => c.status === '已触发').length)
-const warningCount = computed(() => cards.value.length - triggeredCount.value)
+const securityCount = computed(() => new Set(cards.value.map((c) => c.code)).size)
+const triggeredCount = computed(() => cards.value.filter((c) => c.predictionState === '已触发').length)
+const warningCount = computed(() => cards.value.filter((c) => c.predictionState === '次日预警').length)
 const maxRadarCount = computed(() =>
   radarRankList.value.reduce((max, item) => Math.max(max, Number(item.abnormalCount) || 0), 0)
 )
@@ -244,10 +312,9 @@ const maxAbsDeviation = computed(() =>
 const filteredCards = computed(() => {
   const kw = cardKeyword.value.trim().toLowerCase()
   const list = cards.value.filter((c) => {
-    if (cardFilter.value === 'triggered' && c.status !== '已触发') return false
-    if (cardFilter.value === 'warning' && c.status === '已触发') return false
-    if (devFilter.value === 'positive' && (c.rangeDeviation ?? 0) < 0) return false
-    if (devFilter.value === 'negative' && (c.rangeDeviation ?? 0) >= 0) return false
+    if (cardFilter.value !== 'all' && c.predictionState !== cardFilter.value) return false
+    if (devFilter.value === 'positive' && !(c.rangeDeviation > 0)) return false
+    if (devFilter.value === 'negative' && !(c.rangeDeviation < 0)) return false
     if (kw) {
       return (
         String(c.code || '').toLowerCase().includes(kw) ||
@@ -257,15 +324,10 @@ const filteredCards = computed(() => {
     return true
   })
 
-  return [...list].sort((a, b) => {
-    if (cardSort.value === 'today') {
-      return Math.abs(Number(b.todayChange) || 0) - Math.abs(Number(a.todayChange) || 0)
-    }
-    if (cardSort.value === 'redline') {
-      return (Number(a.distanceToRedline) || 0) - (Number(b.distanceToRedline) || 0)
-    }
-    return Math.abs(Number(b.rangeDeviation) || 0) - Math.abs(Number(a.rangeDeviation) || 0)
-  })
+  if (cardSort.value === 'source') return list
+  const key = cardSort.value === 'today' ? 'todayChange' : 'rangeDeviation'
+  const magnitude = (value) => value == null ? -1 : Math.abs(value)
+  return list.sort((a, b) => magnitude(b[key]) - magnitude(a[key]))
 })
 
 const visibleCards = computed(() =>
@@ -275,12 +337,6 @@ const visibleCards = computed(() =>
 useAutoRefresh('AnomalyMonitor', async (silent = true) => {
   await loadAllData(silent)
 })
-
-function formatNow() {
-  const d = new Date()
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-}
 
 function formatPercent(val) {
   if (typeof val !== 'number' || Number.isNaN(val)) return '--'
@@ -299,46 +355,80 @@ function barStyle(val) {
     : { right: '50%', width: `${width.toFixed(1)}%` }
 }
 
-async function loadApiData() {
-  const [cardsRes, poolRes, radarRes] = await Promise.all([
-    getSevereMonitor(),
-    getMonitorPool(),
-    getRadarRank(),
-  ])
+function sourceFilters() {
+  return { rise_only: riseOnly.value, include_bse: includeBse.value }
+}
 
-  if (cardsRes.success) {
-    cards.value = cardsRes.data.cards || []
-    updateTime.value = cardsRes.data.updateTime || formatNow()
+async function loadCurrent(silent = false) {
+  const req = currentRequest.begin({ silent })
+  currentError.value = false
+  try {
+    const result = await getSevereMonitor(sourceFilters(), req.signal)
+    if (!currentRequest.isCurrent(req)) return false
+    if (!result?.success || !result.data) throw new Error('当期预测响应无效')
+    currentSnapshot.value = result.data
+    return result.data.available
+  } catch (error) {
+    if (currentRequest.isCurrent(req) && !isRequestCanceled(error)) currentError.value = true
+    return false
+  } finally {
+    currentRequest.finish(req)
   }
-  if (poolRes.success) {
-    monitorPoolList.value = poolRes.data.list || []
-    monitorPoolTotal.value = poolRes.data.total || monitorPoolList.value.length
+}
+
+async function loadHistory(silent = false) {
+  const req = historyRequest.begin({ silent })
+  historyError.value = false
+  const page = historyPage.value
+  try {
+    const result = await getSevereHistory({
+      ...sourceFilters(), page, page_size: historyPageSize, trade_date: historyDate.value,
+    }, req.signal)
+    if (!historyRequest.isCurrent(req)) return false
+    if (!result?.success || !result.data) throw new Error('历史预测响应无效')
+    const pageCount = Math.ceil(result.data.total / historyPageSize)
+    if (page > Math.max(1, pageCount)) {
+      historyPage.value = Math.max(1, pageCount)
+      return false
+    }
+    historySnapshot.value = result.data
+    historyPageCount.value = pageCount
+    return result.data.available
+  } catch (error) {
+    if (historyRequest.isCurrent(req) && !isRequestCanceled(error)) historyError.value = true
+    return false
+  } finally {
+    historyRequest.finish(req)
   }
-  if (radarRes.success) {
-    radarRankList.value = radarRes.data.list || []
-  }
-  return [Boolean(cardsRes.success), Boolean(poolRes.success), Boolean(radarRes.success)]
 }
 
 async function loadAllData(silent = false) {
-  if (!silent) loading.value = true
+  if (!active) return false
+  const req = dashboardRequest.begin({ silent })
   try {
-    const results = await loadApiData()
-    return results.every(Boolean)
-  } catch (err) {
-    console.error('加载严重异动监控数据失败:', err)
-    return false
+    const [current, pool, radar, history] = await Promise.allSettled([
+      loadCurrent(silent), getMonitorPool(req.signal), getRadarRank(req.signal),
+      historyOpen.value ? loadHistory(silent) : true,
+    ])
+    if (!dashboardRequest.isCurrent(req)) return false
+    if (pool.value?.success && pool.value.data) {
+      monitorPoolList.value = pool.value.data.list || []
+      monitorPoolTotal.value = pool.value.data.total ?? monitorPoolList.value.length
+    }
+    if (radar.value?.success && radar.value.data) radarRankList.value = radar.value.data.list || []
+    return Boolean(current.value && pool.value?.success && radar.value?.success && history.value)
   } finally {
-    if (!silent) loading.value = false
+    dashboardRequest.finish(req)
   }
 }
 
 async function refreshAll() {
   const allOk = await loadAllData()
+  if (!active) return
   if (allOk) {
     ElMessage.success('数据已刷新')
   } else {
-    ElMessage.warning('部分数据加载失败，已保留上次成功结果')
+    ElMessage.warning('部分数据未能刷新，请查看页面状态')
   }
 }
 
@@ -356,9 +446,43 @@ function handleRadarRowClick(item) {
   }
 }
 
-onMounted(() => {
-  loadAllData()
+watch([riseOnly, includeBse], () => {
+  currentSnapshot.value = null
+  showAllCards.value = false
+  if (active) loadCurrent()
 })
+
+watch([historyOpen, historyDate, riseOnly, includeBse, historyPage], ([open, day, rising, bse], previous) => {
+  historySnapshot.value = null
+  historyError.value = false
+  historyRequest.abort()
+  if (day !== previous[1] || rising !== previous[2] || bse !== previous[3]) {
+    historyPageCount.value = 0
+    if (historyPage.value !== 1) {
+      historyPage.value = 1
+      return
+    }
+  }
+  if (open && active) loadHistory()
+})
+
+function activate() {
+  if (active) return
+  active = true
+  loadAllData()
+}
+
+function deactivate() {
+  active = false
+  currentRequest.abort()
+  historyRequest.abort()
+  dashboardRequest.abort()
+}
+
+onMounted(activate)
+onActivated(activate)
+onDeactivated(deactivate)
+onUnmounted(deactivate)
 </script>
 
 <style scoped lang="scss">
@@ -579,6 +703,22 @@ onMounted(() => {
 
 .cards-body {
   padding: 24px;
+}
+
+.history-body {
+  padding: 12px 24px 16px;
+  min-width: 0;
+}
+
+.history-body :deep(.el-pagination) {
+  margin-top: 12px;
+  justify-content: flex-end;
+  overflow-x: auto;
+}
+
+.data-message {
+  margin: 0 0 12px;
+  color: var(--dash-text-sub);
 }
 
 .cards-grid {

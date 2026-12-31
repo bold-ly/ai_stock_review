@@ -194,7 +194,10 @@ def test_focus_guide_copy_avoids_advisory_wording():
     with patch("services.focus_guide_service.get_async_db", return_value=fake_db):
         res = asyncio.run(svc.get_focus_guide(effective_vip=3))
     serialized = json.dumps(res["modules"], ensure_ascii=False)
-    for forbidden in ("避风险", "重点关注", "提前锁定"):
+    for forbidden in ("避风险", "重点关注", "提前锁定", "明天炒什么", "看明天", "查看明日预期", "次日预期"):
         assert forbidden not in serialized
     by_id = {m["id"]: m for m in res["modules"]}
     assert by_id["anomaly_monitor"]["phase"] == "看异动"
+    assert by_id["hot_tomorrow"]["phase"] == "看热点"
+    assert by_id["hot_tomorrow"]["title"] == "热点追踪"
+    assert by_id["hot_tomorrow"]["cta"] == "查看热点追踪"

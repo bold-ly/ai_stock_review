@@ -13,7 +13,7 @@
           <span class="flow-arrow">→</span>
           <span class="flow-step">看新闻</span>
           <span class="flow-arrow">→</span>
-          <span class="flow-step">看明天</span>
+          <span class="flow-step">看热点</span>
           <span class="flow-arrow">→</span>
           <span class="flow-step">看异动</span>
         </div>
@@ -156,7 +156,7 @@
             </p>
           </template>
 
-          <!-- 04 明天炒什么 -->
+          <!-- 04 热点追踪 -->
           <template v-else-if="mod.id === 'hot_tomorrow' && mod.summary?.items?.length">
             <div class="hot-mini-list">
               <div
@@ -323,12 +323,12 @@ const DEFAULT_MODULES = [
   {
     id: 'hot_tomorrow',
     step: '04',
-    phase: '看明天',
-    title: '明天炒什么',
+    phase: '看热点',
+    title: '热点追踪',
     path: '/hot-tomorrow',
     requiredVip: 3,
-    guide: '追踪次日预期题材与资金催化',
-    cta: '查看明日预期',
+    guide: '追踪热门电报催化与市场关注方向',
+    cta: '查看热点追踪',
     unlocked: true,
     hasData: false,
     dataDate: '',

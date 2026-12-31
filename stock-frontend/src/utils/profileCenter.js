@@ -99,7 +99,7 @@ export const LANDING_OPTION_GROUPS = [
     options: [
       { label: 'A股排行榜', path: '/popularity-rank' },
       { label: '当日 & 预期热点股', path: '/hot-day-expectation' },
-      { label: '明天炒什么', path: '/hot-tomorrow' },
+      { label: '热点追踪', path: '/hot-tomorrow' },
     ],
   },
   {

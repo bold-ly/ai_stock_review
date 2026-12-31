@@ -60,12 +60,12 @@ MODULE_META: List[Dict[str, Any]] = [
     {
         "id": "hot_tomorrow",
         "step": "04",
-        "phase": "看明天",
-        "title": "明天炒什么",
+        "phase": "看热点",
+        "title": "热点追踪",
         "path": "/hot-tomorrow",
         "requiredVip": 3,
-        "guide": "追踪次日预期题材与资金催化",
-        "cta": "查看明日预期",
+        "guide": "追踪热门电报催化与市场关注方向",
+        "cta": "查看热点追踪",
     },
     {
         "id": "anomaly_monitor",
@@ -466,8 +466,8 @@ class FocusGuideService:
         if mod_id == "hot_tomorrow":
             cnt = _safe_int(data.get("totalCount"), 0)
             if cnt > 0:
-                return f"已更新 {cnt} 条次日预期 · 升级 {vip_label} 查看热点方向"
-            return f"升级 {vip_label} 查看次日预期热点"
+                return f"已更新 {cnt} 条热点电报 · 升级 {vip_label} 查看热点追踪"
+            return f"升级 {vip_label} 解锁热点追踪"
         return f"升级 {vip_label} 解锁"
 
 

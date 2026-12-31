@@ -31,7 +31,7 @@ ENDPOINTS = [
     ("GET", f"{WORKBENCH}/sector-stocks", {"params": {"sector": "电力"}}),
     ("POST", f"{WORKBENCH}/ai-review", {"json": {"code": "920113"}}),
     ("POST", f"{WORKBENCH}/report", {"json": {"code": "920113"}}),
-    *[("GET", f"{BASE}/{path}", {}) for path in ("severe-monitor", "monitor-pool", "radar-rank")],
+    *[("GET", f"{BASE}/{path}", {}) for path in ("severe-monitor", "severe-history", "monitor-pool", "radar-rank")],
 ]
 
 
@@ -47,7 +47,7 @@ def api(monkeypatch):
     service_names = {
         anomaly_workbench: ("get_workbench_overview", "get_workbench_detail", "get_sector_related_stocks",
                            "generate_ai_deep_review", "build_workbench_report"),
-        anomaly: ("get_severe_monitor_cards", "get_monitor_pool", "get_radar_rank_data"),
+        anomaly: ("get_severe_monitor_cards", "get_severe_prediction_history", "get_monitor_pool", "get_radar_rank_data"),
     }
     services = []
     for module, names in service_names.items():
@@ -517,30 +517,17 @@ async def test_ai_review_rejects_bad_schema_and_buy_instruction(monkeypatch, ai_
 
 
 @pytest.mark.asyncio
-async def test_monitor_cache_miss_returns_original_archive_and_builds_once(monkeypatch):
-    started, release = asyncio.Event(), asyncio.Event()
+async def test_monitor_concurrent_cache_misses_return_archive_without_collecting(monkeypatch):
     archive = {"updateTime": "2026-12-11 15:30:00", "list": [{"code": "920113"}]}
     db = type("DB", (), {"get_anomaly_cache": AsyncMock(return_value=None),
                          "get_latest_anomaly_cache": AsyncMock(return_value=archive)})()
-
-    async def build(_):
-        started.set()
-        await release.wait()
-
-    build_spy = AsyncMock(side_effect=build)
-    monkeypatch.setattr(monitor, "_build_task", None)
-    monkeypatch.setattr(monitor, "_build_locks", {})
+    build_spy = AsyncMock()
+    monkeypatch.setattr(collector, "build_anomaly_monitor_cache", build_spy)
     monkeypatch.setattr(monitor, "get_async_db", lambda: db)
-    monkeypatch.setattr(monitor, "build_anomaly_monitor_cache", build_spy)
-    try:
-        responses = await asyncio.gather(*(monitor.get_radar_rank_data() for _ in range(20)))
-        assert all(item == archive for item in responses)
-        await asyncio.wait_for(started.wait(), timeout=2)
-        build_spy.assert_awaited_once_with(db)
-    finally:
-        release.set()
-        if monitor._build_task:
-            await monitor._build_task
+    responses = await asyncio.gather(*(monitor.get_radar_rank_data() for _ in range(20)))
+    assert all(item == archive for item in responses)
+    assert db.get_latest_anomaly_cache.await_count == 20
+    build_spy.assert_not_called()
 
 
 @pytest.mark.asyncio

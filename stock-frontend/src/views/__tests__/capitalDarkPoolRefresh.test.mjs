@@ -72,7 +72,7 @@ function createFixture() {
   const view = {
     name: 'DarkPoolFixture',
     setup() {
-      const pageState = setup.match(/^let (?:isPageActive|hasMountedOnce) = .*$/gm).join('\n')
+      const pageState = setup.match(/^let (?:isPageActive|hasMountedOnce|stopHistoryObserver) = .*$/gm).join('\n')
       runInNewContext([
         pageState,
         section('async function loadDates(', 'async function fetchOverview('),

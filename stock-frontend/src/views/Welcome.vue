@@ -18,6 +18,7 @@
           <a href="#comparison" class="nav-link" @click.prevent="scrollToSection('comparison')">效率对比</a>
           <a href="#workflow" class="nav-link" @click.prevent="scrollToSection('workflow')">复盘流程</a>
           <a href="#faq" class="nav-link" @click.prevent="scrollToSection('faq')">常见问题</a>
+          <a href="/user-manual.html" target="_blank" rel="noopener noreferrer" class="nav-link">使用手册</a>
         </nav>
 
         <div class="header-actions">
